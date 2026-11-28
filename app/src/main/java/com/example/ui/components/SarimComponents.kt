@@ -380,41 +380,6 @@ fun SarimSearchFieldWithDropdown(
         label = "",
         placeholder = placeholder,
         leadingIcon = leadingIcon,
-        trailingContent = {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            if (value.isNotEmpty()) {
-              IconButton(
-                onClick = {
-                  onValueChange("")
-                  filterActive = false
-                  showDropdown = true
-                },
-                modifier = Modifier.size(40.dp).testTag("${testTag}_clear"),
-              ) {
-                Icon(
-                  Icons.Rounded.Close,
-                  contentDescription = "Clear text",
-                  tint = palette.textMuted,
-                  modifier = Modifier.size(16.dp),
-                )
-              }
-            }
-            IconButton(
-              onClick = {
-                filterActive = false
-                showDropdown = !isMenuVisible
-              },
-              modifier = Modifier.size(40.dp).testTag("${testTag}_toggle"),
-            ) {
-              Icon(
-                Icons.Rounded.ArrowDropDown,
-                contentDescription = if (isMenuVisible) "Hide options" else "Show options",
-                tint = palette.textMuted,
-                modifier = Modifier.size(24.dp).rotate(if (isMenuVisible) 180f else 0f),
-              )
-            }
-          }
-        },
         textFieldModifier = Modifier
           .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true)
           .onFocusChanged { focusState ->
@@ -513,7 +478,7 @@ fun SarimPopoverSelector(
         Row(
           modifier = Modifier
             .defaultMinSize(minHeight = SarimFieldDefaults.MinHeight)
-            .padding(start = SarimFieldDefaults.HorizontalPadding, end = SarimFieldDefaults.TrailingPadding),
+            .padding(horizontal = SarimFieldDefaults.HorizontalPadding),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(
@@ -524,12 +489,6 @@ fun SarimPopoverSelector(
             modifier = Modifier.weight(1f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-          )
-          Icon(
-            Icons.Rounded.ArrowDropDown,
-            contentDescription = if (expanded) "Hide options" else "Show options",
-            tint = palette.textMuted,
-            modifier = Modifier.size(24.dp).rotate(if (expanded) 180f else 0f),
           )
         }
       }

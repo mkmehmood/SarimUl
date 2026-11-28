@@ -1587,6 +1587,26 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     )
   }
 
+  private val _incomingBackup = MutableStateFlow<com.example.data.backup.IncomingBackup?>(null)
+  /** A `.gznd` file opened from outside the app; consumed by the Backup & Restore screen. */
+  val incomingBackup: StateFlow<com.example.data.backup.IncomingBackup?> = _incomingBackup
+
+  /** Called once the session is ready: jump to Backup & Restore and start the restore flow. */
+  fun openBackupImport(file: com.example.data.backup.IncomingBackup) {
+    if (_uiState.value.isLockedAccount) {
+      showDialog(AppDialogRequest("Restore Not Available", "Your account can't restore backups.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
+      return
+    }
+    _incomingBackup.value = file
+    openStandalone(StandaloneScreen.BackupRestore)
+  }
+
+  fun consumeIncomingBackup(): com.example.data.backup.IncomingBackup? {
+    val file = _incomingBackup.value
+    _incomingBackup.value = null
+    return file
+  }
+
   fun selectTab(tab: MainTab) {
     feedbackManager.performTapFeedback()
     val targetRoute = SarimRoute.routeForTab(tab)

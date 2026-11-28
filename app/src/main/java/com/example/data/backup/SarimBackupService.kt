@@ -55,7 +55,7 @@ class SarimBackupService(
      */
     fun isAllowedEncryptedUpload(fileName: String?, bytes: ByteArray): Boolean {
       val cleanName = fileName?.trim().orEmpty()
-      if (cleanName.isNotEmpty() && !cleanName.endsWith(".gznd", ignoreCase = true)) {
+      if (cleanName.isNotEmpty() && !BackupFiles.hasBackupExtension(cleanName)) {
         return false
       }
       return SarimBackupCrypto.looksEncrypted(bytes)

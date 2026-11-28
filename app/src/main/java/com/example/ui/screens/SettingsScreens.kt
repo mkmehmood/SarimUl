@@ -263,14 +263,14 @@ fun BackupRestoreScreen(
   }
 
   val createDocLauncher = rememberLauncherForActivityResult(
-    contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
+    contract = ActivityResultContracts.CreateDocument(com.example.data.backup.BackupFiles.MIME),
   ) { uri ->
     val bytes = pendingBackup
     pendingBackup = null
     if (uri != null && bytes != null) {
       scope.launch {
         try {
-          withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } }
+          withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes); it.flush() } }
           viewModel.showDialog(AppDialogRequest("Backup Created", "Encrypted backup saved. The file needs your account password to restore.", tone = DialogTone.SUCCESS, confirmLabel = "OK", cancelLabel = null))
         } catch (e: Exception) {
           fail("Backup Failed", e.message ?: "Unable to write backup file.")
@@ -291,7 +291,7 @@ fun BackupRestoreScreen(
               if (idx >= 0 && c.moveToFirst()) c.getString(idx) else null
             } ?: uri.lastPathSegment
           }
-          if (!displayName.isNullOrBlank() && !displayName.trim().endsWith(".gznd", ignoreCase = true)) {
+          if (!displayName.isNullOrBlank() && !com.example.data.backup.BackupFiles.hasBackupExtension(displayName)) {
             fail("Unsupported file", "Only encrypted .gznd backup files can be restored.")
             return@launch
           }
@@ -305,6 +305,16 @@ fun BackupRestoreScreen(
           fail("Restore Failed", e.message ?: "Unable to read file.")
         }
       }
+    }
+  }
+
+  val incomingBackup by viewModel.incomingBackup.collectAsStateWithLifecycle()
+  LaunchedEffect(incomingBackup) {
+    val file = viewModel.consumeIncomingBackup() ?: return@LaunchedEffect
+    if (SarimBackupService.isAllowedEncryptedUpload(file.name, file.bytes)) {
+      askPasswordAndOpen(file.bytes)
+    } else {
+      fail("Unsupported file", "Only encrypted .gznd backup files can be restored.")
     }
   }
 
@@ -328,20 +338,28 @@ fun BackupRestoreScreen(
               val bytes = viewModel.backupService.createEncryptedBackup(email, password, uid)
               val name = "NaswarDealers_SecureBackup_${SarimFormat.dateInput(System.currentTimeMillis())}.gznd"
               if (share) {
-                val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-                val file = File(dir, name).apply { writeBytes(bytes) }
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                val (_, uri) = com.example.data.backup.BackupFiles.shareFile(context, name, bytes)
                 val intent = Intent(Intent.ACTION_SEND).apply {
                   type = "application/octet-stream"
                   putExtra(Intent.EXTRA_STREAM, uri)
+                  putExtra(Intent.EXTRA_SUBJECT, name)
                   addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 com.example.util.AppLockGuard.suppressFor()
                 context.startActivity(Intent.createChooser(intent, "Share Backup").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
               } else {
-                com.example.util.AppLockGuard.suppressFor()
-                pendingBackup = bytes
-                createDocLauncher.launch(name)
+                // Download straight to the Downloads folder; fall back to "Save as" when that isn't possible.
+                val saved = withContext(Dispatchers.IO) { com.example.data.backup.BackupFiles.saveToDownloads(context, name, bytes) }
+                saved.fold(
+                  onSuccess = { where ->
+                    viewModel.showDialog(AppDialogRequest("Backup Downloaded", "Saved as $where.\n\nOpen the file from your file manager to restore it here; it needs your account password.", tone = DialogTone.SUCCESS, confirmLabel = "OK", cancelLabel = null))
+                  },
+                  onFailure = {
+                    com.example.util.AppLockGuard.suppressFor()
+                    pendingBackup = bytes
+                    createDocLauncher.launch(name)
+                  },
+                )
               }
             } catch (e: Exception) {
               fail("Backup Failed", e.message ?: "Encryption failed.")
@@ -1174,12 +1192,6 @@ private fun SoundHapticsDropdownCard(
             Text(selectedLabel, color = accentColor, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Text(selectedDescription, color = palette.textMuted, fontSize = 12.sp)
           }
-          Icon(
-            Icons.Rounded.ArrowDropDown,
-            contentDescription = if (expanded) "Hide options" else "Show options",
-            tint = palette.textMuted,
-            modifier = Modifier.size(24.dp).rotate(if (expanded) 180f else 0f),
-          )
         }
       }
       DropdownMenu(

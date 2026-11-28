@@ -13,6 +13,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.remote.SarimPush
 import com.example.data.remote.authStateFlow
@@ -51,6 +55,20 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  /** An encrypted `.gznd` backup opened via "Open with" or the share sheet; restored once signed in. */
+  private var pendingBackupImport by mutableStateOf<com.example.data.backup.IncomingBackup?>(null)
+
+  private fun readBackupIntent(intent: Intent?) {
+    val uri = com.example.data.backup.BackupFiles.uriFromIntent(intent) ?: return
+    // Consume so a rotation / resume doesn't re-open the same file.
+    intent?.data = null
+    intent?.action = Intent.ACTION_MAIN
+    lifecycleScope.launch {
+      val file = withContext(Dispatchers.IO) { com.example.data.backup.BackupFiles.readIncoming(applicationContext, uri) }
+      if (file != null) pendingBackupImport = file
+    }
+  }
+
   override fun onStart() {
     super.onStart()
     com.example.work.AppForeground.visible.set(true)
@@ -67,13 +85,14 @@ class MainActivity : ComponentActivity() {
     super.onNewIntent(intent)
     setIntent(intent)
     readPushTap(intent)
+    readBackupIntent(intent)
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
     SarimPush.ensureChannel(applicationContext)
-    if (savedInstanceState == null) readPushTap(intent)
+    if (savedInstanceState == null) { readPushTap(intent); readBackupIntent(intent) }
     setContent {
       val viewModel: SarimViewModel = viewModel()
       val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -112,6 +131,14 @@ class MainActivity : ComponentActivity() {
         if (target != null && state.isAuthenticated && !state.showSplash && !state.isLockedByFingerprint) {
           viewModel.openNotificationTarget(target)
           pendingPushTarget = null
+        }
+      }
+
+      LaunchedEffect(pendingBackupImport, state.isAuthenticated, state.showSplash, state.isLockedByFingerprint) {
+        val file = pendingBackupImport
+        if (file != null && state.isAuthenticated && !state.showSplash && !state.isLockedByFingerprint) {
+          viewModel.openBackupImport(file)
+          pendingBackupImport = null
         }
       }
 
