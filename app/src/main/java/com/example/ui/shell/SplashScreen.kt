@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -99,15 +100,76 @@ private val SPLASH_QUOTES: List<Pair<String, String>> = listOf(
   "The way to get started is to quit talking and begin doing." to "Walt Disney",
 )
 
+/**
+ * Splash screen. When [locked] (fingerprint lock on) the same screen stays up and the system
+ * fingerprint / screen-lock prompt is shown over it, exactly like the web `#splash-screen.splash-locked`;
+ * [onUnlocked] runs after a successful unlock.
+ */
 @Composable
-fun SplashScreen(onFinished: () -> Unit) {
+fun SplashScreen(
+  onFinished: () -> Unit,
+  locked: Boolean = false,
+  onUnlocked: () -> Unit = {},
+) {
   val palette = LocalSarimPalette.current
+  val context = LocalContext.current
   var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
   val selectedQuote = remember { SPLASH_QUOTES.random() }
 
-  LaunchedEffect(Unit) {
-    delay(1500)
-    onFinished()
+  LaunchedEffect(locked) {
+    if (!locked) {
+      delay(1500)
+      onFinished()
+    }
+  }
+
+  // ---- unlock over the splash (web app-lock.js: settle, prompt, retry < 5 times, retry on resume) ----
+  var failures by remember { mutableIntStateOf(0) }
+  var busy by remember { mutableStateOf(false) }
+  var retryTick by remember { mutableIntStateOf(0) }
+  var retryDelayMs by remember { mutableLongStateOf(350L) }
+  val currentOnUnlocked by rememberUpdatedState(onUnlocked)
+
+  LaunchedEffect(locked, retryTick) {
+    if (!locked) return@LaunchedEffect
+    delay(retryDelayMs)
+    if (busy) return@LaunchedEffect
+    busy = true
+    com.example.util.AppUnlock.authenticate(
+      context,
+      onSuccess = {
+        busy = false
+        failures = 0
+        currentOnUnlocked()
+      },
+      onFailure = { kind, _ ->
+        busy = false
+        when (kind) {
+          com.example.util.AppUnlock.Failure.UNAVAILABLE -> currentOnUnlocked() // nothing to enforce on this device
+          else -> {
+            failures += 1
+            if (failures < 5) {
+              retryDelayMs = if (kind == com.example.util.AppUnlock.Failure.CANCELLED) 1200L else 2000L
+              retryTick += 1
+            }
+          }
+        }
+      },
+    )
+  }
+  DisposableEffect(locked) { onDispose { if (locked) com.example.util.AppUnlock.cancel() } }
+
+  val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+  DisposableEffect(lifecycleOwner, locked) {
+    val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
+      if (locked && event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && !busy) {
+        failures = 0
+        retryDelayMs = 250L
+        retryTick += 1
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(obs)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
   }
 
   LaunchedEffect(Unit) {
@@ -158,7 +220,11 @@ fun SplashScreen(onFinished: () -> Unit) {
           listOf(Color(0xFF060A08), Color(0xFF0B1C14), Color(0xFF060A08))
         )
       )
-      .clickable { onFinished() }
+      .clickable {
+        if (locked) {
+          if (!busy) { failures = 0; retryDelayMs = 0L; retryTick += 1 }
+        } else onFinished()
+      }
       .systemBarsPadding()
       .padding(horizontal = 24.dp, vertical = 22.dp),
   ) {
@@ -397,33 +463,35 @@ fun SplashScreen(onFinished: () -> Unit) {
         )
       }
 
-      // Bottom footer dot + PREPARING YOUR DAY
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.padding(bottom = 6.dp),
-      ) {
-        Box(
-          modifier = Modifier
-            .size(14.dp)
-            .clip(CircleShape)
-            .background(palette.green.copy(alpha = 0.22f)),
-          contentAlignment = Alignment.Center,
+      if (!locked) {
+        // Bottom footer dot + PREPARING YOUR DAY
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          modifier = Modifier.padding(bottom = 6.dp),
         ) {
           Box(
             modifier = Modifier
-              .size(6.dp)
+              .size(14.dp)
               .clip(CircleShape)
-              .background(palette.green),
+              .background(palette.green.copy(alpha = 0.22f)),
+            contentAlignment = Alignment.Center,
+          ) {
+            Box(
+              modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(palette.green),
+            )
+          }
+          Text(
+            text = "PREPARING YOUR DAY",
+            color = Color.White.copy(alpha = 0.78f),
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 1.8.sp,
           )
         }
-        Text(
-          text = "PREPARING YOUR DAY",
-          color = Color.White.copy(alpha = 0.78f),
-          fontSize = 10.5.sp,
-          fontWeight = FontWeight.Medium,
-          letterSpacing = 1.8.sp,
-        )
       }
     }
   }

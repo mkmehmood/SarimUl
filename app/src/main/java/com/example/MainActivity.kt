@@ -168,8 +168,13 @@ class MainActivity : ComponentActivity() {
       ) {
       SarimTheme(themeMode = state.prefs.themeMode) {
         when {
-          state.showSplash -> {
-            SplashScreen(onFinished = { viewModel.dismissSplash() })
+          // The splash doubles as the lock screen (web parity): same screen, fingerprint prompt over it.
+          state.showSplash || (state.isLockedByFingerprint && state.isAuthenticated) -> {
+            SplashScreen(
+              onFinished = { viewModel.dismissSplash() },
+              locked = state.isLockedByFingerprint && !state.showSplash,
+              onUnlocked = { viewModel.unlockFingerprint() },
+            )
           }
           !state.isAuthenticated -> {
             AuthScreen(
@@ -179,12 +184,6 @@ class MainActivity : ComponentActivity() {
               onClearAuthError = { viewModel.clearAuthError() },
               onGoogleAuthSuccess = { viewModel.onFirebaseAuthChanged(viewModel.syncManager.currentUser()) },
               onEnterOfflineMode = { emailHint -> viewModel.enterOfflineSession(emailHint) },
-            )
-          }
-          state.isLockedByFingerprint -> {
-            FingerprintLockScreen(
-              displayName = state.signedInDisplayName,
-              onUnlocked = { viewModel.unlockFingerprint() },
             )
           }
           else -> {
