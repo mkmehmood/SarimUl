@@ -674,21 +674,25 @@ fun AddRawMaterialScreen(
             )
           }
           "NEW" -> {
-            SarimTextField(
-              value = newSupplierName,
-              onValueChange = { newSupplierName = it },
-              label = "Supplier name",
-              placeholder = "Company or person",
-              testTag = "factorySupplierName",
-            )
-            SarimTextField(
-              value = newSupplierPhone,
-              onValueChange = { newSupplierPhone = it },
-              label = "Phone",
-              placeholder = "Phone number",
-              keyboardType = KeyboardType.Phone,
-              testTag = "factorySupplierPhone",
-            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+              SarimTextField(
+                value = newSupplierName,
+                onValueChange = { newSupplierName = it },
+                label = "Supplier name",
+                placeholder = "Company or person",
+                modifier = Modifier.weight(1f),
+                testTag = "factorySupplierName",
+              )
+              SarimTextField(
+                value = newSupplierPhone,
+                onValueChange = { newSupplierPhone = it },
+                label = "Phone",
+                placeholder = "Phone number",
+                keyboardType = KeyboardType.Phone,
+                modifier = Modifier.weight(1f),
+                testTag = "factorySupplierPhone",
+              )
+            }
             SarimCheckboxRow(
               checked = true,
               onCheckedChange = {},

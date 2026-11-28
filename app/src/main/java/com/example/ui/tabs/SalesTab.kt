@@ -351,15 +351,31 @@ fun SalesTab(
 
         when (mode) {
           SalesMode.SALE -> {
-            SarimTextField(
-              value = quantityText,
-              onValueChange = { quantityText = it },
-              label = "Quantity (kg)",
-              placeholder = "0.000",
-              suffixText = "kg",
-              keyboardType = KeyboardType.Decimal,
-              testTag = "cust_quantity",
-            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+              SarimTextField(
+                value = quantityText,
+                onValueChange = { quantityText = it },
+                label = "Quantity (kg)",
+                placeholder = "0.000",
+                suffixText = "kg",
+                keyboardType = KeyboardType.Decimal,
+                modifier = Modifier.weight(1f),
+                testTag = "cust_quantity",
+              )
+              if (!isRepSelected) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                  SarimFieldLabel("Payment")
+                  SarimToggleGroup(
+                    options = PaymentChoice.entries,
+                    selected = paymentChoice,
+                    labelOf = { it.label },
+                    onSelect = { paymentChoice = it },
+                    colorOf = { if (it == PaymentChoice.CASH) palette.green else palette.amber },
+                    testTagPrefix = "sales_payment",
+                  )
+                }
+              }
+            }
 
             if (state.stores.isNotEmpty()) {
               SarimFieldLabel("Supply")
@@ -376,16 +392,6 @@ fun SalesTab(
             if (isRepSelected) {
               SarimCallout("Rep deliveries are saved on Credit and reconciled later in Calculator (excluded from Direct Customers & Daily Ledger).", palette.cyan)
             } else {
-              SarimFieldLabel("Payment")
-              SarimToggleGroup(
-                options = PaymentChoice.entries,
-                selected = paymentChoice,
-                labelOf = { it.label },
-                onSelect = { paymentChoice = it },
-                colorOf = { if (it == PaymentChoice.CASH) palette.green else palette.amber },
-                testTagPrefix = "sales_payment",
-              )
-
               if (paymentChoice == PaymentChoice.CASH) {
                 SarimCheckboxRow(
                   checked = saleAddToLedger,

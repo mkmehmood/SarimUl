@@ -174,16 +174,22 @@ fun RepSalesTab(
         if (editingRepTxId != null) {
           SarimCallout("Editing entry · Saving updates the original record.", palette.amber)
         }
-        SarimDatePickerField("Date", dateEpoch, onDateSelected = { dateEpoch = it }, testTag = "rep_date")
-        SarimSearchFieldWithDropdown(
-          value = customerName,
-          onValueChange = { customerName = it },
-          label = "Customer Name",
-          placeholder = "Search customer...",
-          suggestions = repCustomers.map { it.name },
-          onSuggestionSelected = { customerName = it },
-          testTag = "rep_cust_name",
-        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+          Box(modifier = Modifier.weight(1f)) {
+            SarimDatePickerField("Date", dateEpoch, onDateSelected = { dateEpoch = it }, testTag = "rep_date")
+          }
+          Box(modifier = Modifier.weight(1f)) {
+            SarimSearchFieldWithDropdown(
+              value = customerName,
+              onValueChange = { customerName = it },
+              label = "Customer Name",
+              placeholder = "Search customer...",
+              suggestions = repCustomers.map { it.name },
+              onSuggestionSelected = { customerName = it },
+              testTag = "rep_cust_name",
+            )
+          }
+        }
         if (isNewCust) {
           SarimTextField(newCustPhone, { newCustPhone = it }, "Mobile number", placeholder = "03XX-XXXXXXX", keyboardType = KeyboardType.Phone)
         }
@@ -191,9 +197,13 @@ fun RepSalesTab(
           SarimStatTile("Current Debt", SarimFormat.formatRs(matchedCust.currentCredit, true, hideMoney), Modifier.fillMaxWidth(), palette.amber)
         }
         if (mode == RepTxMode.SALE) {
-          SarimTextField(quantityText, { quantityText = it }, "Quantity (kg)", placeholder = "0.000", suffixText = "kg", keyboardType = KeyboardType.Decimal)
-          SarimFieldLabel("Payment Type")
-          SarimToggleGroup(RepPayType.entries, payType, { it.label }, { payType = it }, colorOf = { if (it == RepPayType.CASH) palette.green else palette.amber })
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+            SarimTextField(quantityText, { quantityText = it }, "Quantity (kg)", modifier = Modifier.weight(1f), placeholder = "0.000", suffixText = "kg", keyboardType = KeyboardType.Decimal)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              SarimFieldLabel("Payment Type")
+              SarimToggleGroup(RepPayType.entries, payType, { it.label }, { payType = it }, colorOf = { if (it == RepPayType.CASH) palette.green else palette.amber })
+            }
+          }
         } else {
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
             SarimTextField(amountReceivedText, { amountReceivedText = it }, "Amount Received (₨)", modifier = Modifier.weight(1f), placeholder = "0.00", prefixText = "Rs", keyboardType = KeyboardType.Decimal)
