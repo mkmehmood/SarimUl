@@ -65,8 +65,7 @@ object AppUnlock {
             activeSignal = null
             val kind = when (errorCode) {
               BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED,
-              BiometricPrompt.BIOMETRIC_ERROR_CANCELED,
-              BiometricPrompt.BIOMETRIC_ERROR_NEGATIVE_BUTTON -> Failure.CANCELLED
+              BiometricPrompt.BIOMETRIC_ERROR_CANCELED -> Failure.CANCELLED
               BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS,
               BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT,
               BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE,
