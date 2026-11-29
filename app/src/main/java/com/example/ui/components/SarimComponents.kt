@@ -862,18 +862,12 @@ fun InitialsAvatar(
       )
     }
     if (badgeText.isNotBlank()) {
-      Surface(
-        shape = RoundedCornerShape(50),
-        color = palette.amber,
-      ) {
-        Text(
-          text = badgeText,
-          color = Color(0xFF1A1000),
-          fontSize = 8.5.sp,
-          fontWeight = FontWeight.Bold,
-          modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-        )
-      }
+      // Manual ledger book number: plain digits, no coloured pill.
+      Text(
+        text = badgeText,
+        color = palette.textPrimary,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Bold,
+      )
     }
-  }
 }
