@@ -328,7 +328,7 @@ class SarimLinksAndGuardsTest {
 
     // Cash guard on PAYMENT_IN delete: add cash IN 1000 then spend it via EXPENSE so netCash drops -> deleting PAYMENT_IN blocked
     val pIn = repo.savePaymentTransaction(null, now, "PAYMENT_IN", "Investor", 1000.0, "", "", false)
-    val breakBeforeSpend = SarimLinkEngine.computeCashInHandBreakdown(dao.getAllSales(), dao.getAllSettlements(), dao.getAllPaymentTransactions(), dao.getAllFactoryBatches())
+    val breakBeforeSpend = SarimLinkEngine.computeCashInHandBreakdown(dao.getAllSales(), dao.getAllSettlements(), dao.getAllPaymentTransactions(), dao.getAllFactoryBatches(), productions = dao.getAllProductionEntries())
     // Spend all cash + leave < pIn.amount remaining net cash
     repo.savePaymentTransaction(null, now, "EXPENSE", "Rent", breakBeforeSpend.netCash, "", "", false)
     assertThrows(IllegalStateException::class.java) {
