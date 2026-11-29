@@ -67,12 +67,15 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Web `finance.js::periodTotals/rowReceived`: (total sale, total received) for a customer's rows; opening/old-debt and money-out rows count for neither. */
+/**
+ * (total sale, total received) for a customer's rows, so Total Sale - Received = Debt. Old debt is the customer's earlier
+ * credit purchase, so it counts as a sale (never as received unless it was actually paid); money-out counts for neither.
+ */
 private fun periodTotalsOf(rows: List<com.example.data.local.SaleTransactionEntity>): Pair<Double, Double> {
   var sale = 0.0
   var received = 0.0
   rows.forEach { t ->
-    if (t.isDeleted || t.isMerged || t.mode == "OLD_DEBT" || t.transactionType == "OLD_DEBT") return@forEach
+    if (t.isDeleted || t.isMerged) return@forEach
     if (t.mode == "MONEY_OUT" || t.isMoneyOut) return@forEach
     if (t.isRepReturn || t.paymentType == "REP_RETURN") {
       received += t.returnValue.coerceAtLeast(0.0)
