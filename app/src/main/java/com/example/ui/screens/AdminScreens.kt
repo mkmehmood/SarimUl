@@ -107,6 +107,7 @@ fun AppAccountsScreen(
         value = fullName,
         onValueChange = { fullName = it },
         label = "Name",
+        maxLength = 80,
         placeholder = "full name",
         testTag = "acct_new_name",
       )

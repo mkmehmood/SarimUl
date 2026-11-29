@@ -1060,6 +1060,7 @@ private fun LineItemsPopupDialog(
           value = catText,
           onValueChange = { catText = it },
           label = "Category",
+          maxLength = 80,
           placeholder = categoryPlaceholder,
           suggestions = knownCategories,
           onSuggestionSelected = { catText = it },

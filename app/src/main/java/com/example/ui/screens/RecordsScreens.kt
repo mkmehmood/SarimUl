@@ -570,6 +570,7 @@ fun AddRawMaterialScreen(
               value = materialName,
               onValueChange = { materialName = it },
               label = "Search or add material",
+              maxLength = 80,
               placeholder = "Search saved materials or type a new one",
               suggestions = materials.map { it.name },
               onSuggestionSelected = { picked ->
@@ -679,6 +680,7 @@ fun AddRawMaterialScreen(
                 value = newSupplierName,
                 onValueChange = { newSupplierName = it },
                 label = "Supplier name",
+                maxLength = 80,
                 placeholder = "Company or person",
                 modifier = Modifier.weight(1f),
                 testTag = "factorySupplierName",

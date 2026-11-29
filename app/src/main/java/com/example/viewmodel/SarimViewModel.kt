@@ -31,6 +31,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 data class SarimUiState(
@@ -2110,7 +2111,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     launchSafely(errorTitle = "Link Repair Failed") {
       val repaired = repository.repairSaleLinks()
       postStatus(
-        if (repaired > 0) "Repaired $repaired linked sale/collection record(s)" else "All sale/collection links are clean"
+        if (repaired > 0) fixSyncMessage("Repaired $repaired linked sale/collection record(s)") else "All sale/collection links are clean"
       )
     }
   }
@@ -2165,10 +2166,32 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
+  /**
+   * Port of the web `syncOutcome` / `syncMessage`: after an Overview fix, say whether it already
+   * reached the person's other devices, is queued for when they are back online, or stays on this device.
+   */
+  private suspend fun fixSyncMessage(base: String): String {
+    val st = _uiState.value
+    if (!st.isAuthenticated || st.isOfflineSession) return "$base on this device"
+    var pending = runCatching { syncRepo.countPendingSync() }.getOrDefault(0)
+    if (isNetworkConnected() && pending > 0) {
+      autoSyncMutex.withLock {
+        runCatching { syncRepo.syncWithFirestore(isGated = st.isGatedSession, session = currentSessionInfo()) }
+      }
+      pending = runCatching { syncRepo.countPendingSync() }.getOrDefault(pending)
+    }
+    return if (!isNetworkConnected() || pending > 0) {
+      "$base. It will sync to your other devices when you are back online"
+    } else {
+      "$base and synced to your other devices"
+    }
+  }
+
   fun applyAuditFix(finding: AuditFinding, newValueRaw: String) {
     if (finding.recordType == "LINK_REPAIR" || finding.fixKind == AuditFixKind.LINK_REPAIR) {
-      launchSafely(errorTitle = "Link Repair Failed", successMessage = "Repaired sale & collection links") {
+      launchSafely(errorTitle = "Link Repair Failed") {
         repository.applyAuditFix("LINK_REPAIR", finding.recordId, finding.fieldKey, "")
+        postStatus(fixSyncMessage("Repaired sale & collection links"))
       }
       return
     }
@@ -2179,8 +2202,9 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
           showDialog(AppDialogRequest("Invalid Value", "Enter a valid non-negative number.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
           return
         }
-        launchSafely(errorTitle = "Audit Fix Failed", successMessage = "Updated record successfully") {
+        launchSafely(errorTitle = "Audit Fix Failed") {
           repository.applyAuditFix(finding.recordType, finding.recordId, finding.fieldKey, valNum.toString())
+          postStatus(fixSyncMessage("Saved"))
         }
       }
       AuditFixKind.DATE -> {
@@ -2189,8 +2213,9 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
           showDialog(AppDialogRequest("Invalid Date", "Select a valid date.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
           return
         }
-        launchSafely(errorTitle = "Audit Fix Failed", successMessage = "Updated record date") {
+        launchSafely(errorTitle = "Audit Fix Failed") {
           repository.applyAuditFix(finding.recordType, finding.recordId, finding.fieldKey.ifBlank { "dateEpoch" }, epoch.toString())
+          postStatus(fixSyncMessage("Saved"))
         }
       }
       AuditFixKind.BOOLEAN,
@@ -2202,8 +2227,9 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
           showDialog(AppDialogRequest("Selection Required", "Please select a valid value to apply this fix.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
           return
         }
-        launchSafely(errorTitle = "Audit Fix Failed", successMessage = "Updated record successfully") {
+        launchSafely(errorTitle = "Audit Fix Failed") {
           repository.applyAuditFix(finding.recordType, finding.recordId, finding.fieldKey, newValueRaw)
+          postStatus(fixSyncMessage("Saved"))
         }
       }
       AuditFixKind.DELETE_ONLY -> deleteAuditFindingRecord(finding)
@@ -2216,8 +2242,9 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
       postStatus("This record cannot be deleted directly from audit")
       return
     }
-    launchSafely(errorTitle = "Delete Record Failed", successMessage = "Record moved to Recycle Bin") {
+    launchSafely(errorTitle = "Delete Record Failed") {
       repository.deleteAuditRecord(finding.recordType, finding.recordId)
+      postStatus(fixSyncMessage("Deleted (moved to the Recycle Bin)"))
     }
   }
 }

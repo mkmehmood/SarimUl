@@ -679,6 +679,7 @@ fun DailyLedgerScreen(
             value = selectedCategory,
             onValueChange = { selectedCategory = it },
             label = "Category",
+            maxLength = 80,
             placeholder = "Search or type category...",
             suggestions = allSuggestions,
             onSuggestionSelected = { selectedCategory = it },

@@ -183,6 +183,7 @@ fun RepSalesTab(
               value = customerName,
               onValueChange = { customerName = it },
               label = "Customer Name",
+              maxLength = 80,
               placeholder = "Search customer...",
               suggestions = repCustomers.map { it.name },
               onSuggestionSelected = { customerName = it },
