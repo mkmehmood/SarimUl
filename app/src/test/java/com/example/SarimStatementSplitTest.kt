@@ -14,7 +14,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class SarimStatementSplitTest {
   private fun credit(id: String, v: Double, name: String = "Ali") = SaleTransactionEntity(
-    id = id, dateEpoch = 1_700_000_000_000L, mode = "SALE", customerName = name, totalValue = v, paymentType = "CREDIT",
+    id = id, dateEpoch = 1_700_000_000_000L, mode = "SALE", customerId = "c-$name", customerName = name, totalValue = v, paymentType = "CREDIT",
   )
 
   @Test
