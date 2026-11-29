@@ -571,17 +571,6 @@ fun <T> AccordionHistoryList(
                             }
                           }
                         }
-                        val dayShare = actions?.onDayAction
-                        if (dayShare != null) {
-                          Row(modifier = Modifier.fillMaxWidth().padding(end = 4.dp), horizontalArrangement = Arrangement.End) {
-                            IconButton(
-                              onClick = { dayShare(d.items.map { it.item }) },
-                              modifier = Modifier.size(48.dp),
-                            ) {
-                              Icon(Icons.Rounded.Share, contentDescription = actions?.dayActionLabel ?: "Share invoice", tint = palette.cyan, modifier = Modifier.size(20.dp))
-                            }
-                          }
-                        }
                         HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.4f))
                         Column(
                           modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -590,6 +579,28 @@ fun <T> AccordionHistoryList(
                           d.items.forEachIndexed { idx, rec ->
                             LedgerRow(rec, idx) {
                               if (onItemClick != null) onItemClick(rec) else sheetRec = rec
+                            }
+                          }
+                          val dayAction = actions?.onDayAction
+                          if (dayAction != null) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.End) {
+                              Surface(
+                                shape = RoundedCornerShape(50),
+                                color = lerp(scheme.surfaceContainerHigh, palette.cyan, 0.16f),
+                                modifier = Modifier
+                                  .defaultMinSize(minHeight = 48.dp)
+                                  .clip(RoundedCornerShape(50))
+                                  .clickable { dayAction(d.items.map { it.item }) },
+                              ) {
+                                Row(
+                                  modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                  verticalAlignment = Alignment.CenterVertically,
+                                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                  Icon(Icons.Rounded.Share, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(16.dp))
+                                  Text(actions?.dayActionLabel ?: "Invoice", color = palette.cyan, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                }
+                              }
                             }
                           }
                         }
