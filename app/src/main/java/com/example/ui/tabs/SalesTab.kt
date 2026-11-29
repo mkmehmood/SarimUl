@@ -181,6 +181,8 @@ fun SalesTab(
 
   val repOptions = remember(snap?.repsList) { listOf("Direct") + (snap?.repsList ?: emptyList()) }
   val reconciledReturns = remember(state.settlements) { SarimLinkEngine.reconciledRepReturnIds(state.settlements) }
+  // Web Sales tab `_balAfter`: live running balance per admin customer (oldest → newest).
+  val balAfter = remember(state.sales, state.settlements) { SarimLinkEngine.runningBalances(state.sales.filter { !it.isRepSale }, state.settlements) }
 
   val repOutstanding = remember(selectedRep, isRepSelected, state.sales, state.settlements, editingSaleId) {
     if (!isRepSelected) 0.0
@@ -992,7 +994,7 @@ fun SalesTab(
           chipText = chipLabel,
           chipColor = chipColor,
           showStripe = !s.creditReceived && !s.isRepReturn && s.mode == "SALE" && s.paymentType == "CREDIT",
-          detailMetrics = buildSaleMetrics(s, hideMoney),
+          detailMetrics = buildSaleMetrics(s, hideMoney, balAfter[s.id]),
         )
       }
       AccordionHistoryList(
@@ -1026,7 +1028,7 @@ fun SalesTab(
         else -> s.mode
       },
       badgeColor = if (isCash || s.creditReceived || s.isRepReturn) palette.green else palette.amber,
-      metrics = buildSaleMetrics(s, hideMoney),
+      metrics = buildSaleMetrics(s, hideMoney, balAfter[s.id]),
       onDismiss = { sheetSale = null },
       extraActionLabel = if (!s.isRepReturn) "Invoice" else null,
       extraActionIcon = if (!s.isRepReturn) Icons.Rounded.Share else null,
@@ -1036,7 +1038,7 @@ fun SalesTab(
           val data = cust?.let {
             StatementData.salesDayInvoice(
               if (s.isRepSale) StatementKind.REP else StatementKind.CUSTOMER,
-              it, customerSalesOf(state, it), SarimFormat.dateInput(s.dateEpoch), hideMoney,
+              it, customerSalesOf(state, it), SarimFormat.dateInput(s.dateEpoch), hideMoney, state.settlements,
             )
           }
           if (data == null) viewModel.postStatus("Nothing to invoice for this day.")
@@ -1143,7 +1145,9 @@ private fun displaySaleAmount(s: SaleTransactionEntity): Double = when {
   else -> s.totalValue
 }
 
-private fun buildSaleMetrics(s: SaleTransactionEntity, hideMoney: Boolean): List<Pair<String, String>> = buildList {
+/** [balanceAfter] is the live running balance (web Sales tab `_balAfter`), shown first like the web detail rows. */
+private fun buildSaleMetrics(s: SaleTransactionEntity, hideMoney: Boolean, balanceAfter: Double?): List<Pair<String, String>> = buildList {
+  if (balanceAfter != null) add("Balance after" to balanceAfterText(balanceAfter, hideMoney, showSymbol = false))
   add("Mode" to s.mode)
   if (s.storeName.isNotBlank()) add("Store" to s.storeName)
   when {
@@ -1152,7 +1156,6 @@ private fun buildSaleMetrics(s: SaleTransactionEntity, hideMoney: Boolean): List
       add("Expired Qty" to SarimFormat.formatKg(s.expiredQtyKg))
       add("Returned Qty" to SarimFormat.formatKg(s.returnedQtyKg))
       add("Goods Credit" to SarimFormat.formatRs(s.returnValue, false, hideMoney))
-      add("Balance After" to SarimFormat.formatRs(s.balanceAfter, false, hideMoney))
     }
     s.mode == "SALE" -> {
       add("Quantity" to SarimFormat.formatKg(s.quantityKg))
@@ -1163,7 +1166,6 @@ private fun buildSaleMetrics(s: SaleTransactionEntity, hideMoney: Boolean): List
       add("Payment" to s.paymentType)
       add("Rep" to s.repName.ifBlank { "Direct" })
       if (!s.repTransferFrom.isNullOrBlank()) add("Transferred From" to s.repTransferFrom)
-      add("Balance After" to SarimFormat.formatRs(s.balanceAfter, false, hideMoney))
     }
     else -> {
       add("Amount Received" to SarimFormat.formatRs(displaySaleAmount(s), false, hideMoney))
@@ -1171,7 +1173,6 @@ private fun buildSaleMetrics(s: SaleTransactionEntity, hideMoney: Boolean): List
         add("Expired Qty" to SarimFormat.formatKg(s.expiredQtyKg))
         if (s.expiredValue > 0.0) add("Expired Credit" to SarimFormat.formatRs(s.expiredValue, false, hideMoney))
       }
-      add("Balance After" to SarimFormat.formatRs(s.balanceAfter, false, hideMoney))
     }
   }
 }

@@ -88,6 +88,8 @@ fun RepSalesTab(
   var custFilter by remember { mutableStateOf("") }
   var editingRepTxId by remember { mutableStateOf<String?>(null) }
   var sheetRepSale by remember { mutableStateOf<SaleTransactionEntity?>(null) }
+  // Web rep-sales.js `_runBal`: live running balance per rep customer (oldest → newest).
+  val repBalAfter = remember(state.sales, state.settlements) { SarimLinkEngine.runningBalances(state.sales.filter { it.isRepSale }, state.settlements) }
   var selectedMapPinId by remember { mutableStateOf<String?>(null) }
   var askedLocationOnce by remember { mutableStateOf(false) }
   var pendingSaveCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -604,6 +606,7 @@ fun RepSalesTab(
           chipColor = if (isCash || s.creditReceived) palette.green else palette.amber,
           showStripe = !s.creditReceived && s.mode == "SALE" && s.paymentType == "CREDIT",
           detailMetrics = buildList {
+            repBalAfter[s.id]?.let { add("Balance after" to balanceAfterText(it, hideMoney, showSymbol = false)) }
             add("Mode" to s.mode)
             add("Rep" to s.repName.ifBlank { "Rep" })
             if (s.mode == "SALE") {
@@ -615,7 +618,6 @@ fun RepSalesTab(
               add("Received" to SarimFormat.formatRs(s.amountReceived, false, hideMoney))
               if (s.expiredQtyKg > 0.0) add("Expired Qty" to SarimFormat.formatKg(s.expiredQtyKg))
             }
-            add("Balance After" to SarimFormat.formatRs(s.balanceAfter, false, hideMoney))
           },
         )
       }
@@ -640,6 +642,7 @@ fun RepSalesTab(
       badgeText = if (s.mode == "SALE") (if (s.paymentType == "CASH") "PAID" else if (s.creditReceived) "SETTLED" else "PENDING") else s.mode,
       badgeColor = if (isCash || s.creditReceived) palette.green else palette.amber,
       metrics = buildList {
+        repBalAfter[s.id]?.let { add("Balance after" to balanceAfterText(it, hideMoney, showSymbol = false)) }
         add("Mode" to s.mode)
         add("Rep" to s.repName.ifBlank { "Rep" })
         if (s.mode == "SALE") {
@@ -651,14 +654,13 @@ fun RepSalesTab(
           add("Amount Received" to SarimFormat.formatRs(sheetDispAmt, false, hideMoney))
           if (s.expiredQtyKg > 0.0) add("Expired Qty" to SarimFormat.formatKg(s.expiredQtyKg))
         }
-        add("Balance After" to SarimFormat.formatRs(s.balanceAfter, false, hideMoney))
       },
       onDismiss = { sheetRepSale = null },
       extraActionLabel = "Invoice",
       extraActionIcon = Icons.Rounded.Share,
       onExtraAction = {
         val cust = state.customers.firstOrNull { !it.isDeleted && it.isRepCustomer && (it.id == s.customerId || it.name.equals(s.customerName, ignoreCase = true)) }
-        val data = cust?.let { StatementData.salesDayInvoice(StatementKind.REP, it, customerSalesOf(state, it), SarimFormat.dateInput(s.dateEpoch), state.hideMoneyFigures) }
+        val data = cust?.let { StatementData.salesDayInvoice(StatementKind.REP, it, customerSalesOf(state, it), SarimFormat.dateInput(s.dateEpoch), state.hideMoneyFigures, state.settlements) }
         if (data == null) viewModel.postStatus("Nothing to invoice for this day.")
         else StatementData.shareDayInvoice(context, data)?.let { viewModel.postStatus(it) }
       },
