@@ -56,6 +56,10 @@ data class RecordRow(
   /** Show the initials avatar (web `avatar` != 'none'). */
   val showAvatar: Boolean = true,
   val avatarBadge: String = "",
+  /** Profile photo from the Add/Edit screen; replaces the initials when present. */
+  val avatarPhoto: String = "",
+  /** Tap on the avatar photo (opens the image popup). */
+  val onAvatarClick: (() -> Unit)? = null,
   val flag: String? = null,
   val details: List<RecordDetail> = emptyList(),
   val amount: String,
@@ -157,7 +161,7 @@ private fun RecordRowView(row: RecordRow) {
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     if (row.showAvatar) {
-      InitialsAvatar(row.name, avatarColorForName(row.name), sizeDp = 40.dp, badgeText = row.avatarBadge)
+      InitialsAvatar(row.name, avatarColorForName(row.name), sizeDp = 40.dp, badgeText = row.avatarBadge, photoUri = row.avatarPhoto, onPhotoClick = row.onAvatarClick)
     }
     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

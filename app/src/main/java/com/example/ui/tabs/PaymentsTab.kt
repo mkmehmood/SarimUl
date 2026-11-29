@@ -137,6 +137,7 @@ fun PaymentsTab(
   var unifiedPeriod by remember { mutableStateOf(UnifiedPeriod.MONTH) }
   var editingTxId by remember { mutableStateOf<String?>(null) }
   var sheetPayment by remember { mutableStateOf<PaymentTransactionEntity?>(null) }
+  val listState = androidx.compose.foundation.lazy.rememberLazyListState()
   var prevDayRef by remember { mutableLongStateOf(state.currentLocalDayEpoch) }
 
   LaunchedEffect(state.currentLocalDayEpoch) {
@@ -182,7 +183,51 @@ fun PaymentsTab(
     else -> false
   }
 
+  /** Loads a payment into the Transaction Manager for editing (Payments tab sheet or entity screen Edit). */
+  fun startEdit(p: PaymentTransactionEntity) {
+    val isTransfer = state.paymentTransfers.any { !it.isDeleted && (it.outDocId == p.id || it.inDocId == p.id) }
+    val hasConsumedCredit = p.type == "PAYMENT_IN" && state.paymentTransactions.any { other ->
+      !other.isDeleted && other.type == "PAYMENT_OUT" &&
+        com.example.data.local.JsonCodecs.decodeConsumedCredits(other.consumedCreditsJson).any { it.id == p.id }
+    }
+    val blockMsg = when {
+      YearCloseMerge.isMergedId(p.id) -> "Merged opening balance records cannot be edited."
+      isTransfer -> "Transfers are edited from the Payment Transfer screen."
+      hasConsumedCredit -> "This Payment IN has supplier credit already consumed by a Payment OUT. Delete that Payment OUT first."
+      p.isPayable || !p.materialId.isNullOrBlank() || p.supplierCreditAmount > 0.001 ->
+        "This payment settled a supplier payable or credit. Delete and re-enter it to change it."
+      else -> null
+    }
+    if (blockMsg != null) {
+      viewModel.showDialog(AppDialogRequest("Action Not Allowed", blockMsg, tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+    } else {
+      editingTxId = p.id
+      pickedKind = null
+      pickedName = ""
+      dateEpoch = p.dateEpoch
+      txType = PayTxType.entries.firstOrNull { it.code == p.type } ?: PayTxType.PAYMENT_OUT
+      nameText = p.entityOrExpenseName
+      amountText = p.amount.toString()
+      descriptionText = p.description
+      photoUris = if (p.photoUri.isNotBlank()) listOf(p.photoUri) else emptyList()
+      addToLedger = p.addToLedger
+    }
+  }
+
+  LaunchedEffect(state.pendingPaymentEditId) {
+    val id = state.pendingPaymentEditId ?: return@LaunchedEffect
+    viewModel.consumePaymentEditRequest()
+    val tx = state.paymentTransactions.firstOrNull { it.id == id && !it.isDeleted }
+    if (tx == null) {
+      viewModel.postStatus("That payment is no longer available.")
+    } else {
+      startEdit(tx)
+      if (editingTxId == tx.id) listState.animateScrollToItem(0)
+    }
+  }
+
   LazyColumn(
+    state = listState,
     modifier = Modifier.fillMaxSize(),
     contentPadding = PaddingValues(16.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -371,6 +416,7 @@ fun PaymentsTab(
                 settlements = state.settlements,
                 payments = state.paymentTransactions,
                 factoryBatches = state.factoryBatches,
+                productions = state.productionEntries,
               ).netCash + if (editingOriginal != null && editingOriginal.type != "PAYMENT_IN") editingOriginal.amount else 0.0
               if (amt > cashNow + 0.01) {
                 viewModel.showDialog(
@@ -435,10 +481,12 @@ fun PaymentsTab(
           settlements = state.settlements,
           payments = state.paymentTransactions,
           factoryBatches = state.factoryBatches,
+          productions = state.productionEntries,
         )
         val directSalesCash = cash.salesCash + cash.collectionsCash - cash.moneyOutCash
         val operatingExpenses = cash.expensesCash + cash.factoryAdditionalCost
-        val operatingCashFlow = directSalesCash + cash.calcCash
+        // Web: operating cash flow = (production − sold + returned stock) + sales cash + calculator cash.
+        val operatingCashFlow = cash.productionStockNet + directSalesCash + cash.calcCash
         val cashInHand = cash.netCash
         val totalReceivables = snap.directReceivables + snap.repReceivables
         val currentAssets = cashInHand + snap.rawInventoryValue + snap.formulaUnitsInventoryValue + totalReceivables
@@ -469,6 +517,7 @@ fun PaymentsTab(
 
           HealthSection("CASH IN HAND DETAILS", palette.cyan)
           HealthLine("Net Sales Cash (Direct Customers):", SarimFormat.formatRs(directSalesCash), palette.textPrimary)
+          HealthLine("Net Production Cash:", SarimFormat.formatRs(cash.productionValue), palette.textPrimary)
           HealthLine("Representative Collections:", SarimFormat.formatRs(cash.calcCash), palette.textPrimary)
           HealthLine("External Payments Received:", SarimFormat.formatRs(cash.paymentInCash), palette.textPrimary)
           HealthLine("External Payments Made:", SarimFormat.formatRs(cash.paymentOutCash), palette.red)
@@ -523,6 +572,7 @@ fun PaymentsTab(
           factoryBatches = state.factoryBatches,
           cutoffEpoch = from,
           endEpoch = to,
+          productions = state.productionEntries,
         )
         val credits = SarimLinkEngine.computeOutstandingCredits(
           sales = state.sales,
@@ -546,6 +596,7 @@ fun PaymentsTab(
           Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
               Text("Net Cash Flow", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+              HealthLine("Production Value:", SarimFormat.formatRs(breakdown.productionValue), palette.cyan)
               HealthLine("Sales Tab Cash:", SarimFormat.formatRs(salesTabCash), palette.green)
               HealthLine("Calculator Cash:", SarimFormat.formatRs(breakdown.calcCash), palette.green)
               HealthLine("Payments In:", SarimFormat.formatRs(breakdown.paymentInCash), palette.green)
@@ -678,6 +729,8 @@ fun PaymentsTab(
                   key = ent.id,
                   name = ent.name.uppercase(),
                   avatarBadge = ent.ledgerPage,
+                  avatarPhoto = ent.photoUri,
+                  onAvatarClick = { viewModel.openPhotoViewer(listOf(ent.photoUri), 0) },
                   details = when {
                     ent.phone.isNotBlank() -> listOf(phoneDetail(ent.phone))
                     ent.wallet.isNotBlank() -> listOf(RecordDetail(ent.wallet))
@@ -823,35 +876,7 @@ fun PaymentsTab(
       onDismiss = { sheetPayment = null },
       extraActionLabel = if (p.photoUri.isNotBlank()) "View Attached Photo" else null,
       onExtraAction = if (p.photoUri.isNotBlank()) { { viewModel.openPhotoViewer(listOf(p.photoUri), 0) } } else null,
-      onEdit = {
-        val isTransfer = state.paymentTransfers.any { !it.isDeleted && (it.outDocId == p.id || it.inDocId == p.id) }
-        val hasConsumedCredit = p.type == "PAYMENT_IN" && state.paymentTransactions.any { other ->
-          !other.isDeleted && other.type == "PAYMENT_OUT" &&
-            com.example.data.local.JsonCodecs.decodeConsumedCredits(other.consumedCreditsJson).any { it.id == p.id }
-        }
-        val blockMsg = when {
-          YearCloseMerge.isMergedId(p.id) -> "Merged opening balance records cannot be edited."
-          isTransfer -> "Transfers are edited from the Payment Transfer screen."
-          hasConsumedCredit -> "This Payment IN has supplier credit already consumed by a Payment OUT. Delete that Payment OUT first."
-          p.isPayable || !p.materialId.isNullOrBlank() || p.supplierCreditAmount > 0.001 ->
-            "This payment settled a supplier payable or credit. Delete and re-enter it to change it."
-          else -> null
-        }
-        if (blockMsg != null) {
-          viewModel.showDialog(AppDialogRequest("Action Not Allowed", blockMsg, tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-        } else {
-          editingTxId = p.id
-          pickedKind = null
-          pickedName = ""
-          dateEpoch = p.dateEpoch
-          txType = PayTxType.entries.firstOrNull { it.code == p.type } ?: PayTxType.PAYMENT_OUT
-          nameText = p.entityOrExpenseName
-          amountText = p.amount.toString()
-          descriptionText = p.description
-          photoUris = if (p.photoUri.isNotBlank()) listOf(p.photoUri) else emptyList()
-          addToLedger = p.addToLedger
-        }
-      },
+      onEdit = { startEdit(p) },
       onDelete = {
         val blockMsg = SarimLinkEngine.getPaymentTxDeleteBlockReason(
           tx = p,
@@ -859,6 +884,7 @@ fun PaymentsTab(
           sales = state.sales,
           settlements = state.settlements,
           factoryBatches = state.factoryBatches,
+          productions = state.productionEntries,
         )
         if (blockMsg != null) {
           viewModel.showDialog(AppDialogRequest("Action Not Allowed", blockMsg, tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))

@@ -869,6 +869,7 @@ object SarimLinkEngine {
     sales: List<SaleTransactionEntity>,
     settlements: List<CalculatorSettlementEntity>,
     factoryBatches: List<FactoryBatchEntity>,
+    productions: List<ProductionEntryEntity>? = null,
   ): String? {
     val linked = allTxs.filter { !it.isDeleted && it.entityId == entity.id }
     if (linked.any { YearCloseMerge.isMergedId(it.id) }) {
@@ -876,7 +877,7 @@ object SarimLinkEngine {
     }
     val nonPayableIn = linked.filter { it.type == "PAYMENT_IN" && !it.isPayable }.sumOf { it.amount }
     if (nonPayableIn > 0.01) {
-      val cashNow = computeCashInHandBreakdown(sales, settlements, allTxs, factoryBatches).netCash
+      val cashNow = computeCashInHandBreakdown(sales, settlements, allTxs, factoryBatches, productions = productions).netCash
       if (cashNow >= -0.01 && (cashNow - nonPayableIn) < -0.01) {
         return "Cannot delete entity ${entity.name}: reversing received payments (${SarimFormat.formatRs(nonPayableIn)}) would drop Cash in Hand below zero."
       }
@@ -890,6 +891,7 @@ object SarimLinkEngine {
     sales: List<SaleTransactionEntity>,
     settlements: List<CalculatorSettlementEntity>,
     factoryBatches: List<FactoryBatchEntity>,
+    productions: List<ProductionEntryEntity>? = null,
   ): String? {
     if (YearCloseMerge.isMergedId(tx.id)) {
       return "Merged opening balance records cannot be deleted."
@@ -903,7 +905,7 @@ object SarimLinkEngine {
         return "This Payment IN has supplier credit already consumed by a Payment OUT. Delete that Payment OUT first."
       }
       if (!tx.isPayable) {
-        val cashNow = computeCashInHandBreakdown(sales, settlements, allTxs, factoryBatches).netCash
+        val cashNow = computeCashInHandBreakdown(sales, settlements, allTxs, factoryBatches, productions = productions).netCash
         if (cashNow >= -0.01 && (cashNow - tx.amount) < -0.01) {
           return "Deleting this payment (${SarimFormat.formatRs(tx.amount)}) would drop Cash in Hand below zero (${SarimFormat.formatRs(cashNow.coerceAtLeast(0.0))} available)."
         }
@@ -981,7 +983,16 @@ object SarimLinkEngine {
     val expensesCash: Double,
     val factoryAdditionalCost: Double,
     val netCash: Double,
-  )
+    /** Web `totalProductionValue`: production entries (excluding returns) in the window. */
+    val productionValue: Double = 0.0,
+    /** Web `returnedStockValue`: production-return entries in the window. */
+    val returnedStockValue: Double = 0.0,
+    /** Web `soldStockValue` summed over sales rows in the window. */
+    val soldStockValue: Double = 0.0,
+  ) {
+    /** Web "Net Production Cash" / stock movement term of the cash formula. */
+    val productionStockNet: Double get() = productionValue - soldStockValue + returnedStockValue
+  }
 
   fun computeCashInHandBreakdown(
     sales: List<SaleTransactionEntity>,
@@ -990,8 +1001,31 @@ object SarimLinkEngine {
     factoryBatches: List<FactoryBatchEntity> = emptyList(),
     cutoffEpoch: Long = 0L,
     endEpoch: Long = Long.MAX_VALUE,
+    /**
+     * Web `calculateNetCash` / `getAvailableCashInHand` include production value minus the stock value
+     * sold (plus returned stock). Pass the production entries to use that formula; null keeps the
+     * cash-flow-only figure.
+     */
+    productions: List<ProductionEntryEntity>? = null,
   ): CashInHandBreakdown {
     fun inRange(epoch: Long) = epoch >= cutoffEpoch && epoch <= endEpoch
+    var productionValue = 0.0
+    var returnedStockValue = 0.0
+    var soldStockValue = 0.0
+    if (productions != null) {
+      productions.filter { !it.isDeleted && inRange(it.dateEpoch) }.forEach { p ->
+        if (p.isReturn) returnedStockValue += p.totalValue else productionValue += p.totalValue
+      }
+      // Web `soldStockValue`: every real sale row (cash, credit or rep-linked); cash-flow rows count 0.
+      soldStockValue = sales.filter {
+        !it.isDeleted && inRange(it.dateEpoch) && it.mode == "SALE" && !it.isCollection && !it.isMoneyOut &&
+          it.paymentType != "PARTIAL_PAYMENT" && it.paymentType != "COLLECTION" && it.paymentType != "MONEY_OUT" &&
+          it.paymentType != "REP_RETURN"
+      }.sumOf { it.totalValue }
+    }
+    productionValue = round2(productionValue)
+    returnedStockValue = round2(returnedStockValue)
+    soldStockValue = round2(soldStockValue)
     val activeSales = sales.filter { !it.isDeleted && !it.isRepSale && inRange(it.dateEpoch) }
     val salesCash = round2(activeSales.filter { it.mode == "SALE" && it.paymentType == "CASH" }.sumOf { it.totalValue })
     val collectionsCash = round2(
@@ -1010,7 +1044,10 @@ object SarimLinkEngine {
     val paymentOutCash = round2(activePay.filter { it.type == "PAYMENT_OUT" }.sumOf { it.amount })
     val expensesCash = round2(activePay.filter { it.type == "EXPENSE" }.sumOf { it.amount })
     val factoryAddCost = round2(factoryBatches.filter { !it.isDeleted && inRange(it.dateEpoch) }.sumOf { it.additionalCost })
-    val net = round2(salesCash + collectionsCash - moneyOutCash + calcCash + paymentInCash - paymentOutCash - expensesCash - factoryAddCost)
+    val net = round2(
+      productionValue - soldStockValue + returnedStockValue +
+        salesCash + collectionsCash - moneyOutCash + calcCash + paymentInCash - paymentOutCash - expensesCash - factoryAddCost
+    )
     return CashInHandBreakdown(
       salesCash = salesCash,
       collectionsCash = collectionsCash,
@@ -1021,6 +1058,9 @@ object SarimLinkEngine {
       expensesCash = expensesCash,
       factoryAdditionalCost = factoryAddCost,
       netCash = net,
+      productionValue = productionValue,
+      returnedStockValue = returnedStockValue,
+      soldStockValue = soldStockValue,
     )
   }
 

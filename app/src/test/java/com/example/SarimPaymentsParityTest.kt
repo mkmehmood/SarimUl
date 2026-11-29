@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.data.local.PaymentTransactionEntity
+import com.example.data.local.ProductionEntryEntity
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.repository.SarimLinkEngine
 import org.junit.Assert.assertEquals
@@ -48,5 +49,30 @@ class SarimPaymentsParityTest {
     assertEquals(550.0, credits.salesTabCredits, 0.001)
     assertEquals(0.0, credits.calculatorCredits, 0.001)
     assertEquals(550.0, credits.total, 0.001)
+  }
+
+  private fun prod(at: Long, value: Double, isReturn: Boolean = false) =
+    ProductionEntryEntity(
+      dateEpoch = at, storeKey = "s1", storeName = "S1", formulaId = "f1", formulaName = "F",
+      grossWeightKg = 1.0, containerWeightKg = 0.0, netWeightKg = 1.0, formulaUnitsUsed = 0.0,
+      formulaUnitCost = 0.0, totalFormulaCost = 0.0, costPerKg = 0.0, salePricePerKg = 0.0,
+      profitPerKg = 0.0, totalValue = value, totalProfit = 0.0, isReturn = isReturn,
+    )
+
+  @Test
+  fun cashBreakdown_includesProductionStockLikeWeb() {
+    val sales = listOf(
+      sale(base, "SALE", "CASH", 300.0),
+      sale(base, "SALE", "CREDIT", 200.0),
+      sale(base, "COLLECTION", "COLLECTION", 50.0),
+    )
+    val productions = listOf(prod(base, 1000.0), prod(base, 40.0, isReturn = true))
+    val legacy = SarimLinkEngine.computeCashInHandBreakdown(sales, emptyList(), emptyList())
+    val web = SarimLinkEngine.computeCashInHandBreakdown(sales, emptyList(), emptyList(), productions = productions)
+    assertEquals(1000.0, web.productionValue, 0.001)
+    assertEquals(40.0, web.returnedStockValue, 0.001)
+    assertEquals(500.0, web.soldStockValue, 0.001)
+    // production − sold + returned = 540 on top of the cash flows
+    assertEquals(legacy.netCash + 540.0, web.netCash, 0.001)
   }
 }
