@@ -870,4 +870,5 @@ fun InitialsAvatar(
         fontWeight = FontWeight.Bold,
       )
     }
+  }
 }
