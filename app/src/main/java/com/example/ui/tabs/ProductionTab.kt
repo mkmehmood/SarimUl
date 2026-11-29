@@ -129,6 +129,7 @@ fun ProductionTab(
     val pSalePerKg = if (p.netWeightKg > 0.0001) p.totalValue / p.netWeightKg else 0.0
     HistoryRecordDisplay(
       item = p,
+      badges = recordBadges(isEdited = p.isEdited, isMerged = p.isMerged, createdBy = p.createdBy, managedBy = p.managedBy),
       dateEpoch = p.dateEpoch,
       title = p.storeName,
       subtitle = "${p.formulaName} · ${SarimFormat.formatQty(p.formulaUnitsUsed, 2)} units",
@@ -618,6 +619,7 @@ viewModel.launchSafely(
         val first = g.entries.first()
         HistoryRecordDisplay(
           item = g,
+          badges = recordBadges(isEdited = g.entries.any { it.isEdited }, isMerged = g.entries.any { it.isMerged }, createdBy = g.entries.firstNotNullOfOrNull { e -> e.createdBy?.takeIf { it.isNotBlank() } }, managedBy = g.entries.firstNotNullOfOrNull { e -> e.managedBy?.takeIf { it.isNotBlank() } }),
           dateEpoch = g.dateEpoch,
           title = first.storeName,
           subtitle = if (g.entries.size == 1) "${first.formulaName} · ${SarimFormat.formatQty(g.formulaUnitsUsed, 2)} units"

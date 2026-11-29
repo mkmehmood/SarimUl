@@ -569,6 +569,7 @@ fun RepSalesTab(
         val dispAmt = if (s.mode == "COLLECTION" || s.mode == "MONEY_OUT") (s.amountReceived.takeIf { it > 0.0 } ?: s.totalValue) else s.totalValue
         HistoryRecordDisplay(
           item = s,
+          badges = recordBadges(isEdited = s.isEdited, isMerged = s.isMerged, createdBy = s.createdBy, salesRep = if (s.isRepSale) s.repName else null, transferFrom = s.transferFrom ?: s.repTransferFrom, isOldDebt = s.transactionType == "OLD_DEBT"),
           dateEpoch = s.dateEpoch,
           title = s.customerName,
           subtitle = "${s.mode} · ${SarimFormat.formatKg(s.quantityKg)}",

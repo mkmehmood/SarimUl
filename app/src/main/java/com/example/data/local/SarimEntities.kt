@@ -201,6 +201,10 @@ data class ProductionEntryEntity(
   val syncPending: Boolean = true,
   val createdAt: Long = System.currentTimeMillis(),
   val updatedAt: Long = System.currentTimeMillis(),
+  val isEdited: Boolean = false,
+  val editedAt: String? = null,
+  val managedBy: String? = null,
+  val isMerged: Boolean = false,
 )
 
 /** Firestore: users/{uid}/customers/{id} (isRepCustomer = false) OR users/{uid}/clients/{id} (isRepCustomer = true) */
@@ -287,6 +291,10 @@ data class SaleTransactionEntity(
   val syncPending: Boolean = true,
   val createdAt: Long = System.currentTimeMillis(),
   val updatedAt: Long = System.currentTimeMillis(),
+  val isEdited: Boolean = false,
+  val editedAt: String? = null,
+  val isMerged: Boolean = false,
+  val transferFrom: String? = null,
 )
 
 /** Firestore: users/{uid}/entities/{id} ({ id, name, type ("payee"|"payor"), phone, wallet, ledgerPage, openingBalance, isSupplier, isExpenseEntity, editHistory }) */
@@ -345,6 +353,10 @@ data class PaymentTransactionEntity(
   val syncPending: Boolean = true,
   val createdAt: Long = System.currentTimeMillis(),
   val updatedAt: Long = System.currentTimeMillis(),
+  val isEdited: Boolean = false,
+  val editedAt: String? = null,
+  val createdBy: String? = null,
+  val isMerged: Boolean = false,
 )
 
 /** Firestore: users/{uid}/expenses/{id} ({ id, name, amount, date, description, category, ledgerId, createdAt, updatedAt, timestamp }) */
@@ -363,6 +375,10 @@ data class ExpenseRecordEntity(
   val syncPending: Boolean = true,
   val createdAt: Long = System.currentTimeMillis(),
   val updatedAt: Long = System.currentTimeMillis(),
+  val isEdited: Boolean = false,
+  val editedAt: String? = null,
+  val createdBy: String? = null,
+  val isMerged: Boolean = false,
 )
 
 /** Firestore: users/{uid}/returns/{id} ({ id, date, time, store, quantity, seller, createdAt, updatedAt, timestamp }) */
@@ -456,6 +472,9 @@ data class CalculatorSettlementEntity(
   val syncPending: Boolean = true,
   val createdAt: Long = System.currentTimeMillis(),
   val updatedAt: Long = System.currentTimeMillis(),
+  val isEdited: Boolean = false,
+  val editedAt: String? = null,
+  val isMerged: Boolean = false,
 )
 
 /** Local view of paired stock transfers; synced to Firestore `production` as paired out/in docs with `isTransfer = true` & `transferPairId`. */

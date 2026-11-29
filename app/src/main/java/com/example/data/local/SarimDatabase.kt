@@ -35,7 +35,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     DeletionTombstoneEntity::class,
     PhotoRecordEntity::class,
   ],
-  version = 6,
+  version = 7,
   exportSchema = false,
 )
 abstract class SarimDatabase : RoomDatabase() {
@@ -44,7 +44,7 @@ abstract class SarimDatabase : RoomDatabase() {
   val safeReader: SafeSqliteCacheReader by lazy { SafeSqliteCacheReader(dao()) }
 
   companion object {
-    const val SCHEMA_VERSION = 6
+    const val SCHEMA_VERSION = 7
 
     val MIGRATION_3_4 = object : Migration(3, 4) {
       override fun migrate(db: SupportSQLiteDatabase) {
@@ -75,6 +75,21 @@ abstract class SarimDatabase : RoomDatabase() {
       }
     }
 
+    val MIGRATION_6_7 = object : Migration(6, 7) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        // Web flags / badges: edited, merged, creator ("created by") and production manager.
+        for (t in listOf("production", "sales", "transactions", "expenses", "calculator")) {
+          db.execSQL("ALTER TABLE $t ADD COLUMN isEdited INTEGER NOT NULL DEFAULT 0")
+          db.execSQL("ALTER TABLE $t ADD COLUMN editedAt TEXT")
+          db.execSQL("ALTER TABLE $t ADD COLUMN isMerged INTEGER NOT NULL DEFAULT 0")
+        }
+        db.execSQL("ALTER TABLE production ADD COLUMN managedBy TEXT")
+        db.execSQL("ALTER TABLE sales ADD COLUMN transferFrom TEXT")
+        db.execSQL("ALTER TABLE transactions ADD COLUMN createdBy TEXT")
+        db.execSQL("ALTER TABLE expenses ADD COLUMN createdBy TEXT")
+      }
+    }
+
     @Volatile private var INSTANCE: SarimDatabase? = null
 
     fun getInstance(context: Context): SarimDatabase {
@@ -84,7 +99,7 @@ abstract class SarimDatabase : RoomDatabase() {
           SarimDatabase::class.java,
           "naswar_dealers.sqlite",
         )
-          .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+          .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
           .fallbackToDestructiveMigration(true)
           .build()
           .also { INSTANCE = it }

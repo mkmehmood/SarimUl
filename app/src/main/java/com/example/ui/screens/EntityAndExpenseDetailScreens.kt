@@ -310,6 +310,7 @@ fun EntityDetailsScreen(
             val tx = r.tx
             HistoryRecordDisplay(
               item = tx,
+              badges = recordBadges(isEdited = tx.isEdited, isMerged = tx.isMerged, createdBy = tx.createdBy),
               dateEpoch = tx.dateEpoch,
               title = r.label,
               subtitle = r.sub,
@@ -720,6 +721,7 @@ fun ExpenseDetailsScreen(
       records = txs.map { tx ->
         HistoryRecordDisplay(
           item = tx,
+          badges = recordBadges(isEdited = tx.isEdited, isMerged = tx.isMerged, createdBy = tx.createdBy),
           dateEpoch = tx.dateEpoch,
           title = tx.description.ifBlank { "No description" },
           subtitle = SarimFormat.formatDate(tx.dateEpoch) + if (tx.timeStr.isNotBlank()) " · ${tx.timeStr}" else "",

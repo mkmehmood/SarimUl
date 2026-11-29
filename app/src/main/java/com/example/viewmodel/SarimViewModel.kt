@@ -609,6 +609,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
       val lockNeeded = prefs.fingerprintLockEnabled && (user != null || prefs.offlineModeActive)
       val cachedRoles = cached?.let { RolesHelper.toUserRoleSet(it.roles, it.legacy) } ?: setOf(UserRole.ADMIN)
       SarimUuid.currentAppMode = SarimUuid.deriveAppMode(RolesHelper.fromUserRoleSet(cachedRoles))
+      SarimUuid.assignedManagerName = cached?.takeIf { !it.legacy }?.name?.trim()?.takeIf { it.isNotBlank() }
       if (deviceId.isBlank()) {
         deviceId = uuidRegistry.loadOrInitDeviceId(cached?.ts)
       }
@@ -781,6 +782,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     val startMs = runCatching { prefsManager.getSessionStartMillis() }.getOrDefault(0L).takeIf { it > 0L }
       ?: System.currentTimeMillis()
     SarimUuid.currentAppMode = SarimUuid.deriveAppMode(RolesHelper.fromUserRoleSet(roles))
+    SarimUuid.assignedManagerName = info.takeIf { !it.legacy }?.name?.trim()?.takeIf { it.isNotBlank() }
     deviceId = uuidRegistry.loadOrInitDeviceId(startMs)
     _uiState.update { current ->
       val allowedTabs = current.copy(activeRoles = roles).visibleTabs()
@@ -826,6 +828,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     val nextRoles = RolesHelper.toUserRoleSet(info.roles, info.legacy)
     val rolesChanged = nextRoles != prev.activeRoles
     SarimUuid.currentAppMode = SarimUuid.deriveAppMode(RolesHelper.fromUserRoleSet(nextRoles))
+    SarimUuid.assignedManagerName = info.takeIf { !it.legacy }?.name?.trim()?.takeIf { it.isNotBlank() }
     runCatching { prefsManager.saveAccountSession(info) }
     val nextDisplay = info.name.ifBlank { prev.signedInDisplayName }.uppercase()
     _uiState.update { current ->
@@ -859,6 +862,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     lastInitialSyncedUid = null
     lastLiveDiagnostics = null
     SarimUuid.currentAppMode = SarimUuid.MODE_ADMIN
+    SarimUuid.assignedManagerName = null
     runCatching { prefsManager.clearAccountSession() }
     runCatching { syncRepo.wipeAllLocalWorkspaceData() }
     runCatching { uuidRegistry.clearDeviceIdStorage() }
@@ -882,6 +886,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
       ?.toSet()
       ?.takeIf { it.isNotEmpty() } ?: setOf(UserRole.ADMIN)
     SarimUuid.currentAppMode = SarimUuid.deriveAppMode(RolesHelper.fromUserRoleSet(roles))
+    SarimUuid.assignedManagerName = matchedAccount?.name?.trim()?.takeIf { it.isNotBlank() && roles.none { r -> r == UserRole.ADMIN } }
     viewModelScope.launch {
       runCatching {
         prefsManager.setOfflineMode(true)
@@ -1116,6 +1121,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
               lastInitialSyncedUid = null
               lastLiveDiagnostics = null
               SarimUuid.currentAppMode = SarimUuid.MODE_ADMIN
+    SarimUuid.assignedManagerName = null
               runCatching { prefsManager.clearAccountSession() }
               runCatching { syncRepo.wipeAllLocalWorkspaceData() }
               runCatching { uuidRegistry.clearDeviceIdStorage() }

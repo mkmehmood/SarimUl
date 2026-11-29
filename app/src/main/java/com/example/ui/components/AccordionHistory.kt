@@ -68,6 +68,8 @@ data class HistoryRecordDisplay<T>(
   val detailNote: String = "",
   /** Optional explicit tone; when null it is derived from [amountColor]. */
   val tone: HistoryTone? = null,
+  /** Web `.badge` flags (edited, MERGED, created-by, managed-by, rep, transfer, OLD DEBT). */
+  val badges: List<RecordBadge> = emptyList(),
 )
 
 /** Edit / Delete / extra actions shown in the entry sheet that [AccordionHistoryList] opens itself. */
@@ -430,6 +432,7 @@ internal fun <T> LedgerRow(rec: HistoryRecordDisplay<T>, index: Int, onClick: ()
       if (rec.subtitle.isNotBlank()) {
         Text(rec.subtitle, color = palette.textMuted, fontSize = 11.8.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
       }
+      RecordBadgeRow(rec.badges)
     }
     Text(
       rec.amountText,
@@ -653,6 +656,7 @@ fun <T> AccordionHistoryList(
       metrics = rec.detailMetrics,
       onDismiss = { sheetRec = null },
       extraContent = {
+        RecordBadgeRow(rec.badges)
         if (rec.detailNote.isNotBlank()) {
           Text(rec.detailNote, color = palette.textMuted, fontSize = 11.5.sp)
         }

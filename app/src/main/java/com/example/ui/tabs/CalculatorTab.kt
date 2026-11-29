@@ -777,6 +777,7 @@ fun CalculatorTab(
           }
           HistoryRecordDisplay(
             item = s,
+            badges = recordBadges(isEdited = s.isEdited, isMerged = s.isMerged),
             dateEpoch = s.dateEpoch,
             title = "${s.repName} · ${s.status}",
             subtitle = "Net ${SarimFormat.formatKg(s.netSoldKg)} · Rev ${SarimFormat.formatRs(s.grossRevenue, false, hideMoney)}",

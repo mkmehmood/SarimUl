@@ -810,6 +810,7 @@ fun PaymentsTab(
           }
           HistoryRecordDisplay(
             item = p,
+            badges = recordBadges(isEdited = p.isEdited, isMerged = p.isMerged, createdBy = p.createdBy),
             dateEpoch = p.dateEpoch,
             title = ent?.name ?: p.entityOrExpenseName,
             subtitle = p.description.ifBlank { "No description" },

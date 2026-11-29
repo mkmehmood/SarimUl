@@ -116,6 +116,8 @@ object SarimUuid {
   )
 
   @Volatile var currentAppMode: String = MODE_ADMIN
+  /** Web `window._assignedManagerName`: the signed-in account name for non-admin (assigned) accounts. */
+  @Volatile var assignedManagerName: String? = null
   @Volatile var currentDeviceId: String? = null
   @Volatile var currentDeviceShard: String = "0000"
 

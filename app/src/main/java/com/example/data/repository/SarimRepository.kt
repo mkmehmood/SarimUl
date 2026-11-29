@@ -173,6 +173,16 @@ class SarimRepository(
     runCatching { dao.getPhotoData(photoKey) }.getOrNull()?.takeIf { it.isNotBlank() }
       ?: runCatching { safeReader.getPhotoDataByKey(photoKey) }.getOrNull()?.takeIf { it.isNotBlank() }
 
+  /** Web `createdBy`: the assigned account's name when working in a multi-role ("userrole") session. */
+  private fun creatorName(): String? =
+    SarimUuid.assignedManagerName?.takeIf { SarimUuid.currentAppMode == SarimUuid.MODE_USERROLE }
+
+  /** Web `managedBy` on production entries: set for production-only accounts. */
+  private fun productionManagerName(): String? =
+    SarimUuid.assignedManagerName?.takeIf { SarimUuid.currentAppMode == SarimUuid.MODE_PRODUCTION }
+
+  private fun editedAtIso(now: Long): String = SarimWebSchema.isoUtc(now)
+
   private suspend fun upsertPhotoKey(photoKey: String, data: String, now: Long = System.currentTimeMillis()) {
     dao.upsertPhoto(
       PhotoRecordEntity(
@@ -517,6 +527,11 @@ class SarimRepository(
       timeStr = existing?.timeStr?.takeIf { it.isNotBlank() } ?: SarimFormat.formatTime(now),
       formulaMaterialsJson = JsonCodecs.encodeFormulaMaterialsUsed(formulaMats),
       editHistoryJson = JsonCodecs.encodeEditHistory(history.take(100)),
+      isEdited = existing != null,
+      editedAt = if (existing != null) editedAtIso(now) else null,
+      managedBy = existing?.managedBy ?: productionManagerName(),
+      createdBy = existing?.createdBy ?: creatorName(),
+      isMerged = existing?.isMerged == true,
       syncPending = true,
       updatedAt = now,
     )
@@ -1832,6 +1847,11 @@ class SarimRepository(
       partialPaymentReceived = existing?.partialPaymentReceived ?: 0.0,
       collectionAllocsJson = existing?.collectionAllocsJson ?: "[]",
       editHistoryJson = JsonCodecs.encodeEditHistory(history.take(100)),
+      isEdited = existing != null,
+      editedAt = if (existing != null) editedAtIso(now) else null,
+      isMerged = existing?.isMerged == true,
+      transferFrom = existing?.transferFrom,
+      createdBy = existing?.createdBy ?: creatorName(),
       createdAt = existing?.createdAt ?: now,
       updatedAt = now,
     )
@@ -1952,6 +1972,11 @@ class SarimRepository(
       isRepReturn = true,
       transactionType = "REP_RETURN",
       editHistoryJson = JsonCodecs.encodeEditHistory(history.take(100)),
+      isEdited = existing != null,
+      editedAt = if (existing != null) editedAtIso(now) else null,
+      isMerged = existing?.isMerged == true,
+      transferFrom = existing?.transferFrom,
+      createdBy = existing?.createdBy ?: creatorName(),
       createdAt = existing?.createdAt ?: now,
       updatedAt = now,
     )
@@ -2405,6 +2430,9 @@ class SarimRepository(
         else -> category?.takeIf { it.isNotBlank() } ?: "operating"
       },
       ledgerId = ledgerId,
+      isEdited = existing != null,
+      editedAt = if (existing != null) editedAtIso(now) else null,
+      createdBy = existing?.createdBy ?: creatorName(),
       createdAt = existing?.createdAt ?: now,
       updatedAt = now,
     )
@@ -2450,6 +2478,10 @@ class SarimRepository(
       category = if (type == "EXPENSE") (category?.takeIf { it.isNotBlank() } ?: cleanName) else null,
       supplierCreditAmount = supplierCreditAmt,
       editHistoryJson = JsonCodecs.encodeEditHistory(history.take(100)),
+      isEdited = existing != null,
+      editedAt = if (existing != null) editedAtIso(now) else null,
+      isMerged = existing?.isMerged == true,
+      createdBy = existing?.createdBy ?: creatorName(),
       createdAt = existing?.createdAt ?: now,
       updatedAt = now,
     )

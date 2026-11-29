@@ -959,6 +959,7 @@ fun SalesTab(
         }
         HistoryRecordDisplay(
           item = s,
+          badges = recordBadges(isEdited = s.isEdited, isMerged = s.isMerged, createdBy = s.createdBy, salesRep = if (s.isRepSale) s.repName else null, transferFrom = s.transferFrom ?: s.repTransferFrom, isOldDebt = s.transactionType == "OLD_DEBT"),
           dateEpoch = s.dateEpoch,
           title = s.customerName,
           subtitle = subtitle,

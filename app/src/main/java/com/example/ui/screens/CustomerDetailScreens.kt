@@ -300,6 +300,7 @@ fun CustomerDetailsScreen(
         ).joinToString(" · ")
         HistoryRecordDisplay(
           item = tx,
+          badges = recordBadges(isEdited = tx.isEdited, isMerged = tx.isMerged, createdBy = tx.createdBy, salesRep = if (tx.isRepSale) tx.repName else null, transferFrom = tx.transferFrom ?: tx.repTransferFrom, isOldDebt = tx.transactionType == "OLD_DEBT"),
           dateEpoch = tx.dateEpoch,
           title = typeLabel,
           subtitle = sub,
