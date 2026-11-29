@@ -1081,7 +1081,7 @@ internal fun <T> LedgerRow(rec: HistoryRecordDisplay<T>, index: Int, onClick: ()
   val (scale, corner) = rememberExpressivePress(source, restCorner = 20.dp, pressedCorner = 12.dp, pressedScale = 0.975f)
   val shape = RoundedCornerShape(corner)
   val baseContainer = lerp(scheme.surfaceContainerHigh, toneColor, 0.09f)
-  Row(
+  Column(
     modifier = Modifier
       .fillMaxWidth()
       .defaultMinSize(minHeight = 56.dp)
@@ -1098,6 +1098,9 @@ internal fun <T> LedgerRow(rec: HistoryRecordDisplay<T>, index: Int, onClick: ()
       .testTag("history_row_$index")
       .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick)
       .padding(horizontal = 12.dp, vertical = 12.dp),
+  ) {
+  Row(
+    modifier = Modifier.fillMaxWidth(),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {
@@ -1126,9 +1129,6 @@ internal fun <T> LedgerRow(rec: HistoryRecordDisplay<T>, index: Int, onClick: ()
         Text(rec.subtitle, color = palette.textMuted, fontSize = 11.8.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
       }
       RecordBadgeRow(rec.badges)
-      if (rec.balanceAfterText.isNotBlank()) {
-        BalanceAfterStrip(rec.balanceAfterText, rec.balanceAfterTone, rec.balanceAfterLabel)
-      }
     }
     Text(
       rec.amountText,
@@ -1136,5 +1136,15 @@ internal fun <T> LedgerRow(rec: HistoryRecordDisplay<T>, index: Int, onClick: ()
       style = TabularNumberStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Bold),
       maxLines = 1,
     )
+  }
+  // Full-width strip under the row: its digits right-align in the same column as the amount above.
+  if (rec.balanceAfterText.isNotBlank()) {
+    BalanceAfterStrip(
+      rec.balanceAfterText,
+      rec.balanceAfterTone,
+      rec.balanceAfterLabel,
+      Modifier.padding(start = 13.5.dp, top = 4.dp),
+    )
+  }
   }
 }
