@@ -862,13 +862,25 @@ fun InitialsAvatar(
       )
     }
     if (badgeText.isNotBlank()) {
-      // Manual ledger book number: plain digits, no coloured pill.
-      Text(
-        text = badgeText,
-        color = palette.textPrimary,
-        fontSize = 10.sp,
-        fontWeight = FontWeight.Bold,
-      )
+      // Manual ledger book number: digits in a small circle (solid surface fill + ring) so they stay readable on any avatar.
+      Box(
+        modifier = Modifier
+          .offset(x = 4.dp, y = 4.dp)
+          .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
+          .clip(CircleShape)
+          .background(scheme.surface)
+          .border(1.2.dp, color, CircleShape)
+          .padding(horizontal = 3.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = badgeText,
+          color = palette.textPrimary,
+          fontSize = 9.5.sp,
+          fontWeight = FontWeight.Bold,
+          maxLines = 1,
+        )
+      }
     }
   }
 }
