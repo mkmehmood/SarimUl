@@ -71,6 +71,9 @@
                 <data android:pathPattern=".*\\..*\\..*\\.gznd" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\.gznd" />
                 <data android:pathPattern=".*\\.GZND" />
+                <data android:pathPattern=".*\\.gnzd" />
+                <data android:pathPattern=".*\\..*\\.gnzd" />
+                <data android:pathPattern=".*\\.GNZD" />
                 <data android:pathPattern=".*\\.gznd\\.bin" />
                 <data android:pathPattern=".*\\..*\\.gznd\\.bin" />
                 <data android:pathPattern=".*\\.gnzd" />
