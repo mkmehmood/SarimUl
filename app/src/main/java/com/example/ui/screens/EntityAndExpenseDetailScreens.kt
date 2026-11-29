@@ -325,13 +325,15 @@ fun EntityDetailsScreen(
               subtitle = r.sub,
               amountText = (if (r.isIn) "+ " else "") + SarimFormat.formatRs(tx.amount, false, hide),
               amountColor = if (r.isIn) palette.green else palette.red,
-              chipText = if (r.isTransfer) "TRANSFER" else balanceText(r.balanceAfter),
-              chipColor = if (r.isTransfer) palette.amber else if (r.balanceAfter > 0.005) palette.red else palette.textMuted,
+              chipText = if (r.isTransfer) "TRANSFER" else "",
+              chipColor = if (r.isTransfer) palette.amber else null,
+              // Web entity overlay `balanceAfterHtml(_balText(_bal), _bal > 0.005 ? 'debt' : 'clear')`.
+              balanceAfterText = balanceText(r.balanceAfter),
+              balanceAfterTone = balanceAfterTone(r.balanceAfter),
               detailMetrics = buildList {
                 add("Type" to r.label)
                 add("Date" to SarimFormat.dateInput(tx.dateEpoch) + if (tx.timeStr.isNotBlank()) " ${tx.timeStr}" else "")
                 add("Amount" to SarimFormat.formatRs(tx.amount, privacyHidden = hide))
-                add("Balance After" to balanceText(r.balanceAfter))
                 add("Daily Ledger" to if (tx.addToLedger) "Linked" else "Not linked")
               },
               detailNote = if (tx.description.isNotBlank()) "Note: ${tx.description}" else "",

@@ -90,6 +90,11 @@ fun CustomerDetailsScreen(
     }.sortedWith(com.example.util.TxOrder.sales.reversed())
   }
 
+  // Web customers.js `_runBal`: live running balance after each row (oldest → newest).
+  val runBal = remember(custSales, customer.name, state.settlements) {
+    SarimLinkEngine.runningBalances(custSales.map { it.copy(customerName = customer.name) }, state.settlements)
+  }
+
   var searchQuery by remember { mutableStateOf("") }
   var filterChip by remember { mutableStateOf("All") }
   val focusKeyExpected = if (customer.isRepCustomer) "rep" else "sales"
@@ -110,7 +115,8 @@ fun CustomerDetailsScreen(
         "Credit" -> tx.mode == "SALE" && tx.paymentType == "CREDIT"
         "Cash" -> tx.mode == "SALE" && tx.paymentType == "CASH"
         "Payments" -> tx.mode == "COLLECTION" || tx.mode == "MONEY_OUT"
-        "Unpaid" -> tx.balanceAfter > 0.01
+        // Web customers.js `unpaid`: an open credit sale that is not a merged opening row.
+        "Unpaid" -> tx.mode == "SALE" && tx.paymentType == "CREDIT" && !tx.creditReceived && !tx.isMerged
         else -> true
       }
       val qOk = q.isEmpty() || tx.storeName.lowercase().contains(q) || tx.mode.lowercase().contains(q) || tx.totalValue.toString().contains(q)
@@ -259,8 +265,9 @@ fun CustomerDetailsScreen(
 
     // History: same year > month > day ledger + entry sheet as every other history list
     val hide = state.hideMoneyFigures
-    val records = remember(filtered, hide, palette) {
+    val records = remember(filtered, runBal, hide, palette) {
       filtered.map { tx ->
+        val bal = runBal[tx.id] ?: 0.0
         val isReturn = tx.isRepReturn || tx.mode == "REP_RETURN" || tx.paymentType == "REP_RETURN"
         val typeLabel = when {
           isReturn -> "Rep Return"
@@ -301,7 +308,6 @@ fun CustomerDetailsScreen(
               if (tx.expiredQtyKg > 0.0) add("Expired Qty" to SarimFormat.formatKg(tx.expiredQtyKg))
             }
           }
-          add("Balance After" to SarimFormat.formatRs(tx.balanceAfter, privacyHidden = hide))
         }
         val sub = listOfNotNull(
           if (tx.quantityKg > 0.0) "${SarimFormat.formatKg(tx.quantityKg)} @ ${SarimFormat.formatRs(tx.pricePerKg, privacyHidden = hide)}" else null,
@@ -318,6 +324,8 @@ fun CustomerDetailsScreen(
           chipText = if (tx.mode == "SALE") tx.paymentType else tx.mode,
           chipColor = toneColor,
           detailMetrics = details,
+          balanceAfterText = balanceAfterText(bal, hide),
+          balanceAfterTone = balanceAfterTone(bal),
         )
       }
     }
@@ -382,7 +390,7 @@ fun CustomerDetailsScreen(
         dayActionLabel = "Invoice",
         onDayAction = { dayItems ->
           val dayKey = SarimFormat.dateInput(dayItems.first().dateEpoch)
-          val data = StatementData.salesDayInvoice(stmtKind, customer, custSales, dayKey, hide)
+          val data = StatementData.salesDayInvoice(stmtKind, customer, custSales, dayKey, hide, state.settlements)
           if (data == null) viewModel.postStatus("Nothing to invoice for this day.")
           else StatementData.shareDayInvoice(context, data)?.let { viewModel.postStatus(it) }
         },
@@ -397,7 +405,7 @@ fun CustomerDetailsScreen(
       personName = customer.name,
       minEpoch = custSales.minOfOrNull { it.dateEpoch } ?: 0L,
       maxEpoch = custSales.maxOfOrNull { it.dateEpoch } ?: 0L,
-      buildSpec = { from, to -> StatementData.salesStatement(stmtKind, customer, custSales, from, to, state.hideMoneyFigures) },
+      buildSpec = { from, to -> StatementData.salesStatement(stmtKind, customer, custSales, from, to, state.hideMoneyFigures, state.settlements) },
       onDismiss = { showStatementFlow = false },
     )
   }

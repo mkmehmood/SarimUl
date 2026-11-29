@@ -1,10 +1,12 @@
 package com.example.util
 
 import android.content.Context
+import com.example.data.local.CalculatorSettlementEntity
 import com.example.data.local.CustomerEntity
 import com.example.data.local.PaymentEntityRecord
 import com.example.data.local.PaymentTransactionEntity
 import com.example.data.local.SaleTransactionEntity
+import com.example.data.repository.SarimLinkEngine
 import kotlin.math.abs
 
 /** Everything the invoice picture needs for one day (web `invoicePaperHtml`). */
@@ -48,6 +50,21 @@ object StatementData {
   }
   private fun kgNum(v: Double) = SarimFormat.formatQty(v, 3)
   private fun saleOrder(): Comparator<SaleTransactionEntity> = TxOrder.sales
+
+  /**
+   * Live running balance after each row, walked in statement order (web `_runBal`), instead of the
+   * `balanceAfter` snapshot stored when the row was saved (which goes stale after edits / deletes).
+   */
+  private fun liveBalances(sorted: List<SaleTransactionEntity>, settlements: List<CalculatorSettlementEntity>): Map<String, Double> {
+    val reconciled = SarimLinkEngine.reconciledRepReturnIds(settlements)
+    var run = 0.0
+    val out = HashMap<String, Double>(sorted.size * 2)
+    sorted.forEach { t ->
+      run = SarimLinkEngine.round2(run + SarimLinkEngine.debtDelta(t, reconciled))
+      out[t.id] = run
+    }
+    return out
+  }
   private fun payOrder() = compareBy<PaymentTransactionEntity>({ it.dateEpoch }, { it.createdAt })
 
   private fun saleDebitCredit(t: SaleTransactionEntity): Pair<Double, Double> = when {
@@ -150,11 +167,13 @@ object StatementData {
     from: Long,
     to: Long,
     hide: Boolean,
+    settlements: List<CalculatorSettlementEntity> = emptyList(),
   ): StatementSpec {
-    val sorted = allSales.sortedWith(saleOrder())
+    val sorted = allSales.filter { !it.isDeleted }.sortedWith(saleOrder())
+    val live = liveBalances(sorted, settlements)
     val inside = sorted.filter { inRange(it.dateEpoch, from, to) }
     val prior = sorted.lastOrNull { it.dateEpoch < SarimFormat.startOfDay(from) }
-    val opening = prior?.balanceAfter ?: 0.0
+    val opening = prior?.let { live[it.id] } ?: 0.0
     val hasPrior = prior != null
     var totDebit = 0.0
     var totCredit = 0.0
@@ -173,12 +192,12 @@ object StatementData {
             details = saleDetails(t, hide),
             debit = if (d > 0.0) amt(d, hide) else "-",
             credit = if (c > 0.0) amt(c, hide) else "-",
-            balance = balDisplay(t.balanceAfter, hide),
+            balance = balDisplay(live[t.id] ?: 0.0, hide),
           )
         )
       }
     }
-    val finalBal = inside.lastOrNull()?.balanceAfter ?: opening
+    val finalBal = inside.lastOrNull()?.let { live[it.id] } ?: opening
     val showOpening = hasPrior && abs(opening) >= 0.01
     val pre = if (kind == StatementKind.REP) "Rs " else ""
     val closingColor = when {
@@ -316,12 +335,14 @@ object StatementData {
     allSales: List<SaleTransactionEntity>,
     dayKey: String,
     hide: Boolean,
+    settlements: List<CalculatorSettlementEntity> = emptyList(),
   ): DayInvoiceData? {
     val sorted = allSales.filter { !it.isDeleted }.sortedWith(saleOrder())
+    val live = liveBalances(sorted, settlements)
     val day = sorted.filter { SarimFormat.dateInput(it.dateEpoch) == dayKey }
     if (day.isEmpty()) return null
-    val opening = sorted.lastOrNull { SarimFormat.dateInput(it.dateEpoch) < dayKey }?.balanceAfter ?: 0.0
-    val closing = day.last().balanceAfter
+    val opening = sorted.lastOrNull { SarimFormat.dateInput(it.dateEpoch) < dayKey }?.let { live[it.id] } ?: 0.0
+    val closing = live[day.last().id] ?: 0.0
     val lines = day.map { t ->
       val isReturn = t.isRepReturn || t.mode == "REP_RETURN" || t.paymentType == "REP_RETURN"
       val isPartial = t.paymentType == "PARTIAL_PAYMENT"

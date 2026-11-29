@@ -82,7 +82,55 @@ data class HistoryRecordDisplay<T>(
   val tone: HistoryTone? = null,
   /** Web `.badge` flags (edited, MERGED, created-by, managed-by, rep, transfer, OLD DEBT). */
   val badges: List<RecordBadge> = emptyList(),
+  /** Web `.txn-balance-after`: live running balance after this row ("" hides the strip). */
+  val balanceAfterText: String = "",
+  val balanceAfterTone: BalanceAfterTone = BalanceAfterTone.CLEAR,
+  val balanceAfterLabel: String = "Balance after",
 )
+
+/** Web `runningBalanceHtml` text: a negative running balance is shown as "X CR" (party in credit). */
+fun balanceAfterText(balance: Double, privacyHidden: Boolean = false, showSymbol: Boolean = true): String =
+  if (balance < -0.005) "${SarimFormat.formatRs(-balance, showSymbol, privacyHidden)} CR"
+  else SarimFormat.formatRs(balance.coerceAtLeast(0.0), showSymbol, privacyHidden)
+
+/** Web tone: `bal > 0.005 ? 'debt' : 'clear'`. */
+fun balanceAfterTone(balance: Double): BalanceAfterTone =
+  if (balance > 0.005) BalanceAfterTone.DEBT else BalanceAfterTone.CLEAR
+
+/** Web `.txn-balance-{debt|clear|in|out}` value colours. */
+enum class BalanceAfterTone { DEBT, CLEAR, IN, OUT }
+
+@Composable
+fun balanceAfterToneColor(tone: BalanceAfterTone): Color {
+  val palette = LocalSarimPalette.current
+  return when (tone) {
+    BalanceAfterTone.DEBT -> palette.amber
+    BalanceAfterTone.CLEAR, BalanceAfterTone.IN -> palette.emerald
+    BalanceAfterTone.OUT -> palette.red
+  }
+}
+
+/** Web `balanceAfterHtml`: a hairline-topped "Balance after ··· amount" strip. */
+@Composable
+fun BalanceAfterStrip(text: String, tone: BalanceAfterTone, label: String = "Balance after", modifier: Modifier = Modifier) {
+  val palette = LocalSarimPalette.current
+  Column(modifier.fillMaxWidth().padding(top = 3.dp)) {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border))
+    Row(
+      Modifier.fillMaxWidth().padding(top = 4.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(label, color = palette.textMuted, fontSize = 11.sp, maxLines = 1)
+      Text(
+        text,
+        color = balanceAfterToneColor(tone),
+        style = TabularNumberStyle.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Bold),
+        maxLines = 1,
+      )
+    }
+  }
+}
 
 /** Edit / Delete / extra actions shown in the entry sheet that [AccordionHistoryList] opens itself. */
 class HistoryRecordActions<T>(
@@ -620,7 +668,9 @@ fun <T> AccordionHistoryList(
       badgeText = rec.chipText,
       badgeColor = rec.chipColor,
       tone = rec.tone,
-      metrics = rec.detailMetrics,
+      metrics = if (rec.balanceAfterText.isNotBlank()) {
+        listOf(rec.balanceAfterLabel to rec.balanceAfterText) + rec.detailMetrics.filterNot { it.first.equals(rec.balanceAfterLabel, ignoreCase = true) }
+      } else rec.detailMetrics,
       onDismiss = { sheetRec = null },
       extraContent = {
         RecordBadgeRow(rec.badges)
@@ -1076,6 +1126,9 @@ internal fun <T> LedgerRow(rec: HistoryRecordDisplay<T>, index: Int, onClick: ()
         Text(rec.subtitle, color = palette.textMuted, fontSize = 11.8.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
       }
       RecordBadgeRow(rec.badges)
+      if (rec.balanceAfterText.isNotBlank()) {
+        BalanceAfterStrip(rec.balanceAfterText, rec.balanceAfterTone, rec.balanceAfterLabel)
+      }
     }
     Text(
       rec.amountText,

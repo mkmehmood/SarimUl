@@ -149,6 +149,49 @@ object SarimLinkEngine {
     return total.coerceAtLeast(0.0)
   }
 
+  /**
+   * Live "Balance after" per sale row, ported from the web customer ledger
+   * (customers.js / rep-sales.js `_runBal`): each party's rows are walked oldest → newest and the
+   * running total of [debtDelta] after each row is recorded. Negative values mean the party is in credit.
+   * Returns saleId → balance after that row.
+   */
+  fun runningBalances(
+    sales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity> = emptyList(),
+  ): Map<String, Double> {
+    val reconciledReturns = reconciledRepReturnIds(settlements)
+    val out = HashMap<String, Double>(sales.size * 2)
+    sales.withIndex()
+      .filter { !it.value.isDeleted && it.value.customerName.isNotBlank() }
+      .groupBy { it.value.isRepSale to it.value.customerName.trim().lowercase() }
+      .values
+      .forEach { rows ->
+        var run = 0.0
+        rows.sortedWith(
+          compareBy<IndexedValue<SaleTransactionEntity>>(
+            { openingRank(it.value) },
+            { com.example.util.SarimFormat.startOfDay(it.value.dateEpoch) },
+            { it.value.createdAt },
+            { it.index },
+          ),
+        ).forEach { (_, s) ->
+          run = round2(run + debtDelta(s, reconciledReturns))
+          out[s.id] = run
+        }
+      }
+    return out
+  }
+
+  /** Web `tx-date.js::txOpeningRank`: merged opening rows first, then old debt, then everything else. */
+  private fun openingRank(s: SaleTransactionEntity): Int = when {
+    s.isMerged -> 0
+    s.mode == "OLD_DEBT" || s.transactionType == "OLD_DEBT" -> 1
+    else -> 2
+  }
+
+  /** Web `runningBalanceHtml` text: credit balances show as "X CR", otherwise the (non-negative) amount. */
+  fun balanceAfterIsDebt(balance: Double): Boolean = balance > 0.005
+
   fun goodsCreditUnitPrice(
     name: String,
     sales: List<SaleTransactionEntity>,

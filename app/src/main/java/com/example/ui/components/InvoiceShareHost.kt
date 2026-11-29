@@ -57,7 +57,7 @@ private fun buildPendingInvoice(state: SarimUiState, p: PendingInvoiceShare) =
   if (p.kind == StatementKind.ENTITY) {
     matchingEntity(state, p)?.let { e -> StatementData.entityDayInvoice(e, entityPaymentsOf(state, e), p.dayKey, state.hideMoneyFigures) }
   } else {
-    matchingCustomer(state, p)?.let { c -> StatementData.salesDayInvoice(p.kind, c, customerSalesOf(state, c), p.dayKey, state.hideMoneyFigures) }
+    matchingCustomer(state, p)?.let { c -> StatementData.salesDayInvoice(p.kind, c, customerSalesOf(state, c), p.dayKey, state.hideMoneyFigures, state.settlements) }
   }
 
 /**

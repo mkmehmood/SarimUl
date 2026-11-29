@@ -75,4 +75,39 @@ class SarimPaymentsParityTest {
     // production − sold + returned = 540 on top of the cash flows
     assertEquals(legacy.netCash + 540.0, web.netCash, 0.001)
   }
+
+  @Test
+  fun runningBalances_followWebLedgerOrderAndCredit() {
+    val sales = listOf(
+      // newest first in the list, like the UI; the engine must walk oldest → newest
+      sale(base + 2 * day, "COLLECTION", "COLLECTION", 1500.0).copy(id = "c2", createdAt = 3), // -1500 → -200 (CR)
+      sale(base, "SALE", "CREDIT", 1000.0, partial = 200.0).copy(id = "s1", createdAt = 1), // +800
+      sale(base + day, "SALE", "CREDIT", 500.0).copy(id = "s2", createdAt = 2), // +500 → 1300
+      sale(base, "SALE", "CASH", 999.0).copy(id = "cash", createdAt = 0), // 0
+      sale(base, "SALE", "CREDIT", 50.0).copy(id = "bob", customerName = "Bob"), // other party
+      sale(base, "SALE", "CREDIT", 70.0).copy(id = "rep", isRepSale = true), // rep profile kept apart
+      sale(base, "SALE", "CREDIT", 9999.0).copy(id = "gone", isDeleted = true),
+    )
+    val bal = SarimLinkEngine.runningBalances(sales)
+    assertEquals(0.0, bal.getValue("cash"), 0.001)
+    assertEquals(800.0, bal.getValue("s1"), 0.001)
+    assertEquals(1300.0, bal.getValue("s2"), 0.001)
+    assertEquals(-200.0, bal.getValue("c2"), 0.001)
+    assertEquals(50.0, bal.getValue("bob"), 0.001)
+    assertEquals(70.0, bal.getValue("rep"), 0.001)
+    assertEquals(false, bal.containsKey("gone"))
+    // The last running balance equals partyOutstanding before its ≥ 0 clamp.
+    assertEquals(0.0, SarimLinkEngine.partyOutstanding("Ali", sales), 0.001)
+  }
+
+  @Test
+  fun runningBalances_putOldDebtFirst() {
+    val sales = listOf(
+      sale(base, "COLLECTION", "COLLECTION", 100.0).copy(id = "col"),
+      sale(base + 5 * day, "OLD_DEBT", "CREDIT", 400.0).copy(id = "old", transactionType = "OLD_DEBT"),
+    )
+    val bal = SarimLinkEngine.runningBalances(sales)
+    assertEquals(400.0, bal.getValue("old"), 0.001)
+    assertEquals(300.0, bal.getValue("col"), 0.001)
+  }
 }
