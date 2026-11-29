@@ -84,14 +84,30 @@ fun AppAccountsScreen(
   ) {
     SarimCard {
       SarimFieldLabel("Add Account")
-      SarimTextField(
-        value = email,
-        onValueChange = { email = it },
-        label = "Email",
-        placeholder = "user@example.com",
-        keyboardType = KeyboardType.Email,
-        testTag = "acct_new_email",
-      )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top,
+      ) {
+        SarimTextField(
+          value = email,
+          onValueChange = { email = it },
+          label = "Email",
+          placeholder = "user@example.com",
+          keyboardType = KeyboardType.Email,
+          modifier = Modifier.weight(1f),
+          testTag = "acct_new_email",
+        )
+        SarimTextField(
+          value = fullName,
+          onValueChange = { fullName = it },
+          label = "Name",
+          maxLength = 80,
+          placeholder = "full name",
+          modifier = Modifier.weight(1f),
+          testTag = "acct_new_name",
+        )
+      }
       SarimTextField(
         value = password,
         onValueChange = { password = it },
@@ -108,14 +124,6 @@ fun AppAccountsScreen(
           }
         },
         testTag = "acct_new_password",
-      )
-      SarimTextField(
-        value = fullName,
-        onValueChange = { fullName = it },
-        label = "Name",
-        maxLength = 80,
-        placeholder = "full name",
-        testTag = "acct_new_name",
       )
 
       SarimFieldLabel("Roles (Combinable)")
@@ -329,7 +337,6 @@ private fun RegisteredAccountPasswordDialog(
   onSendResetEmail: () -> Unit,
 ) {
   val palette = LocalSarimPalette.current
-  val scheme = MaterialTheme.colorScheme
   var currentPassword by remember(account.uid, account.id) { mutableStateOf("") }
   var newPassword by remember(account.uid, account.id) { mutableStateOf("") }
   var confirmPassword by remember(account.uid, account.id) { mutableStateOf("") }
@@ -337,146 +344,131 @@ private fun RegisteredAccountPasswordDialog(
   var showNew by remember { mutableStateOf(false) }
   var inlineError by remember(account.uid, account.id) { mutableStateOf("") }
 
-  AlertDialog(
-    onDismissRequest = onDismiss,
-    shape = RoundedCornerShape(28.dp),
-    containerColor = scheme.surfaceContainerLow,
-    title = {
-      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-          text = "Update Login Password",
-          color = palette.textPrimary,
-          fontWeight = FontWeight.Bold,
-          fontSize = 18.sp,
+  SarimGlassDialogShell(
+    tone = DialogTone.CONFIRM,
+    icon = Icons.Rounded.VpnKey,
+    title = "Update Login Password",
+    chipLabel = "Account",
+    subtitle = "${account.name.ifBlank { account.email }} • ${account.email}",
+    dismissOnClickOutside = !isBusy,
+    maxWidth = 440.dp,
+    onDismiss = onDismiss,
+    footerContent = {
+      SarimSecondaryButton(
+        text = "Send Reset Email",
+        modifier = Modifier.fillMaxWidth(),
+        testTag = "acct_pwd_reset_email_btn",
+        onClick = {
+          if (!isBusy) onSendResetEmail()
+        },
+      )
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SarimGlassDialogButton(
+          text = "Cancel",
+          solid = false,
+          tone = DialogTone.CONFIRM,
+          enabled = !isBusy,
+          onClick = onDismiss,
+          modifier = Modifier.weight(1f),
+          testTag = "acct_pwd_cancel_btn",
         )
-        Text(
-          text = "${account.name.ifBlank { account.email }} • ${account.email}",
-          color = palette.textMuted,
-          fontSize = 12.5.sp,
-        )
-      }
-    },
-    text = {
-      Column(
-        modifier = Modifier
-          .fillMaxWidth()
-          .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        Text(
-          text = if (isSelf) {
-            "Set or update the login password for your account. Email & Password and Google Sign-In automatically open the exact same account."
-          } else {
-            "Enter the account's current password to set a new password immediately, or tap Send Reset Email if the user signs in with Google or forgot their password."
-          },
-          color = palette.textMuted,
-          fontSize = 12.5.sp,
-          lineHeight = 18.sp,
-        )
-
-        SarimTextField(
-          value = currentPassword,
-          onValueChange = { currentPassword = it; inlineError = "" },
-          label = if (isSelf) "Current Password (optional)" else "Current Password (for direct update)",
-          placeholder = if (isSelf) "Leave blank unless prompted" else "Current password or leave blank to reset",
-          isPassword = true,
-          passwordVisible = showCurrent,
-          keyboardType = KeyboardType.Password,
-          trailingContent = {
-            IconButton(
-              onClick = { showCurrent = !showCurrent },
-              modifier = Modifier.minimumInteractiveComponentSize().testTag("acct_pwd_toggle_current"),
-            ) {
-              Icon(
-                imageVector = if (showCurrent) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                contentDescription = if (showCurrent) "Hide current password" else "Show current password",
-                tint = palette.textMuted,
-              )
+        SarimGlassDialogButton(
+          text = if (isBusy) "Updating..." else "Update Password",
+          solid = true,
+          tone = DialogTone.CONFIRM,
+          enabled = !isBusy,
+          onClick = {
+            inlineError = ""
+            if (newPassword.length < 6) {
+              inlineError = "New password must be at least 6 characters."
+              return@SarimGlassDialogButton
+            }
+            if (newPassword != confirmPassword) {
+              inlineError = "New password and confirmation do not match."
+              return@SarimGlassDialogButton
+            }
+            onSubmitUpdate(currentPassword, newPassword) { err ->
+              inlineError = err
             }
           },
-          testTag = "acct_pwd_current_input",
+          modifier = Modifier.weight(3f),
+          testTag = "acct_pwd_submit_btn",
         )
-
-        SarimTextField(
-          value = newPassword,
-          onValueChange = { newPassword = it; inlineError = "" },
-          label = "New Password",
-          placeholder = "Minimum 6 characters",
-          isPassword = true,
-          passwordVisible = showNew,
-          keyboardType = KeyboardType.Password,
-          trailingContent = {
-            IconButton(
-              onClick = { showNew = !showNew },
-              modifier = Modifier.minimumInteractiveComponentSize().testTag("acct_pwd_toggle_new"),
-            ) {
-              Icon(
-                imageVector = if (showNew) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                contentDescription = if (showNew) "Hide new password" else "Show new password",
-                tint = palette.textMuted,
-              )
-            }
-          },
-          testTag = "acct_pwd_new_input",
-        )
-
-        SarimTextField(
-          value = confirmPassword,
-          onValueChange = { confirmPassword = it; inlineError = "" },
-          label = "Confirm New Password",
-          placeholder = "Re-enter new password",
-          isPassword = true,
-          passwordVisible = showNew,
-          keyboardType = KeyboardType.Password,
-          testTag = "acct_pwd_confirm_input",
-        )
-
-        if (inlineError.isNotBlank()) {
-          SarimCallout(text = inlineError, toneColor = palette.red)
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          SarimPrimaryButton(
-            text = if (isBusy) "Updating..." else "Update Password",
-            enabled = !isBusy,
-            testTag = "acct_pwd_submit_btn",
-            onClick = {
-              inlineError = ""
-              if (newPassword.length < 6) {
-                inlineError = "New password must be at least 6 characters."
-                return@SarimPrimaryButton
-              }
-              if (newPassword != confirmPassword) {
-                inlineError = "New password and confirmation do not match."
-                return@SarimPrimaryButton
-              }
-              onSubmitUpdate(currentPassword, newPassword) { err ->
-                inlineError = err
-              }
-            },
-          )
-          SarimSecondaryButton(
-            text = "Send Reset Email",
-            modifier = Modifier.fillMaxWidth(),
-            testTag = "acct_pwd_reset_email_btn",
-            onClick = {
-              if (!isBusy) onSendResetEmail()
-            },
-          )
-        }
       }
     },
-    confirmButton = {},
-    dismissButton = {
-      TextButton(
-        enabled = !isBusy,
-        onClick = onDismiss,
-        modifier = Modifier.minimumInteractiveComponentSize().testTag("acct_pwd_cancel_btn"),
-      ) {
-        Text("Cancel", color = palette.textMuted)
-      }
-    },
-  )
+  ) {
+    Text(
+      text = if (isSelf) {
+        "Set or update the login password for your account. Email & Password and Google Sign-In automatically open the exact same account."
+      } else {
+        "Enter the account's current password to set a new password immediately, or tap Send Reset Email if the user signs in with Google or forgot their password."
+      },
+      color = palette.textMuted,
+      fontSize = 12.5.sp,
+      lineHeight = 18.sp,
+    )
+
+    SarimTextField(
+      value = currentPassword,
+      onValueChange = { currentPassword = it; inlineError = "" },
+      label = if (isSelf) "Current Password (optional)" else "Current Password (for direct update)",
+      placeholder = if (isSelf) "Leave blank unless prompted" else "Current password or leave blank to reset",
+      isPassword = true,
+      passwordVisible = showCurrent,
+      keyboardType = KeyboardType.Password,
+      trailingContent = {
+        IconButton(
+          onClick = { showCurrent = !showCurrent },
+          modifier = Modifier.minimumInteractiveComponentSize().testTag("acct_pwd_toggle_current"),
+        ) {
+          Icon(
+            imageVector = if (showCurrent) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+            contentDescription = if (showCurrent) "Hide current password" else "Show current password",
+            tint = palette.textMuted,
+          )
+        }
+      },
+      testTag = "acct_pwd_current_input",
+    )
+
+    SarimTextField(
+      value = newPassword,
+      onValueChange = { newPassword = it; inlineError = "" },
+      label = "New Password",
+      placeholder = "Minimum 6 characters",
+      isPassword = true,
+      passwordVisible = showNew,
+      keyboardType = KeyboardType.Password,
+      trailingContent = {
+        IconButton(
+          onClick = { showNew = !showNew },
+          modifier = Modifier.minimumInteractiveComponentSize().testTag("acct_pwd_toggle_new"),
+        ) {
+          Icon(
+            imageVector = if (showNew) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+            contentDescription = if (showNew) "Hide new password" else "Show new password",
+            tint = palette.textMuted,
+          )
+        }
+      },
+      testTag = "acct_pwd_new_input",
+    )
+
+    SarimTextField(
+      value = confirmPassword,
+      onValueChange = { confirmPassword = it; inlineError = "" },
+      label = "Confirm New Password",
+      placeholder = "Re-enter new password",
+      isPassword = true,
+      passwordVisible = showNew,
+      keyboardType = KeyboardType.Password,
+      testTag = "acct_pwd_confirm_input",
+    )
+
+    if (inlineError.isNotBlank()) {
+      SarimCallout(text = inlineError, toneColor = palette.red)
+    }
+  }
 }
 
 @Composable

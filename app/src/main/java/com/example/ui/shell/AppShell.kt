@@ -1,17 +1,26 @@
 package com.example.ui.shell
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -132,7 +141,7 @@ fun AppShell(
     Scaffold(
       containerColor = palette.background,
       contentWindowInsets = WindowInsets.safeDrawing,
-      snackbarHost = { SnackbarHost(snackbarHostState) },
+      snackbarHost = { SarimSnackbarHost(snackbarHostState) },
       topBar = {
         Column(modifier = Modifier.fillMaxWidth().background(palette.background)) {
           if (isPrimaryHeader && currentRoute != SarimRoute.Ledger.route) {
@@ -267,6 +276,93 @@ fun AppShell(
             viewModel = viewModel,
             ledgerViewModel = ledgerViewModel,
           )
+        }
+      }
+    }
+  }
+}
+
+private data class SnackbarStyle(
+  val accent: Color,
+  val icon: ImageVector,
+  val label: String,
+)
+
+@Composable
+private fun SarimSnackbarHost(hostState: SnackbarHostState) {
+  val palette = LocalSarimPalette.current
+  SnackbarHost(
+    hostState = hostState,
+    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+  ) { data ->
+    val msg = data.visuals.message
+    val lower = msg.lowercase()
+    val style = remember(msg, palette) {
+      when {
+        listOf("failed", "error", "invalid", "wrong", "denied", "unable", "could not", "couldn't").any { it in lower } ->
+          SnackbarStyle(palette.red, Icons.Rounded.ErrorOutline, "Error")
+        listOf("deleted", "removed", "suspended", "discarded", "offline", "warning", "blocked", "locked", "cannot", "can't", "already", "recycle bin").any { it in lower } ->
+          SnackbarStyle(palette.amber, Icons.Rounded.WarningAmber, "Notice")
+        listOf("repaired", "synced", "updated", "restored", "transferred", "reinstated", "refreshed", "reset", "exported", "shared", "copied").any { it in lower } ->
+          SnackbarStyle(palette.cyan, Icons.Rounded.Sync, "Updated")
+        else ->
+          SnackbarStyle(palette.green, Icons.Rounded.CheckCircle, "Done")
+      }
+    }
+    val container = lerp(palette.surfaceElevated, style.accent, if (palette.isDark) 0.16f else 0.09f)
+    Surface(
+      modifier = Modifier
+        .fillMaxWidth()
+        .widthIn(max = 560.dp)
+        .testTag("sarim_snackbar"),
+      shape = RoundedCornerShape(22.dp),
+      color = container,
+      border = BorderStroke(1.dp, style.accent.copy(alpha = 0.42f)),
+      shadowElevation = 10.dp,
+    ) {
+      Row(
+        modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Box(
+          modifier = Modifier
+            .size(36.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(style.accent.copy(alpha = if (palette.isDark) 0.20f else 0.14f)),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(style.icon, contentDescription = style.label, tint = style.accent, modifier = Modifier.size(20.dp))
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(
+            text = style.label.uppercase(),
+            color = style.accent,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp,
+          )
+          Text(
+            text = msg,
+            color = palette.textPrimary,
+            fontSize = 13.5.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Medium,
+          )
+        }
+        data.visuals.actionLabel?.let { actionLabel ->
+          TextButton(
+            onClick = { data.performAction() },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+          ) {
+            Text(actionLabel, color = style.accent, fontWeight = FontWeight.Bold)
+          }
+        }
+        IconButton(
+          onClick = { data.dismiss() },
+          modifier = Modifier.size(48.dp).testTag("sarim_snackbar_dismiss"),
+        ) {
+          Icon(Icons.Rounded.Close, contentDescription = "Dismiss notification", tint = palette.textMuted, modifier = Modifier.size(18.dp))
         }
       }
     }

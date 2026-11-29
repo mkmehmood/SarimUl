@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -96,17 +97,13 @@ private data class DlgTone(val g1: Color, val g2: Color)
 private val DlgInk = Color(0xFF03170B)
 private val DlgLime = Color(0xFFA3E635)
 
-private fun toneStyle(tone: DialogTone, dark: Boolean): DlgTone {
-  val cyan = if (dark) Color(0xFF67E8F9) else Color(0xFF0891B2)
-  val accent = if (dark) Color(0xFF4ADE80) else Color(0xFF10B981)
-  val warning = if (dark) Color(0xFFFBBF24) else Color(0xFFD97706)
-  val danger = if (dark) Color(0xFFF87171) else Color(0xFFDC2626)
+private fun toneStyle(tone: DialogTone, palette: SarimPalette): DlgTone {
   return when (tone) {
-    DialogTone.CONFIRM -> DlgTone(cyan, DlgLime)
-    DialogTone.SUCCESS -> DlgTone(accent, DlgLime)
-    DialogTone.WARNING -> DlgTone(warning, if (dark) Color(0xFFFBBF24) else Color(0xFFD97706))
-    DialogTone.PERMANENT -> DlgTone(danger, warning)
-    DialogTone.ERROR -> DlgTone(danger, danger)
+    DialogTone.CONFIRM -> DlgTone(palette.cyan, DlgLime)
+    DialogTone.SUCCESS -> DlgTone(palette.green, DlgLime)
+    DialogTone.WARNING -> DlgTone(palette.amber, palette.amber)
+    DialogTone.PERMANENT -> DlgTone(palette.red, palette.amber)
+    DialogTone.ERROR -> DlgTone(palette.red, palette.red)
   }
 }
 
@@ -155,40 +152,38 @@ private fun toneIcon(tone: DialogTone, title: String, confirmLabel: String): Ima
   DialogTone.CONFIRM -> Icons.AutoMirrored.Rounded.HelpOutline
 }
 
-/** Android counterpart of the web app's glass dialog (modules/dialog.js + `.dlg-*` styles). */
+/**
+ * Shared glass-notched dialog container matching `GlassAlertDialog`, used across confirmation
+ * modals, Overview check/fix dialogs, Failed Uploads, Audit deletion, and Account password flows.
+ */
 @Composable
-fun GlassAlertDialog(
-  request: AppDialogRequest,
+fun SarimGlassDialogShell(
+  tone: DialogTone,
+  icon: ImageVector,
+  title: String,
+  chipLabel: String = tone.label,
+  subtitle: String? = null,
+  headerCaption: String? = null,
+  headerAccessory: (@Composable () -> Unit)? = null,
+  dismissOnClickOutside: Boolean = true,
+  maxWidth: Dp = 410.dp,
+  containerTestTag: String? = null,
   onDismiss: () -> Unit,
+  footerContent: @Composable ColumnScope.() -> Unit,
+  bodyContent: @Composable ColumnScope.() -> Unit,
 ) {
   val palette = LocalSarimPalette.current
-  val tone = request.tone ?: inferDialogTone(request.title, request.body)
-  val style = toneStyle(tone, palette.isDark)
-  val parsed = remember(request.body) { DialogMessageParser.parse(request.body) }
-  val figure = request.highlight?.let { DialogFact(it.label, it.value) } ?: parsed.figure
-  val glyph = if (request.requirePassword) Icons.Rounded.Lock else toneIcon(tone, request.title, request.confirmLabel)
-
-  var passwordText by remember { mutableStateOf("") }
-  var showPassword by remember { mutableStateOf(false) }
-  var passwordError by remember { mutableStateOf<String?>(null) }
-  var boxChecked by remember { mutableStateOf(request.checkbox?.checked ?: false) }
+  val style = toneStyle(tone, palette)
   var chipSize by remember { mutableStateOf(Size(130f, 46f)) }
   val density = LocalDensity.current
 
   val enter = remember { Animatable(0f) }
   LaunchedEffect(Unit) { enter.animateTo(1f, tween(180)) }
 
-  val cancel = {
-    request.onCancel()
-    onDismiss()
-  }
-  val safeFirst = tone == DialogTone.PERMANENT || request.requirePassword
-
   Dialog(
-    onDismissRequest = cancel,
-    properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = !safeFirst),
+    onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = dismissOnClickOutside),
   ) {
-    // Web `--scrim` (66% dark / 42% light) with a soft blur behind the dialog where supported.
     val view = LocalView.current
     SideEffect {
       val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
@@ -207,13 +202,13 @@ fun GlassAlertDialog(
     val chipHeightDp = with(density) { chipSize.height.toDp() }
     val shape = NotchedCardShape(28.dp, chipWidthDp + 10.dp, chipHeightDp + 10.dp, 20.dp)
     val line = palette.textPrimary.copy(alpha = 0.12f)
-    val faint = palette.textMuted.copy(alpha = 0.85f)
 
     Box(
       modifier = Modifier
-        .widthIn(max = 400.dp)
+        .widthIn(max = maxWidth)
         .fillMaxWidth(0.94f)
         .heightIn(max = maxHeight)
+        .then(if (!containerTestTag.isNullOrBlank()) Modifier.testTag(containerTestTag) else Modifier)
         .graphicsLayer {
           alpha = enter.value
           val s = 0.96f + 0.04f * enter.value
@@ -238,13 +233,12 @@ fun GlassAlertDialog(
           }
           .border(1.dp, line, shape),
       ) {
-        // Top: gradient glyph (+ caption for the password dialog), kept clear of the chip.
         Row(
           modifier = Modifier
             .fillMaxWidth()
             .padding(start = 18.dp, top = 20.dp, end = chipWidthDp + 14.dp),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(14.dp),
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
           Box(
             modifier = Modifier
@@ -253,167 +247,62 @@ fun GlassAlertDialog(
               .background(Brush.linearGradient(listOf(style.g1, style.g2))),
             contentAlignment = Alignment.Center,
           ) {
-            Icon(glyph, contentDescription = null, tint = DlgInk, modifier = Modifier.size(26.dp))
+            Icon(icon, contentDescription = null, tint = DlgInk, modifier = Modifier.size(26.dp))
           }
-          if (request.requirePassword) {
-            Text("Account password required", color = palette.textMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+          if (!headerCaption.isNullOrBlank()) {
+            Text(
+              text = headerCaption,
+              color = palette.textMuted,
+              fontSize = 13.sp,
+              fontWeight = FontWeight.SemiBold,
+              modifier = Modifier.weight(1f),
+            )
+          } else if (headerAccessory != null) {
+            Box(modifier = Modifier.weight(1f))
+          }
+          if (headerAccessory != null) {
+            headerAccessory()
           }
         }
 
-        Text(
-          text = request.title.trim(),
-          color = palette.textPrimary,
-          fontSize = 21.sp,
-          lineHeight = 26.sp,
-          fontWeight = FontWeight.Bold,
-          modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 18.dp),
+        Column(
+          modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Text(
+            text = title.trim(),
+            color = palette.textPrimary,
+            fontSize = 20.sp,
+            lineHeight = 25.sp,
+            fontWeight = FontWeight.Bold,
+          )
+          if (!subtitle.isNullOrBlank()) {
+            Text(
+              text = subtitle,
+              color = palette.textMuted.copy(alpha = 0.85f),
+              fontSize = 12.5.sp,
+              lineHeight = 18.sp,
+            )
+          }
+        }
+
+        Column(
+          modifier = Modifier
+            .weight(1f, fill = false)
+            .verticalScroll(rememberScrollState())
+            .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 18.dp),
+          verticalArrangement = Arrangement.spacedBy(14.dp),
+          content = bodyContent,
         )
 
-        val hasBody = parsed.blocks.isNotEmpty() || request.choices.isNotEmpty() || request.requirePassword || request.checkbox != null
-        if (hasBody) {
-          Column(
-            modifier = Modifier
-              .weight(1f, fill = false)
-              .verticalScroll(rememberScrollState())
-              .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-          ) {
-            parsed.blocks.forEach { block -> DialogBlockView(block, style, palette, faint, line) }
-
-            if (request.choices.isNotEmpty()) {
-              Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val scheme = androidx.compose.material3.MaterialTheme.colorScheme
-                request.choices.forEach { choice ->
-                  Surface(
-                    modifier = Modifier
-                      .fillMaxWidth()
-                      .defaultMinSize(minHeight = 52.dp)
-                      .clip(RoundedCornerShape(20.dp))
-                      .clickable {
-                        request.onChoiceSelected(choice.id)
-                        onDismiss()
-                      },
-                    shape = RoundedCornerShape(20.dp),
-                    color = scheme.surfaceContainerHigh,
-                  ) {
-                    Row(
-                      modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                      Column(modifier = Modifier.weight(1f)) {
-                        Text(choice.label, color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        if (!choice.subtitle.isNullOrBlank()) {
-                          Text(choice.subtitle, color = faint, fontSize = 12.sp)
-                        }
-                      }
-                      Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = faint, modifier = Modifier.size(18.dp))
-                    }
-                  }
-                }
-              }
-            }
-
-            request.checkbox?.let { cb ->
-              Row(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .clip(RoundedCornerShape(14.dp))
-                  .clickable { boxChecked = !boxChecked },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-              ) {
-                androidx.compose.material3.Checkbox(
-                  checked = boxChecked,
-                  onCheckedChange = { boxChecked = it },
-                  colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = style.g1),
-                )
-                Text(cb.label, color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-              }
-            }
-
-            if (request.requirePassword) {
-              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SarimTextField(
-                  value = passwordText,
-                  onValueChange = {
-                    passwordText = it
-                    passwordError = null
-                  },
-                  label = "",
-                  placeholder = request.passwordHint,
-                  isPassword = true,
-                  passwordVisible = showPassword,
-                  trailingContent = {
-                    IconButton(onClick = { showPassword = !showPassword }) {
-                      Icon(
-                        if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                        contentDescription = if (showPassword) "Hide password" else "Show password",
-                        tint = if (showPassword) style.g1 else faint,
-                      )
-                    }
-                  },
-                  testTag = "dialog_password_input",
-                )
-                passwordError?.let { Text(it, color = palette.red, fontSize = 13.sp) }
-              }
-            }
-          }
-        } else {
-          Box(Modifier.height(18.dp))
-        }
-
-        // Footer: optional figure, then the action buttons (ghost : solid = 1 : 3 like the web).
         Column(
           modifier = Modifier
             .fillMaxWidth()
             .background(palette.textPrimary.copy(alpha = 0.055f))
             .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 20.dp),
-          verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-          if (figure != null) {
-            Column {
-              Text(figure.key, color = faint, fontSize = 12.sp)
-              Text(
-                figure.value,
-                color = palette.textPrimary,
-                style = TabularNumberStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-          }
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (request.cancelLabel != null) {
-              DlgButton(
-                text = request.cancelLabel,
-                solid = false,
-                style = style,
-                modifier = Modifier.weight(1f),
-                testTag = "dialog_cancel_btn",
-                onClick = cancel,
-              )
-            }
-            if (request.choices.isEmpty()) {
-              DlgButton(
-                text = request.checkbox?.takeIf { boxChecked }?.confirmLabelWhenChecked ?: request.confirmLabel,
-                solid = true,
-                style = style,
-                modifier = Modifier.weight(if (request.cancelLabel != null) 3f else 1f),
-                testTag = "dialog_confirm_btn",
-                onClick = {
-                  if (request.requirePassword && passwordText.isEmpty()) {
-                    passwordError = "Please enter your password."
-                  } else {
-                    request.checkbox?.onChanged?.invoke(boxChecked)
-                    request.onConfirm(passwordText)
-                    onDismiss()
-                  }
-                },
-              )
-            }
-          }
-        }
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+          content = footerContent,
+        )
       }
 
       // Tone chip, sitting in the notch of the card's top-right corner.
@@ -428,15 +317,228 @@ fun GlassAlertDialog(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Icon(glyph, contentDescription = null, tint = style.g2, modifier = Modifier.size(16.dp))
+        Icon(icon, contentDescription = null, tint = style.g2, modifier = Modifier.size(16.dp))
         Text(
-          text = tone.label.uppercase(),
+          text = chipLabel.uppercase(),
           color = palette.textPrimary,
           fontSize = 12.sp,
           fontWeight = FontWeight.Bold,
           letterSpacing = 0.96.sp,
           maxLines = 1,
         )
+      }
+    }
+  }
+}
+
+@Composable
+fun SarimGlassMetaRow(items: List<DialogFact>) {
+  val palette = LocalSarimPalette.current
+  val line = palette.textPrimary.copy(alpha = 0.12f)
+  val faint = palette.textMuted.copy(alpha = 0.85f)
+  FactsBlockView(items = items, palette = palette, faint = faint, line = line)
+}
+
+@Composable
+fun SarimGlassBulletList(items: List<String>, tone: DialogTone) {
+  val palette = LocalSarimPalette.current
+  val style = toneStyle(tone, palette)
+  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    items.forEach { item ->
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("•", color = style.g1, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(item, color = palette.textMuted, fontSize = 13.5.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f))
+      }
+    }
+  }
+}
+
+@Composable
+fun SarimGlassDialogButton(
+  text: String,
+  solid: Boolean,
+  tone: DialogTone,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  enabled: Boolean = true,
+  testTag: String = "",
+) {
+  val palette = LocalSarimPalette.current
+  val style = toneStyle(tone, palette)
+  DlgButton(
+    text = text,
+    solid = solid,
+    style = style,
+    onClick = onClick,
+    modifier = modifier,
+    enabled = enabled,
+    testTag = testTag,
+  )
+}
+
+/** Android counterpart of the web app's glass dialog (modules/dialog.js + `.dlg-*` styles). */
+@Composable
+fun GlassAlertDialog(
+  request: AppDialogRequest,
+  onDismiss: () -> Unit,
+) {
+  val palette = LocalSarimPalette.current
+  val tone = request.tone ?: inferDialogTone(request.title, request.body)
+  val style = toneStyle(tone, palette)
+  val parsed = remember(request.body) { DialogMessageParser.parse(request.body) }
+  val figure = request.highlight?.let { DialogFact(it.label, it.value) } ?: parsed.figure
+  val glyph = if (request.requirePassword) Icons.Rounded.Lock else toneIcon(tone, request.title, request.confirmLabel)
+
+  var passwordText by remember { mutableStateOf("") }
+  var showPassword by remember { mutableStateOf(false) }
+  var passwordError by remember { mutableStateOf<String?>(null) }
+  var boxChecked by remember { mutableStateOf(request.checkbox?.checked ?: false) }
+
+  val cancel = {
+    request.onCancel()
+    onDismiss()
+  }
+  val safeFirst = tone == DialogTone.PERMANENT || request.requirePassword
+  val line = palette.textPrimary.copy(alpha = 0.12f)
+  val faint = palette.textMuted.copy(alpha = 0.85f)
+  val hasBody = parsed.blocks.isNotEmpty() || request.choices.isNotEmpty() || request.requirePassword || request.checkbox != null
+
+  SarimGlassDialogShell(
+    tone = tone,
+    icon = glyph,
+    title = request.title.trim(),
+    headerCaption = if (request.requirePassword) "Account password required" else null,
+    dismissOnClickOutside = !safeFirst,
+    onDismiss = cancel,
+    footerContent = {
+      if (figure != null) {
+        Column {
+          Text(figure.key, color = faint, fontSize = 12.sp)
+          Text(
+            figure.value,
+            color = palette.textPrimary,
+            style = TabularNumberStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (request.cancelLabel != null) {
+          DlgButton(
+            text = request.cancelLabel,
+            solid = false,
+            style = style,
+            modifier = Modifier.weight(1f),
+            testTag = "dialog_cancel_btn",
+            onClick = cancel,
+          )
+        }
+        if (request.choices.isEmpty()) {
+          DlgButton(
+            text = request.checkbox?.takeIf { boxChecked }?.confirmLabelWhenChecked ?: request.confirmLabel,
+            solid = true,
+            style = style,
+            modifier = Modifier.weight(if (request.cancelLabel != null) 3f else 1f),
+            testTag = "dialog_confirm_btn",
+            onClick = {
+              if (request.requirePassword && passwordText.isEmpty()) {
+                passwordError = "Please enter your password."
+              } else {
+                request.checkbox?.onChanged?.invoke(boxChecked)
+                request.onConfirm(passwordText)
+                onDismiss()
+              }
+            },
+          )
+        }
+      }
+    },
+  ) {
+    if (hasBody) {
+      parsed.blocks.forEach { block -> DialogBlockView(block, style, palette, faint, line) }
+
+      if (request.choices.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          val scheme = androidx.compose.material3.MaterialTheme.colorScheme
+          request.choices.forEach { choice ->
+            Surface(
+              modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 52.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .clickable {
+                  request.onChoiceSelected(choice.id)
+                  onDismiss()
+                },
+              shape = RoundedCornerShape(20.dp),
+              color = scheme.surfaceContainerHigh,
+            ) {
+              Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+              ) {
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(choice.label, color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                  if (!choice.subtitle.isNullOrBlank()) {
+                    Text(choice.subtitle, color = faint, fontSize = 12.sp)
+                  }
+                }
+                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = faint, modifier = Modifier.size(18.dp))
+              }
+            }
+          }
+        }
+      }
+
+      request.checkbox?.let { cb ->
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { boxChecked = !boxChecked },
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          androidx.compose.material3.Checkbox(
+            checked = boxChecked,
+            onCheckedChange = { boxChecked = it },
+            colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = style.g1),
+          )
+          Text(cb.label, color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        }
+      }
+
+      if (request.requirePassword) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          SarimTextField(
+            value = passwordText,
+            onValueChange = {
+              passwordText = it
+              passwordError = null
+            },
+            label = "",
+            placeholder = request.passwordHint,
+            isPassword = true,
+            passwordVisible = showPassword,
+            trailingContent = {
+              IconButton(
+                onClick = { showPassword = !showPassword },
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+              ) {
+                Icon(
+                  if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                  contentDescription = if (showPassword) "Hide password" else "Show password",
+                  tint = if (showPassword) style.g1 else faint,
+                )
+              }
+            },
+            testTag = "dialog_password_input",
+          )
+          passwordError?.let { Text(it, color = palette.red, fontSize = 13.sp) }
+        }
       }
     }
   }
@@ -460,46 +562,9 @@ private fun DialogBlockView(block: DialogBlock, style: DlgTone, palette: SarimPa
         }
       }
     }
-    is DialogBlock.Facts ->
-      if (block.items.size <= 3) {
-        // Web `.dlg-meta`: horizontal columns separated by hairlines.
-        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-          block.items.forEachIndexed { i, f ->
-            if (i > 0) Box(Modifier.fillMaxHeight().width(1.dp).background(line))
-            Column(
-              modifier = Modifier
-                .weight(1f)
-                .padding(start = if (i == 0) 0.dp else 14.dp, end = if (i == block.items.lastIndex) 0.dp else 14.dp),
-            ) {
-              Text(f.key, color = faint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-              Text(f.value, color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            }
-          }
-        }
-      } else {
-        // Web `.dlg-facts`: label left, tabular value right, hairline rows.
-        Column(modifier = Modifier.fillMaxWidth()) {
-          Box(Modifier.fillMaxWidth().height(1.dp).background(line))
-          block.items.forEach { f ->
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
-              horizontalArrangement = Arrangement.spacedBy(16.dp),
-              verticalAlignment = Alignment.Bottom,
-            ) {
-              Text(f.key, color = faint, fontSize = 13.sp, modifier = Modifier.weight(1f))
-              Text(
-                f.value,
-                color = palette.textPrimary,
-                style = TabularNumberStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
-                textAlign = TextAlign.End,
-              )
-            }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(line))
-          }
-        }
-      }
+    is DialogBlock.Facts -> FactsBlockView(block.items, palette, faint, line)
     is DialogBlock.Callout -> {
-      val tint = if (block.kind == CalloutKind.DANGER) palette.red else if (palette.isDark) Color(0xFFFBBF24) else Color(0xFFB45309)
+      val tint = if (block.kind == CalloutKind.DANGER) palette.red else palette.amber
       Row(
         modifier = Modifier
           .fillMaxWidth()
@@ -515,6 +580,47 @@ private fun DialogBlockView(block: DialogBlock, style: DlgTone, palette: SarimPa
   }
 }
 
+@Composable
+private fun FactsBlockView(items: List<DialogFact>, palette: SarimPalette, faint: Color, line: Color) {
+  if (items.size <= 3) {
+    // Web `.dlg-meta`: horizontal columns separated by hairlines.
+    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+      items.forEachIndexed { i, f ->
+        if (i > 0) Box(Modifier.fillMaxHeight().width(1.dp).background(line))
+        Column(
+          modifier = Modifier
+            .weight(1f)
+            .padding(start = if (i == 0) 0.dp else 14.dp, end = if (i == items.lastIndex) 0.dp else 14.dp),
+        ) {
+          Text(f.key, color = faint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Text(f.value, color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
+      }
+    }
+  } else {
+    // Web `.dlg-facts`: label left, tabular value right, hairline rows.
+    Column(modifier = Modifier.fillMaxWidth()) {
+      Box(Modifier.fillMaxWidth().height(1.dp).background(line))
+      items.forEach { f ->
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
+          horizontalArrangement = Arrangement.spacedBy(16.dp),
+          verticalAlignment = Alignment.Bottom,
+        ) {
+          Text(f.key, color = faint, fontSize = 13.sp, modifier = Modifier.weight(1f))
+          Text(
+            f.value,
+            color = palette.textPrimary,
+            style = TabularNumberStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+            textAlign = TextAlign.End,
+          )
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(line))
+      }
+    }
+  }
+}
+
 /** Web `.dlg-btn`: 48dp pill; ghost = secondary tonal pill, solid = tone gradient with ink text. */
 @Composable
 private fun DlgButton(
@@ -523,6 +629,7 @@ private fun DlgButton(
   style: DlgTone,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
+  enabled: Boolean = true,
   testTag: String = "",
 ) {
   val scheme = androidx.compose.material3.MaterialTheme.colorScheme
@@ -532,7 +639,11 @@ private fun DlgButton(
   Box(
     modifier = modifier
       .height(48.dp)
-      .graphicsLayer { scaleX = scale; scaleY = scale }
+      .graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+        alpha = if (enabled) 1f else 0.55f
+      }
       .testTag(testTag)
       .then(
         if (solid) {
@@ -546,7 +657,12 @@ private fun DlgButton(
             .background(scheme.secondaryContainer)
         },
       )
-      .clickable(interactionSource = source, indication = androidx.compose.foundation.LocalIndication.current, onClick = onClick),
+      .clickable(
+        enabled = enabled,
+        interactionSource = source,
+        indication = androidx.compose.foundation.LocalIndication.current,
+        onClick = onClick,
+      ),
     contentAlignment = Alignment.Center,
   ) {
     Text(

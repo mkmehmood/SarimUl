@@ -9,6 +9,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Search
@@ -29,8 +31,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.DailyLedgerEntity
 import com.example.data.local.JsonCodecs
@@ -641,100 +641,93 @@ fun DailyLedgerScreen(
     }
     val allSuggestions = (defaultCats + categorySummary.map { it.first }).distinct()
     val toneColor = if (entryType == "IN") palette.green else palette.red
-    Dialog(
-      onDismissRequest = { showCategoryDialog = false },
-      properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = true, usePlatformDefaultWidth = false),
-    ) {
-      Surface(
-        modifier = Modifier
-          .fillMaxWidth(0.92f)
-          .widthIn(max = 460.dp),
-        shape = RoundedCornerShape(32.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-      ) {
-        Column(
-          modifier = Modifier
-            .padding(22.dp)
-            .verticalScroll(rememberScrollState()),
-          verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Select Category", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-            SarimChip(if (entryType == "IN") "CASH IN" else "CASH OUT", toneColor)
-          }
-          Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, toneColor, 0.12f),
-          ) {
-            Row(modifier = Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-              Text(modeText.ifBlank { "Cash" }, color = palette.textMuted, fontSize = 13.sp)
-              Text(
-                SarimFormat.formatRs(pendingAmount, true, state.hideMoneyFigures),
-                color = toneColor,
-                style = TabularNumberStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
-              )
-            }
-          }
-          SarimSearchFieldWithDropdown(
-            value = selectedCategory,
-            onValueChange = { selectedCategory = it.take(80) },
-            label = "Category",
-            placeholder = "Search or type category...",
-            suggestions = allSuggestions,
-            onSuggestionSelected = { selectedCategory = it },
-            testTag = "dl_category_input",
+    val dlgTone = if (entryType == "IN") DialogTone.SUCCESS else DialogTone.WARNING
+    SarimGlassDialogShell(
+      tone = dlgTone,
+      icon = Icons.Rounded.Category,
+      title = "Select Category",
+      chipLabel = if (entryType == "IN") "Cash In" else "Cash Out",
+      headerCaption = modeText.ifBlank { "Cash" },
+      maxWidth = 460.dp,
+      onDismiss = { showCategoryDialog = false },
+      footerContent = {
+        Column {
+          Text(modeText.ifBlank { "Cash" }, color = palette.textMuted, fontSize = 12.sp)
+          Text(
+            SarimFormat.formatRs(pendingAmount, true, state.hideMoneyFigures),
+            color = toneColor,
+            style = TabularNumberStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold),
           )
-          if (entryType == "OUT") {
-            SarimFieldLabel("Expense Scope")
-            SarimToggleGroup(
-              options = listOf("Business", "Home"),
-              selected = selectedScope,
-              labelOf = { it },
-              onSelect = { selectedScope = it },
-              testTagPrefix = "dl_scope",
-            )
-          }
-          Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SarimSecondaryButton("Cancel", onClick = { showCategoryDialog = false }, modifier = Modifier.weight(1f), testTag = "dl_cat_cancel")
-            SarimPrimaryButton(
-              text = "Save Entry",
-              onClick = {
-                val chosenCat = selectedCategory.trim().ifBlank { if (entryType == "IN") "General Income" else "General Expense" }
-                val chosenScope = if (entryType == "OUT") selectedScope else ""
-                val cleanParty = partyText.trim().take(80)
-                scope.launch {
-                  when (val target = viewModel.resolveLedgerTarget(entryType, chosenScope, cleanParty, chosenCat)) {
-                    is SarimLinkEngine.LedgerLinkTarget.AmbiguousTarget -> {
-                      ambiguousLinkState = target
-                    }
-                    else -> {
-                      ledgerViewModel.saveEntry(
-                        editingId = editingId,
-                        dateEpoch = dateEpoch,
-                        type = entryType,
-                        amount = pendingAmount,
-                        mode = modeText.trim().take(40),
-                        toMode = toModeText.trim().take(40),
-                        party = cleanParty,
-                        refNo = refText.trim().take(40),
-                        note = noteText.trim().take(120),
-                        category = chosenCat,
-                        scope = chosenScope,
-                        linkedTargetChoice = null,
-                        onSaved = {
-                          showCategoryDialog = false
-                          resetForm()
-                        },
-                      )
-                    }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          SarimGlassDialogButton(
+            text = "Cancel",
+            solid = false,
+            tone = dlgTone,
+            onClick = { showCategoryDialog = false },
+            modifier = Modifier.weight(1f),
+            testTag = "dl_cat_cancel",
+          )
+          SarimGlassDialogButton(
+            text = "Save Entry",
+            solid = true,
+            tone = dlgTone,
+            onClick = {
+              val chosenCat = selectedCategory.trim().ifBlank { if (entryType == "IN") "General Income" else "General Expense" }
+              val chosenScope = if (entryType == "OUT") selectedScope else ""
+              val cleanParty = partyText.trim().take(80)
+              scope.launch {
+                when (val target = viewModel.resolveLedgerTarget(entryType, chosenScope, cleanParty, chosenCat)) {
+                  is SarimLinkEngine.LedgerLinkTarget.AmbiguousTarget -> {
+                    ambiguousLinkState = target
+                  }
+                  else -> {
+                    ledgerViewModel.saveEntry(
+                      editingId = editingId,
+                      dateEpoch = dateEpoch,
+                      type = entryType,
+                      amount = pendingAmount,
+                      mode = modeText.trim().take(40),
+                      toMode = toModeText.trim().take(40),
+                      party = cleanParty,
+                      refNo = refText.trim().take(40),
+                      note = noteText.trim().take(120),
+                      category = chosenCat,
+                      scope = chosenScope,
+                      linkedTargetChoice = null,
+                      onSaved = {
+                        showCategoryDialog = false
+                        resetForm()
+                      },
+                    )
                   }
                 }
-              },
-              modifier = Modifier.weight(1f),
-              testTag = "dl_cat_save",
-            )
-          }
+              }
+            },
+            modifier = Modifier.weight(3f),
+            testTag = "dl_cat_save",
+          )
         }
+      },
+    ) {
+      SarimSearchFieldWithDropdown(
+        value = selectedCategory,
+        onValueChange = { selectedCategory = it.take(80) },
+        label = "Category",
+        placeholder = "Search or type category...",
+        suggestions = allSuggestions,
+        onSuggestionSelected = { selectedCategory = it },
+        testTag = "dl_category_input",
+      )
+      if (entryType == "OUT") {
+        SarimFieldLabel("Expense Scope")
+        SarimToggleGroup(
+          options = listOf("Business", "Home"),
+          selected = selectedScope,
+          labelOf = { it },
+          onSelect = { selectedScope = it },
+          testTagPrefix = "dl_scope",
+        )
       }
     }
   }
@@ -763,38 +756,45 @@ fun DailyLedgerScreen(
         },
       )
     }
-    Dialog(onDismissRequest = { ambiguousLinkState = null }) {
-      Surface(
-        shape = RoundedCornerShape(32.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-      ) {
-        Column(modifier = Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          Text("Link Target Match", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-          Text(
-            "\"${ambig.customerName}\" exists as both a Payment Entity and a Direct Customer. Choose where to post this entry:",
-            color = palette.textMuted,
-            fontSize = 12.5.sp,
-          )
-          SarimPrimaryButton(
-            text = "Post to Entity (${ambig.entity.name})",
-            onClick = { commitWithChoice("ENTITY") },
-            modifier = Modifier.fillMaxWidth(),
-            testTag = "dl_ambig_entity",
-          )
-          SarimSecondaryButton(
-            text = "Post to Customer (${ambig.customerName})",
-            onClick = { commitWithChoice("CUSTOMER") },
-            modifier = Modifier.fillMaxWidth(),
-            testTag = "dl_ambig_customer",
-          )
-          SarimSecondaryButton(
-            text = "Cashbook Only (No Link)",
-            onClick = { commitWithChoice("NONE") },
-            modifier = Modifier.fillMaxWidth(),
-            testTag = "dl_ambig_none",
-          )
-        }
-      }
+    SarimGlassDialogShell(
+      tone = DialogTone.CONFIRM,
+      icon = Icons.Rounded.AccountTree,
+      title = "Link Target Match",
+      chipLabel = "Choose Target",
+      onDismiss = { ambiguousLinkState = null },
+      footerContent = {
+        SarimGlassDialogButton(
+          text = "Post to Entity (${ambig.entity.name})",
+          solid = true,
+          tone = DialogTone.CONFIRM,
+          onClick = { commitWithChoice("ENTITY") },
+          modifier = Modifier.fillMaxWidth(),
+          testTag = "dl_ambig_entity",
+        )
+        SarimGlassDialogButton(
+          text = "Post to Customer (${ambig.customerName})",
+          solid = false,
+          tone = DialogTone.CONFIRM,
+          onClick = { commitWithChoice("CUSTOMER") },
+          modifier = Modifier.fillMaxWidth(),
+          testTag = "dl_ambig_customer",
+        )
+        SarimGlassDialogButton(
+          text = "Cashbook Only (No Link)",
+          solid = false,
+          tone = DialogTone.CONFIRM,
+          onClick = { commitWithChoice("NONE") },
+          modifier = Modifier.fillMaxWidth(),
+          testTag = "dl_ambig_none",
+        )
+      },
+    ) {
+      Text(
+        "\"${ambig.customerName}\" exists as both a Payment Entity and a Direct Customer. Choose where to post this entry:",
+        color = palette.textMuted,
+        fontSize = 13.5.sp,
+        lineHeight = 20.sp,
+      )
     }
   }
 

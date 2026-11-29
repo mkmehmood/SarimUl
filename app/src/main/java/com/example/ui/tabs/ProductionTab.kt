@@ -5,12 +5,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Scale
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.ui.platform.LocalContext
@@ -668,20 +671,59 @@ viewModel.launchSafely(
   }
 
   pickGroup?.let { g ->
-    androidx.compose.material3.AlertDialog(
-      onDismissRequest = { pickGroup = null },
-      title = { Text("${g.entries.first().storeName} · ${SarimFormat.formatDate(g.dateEpoch)}") },
-      text = {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          g.entries.forEachIndexed { i, e ->
-            androidx.compose.material3.TextButton(onClick = { pickGroup = null; sheetEntry = e }, modifier = Modifier.fillMaxWidth()) {
-              Text("#${i + 1}  ${e.timeStr.ifBlank { "—" }}  ·  ${SarimFormat.formatKg(e.netWeightKg)}  ·  ${e.formulaName}")
+    SarimGlassDialogShell(
+      tone = DialogTone.CONFIRM,
+      icon = Icons.Rounded.Scale,
+      title = g.entries.first().storeName,
+      chipLabel = "Entries",
+      subtitle = "${SarimFormat.formatDate(g.dateEpoch)} · ${g.entries.size} records",
+      onDismiss = { pickGroup = null },
+      footerContent = {
+        SarimGlassDialogButton(
+          text = "Close",
+          solid = false,
+          tone = DialogTone.CONFIRM,
+          onClick = { pickGroup = null },
+          modifier = Modifier.fillMaxWidth(),
+        )
+      },
+    ) {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val scheme = MaterialTheme.colorScheme
+        g.entries.forEachIndexed { i, e ->
+          Surface(
+            modifier = Modifier
+              .fillMaxWidth()
+              .defaultMinSize(minHeight = 52.dp)
+              .clip(RoundedCornerShape(18.dp))
+              .clickable { pickGroup = null; sheetEntry = e },
+            shape = RoundedCornerShape(18.dp),
+            color = scheme.surfaceContainerHigh,
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                  "#${i + 1} · ${e.formulaName}",
+                  color = palette.textPrimary,
+                  fontSize = 14.sp,
+                  fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                  "${e.timeStr.ifBlank { "—" }} · ${SarimFormat.formatKg(e.netWeightKg)}",
+                  color = palette.textMuted,
+                  fontSize = 12.sp,
+                )
+              }
+              Icon(Icons.Rounded.ChevronRight, contentDescription = "Open entry", tint = palette.textMuted, modifier = Modifier.size(18.dp))
             }
           }
         }
-      },
-      confirmButton = { androidx.compose.material3.TextButton(onClick = { pickGroup = null }) { Text("Close") } },
-    )
+      }
+    }
   }
 
   sheetEntry?.let { p ->

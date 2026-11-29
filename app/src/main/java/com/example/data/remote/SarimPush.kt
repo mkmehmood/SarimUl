@@ -137,12 +137,12 @@ object SarimPush {
   fun ensureChannel(context: Context) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-    val approvalsChannel = NotificationChannel(CHANNEL_ID, "Approvals", NotificationManager.IMPORTANCE_HIGH).apply {
-      description = "Items waiting for your approval"
+    val approvalsChannel = NotificationChannel(CHANNEL_ID, "Pending Approvals", NotificationManager.IMPORTANCE_HIGH).apply {
+      description = "Items submitted by teammates that need your review"
       lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
     }
     val activityChannel = NotificationChannel(CHANNEL_ACTIVITY_ID, "Team Activity", NotificationManager.IMPORTANCE_DEFAULT).apply {
-      description = "New entries and updates from teammates"
+      description = "Live updates when teammates record sales, ledger, payments, or stock"
       lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
     }
     mgr.createNotificationChannel(approvalsChannel)
@@ -186,6 +186,15 @@ object SarimPush {
       .setSmallIcon(R.drawable.ic_launcher_monochrome)
       .setContentTitle(title)
       .setContentText(body)
+      .setSubText("Pending Approval")
+      .setColor(0xFFF59E0B.toInt())
+      .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+      .setStyle(
+        NotificationCompat.BigTextStyle()
+          .setBigContentTitle(title)
+          .bigText(body)
+          .setSummaryText("Tap to review and approve or discard"),
+      )
       .setPriority(NotificationCompat.PRIORITY_HIGH)
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
       .setAutoCancel(true)
@@ -200,6 +209,8 @@ object SarimPush {
     body: String,
     target: NotificationTarget?,
     tag: String = "",
+    subText: String = "Team Activity",
+    accentColor: Int = 0xFF10B981.toInt(),
   ) {
     if (!canPostNotifications(context)) return
     ensureChannel(context)
@@ -215,7 +226,15 @@ object SarimPush {
       .setSmallIcon(R.drawable.ic_launcher_monochrome)
       .setContentTitle(title)
       .setContentText(body)
-      .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+      .setSubText(subText)
+      .setColor(accentColor)
+      .setCategory(NotificationCompat.CATEGORY_EVENT)
+      .setStyle(
+        NotificationCompat.BigTextStyle()
+          .setBigContentTitle(title)
+          .bigText(body)
+          .setSummaryText(subText),
+      )
       .setPriority(NotificationCompat.PRIORITY_DEFAULT)
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
       .setAutoCancel(true)

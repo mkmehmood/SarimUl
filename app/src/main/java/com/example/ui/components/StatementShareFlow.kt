@@ -1,15 +1,11 @@
 package com.example.ui.components
 
 import android.content.Context
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -20,11 +16,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.ui.theme.LocalSarimPalette
 import com.example.util.AppDialogRequest
 import com.example.util.DialogChoice
@@ -52,38 +45,45 @@ fun StatementRangeDialog(
   var to by remember { mutableLongStateOf(if (maxEpoch > 0L) minOf(maxEpoch, now) else now) }
   var error by remember { mutableStateOf<String?>(null) }
 
-  Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-    val scheme = androidx.compose.material3.MaterialTheme.colorScheme
-    Surface(
-      modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 460.dp),
-      shape = RoundedCornerShape(32.dp),
-      color = scheme.surfaceContainerLow,
-    ) {
-      Column(modifier = Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        Text("Pick the dates to include", color = palette.textMuted, fontSize = 12.5.sp)
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-          SarimDatePickerField(label = "From", dateEpoch = from, onDateSelected = { from = it; error = null }, modifier = Modifier.weight(1f), testTag = "stmt_from")
-          SarimDatePickerField(label = "To", dateEpoch = to, onDateSelected = { to = it; error = null }, modifier = Modifier.weight(1f), testTag = "stmt_to")
-        }
-        error?.let { Text(it, color = palette.red, fontSize = 13.sp) }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          SarimSecondaryButton("Cancel", onClick = onDismiss, modifier = Modifier.weight(1f))
-          SarimPrimaryButton(
-            text = "Continue",
-            onClick = {
-              when {
-                SarimFormat.dateInput(from) > SarimFormat.dateInput(to) -> error = "The From date must be on or before the To date."
-                SarimFormat.isFutureDate(to) -> error = "Future dates are not allowed."
-                else -> onConfirm(from, to)
-              }
-            },
-            modifier = Modifier.weight(1f),
-            testTag = "stmt_range_continue",
-          )
-        }
+  SarimGlassDialogShell(
+    tone = DialogTone.CONFIRM,
+    icon = Icons.Rounded.DateRange,
+    title = title,
+    chipLabel = "Date Range",
+    subtitle = "Pick the dates to include",
+    maxWidth = 460.dp,
+    onDismiss = onDismiss,
+    footerContent = {
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SarimGlassDialogButton(
+          text = "Cancel",
+          solid = false,
+          tone = DialogTone.CONFIRM,
+          onClick = onDismiss,
+          modifier = Modifier.weight(1f),
+        )
+        SarimGlassDialogButton(
+          text = "Continue",
+          solid = true,
+          tone = DialogTone.CONFIRM,
+          onClick = {
+            when {
+              SarimFormat.dateInput(from) > SarimFormat.dateInput(to) -> error = "The From date must be on or before the To date."
+              SarimFormat.isFutureDate(to) -> error = "Future dates are not allowed."
+              else -> onConfirm(from, to)
+            }
+          },
+          modifier = Modifier.weight(3f),
+          testTag = "stmt_range_continue",
+        )
       }
+    },
+  ) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+      SarimDatePickerField(label = "From", dateEpoch = from, onDateSelected = { from = it; error = null }, modifier = Modifier.weight(1f), testTag = "stmt_from")
+      SarimDatePickerField(label = "To", dateEpoch = to, onDateSelected = { to = it; error = null }, modifier = Modifier.weight(1f), testTag = "stmt_to")
     }
+    error?.let { Text(it, color = palette.red, fontSize = 13.sp) }
   }
 }
 

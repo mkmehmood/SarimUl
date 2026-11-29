@@ -377,6 +377,8 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
           body = alert.body,
           target = target,
           tag = alert.tag,
+          subText = alert.category,
+          accentColor = alert.colorHex,
         )
       }
     }

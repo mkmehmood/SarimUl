@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.EditHistoryEntry
 import com.example.ui.theme.LocalSarimPalette
+import com.example.util.DialogTone
 import com.example.util.SarimFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -156,34 +157,41 @@ fun EditHistoryCard(
   }
 
   confirmDeleteIndex?.let { targetIdx ->
-    AlertDialog(
-      onDismissRequest = { confirmDeleteIndex = null },
-      shape = RoundedCornerShape(32.dp),
-      containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-      title = { Text("Delete Edit Entry", color = palette.textPrimary, fontWeight = FontWeight.Bold) },
-      text = {
-        Text(
-          "Remove this audit trail entry? Only the history log entry is deleted; current profile data is unchanged.",
-          color = palette.textMuted,
-          fontSize = 13.sp,
-        )
-      },
-      confirmButton = {
-        TextButton(
-          onClick = {
-            confirmDeleteIndex = null
-            onDeleteEntry(targetIdx)
-          },
-          modifier = Modifier.testTag("confirm_delete_edit_history"),
-        ) {
-          Text("Delete", color = palette.red, fontWeight = FontWeight.Bold)
+    SarimGlassDialogShell(
+      tone = DialogTone.PERMANENT,
+      icon = Icons.Rounded.DeleteOutline,
+      title = "Delete Edit Entry",
+      dismissOnClickOutside = false,
+      onDismiss = { confirmDeleteIndex = null },
+      footerContent = {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          SarimGlassDialogButton(
+            text = "Cancel",
+            solid = false,
+            tone = DialogTone.PERMANENT,
+            onClick = { confirmDeleteIndex = null },
+            modifier = Modifier.weight(1f),
+          )
+          SarimGlassDialogButton(
+            text = "Delete",
+            solid = true,
+            tone = DialogTone.PERMANENT,
+            onClick = {
+              confirmDeleteIndex = null
+              onDeleteEntry(targetIdx)
+            },
+            modifier = Modifier.weight(3f),
+            testTag = "confirm_delete_edit_history",
+          )
         }
       },
-      dismissButton = {
-        TextButton(onClick = { confirmDeleteIndex = null }) {
-          Text("Cancel", color = palette.textMuted)
-        }
-      },
-    )
+    ) {
+      Text(
+        "Remove this audit trail entry? Only the history log entry is deleted; current profile data is unchanged.",
+        color = palette.textMuted,
+        fontSize = 14.sp,
+        lineHeight = 21.sp,
+      )
+    }
   }
 }

@@ -12,6 +12,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,7 +31,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.example.data.model.*
 import com.example.ui.components.*
 import com.example.ui.navigation.SarimRoute
@@ -34,6 +38,7 @@ import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.storeColorForKey
 import com.example.util.AppDialogRequest
+import com.example.util.DialogFact
 import com.example.util.DialogTone
 import com.example.util.SarimFormat
 import com.example.viewmodel.SarimUiState
@@ -956,7 +961,7 @@ fun OverviewTab(
     }
   }
 
-  // Fix Dialog in Checks panel (Section 6 Interactions + typed controls)
+  // Fix Dialog in Checks panel unified with SarimGlassDialogShell
   fixingFinding?.let { finding ->
     var inputVal by remember(finding.id) { mutableStateOf(finding.currentFieldValue) }
     var selectedDateEpoch by remember(finding.id) {
@@ -969,151 +974,184 @@ fun OverviewTab(
     val activeEntities = remember(state.paymentEntities) { state.paymentEntities.filter { !it.isDeleted } }
     val payTypes = remember { listOf("EXPENSE", "PAYMENT_IN", "PAYMENT_OUT") }
 
-    Dialog(onDismissRequest = { fixingFinding = null; fixQueue = emptyList(); fixQueueIdx = 0 }) {
-      Surface(
-        shape = RoundedCornerShape(32.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-      ) {
-        Column(modifier = Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          if (fixQueue.isNotEmpty()) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-              SarimChip("Queue ${fixQueueIdx + 1} / ${fixQueue.size}", palette.cyan)
-              TextButton(
-                onClick = { advanceOrCloseFix() },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("audit_skip_btn"),
-              ) {
-                Text("Skip", color = palette.textMuted, fontWeight = FontWeight.SemiBold)
-              }
-            }
-          }
-          Text(finding.title, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-          Text("${finding.recordType} · ${SarimFormat.formatDate(finding.dateEpoch)}", color = palette.textMuted, fontSize = 11.5.sp)
-          finding.reasons.forEach { Text("• $it", color = palette.amber, fontSize = 12.5.sp) }
-          Text(finding.note, color = palette.textMuted, fontSize = 12.sp)
+    val fixTone = when {
+      finding.fixKind == AuditFixKind.DELETE_ONLY -> DialogTone.PERMANENT
+      finding.severity.equals("ERROR", ignoreCase = true) -> DialogTone.ERROR
+      finding.fixKind == AuditFixKind.NEW_ID || finding.fixKind == AuditFixKind.LINK_REPAIR -> DialogTone.CONFIRM
+      else -> DialogTone.WARNING
+    }
+    val fixIcon = when (fixTone) {
+      DialogTone.PERMANENT -> Icons.Rounded.Delete
+      DialogTone.ERROR -> Icons.Rounded.ErrorOutline
+      DialogTone.CONFIRM -> Icons.Rounded.Build
+      else -> Icons.Rounded.Warning
+    }
+    val fixChip = when {
+      finding.fixKind == AuditFixKind.DELETE_ONLY -> "Duplicate"
+      finding.fixKind == AuditFixKind.LINK_REPAIR -> "Repair"
+      finding.fixKind == AuditFixKind.NEW_ID -> "New ID"
+      finding.severity.equals("ERROR", ignoreCase = true) -> "Error"
+      else -> "Check"
+    }
+    val primaryText = when (finding.fixKind) {
+      AuditFixKind.LINK_REPAIR -> "Repair Link"
+      AuditFixKind.DELETE_ONLY -> "Delete Duplicate"
+      AuditFixKind.NEW_ID -> "Generate New ID"
+      else -> "Save Fix"
+    }
 
-          when (finding.fixKind) {
-            com.example.data.model.AuditFixKind.LINK_REPAIR -> Unit
-            com.example.data.model.AuditFixKind.DELETE_ONLY -> {
-              SarimCallout("Remove the duplicate record below to keep your totals accurate.", palette.red)
-            }
-            com.example.data.model.AuditFixKind.NEW_ID -> {
-              SarimCallout("Regenerate a fresh unique ID for this record so cloud sync no longer collides.", palette.cyan)
-            }
-            com.example.data.model.AuditFixKind.DATE -> {
-              SarimDatePickerField(
-                label = "Update · ${finding.suggestedFieldLabel}",
-                dateEpoch = selectedDateEpoch,
-                onDateSelected = {
-                  selectedDateEpoch = it
-                  inputVal = it.toString()
-                },
-                testTag = "audit_fix_date",
-              )
-            }
-            com.example.data.model.AuditFixKind.BOOLEAN -> {
-              SarimCheckboxRow(
-                checked = checkedBool,
-                onCheckedChange = {
-                  checkedBool = it
-                  inputVal = it.toString()
-                },
-                label = "Mark ${finding.suggestedFieldLabel} as received / settled",
-              )
-            }
-            com.example.data.model.AuditFixKind.SELECT_FORMULA -> {
-              val selectedFormula = activeFormulas.firstOrNull { it.id == inputVal } ?: activeFormulas.firstOrNull()
-              LaunchedEffect(selectedFormula?.id) {
-                if (inputVal.isBlank() && selectedFormula != null) inputVal = selectedFormula.id
-              }
-              if (activeFormulas.isEmpty()) {
-                SarimCallout("No formulas available. Add one in Formula Manager first.", palette.amber)
-              } else {
-                SarimPopoverSelector(
-                  label = "Update · ${finding.suggestedFieldLabel}",
-                  selectedText = selectedFormula?.name ?: "Select Formula",
-                  options = activeFormulas.map { it.name },
-                  onSelect = { idx, _ -> inputVal = activeFormulas[idx].id },
-                  testTag = "audit_fix_formula",
-                )
-              }
-            }
-            com.example.data.model.AuditFixKind.SELECT_ENTITY -> {
-              val selectedEntity = activeEntities.firstOrNull { it.id == inputVal } ?: activeEntities.firstOrNull()
-              LaunchedEffect(selectedEntity?.id) {
-                if (inputVal.isBlank() && selectedEntity != null) inputVal = selectedEntity.id
-              }
-              if (activeEntities.isEmpty()) {
-                SarimCallout("No entities available. Add one in Payments first.", palette.amber)
-              } else {
-                SarimPopoverSelector(
-                  label = "Update · ${finding.suggestedFieldLabel}",
-                  selectedText = selectedEntity?.name ?: "Select Entity",
-                  options = activeEntities.map { it.name },
-                  onSelect = { idx, _ -> inputVal = activeEntities[idx].id },
-                  testTag = "audit_fix_entity",
-                )
-              }
-            }
-            com.example.data.model.AuditFixKind.SELECT_PAY_TYPE -> {
-              SarimPopoverSelector(
-                label = "Update · ${finding.suggestedFieldLabel}",
-                selectedText = inputVal.ifBlank { "EXPENSE" },
-                options = payTypes,
-                onSelect = { _, opt -> inputVal = opt },
-                testTag = "audit_fix_pay_type",
-              )
-            }
-            com.example.data.model.AuditFixKind.NUMBER -> {
-              SarimTextField(
-                value = inputVal,
-                onValueChange = { inputVal = it },
-                label = "Update · ${finding.suggestedFieldLabel}",
-                keyboardType = KeyboardType.Decimal,
-                testTag = "audit_fix_number",
-              )
-            }
+    SarimGlassDialogShell(
+      tone = fixTone,
+      icon = fixIcon,
+      title = finding.title,
+      chipLabel = fixChip,
+      headerCaption = if (fixQueue.isNotEmpty()) "Queue ${fixQueueIdx + 1} / ${fixQueue.size}" else finding.recordType,
+      headerAccessory = if (fixQueue.isNotEmpty()) {
+        {
+          TextButton(
+            onClick = { advanceOrCloseFix() },
+            modifier = Modifier.minimumInteractiveComponentSize().testTag("audit_skip_btn"),
+          ) {
+            Text("Skip", color = palette.cyan, fontWeight = FontWeight.Bold)
           }
+        }
+      } else null,
+      dismissOnClickOutside = finding.fixKind != AuditFixKind.DELETE_ONLY,
+      maxWidth = 430.dp,
+      onDismiss = { fixingFinding = null; fixQueue = emptyList(); fixQueueIdx = 0 },
+      footerContent = {
+        if (finding.deletable && finding.fixKind != AuditFixKind.DELETE_ONLY) {
+          SarimDangerButton(
+            text = "Delete Record Instead",
+            onClick = {
+              viewModel.deleteAuditFindingRecord(finding)
+              advanceOrCloseFix()
+            },
+            modifier = Modifier.fillMaxWidth(),
+            testTag = "audit_delete_record_btn",
+          )
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          SarimGlassDialogButton(
+            text = if (fixQueue.isNotEmpty()) "Stop" else "Cancel",
+            solid = false,
+            tone = fixTone,
+            onClick = { fixingFinding = null; fixQueue = emptyList(); fixQueueIdx = 0 },
+            modifier = Modifier.weight(1f),
+            testTag = "audit_cancel_btn",
+          )
+          SarimGlassDialogButton(
+            text = primaryText,
+            solid = true,
+            tone = fixTone,
+            onClick = {
+              val submittedVal = when (finding.fixKind) {
+                AuditFixKind.DATE -> selectedDateEpoch.toString()
+                AuditFixKind.BOOLEAN -> checkedBool.toString()
+                else -> inputVal
+              }
+              viewModel.applyAuditFix(finding, submittedVal)
+              advanceOrCloseFix()
+            },
+            modifier = Modifier.weight(3f),
+            testTag = "audit_save_fix_btn",
+          )
+        }
+      },
+    ) {
+      SarimGlassMetaRow(
+        listOf(
+          DialogFact("Record", finding.recordType),
+          DialogFact("Date", SarimFormat.formatDate(finding.dateEpoch)),
+        )
+      )
+      if (finding.reasons.isNotEmpty()) {
+        SarimGlassBulletList(items = finding.reasons, tone = fixTone)
+      }
+      if (finding.note.isNotBlank()) {
+        Text(finding.note, color = palette.textMuted, fontSize = 13.sp, lineHeight = 19.sp)
+      }
 
-          if (finding.deletable && finding.fixKind != com.example.data.model.AuditFixKind.DELETE_ONLY) {
-            SarimDangerButton(
-              text = "Delete Record Instead",
-              onClick = {
-                viewModel.deleteAuditFindingRecord(finding)
-                advanceOrCloseFix()
-              },
-              modifier = Modifier.fillMaxWidth(),
-              testTag = "audit_delete_record_btn",
+      when (finding.fixKind) {
+        AuditFixKind.LINK_REPAIR -> Unit
+        AuditFixKind.DELETE_ONLY -> {
+          SarimCallout("Remove the duplicate record below to keep your totals accurate.", palette.red)
+        }
+        AuditFixKind.NEW_ID -> {
+          SarimCallout("Regenerate a fresh unique ID for this record so cloud sync no longer collides.", palette.cyan)
+        }
+        AuditFixKind.DATE -> {
+          SarimDatePickerField(
+            label = "Update · ${finding.suggestedFieldLabel}",
+            dateEpoch = selectedDateEpoch,
+            onDateSelected = {
+              selectedDateEpoch = it
+              inputVal = it.toString()
+            },
+            testTag = "audit_fix_date",
+          )
+        }
+        AuditFixKind.BOOLEAN -> {
+          SarimCheckboxRow(
+            checked = checkedBool,
+            onCheckedChange = {
+              checkedBool = it
+              inputVal = it.toString()
+            },
+            label = "Mark ${finding.suggestedFieldLabel} as received / settled",
+          )
+        }
+        AuditFixKind.SELECT_FORMULA -> {
+          val selectedFormula = activeFormulas.firstOrNull { it.id == inputVal } ?: activeFormulas.firstOrNull()
+          LaunchedEffect(selectedFormula?.id) {
+            if (inputVal.isBlank() && selectedFormula != null) inputVal = selectedFormula.id
+          }
+          if (activeFormulas.isEmpty()) {
+            SarimCallout("No formulas available. Add one in Formula Manager first.", palette.amber)
+          } else {
+            SarimPopoverSelector(
+              label = "Update · ${finding.suggestedFieldLabel}",
+              selectedText = selectedFormula?.name ?: "Select Formula",
+              options = activeFormulas.map { it.name },
+              onSelect = { idx, _ -> inputVal = activeFormulas[idx].id },
+              testTag = "audit_fix_formula",
             )
           }
-
-          Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SarimSecondaryButton(
-              text = if (fixQueue.isNotEmpty()) "Stop" else "Cancel",
-              onClick = { fixingFinding = null; fixQueue = emptyList(); fixQueueIdx = 0 },
-              modifier = Modifier.weight(1f),
-              testTag = "audit_cancel_btn",
-            )
-            val primaryText = when (finding.fixKind) {
-              com.example.data.model.AuditFixKind.LINK_REPAIR -> "Repair Link"
-              com.example.data.model.AuditFixKind.DELETE_ONLY -> "Delete Duplicate"
-              com.example.data.model.AuditFixKind.NEW_ID -> "Generate New ID"
-              else -> "Save Fix"
-            }
-            SarimPrimaryButton(
-              text = primaryText,
-              onClick = {
-                val submittedVal = when (finding.fixKind) {
-                  com.example.data.model.AuditFixKind.DATE -> selectedDateEpoch.toString()
-                  com.example.data.model.AuditFixKind.BOOLEAN -> checkedBool.toString()
-                  else -> inputVal
-                }
-                viewModel.applyAuditFix(finding, submittedVal)
-                advanceOrCloseFix()
-              },
-              modifier = Modifier.weight(1f),
-              testTag = "audit_save_fix_btn",
+        }
+        AuditFixKind.SELECT_ENTITY -> {
+          val selectedEntity = activeEntities.firstOrNull { it.id == inputVal } ?: activeEntities.firstOrNull()
+          LaunchedEffect(selectedEntity?.id) {
+            if (inputVal.isBlank() && selectedEntity != null) inputVal = selectedEntity.id
+          }
+          if (activeEntities.isEmpty()) {
+            SarimCallout("No entities available. Add one in Payments first.", palette.amber)
+          } else {
+            SarimPopoverSelector(
+              label = "Update · ${finding.suggestedFieldLabel}",
+              selectedText = selectedEntity?.name ?: "Select Entity",
+              options = activeEntities.map { it.name },
+              onSelect = { idx, _ -> inputVal = activeEntities[idx].id },
+              testTag = "audit_fix_entity",
             )
           }
+        }
+        AuditFixKind.SELECT_PAY_TYPE -> {
+          SarimPopoverSelector(
+            label = "Update · ${finding.suggestedFieldLabel}",
+            selectedText = inputVal.ifBlank { "EXPENSE" },
+            options = payTypes,
+            onSelect = { _, opt -> inputVal = opt },
+            testTag = "audit_fix_pay_type",
+          )
+        }
+        AuditFixKind.NUMBER -> {
+          SarimTextField(
+            value = inputVal,
+            onValueChange = { inputVal = it },
+            label = "Update · ${finding.suggestedFieldLabel}",
+            keyboardType = KeyboardType.Decimal,
+            testTag = "audit_fix_number",
+          )
         }
       }
     }

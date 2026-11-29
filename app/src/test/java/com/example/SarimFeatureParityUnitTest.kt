@@ -9,6 +9,7 @@ import com.example.data.remote.RemoteActivityPlanner
 import com.example.data.remote.RemoteActivityRecord
 import com.example.data.remote.SarimPush
 import com.example.util.AppLockGuard
+import com.example.util.OwnActionNotifier
 import com.example.util.ProductionPhotoSharer
 import com.example.viewmodel.SarimMetricsEngine
 import org.junit.Assert.assertEquals
@@ -235,5 +236,47 @@ class SarimFeatureParityUnitTest {
     assertTrue(AppLockGuard.isSuppressed())
     assertTrue(AppLockGuard.consumeIfSuppressed())
     assertFalse(AppLockGuard.isSuppressed())
+  }
+
+  @Test
+  fun ownActionNotifier_describesExpressiveActionTitlesCategoriesAndDeepLinks() {
+    val sale = OwnActionNotifier.describeAction("Direct sale saved for Ali Traders")
+    assertEquals("Sales Saved", sale.title)
+    assertEquals("Sales", sale.category)
+    assertEquals(SarimPush.NotificationTarget("view", "tab:sales"), sale.inferredTarget)
+    assertFalse(sale.failed)
+
+    val repair = OwnActionNotifier.describeAction("Data links repaired (4 links)")
+    assertEquals("Data Links Repaired", repair.title)
+    assertEquals("Data Check", repair.category)
+    assertFalse(repair.failed)
+
+    val bin = OwnActionNotifier.describeAction("Sale moved to Recycle Bin")
+    assertEquals("Moved to Recycle Bin", bin.title)
+    assertEquals("Recycle Bin", bin.category)
+    assertEquals(SarimPush.NotificationTarget("view", "recycle-bin"), bin.inferredTarget)
+
+    val acctFail = OwnActionNotifier.describeAction("Could not update account password: network unavailable")
+    assertTrue(acctFail.failed)
+    assertEquals("App Accounts Failed", acctFail.title)
+    assertTrue(acctFail.body.contains("saved on this device"))
+
+    val now = 1_750_000_000_000L
+    val remoteSale = RemoteActivityPlanner.describeRemote(
+      RemoteActivityRecord(
+        id = "s_expressive",
+        collection = "sales",
+        createdAt = now - 5_000L,
+        author = "Bilal",
+        customerName = "Afridi Store",
+        totalValue = 1500.0,
+      ),
+      formatMoney = { "Rs ${it.toInt()}" },
+      nowMs = now,
+    )
+    assertNotNull(remoteSale)
+    assertEquals("Direct Sale Recorded", remoteSale!!.title)
+    assertEquals("Sales", remoteSale.category)
+    assertTrue(remoteSale.body.contains("Bilal recorded a sale to Afridi Store for Rs 1500"))
   }
 }
