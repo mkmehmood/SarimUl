@@ -311,7 +311,9 @@ fun BackupRestoreScreen(
   val incomingBackup by viewModel.incomingBackup.collectAsStateWithLifecycle()
   LaunchedEffect(incomingBackup) {
     val file = viewModel.consumeIncomingBackup() ?: return@LaunchedEffect
-    if (SarimBackupService.isAllowedEncryptedUpload(file.name, file.bytes)) {
+    if (file.error != null) {
+      fail("Couldn't Open File", file.error)
+    } else if (SarimBackupService.isAllowedEncryptedUpload(file.name, file.bytes)) {
       askPasswordAndOpen(file.bytes)
     } else {
       fail("Unsupported file", "Only encrypted .gznd backup files can be restored.")

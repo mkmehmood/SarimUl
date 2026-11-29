@@ -71,6 +71,8 @@
                 <data android:pathPattern=".*\\..*\\..*\\.gznd" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\.gznd" />
                 <data android:pathPattern=".*\\.GZND" />
+                <data android:pathPattern=".*\\.gznd\\.bin" />
+                <data android:pathPattern=".*\\..*\\.gznd\\.bin" />
                 <data android:pathPattern=".*\\.gnzd" />
             </intent-filter>
             <intent-filter>

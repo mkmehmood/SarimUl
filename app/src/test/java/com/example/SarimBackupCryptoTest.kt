@@ -49,6 +49,9 @@ class SarimBackupCryptoTest {
     assertTrue(SarimBackupService.isAllowedEncryptedUpload("sarim-backup.gznd", enc))
     assertTrue(SarimBackupService.isAllowedEncryptedUpload("BACKUP.GZND", enc))
     assertTrue(SarimBackupService.isAllowedEncryptedUpload(null, enc))
+    assertTrue(SarimBackupService.isAllowedEncryptedUpload("NaswarDealers_SecureBackup_2026-11-28.gznd.bin", enc))
+    assertTrue(SarimBackupService.isAllowedEncryptedUpload("backup (1).gznd", enc))
+    assertTrue(SarimBackupService.isAllowedEncryptedUpload("backup.gnzd", enc))
 
     // Reject unencrypted JSON regardless of extension (including JSON renamed to .gznd)
     assertFalse(SarimBackupService.isAllowedEncryptedUpload("backup.json", plainJson))

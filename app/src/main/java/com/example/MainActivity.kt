@@ -65,7 +65,11 @@ class MainActivity : ComponentActivity() {
     intent?.action = Intent.ACTION_MAIN
     lifecycleScope.launch {
       val file = withContext(Dispatchers.IO) { com.example.data.backup.BackupFiles.readIncoming(applicationContext, uri) }
-      if (file != null) pendingBackupImport = file
+      pendingBackupImport = file ?: com.example.data.backup.IncomingBackup(
+        name = "",
+        bytes = ByteArray(0),
+        error = "The app couldn't read this file. Save it to your phone's Downloads, then use Backup & Restore > Restore from file.",
+      )
     }
   }
 

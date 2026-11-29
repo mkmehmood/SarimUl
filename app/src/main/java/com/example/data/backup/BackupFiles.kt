@@ -19,11 +19,19 @@ object BackupFiles {
    */
   const val MIME = "application/x-gznd-backup"
 
-  /** Accepts the real `.gznd` extension and the commonly mistyped `.gnzd`. */
+  private val BACKUP_NAME = Regex("\\.(gznd|gnzd)(\\.(bin|dat|txt))?$")
+
+  /**
+   * Accepts `.gznd` (and the mistyped `.gnzd`), plus the `.gznd.bin` / `.gznd.txt` names that
+   * Android pickers and downloads add to files with an unknown type.
+   */
   fun hasBackupExtension(name: String?): Boolean {
     val n = name?.trim()?.lowercase().orEmpty()
-    return n.endsWith(".gznd") || n.endsWith(".gnzd")
+    return BACKUP_NAME.containsMatchIn(n)
   }
+
+  /** True only for a clean `.gznd` name (used to detect a provider that appended an extension). */
+  fun isExactBackupName(name: String?): Boolean = name?.trim()?.lowercase()?.endsWith(".gznd") == true
 
   /** Display name of a content/file URI, or its last path segment. */
   fun displayName(context: Context, uri: Uri): String? {
@@ -87,7 +95,7 @@ object BackupFiles {
       resolver.update(uri, done, null, null)
       // If a provider tacked on another extension (e.g. ".bin"), restore the .gznd name.
       val saved = displayName(context, uri)
-      if (saved != null && !hasBackupExtension(saved)) {
+      if (saved != null && !isExactBackupName(saved)) {
         runCatching { resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, fileName) }, null, null) }
       }
     } catch (e: Exception) {
