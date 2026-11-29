@@ -95,6 +95,11 @@ fun CustomerDetailsScreen(
     SarimLinkEngine.runningBalances(custSales.map { it.copy(customerName = customer.name) }, state.settlements)
   }
 
+  // Live balance from the actual transactions (a stored currentCredit can go stale, e.g. after deleted records).
+  val liveBalance = remember(custSales, customer.name, customer.isRepCustomer, state.settlements) {
+    SarimLinkEngine.partyBalance(customer.name, custSales, customer.isRepCustomer, state.settlements)
+  }
+
   var searchQuery by remember { mutableStateOf("") }
   var filterChip by remember { mutableStateOf("All") }
   val focusKeyExpected = if (customer.isRepCustomer) "rep" else "sales"
@@ -214,11 +219,19 @@ fun CustomerDetailsScreen(
     }
 
     // Balance card
-    SarimCard(tonalAccent = palette.amber) {
-      Text("CURRENT DEBT", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    val balColor = balanceStatusColor(liveBalance)
+    SarimCard(tonalAccent = balColor) {
       Text(
-        SarimFormat.formatRs(customer.currentCredit, privacyHidden = state.hideMoneyFigures),
-        color = palette.amber,
+        when (SarimLinkEngine.balanceStatus(liveBalance)) {
+          SarimLinkEngine.BalanceStatus.DEBT -> "CURRENT DEBT"
+          SarimLinkEngine.BalanceStatus.SETTLED -> "SETTLED"
+          SarimLinkEngine.BalanceStatus.CREDIT -> "CREDIT BALANCE"
+        },
+        color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+      )
+      Text(
+        SarimFormat.formatRs(kotlin.math.abs(liveBalance), privacyHidden = state.hideMoneyFigures),
+        color = balColor,
         style = TabularNumberStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold),
       )
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
