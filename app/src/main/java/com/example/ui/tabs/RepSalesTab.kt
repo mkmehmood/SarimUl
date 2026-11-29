@@ -217,7 +217,8 @@ fun RepSalesTab(
           SarimTextField(newCustPhone, { newCustPhone = it }, "Mobile number", placeholder = "03XX-XXXXXXX", keyboardType = KeyboardType.Phone)
         }
         if (matchedCust != null) {
-          SarimStatTile("Current Debt", SarimFormat.formatRs(matchedCust.currentCredit, true, hideMoney), Modifier.fillMaxWidth(), palette.amber)
+          val custBal = SarimLinkEngine.partyBalance(matchedCust.name, state.sales, true, state.settlements, editingRepTxId)
+          SarimStatTile("Current Balance", balanceStatusText(custBal, hideMoney), Modifier.fillMaxWidth(), balanceStatusColor(custBal))
         }
         if (mode == RepTxMode.SALE) {
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
@@ -236,6 +237,42 @@ fun RepSalesTab(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
           Text(if (mode == RepTxMode.SALE) "Transaction Value:" else "Amount Collected:", color = palette.textMuted, fontSize = 13.sp)
           Text(SarimFormat.formatRs(txValue, true, hideMoney), color = palette.green, style = TabularNumberStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold))
+        }
+        val repParty = customerName.trim()
+        if (repParty.isNotBlank()) {
+          val repBase = SarimLinkEngine.partyBalance(repParty, state.sales, true, state.settlements, editingRepTxId)
+          if (mode == RepTxMode.SALE) {
+            if (payType == RepPayType.CREDIT && qtyNum > 0.0) {
+              val repPartial = origEditRep?.takeIf { it.mode == "SALE" }?.partialPaymentReceived ?: 0.0
+              BalanceMathCard(
+                currentLabel = "Current balance",
+                current = repBase,
+                steps = listOf(BalanceStep("This credit sale", txValue), BalanceStep("Already received on this sale", -repPartial)),
+                afterLabel = "Balance after sale",
+                after = repBase + txValue - repPartial,
+                hideMoney = hideMoney,
+              )
+            }
+          } else {
+            val previewAmt = SarimFormat.parseSafeDouble(amountReceivedText) ?: 0.0
+            val previewExp = SarimFormat.parseSafeDouble(expiredQtyText) ?: 0.0
+            if (previewAmt > 0.0 || previewExp > 0.0) {
+              val previewUnit = SarimLinkEngine.goodsCreditUnitPrice(repParty, state.sales, unitPrice, isRepProfile = true, excludeSaleId = editingRepTxId)
+              val previewPlan = SarimLinkEngine.planGoodsCredit(previewExp, previewUnit, (repBase - previewAmt).coerceAtLeast(0.0))
+              val previewAfter = repBase - previewAmt - previewPlan.value
+              BalanceMathCard(
+                currentLabel = "Current balance",
+                current = repBase,
+                steps = listOf(BalanceStep("Amount received", -previewAmt), BalanceStep("Expired goods credit", -previewPlan.value)),
+                afterLabel = "Balance after collection",
+                after = previewAfter,
+                hideMoney = hideMoney,
+              )
+              if (previewAfter < -0.01) {
+                SarimCallout("Exceeds the balance by ${SarimFormat.formatRs(-previewAfter, true, hideMoney)}. A collection can't move Debt or Settled into Credit.", palette.red)
+              }
+            }
+          }
         }
         SarimPrimaryButton(
           text = if (editingRepTxId == null) "Save Transaction" else "Update Transaction",
@@ -340,7 +377,7 @@ fun RepSalesTab(
                 viewModel.showDialog(AppDialogRequest("Invalid Collection", "Enter amount received or expired qty.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
                 return@SarimPrimaryButton
               }
-              val currentDebt = SarimLinkEngine.partyOutstanding(
+              val currentDebt = SarimLinkEngine.partyBalance(
                 name = customerName.trim(),
                 sales = state.sales,
                 isRepProfile = true,
@@ -361,13 +398,16 @@ fun RepSalesTab(
               }
               val expUnit = SarimLinkEngine.goodsCreditUnitPrice(customerName.trim(), state.sales, unitPrice, isRepProfile = true, excludeSaleId = currentEditId)
               val expPlan = SarimLinkEngine.planGoodsCredit(expQty, expUnit, (currentDebt - amtRec).coerceAtLeast(0.0))
+              val collBlock = if (amtRec > currentDebt + 0.01) {
+                SarimLinkEngine.CreditBlock(customerName.trim(), currentDebt - amtRec)
+              } else {
+                SarimLinkEngine.creditBlockForChange(state.sales, state.settlements, origRep, customerName.trim(), true, dateEpoch, -(amtRec + expPlan.value))
+              }
+              if (collBlock != null) {
+                viewModel.showDialog(creditBlockDialog(collBlock, hideMoney))
+                return@SarimPrimaryButton
+              }
               val notes = buildList {
-                if (amtRec > currentDebt + 0.01) {
-                  add(viewModel.redactMoney(
-                    "Owes: ${SarimFormat.formatRs(currentDebt)}\nCollecting: ${SarimFormat.formatRs(amtRec)}\nOverpayment: ${SarimFormat.formatRs(amtRec - currentDebt)}\n\nProceed only if this is an advance payment.",
-                    "Collection exceeds outstanding balance. Proceed only if this is an advance payment.",
-                  ))
-                }
                 if (expQty > 0.0) {
                   add("Expired ${SarimFormat.formatKg(expQty)} will be added to CHORA raw material.")
                   if (expPlan.value > 0.0) {
@@ -380,6 +420,14 @@ fun RepSalesTab(
               }
               commitRepTx(notes.takeIf { it.isNotEmpty() }?.joinToString("\n"))
             } else {
+              if (origRep != null) {
+                val repSaleDelta = if (payType == RepPayType.CREDIT && !origRep.creditReceived) effectiveTotalVal - origRep.partialPaymentReceived else 0.0
+                val saleBlock = SarimLinkEngine.creditBlockForChange(state.sales, state.settlements, origRep, customerName.trim(), true, dateEpoch, repSaleDelta)
+                if (saleBlock != null) {
+                  viewModel.showDialog(creditBlockDialog(saleBlock, hideMoney))
+                  return@SarimPrimaryButton
+                }
+              }
               val existingDebt = if (payType == RepPayType.CREDIT) {
                 SarimLinkEngine.partyOutstanding(customerName.trim(), state.sales, isRepProfile = true, settlements = state.settlements, excludeSaleId = currentEditId)
               } else 0.0
@@ -603,7 +651,7 @@ fun RepSalesTab(
           chipColor = if (isCash || s.creditReceived) palette.green else palette.amber,
           showStripe = !s.creditReceived && s.mode == "SALE" && s.paymentType == "CREDIT",
           detailMetrics = buildList {
-            repBalAfter[s.id]?.let { add("Balance after" to balanceAfterText(it, hideMoney, showSymbol = false)) }
+            repBalAfter[s.id]?.let { add("Balance after" to balanceStatusText(it, hideMoney, showSymbol = false)) }
             add("Mode" to s.mode)
             add("Rep" to s.repName.ifBlank { "Rep" })
             if (s.mode == "SALE") {
@@ -639,7 +687,7 @@ fun RepSalesTab(
       badgeText = if (s.mode == "SALE") (if (s.paymentType == "CASH") "PAID" else if (s.creditReceived) "SETTLED" else "PENDING") else s.mode,
       badgeColor = if (isCash || s.creditReceived) palette.green else palette.amber,
       metrics = buildList {
-        repBalAfter[s.id]?.let { add("Balance after" to balanceAfterText(it, hideMoney, showSymbol = false)) }
+        repBalAfter[s.id]?.let { add("Balance after" to balanceStatusText(it, hideMoney, showSymbol = false)) }
         add("Mode" to s.mode)
         add("Rep" to s.repName.ifBlank { "Rep" })
         if (s.mode == "SALE") {
@@ -690,6 +738,9 @@ fun RepSalesTab(
           YearCloseMerge.isMergedId(s.id) -> "Merged opening balance records cannot be deleted."
           else -> SarimLinkEngine.getSaleBlockReason(s, state.settlements)
             ?: SarimLinkEngine.getCollectionDeleteBlockReason(s, state.rawMaterials)
+            ?: SarimLinkEngine.creditBlockForChange(state.sales, state.settlements, s, null, s.isRepSale, s.dateEpoch, null)?.let {
+              "Deleting this would move ${it.party} from Debt/Settled into Credit (${SarimFormat.formatRs(-it.lowestBalance, true, hideMoney)} Credit). Delete or reduce the payments recorded after it first."
+            }
         }
         if (blockMsg != null) {
           viewModel.showDialog(AppDialogRequest("Action Not Allowed", blockMsg, tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))

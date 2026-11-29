@@ -194,6 +194,10 @@ fun SalesTab(
       excludeSaleId = editingSaleId,
     )
   }
+  val repBalance = remember(selectedRep, isRepSelected, state.sales, state.settlements, editingSaleId) {
+    if (!isRepSelected) 0.0
+    else SarimLinkEngine.partyBalance(selectedRep, state.sales, false, state.settlements, editingSaleId)
+  }
   val repPendingDeliveriesKg = remember(selectedRep, isRepSelected, state.sales, state.settlements) {
     if (!isRepSelected) 0.0
     else SarimLinkEngine.getPendingRepDeliveries(selectedRep, state.sales, state.settlements).sumOf { it.quantityKg }
@@ -332,8 +336,8 @@ fun SalesTab(
           ) {
             Row(modifier = Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
               Column {
-                Text("Rep Outstanding", color = palette.textMuted, fontSize = 11.sp)
-                Text(SarimFormat.formatRs(repOutstanding, true, hideMoney), color = palette.cyan, style = TabularNumberStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold))
+                Text("Rep Balance", color = palette.textMuted, fontSize = 11.sp)
+                Text(balanceStatusText(repBalance, hideMoney), color = balanceStatusColor(repBalance), style = TabularNumberStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold))
               }
               Column(horizontalAlignment = Alignment.End) {
                 Text("Awaiting Calc", color = palette.textMuted, fontSize = 11.sp)
@@ -360,8 +364,9 @@ fun SalesTab(
             ) {
               Row(modifier = Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column {
-                  Text("Current Credit", color = palette.textMuted, fontSize = 11.sp)
-                  Text(SarimFormat.formatRs(matchedCustomer.currentCredit, true, hideMoney), color = palette.amber, style = TabularNumberStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold))
+                  val custBal = SarimLinkEngine.partyBalance(matchedCustomer.name, state.sales, false, state.settlements, editingSaleId)
+                  Text("Current Balance", color = palette.textMuted, fontSize = 11.sp)
+                  Text(balanceStatusText(custBal, hideMoney), color = balanceStatusColor(custBal), style = TabularNumberStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold))
                 }
                 Column(horizontalAlignment = Alignment.End) {
                   Text("Total Quantity", color = palette.textMuted, fontSize = 11.sp)
@@ -475,12 +480,26 @@ fun SalesTab(
                 }
               }
             }
+            val salePartyName = if (isRepSelected) selectedRep else customerName.trim()
+            val saleIsCredit = isRepSelected || paymentChoice == PaymentChoice.CREDIT
+            if (saleIsCredit && qtyNum > 0.0 && salePartyName.isNotBlank() && salePartyName != "Direct") {
+              val saleBase = SarimLinkEngine.partyBalance(salePartyName, state.sales, false, state.settlements, editingSaleId)
+              val salePartial = origEditSale?.takeIf { it.mode == "SALE" }?.partialPaymentReceived ?: 0.0
+              BalanceMathCard(
+                currentLabel = "Current balance",
+                current = saleBase,
+                steps = listOf(BalanceStep("This credit sale", totalValue), BalanceStep("Already received on this sale", -salePartial)),
+                afterLabel = "Balance after sale",
+                after = saleBase + totalValue - salePartial,
+                hideMoney = hideMoney,
+              )
+            }
           }
 
           SalesMode.COLLECTION -> {
             val amtRec = SarimFormat.parseSafeDouble(amountReceivedText) ?: 0.0
             val expQty = SarimFormat.parseSafeDouble(expiredQtyText) ?: 0.0
-            val currentDebt = matchedCustomer?.currentCredit ?: 0.0
+            val currentDebt = SarimLinkEngine.partyBalance(customerName.trim(), state.sales, false, state.settlements, editingSaleId)
             val expUnitPrice = SarimLinkEngine.goodsCreditUnitPrice(
               name = customerName.trim(),
               sales = state.sales,
@@ -524,11 +543,16 @@ fun SalesTab(
               onCheckedChange = { collAddToLedger = it },
               label = "Add to Daily Ledger",
             )
-            SarimCard(containerColor = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, if (afterDebt <= 0.01) palette.green else palette.amber, 0.08f)) {
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Balance After Collection:", color = palette.textMuted, fontSize = 12.5.sp)
-                Text(SarimFormat.formatRs(afterDebt, true, hideMoney), color = if (afterDebt <= 0.01) palette.green else palette.amber, style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.ExtraBold))
-              }
+            BalanceMathCard(
+              currentLabel = "Current balance",
+              current = currentDebt,
+              steps = listOf(BalanceStep("Amount received", -amtRec), BalanceStep("Expired goods credit", -expPlan.value)),
+              afterLabel = "Balance after collection",
+              after = afterDebt,
+              hideMoney = hideMoney,
+            )
+            if (afterDebt < -0.01) {
+              SarimCallout("Exceeds the balance by ${SarimFormat.formatRs(-afterDebt, true, hideMoney)}. A collection can't move Debt or Settled into Credit.", palette.red)
             }
           }
 
@@ -571,6 +595,16 @@ fun SalesTab(
               SarimStatTile("Return Allowance", SarimFormat.formatKg(allowanceKg), Modifier.weight(1f), palette.cyan)
               SarimStatTile("Goods Credit", SarimFormat.formatRs(creditPlan.value, false, hideMoney), Modifier.weight(1f), palette.green)
             }
+            if (repExp + repRet > 0.0) {
+              BalanceMathCard(
+                currentLabel = "Current balance",
+                current = repBalance,
+                steps = listOf(BalanceStep("Goods credit (expired + returned)", -creditPlan.value)),
+                afterLabel = "Balance after return",
+                after = repBalance - creditPlan.value,
+                hideMoney = hideMoney,
+              )
+            }
           }
         }
 
@@ -608,6 +642,17 @@ fun SalesTab(
                   return@SarimPrimaryButton
                 }
                 val effPayment = if (isRepSelected) PaymentChoice.CREDIT else paymentChoice
+                if (origEditSale != null) {
+                  val saleDelta = if (effPayment == PaymentChoice.CREDIT && !origEditSale.creditReceived) totalValue - origEditSale.partialPaymentReceived else 0.0
+                  val saleBlock = SarimLinkEngine.creditBlockForChange(
+                    state.sales, state.settlements, origEditSale,
+                    if (isRepSelected) selectedRep else customerName.trim(), false, dateEpoch, saleDelta,
+                  )
+                  if (saleBlock != null) {
+                    viewModel.showDialog(creditBlockDialog(saleBlock, hideMoney))
+                    return@SarimPrimaryButton
+                  }
+                }
                 val existingCredit = if (!isRepSelected && effPayment == PaymentChoice.CREDIT && customerName.isNotBlank()) {
                   SarimLinkEngine.partyOutstanding(
                     name = customerName.trim(),
@@ -665,7 +710,7 @@ fun SalesTab(
                   viewModel.showDialog(AppDialogRequest("Invalid Collection", "Enter amount received or expired qty.", confirmLabel = "OK", cancelLabel = null))
                   return@SarimPrimaryButton
                 }
-                val currentDebt = matchedCustomer?.currentCredit ?: 0.0
+                val currentDebt = SarimLinkEngine.partyBalance(customerName.trim(), state.sales, false, state.settlements, editingSaleId)
                 if (editingSaleId == null && amtRec > 0.0 && currentDebt <= 0.01) {
                   viewModel.showDialog(AppDialogRequest("No Outstanding Balance", "${customerName.trim()} has no pending credit balance to collect.", confirmLabel = "OK", cancelLabel = null))
                   return@SarimPrimaryButton
@@ -681,10 +726,16 @@ fun SalesTab(
                 }
                 val expUnit = SarimLinkEngine.goodsCreditUnitPrice(customerName.trim(), state.sales, unitPriceKg, isRepProfile = false, excludeSaleId = editingSaleId)
                 val expPlan = SarimLinkEngine.planGoodsCredit(expQty, expUnit, (currentDebt - amtRec).coerceAtLeast(0.0))
+                val collBlock = if (amtRec > currentDebt + 0.01) {
+                  SarimLinkEngine.CreditBlock(customerName.trim(), currentDebt - amtRec)
+                } else {
+                  SarimLinkEngine.creditBlockForChange(state.sales, state.settlements, origColl, customerName.trim(), false, dateEpoch, -(amtRec + expPlan.value))
+                }
+                if (collBlock != null) {
+                  viewModel.showDialog(creditBlockDialog(collBlock, hideMoney))
+                  return@SarimPrimaryButton
+                }
                 val collNotes = buildList {
-                  if (amtRec > currentDebt + 0.01) {
-                    add("Amount received exceeds customer's current credit (balance after: ${SarimFormat.formatRs(currentDebt - amtRec, false, hideMoney)}). Proceed only if this is an advance payment.")
-                  }
                   if (expQty > 0.0) {
                     add("Expired ${SarimFormat.formatKg(expQty)} will be added to CHORA raw material.")
                     if (expPlan.value > 0.0) {
@@ -761,6 +812,13 @@ fun SalesTab(
                       cancelLabel = null,
                     )
                   )
+                  return@SarimPrimaryButton
+                }
+                val retUnit = SarimLinkEngine.goodsCreditUnitPrice(selectedRep, state.sales, unitPriceKg, isRepProfile = false, excludeSaleId = editingSaleId)
+                val retPlan = SarimLinkEngine.planGoodsCredit(repExp + repRet, retUnit, repOutstanding)
+                val retBlock = SarimLinkEngine.creditBlockForChange(state.sales, state.settlements, origReturn, selectedRep, false, dateEpoch, -retPlan.value)
+                if (retBlock != null) {
+                  viewModel.showDialog(creditBlockDialog(retBlock, hideMoney))
                   return@SarimPrimaryButton
                 }
                 viewModel.confirmSave(
@@ -1088,6 +1146,9 @@ fun SalesTab(
         } else {
           SarimLinkEngine.getSaleBlockReason(s, state.settlements)
             ?: SarimLinkEngine.getCollectionDeleteBlockReason(s, state.rawMaterials)
+            ?: SarimLinkEngine.creditBlockForChange(state.sales, state.settlements, s, null, s.isRepSale, s.dateEpoch, null)?.let {
+              "Deleting this would move ${it.party} from Debt/Settled into Credit (${SarimFormat.formatRs(-it.lowestBalance, true, hideMoney)} Credit). Delete or reduce the payments recorded after it first."
+            }
         }
         if (blockMsg != null) {
           viewModel.showDialog(
@@ -1141,7 +1202,7 @@ private fun displaySaleAmount(s: SaleTransactionEntity): Double = when {
 
 /** [balanceAfter] is the live running balance (web Sales tab `_balAfter`), shown first like the web detail rows. */
 private fun buildSaleMetrics(s: SaleTransactionEntity, hideMoney: Boolean, balanceAfter: Double?): List<Pair<String, String>> = buildList {
-  if (balanceAfter != null) add("Balance after" to balanceAfterText(balanceAfter, hideMoney, showSymbol = false))
+  if (balanceAfter != null) add("Balance after" to balanceStatusText(balanceAfter, hideMoney, showSymbol = false))
   add("Mode" to s.mode)
   if (s.storeName.isNotBlank()) add("Store" to s.storeName)
   when {

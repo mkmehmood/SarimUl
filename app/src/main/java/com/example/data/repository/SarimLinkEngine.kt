@@ -155,6 +155,131 @@ object SarimLinkEngine {
    * running total of [debtDelta] after each row is recorded. Negative values mean the party is in credit.
    * Returns saleId → balance after that row.
    */
+  /** Signed party balance: > 0 debt, ~0 settled, < 0 credit. Unlike [partyOutstanding] it is never floored at zero. */
+  fun partyBalance(
+    name: String,
+    sales: List<SaleTransactionEntity>,
+    isRepProfile: Boolean = false,
+    settlements: List<CalculatorSettlementEntity> = emptyList(),
+    excludeSaleId: String? = null,
+  ): Double {
+    val clean = name.trim()
+    if (clean.isBlank()) return 0.0
+    val reconciledReturns = reconciledRepReturnIds(settlements)
+    var total = 0.0
+    sales.forEach { s ->
+      if (!s.isDeleted &&
+        s.isRepSale == isRepProfile &&
+        s.id != excludeSaleId &&
+        s.customerName.equals(clean, ignoreCase = true)
+      ) {
+        total = round2(total + debtDelta(s, reconciledReturns))
+      }
+    }
+    return total
+  }
+
+  enum class BalanceStatus { DEBT, SETTLED, CREDIT }
+
+  /** Debt (> 0), Settled (0) or Credit (< 0) with a half-paisa tolerance. */
+  fun balanceStatus(balance: Double): BalanceStatus = when {
+    balance > 0.005 -> BalanceStatus.DEBT
+    balance < -0.005 -> BalanceStatus.CREDIT
+    else -> BalanceStatus.SETTLED
+  }
+
+  /** A change that would push a party into credit, with the lowest running balance it would reach. */
+  data class CreditBlock(val party: String, val lowestBalance: Double)
+
+  private data class BalRow(val rank: Int, val day: Long, val created: Long, val idx: Int, val delta: Double)
+
+  private val balRowOrder = compareBy<BalRow>({ it.rank }, { it.day }, { it.created }, { it.idx })
+
+  private fun lowestRunning(rows: List<BalRow>): Double {
+    var run = 0.0
+    var low = Double.MAX_VALUE
+    rows.sortedWith(balRowOrder).forEach { r ->
+      run = round2(run + r.delta)
+      if (run < low) low = run
+    }
+    return if (low == Double.MAX_VALUE) 0.0 else low
+  }
+
+  /**
+   * Would saving ([newDelta] != null) or deleting ([newDelta] == null) a transaction push [partyName]
+   * from debt or zero into credit at any point of its dated running balance? Returns the lowest running
+   * balance reached, or null when the change is fine. Parties already in credit before the change are
+   * only blocked when the change makes the credit deeper.
+   */
+  private fun creditLowAfter(
+    sales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity>,
+    partyName: String,
+    isRepProfile: Boolean,
+    editingSaleId: String?,
+    newDateEpoch: Long,
+    newDelta: Double?,
+  ): Double? {
+    val clean = partyName.trim()
+    if (clean.isBlank()) return null
+    val reconciled = reconciledRepReturnIds(settlements)
+    val party = sales.withIndex().filter {
+      !it.value.isDeleted && it.value.isRepSale == isRepProfile && it.value.customerName.equals(clean, ignoreCase = true)
+    }
+    fun rowOf(iv: IndexedValue<SaleTransactionEntity>) = BalRow(
+      openingRank(iv.value),
+      com.example.util.SarimFormat.startOfDay(iv.value.dateEpoch),
+      iv.value.createdAt,
+      iv.index,
+      debtDelta(iv.value, reconciled),
+    )
+    val before = lowestRunning(party.map { rowOf(it) }).coerceAtMost(0.0)
+    val rest = party.filter { it.value.id != editingSaleId }.map { rowOf(it) }.toMutableList()
+    if (newDelta != null) {
+      val orig = party.firstOrNull { it.value.id == editingSaleId }
+      rest += BalRow(
+        2,
+        com.example.util.SarimFormat.startOfDay(newDateEpoch),
+        orig?.value?.createdAt ?: Long.MAX_VALUE,
+        orig?.index ?: Int.MAX_VALUE,
+        newDelta,
+      )
+    }
+    val after = lowestRunning(rest)
+    return if (after < -0.01 && after < before - 0.005) after else null
+  }
+
+  /**
+   * Credit guard for the Sales and Rep Sales tabs: blocks any save/edit/delete that moves a party from
+   * debt or zero into credit. [original] is the stored transaction being edited or deleted (null for a new one);
+   * [newParty] is null for a delete; [newDelta] is the signed debt change of the saved transaction
+   * (+ adds debt, - reduces it).
+   */
+  fun creditBlockForChange(
+    sales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity>,
+    original: SaleTransactionEntity?,
+    newParty: String?,
+    newIsRep: Boolean,
+    newDateEpoch: Long,
+    newDelta: Double?,
+  ): CreditBlock? {
+    if (original != null && !original.isDeleted) {
+      val moved = newParty == null ||
+        !original.customerName.trim().equals(newParty.trim(), ignoreCase = true) ||
+        original.isRepSale != newIsRep
+      if (moved) {
+        creditLowAfter(sales, settlements, original.customerName, original.isRepSale, original.id, original.dateEpoch, null)
+          ?.let { return CreditBlock(original.customerName.trim(), it) }
+      }
+    }
+    if (newParty != null && newDelta != null) {
+      creditLowAfter(sales, settlements, newParty, newIsRep, original?.id, newDateEpoch, newDelta)
+        ?.let { return CreditBlock(newParty.trim(), it) }
+    }
+    return null
+  }
+
   fun runningBalances(
     sales: List<SaleTransactionEntity>,
     settlements: List<CalculatorSettlementEntity> = emptyList(),
