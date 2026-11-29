@@ -1,5 +1,6 @@
 package com.example.util
 
+import com.example.data.local.CustomerEntity
 import com.example.data.local.SaleTransactionEntity
 
 /**
@@ -17,5 +18,17 @@ object TxOrder {
       a.dateEpoch != b.dateEpoch -> a.dateEpoch.compareTo(b.dateEpoch)
       else -> a.createdAt.compareTo(b.createdAt)
     }
+  }
+
+  /** Customers tables: largest debt first, then most recent sale, like the web customers list. */
+  fun customersByDebt(customers: List<CustomerEntity>, sales: List<SaleTransactionEntity>): List<CustomerEntity> {
+    val lastSale = sales.filter { !it.isDeleted }
+      .groupBy { it.customerName.trim().lowercase() }
+      .mapValues { (_, v) -> v.maxOf { it.dateEpoch } }
+    return customers.sortedWith(
+      compareByDescending<CustomerEntity> { it.currentCredit }
+        .thenByDescending { lastSale[it.name.trim().lowercase()] ?: 0L }
+        .thenBy { it.name.lowercase() },
+    )
   }
 }

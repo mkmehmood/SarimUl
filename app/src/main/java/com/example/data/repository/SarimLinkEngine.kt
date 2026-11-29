@@ -1143,6 +1143,24 @@ object SarimLinkEngine {
       }
     }
 
+    // 1b. Collection cash that no sale confirms while the customer still owes unpaid sales or old debt
+    activeSales.filter { it.mode == "COLLECTION" || it.isCollection }.forEach { col ->
+      val held = collectionHeld(col)
+      if (held > 0.01 && issues.none { it.recordId == col.id && it.kind == "col_unapplied" } &&
+        openDuesForCollection(col, activeSales).isNotEmpty()
+      ) {
+        issues += LinkIssue(
+          id = "col_unapplied_${col.id}",
+          kind = "col_unapplied",
+          recordId = col.id,
+          title = "Collection cash unapplied · ${col.customerName}",
+          detail = "${SarimFormat.formatRs(held, true, false)} received but not applied to any sale or old debt.",
+          dateEpoch = col.dateEpoch,
+          severity = "WARNING",
+        )
+      }
+    }
+
     // 2. Check CREDIT / OLD_DEBT sales for orphan collectionAllocs or mismatched partialPaymentReceived
     val liveCollectionsByParent = linkedMapOf<String, Double>()
     activeSales.filter { it.mode == "COLLECTION" || it.isCollection }.forEach { col ->
@@ -1190,6 +1208,27 @@ object SarimLinkEngine {
     val collectionsFixed: Int,
     val parentsFixed: Int,
   )
+
+  /** Unpaid credit sales then old debt that a collection may still be applied to (same rules as saving a collection). */
+  private fun openDuesForCollection(col: SaleTransactionEntity, pool: Collection<SaleTransactionEntity>): List<SaleTransactionEntity> {
+    val colDate = col.dateStr.ifBlank { SarimFormat.dateInput(col.dateEpoch) }
+    return sortForCollection(
+      collectionEligible(
+        pool.filter { s ->
+          !s.isDeleted && s.id != col.id && s.isRepSale == col.isRepSale &&
+            s.customerName.equals(col.customerName, ignoreCase = true) &&
+            !s.creditReceived && s.usedInCalcId.isNullOrBlank() && !s.isRepTransfer &&
+            (s.mode == "OLD_DEBT" || s.transactionType == "OLD_DEBT" || (s.mode == "SALE" && s.paymentType == "CREDIT")) &&
+            (s.totalValue - s.partialPaymentReceived) > 0.01
+        },
+        colDate,
+      )
+    )
+  }
+
+  /** Cash (plus expired-goods credit) of a collection that no sale confirms yet. */
+  private fun collectionHeld(col: SaleTransactionEntity): Double =
+    round2(col.totalValue + maxOf(0.0, col.expiredValue - col.expiredAllocated))
 
   fun planLinkRepairs(sales: List<SaleTransactionEntity>, now: Long = System.currentTimeMillis()): LinkRepairResult {
     val active = sales.filter { !it.isDeleted }
@@ -1268,6 +1307,57 @@ object SarimLinkEngine {
         parentsFixed++
       }
     }
+
+    // Third pass: collection cash that no sale confirms is applied to that customer's unpaid sales, then old debt
+    // (newest first), exactly like saving a collection. Collections that are already fully applied are untouched.
+    byId.values
+      .filter { it.mode == "COLLECTION" || it.isCollection }
+      .sortedWith(compareBy<SaleTransactionEntity>({ it.dateStr.ifBlank { SarimFormat.dateInput(it.dateEpoch) } }, { it.createdAt }))
+      .forEach { col0 ->
+        val col = byId[col0.id] ?: return@forEach
+        val held = collectionHeld(col)
+        if (held <= 0.004) return@forEach
+        val open = openDuesForCollection(col, byId.values)
+        if (open.isEmpty()) return@forEach
+        val dues = open.map { it.id to (it.totalValue - it.partialPaymentReceived).coerceAtLeast(0.0) }
+        val planned = planCollectionAllocation(held, dues)
+        if (planned.isEmpty()) return@forEach
+        val applied = mutableListOf<JsonCodecs.AllocationItem>()
+        for (a in planned) {
+          val parent = byId[a.saleId] ?: continue
+          val newPartial = round2(parent.partialPaymentReceived + a.amount)
+          val full = a.full || newPartial >= parent.totalValue - 0.01
+          val childAllocs = JsonCodecs.decodeCollectionAllocs(parent.collectionAllocsJson).toMutableList()
+          childAllocs.removeAll { it.cid == col.id }
+          childAllocs += JsonCodecs.CollectionAllocItem(cid = col.id, amount = a.amount, full = full)
+          byId[parent.id] = parent.copy(
+            partialPaymentReceived = newPartial,
+            creditReceived = full,
+            collectionAllocsJson = JsonCodecs.encodeCollectionAllocs(childAllocs),
+            syncPending = true,
+            updatedAt = now,
+          )
+          updatedIds += parent.id
+          applied += a.copy(full = full)
+        }
+        if (applied.isEmpty()) return@forEach
+        val nextAllocs = JsonCodecs.decodeAllocations(col.allocationsJson).filter { e -> applied.none { it.saleId == e.saleId } } + applied
+        val amount = col.collectedAmount.takeIf { it > 0.0 } ?: col.amountReceived.takeIf { it > 0.0 } ?: col.totalValue
+        val totalAlloc = nextAllocs.sumOf { it.amount }
+        val cashPaid = minOf(amount, totalAlloc)
+        val cashLeft = round2((amount - cashPaid).coerceAtLeast(0.0))
+        byId[col.id] = col.copy(
+          allocationsJson = JsonCodecs.encodeAllocations(nextAllocs),
+          collectedAmount = amount,
+          totalValue = cashLeft,
+          profit = cashLeft,
+          expiredAllocated = round2((totalAlloc - cashPaid).coerceAtLeast(0.0)),
+          syncPending = true,
+          updatedAt = now,
+        )
+        updatedIds += col.id
+        collectionsFixed++
+      }
 
     return LinkRepairResult(
       updatedSales = updatedIds.mapNotNull { byId[it] },
