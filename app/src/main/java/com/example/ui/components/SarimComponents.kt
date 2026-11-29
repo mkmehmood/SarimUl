@@ -842,24 +842,43 @@ fun InitialsAvatar(
   color: Color,
   sizeDp: Dp = 40.dp,
   badgeText: String = "",
+  /** Profile photo saved on the Add/Edit screen (data URL, URI or photo key). Falls back to initials. */
+  photoUri: String = "",
+  /** Tap on the photo (web: avatar opens the image popup). Only active while a photo is shown. */
+  onPhotoClick: (() -> Unit)? = null,
 ) {
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
+  val photoModel = if (photoUri.isNotBlank()) com.example.util.rememberPhotoModel(photoUri, 384).value else null
   Box(contentAlignment = Alignment.BottomEnd) {
     Box(
       modifier = Modifier
         .size(sizeDp)
         .clip(CircleShape)
         .background(lerp(scheme.surfaceContainerHighest, color, 0.22f))
-        .border(1.5.dp, color.copy(alpha = 0.45f), CircleShape),
+        .border(1.5.dp, color.copy(alpha = 0.45f), CircleShape)
+        .then(
+          if (photoModel != null && onPhotoClick != null) {
+            Modifier.clickable(onClickLabel = "View photo") { onPhotoClick() }
+          } else Modifier
+        ),
       contentAlignment = Alignment.Center,
     ) {
-      Text(
-        text = SarimFormat.initials(name),
-        color = color,
-        fontWeight = FontWeight.Bold,
-        fontSize = (sizeDp.value * 0.36f).sp,
-      )
+      if (photoModel != null) {
+        coil.compose.AsyncImage(
+          model = photoModel,
+          contentDescription = "$name photo",
+          contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+          modifier = Modifier.fillMaxSize().clip(CircleShape),
+        )
+      } else {
+        Text(
+          text = SarimFormat.initials(name),
+          color = color,
+          fontWeight = FontWeight.Bold,
+          fontSize = (sizeDp.value * 0.36f).sp,
+        )
+      }
     }
     if (badgeText.isNotBlank()) {
       // Manual ledger book number: digits in a small circle (solid surface fill + ring) so they stay readable on any avatar.

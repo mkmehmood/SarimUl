@@ -90,6 +90,8 @@ data class SarimUiState(
   val photoViewerUris: List<String> = emptyList(),
   val photoViewerIndex: Int = 0,
   val pendingRecordFocus: PendingRecordFocus? = null,
+  /** Payment the Payments tab should load into its edit form (Edit from the entity screen, like the web `startEdit`). */
+  val pendingPaymentEditId: String? = null,
   val statusMessage: String? = null,
   val lastUpdatedMillis: Long = System.currentTimeMillis(),
 ) {
@@ -923,6 +925,22 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
 
   fun consumePendingRecordFocus() {
     _uiState.update { it.copy(pendingRecordFocus = null) }
+  }
+
+  /** Web `startEdit('payment', id)` from the entity overlay: switch to Payments and open the entry in edit mode. */
+  fun requestPaymentEdit(txId: String) {
+    selectTab(MainTab.PAYMENTS)
+    _uiState.update { it.copy(pendingPaymentEditId = txId) }
+  }
+
+  /** Transfers are managed on the Payment Transfer screen; open it focused on this transfer. */
+  fun openTransferForEdit(transferId: String) {
+    _uiState.update { it.copy(pendingRecordFocus = PendingRecordFocus("payment_transfer", transferId)) }
+    openStandalone(StandaloneScreen.PaymentTransfer)
+  }
+
+  fun consumePaymentEditRequest() {
+    _uiState.update { it.copy(pendingPaymentEditId = null) }
   }
 
   fun openNotificationTarget(target: SarimPush.NotificationTarget) {

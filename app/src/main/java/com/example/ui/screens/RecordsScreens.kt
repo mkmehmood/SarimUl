@@ -191,6 +191,7 @@ fun AddEntityScreen(
               sales = state.sales,
               settlements = state.settlements,
               factoryBatches = state.factoryBatches,
+              productions = state.productionEntries,
             )
             if (blockReason != null) {
               viewModel.showDialog(

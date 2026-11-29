@@ -166,7 +166,7 @@ fun EntityDetailsScreen(
     // Header: avatar + ledger page badge, name, ⋮ menu, phone · wallet (web `#manageEntityTitle`)
     SarimCard {
       Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        InitialsAvatar(entity.name, avatarColorForName(entity.name), sizeDp = 50.dp, badgeText = entity.ledgerPage)
+        InitialsAvatar(entity.name, avatarColorForName(entity.name), sizeDp = 50.dp, badgeText = entity.ledgerPage, photoUri = entity.photoUri, onPhotoClick = { viewModel.openPhotoViewer(listOf(entity.photoUri), 0) })
         Column(modifier = Modifier.weight(1f)) {
           Text(entity.name, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
           if (entity.phone.isNotBlank() || entity.wallet.isNotBlank()) {
@@ -340,6 +340,16 @@ fun EntityDetailsScreen(
           focusRecordKey = focusEntityTxId,
           onFocusConsumed = { viewModel.consumePendingRecordFocus() },
           actions = HistoryRecordActions<PaymentTransactionEntity>(
+            // Web entity overlay "Edit": payments open in the Payments tab form, transfers in Payment Transfer.
+            onEdit = { tx ->
+              val transfer = transferByDocId[tx.id]
+              if (transfer != null) {
+                viewModel.openTransferForEdit(transfer.id)
+              } else {
+                viewModel.requestPaymentEdit(tx.id)
+              }
+            },
+            editLabel = "Edit",
             deleteLabel = "Delete",
             onDelete = { tx ->
               val blockMsg = SarimLinkEngine.getPaymentTxDeleteBlockReason(
@@ -348,6 +358,7 @@ fun EntityDetailsScreen(
                 sales = state.sales,
                 settlements = state.settlements,
                 factoryBatches = state.factoryBatches,
+                productions = state.productionEntries,
               )
               if (blockMsg != null) {
                 viewModel.showDialog(
@@ -493,6 +504,7 @@ fun ExpenseDetailsScreen(
         sales = state.sales,
         settlements = state.settlements,
         factoryBatches = state.factoryBatches,
+        productions = state.productionEntries,
       )
     }
     if (blockMsg != null) {
@@ -652,6 +664,7 @@ fun ExpenseDetailsScreen(
             settlements = state.settlements,
             payments = state.paymentTransactions,
             factoryBatches = state.factoryBatches,
+            productions = state.productionEntries,
           ).netCash
           if (amt > cashNow + 0.01) {
             viewModel.showDialog(
@@ -732,6 +745,8 @@ fun ExpenseDetailsScreen(
       focusRecordKey = focusExpenseTxId,
       onFocusConsumed = { viewModel.consumePendingRecordFocus() },
       actions = HistoryRecordActions<PaymentTransactionEntity>(
+        onEdit = { tx -> viewModel.requestPaymentEdit(tx.id) },
+        editLabel = "Edit",
         deleteLabel = "Delete",
         onDelete = { tx ->
           val blockMsg = SarimLinkEngine.getPaymentTxDeleteBlockReason(
@@ -740,6 +755,7 @@ fun ExpenseDetailsScreen(
             sales = state.sales,
             settlements = state.settlements,
             factoryBatches = state.factoryBatches,
+            productions = state.productionEntries,
           )
           if (blockMsg != null) {
             viewModel.showDialog(

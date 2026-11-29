@@ -824,6 +824,8 @@ fun SalesTab(
               key = c.id,
               name = c.name.uppercase(),
               avatarBadge = c.ledgerPage,
+              avatarPhoto = c.photoUri,
+              onAvatarClick = { viewModel.openPhotoViewer(listOf(c.photoUri), 0) },
               details = if (c.phone.isNotBlank()) {
                 listOf(
                   RecordDetail(

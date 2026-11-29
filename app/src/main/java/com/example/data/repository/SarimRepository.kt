@@ -2105,6 +2105,7 @@ class SarimRepository(
       sales = dao.getAllSales(),
       settlements = dao.getAllSettlements(),
       factoryBatches = dao.getAllFactoryBatches(),
+      productions = dao.getAllProductionEntries(),
     )?.let { msg -> throw IllegalStateException(msg) }
   }
 
@@ -2122,6 +2123,7 @@ class SarimRepository(
         sales = dao.getAllSales(),
         settlements = dao.getAllSettlements(),
         factoryBatches = dao.getAllFactoryBatches(),
+        productions = dao.getAllProductionEntries(),
       )?.let { msg -> throw IllegalStateException(msg) }
     }
 

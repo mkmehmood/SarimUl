@@ -133,7 +133,7 @@ fun CustomerDetailsScreen(
     // Customer Profile Header
     SarimCard {
       Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        InitialsAvatar(customer.name, palette.amber, sizeDp = 50.dp, badgeText = customer.ledgerPage)
+        InitialsAvatar(customer.name, palette.amber, sizeDp = 50.dp, badgeText = customer.ledgerPage, photoUri = customer.photoUri, onPhotoClick = { viewModel.openPhotoViewer(listOf(customer.photoUri), 0) })
         Column(modifier = Modifier.weight(1f)) {
           Text(customer.name, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
           if (customer.phone.isNotBlank()) {
@@ -468,6 +468,7 @@ fun CustomerDetailsScreen(
                   settlements = state.settlements,
                   payments = state.paymentTransactions,
                   factoryBatches = state.factoryBatches,
+                  productions = state.productionEntries,
                 ).netCash
                 if (amt > cashNow + 0.01) {
                   viewModel.showDialog(

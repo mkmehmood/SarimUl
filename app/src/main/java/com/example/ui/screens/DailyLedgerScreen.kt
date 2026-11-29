@@ -901,6 +901,7 @@ fun DailyLedgerScreen(
               sales = state.sales,
               settlements = state.settlements,
               factoryBatches = state.factoryBatches,
+              productions = state.productionEntries,
             )
             linkedSale != null -> SarimLinkEngine.getSaleBlockReason(linkedSale, state.settlements)
               ?: SarimLinkEngine.getCollectionDeleteBlockReason(linkedSale, state.rawMaterials)
