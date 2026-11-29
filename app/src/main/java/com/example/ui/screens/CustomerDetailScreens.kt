@@ -69,14 +69,20 @@ import kotlin.math.roundToInt
 
 /**
  * (total sale, total received) for a customer's rows, so Total Sale - Received = Debt. Old debt is the customer's earlier
- * credit purchase, so it counts as a sale (never as received unless it was actually paid); money-out counts for neither.
+ * credit purchase, so it counts as a sale (never as received unless it was actually paid). Money out is returned separately:
+ * Debt = Total Sale + Money Out - Received.
  */
-private fun periodTotalsOf(rows: List<com.example.data.local.SaleTransactionEntity>): Pair<Double, Double> {
+private fun periodTotalsOf(rows: List<com.example.data.local.SaleTransactionEntity>): Triple<Double, Double, Double> {
   var sale = 0.0
   var received = 0.0
+  var moneyOut = 0.0
   rows.forEach { t ->
     if (t.isDeleted || t.isMerged) return@forEach
-    if (t.mode == "MONEY_OUT" || t.isMoneyOut) return@forEach
+    if (t.mode == "MONEY_OUT" || t.isMoneyOut) {
+      // Cash paid out to the customer: it adds to what they owe but is neither a sale nor a receipt.
+      moneyOut += (t.totalValue.takeIf { it > 0.0 } ?: t.amountReceived).coerceAtLeast(0.0)
+      return@forEach
+    }
     if (t.isRepReturn || t.paymentType == "REP_RETURN") {
       received += t.returnValue.coerceAtLeast(0.0)
       return@forEach
@@ -95,7 +101,7 @@ private fun periodTotalsOf(rows: List<com.example.data.local.SaleTransactionEnti
     if (t.paymentType == "CASH") received += v
     else if (t.paymentType == "CREDIT" && t.creditReceived && com.example.data.local.JsonCodecs.decodeAllocations(t.allocationsJson).isEmpty()) received += v
   }
-  return SarimLinkEngine.round2(sale) to SarimLinkEngine.round2(received)
+  return Triple(SarimLinkEngine.round2(sale), SarimLinkEngine.round2(received), SarimLinkEngine.round2(moneyOut))
 }
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -164,7 +170,7 @@ fun CustomerDetailsScreen(
   // Web `custSummaryHtml`: debt = max(0, live running total); Total Sale / Received come from `periodTotals`;
   // the meter is received / (received + debt).
   val debtNow = liveBalance.coerceAtLeast(0.0)
-  val (totalSaleNow, totalReceivedNow) = remember(custSales) { periodTotalsOf(custSales) }
+  val (totalSaleNow, totalReceivedNow, moneyOutNow) = remember(custSales) { periodTotalsOf(custSales) }
   val pctReceived = if (totalReceivedNow + debtNow > 0.005) ((totalReceivedNow / (totalReceivedNow + debtNow)) * 100).roundToInt().coerceIn(0, 100) else 0
 
   val stmtKind = if (customer.isRepCustomer) StatementKind.REP else StatementKind.CUSTOMER
@@ -266,6 +272,13 @@ fun CustomerDetailsScreen(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           SarimStatTile("TOTAL SALE", SarimFormat.formatRs(totalSaleNow, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f), accentColor = palette.cyan)
           SarimStatTile("RECEIVED", SarimFormat.formatRs(totalReceivedNow, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f), accentColor = palette.green)
+        }
+        if (moneyOutNow > 0.005) {
+          Text(
+            "+ ${SarimFormat.formatRs(moneyOutNow, privacyHidden = state.hideMoneyFigures)} money paid out to this customer (added to debt)",
+            color = palette.textMuted,
+            fontSize = 12.sp,
+          )
         }
       }
       if (custSales.size >= 3) {
