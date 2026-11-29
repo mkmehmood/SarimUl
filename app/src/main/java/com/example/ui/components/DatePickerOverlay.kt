@@ -1,7 +1,10 @@
 package com.example.ui.components
 
+import android.os.Build
+import android.view.WindowManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -18,14 +21,22 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.example.ui.theme.LocalSarimPalette
+import com.example.util.DialogTone
 import com.example.util.SarimFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -105,15 +116,44 @@ fun CustomCalendarDialog(
   val monthFmt = remember { SimpleDateFormat("MMMM yyyy", Locale.US) }
   val monthShortNames = remember { listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec") }
 
-  // Web `.cdp-popover`: compact 14dp-radius panel with 10dp padding.
-  Dialog(onDismissRequest = onDismiss) {
-    val scheme = MaterialTheme.colorScheme
-    Surface(
-      modifier = Modifier.widthIn(max = 320.dp),
-      shape = RoundedCornerShape(28.dp),
-      color = scheme.surfaceContainerLow,
+  Dialog(
+    onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false),
+  ) {
+    val view = LocalView.current
+    SideEffect {
+      val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+      window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+      window.setDimAmount(if (palette.isDark) 0.66f else 0.42f)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        val attrs = window.attributes
+        attrs.blurBehindRadius = 14
+        window.attributes = attrs
+      }
+    }
+
+    val shape = RoundedCornerShape(28.dp)
+    val line = palette.textPrimary.copy(alpha = 0.12f)
+    Column(
+      modifier = Modifier
+        .widthIn(max = 340.dp)
+        .fillMaxWidth(0.92f)
+        .shadow(24.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
+        .clip(shape)
+        .background(Brush.verticalGradient(listOf(palette.surfaceElevated, palette.surface)))
+        .drawBehind {
+          drawRect(
+            brush = Brush.radialGradient(
+              colors = listOf(palette.green.copy(alpha = if (palette.isDark) 0.14f else 0.08f), Color.Transparent),
+              center = Offset.Zero,
+              radius = size.width * 0.85f,
+            ),
+          )
+        }
+        .border(BorderStroke(1.dp, line), shape),
     ) {
-      Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // Header
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -130,6 +170,7 @@ fun CustomCalendarDialog(
                 CalendarViewMode.YEARS -> displayYear -= 12
               }
             },
+            modifier = Modifier.minimumInteractiveComponentSize(),
           ) {
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Previous", tint = palette.textPrimary)
           }
@@ -146,7 +187,7 @@ fun CustomCalendarDialog(
             text = headerLabel,
             color = palette.green,
             fontWeight = FontWeight.Bold,
-            fontSize = 15.sp,
+            fontSize = 15.5.sp,
             modifier = Modifier
               .clip(RoundedCornerShape(12.dp))
               .clickable {
@@ -156,7 +197,7 @@ fun CustomCalendarDialog(
                   CalendarViewMode.YEARS -> CalendarViewMode.DAYS
                 }
               }
-              .padding(horizontal = 10.dp, vertical = 6.dp),
+              .padding(horizontal = 12.dp, vertical = 8.dp),
           )
 
           IconButton(
@@ -169,6 +210,7 @@ fun CustomCalendarDialog(
                 CalendarViewMode.YEARS -> displayYear += 12
               }
             },
+            modifier = Modifier.minimumInteractiveComponentSize(),
           ) {
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Next", tint = palette.textPrimary)
           }
@@ -287,16 +329,29 @@ fun CustomCalendarDialog(
           }
         }
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-          TextButton(onClick = {
-            onSelect(System.currentTimeMillis())
-          }) {
-            Text("Today", color = palette.cyan)
-          }
-          TextButton(onClick = onDismiss) {
-            Text("Close", color = palette.textMuted)
-          }
-        }
+      }
+
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .background(palette.textPrimary.copy(alpha = 0.055f))
+          .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        SarimGlassDialogButton(
+          text = "Close",
+          solid = false,
+          tone = DialogTone.SUCCESS,
+          onClick = onDismiss,
+          modifier = Modifier.weight(1f),
+        )
+        SarimGlassDialogButton(
+          text = "Today",
+          solid = true,
+          tone = DialogTone.SUCCESS,
+          onClick = { onSelect(System.currentTimeMillis()) },
+          modifier = Modifier.weight(2f),
+        )
       }
     }
   }

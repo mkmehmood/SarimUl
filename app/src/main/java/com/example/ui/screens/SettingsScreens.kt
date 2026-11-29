@@ -4,6 +4,7 @@ import android.content.Intent
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -1205,7 +1206,9 @@ private fun SoundHapticsDropdownCard(
         expanded = expanded,
         onDismissRequest = { onExpandedChange(false) },
         shape = SarimMenuDefaults.ContainerShape,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = palette.surfaceElevated,
+        shadowElevation = 12.dp,
+        border = BorderStroke(1.dp, palette.textPrimary.copy(alpha = 0.12f)),
         modifier = Modifier.width(with(density) { anchorWidthPx.toDp() }),
       ) {
         SarimMenuGroup {

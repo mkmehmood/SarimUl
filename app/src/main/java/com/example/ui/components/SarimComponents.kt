@@ -397,7 +397,9 @@ fun SarimSearchFieldWithDropdown(
           filterActive = false
         },
         shape = SarimMenuDefaults.ContainerShape,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = palette.surfaceElevated,
+        shadowElevation = 12.dp,
+        border = BorderStroke(1.dp, palette.textPrimary.copy(alpha = 0.12f)),
         modifier = Modifier
           .exposedDropdownSize(matchAnchorWidth = true)
           .heightIn(max = 280.dp),
@@ -475,7 +477,9 @@ fun SarimPopoverSelector(
         expanded = expanded,
         onDismissRequest = { expanded = false },
         shape = SarimMenuDefaults.ContainerShape,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = palette.surfaceElevated,
+        shadowElevation = 12.dp,
+        border = BorderStroke(1.dp, palette.textPrimary.copy(alpha = 0.12f)),
         modifier = Modifier
           .width(with(density) { anchorWidthPx.toDp() })
           .heightIn(max = 320.dp),

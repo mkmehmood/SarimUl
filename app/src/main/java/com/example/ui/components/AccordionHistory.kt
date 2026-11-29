@@ -1,13 +1,17 @@
 package com.example.ui.components
 
+import android.os.Build
+import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -16,8 +20,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,11 +42,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogWindowProvider
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.SarimPalette
 import com.example.ui.theme.TabularNumberStyle
@@ -764,9 +776,26 @@ fun HistoryKeyValueRow(
   }
 }
 
+private fun sheetToneGradient(tone: HistoryTone, palette: SarimPalette): Pair<Color, Color> = when (tone) {
+  HistoryTone.GOOD -> palette.green to Color(0xFFA3E635)
+  HistoryTone.BAD -> palette.red to palette.amber
+  HistoryTone.WARN -> palette.amber to palette.amber
+  HistoryTone.INFO -> palette.cyan to palette.green
+  HistoryTone.MUTED -> palette.cyan to Color(0xFFA3E635)
+}
+
+private fun sheetToneIcon(tone: HistoryTone): ImageVector = when (tone) {
+  HistoryTone.GOOD -> Icons.Rounded.TrendingUp
+  HistoryTone.BAD -> Icons.Rounded.WarningAmber
+  HistoryTone.WARN -> Icons.Rounded.Schedule
+  HistoryTone.INFO -> Icons.Rounded.ReceiptLong
+  HistoryTone.MUTED -> Icons.Rounded.Description
+}
+
 /**
- * The one entry popup for every history list (web `#hl-sheet`): grab handle, title + amount head,
- * info line + badge, grouped tonal metrics container, extras, then 48dp expressive action pills.
+ * The one entry popup for every history list (web `#hl-sheet`), aligned with the Sarim glass
+ * design system: blurred scrim, vertical glass gradient with hairline edge and radial tone glow,
+ * tonal badge header, frosted hairline metrics card, and a docked 48dp expressive action bar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -794,100 +823,198 @@ fun SarimRecordBottomSheet(
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val resolved = historyToneOf(amountColor, tone)
   val toneColor = historyToneColor(resolved, palette)
+  val (g1, g2) = sheetToneGradient(resolved, palette)
+  val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+  val borderLine = lerp(palette.textPrimary.copy(alpha = 0.14f), toneColor, 0.28f)
+  val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
+  val hasActions = onEdit != null || onDelete != null || (onExtraAction != null && extraActionLabel != null)
+
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
-    containerColor = scheme.surfaceContainerLow,
+    containerColor = palette.surface,
     contentColor = palette.textPrimary,
-    shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-    dragHandle = {
-      Box(
-        Modifier
-          .padding(top = 10.dp, bottom = 12.dp)
-          .width(44.dp)
-          .height(4.dp)
-          .clip(RoundedCornerShape(50))
-          .background(scheme.outlineVariant),
-      )
-    },
+    scrimColor = Color.Black.copy(alpha = if (palette.isDark) 0.66f else 0.42f),
+    shape = sheetShape,
+    dragHandle = null,
+    contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
   ) {
+    val view = LocalView.current
+    SideEffect {
+      val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        val attrs = window.attributes
+        attrs.blurBehindRadius = 14
+        window.attributes = attrs
+      }
+    }
+
     Column(
       modifier = Modifier
         .fillMaxWidth()
+        .heightIn(max = maxSheetHeight)
+        .clip(sheetShape)
+        .background(Brush.verticalGradient(listOf(palette.surfaceElevated, palette.surface)))
         .historyToneBackground(resolved, toneColor, palette.textPrimary)
-        .verticalScroll(rememberScrollState())
-        .navigationBarsPadding()
-        .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 20.dp),
+        .border(BorderStroke(1.dp, borderLine), sheetShape),
     ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.SpaceBetween,
+      // Top tonal grab handle
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(top = 10.dp, bottom = 10.dp),
+        contentAlignment = Alignment.Center,
       ) {
-        Text(title, color = palette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        Spacer(Modifier.width(10.dp))
-        Text(amountText, color = amountColor, style = TabularNumberStyle.copy(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold))
+        Box(
+          modifier = Modifier
+            .width(44.dp)
+            .height(4.5.dp)
+            .clip(RoundedCornerShape(50))
+            .background(lerp(scheme.outlineVariant, toneColor, 0.45f)),
+        )
       }
-      if (subtitle.isNotBlank() || badgeText.isNotBlank()) {
-        Spacer(Modifier.height(10.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          if (subtitle.isNotBlank()) Text(subtitle, color = palette.textMuted, fontSize = 12.5.sp)
-          if (badgeText.isNotBlank()) HistoryStatusBadge(badgeText, badgeColor ?: amountColor)
+
+      // Glass header: gradient tone glyph + title/subtitle + tabular hero amount
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Box(
+          modifier = Modifier
+            .size(42.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .background(Brush.linearGradient(listOf(g1, g2))),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = sheetToneIcon(resolved),
+            contentDescription = null,
+            tint = Color(0xFF03170B),
+            modifier = Modifier.size(22.dp),
+          )
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(
+            text = title,
+            color = palette.textPrimary,
+            fontSize = 18.5.sp,
+            lineHeight = 23.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+          )
+          if (subtitle.isNotBlank()) {
+            Text(
+              text = subtitle,
+              color = palette.textMuted,
+              fontSize = 12.5.sp,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Text(
+            text = amountText,
+            color = amountColor,
+            style = TabularNumberStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold),
+            maxLines = 1,
+          )
+          if (badgeText.isNotBlank()) {
+            HistoryStatusBadge(badgeText, badgeColor ?: amountColor)
+          }
         }
       }
-      if (metrics.isNotEmpty()) {
-        Spacer(Modifier.height(12.dp))
-        Surface(
-          shape = MaterialTheme.shapes.large,
-          color = scheme.surfaceContainerHigh,
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
-            metrics.forEachIndexed { idx, (label, value) ->
-              HistoryKeyValueRow(label, value, showDivider = idx > 0)
+
+      // Scrollable body
+      Column(
+        modifier = Modifier
+          .weight(1f, fill = false)
+          .verticalScroll(rememberScrollState())
+          .padding(
+            start = 20.dp,
+            end = 20.dp,
+            top = 16.dp,
+            bottom = if (hasActions) 16.dp else 20.dp,
+          ),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        if (metrics.isNotEmpty()) {
+          Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = lerp(scheme.surfaceContainerHigh, toneColor, if (palette.isDark) 0.06f else 0.04f),
+            border = BorderStroke(1.dp, palette.textPrimary.copy(alpha = 0.10f)),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+              metrics.forEachIndexed { idx, (label, value) ->
+                HistoryKeyValueRow(label, value, showDivider = idx > 0)
+              }
             }
           }
         }
-      }
 
-      if (extraContent != null) {
-        Column(modifier = Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          extraContent()
+        if (extraContent != null) {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            extraContent()
+          }
         }
       }
 
-      val hasActions = onEdit != null || onDelete != null || (onExtraAction != null && extraActionLabel != null)
+      // Pinned frosted footer action dock (or safe navigation-bar clearance)
       if (hasActions) {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .background(palette.textPrimary.copy(alpha = 0.055f))
+            .drawBehind {
+              drawLine(
+                color = palette.textPrimary.copy(alpha = 0.10f),
+                start = Offset(0f, 0f),
+                end = Offset(size.width, 0f),
+                strokeWidth = 1.dp.toPx(),
+              )
+            }
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 14.dp),
         ) {
-          if (onDelete != null) {
-            HistorySheetButton(
-              text = deleteLabel,
-              kind = SheetButtonKind.DANGER,
-              onClick = { onDismiss(); onDelete() },
-              modifier = Modifier.weight(1f),
-            )
-          }
-          if (onExtraAction != null && extraActionLabel != null) {
-            HistorySheetButton(
-              text = extraActionLabel,
-              kind = SheetButtonKind.SECONDARY,
-              icon = extraActionIcon,
-              onClick = { onDismiss(); onExtraAction() },
-              modifier = Modifier.weight(1.4f),
-            )
-          }
-          if (onEdit != null) {
-            HistorySheetButton(
-              text = editLabel,
-              kind = SheetButtonKind.PRIMARY,
-              onClick = { onDismiss(); onEdit() },
-              modifier = Modifier.weight(3f),
-            )
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            if (onDelete != null) {
+              HistorySheetButton(
+                text = deleteLabel,
+                kind = SheetButtonKind.DANGER,
+                onClick = { onDismiss(); onDelete() },
+                modifier = Modifier.weight(1f),
+              )
+            }
+            if (onExtraAction != null && extraActionLabel != null) {
+              HistorySheetButton(
+                text = extraActionLabel,
+                kind = SheetButtonKind.SECONDARY,
+                icon = extraActionIcon,
+                onClick = { onDismiss(); onExtraAction() },
+                modifier = Modifier.weight(1.4f),
+              )
+            }
+            if (onEdit != null) {
+              HistorySheetButton(
+                text = editLabel,
+                kind = SheetButtonKind.PRIMARY,
+                onClick = { onDismiss(); onEdit() },
+                modifier = Modifier.weight(3f),
+              )
+            }
           }
         }
+      } else {
+        Spacer(Modifier.navigationBarsPadding())
       }
     }
   }

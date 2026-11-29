@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
@@ -212,7 +213,9 @@ fun EntityDetailsScreen(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
             shape = SarimMenuDefaults.ContainerShape,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = palette.surfaceElevated,
+            shadowElevation = 12.dp,
+            border = BorderStroke(1.dp, palette.textPrimary.copy(alpha = 0.12f)),
           ) {
             SarimMenuGroup {
               SarimMenuItem(
@@ -576,7 +579,9 @@ fun ExpenseDetailsScreen(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
             shape = SarimMenuDefaults.ContainerShape,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = palette.surfaceElevated,
+            shadowElevation = 12.dp,
+            border = BorderStroke(1.dp, palette.textPrimary.copy(alpha = 0.12f)),
           ) {
             SarimMenuGroup {
               val menuCount = if (txs.isNotEmpty()) 2 else 1

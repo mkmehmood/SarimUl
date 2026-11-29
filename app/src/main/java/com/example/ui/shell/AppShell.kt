@@ -18,6 +18,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -293,7 +296,10 @@ private fun SarimSnackbarHost(hostState: SnackbarHostState) {
   val palette = LocalSarimPalette.current
   SnackbarHost(
     hostState = hostState,
-    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+    modifier = Modifier
+      .navigationBarsPadding()
+      .imePadding()
+      .padding(horizontal = 16.dp, vertical = 12.dp),
   ) { data ->
     val msg = data.visuals.message
     val lower = msg.lowercase()
@@ -309,19 +315,33 @@ private fun SarimSnackbarHost(hostState: SnackbarHostState) {
           SnackbarStyle(palette.green, Icons.Rounded.CheckCircle, "Done")
       }
     }
-    val container = lerp(palette.surfaceElevated, style.accent, if (palette.isDark) 0.16f else 0.09f)
+    val topBg = lerp(palette.surfaceElevated, style.accent, if (palette.isDark) 0.18f else 0.10f)
+    val botBg = lerp(palette.surface, style.accent, if (palette.isDark) 0.10f else 0.05f)
+    val borderTint = lerp(palette.textPrimary.copy(alpha = 0.14f), style.accent, 0.35f)
+    val cardShape = RoundedCornerShape(22.dp)
     Surface(
       modifier = Modifier
         .fillMaxWidth()
         .widthIn(max = 560.dp)
         .testTag("sarim_snackbar"),
-      shape = RoundedCornerShape(22.dp),
-      color = container,
-      border = BorderStroke(1.dp, style.accent.copy(alpha = 0.42f)),
-      shadowElevation = 10.dp,
+      shape = cardShape,
+      color = Color.Transparent,
+      border = BorderStroke(1.dp, borderTint),
+      shadowElevation = 12.dp,
     ) {
       Row(
-        modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
+        modifier = Modifier
+          .background(Brush.verticalGradient(listOf(topBg, botBg)))
+          .drawBehind {
+            drawRect(
+              brush = Brush.radialGradient(
+                colors = listOf(style.accent.copy(alpha = if (palette.isDark) 0.16f else 0.10f), Color.Transparent),
+                center = Offset.Zero,
+                radius = size.width * 0.65f,
+              ),
+            )
+          }
+          .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
