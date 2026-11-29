@@ -481,6 +481,7 @@ fun RepSalesTab(
     // 3. Customer List
     item {
       val filtered = repCustomers.filter { custFilter.isBlank() || it.name.contains(custFilter, ignoreCase = true) }
+        .sortedWith(compareByDescending<com.example.data.local.CustomerEntity> { it.currentCredit }.thenBy { it.name.lowercase() })
       SarimCard {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
           Text("Customer List", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)

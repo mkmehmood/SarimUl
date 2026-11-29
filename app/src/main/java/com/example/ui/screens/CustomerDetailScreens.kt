@@ -312,6 +312,7 @@ fun CustomerDetailsScreen(
       }
     }
     AccordionHistoryList(
+      expandAll = true,
       records = records,
       yearSummary = { "" },
       monthSummary = { list ->

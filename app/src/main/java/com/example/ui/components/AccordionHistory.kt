@@ -460,6 +460,8 @@ fun <T> AccordionHistoryList(
   itemKey: ((T) -> String)? = null,
   focusRecordKey: String? = null,
   onFocusConsumed: (() -> Unit)? = null,
+  /** Start every year, month and day open (the web customer / entity ledgers render every day card open). */
+  expandAll: Boolean = false,
   expandedContent: @Composable (HistoryRecordDisplay<T>) -> Unit = {},
 ) {
   val palette = LocalSarimPalette.current
@@ -505,7 +507,7 @@ fun <T> AccordionHistoryList(
   Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     years.forEach { y ->
       val yKey = "y:${y.key}"
-      val yOpen = openState[yKey] ?: (if (hasY) y.key == curY else y.key == latestY)
+      val yOpen = openState[yKey] ?: (expandAll || (if (hasY) y.key == curY else y.key == latestY))
       LedgerGroupHeader(
         name = if (y.key == UNDATED) "No date" else y.key,
         count = entriesWord(y.items.size),
@@ -517,7 +519,7 @@ fun <T> AccordionHistoryList(
         Column(modifier = Modifier.padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
           y.months.forEach { m ->
             val mKey = "m:${m.key}"
-            val mOpen = openState[mKey] ?: (if (hasM) m.key == curM else m.key == latestM)
+            val mOpen = openState[mKey] ?: (expandAll || (if (hasM) m.key == curM else m.key == latestM))
             LedgerGroupHeader(
               name = if (m.key == UNDATED) "No date" else SarimFormat.formatMonthYear(m.items.first().dateEpoch),
               count = entriesWord(m.items.size),
@@ -529,7 +531,7 @@ fun <T> AccordionHistoryList(
               Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 m.days.forEach { d ->
                   val dKey = "d:${d.key}"
-                  val dOpen = openState[dKey] ?: (d.key == today)
+                  val dOpen = openState[dKey] ?: (expandAll || d.key == today)
                   val firstEpoch = d.items.first().dateEpoch
                   val scheme = MaterialTheme.colorScheme
                   val dayCorner by animateDpAsState(if (dOpen) 28.dp else 22.dp, label = "dayCorner")
