@@ -170,29 +170,35 @@ fun CustomerDetailsScreen(
           DropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
-            modifier = Modifier
-              .clip(RoundedCornerShape(20.dp))
-              .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            shape = SarimMenuDefaults.ContainerShape,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
           ) {
-            DropdownMenuItem(
-              modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("customer_menu_edit"),
-              leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(18.dp)) },
-              text = { Text("Edit customer", color = palette.textPrimary, fontWeight = FontWeight.Medium) },
-              onClick = {
-                menuExpanded = false
-                viewModel.openStandalone(if (isRep) StandaloneScreen.RepCustomerEdit(customer.id) else StandaloneScreen.CustomerEdit(customer.id))
-              },
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            DropdownMenuItem(
-              modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("customer_menu_pdf"),
-              leadingIcon = { Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = palette.green, modifier = Modifier.size(18.dp)) },
-              text = { Text("Share statement", color = palette.textPrimary, fontWeight = FontWeight.Medium) },
-              onClick = {
-                menuExpanded = false
-                showStatementFlow = true
-              },
-            )
+            SarimMenuGroup {
+              SarimMenuItem(
+                title = "Edit customer",
+                index = 0,
+                count = 2,
+                leadingIcon = Icons.Rounded.Edit,
+                iconTint = palette.cyan,
+                testTag = "customer_menu_edit",
+                onClick = {
+                  menuExpanded = false
+                  viewModel.openStandalone(if (isRep) StandaloneScreen.RepCustomerEdit(customer.id) else StandaloneScreen.CustomerEdit(customer.id))
+                },
+              )
+              SarimMenuItem(
+                title = "Share statement",
+                index = 1,
+                count = 2,
+                leadingIcon = Icons.Rounded.PictureAsPdf,
+                iconTint = palette.green,
+                testTag = "customer_menu_pdf",
+                onClick = {
+                  menuExpanded = false
+                  showStatementFlow = true
+                },
+              )
+            }
           }
         }
       }

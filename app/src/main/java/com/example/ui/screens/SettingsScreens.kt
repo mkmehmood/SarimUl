@@ -1204,44 +1204,25 @@ private fun SoundHapticsDropdownCard(
       DropdownMenu(
         expanded = expanded,
         onDismissRequest = { onExpandedChange(false) },
-        modifier = Modifier
-          .width(with(density) { anchorWidthPx.toDp() })
-          .clip(RoundedCornerShape(20.dp))
-          .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        shape = SarimMenuDefaults.ContainerShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.width(with(density) { anchorWidthPx.toDp() }),
       ) {
-        options.forEachIndexed { idx, (optLabel, optDesc) ->
-          val isSelected = optLabel == selectedLabel
-          DropdownMenuItem(
-            modifier = Modifier
-              .fillMaxWidth()
-              .defaultMinSize(minHeight = 50.dp)
-              .testTag("${testTag}_item_$idx"),
-            text = {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-              ) {
-                Column(modifier = Modifier.weight(1f)) {
-                  Text(
-                    optLabel,
-                    color = if (isSelected) accentColor else palette.textPrimary,
-                    fontWeight = FontWeight.Bold,
-                  )
-                  Text(optDesc, color = palette.textMuted, fontSize = 11.5.sp)
-                }
-                if (isSelected) {
-                  Icon(Icons.Rounded.Check, contentDescription = null, tint = accentColor, modifier = Modifier.size(16.dp))
-                }
-              }
-            },
-            onClick = {
-              onSelect(idx)
-              onExpandedChange(false)
-            },
-          )
-          if (idx < options.lastIndex) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        SarimMenuGroup {
+          options.forEachIndexed { idx, (optLabel, optDesc) ->
+            SarimMenuItem(
+              title = optLabel,
+              supporting = optDesc,
+              index = idx,
+              count = options.size,
+              selected = optLabel == selectedLabel,
+              accent = accentColor,
+              testTag = "${testTag}_item_$idx",
+              onClick = {
+                onSelect(idx)
+                onExpandedChange(false)
+              },
+            )
           }
         }
       }

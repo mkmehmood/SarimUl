@@ -234,20 +234,36 @@ internal fun HistorySheetButton(
   }
 }
 
+/** Expressive disclosure button: tonal circle that morphs into a rounded square and rotates when opened. */
 @Composable
 private fun HistoryChevron(open: Boolean, modifier: Modifier = Modifier) {
   val palette = LocalSarimPalette.current
+  val scheme = MaterialTheme.colorScheme
   val rot by animateFloatAsState(
     targetValue = if (open) 0f else -90f,
     animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
     label = "historyChevron",
   )
-  Icon(
-    imageVector = Icons.Rounded.ExpandMore,
-    contentDescription = null,
-    tint = palette.textMuted,
-    modifier = modifier.size(20.dp).rotate(rot),
+  val corner by animateDpAsState(
+    targetValue = if (open) 11.dp else 16.dp,
+    animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
+    label = "historyChevronCorner",
   )
+  val bg by animateColorAsState(
+    targetValue = if (open) palette.green.copy(alpha = 0.18f) else scheme.surfaceContainerHighest,
+    label = "historyChevronBg",
+  )
+  Box(
+    modifier = modifier.size(32.dp).clip(RoundedCornerShape(corner)).background(bg),
+    contentAlignment = Alignment.Center,
+  ) {
+    Icon(
+      imageVector = Icons.Rounded.ExpandMore,
+      contentDescription = null,
+      tint = if (open) palette.green else palette.textMuted,
+      modifier = Modifier.size(20.dp).rotate(rot),
+    )
+  }
 }
 
 /** Web `.hc-more` panel: a titled collapsible tonal block used inside cards and sheets. */
@@ -267,14 +283,17 @@ fun SarimCollapsibleDropdownSection(
     targetValue = if (expanded) lerp(scheme.surfaceContainerHigh, accentColor, 0.12f) else scheme.surfaceContainerHigh,
     label = "collapsibleBg",
   )
-  val shape = MaterialTheme.shapes.large
+  val source = remember { MutableInteractionSource() }
+  val (pressScale, corner) = rememberExpressivePress(source, restCorner = if (expanded) 28.dp else 22.dp, pressedCorner = 14.dp, pressedScale = 0.985f)
+  val shape = RoundedCornerShape(corner)
   Surface(
     shape = shape,
     color = bgColor,
     modifier = modifier
       .fillMaxWidth()
+      .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
       .clip(shape)
-      .clickable { expanded = !expanded },
+      .clickable(interactionSource = source, indication = LocalIndication.current) { expanded = !expanded },
   ) {
     Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Row(
@@ -334,112 +353,46 @@ private fun <T> buildLedger(records: List<HistoryRecordDisplay<T>>): List<YearGr
 
 private fun entriesWord(n: Int) = if (n == 1) "1 entry" else "$n entries"
 
-/** Web `.cm-month-head`: name, entry pill badge, optional sums line, chevron. */
+/** Web `.cm-month-head`: name, entry pill badge, optional sums line, expressive chevron. */
 @Composable
 private fun LedgerGroupHeader(name: String, count: String, sum: String, open: Boolean, onToggle: () -> Unit) {
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
   val headerBg by animateColorAsState(
-    targetValue = if (open) lerp(scheme.surfaceContainerLow, scheme.primary, 0.06f) else Color.Transparent,
+    targetValue = if (open) lerp(scheme.surfaceContainerHigh, palette.green, 0.10f) else scheme.surfaceContainerLow,
     label = "ledgerGroupBg",
   )
-  Column(modifier = Modifier.fillMaxWidth()) {
-    Surface(
-      shape = RoundedCornerShape(18.dp),
-      color = headerBg,
-      modifier = Modifier
-        .fillMaxWidth()
-        .defaultMinSize(minHeight = 52.dp)
-        .clip(RoundedCornerShape(18.dp))
-        .clickable(onClick = onToggle),
-    ) {
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 10.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(name, color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            HistoryStatusBadge(count, if (open) palette.cyan else palette.textMuted)
-          }
-          if (sum.isNotBlank()) {
-            Text(sum, color = palette.textMuted, fontSize = 11.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-          }
-        }
-        HistoryChevron(open = open)
-      }
-    }
-    if (!open) {
-      HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.4f))
-    }
-  }
-}
-
-/** Web `.hl-row`: expressive tonal transaction card with leading accent bar, dot, title, badge, subtitle, and amount. */
-@Composable
-internal fun <T> LedgerRow(rec: HistoryRecordDisplay<T>, index: Int, onClick: () -> Unit) {
-  val palette = LocalSarimPalette.current
-  val scheme = MaterialTheme.colorScheme
-  val tone = historyToneOf(rec.amountColor, rec.tone)
-  val toneColor = historyToneColor(tone, palette)
   val source = remember { MutableInteractionSource() }
-  val (scale, corner) = rememberExpressivePress(source, restCorner = 20.dp, pressedCorner = 12.dp, pressedScale = 0.975f)
+  val (scale, corner) = rememberExpressivePress(source, restCorner = if (open) 28.dp else 20.dp, pressedCorner = 12.dp, pressedScale = 0.985f)
   val shape = RoundedCornerShape(corner)
-  val baseContainer = lerp(scheme.surfaceContainerHigh, toneColor, 0.09f)
-  Row(
+  Surface(
+    shape = shape,
+    color = headerBg,
     modifier = Modifier
       .fillMaxWidth()
       .defaultMinSize(minHeight = 56.dp)
       .graphicsLayer { scaleX = scale; scaleY = scale }
       .clip(shape)
-      .background(baseContainer)
-      .historyToneBackground(
-        tone = tone,
-        color = toneColor,
-        base = palette.textPrimary,
-        stripeColor = if (rec.showStripe) palette.amber.copy(alpha = 0.10f) else null,
-        dotColor = if (rec.showDots) palette.purple.copy(alpha = 0.16f) else null,
-      )
-      .testTag("history_row_$index")
-      .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick)
-      .padding(horizontal = 12.dp, vertical = 12.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(10.dp),
+      .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onToggle),
   ) {
-    Box(
+    Row(
       modifier = Modifier
-        .width(3.5.dp)
-        .height(28.dp)
-        .clip(RoundedCornerShape(50))
-        .background(toneColor.copy(alpha = 0.85f)),
-    )
-    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(7.5.dp).clip(CircleShape).background(rec.amountColor))
-        Text(
-          rec.title,
-          color = palette.textPrimary,
-          fontSize = 14.sp,
-          fontWeight = FontWeight.SemiBold,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f, fill = false),
-        )
-        if (rec.chipText.isNotBlank()) HistoryStatusBadge(rec.chipText, rec.chipColor ?: rec.amountColor)
+        .fillMaxWidth()
+        .padding(horizontal = 14.dp, vertical = 10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(name, color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+          HistoryStatusBadge(count, if (open) palette.green else palette.textMuted)
+        }
+        if (sum.isNotBlank()) {
+          Text(sum, color = palette.textMuted, fontSize = 11.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
       }
-      if (rec.subtitle.isNotBlank()) {
-        Text(rec.subtitle, color = palette.textMuted, fontSize = 11.8.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-      }
-      RecordBadgeRow(rec.badges)
+      HistoryChevron(open = open)
     }
-    Text(
-      rec.amountText,
-      color = rec.amountColor,
-      style = TabularNumberStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Bold),
-      maxLines = 1,
-    )
   }
 }
 
@@ -537,7 +490,8 @@ fun <T> AccordionHistoryList(
                   val dOpen = openState[dKey] ?: (expandAll || d.key == today)
                   val firstEpoch = d.items.first().dateEpoch
                   val scheme = MaterialTheme.colorScheme
-                  val dayCorner by animateDpAsState(if (dOpen) 28.dp else 22.dp, label = "dayCorner")
+                  val daySource = remember { MutableInteractionSource() }
+                  val (dayScale, dayCorner) = rememberExpressivePress(daySource, restCorner = if (dOpen) 28.dp else 22.dp, pressedCorner = 14.dp, pressedScale = 0.985f)
                   val daySurfaceColor by animateColorAsState(
                     if (dOpen) scheme.surfaceContainer else scheme.surfaceContainerLow,
                     label = "daySurface",
@@ -546,13 +500,14 @@ fun <T> AccordionHistoryList(
                   Surface(
                     shape = RoundedCornerShape(dayCorner),
                     color = daySurfaceColor,
+                    modifier = Modifier.graphicsLayer { scaleX = dayScale; scaleY = dayScale },
                   ) {
                     Column {
                       Row(
                         modifier = Modifier
                           .fillMaxWidth()
                           .defaultMinSize(minHeight = 56.dp)
-                          .clickable { openState[dKey] = !dOpen }
+                          .clickable(interactionSource = daySource, indication = LocalIndication.current) { openState[dKey] = !dOpen }
                           .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),

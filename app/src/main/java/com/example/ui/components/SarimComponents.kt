@@ -396,48 +396,27 @@ fun SarimSearchFieldWithDropdown(
           showDropdown = false
           filterActive = false
         },
+        shape = SarimMenuDefaults.ContainerShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
           .exposedDropdownSize(matchAnchorWidth = true)
-          .heightIn(max = 280.dp)
-          .clip(RoundedCornerShape(20.dp))
-          .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+          .heightIn(max = 280.dp),
       ) {
-        displayedSuggestions.forEachIndexed { idx, item ->
-          val isCurrent = item.equals(value.trim(), ignoreCase = true)
-          DropdownMenuItem(
-            modifier = Modifier
-              .fillMaxWidth()
-              .defaultMinSize(minHeight = 48.dp)
-              .testTag("${testTag}_option_$idx"),
-            text = {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-              ) {
-                Text(
-                  text = item,
-                  color = if (isCurrent) palette.green else palette.textPrimary,
-                  fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                  fontSize = 13.5.sp,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                  modifier = Modifier.weight(1f),
-                )
-                if (isCurrent) {
-                  Icon(Icons.Rounded.Check, contentDescription = null, tint = palette.green, modifier = Modifier.size(16.dp))
-                }
-              }
-            },
-            onClick = {
-              onSuggestionSelected(item)
-              filterActive = false
-              showDropdown = false
-              focusManager.clearFocus()
-            },
-          )
-          if (idx < displayedSuggestions.lastIndex) {
-            HorizontalDivider(color = palette.border)
+        SarimMenuGroup {
+          displayedSuggestions.forEachIndexed { idx, item ->
+            SarimMenuItem(
+              title = item,
+              index = idx,
+              count = displayedSuggestions.size,
+              selected = item.equals(value.trim(), ignoreCase = true),
+              testTag = "${testTag}_option_$idx",
+              onClick = {
+                onSuggestionSelected(item)
+                filterActive = false
+                showDropdown = false
+                focusManager.clearFocus()
+              },
+            )
           }
         }
       }
@@ -495,43 +474,25 @@ fun SarimPopoverSelector(
       DropdownMenu(
         expanded = expanded,
         onDismissRequest = { expanded = false },
+        shape = SarimMenuDefaults.ContainerShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
           .width(with(density) { anchorWidthPx.toDp() })
-          .heightIn(max = 320.dp)
-          .clip(RoundedCornerShape(20.dp))
-          .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+          .heightIn(max = 320.dp),
       ) {
-        options.forEachIndexed { idx, opt ->
-          val isSelected = opt == selectedText
-          DropdownMenuItem(
-            modifier = Modifier
-              .fillMaxWidth()
-              .defaultMinSize(minHeight = 48.dp)
-              .testTag("${testTag}_item_$idx"),
-            text = {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                Text(
-                  opt,
-                  color = if (isSelected) palette.green else palette.textPrimary,
-                  fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                  modifier = Modifier.weight(1f),
-                )
-                if (isSelected) {
-                  Icon(Icons.Rounded.Check, contentDescription = null, tint = palette.green, modifier = Modifier.size(16.dp))
-                }
-              }
-            },
-            onClick = {
-              onSelect(idx, opt)
-              expanded = false
-            },
-          )
-          if (idx < options.lastIndex) {
-            HorizontalDivider(color = palette.border)
+        SarimMenuGroup {
+          options.forEachIndexed { idx, opt ->
+            SarimMenuItem(
+              title = opt,
+              index = idx,
+              count = options.size,
+              selected = opt == selectedText,
+              testTag = "${testTag}_item_$idx",
+              onClick = {
+                onSelect(idx, opt)
+                expanded = false
+              },
+            )
           }
         }
       }

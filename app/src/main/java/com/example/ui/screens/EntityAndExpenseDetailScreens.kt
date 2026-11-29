@@ -211,29 +211,35 @@ fun EntityDetailsScreen(
           DropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
-            modifier = Modifier
-              .clip(RoundedCornerShape(20.dp))
-              .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            shape = SarimMenuDefaults.ContainerShape,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
           ) {
-            DropdownMenuItem(
-              modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("entity_menu_edit"),
-              leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(18.dp)) },
-              text = { Text("Edit entity", color = palette.textPrimary, fontWeight = FontWeight.Medium) },
-              onClick = {
-                menuExpanded = false
-                viewModel.openStandalone(StandaloneScreen.AddEntity(entity.id))
-              },
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            DropdownMenuItem(
-              modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("entity_menu_pdf"),
-              leadingIcon = { Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = palette.green, modifier = Modifier.size(18.dp)) },
-              text = { Text("Share statement", color = palette.textPrimary, fontWeight = FontWeight.Medium) },
-              onClick = {
-                menuExpanded = false
-                showStatementFlow = true
-              },
-            )
+            SarimMenuGroup {
+              SarimMenuItem(
+                title = "Edit entity",
+                index = 0,
+                count = 2,
+                leadingIcon = Icons.Rounded.Edit,
+                iconTint = palette.cyan,
+                testTag = "entity_menu_edit",
+                onClick = {
+                  menuExpanded = false
+                  viewModel.openStandalone(StandaloneScreen.AddEntity(entity.id))
+                },
+              )
+              SarimMenuItem(
+                title = "Share statement",
+                index = 1,
+                count = 2,
+                leadingIcon = Icons.Rounded.PictureAsPdf,
+                iconTint = palette.green,
+                testTag = "entity_menu_pdf",
+                onClick = {
+                  menuExpanded = false
+                  showStatementFlow = true
+                },
+              )
+            }
           }
         }
       }
@@ -569,30 +575,38 @@ fun ExpenseDetailsScreen(
           DropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
-            modifier = Modifier
-              .clip(RoundedCornerShape(20.dp))
-              .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            shape = SarimMenuDefaults.ContainerShape,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
           ) {
-            DropdownMenuItem(
-              modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("expense_export_pdf_btn"),
-              leadingIcon = { Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = palette.green, modifier = Modifier.size(18.dp)) },
-              text = { Text("Export PDF", color = palette.textPrimary, fontWeight = FontWeight.Medium) },
-              onClick = {
-                menuExpanded = false
-                exportPdf()
-              },
-            )
-            if (txs.isNotEmpty()) {
-              HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-              DropdownMenuItem(
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("expense_menu_delete_all"),
-                leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = palette.red, modifier = Modifier.size(18.dp)) },
-                text = { Text("Delete all expenses", color = palette.red, fontWeight = FontWeight.Medium) },
+            SarimMenuGroup {
+              val menuCount = if (txs.isNotEmpty()) 2 else 1
+              SarimMenuItem(
+                title = "Export PDF",
+                index = 0,
+                count = menuCount,
+                leadingIcon = Icons.Rounded.PictureAsPdf,
+                iconTint = palette.green,
+                testTag = "expense_export_pdf_btn",
                 onClick = {
                   menuExpanded = false
-                  confirmDeleteAll()
+                  exportPdf()
                 },
               )
+              if (txs.isNotEmpty()) {
+                SarimMenuItem(
+                  title = "Delete all expenses",
+                  index = 1,
+                  count = menuCount,
+                  leadingIcon = Icons.Rounded.Delete,
+                  iconTint = palette.red,
+                  contentColor = palette.red,
+                  testTag = "expense_menu_delete_all",
+                  onClick = {
+                    menuExpanded = false
+                    confirmDeleteAll()
+                  },
+                )
+              }
             }
           }
         }
