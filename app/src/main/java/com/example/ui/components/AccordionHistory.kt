@@ -544,6 +544,57 @@ fun <T> AccordionHistoryList(
                     shape = RoundedCornerShape(dayCorner),
                     color = daySurfaceColor,
                   ) {
+                    if (expandAll) {
+                      // Web ledger day card: always open. One row (date + transactions), the share icon under it, then the entries.
+                      Column {
+                        Row(
+                          modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp),
+                          verticalAlignment = Alignment.CenterVertically,
+                          horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                          Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isToday) lerp(scheme.surfaceContainerHighest, palette.green, 0.24f) else scheme.surfaceContainerHighest,
+                          ) {
+                            Text(
+                              if (d.key == UNDATED) "No date" else "${SarimFormat.formatDayNumber(firstEpoch)} ${SarimFormat.formatWeekday(firstEpoch)}",
+                              color = if (isToday) palette.green else palette.textPrimary,
+                              style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.ExtraBold),
+                              modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                          }
+                          Column(modifier = Modifier.weight(1f)) {
+                            Text(entriesWord(d.items.size), color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            val sum = daySummary(d.items)
+                            if (sum.isNotBlank()) {
+                              Text(sum, color = palette.textMuted, fontSize = 11.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                          }
+                        }
+                        val dayShare = actions?.onDayAction
+                        if (dayShare != null) {
+                          Row(modifier = Modifier.fillMaxWidth().padding(end = 4.dp), horizontalArrangement = Arrangement.End) {
+                            IconButton(
+                              onClick = { dayShare(d.items.map { it.item }) },
+                              modifier = Modifier.size(48.dp),
+                            ) {
+                              Icon(Icons.Rounded.Share, contentDescription = actions?.dayActionLabel ?: "Share invoice", tint = palette.cyan, modifier = Modifier.size(20.dp))
+                            }
+                          }
+                        }
+                        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.4f))
+                        Column(
+                          modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                          verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                          d.items.forEachIndexed { idx, rec ->
+                            LedgerRow(rec, idx) {
+                              if (onItemClick != null) onItemClick(rec) else sheetRec = rec
+                            }
+                          }
+                        }
+                      }
+                    } else {
                     Column {
                       Row(
                         modifier = Modifier
@@ -625,6 +676,7 @@ fun <T> AccordionHistoryList(
                           }
                         }
                       }
+                    }
                     }
                   }
                 }
