@@ -124,8 +124,8 @@ fun SalesTab(
     }
   }
 
-  val directCustomers = remember(state.customers, state.sales) {
-    com.example.util.TxOrder.customersByDebt(state.customers.filter { !it.isRepCustomer }, state.sales)
+  val directCustomers = remember(state.customers, state.sales, state.settlements) {
+    com.example.util.TxOrder.customersByDebt(state.customers.filter { !it.isRepCustomer }, state.sales, state.settlements)
   }
   val activePartyName = if (isRepSelected) selectedRep else customerName.trim()
   val matchedCustomer = remember(activePartyName, directCustomers, isRepSelected) {

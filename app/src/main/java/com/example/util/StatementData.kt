@@ -69,14 +69,16 @@ object StatementData {
 
   private fun isOldDebt(t: SaleTransactionEntity) = t.mode == "OLD_DEBT" || t.transactionType == "OLD_DEBT"
 
-  /** Web `ledgerSplit`: old debt is money the customer owes, so it is a Debit row (and counts in Total Debit), never Credit (Rcvd). */
-  private fun saleDebitCredit(t: SaleTransactionEntity): Pair<Double, Double> = when {
-    isOldDebt(t) -> t.totalValue to 0.0
-    t.mode == "SALE" && t.paymentType == "CASH" -> t.totalValue to t.totalValue
-    t.mode == "SALE" -> t.totalValue to 0.0
-    t.mode == "MONEY_OUT" -> (t.totalValue.takeIf { it > 0.0 } ?: t.amountReceived) to 0.0
-    t.mode == "COLLECTION" -> 0.0 to (t.amountReceived.takeIf { it > 0.0 } ?: t.totalValue)
-    else -> 0.0 to t.totalValue
+  /**
+   * Web `customers.js` row split: the Debit/Credit columns follow the row's change in what the customer owes.
+   * Owing more -> Debit, owing less -> Credit; a row with no net change (cash sale, fully paid credit sale)
+   * shows its value in both columns, and a fully applied collection shows neither.
+   */
+  private fun saleDebitCredit(t: SaleTransactionEntity, delta: Double): Pair<Double, Double> = when {
+    delta > 0.005 -> delta to 0.0
+    delta < -0.005 -> 0.0 to -delta
+    t.mode == "SALE" && (t.paymentType == "CASH" || (t.paymentType == "CREDIT" && t.creditReceived)) -> t.totalValue to t.totalValue
+    else -> 0.0 to 0.0
   }
 
   private fun saleType(t: SaleTransactionEntity): String = when {
@@ -175,6 +177,7 @@ object StatementData {
   ): StatementSpec {
     val sorted = allSales.filter { !it.isDeleted }.sortedWith(saleOrder())
     val live = liveBalances(sorted, settlements)
+    val reconciledReturns = SarimLinkEngine.reconciledRepReturnIds(settlements)
     val inside = sorted.filter { inRange(it.dateEpoch, from, to) }
     val prior = sorted.lastOrNull { it.dateEpoch < SarimFormat.startOfDay(from) }
     val opening = prior?.let { live[it.id] } ?: 0.0
@@ -186,7 +189,7 @@ object StatementData {
         add(StatementShare.StatementLine("Prior", "OPENING", "Opening Balance", "", "", if (abs(opening) < 0.01) "SETTLED" else amt(abs(opening), hide)))
       }
       inside.forEach { t ->
-        val (d, c) = saleDebitCredit(t)
+        val (d, c) = saleDebitCredit(t, SarimLinkEngine.debtDelta(t, reconciledReturns))
         totDebit += d
         totCredit += c
         add(

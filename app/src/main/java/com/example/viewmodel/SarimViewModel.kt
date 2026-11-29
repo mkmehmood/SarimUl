@@ -1080,9 +1080,16 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
+  private var balancesRebuilt = false
+
   fun onAppResumed() {
     checkDateRollover()
     autoSyncPending()
+    val st0 = _uiState.value
+    if (!balancesRebuilt && st0.isAuthenticated && !st0.showSplash) {
+      balancesRebuilt = true
+      viewModelScope.launch { runCatching { repository.rebuildCustomerBalances() } }
+    }
     val suppressed = com.example.util.AppLockGuard.consumeIfSuppressed()
     val st = _uiState.value
     if (suppressed) {
@@ -1903,6 +1910,11 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
       while (true) {
         delay(20_000L)
         if (_uiState.value.pendingSyncCount > 0) autoSyncPending()
+        val st = _uiState.value
+        if (!balancesRebuilt && st.isAuthenticated && !st.showSplash && !st.isSyncing) {
+          balancesRebuilt = true
+          runCatching { repository.rebuildCustomerBalances() }
+        }
       }
     }
     // Sync right away when pending changes appear or the connection returns.

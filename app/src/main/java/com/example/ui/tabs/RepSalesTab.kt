@@ -112,8 +112,8 @@ fun RepSalesTab(
     run?.invoke()
   }
 
-  val allRepCustomers = remember(state.customers, state.sales) {
-    com.example.util.TxOrder.customersByDebt(state.customers.filter { it.isRepCustomer }, state.sales)
+  val allRepCustomers = remember(state.customers, state.sales, state.settlements) {
+    com.example.util.TxOrder.customersByDebt(state.customers.filter { it.isRepCustomer }, state.sales, state.settlements)
   }
   val activeAdminFilterRep = if (state.showRepAdminView && adminViewRep != "—" && adminViewRep != "All Reps") {
     adminViewRep

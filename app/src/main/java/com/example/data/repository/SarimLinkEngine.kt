@@ -155,6 +155,20 @@ object SarimLinkEngine {
    * running total of [debtDelta] after each row is recorded. Negative values mean the party is in credit.
    * Returns saleId → balance after that row.
    */
+  /** Live debt per customer straight from their transactions, key = "isRep|name". Never floored; callers floor for display. */
+  fun liveBalances(sales: List<SaleTransactionEntity>, settlements: List<CalculatorSettlementEntity> = emptyList()): Map<String, Double> {
+    val reconciledReturns = reconciledRepReturnIds(settlements)
+    val totals = HashMap<String, Double>()
+    sales.forEach { s ->
+      if (s.isDeleted || s.customerName.isBlank()) return@forEach
+      val key = "${s.isRepSale}|${s.customerName.trim().lowercase()}"
+      totals[key] = round2((totals[key] ?: 0.0) + debtDelta(s, reconciledReturns))
+    }
+    return totals
+  }
+
+  fun liveKey(name: String, isRep: Boolean): String = "$isRep|${name.trim().lowercase()}"
+
   /** Signed party balance: > 0 debt, ~0 settled, < 0 credit. Unlike [partyOutstanding] it is never floored at zero. */
   fun partyBalance(
     name: String,

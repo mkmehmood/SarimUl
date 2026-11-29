@@ -3805,6 +3805,34 @@ class SarimRepository(
     )
   }
 
+  /**
+   * Rebuilds every customer's stored debt from their live transactions. A stored value can go stale (for example
+   * a leftover -1,500 on a customer with no transactions); only customers whose value differs are rewritten.
+   */
+  suspend fun rebuildCustomerBalances(): Int {
+    val now = System.currentTimeMillis()
+    val sales = dao.getAllSales()
+    val settlements = dao.getAllSettlements()
+    if (sales.isEmpty()) return 0
+    val live = SarimLinkEngine.liveBalances(sales, settlements)
+    var fixed = 0
+    dao.getAllCustomers().filter { !it.isDeleted }.forEach { c ->
+      val key = SarimLinkEngine.liveKey(c.name, c.isRepCustomer)
+      val target = (live[key] ?: 0.0).coerceAtLeast(0.0)
+      // A customer with no local transactions keeps a positive stored debt (their sales may not be synced yet);
+      // only a negative leftover is cleared.
+      val safeToRewrite = key in live || c.currentCredit < -0.01
+      if (safeToRewrite && kotlin.math.abs(c.currentCredit - target) > 0.01) {
+        val updated = c.copy(currentCredit = target, syncPending = true, updatedAt = now)
+        dao.upsertCustomer(updated)
+        val col = if (updated.isRepCustomer) SarimWebSchema.COL_CLIENTS else SarimWebSchema.COL_CUSTOMERS
+        enqueueOutboxSet(col, updated.id, SarimWebSchema.customerToMap(updated))
+        fixed++
+      }
+    }
+    return fixed
+  }
+
   suspend fun repairSaleLinks(): Int {
     val now = System.currentTimeMillis()
     val allSales = dao.getAllSales()

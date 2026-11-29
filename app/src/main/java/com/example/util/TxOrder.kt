@@ -20,15 +20,28 @@ object TxOrder {
     }
   }
 
-  /** Customers tables: largest debt first, then most recent sale, like the web customers list. */
-  fun customersByDebt(customers: List<CustomerEntity>, sales: List<SaleTransactionEntity>): List<CustomerEntity> {
+  /**
+   * Customers tables: debt comes from each customer's live transactions (a stored balance can go stale), is never
+   * shown below zero, and the list is ordered largest debt first, then most recent sale, then name.
+   */
+  fun customersByDebt(
+    customers: List<CustomerEntity>,
+    sales: List<SaleTransactionEntity>,
+    settlements: List<com.example.data.local.CalculatorSettlementEntity> = emptyList(),
+  ): List<CustomerEntity> {
+    val live = com.example.data.repository.SarimLinkEngine.liveBalances(sales, settlements)
     val lastSale = sales.filter { !it.isDeleted }
       .groupBy { it.customerName.trim().lowercase() }
       .mapValues { (_, v) -> v.maxOf { it.dateEpoch } }
-    return customers.sortedWith(
-      compareByDescending<CustomerEntity> { it.currentCredit }
-        .thenByDescending { lastSale[it.name.trim().lowercase()] ?: 0L }
-        .thenBy { it.name.lowercase() },
-    )
+    return customers
+      .map { c ->
+        val debt = (live[com.example.data.repository.SarimLinkEngine.liveKey(c.name, c.isRepCustomer)] ?: 0.0).coerceAtLeast(0.0)
+        c.copy(currentCredit = debt)
+      }
+      .sortedWith(
+        compareByDescending<CustomerEntity> { it.currentCredit }
+          .thenByDescending { lastSale[it.name.trim().lowercase()] ?: 0L }
+          .thenBy { it.name.lowercase() },
+      )
   }
 }
