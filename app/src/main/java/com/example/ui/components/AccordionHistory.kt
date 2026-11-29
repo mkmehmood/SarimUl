@@ -892,3 +892,69 @@ fun SarimRecordBottomSheet(
     }
   }
 }
+
+/** Web `.hl-row`: expressive tonal transaction card with leading accent bar, dot, title, badge, subtitle, and amount. */
+@Composable
+internal fun <T> LedgerRow(rec: HistoryRecordDisplay<T>, index: Int, onClick: () -> Unit) {
+  val palette = LocalSarimPalette.current
+  val scheme = MaterialTheme.colorScheme
+  val tone = historyToneOf(rec.amountColor, rec.tone)
+  val toneColor = historyToneColor(tone, palette)
+  val source = remember { MutableInteractionSource() }
+  val (scale, corner) = rememberExpressivePress(source, restCorner = 20.dp, pressedCorner = 12.dp, pressedScale = 0.975f)
+  val shape = RoundedCornerShape(corner)
+  val baseContainer = lerp(scheme.surfaceContainerHigh, toneColor, 0.09f)
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .defaultMinSize(minHeight = 56.dp)
+      .graphicsLayer { scaleX = scale; scaleY = scale }
+      .clip(shape)
+      .background(baseContainer)
+      .historyToneBackground(
+        tone = tone,
+        color = toneColor,
+        base = palette.textPrimary,
+        stripeColor = if (rec.showStripe) palette.amber.copy(alpha = 0.10f) else null,
+        dotColor = if (rec.showDots) palette.purple.copy(alpha = 0.16f) else null,
+      )
+      .testTag("history_row_$index")
+      .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick)
+      .padding(horizontal = 12.dp, vertical = 12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    Box(
+      modifier = Modifier
+        .width(3.5.dp)
+        .height(28.dp)
+        .clip(RoundedCornerShape(50))
+        .background(toneColor.copy(alpha = 0.85f)),
+    )
+    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(7.5.dp).clip(CircleShape).background(rec.amountColor))
+        Text(
+          rec.title,
+          color = palette.textPrimary,
+          fontSize = 14.sp,
+          fontWeight = FontWeight.SemiBold,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f, fill = false),
+        )
+        if (rec.chipText.isNotBlank()) HistoryStatusBadge(rec.chipText, rec.chipColor ?: rec.amountColor)
+      }
+      if (rec.subtitle.isNotBlank()) {
+        Text(rec.subtitle, color = palette.textMuted, fontSize = 11.8.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      }
+      RecordBadgeRow(rec.badges)
+    }
+    Text(
+      rec.amountText,
+      color = rec.amountColor,
+      style = TabularNumberStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Bold),
+      maxLines = 1,
+    )
+  }
+}
