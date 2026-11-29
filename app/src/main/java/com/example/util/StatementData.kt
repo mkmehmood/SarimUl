@@ -69,7 +69,7 @@ object StatementData {
 
   private fun isOldDebt(t: SaleTransactionEntity) = t.mode == "OLD_DEBT" || t.transactionType == "OLD_DEBT"
 
-  /** Old debt is money the customer owes: it belongs in the Debit column, never in Credit (Rcvd). */
+  /** Web `ledgerSplit`: old debt is money the customer owes, so it is a Debit row (and counts in Total Debit), never Credit (Rcvd). */
   private fun saleDebitCredit(t: SaleTransactionEntity): Pair<Double, Double> = when {
     isOldDebt(t) -> t.totalValue to 0.0
     t.mode == "SALE" && t.paymentType == "CASH" -> t.totalValue to t.totalValue
@@ -181,23 +181,17 @@ object StatementData {
     val hasPrior = prior != null
     var totDebit = 0.0
     var totCredit = 0.0
-    var oldDebitInRange = 0.0
     val lines = buildList {
       if (hasPrior) {
         add(StatementShare.StatementLine("Prior", "OPENING", "Opening Balance", "", "", if (abs(opening) < 0.01) "SETTLED" else amt(abs(opening), hide)))
       }
       inside.forEach { t ->
         val (d, c) = saleDebitCredit(t)
-        if (isOldDebt(t)) {
-          // Brought-forward old debt is reported on its own line, not as received money or as a sale.
-          oldDebitInRange += d
-        } else {
-          totDebit += d
-          totCredit += c
-        }
+        totDebit += d
+        totCredit += c
         add(
           StatementShare.StatementLine(
-            date = SarimFormat.formatDate(t.dateEpoch),
+            date = if (isOldDebt(t)) "" else SarimFormat.formatDate(t.dateEpoch),
             type = typeLabel(t),
             details = saleDetails(t, hide),
             debit = if (d > 0.0) amt(d, hide) else "-",
@@ -217,10 +211,7 @@ object StatementData {
     }
     val totals = StatementTotals(
       fill = if (kind == StatementKind.REP) android.graphics.Color.rgb(240, 235, 255) else android.graphics.Color.rgb(245, 255, 245),
-      top = listOfNotNull(
-        if (showOpening) "Opening Balance: ${if (opening > 0) "+" else "-"}$pre${amt(abs(opening), hide)}" else null,
-        if (oldDebitInRange > 0.0) "Old Debt (brought forward): +$pre${amt(oldDebitInRange, hide)}" else null,
-      ).takeIf { it.isNotEmpty() }?.let { SummaryText(it.joinToString("   |   "), BLUE) },
+      top = if (showOpening) SummaryText("Opening Balance: ${if (opening > 0) "+" else "-"}$pre${amt(abs(opening), hide)}", BLUE) else null,
       left = SummaryText((if (showOpening) "Period Debit: " else "Total Debit (Sales): ") + pre + amt(totDebit, hide), RED),
       right = SummaryText((if (showOpening) "Period Credit: " else "Total Credit (Rcvd): ") + pre + amt(totCredit, hide), GREEN),
       closing = SummaryText(dueWords(finalBal, hide, pre), closingColor),

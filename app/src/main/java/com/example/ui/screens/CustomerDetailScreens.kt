@@ -65,6 +65,35 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import kotlin.math.roundToInt
+
+/** Web `finance.js::periodTotals/rowReceived`: (total sale, total received) for a customer's rows; opening/old-debt and money-out rows count for neither. */
+private fun periodTotalsOf(rows: List<com.example.data.local.SaleTransactionEntity>): Pair<Double, Double> {
+  var sale = 0.0
+  var received = 0.0
+  rows.forEach { t ->
+    if (t.isDeleted || t.isMerged || t.mode == "OLD_DEBT" || t.transactionType == "OLD_DEBT") return@forEach
+    if (t.mode == "MONEY_OUT" || t.isMoneyOut) return@forEach
+    if (t.isRepReturn || t.paymentType == "REP_RETURN") {
+      received += t.returnValue.coerceAtLeast(0.0)
+      return@forEach
+    }
+    if (t.mode == "COLLECTION" || t.isCollection) {
+      val collected = when {
+        t.collectedAmount > 0.0 -> t.collectedAmount
+        t.amountReceived > 0.0 -> t.amountReceived
+        else -> t.totalValue
+      }
+      received += collected.coerceAtLeast(0.0) + t.expiredValue.coerceAtLeast(0.0)
+      return@forEach
+    }
+    val v = t.totalValue.coerceAtLeast(0.0)
+    sale += v
+    if (t.paymentType == "CASH") received += v
+    else if (t.paymentType == "CREDIT" && t.creditReceived && com.example.data.local.JsonCodecs.decodeAllocations(t.allocationsJson).isEmpty()) received += v
+  }
+  return SarimLinkEngine.round2(sale) to SarimLinkEngine.round2(received)
+}
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -129,8 +158,11 @@ fun CustomerDetailsScreen(
     }
   }
 
-  val totalBill = customer.oldDebit + customer.totalSaleValue
-  val pctReceived = if (totalBill > 0.01) ((customer.totalReceived / totalBill) * 100).toInt().coerceIn(0, 100) else 0
+  // Web `custSummaryHtml`: debt = max(0, live running total); Total Sale / Received come from `periodTotals`;
+  // the meter is received / (received + debt).
+  val debtNow = liveBalance.coerceAtLeast(0.0)
+  val (totalSaleNow, totalReceivedNow) = remember(custSales) { periodTotalsOf(custSales) }
+  val pctReceived = if (totalReceivedNow + debtNow > 0.005) ((totalReceivedNow / (totalReceivedNow + debtNow)) * 100).roundToInt().coerceIn(0, 100) else 0
 
   val stmtKind = if (customer.isRepCustomer) StatementKind.REP else StatementKind.CUSTOMER
   var showStatementFlow by remember { mutableStateOf(false) }
@@ -219,32 +251,29 @@ fun CustomerDetailsScreen(
     }
 
     // Balance card
-    val balColor = balanceStatusColor(liveBalance)
-    SarimCard(tonalAccent = balColor) {
+    val debtColor = if (debtNow > 0.005) palette.amber else palette.emerald
+    SarimCard(tonalAccent = debtColor) {
+      Text("CURRENT DEBT", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
       Text(
-        when (SarimLinkEngine.balanceStatus(liveBalance)) {
-          SarimLinkEngine.BalanceStatus.DEBT -> "CURRENT DEBT"
-          SarimLinkEngine.BalanceStatus.SETTLED -> "SETTLED"
-          SarimLinkEngine.BalanceStatus.CREDIT -> "CREDIT BALANCE"
-        },
-        color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-      )
-      Text(
-        SarimFormat.formatRs(kotlin.math.abs(liveBalance), privacyHidden = state.hideMoneyFigures),
-        color = balColor,
+        SarimFormat.formatRs(debtNow, privacyHidden = state.hideMoneyFigures),
+        color = debtColor,
         style = TabularNumberStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold),
       )
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SarimStatTile("TOTAL SALE", SarimFormat.formatRs(customer.totalSaleValue, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f), accentColor = palette.cyan)
-        SarimStatTile("RECEIVED", SarimFormat.formatRs(customer.totalReceived, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f), accentColor = palette.green)
+      if (custSales.isNotEmpty()) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          SarimStatTile("TOTAL SALE", SarimFormat.formatRs(totalSaleNow, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f), accentColor = palette.cyan)
+          SarimStatTile("RECEIVED", SarimFormat.formatRs(totalReceivedNow, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f), accentColor = palette.green)
+        }
       }
-      LinearProgressIndicator(
-        progress = { pctReceived / 100f },
-        modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
-        color = palette.green,
-        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-      )
-      Text("$pctReceived% of the amount owed has been received", color = palette.textMuted, fontSize = 12.sp)
+      if (custSales.size >= 3) {
+        LinearProgressIndicator(
+          progress = { pctReceived / 100f },
+          modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
+          color = palette.green,
+          trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        )
+        Text("$pctReceived% of the amount owed has been received", color = palette.textMuted, fontSize = 12.sp)
+      }
     }
 
     // Search & Money Out button (Sales only)
