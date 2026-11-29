@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.data.remote.FirebaseSyncManager
+import com.example.data.remote.UnifiedAuthOutcome
 import com.example.ui.components.SarimCallout
 import com.example.ui.components.SarimPrimaryButton
 import com.example.ui.components.SarimSecondaryButton
@@ -223,7 +224,7 @@ fun AuthScreen(
               fontWeight = FontWeight.Bold,
             )
             Text(
-              text = "Sign in to unlock and sync your business data.",
+              text = "Sign in with Email & Password or Google — both open the same account and data.",
               color = palette.textMuted,
               fontSize = 13.sp,
             )
@@ -274,12 +275,18 @@ fun AuthScreen(
               if (!validateEmailAndPassword()) return@SarimPrimaryButton
               isLoading = true
               scope.launch {
-                val res = syncManager.signInWithEmailPassword(email, password)
-                isLoading = false
-                res.fold(
-                  onSuccess = { onGoogleAuthSuccess() },
-                  onFailure = { err -> errorMessage = err.message ?: "Authentication failed." },
+                val outcome = syncManager.signInUnifiedWithEmailPassword(
+                  context = context,
+                  credentialManager = credentialManager,
+                  email = email,
+                  password = password,
                 )
+                isLoading = false
+                when (outcome) {
+                  is UnifiedAuthOutcome.Success -> onGoogleAuthSuccess()
+                  is UnifiedAuthOutcome.Cancelled -> infoMessage = outcome.message
+                  is UnifiedAuthOutcome.Failure -> errorMessage = outcome.message
+                }
               }
             },
           )
@@ -327,6 +334,8 @@ fun AuthScreen(
                   isLoading = false
                   infoMessage = "Google sign-in cancelled."
                 },
+                hintEmail = email,
+                hintPassword = password,
               )
             },
           )

@@ -46,6 +46,7 @@ data class SarimUiState(
   val authErrorMessage: String? = null,
   val signedInDisplayName: String = "GULL AND ZUBAIR",
   val signedInEmail: String = "",
+  val authProviders: Set<String> = emptySet(),
   val activeRoles: Set<UserRole> = setOf(UserRole.ADMIN),
   val activeTab: MainTab = MainTab.OVERVIEW,
   val activeRoute: String = SarimRoute.Dashboard.route,
@@ -95,6 +96,8 @@ data class SarimUiState(
   val statusMessage: String? = null,
   val lastUpdatedMillis: Long = System.currentTimeMillis(),
 ) {
+  val isPasswordLinked: Boolean get() = "password" in authProviders
+  val isGoogleLinked: Boolean get() = "google.com" in authProviders
   val isAdmin: Boolean get() = UserRole.ADMIN in activeRoles
 
   /** True when the account is a pure Rep session (mode "rep"): Rep screens stay as-is, admin view is hidden. */
@@ -717,6 +720,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
         authErrorMessage = null,
         signedInDisplayName = display,
         signedInEmail = info.email.ifBlank { user.email.orEmpty() },
+        authProviders = syncManager.currentAuthProviders(),
         activeRoles = roles,
         activeTab = nextTab,
         activeRoute = if (current.activeStandalone == null) SarimRoute.routeForTab(nextTab) else current.activeRoute,
@@ -797,6 +801,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
         authErrorMessage = null,
         signedInDisplayName = info.name.uppercase(),
         signedInEmail = email,
+        authProviders = syncManager.currentAuthProviders(),
         activeRoles = roles,
         activeTab = nextTab,
         activeRoute = if (current.activeStandalone == null) SarimRoute.routeForTab(nextTab) else current.activeRoute,
@@ -2088,6 +2093,85 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
 
   suspend fun verifyPasswordForSensitiveAction(password: String): Result<Unit> =
     syncRepo.run { syncManager.verifyCurrentUserPassword(password) }
+
+  fun linkOrUpdateSignInPassword(
+    context: android.content.Context,
+    credentialManager: androidx.credentials.CredentialManager,
+    newPassword: String,
+  ) {
+    viewModelScope.launch {
+      _uiState.update { it.copy(isAccountActionBusy = true) }
+      try {
+        val res = syncManager.linkOrUpdateCurrentUserPassword(context, credentialManager, newPassword)
+        res.fold(
+          onSuccess = { providers ->
+            _uiState.update { it.copy(authProviders = providers) }
+            showDialog(
+              AppDialogRequest(
+                title = "Password Updated",
+                body = "Your Email & Password login is now linked to the exact same account as Google Sign-In.",
+                tone = DialogTone.SUCCESS,
+                confirmLabel = "OK",
+                cancelLabel = null,
+              )
+            )
+          },
+          onFailure = { err ->
+            showDialog(
+              AppDialogRequest(
+                title = "Password Update Failed",
+                body = err.message ?: "Unable to update login password.",
+                tone = DialogTone.ERROR,
+                confirmLabel = "OK",
+                cancelLabel = null,
+              )
+            )
+          },
+        )
+      } finally {
+        _uiState.update { it.copy(isAccountActionBusy = false) }
+      }
+    }
+  }
+
+  fun linkGoogleAccount(
+    context: android.content.Context,
+    credentialManager: androidx.credentials.CredentialManager,
+  ) {
+    viewModelScope.launch {
+      _uiState.update { it.copy(isAccountActionBusy = true) }
+      try {
+        val res = syncManager.linkGoogleToCurrentUser(context, credentialManager)
+        res.fold(
+          onSuccess = { providers ->
+            _uiState.update { it.copy(authProviders = providers) }
+            showDialog(
+              AppDialogRequest(
+                title = "Google Sign-In Linked",
+                body = "Continue with Google and Email & Password now open this exact same account and data.",
+                tone = DialogTone.SUCCESS,
+                confirmLabel = "OK",
+                cancelLabel = null,
+              )
+            )
+          },
+          onFailure = { err ->
+            showDialog(
+              AppDialogRequest(
+                title = "Link Google Failed",
+                body = err.message ?: "Unable to link Google Sign-In.",
+                tone = DialogTone.ERROR,
+                confirmLabel = "OK",
+                cancelLabel = null,
+              )
+            )
+          },
+        )
+      } finally {
+        _uiState.update { it.copy(isAccountActionBusy = false) }
+      }
+    }
+  }
 
   fun recordCustomerMoneyOut(
     customer: CustomerEntity,

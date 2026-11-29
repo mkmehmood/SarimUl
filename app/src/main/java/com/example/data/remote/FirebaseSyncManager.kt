@@ -8,6 +8,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.data.local.AppAccountEntity
 import com.example.data.local.ApprovalRequestEntity
 import com.example.data.local.DeletionTombstoneEntity
@@ -22,9 +23,11 @@ import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.Timestamp
+import com.google.firebase.auth.AuthCredential
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.FirebaseNetworkException
@@ -47,8 +50,10 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -56,6 +61,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Date
+import java.util.concurrent.atomic.AtomicInteger
 
 enum class OperationType(val value: String) {
   CREATE("create"),
@@ -70,6 +76,21 @@ sealed interface SessionCheckResult {
   data class Allowed(val session: AccountSessionInfo) : SessionCheckResult
   data class Denied(val reason: String) : SessionCheckResult
   data object OfflineFallback : SessionCheckResult
+}
+
+sealed interface UnifiedAuthOutcome {
+  data class Success(
+    val user: FirebaseUser,
+    val passwordLinkedNow: Boolean = false,
+  ) : UnifiedAuthOutcome
+  data class Cancelled(val message: String) : UnifiedAuthOutcome
+  data class Failure(val message: String) : UnifiedAuthOutcome
+}
+
+private sealed interface GoogleTokenAcquireResult {
+  data class Success(val idToken: String, val email: String) : GoogleTokenAcquireResult
+  data object Cancelled : GoogleTokenAcquireResult
+  data class Failure(val message: String, val noCredential: Boolean = false) : GoogleTokenAcquireResult
 }
 
 sealed interface AdminAccountPrepareResult {
@@ -196,7 +217,10 @@ class FirebaseSyncManager(
   @Volatile private var cachedWorkspaceUid: Pair<String, String>? = null
   @Volatile private var lastEmitPingAt: Long = 0L
   @Volatile private var lastSeenPingTs: Long = 0L
+  @Volatile private var isSigningOut: Boolean = false
   @Volatile var onQuotaEvent: ((reads: Int, writes: Int) -> Unit)? = null
+  private val authTxDepth = AtomicInteger(0)
+  private val authTxPulse = MutableSharedFlow<FirebaseUser?>(extraBufferCapacity = 8)
   private val activeListeners = mutableListOf<ListenerRegistration>()
   private val listenerLock = Any()
 
@@ -208,9 +232,42 @@ class FirebaseSyncManager(
 
   fun currentUser(): FirebaseUser? = _auth?.currentUser
 
-  fun authStateFlow(): Flow<FirebaseUser?> = _auth?.authStateFlow() ?: flowOf(null)
+  fun currentAuthProviders(): Set<String> =
+    _auth?.currentUser?.providerData
+      ?.mapNotNull { it.providerId.takeIf { pid -> pid.isNotBlank() && pid != "firebase" } }
+      ?.toSet()
+      ?: emptySet()
+
+  fun authStateFlow(): Flow<FirebaseUser?> {
+    val a = _auth ?: return flowOf(null)
+    val baseFlow = callbackFlow {
+      val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+        if (authTxDepth.get() == 0) {
+          trySend(firebaseAuth.currentUser)
+        }
+      }
+      a.addAuthStateListener(listener)
+      awaitClose { a.removeAuthStateListener(listener) }
+    }
+    return merge(baseFlow, authTxPulse)
+  }
+
+  private suspend fun <T> runAuthTransaction(block: suspend () -> T): T {
+    authTxDepth.incrementAndGet()
+    return try {
+      block()
+    } finally {
+      if (authTxDepth.decrementAndGet() <= 0) {
+        authTxDepth.set(0)
+        authTxPulse.tryEmit(_auth?.currentUser)
+      }
+    }
+  }
 
   private fun resolveWebClientId(context: Context): String? {
+    val direct = runCatching { context.getString(com.example.R.string.default_web_client_id) }
+      .getOrNull()?.takeIf { it.isNotBlank() }
+    if (direct != null) return direct
     val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
     if (resId == 0) return null
     return runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
@@ -269,7 +326,7 @@ class FirebaseSyncManager(
         runCatching { auth.signOut() }
         cachedWorkspaceUid = null
         return SessionCheckResult.Denied(
-          "Access denied. Your account ($email) is not registered in this system. Contact the administrator."
+          "No workspace profile is linked to this sign-in ($email). If you normally sign in with Email & Password, enter your password above and tap Sign in to link both methods, or contact the administrator."
         )
       }
       val data = snap.data ?: emptyMap()
@@ -315,9 +372,159 @@ class FirebaseSyncManager(
     }
   }
 
-  // =====================================================================
-  // Google Credential Manager & Email/Password Auth
-  // =====================================================================
+  private fun hasPasswordProvider(user: FirebaseUser?): Boolean =
+    user?.providerData?.any { it.providerId == EmailAuthProvider.PROVIDER_ID } == true
+
+  private fun hasGoogleProvider(user: FirebaseUser?): Boolean =
+    user?.providerData?.any { it.providerId == GoogleAuthProvider.PROVIDER_ID } == true
+
+  private suspend fun acquireGoogleIdToken(
+    context: Context,
+    credentialManager: CredentialManager,
+    silentFirst: Boolean,
+    targetEmail: String? = null,
+  ): GoogleTokenAcquireResult {
+    val clientId = resolveWebClientId(context)
+      ?: return GoogleTokenAcquireResult.Failure("Google Sign-In configuration missing: default_web_client_id not found")
+
+    if (silentFirst) {
+      try {
+        val googleIdOption = GetGoogleIdOption.Builder()
+          .setFilterByAuthorizedAccounts(true)
+          .setServerClientId(clientId)
+          .setAutoSelectEnabled(true)
+          .build()
+        val silentRequest = GetCredentialRequest.Builder().addCredentialOption(googleIdOption).build()
+        val cred = credentialManager.getCredential(context, silentRequest).credential
+        if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+          val idCred = GoogleIdTokenCredential.createFrom(cred.data)
+          val idEmail = idCred.id.trim().lowercase()
+          if (targetEmail.isNullOrBlank() || idEmail.equals(targetEmail.trim(), ignoreCase = true)) {
+            return GoogleTokenAcquireResult.Success(idCred.idToken, idEmail)
+          }
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        // Fall back to interactive account picker
+      }
+    }
+
+    val activity = context as? Activity
+      ?: return GoogleTokenAcquireResult.Failure("Activity context required for Google Sign-In")
+    val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+    val interactiveRequest = GetCredentialRequest.Builder().addCredentialOption(signInOption).build()
+    return try {
+      val cred = credentialManager.getCredential(activity, interactiveRequest).credential
+      if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+        val idCred = GoogleIdTokenCredential.createFrom(cred.data)
+        GoogleTokenAcquireResult.Success(idCred.idToken, idCred.id.trim().lowercase())
+      } else {
+        GoogleTokenAcquireResult.Failure("Unexpected credential type")
+      }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: GetCredentialCancellationException) {
+      Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
+      GoogleTokenAcquireResult.Cancelled
+    } catch (e: NoCredentialException) {
+      Log.w("Auth", "No Google credential available on device: ${e.message}")
+      GoogleTokenAcquireResult.Failure("No Google account found on this device", noCredential = true)
+    } catch (e: Exception) {
+      Log.e("Auth", "Google Sign-In failed", e)
+      GoogleTokenAcquireResult.Failure(e.localizedMessage ?: "Google sign-in failed")
+    }
+  }
+
+  /**
+   * When Firebase Console allows separate UIDs per provider, signing in with Google can land on a
+   * brand-new UID without a `/users/{uid}` profile while an Email/Password account holds the real
+   * workspace profile. If a password was supplied and matches the existing `/users/{canonicalUid}`
+   * account for the same email, delete the empty orphan UID and link Google directly onto the
+   * canonical account so both paths load the exact same data forever.
+   */
+  private suspend fun consolidateOrphanGoogleAccountIfNeeded(
+    signedUser: FirebaseUser,
+    googleCred: AuthCredential,
+    hintPassword: String,
+  ): FirebaseUser {
+    val email = signedUser.email?.trim()?.lowercase().orEmpty()
+    if (email.isBlank() || hintPassword.length < 6) return signedUser
+    val existingSnap = runCatching {
+      withTimeoutOrNull(6_000L) { db.collection("users").document(signedUser.uid).get().await() }
+    }.getOrNull() ?: return signedUser
+    if (existingSnap.exists()) return signedUser
+
+    val secondary = runCatching { getOrCreateSecondaryAuth() }.getOrNull() ?: return signedUser
+    return try {
+      val secRes = runCatching {
+        secondary.signInWithEmailAndPassword(email, hintPassword).await()
+      }.getOrNull()
+      val canonicalUid = secRes?.user?.uid
+      if (canonicalUid.isNullOrBlank() || canonicalUid == signedUser.uid) {
+        signedUser
+      } else {
+        val canonicalSnap = runCatching {
+          withTimeoutOrNull(6_000L) { db.collection("users").document(canonicalUid).get().await() }
+        }.getOrNull()
+        if (canonicalSnap != null && canonicalSnap.exists()) {
+          // Only delete the empty Auth shell after verifying it has no Firestore user profile and canonical exists.
+          val onlyGoogleOrEmpty = signedUser.providerData.none {
+            it.providerId == EmailAuthProvider.PROVIDER_ID
+          }
+          if (onlyGoogleOrEmpty) {
+            runCatching { signedUser.delete().await() }
+            val canonicalRes = auth.signInWithEmailAndPassword(email, hintPassword).await()
+            val canonicalUser = canonicalRes.user ?: return signedUser
+            runCatching { canonicalUser.linkWithCredential(googleCred).await() }
+            runCatching { canonicalUser.reload().await() }
+            canonicalUser
+          } else {
+            signedUser
+          }
+        } else {
+          signedUser
+        }
+      }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      signedUser
+    } finally {
+      runCatching { secondary.signOut() }
+    }
+  }
+
+  /**
+   * Ensures Email/Password is linked (or synced) on the authenticated FirebaseUser whenever the user
+   * proves ownership of the matching email via Google Sign-In, so either login path works equally.
+   */
+  private suspend fun ensurePasswordProviderSynced(
+    user: FirebaseUser,
+    targetEmail: String,
+    password: String,
+  ): Boolean {
+    val cleanUserEmail = user.email?.trim()?.lowercase().orEmpty()
+    if (cleanUserEmail.isBlank() || password.length < 6) return false
+    if (targetEmail.isNotBlank() && !cleanUserEmail.equals(targetEmail.trim(), ignoreCase = true)) {
+      return false
+    }
+    return try {
+      if (!hasPasswordProvider(user)) {
+        val emailCred = EmailAuthProvider.getCredential(cleanUserEmail, password)
+        user.linkWithCredential(emailCred).await()
+      } else {
+        user.updatePassword(password).await()
+      }
+      runCatching { user.reload().await() }
+      true
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Log.w("Auth", "Could not sync password credential onto ${user.uid}: ${e.message}")
+      false
+    }
+  }
 
   fun attemptAutoSignIn(
     context: Context,
@@ -326,6 +533,10 @@ class FirebaseSyncManager(
     onAuthSuccess: () -> Unit,
     onUnauthenticated: () -> Unit,
   ) {
+    if (isSigningOut) {
+      onUnauthenticated()
+      return
+    }
     val activeAuth = _auth
     if (activeAuth == null) {
       onUnauthenticated()
@@ -351,7 +562,9 @@ class FirebaseSyncManager(
         val cred = credentialManager.getCredential(context, request).credential
         if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
           val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-          auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+          runAuthTransaction {
+            auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+          }
           LoginRateLimiter.recordSuccess()
           cachedWorkspaceUid = null
           onAuthSuccess()
@@ -371,35 +584,38 @@ class FirebaseSyncManager(
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     onAuthCancelled: () -> Unit = {},
+    hintEmail: String = "",
+    hintPassword: String = "",
   ) {
     if (!isFirebaseConfigured) {
       onAuthError("Firebase is not configured. Add app/google-services.json or continue in Offline Mode.")
       return
     }
-    val clientId = resolveWebClientId(context)
-    if (clientId == null) {
-      onAuthError("Google Sign-In configuration missing: default_web_client_id not found")
-      return
-    }
-    val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
-    val request = GetCredentialRequest.Builder().addCredentialOption(signInOption).build()
     scope.launch {
       try {
-        val activity = context as? Activity
-          ?: throw IllegalStateException("Activity context required for Google Sign-In")
-        val cred = credentialManager.getCredential(activity, request).credential
-        if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-          val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-          auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-          LoginRateLimiter.recordSuccess()
-          cachedWorkspaceUid = null
-          onAuthSuccess()
-        } else {
-          onAuthError("Unexpected credential type")
+        when (val tokenRes = acquireGoogleIdToken(context, credentialManager, silentFirst = false, targetEmail = null)) {
+          is GoogleTokenAcquireResult.Cancelled -> onAuthCancelled()
+          is GoogleTokenAcquireResult.Failure -> onAuthError(tokenRes.message)
+          is GoogleTokenAcquireResult.Success -> {
+            runAuthTransaction {
+              val googleCred = GoogleAuthProvider.getCredential(tokenRes.idToken, null)
+              val res = auth.signInWithCredential(googleCred).await()
+              var signedUser = res.user ?: throw IllegalStateException("Google sign-in did not return a user account.")
+              signedUser = consolidateOrphanGoogleAccountIfNeeded(signedUser, googleCred, hintPassword)
+              if (hintPassword.length >= 6 &&
+                (hintEmail.isBlank() || signedUser.email.equals(hintEmail.trim(), ignoreCase = true)) &&
+                !hasPasswordProvider(signedUser)
+              ) {
+                ensurePasswordProviderSynced(signedUser, signedUser.email.orEmpty(), hintPassword)
+              }
+            }
+            LoginRateLimiter.recordSuccess()
+            cachedWorkspaceUid = null
+            onAuthSuccess()
+          }
         }
-      } catch (e: GetCredentialCancellationException) {
-        Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-        onAuthCancelled()
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
         Log.e("Auth", "Google Sign-In failed", e)
         onAuthError(e.localizedMessage ?: "Sign in failed")
@@ -412,6 +628,7 @@ class FirebaseSyncManager(
     scope: CoroutineScope,
     onSignOutComplete: () -> Unit = {},
   ) {
+    isSigningOut = true
     stopRealtimeListeners()
     scope.launch {
       withContext(NonCancellable) {
@@ -423,9 +640,91 @@ class FirebaseSyncManager(
           cachedWorkspaceUid = null
           runCatching { _auth?.signOut() }
           LoginRateLimiter.recordSuccess()
+          isSigningOut = false
           onSignOutComplete()
         }
       }
+    }
+  }
+
+  /**
+   * Unified Email/Password + Google Sign-In flow:
+   * 1. Attempts Email/Password sign-in directly.
+   * 2. If Firebase rejects credentials (e.g. Google-only account, Google previously stripped an
+   *    unverified password, or user changed password), seamlessly bridges via Google Credential
+   *    Manager so the user lands in the exact same Firebase UID & workspace data without an
+   *    "Incorrect email or password" dead-end, and links/syncs the password onto that UID.
+   */
+  suspend fun signInUnifiedWithEmailPassword(
+    context: Context,
+    credentialManager: CredentialManager,
+    email: String,
+    password: String,
+  ): UnifiedAuthOutcome {
+    if (!isFirebaseConfigured) {
+      return UnifiedAuthOutcome.Failure("Firebase is not configured. Add app/google-services.json or continue in Offline Mode.")
+    }
+    if (LoginRateLimiter.isLockedOut()) {
+      return UnifiedAuthOutcome.Failure(LoginRateLimiter.lockoutMessage())
+    }
+    val cleanEmail = email.trim().lowercase()
+    return try {
+      runAuthTransaction {
+        try {
+          val res = auth.signInWithEmailAndPassword(cleanEmail, password).await()
+          val user = res.user ?: return@runAuthTransaction UnifiedAuthOutcome.Failure("Sign-in did not return a user account.")
+          cachedWorkspaceUid = null
+          LoginRateLimiter.recordSuccess()
+          UnifiedAuthOutcome.Success(user)
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          val code = (e as? FirebaseAuthException)?.errorCode
+          val shouldBridgeGoogle = code in setOf(
+            "ERROR_INVALID_CREDENTIAL",
+            "ERROR_WRONG_PASSWORD",
+            "ERROR_USER_NOT_FOUND",
+            "ERROR_OPERATION_NOT_ALLOWED",
+          )
+          if (!shouldBridgeGoogle) {
+            if (e !is FirebaseNetworkException && code != "ERROR_USER_DISABLED") {
+              LoginRateLimiter.recordFailure()
+            }
+            return@runAuthTransaction UnifiedAuthOutcome.Failure(
+              if (LoginRateLimiter.isLockedOut()) LoginRateLimiter.lockoutMessage(accountLocked = true) else mapAuthError(e)
+            )
+          }
+
+          when (val tokenRes = acquireGoogleIdToken(context, credentialManager, silentFirst = true, targetEmail = cleanEmail)) {
+            is GoogleTokenAcquireResult.Cancelled -> {
+              UnifiedAuthOutcome.Cancelled("Google verification was cancelled. Tap Continue with Google or try again.")
+            }
+            is GoogleTokenAcquireResult.Failure -> {
+              val detail = if (tokenRes.noCredential) {
+                "No Google account is signed in on this device for $cleanEmail. Add the Google account or contact the administrator."
+              } else {
+                "Could not verify $cleanEmail (${tokenRes.message}). Tap Continue with Google or contact the administrator."
+              }
+              UnifiedAuthOutcome.Failure(detail)
+            }
+            is GoogleTokenAcquireResult.Success -> {
+              val googleCred = GoogleAuthProvider.getCredential(tokenRes.idToken, null)
+              val gRes = auth.signInWithCredential(googleCred).await()
+              var signedUser = gRes.user ?: return@runAuthTransaction UnifiedAuthOutcome.Failure("Sign-in did not return a user account.")
+              signedUser = consolidateOrphanGoogleAccountIfNeeded(signedUser, googleCred, password)
+              val linkedNow = ensurePasswordProviderSynced(signedUser, cleanEmail, password)
+              cachedWorkspaceUid = null
+              LoginRateLimiter.recordSuccess()
+              UnifiedAuthOutcome.Success(signedUser, passwordLinkedNow = linkedNow)
+            }
+          }
+        }
+      }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Log.e("Auth", "Unified auth failed", e)
+      UnifiedAuthOutcome.Failure(mapAuthError(e))
     }
   }
 
@@ -452,13 +751,117 @@ class FirebaseSyncManager(
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      // A dropped connection is not a wrong password, so it does not count toward the lockout.
       if (e !is FirebaseNetworkException) LoginRateLimiter.recordFailure()
       Result.failure(
         IllegalStateException(
           if (LoginRateLimiter.isLockedOut()) LoginRateLimiter.lockoutMessage(accountLocked = true) else mapAuthError(e)
         )
       )
+    }
+  }
+
+  suspend fun linkOrUpdateCurrentUserPassword(
+    context: Context,
+    credentialManager: CredentialManager,
+    newPassword: String,
+  ): Result<Set<String>> {
+    if (!isFirebaseConfigured) {
+      return Result.failure(IllegalStateException("Firebase is not configured."))
+    }
+    val user = _auth?.currentUser
+      ?: return Result.failure(IllegalStateException("You must be signed in to update your password."))
+    val email = user.email?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+      ?: return Result.failure(IllegalStateException("Your account does not have an email address."))
+    if (newPassword.length < 6) {
+      return Result.failure(IllegalStateException("Password must be at least 6 characters."))
+    }
+    return try {
+      runAuthTransaction {
+        suspend fun applyChange(target: FirebaseUser) {
+          if (hasPasswordProvider(target)) {
+            target.updatePassword(newPassword).await()
+          } else {
+            val emailCred = EmailAuthProvider.getCredential(email, newPassword)
+            target.linkWithCredential(emailCred).await()
+          }
+        }
+        try {
+          applyChange(user)
+        } catch (_: FirebaseAuthRecentLoginRequiredException) {
+          when (val tokenRes = acquireGoogleIdToken(context, credentialManager, silentFirst = false, targetEmail = email)) {
+            is GoogleTokenAcquireResult.Success -> {
+              user.reauthenticate(GoogleAuthProvider.getCredential(tokenRes.idToken, null)).await()
+              applyChange(user)
+            }
+            is GoogleTokenAcquireResult.Cancelled -> throw IllegalStateException("Google verification was cancelled.")
+            is GoogleTokenAcquireResult.Failure -> throw IllegalStateException(tokenRes.message)
+          }
+        }
+        runCatching { user.reload().await() }
+        val providers = currentAuthProviders().toList()
+        runCatching {
+          db.collection("users").document(user.uid).set(
+            mapOf("authProviders" to providers, "lastLoginAt" to System.currentTimeMillis()),
+            SetOptions.merge(),
+          ).await()
+        }
+        Result.success(providers.toSet())
+      }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(IllegalStateException(mapAuthError(e)))
+    }
+  }
+
+  suspend fun linkGoogleToCurrentUser(
+    context: Context,
+    credentialManager: CredentialManager,
+  ): Result<Set<String>> {
+    if (!isFirebaseConfigured) {
+      return Result.failure(IllegalStateException("Firebase is not configured."))
+    }
+    val user = _auth?.currentUser
+      ?: return Result.failure(IllegalStateException("You must be signed in to link Google Sign-In."))
+    if (hasGoogleProvider(user)) {
+      return Result.success(currentAuthProviders())
+    }
+    return try {
+      runAuthTransaction {
+        when (val tokenRes = acquireGoogleIdToken(context, credentialManager, silentFirst = false, targetEmail = user.email)) {
+          is GoogleTokenAcquireResult.Cancelled -> {
+            Result.failure(IllegalStateException("Google sign-in cancelled."))
+          }
+          is GoogleTokenAcquireResult.Failure -> {
+            Result.failure(IllegalStateException(tokenRes.message))
+          }
+          is GoogleTokenAcquireResult.Success -> {
+            val googleCred = GoogleAuthProvider.getCredential(tokenRes.idToken, null)
+            try {
+              user.linkWithCredential(googleCred).await()
+            } catch (collision: FirebaseAuthUserCollisionException) {
+              return@runAuthTransaction Result.failure(
+                IllegalStateException(
+                  "This Google account already has a separate Firebase login. Sign out and use Continue with Google (with your password entered if needed) to consolidate them."
+                )
+              )
+            }
+            runCatching { user.reload().await() }
+            val providers = currentAuthProviders().toList()
+            runCatching {
+              db.collection("users").document(user.uid).set(
+                mapOf("authProviders" to providers, "lastLoginAt" to System.currentTimeMillis()),
+                SetOptions.merge(),
+              ).await()
+            }
+            Result.success(providers.toSet())
+          }
+        }
+      }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(IllegalStateException(e.localizedMessage ?: "Failed to link Google account."))
     }
   }
 
@@ -475,7 +878,13 @@ class FirebaseSyncManager(
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      Result.failure(IllegalStateException(mapAuthError(e)))
+      val authEx = e as? FirebaseAuthException
+      val msg = if (authEx?.errorCode in setOf("ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL")) {
+        "The confirmation password does not match your account password."
+      } else {
+        mapAuthError(e)
+      }
+      Result.failure(IllegalStateException(msg))
     }
   }
 
@@ -526,12 +935,12 @@ class FirebaseSyncManager(
     val authEx = e as? FirebaseAuthException
     return when (authEx?.errorCode) {
       "ERROR_INVALID_EMAIL" -> "Please enter a valid email address."
-      "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL" -> "Incorrect email or password."
-      "ERROR_USER_NOT_FOUND" -> "No dealer account found for that email."
-      "ERROR_EMAIL_ALREADY_IN_USE" -> "An account already exists with this email. Switch to Sign In."
+      "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL" -> "Unable to verify those credentials. Try Continue with Google or update your password."
+      "ERROR_USER_NOT_FOUND" -> "No account profile found for that email. Try Continue with Google or contact the administrator."
+      "ERROR_EMAIL_ALREADY_IN_USE" -> "An account already exists with this email. Sign in to link your methods."
       "ERROR_WEAK_PASSWORD" -> "Password must be at least 6 characters."
       "ERROR_USER_DISABLED" -> "This dealer account has been disabled."
-      "ERROR_OPERATION_NOT_ALLOWED" -> "Email/Password sign-in is disabled in Firebase Console for this project."
+      "ERROR_OPERATION_NOT_ALLOWED" -> "Email/Password sign-in is disabled in Firebase Console for this project. Use Continue with Google."
       "ERROR_TOO_MANY_REQUESTS" -> "Too many attempts. Please wait a moment and try again."
       else -> e.localizedMessage ?: "Authentication failed."
     }

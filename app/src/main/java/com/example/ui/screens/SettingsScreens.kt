@@ -102,12 +102,48 @@ fun SettingsScreen(
 
     // 3. Security
     SarimFieldLabel("Security")
+    val settingsCtx = LocalContext.current
+    val settingsCredMgr = remember(settingsCtx) { androidx.credentials.CredentialManager.create(settingsCtx) }
     SarimCard(contentPadding = 4.dp) {
       SettingsRow(
         label = if (state.prefs.fingerprintLockEnabled) "DISABLE FINGERPRINT LOCK" else "ENABLE FINGERPRINT LOCK",
         icon = Icons.Rounded.Fingerprint,
         iconColor = palette.green,
       ) { viewModel.toggleFingerprintLock() }
+      if (!state.isOfflineSession && state.isAuthenticated) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        SettingsRow(
+          label = if (state.isPasswordLinked) "UPDATE LOGIN PASSWORD" else "SET LOGIN PASSWORD",
+          icon = Icons.Rounded.Lock,
+          iconColor = palette.cyan,
+        ) {
+          viewModel.showDialog(
+            AppDialogRequest(
+              title = if (state.isPasswordLinked) "Update Login Password" else "Set Login Password",
+              body = "Set a password for ${state.signedInEmail.ifBlank { "this account" }} so Email & Password sign-in accesses the exact same account as Google Sign-In.",
+              tone = DialogTone.CONFIRM,
+              confirmLabel = if (state.isPasswordLinked) "Update" else "Save Password",
+              requirePassword = true,
+              passwordHint = "New password (min 6 chars)",
+              onConfirm = { pwd ->
+                if (pwd.length < 6) {
+                  viewModel.showDialog(AppDialogRequest("Weak Password", "Password must be at least 6 characters.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
+                } else {
+                  viewModel.linkOrUpdateSignInPassword(settingsCtx, settingsCredMgr, pwd)
+                }
+              },
+            )
+          )
+        }
+        if (!state.isGoogleLinked) {
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+          SettingsRow(
+            label = "LINK GOOGLE SIGN-IN",
+            icon = Icons.Rounded.AccountCircle,
+            iconColor = palette.green,
+          ) { viewModel.linkGoogleAccount(settingsCtx, settingsCredMgr) }
+        }
+      }
       if (state.isAdmin) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
         SettingsRow("APP ACCOUNTS", Icons.Rounded.ManageAccounts, palette.purple) { viewModel.openStandalone(StandaloneScreen.AppAccounts) }
