@@ -41,6 +41,17 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Password reset email link: opens the in-app "set a new password" screen instead of the browser -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="calculator-fabd3.firebaseapp.com" />
+                <data android:host="calculator-fabd3.web.app" />
+                <data android:pathPrefix="/__/auth/action" />
+                <data android:pathPrefix="/__/auth/links" />
+            </intent-filter>
             <!-- Open / share encrypted .gznd backups straight into Backup & Restore -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

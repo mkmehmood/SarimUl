@@ -44,6 +44,8 @@ data class SarimUiState(
   val isLegacyAccount: Boolean = false,
   val sessionStartMillis: Long = 0L,
   val authErrorMessage: String? = null,
+  /** Set while the in-app "set a new password" dialog (opened from a reset email link) is showing. */
+  val passwordReset: PasswordResetUi? = null,
   val signedInDisplayName: String = "GULL AND ZUBAIR",
   val signedInEmail: String = "",
   val activeRoles: Set<UserRole> = setOf(UserRole.ADMIN),
@@ -132,6 +134,16 @@ data class PendingRecordFocus(
   val targetKey: String,
   val recordId: String,
   val nonce: Long = System.currentTimeMillis(),
+)
+
+/** Stage of the password reset opened from an email link. */
+enum class PasswordResetStage { VERIFYING, READY, SAVING, DONE, ERROR }
+
+data class PasswordResetUi(
+  val code: String,
+  val email: String = "",
+  val stage: PasswordResetStage = PasswordResetStage.VERIFYING,
+  val message: String = "",
 )
 
 class SarimViewModel(application: Application) : AndroidViewModel(application) {
@@ -2149,6 +2161,62 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(isAccountActionBusy = false) }
       }
     }
+  }
+
+  // ---- Password reset opened from the email link (App Link) ----
+
+  fun onPasswordResetLink(url: String) {
+    val link = com.example.util.PasswordResetLinks.parse(url) ?: return
+    _uiState.update { it.copy(passwordReset = PasswordResetUi(code = link.oobCode)) }
+    viewModelScope.launch {
+      syncManager.verifyPasswordResetCode(link.oobCode).fold(
+        onSuccess = { email ->
+          _uiState.update { st ->
+            st.copy(passwordReset = st.passwordReset?.copy(email = email, stage = PasswordResetStage.READY, message = ""))
+          }
+        },
+        onFailure = { err ->
+          _uiState.update { st ->
+            st.copy(passwordReset = st.passwordReset?.copy(stage = PasswordResetStage.ERROR, message = err.message ?: "This reset link is not valid."))
+          }
+        },
+      )
+    }
+  }
+
+  fun submitPasswordReset(newPassword: String, confirmPassword: String) {
+    val cur = _uiState.value.passwordReset ?: return
+    if (cur.stage == PasswordResetStage.SAVING) return
+    val problem = when {
+      newPassword.length < 6 -> "Password must be at least 6 characters."
+      newPassword != confirmPassword -> "The two passwords do not match."
+      else -> null
+    }
+    if (problem != null) {
+      _uiState.update { it.copy(passwordReset = cur.copy(stage = PasswordResetStage.READY, message = problem)) }
+      return
+    }
+    _uiState.update { it.copy(passwordReset = cur.copy(stage = PasswordResetStage.SAVING, message = "")) }
+    viewModelScope.launch {
+      syncManager.confirmPasswordReset(cur.code, newPassword).fold(
+        onSuccess = {
+          _uiState.update { st ->
+            st.copy(passwordReset = st.passwordReset?.copy(stage = PasswordResetStage.DONE, message = "Your password was updated. Sign in with your new password."))
+          }
+        },
+        onFailure = { err ->
+          val msg = err.message ?: "Could not update the password."
+          val expired = msg.contains("expired", true) || msg.contains("invalid", true)
+          _uiState.update { st ->
+            st.copy(passwordReset = st.passwordReset?.copy(stage = if (expired) PasswordResetStage.ERROR else PasswordResetStage.READY, message = msg))
+          }
+        },
+      )
+    }
+  }
+
+  fun dismissPasswordReset() {
+    _uiState.update { it.copy(passwordReset = null) }
   }
 
   fun sendAccountPasswordReset(

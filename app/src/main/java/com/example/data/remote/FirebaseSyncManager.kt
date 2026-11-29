@@ -23,6 +23,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.Timestamp
+import com.google.firebase.auth.ActionCodeSettings
 import com.google.firebase.auth.AuthCredential
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
@@ -976,12 +977,74 @@ class FirebaseSyncManager(
     }
   }
 
+  private val APP_PACKAGE = "com.gullzubair.sarim"
+
+  /**
+   * Sends the reset email. The link is built so that tapping it opens this app (Android App Link on the
+   * project's Firebase Hosting domain) instead of the browser; if the project is not set up for in-app links
+   * the plain reset email is sent so the reset still works.
+   */
   suspend fun sendPasswordReset(email: String): Result<Unit> {
     if (!isFirebaseConfigured) {
       return Result.failure(IllegalStateException("Firebase is not configured. Password reset requires cloud auth."))
     }
+    val address = email.trim()
     return try {
-      auth.sendPasswordResetEmail(email.trim()).await()
+      val settings = resetActionCodeSettings()
+      if (settings != null) {
+        try {
+          auth.sendPasswordResetEmail(address, settings).await()
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: FirebaseAuthException) {
+          when (e.errorCode) {
+            "ERROR_INVALID_CONTINUE_URI", "ERROR_UNAUTHORIZED_CONTINUE_URI", "ERROR_MISSING_CONTINUE_URI",
+            "ERROR_INVALID_DYNAMIC_LINK_DOMAIN", "ERROR_INVALID_HOSTING_LINK_DOMAIN", "ERROR_MISSING_ANDROID_PKG_NAME",
+            -> auth.sendPasswordResetEmail(address).await()
+            else -> throw e
+          }
+        }
+      } else {
+        auth.sendPasswordResetEmail(address).await()
+      }
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(IllegalStateException(mapAuthError(e)))
+    }
+  }
+
+  private fun resetActionCodeSettings(): ActionCodeSettings? {
+    val projectId = runCatching { auth.app.options.projectId }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+    val domain = "$projectId.firebaseapp.com"
+    return runCatching {
+      ActionCodeSettings.newBuilder()
+        .setUrl("https://$domain")
+        .setHandleCodeInApp(true)
+        .setAndroidPackageName(APP_PACKAGE, true, null)
+        .setLinkDomain(domain)
+        .build()
+    }.getOrNull()
+  }
+
+  /** Checks the `oobCode` from a reset link and returns the account email it belongs to. */
+  suspend fun verifyPasswordResetCode(code: String): Result<String> {
+    if (!isFirebaseConfigured) return Result.failure(IllegalStateException("Firebase is not configured."))
+    return try {
+      Result.success(auth.verifyPasswordResetCode(code).await())
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Result.failure(IllegalStateException(mapAuthError(e)))
+    }
+  }
+
+  /** Sets the new password for the account the `oobCode` belongs to. */
+  suspend fun confirmPasswordReset(code: String, newPassword: String): Result<Unit> {
+    if (!isFirebaseConfigured) return Result.failure(IllegalStateException("Firebase is not configured."))
+    return try {
+      auth.confirmPasswordReset(code, newPassword).await()
       Result.success(Unit)
     } catch (e: CancellationException) {
       throw e
@@ -1001,6 +1064,8 @@ class FirebaseSyncManager(
       "ERROR_USER_DISABLED" -> "This dealer account has been disabled."
       "ERROR_OPERATION_NOT_ALLOWED" -> "Email/Password sign-in is disabled in Firebase Console for this project. Use Continue with Google."
       "ERROR_TOO_MANY_REQUESTS" -> "Too many attempts. Please wait a moment and try again."
+      "ERROR_EXPIRED_ACTION_CODE" -> "This password reset link has expired. Request a new reset email."
+      "ERROR_INVALID_ACTION_CODE" -> "This password reset link is invalid or was already used. Request a new reset email."
       else -> e.localizedMessage ?: "Authentication failed."
     }
   }

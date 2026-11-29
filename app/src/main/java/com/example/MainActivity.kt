@@ -24,6 +24,7 @@ import com.example.ui.components.FullScreenPhotoViewer
 import com.example.ui.components.GlassAlertDialog
 import com.example.ui.components.FailedOpsDialog
 import com.example.ui.components.InvoiceShareHost
+import com.example.ui.components.PasswordResetDialog
 import com.example.ui.shell.*
 import com.example.ui.theme.SarimTheme
 import com.example.viewmodel.SarimViewModel
@@ -58,6 +59,18 @@ class MainActivity : ComponentActivity() {
   /** An encrypted `.gznd` backup opened via "Open with" or the share sheet; restored once signed in. */
   private var pendingBackupImport by mutableStateOf<com.example.data.backup.IncomingBackup?>(null)
 
+  /** A Firebase password-reset email link tapped on this phone (App Link); opened in the in-app reset dialog. */
+  private var pendingResetLink by mutableStateOf<String?>(null)
+
+  private fun readResetLinkIntent(intent: Intent?) {
+    val url = intent?.dataString ?: return
+    if (com.example.util.PasswordResetLinks.parse(url) == null) return
+    // Consume so a rotation / resume doesn't re-open the dialog.
+    intent.data = null
+    intent.action = Intent.ACTION_MAIN
+    pendingResetLink = url
+  }
+
   private fun readBackupIntent(intent: Intent?) {
     val uri = com.example.data.backup.BackupFiles.uriFromIntent(intent) ?: return
     // Consume so a rotation / resume doesn't re-open the same file.
@@ -89,6 +102,7 @@ class MainActivity : ComponentActivity() {
     super.onNewIntent(intent)
     setIntent(intent)
     readPushTap(intent)
+    readResetLinkIntent(intent)
     readBackupIntent(intent)
   }
 
@@ -96,7 +110,7 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
     SarimPush.ensureChannel(applicationContext)
-    if (savedInstanceState == null) { readPushTap(intent); readBackupIntent(intent) }
+    if (savedInstanceState == null) { readPushTap(intent); readResetLinkIntent(intent); readBackupIntent(intent) }
     setContent {
       val viewModel: SarimViewModel = viewModel()
       val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -135,6 +149,14 @@ class MainActivity : ComponentActivity() {
         if (target != null && state.isAuthenticated && !state.showSplash && !state.isLockedByFingerprint) {
           viewModel.openNotificationTarget(target)
           pendingPushTarget = null
+        }
+      }
+
+      LaunchedEffect(pendingResetLink) {
+        val link = pendingResetLink
+        if (link != null) {
+          viewModel.onPasswordResetLink(link)
+          pendingResetLink = null
         }
       }
 
@@ -208,6 +230,13 @@ class MainActivity : ComponentActivity() {
         }
 
         InvoiceShareHost(state = state, viewModel = viewModel)
+        state.passwordReset?.let { reset ->
+          PasswordResetDialog(
+            state = reset,
+            onSubmit = { pw, confirm -> viewModel.submitPasswordReset(pw, confirm) },
+            onDismiss = { viewModel.dismissPasswordReset() },
+          )
+        }
         if (state.showFailedOps && state.failedOps.isNotEmpty()) {
           FailedOpsDialog(ops = state.failedOps, viewModel = viewModel)
         }

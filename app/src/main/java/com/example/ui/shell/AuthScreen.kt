@@ -264,6 +264,31 @@ fun AuthScreen(
             testTag = "auth_password",
           )
 
+          // Reset link goes to the typed email; tapping it in the email opens the in-app "set a new password" screen.
+          androidx.compose.material3.TextButton(
+            onClick = {
+              val address = email.trim()
+              if (address.isBlank() || !address.contains('@')) {
+                errorMessage = "Enter your email address above, then tap Forgot password."
+                infoMessage = ""
+              } else {
+                scope.launch {
+                  isLoading = true
+                  errorMessage = ""
+                  syncManager.sendPasswordReset(address).fold(
+                    onSuccess = { infoMessage = "Password reset email sent to $address. Open the link on this phone to set a new password." },
+                    onFailure = { errorMessage = it.message ?: "Could not send the reset email." },
+                  )
+                  isLoading = false
+                }
+              }
+            },
+            enabled = !isLoading,
+            modifier = Modifier.testTag("auth_forgot_password"),
+          ) {
+            Text("Forgot password?", color = palette.cyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+          }
+
           SarimPrimaryButton(
             text = if (isLoading) "Signing in..." else "Sign in",
             enabled = !isLoading,
