@@ -1744,8 +1744,15 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     _uiState.update { it.copy(activeDialog = req) }
   }
 
-  fun dismissDialog() {
-    _uiState.update { it.copy(activeDialog = null) }
+  /**
+   * Closes the dialog. When [expected] is given, only that dialog is closed: a button handler that
+   * opens the next dialog (password prompt after a choice, etc.) must not have it wiped by the
+   * original dialog's own dismiss that runs right after the handler.
+   */
+  fun dismissDialog(expected: AppDialogRequest? = null) {
+    _uiState.update {
+      if (expected != null && it.activeDialog !== expected) it else it.copy(activeDialog = null)
+    }
   }
 
   fun openPhotoViewer(uris: List<String>, startIndex: Int = 0) {

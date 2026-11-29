@@ -215,7 +215,7 @@ class MainActivity : ComponentActivity() {
         state.activeDialog?.let { req ->
           GlassAlertDialog(
             request = req,
-            onDismiss = { viewModel.dismissDialog() },
+            onDismiss = { viewModel.dismissDialog(req) },
           )
         }
 

@@ -429,7 +429,7 @@ fun BackupRestoreScreen(
         modifier = Modifier.fillMaxWidth(),
         onClick = {
           runCatching {
-            openDocLauncher.launch(arrayOf("application/octet-stream", "*/*"))
+            openDocLauncher.launch(arrayOf("*/*"))
           }.onFailure { err ->
             fail("Restore Unavailable", err.localizedMessage ?: "No file picker available.")
           }
