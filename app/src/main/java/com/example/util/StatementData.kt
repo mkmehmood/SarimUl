@@ -70,15 +70,19 @@ object StatementData {
   private fun isOldDebt(t: SaleTransactionEntity) = t.mode == "OLD_DEBT" || t.transactionType == "OLD_DEBT"
 
   /**
-   * Web `customers.js` row split: the Debit/Credit columns follow the row's change in what the customer owes.
-   * Owing more -> Debit, owing less -> Credit; a row with no net change (cash sale, fully paid credit sale)
-   * shows its value in both columns, and a fully applied collection shows neither.
+   * Web `finance.js::ledgerSplit`. A sale or old-debt row always shows its FULL amount as Debit (old debt is the
+   * customer's earlier credit purchase, never money received); Credit is only the part already paid. Collections,
+   * returns and money-out follow their change in debt. Debit - Credit therefore always equals the row's change in
+   * what the customer owes, so the columns add up to the closing balance.
    */
-  private fun saleDebitCredit(t: SaleTransactionEntity, delta: Double): Pair<Double, Double> = when {
-    delta > 0.005 -> delta to 0.0
-    delta < -0.005 -> 0.0 to -delta
-    t.mode == "SALE" && (t.paymentType == "CASH" || (t.paymentType == "CREDIT" && t.creditReceived)) -> t.totalValue to t.totalValue
-    else -> 0.0 to 0.0
+  private fun saleDebitCredit(t: SaleTransactionEntity, delta: Double): Pair<Double, Double> {
+    val isCollection = t.mode == "COLLECTION" || t.isCollection
+    if (t.isRepReturn || t.paymentType == "REP_RETURN" || t.mode == "MONEY_OUT" || t.isMoneyOut || isCollection) {
+      return (if (delta > 0.0) delta else 0.0) to (if (delta < 0.0) -delta else 0.0)
+    }
+    val gross = t.totalValue.coerceAtLeast(0.0)
+    val credit = SarimLinkEngine.round2((gross - delta).coerceAtLeast(0.0))
+    return SarimLinkEngine.round2(delta + credit) to credit
   }
 
   private fun saleType(t: SaleTransactionEntity): String = when {

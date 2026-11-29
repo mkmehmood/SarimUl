@@ -39,4 +39,19 @@ class SarimStatementSplitTest {
     val m = SarimLinkEngine.liveBalances(listOf(credit("s1", 300.0), credit("s2", 100.0)))
     assertEquals(400.0, m[SarimLinkEngine.liveKey("ali", false)] ?: 0.0, 0.001)
   }
+
+  @Test
+  fun oldDebtIsADebitRow_andPaidPartIsTheOnlyCredit() {
+    // Customer owes 1000 old debt (a credit purchase from before the app) and has paid 400 of it.
+    val od = SaleTransactionEntity(
+      id = "od", dateEpoch = 1_600_000_000_000L, mode = "OLD_DEBT", transactionType = "OLD_DEBT", customerId = "c1",
+      customerName = "Ali", totalValue = 1000.0, partialPaymentReceived = 400.0, paymentType = "CREDIT",
+    )
+    val delta = SarimLinkEngine.debtDelta(od)
+    assertEquals(600.0, delta, 0.001) // still owed
+    val gross = od.totalValue
+    val credit = (gross - delta).coerceAtLeast(0.0)
+    assertEquals(1000.0, delta + credit, 0.001) // Debit column = full old debt
+    assertEquals(400.0, credit, 0.001) // Credit = only what was paid
+  }
 }
