@@ -26,6 +26,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -145,21 +146,40 @@ fun AuthScreen(
       verticalArrangement = Arrangement.Center,
     ) {
       val scheme = MaterialTheme.colorScheme
-      // Brand Emblem & Header above login card (matches web auth layout)
-      Surface(
-        modifier = Modifier.size(84.dp),
-        shape = RoundedCornerShape(28.dp),
-        color = scheme.surfaceContainerHigh,
+      // Brand logo, same as the web `.auth-screen .auth-logo`: white 24dp card, full artwork (contain), soft shadow
+      // and a 4dp translucent white ring; width min(86vw, 400) / min(70vw, 260) on short screens / min(86vw, 340) on wide ones.
+      val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+      val logoW = when {
+        cfg.screenWidthDp >= 560 -> minOf(340.dp, (cfg.screenWidthDp * 0.86f).dp)
+        cfg.screenHeightDp <= 720 -> minOf(260.dp, (cfg.screenWidthDp * 0.70f).dp)
+        else -> minOf(400.dp, (cfg.screenWidthDp * 0.86f).dp)
+      }
+      Box(
+        modifier = Modifier
+          .width(logoW + 8.dp)
+          .shadow(
+            elevation = 18.dp,
+            shape = RoundedCornerShape(28.dp),
+            ambientColor = Color.Black.copy(alpha = 0.22f),
+            spotColor = Color.Black.copy(alpha = 0.22f),
+          )
+          .clip(RoundedCornerShape(28.dp))
+          .background(Color.White.copy(alpha = 0.9f))
+          .padding(4.dp),
       ) {
         Image(
           painter = painterResource(id = R.drawable.brand_logo),
-          contentDescription = "Gull and Zubair logo",
-          contentScale = ContentScale.Crop,
-          modifier = Modifier.fillMaxSize(),
+          contentDescription = "Gull And Zubair Naswar Dealers",
+          contentScale = ContentScale.Fit,
+          modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1080f / 774f)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color.White),
         )
       }
 
-      Spacer(Modifier.height(14.dp))
+      Spacer(Modifier.height(if (cfg.screenHeightDp <= 720) 14.dp else 22.dp))
 
       Text(
         text = "GULL AND ZUBAIR",
