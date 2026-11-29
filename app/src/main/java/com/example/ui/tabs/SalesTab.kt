@@ -149,10 +149,29 @@ fun SalesTab(
     }
   }
   val inStockKg = daySnap?.availableKg ?: 0.0
-  // Web parity (profit-cost.js): production-day cost for the sale date, else the store's costed average.
+  // Web parity (profit-cost.js + factory-core.js + utilities-sales.js): production-day -> store-avg -> formula-estimate, with _sameBasis lock on edit.
+  val origEditSale = editingSaleId?.let { id -> state.sales.firstOrNull { !it.isDeleted && it.id == id } }
+  val isSameSaleBasis = origEditSale != null && mode == SalesMode.SALE && origEditSale.mode == "SALE" &&
+    origEditSale.storeKey == (store?.storeKey ?: "") && origEditSale.customerName.equals(activePartyName, true)
   val costIndex = remember(state.productionEntries) { com.example.util.CostIndex.build(state.productionEntries) }
-  val unitCostKg = store?.let { costIndex.costPerKg(it.storeKey, dateKey).takeIf { c -> c > 0.0 } } ?: storeStock?.avgCostPerKg ?: 0.0
-  val unitPriceKg = matchedCustomer?.customSalePrice ?: repPriceContact?.customSalePrice ?: (store?.salePricePerKg ?: 400.0)
+  val costDetail = store?.let {
+    costIndex.detail(it.storeKey, dateKey, state.stores, state.productionEntries, state.formulas, state.rawMaterials)
+  }
+  val unitCostKg = if (isSameSaleBasis && origEditSale!!.quantityKg > 0.0) {
+    origEditSale.totalCost / origEditSale.quantityKg
+  } else {
+    costDetail?.perKg?.takeIf { it > 0.0 } ?: storeStock?.avgCostPerKg ?: 0.0
+  }
+  val unitCostSource = if (isSameSaleBasis && !origEditSale!!.costSource.isNullOrBlank()) {
+    origEditSale.costSource
+  } else {
+    costDetail?.source?.takeIf { it != "none" } ?: "store"
+  }
+  val unitPriceKg = if (isSameSaleBasis && origEditSale!!.pricePerKg > 0.0) {
+    origEditSale.pricePerKg
+  } else {
+    matchedCustomer?.customSalePrice ?: repPriceContact?.customSalePrice ?: (store?.salePricePerKg ?: 400.0)
+  }
 
   val qtyNum = SarimFormat.parseSafeDouble(quantityText) ?: 0.0
   val totalValue = qtyNum * unitPriceKg
@@ -636,6 +655,7 @@ fun SalesTab(
                       returnedQtyKg = 0.0,
                       addToLedger = !isRepSelected && effPayment == PaymentChoice.CASH && saleAddToLedger,
                       isRepSale = false,
+                      costSource = unitCostSource,
                       actor = state.signedInDisplayName.ifBlank { "Admin" },
                     )
                   }

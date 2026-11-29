@@ -13,6 +13,7 @@ import com.example.data.model.RecentActivityItem
 import com.example.data.model.TimePeriod
 import com.example.data.repository.FormulaCalculator
 import com.example.data.repository.FormulaCostSummary
+import com.example.data.repository.SarimLinkEngine
 import com.example.util.SarimFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -321,10 +322,17 @@ object SarimMetricsEngine {
     var over60 = 0.0
     val oldestDaysMap = mutableMapOf<String, Int>()
     customers.filter { it.currentCredit > 0.01 }.forEach { cust ->
-      val oldest = sales.filter { it.customerId == cust.id && it.mode == "SALE" && it.paymentType == "CREDIT" && !it.creditReceived }
+      val custSales = sales.filter {
+        (it.customerId == cust.id || it.customerName.equals(cust.name, ignoreCase = true)) &&
+          it.isRepSale == cust.isRepCustomer &&
+          !SarimLinkEngine.isRepLinkedAdminSale(it) &&
+          !it.isRepReturn &&
+          it.mode == "SALE" &&
+          it.paymentType == "CREDIT"
+      }
+      val oldest = custSales.filter { !it.creditReceived }
         .minByOrNull { it.dateEpoch }?.dateEpoch
-        ?: sales.filter { it.customerId == cust.id && it.mode == "SALE" && it.paymentType == "CREDIT" }
-          .minByOrNull { it.dateEpoch }?.dateEpoch
+        ?: custSales.minByOrNull { it.dateEpoch }?.dateEpoch
         ?: cust.updatedAt
       val ageDays = ((now - oldest) / (24L * 60L * 60L * 1000L)).coerceAtLeast(0L).toInt()
       oldestDaysMap[cust.id] = ageDays

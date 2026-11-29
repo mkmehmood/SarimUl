@@ -124,14 +124,31 @@ fun RepSalesTab(
     allRepCustomers.firstOrNull { it.name.equals(customerName.trim(), ignoreCase = true) }
   }
   val isNewCust = customerName.isNotBlank() && matchedCust == null
+  val origEditRep = editingRepTxId?.let { id -> state.sales.firstOrNull { !it.isDeleted && it.id == id } }
+  val isEditingRepSale = origEditRep != null && mode == RepTxMode.SALE && origEditRep.mode == "SALE"
   val defaultStore = state.stores.firstOrNull()
-  val unitPrice = matchedCust?.customSalePrice ?: (defaultStore?.salePricePerKg ?: 0.0)
-  // Web parity (rep-sales.js + profit-cost.js): production-day cost for the sale date, else the store average.
+  val unitPrice = if (isEditingRepSale && origEditRep!!.pricePerKg > 0.0) {
+    origEditRep.pricePerKg
+  } else {
+    matchedCust?.customSalePrice ?: (defaultStore?.salePricePerKg ?: 0.0)
+  }
+  // Web parity (rep-sales.js + profit-cost.js + factory-core.js): production-day -> store-avg -> formula-estimate, locked on edit.
   val repCostIndex = remember(state.productionEntries) { com.example.util.CostIndex.build(state.productionEntries) }
-  val costPerKg = defaultStore?.let {
-    repCostIndex.costPerKg(it.storeKey, SarimFormat.dateInput(dateEpoch)).takeIf { c -> c > 0.0 }
-      ?: snap?.storeMetrics?.get(it.storeKey)?.avgCostPerKg
-  } ?: 0.0
+  val repCostDetail = defaultStore?.let {
+    repCostIndex.detail(it.storeKey, SarimFormat.dateInput(dateEpoch), state.stores, state.productionEntries, state.formulas, state.rawMaterials)
+  }
+  val costPerKg = if (isEditingRepSale && origEditRep!!.quantityKg > 0.0) {
+    origEditRep.totalCost / origEditRep.quantityKg
+  } else {
+    repCostDetail?.perKg?.takeIf { it > 0.0 }
+      ?: defaultStore?.let { snap?.storeMetrics?.get(it.storeKey)?.avgCostPerKg }
+      ?: 0.0
+  }
+  val repCostSource = if (isEditingRepSale && !origEditRep!!.costSource.isNullOrBlank()) {
+    origEditRep.costSource
+  } else {
+    repCostDetail?.source?.takeIf { it != "none" } ?: "store"
+  }
   val qtyNum = SarimFormat.parseSafeDouble(quantityText) ?: 0.0
   val txValue = if (mode == RepTxMode.SALE) qtyNum * unitPrice else (SarimFormat.parseSafeDouble(amountReceivedText) ?: 0.0)
 
@@ -302,6 +319,7 @@ fun RepSalesTab(
                       isRepSale = true,
                       lat = origRep?.latitude,
                       lng = origRep?.longitude,
+                      costSource = repCostSource,
                       actor = state.signedInDisplayName.ifBlank { "Admin" },
                     )
                     if (LocationHelper.hasLocationPermission(context)) {

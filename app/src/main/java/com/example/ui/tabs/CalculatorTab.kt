@@ -305,20 +305,52 @@ fun CalculatorTab(
       }
     } else {
       // Individual Representative Mode (Section 9.3 + Cycle Link Engine)
-      val totalSoldKg = cycle?.totalSoldKg ?: 0.0
-      val returnedKg = cycle?.returnedKg ?: 0.0
-      val expiredKg = cycle?.expiredKg ?: 0.0
+      val editingOrig = editingSettlementId?.let { id -> state.settlements.firstOrNull { !it.isDeleted && it.id == id } }
+      val isLegacyEdit = editingOrig != null && JsonCodecs.decodeStrings(editingOrig.linkedSalesIdsJson).isEmpty()
+      val totalSoldKg = if (isLegacyEdit) editingOrig!!.totalSoldKg else (cycle?.totalSoldKg ?: 0.0)
+      val returnedKg = if (isLegacyEdit) editingOrig!!.returnedKg else (cycle?.returnedKg ?: 0.0)
+      val expiredKg = if (isLegacyEdit) editingOrig!!.expiredKg else (cycle?.expiredKg ?: 0.0)
       val sharedNum = SarimFormat.parseSafeDouble(sharedQtyText) ?: 0.0
       val netSoldKg = (totalSoldKg - returnedKg - expiredKg - sharedNum).coerceAtLeast(0.0)
-      // Web parity (calc-tab.js): revenue uses the default store's sale price and cost uses that store's cost
-      // per kg for the settlement date (production-day, else store average), both x net sold quantity.
-      val avgUnitPrice = state.stores.firstOrNull()?.salePricePerKg ?: 0.0
+      val toDateStrCalc = SarimFormat.dateInput(toDate)
+      val isFullEdit = if (editingOrig == null) {
+        false
+      } else {
+        val origDateStr = editingOrig.dateStr.ifBlank { SarimFormat.dateInput(editingOrig.dateEpoch) }
+        val origRetType = editingOrig.returnType ?: if (!editingOrig.returnRep.isNullOrBlank()) "TRANSFER" else "RETURN"
+        val curRetType = if (returnTargetMode == ReturnTargetMode.TRANSFER && otherReps.isNotEmpty()) "TRANSFER" else "RETURN"
+        val origRetTarget = if (origRetType.equals("TRANSFER", true)) editingOrig.returnRep.orEmpty() else editingOrig.returnStoreKey
+        val curRetTarget = if (curRetType == "TRANSFER") (transferTargetRep.takeIf { it in otherReps } ?: otherReps.firstOrNull().orEmpty()) else returnStoreKey
+        !selectedRepOption.equals(editingOrig.repName, ignoreCase = false) ||
+          toDateStrCalc != origDateStr ||
+          abs(SarimLinkEngine.round2(totalSoldKg) - SarimLinkEngine.round2(editingOrig.totalSoldKg)) > 0.005 ||
+          abs(SarimLinkEngine.round2(returnedKg) - SarimLinkEngine.round2(editingOrig.returnedKg)) > 0.005 ||
+          abs(SarimLinkEngine.round2(expiredKg) - SarimLinkEngine.round2(editingOrig.expiredKg)) > 0.005 ||
+          (returnedKg > 0.0001 && (!curRetType.equals(origRetType, true) || !curRetTarget.equals(origRetTarget, true)))
+      }
+      val isQuickEdit = editingOrig != null && !isFullEdit
+      // Web parity (calc-tab.js): quick edit locks original unit/cost prices; new or full edit uses store sale price & CostIndex + formula fallback.
+      val avgUnitPrice = if (isQuickEdit && editingOrig!!.netSoldKg > 0.0001 && editingOrig.grossRevenue > 0.0) {
+        editingOrig.grossRevenue / editingOrig.netSoldKg
+      } else {
+        state.stores.firstOrNull()?.salePricePerKg ?: 0.0
+      }
       val calcCostIndex = com.example.util.CostIndex.build(state.productionEntries)
       val defaultStoreKeyForCost = state.stores.firstOrNull()?.storeKey.orEmpty()
-      val costPerKgForCalc = calcCostIndex.costPerKg(defaultStoreKeyForCost, SarimFormat.dateInput(toDate))
-        .takeIf { it > 0.0 }
-        ?: cycle?.takeIf { it.totalSoldKg > 0.0 }?.let { it.totalCost / it.totalSoldKg }
-        ?: 0.0
+      val costPerKgForCalc = if (isQuickEdit && editingOrig!!.netSoldKg > 0.0001 && editingOrig.totalCost > 0.0) {
+        editingOrig.totalCost / editingOrig.netSoldKg
+      } else {
+        calcCostIndex.costPerKgOrFormula(
+          storeKey = defaultStoreKeyForCost,
+          dateStr = toDateStrCalc,
+          stores = state.stores,
+          production = state.productionEntries,
+          formulas = state.formulas,
+          materials = state.rawMaterials,
+        ).takeIf { it > 0.0 }
+          ?: cycle?.takeIf { it.totalSoldKg > 0.0 }?.let { it.totalCost / it.totalSoldKg }
+          ?: 0.0
+      }
       val totalCost = SarimLinkEngine.round2(netSoldKg * costPerKgForCalc)
       val grossRevenue = SarimLinkEngine.round2(netSoldKg * avgUnitPrice)
       val creditQtyNum = SarimFormat.parseSafeDouble(creditSalesQtyText) ?: 0.0
@@ -506,16 +538,8 @@ fun CalculatorTab(
                 viewModel.showDialog(AppDialogRequest("Invalid Quantity", "Please enter valid units sold (must be greater than 0).", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
                 return@SarimPrimaryButton
               }
-              if (fallbackStorePrice <= 0.0) {
-                viewModel.showDialog(AppDialogRequest("Sale Price Missing", "Please set a sale price in Store Manager / Factory Formulas first.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-                return@SarimPrimaryButton
-              }
-              if (totalSoldKg <= 0.0) {
-                viewModel.showDialog(AppDialogRequest("Invalid Quantity", "Please enter valid units sold (must be greater than 0).", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-                return@SarimPrimaryButton
-              }
               if (avgUnitPrice <= 0.0) {
-                viewModel.showDialog(AppDialogRequest("Sale Price Missing", "Please set a sale price in Factory Formulas first.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                viewModel.showDialog(AppDialogRequest("Sale Price Missing", "Please set a sale price in Store Manager / Factory Formulas first.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
                 return@SarimPrimaryButton
               }
               if (returnedKg < 0.0 || expiredKg < 0.0 || sharedNum < 0.0) {
@@ -899,13 +923,21 @@ fun CalculatorTab(
       } else null,
       onDismiss = { sheetSettlement = null },
       onEdit = {
-        if (YearCloseMerge.isMergedId(s.id)) {
+        if (YearCloseMerge.isMergedId(s.id) || s.isMerged) {
           viewModel.showDialog(AppDialogRequest("Action Not Allowed", "Merged opening balance records cannot be edited directly.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
         } else {
+          val linkedIds = JsonCodecs.decodeStrings(s.linkedSalesIdsJson).toSet()
+          val earliestLinkedEpoch = state.sales
+            .filter { !it.isDeleted && it.id in linkedIds }
+            .minOfOrNull { it.dateEpoch }
           editingSettlementId = s.id
           manualFromOverride = true
           selectedRepOption = s.repName
-          fromDate = s.fromDateEpoch
+          fromDate = if (earliestLinkedEpoch != null && earliestLinkedEpoch < s.fromDateEpoch) {
+            SarimFormat.startOfDay(earliestLinkedEpoch)
+          } else {
+            s.fromDateEpoch
+          }
           toDate = s.toDateEpoch
           sharedQtyText = s.sharedDeductionKg.toString()
           returnTargetMode = if (s.returnType.equals("TRANSFER", true)) ReturnTargetMode.TRANSFER else ReturnTargetMode.RETURN
@@ -921,33 +953,14 @@ fun CalculatorTab(
         }
       },
       onDelete = {
-        val choraStock = state.rawMaterials.firstOrNull { !it.isDeleted && it.name.equals("CHORA", ignoreCase = true) }?.stockKg ?: 0.0
-        val transferSale = s.transferSaleId?.let { tid -> state.sales.firstOrNull { !it.isDeleted && it.id == tid } }
-        val blockReason = when {
-          YearCloseMerge.isMergedId(s.id) -> "Merged opening balance records cannot be deleted."
-          s.expiredApplied && s.expiredKg > 0.0001 && choraStock + 0.0001 < s.expiredKg ->
-            "Only ${SarimFormat.formatKg(choraStock)} of CHORA is left, but this settlement added ${SarimFormat.formatKg(s.expiredKg)}. Part of it has already been used, so it cannot be removed."
-          transferSale != null && (
-            state.settlements.any { !it.isDeleted && it.id != s.id && (it.id == transferSale.usedInCalcId || transferSale.id in SarimLinkEngine.reconciledAdminSalesIds(listOf(it))) } ||
-              transferSale.creditReceived ||
-              transferSale.partialPaymentReceived > 0.01 ||
-              JsonCodecs.decodeCollectionAllocs(transferSale.collectionAllocsJson).isNotEmpty()
-            ) -> "${s.returnRep ?: "The receiving rep"} already has settlements or payments recorded against this transfer. Remove those first."
-          s.returnedKg > 0.0001 && !s.returnType.equals("TRANSFER", true) && s.returnStoreKey.isNotBlank() -> {
-            val projected = SarimLinkEngine.projectedStoreStockAfterProductionDelete(
-              storeKey = s.returnStoreKey,
-              excludingProdId = s.returnEntryId,
-              production = state.productionEntries,
-              stockTransfers = state.stockTransfers,
-              settlements = state.settlements.filter { it.id != s.id },
-              sales = state.sales,
-            )
-            if (projected < -0.001) {
-              "Cannot delete: store stock on ${s.returnStoreKey} was already sold. Removing the ${SarimFormat.formatKg(s.returnedKg)} return would leave it short by ${SarimFormat.formatKg(abs(projected))}."
-            } else null
-          }
-          else -> null
-        }
+        val blockReason = SarimLinkEngine.getCalcEditBlockReason(
+          entry = s,
+          settlements = state.settlements,
+          sales = state.sales,
+          production = state.productionEntries,
+          stockTransfers = state.stockTransfers,
+          rawMaterials = state.rawMaterials,
+        )
         if (blockReason != null) {
           viewModel.showDialog(AppDialogRequest("Action Not Allowed", blockReason, tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
         } else {

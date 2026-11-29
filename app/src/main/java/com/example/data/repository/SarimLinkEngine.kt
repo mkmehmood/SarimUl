@@ -245,16 +245,21 @@ object SarimLinkEngine {
     val clean = repName.trim()
     if (clean.isBlank() || clean.equals("COMPARISON", true) || clean.equals("COMBINED", true)) return emptyList()
     val taken = reconciledAdminSalesIds(settlements, excludeCalcId)
+    val ownIds = excludeCalcId?.let { id ->
+      settlements.firstOrNull { !it.isDeleted && it.id == id }
+        ?.let { JsonCodecs.decodeStrings(it.linkedSalesIdsJson).toSet() }
+    }.orEmpty()
     return sales.filter { s ->
       !s.isDeleted &&
         !s.isRepSale &&
         s.customerName.equals(clean, ignoreCase = true) &&
         s.mode == "SALE" &&
         s.transactionType != "OLD_DEBT" &&
-        s.paymentType == "CREDIT" &&
-        !s.creditReceived &&
-        s.id !in taken &&
-        (s.usedInCalcId.isNullOrBlank() || s.usedInCalcId == excludeCalcId)
+        (
+          (s.paymentType == "CREDIT" && !s.creditReceived && s.id !in taken &&
+            (s.usedInCalcId.isNullOrBlank() || s.usedInCalcId == excludeCalcId)) ||
+            s.id in ownIds
+          )
     }.sortedBy { it.dateEpoch }
   }
 
@@ -398,13 +403,19 @@ object SarimLinkEngine {
     excludeCalcId: String? = null,
   ): CalcCycleSelection {
     val pendingDeliveries = getPendingRepDeliveries(repName, sales, settlements, excludeCalcId)
-    val toEnd = SarimFormat.endOfDay(toEpoch)
     val toDateStr = SarimFormat.dateInput(toEpoch)
-    val earliestPending = pendingDeliveries.filter { it.dateEpoch <= toEnd }.minOfOrNull { it.dateEpoch }
-    val effectiveFrom = manualFromEpoch ?: earliestPending ?: SarimFormat.startOfDay(toEpoch)
-    val fromStart = SarimFormat.startOfDay(effectiveFrom)
+    fun saleDayStr(s: SaleTransactionEntity): String = s.dateStr.ifBlank { SarimFormat.dateInput(s.dateEpoch) }
+    val earliestPending = pendingDeliveries
+      .filter { saleDayStr(it) <= toDateStr }
+      .minByOrNull { saleDayStr(it) }
+    val effectiveFrom = when {
+      manualFromEpoch != null -> minOf(SarimFormat.startOfDay(manualFromEpoch), SarimFormat.startOfDay(toEpoch))
+      earliestPending != null -> SarimFormat.startOfDay(earliestPending.dateEpoch)
+      else -> SarimFormat.startOfDay(toEpoch)
+    }
+    val fromDateStr = minOf(SarimFormat.dateInput(effectiveFrom), toDateStr)
 
-    val deliveriesInWindow = pendingDeliveries.filter { it.dateEpoch in fromStart..toEnd }
+    val deliveriesInWindow = pendingDeliveries.filter { saleDayStr(it) in fromDateStr..toDateStr }
     val pendingReturns = getPendingRepReturns(repName, sales, settlements, toDateStr, excludeCalcId)
 
     val takenRepSales = reconciledRepSalesIds(settlements, excludeCalcId)
@@ -414,7 +425,8 @@ object SarimLinkEngine {
         s.repName.equals(repName, ignoreCase = true) &&
         s.id !in takenRepSales &&
         (s.usedInCalcId.isNullOrBlank() || s.usedInCalcId == excludeCalcId) &&
-        s.dateEpoch in fromStart..toEnd
+        ((s.mode == "SALE" && s.transactionType != "OLD_DEBT" && s.paymentType == "CREDIT") || s.mode == "COLLECTION" || s.isCollection) &&
+        saleDayStr(s) in fromDateStr..toDateStr
     }
 
     val totalSoldKg = round2(deliveriesInWindow.sumOf { it.quantityKg })
@@ -426,7 +438,7 @@ object SarimLinkEngine {
     val creditSalesQty = round2(pendingRepSales.filter { it.mode == "SALE" && it.paymentType == "CREDIT" }.sumOf { it.quantityKg })
     val recoveredCredit = round2(
       pendingRepSales.filter { it.mode == "COLLECTION" || it.isCollection }
-        .sumOf { it.amountReceived.takeIf { amt -> amt > 0.0 } ?: it.totalValue }
+        .sumOf { s -> s.collectedAmount.takeIf { it > 0.0 } ?: s.amountReceived.takeIf { it > 0.0 } ?: s.totalValue }
     )
     val coveredReturnIds = pickReturnsCovered(pendingReturns, returnedKg, expiredKg).map { it.id }
 
@@ -802,6 +814,67 @@ object SarimLinkEngine {
       }
       if (newTotalValue + 0.01 < existing.partialPaymentReceived) {
         return "Total sale value cannot be less than already collected amount (${round2(existing.partialPaymentReceived)})."
+      }
+    }
+    if (existing.paymentType == "PARTIAL_PAYMENT" && !existing.relatedSaleId.isNullOrBlank() &&
+      abs(newTotalValue - existing.totalValue) > 0.01
+    ) {
+      return "Partial payment amount cannot be changed directly; delete it and re-enter."
+    }
+    return null
+  }
+
+  /** Port of web `utilities-payments.js::getCalcEditBlockReason` (also enforces delete guards). */
+  fun getCalcEditBlockReason(
+    entry: CalculatorSettlementEntity,
+    settlements: List<CalculatorSettlementEntity>,
+    sales: List<SaleTransactionEntity>,
+    production: List<ProductionEntryEntity>,
+    stockTransfers: List<StockTransferEntity>,
+    rawMaterials: List<RawMaterialEntity>,
+  ): String? {
+    if (YearCloseMerge.isMergedId(entry.id) || entry.isMerged) {
+      return "Merged opening balance records cannot be modified or deleted."
+    }
+    val choraStock = rawMaterials.firstOrNull { !it.isDeleted && it.name.equals("CHORA", ignoreCase = true) }?.stockKg ?: 0.0
+    if (entry.expiredApplied && entry.expiredKg > 0.0001 && choraStock + 0.0001 < entry.expiredKg) {
+      return "Only ${SarimFormat.formatKg(choraStock)} of CHORA is left, but this settlement added ${SarimFormat.formatKg(entry.expiredKg)}. Part of it has already been used, so it cannot be changed."
+    }
+    val transferSale = entry.transferSaleId?.takeIf { it.isNotBlank() }?.let { tid ->
+      sales.firstOrNull { !it.isDeleted && it.id == tid }
+    }
+    if (transferSale != null && (
+        settlements.any { !it.isDeleted && it.id != entry.id && (it.id == transferSale.usedInCalcId || transferSale.id in reconciledAdminSalesIds(listOf(it))) } ||
+          transferSale.creditReceived ||
+          transferSale.partialPaymentReceived > 0.01 ||
+          JsonCodecs.decodeCollectionAllocs(transferSale.collectionAllocsJson).isNotEmpty()
+      )
+    ) {
+      return "${entry.returnRep ?: "The receiving rep"} already has settlements or payments recorded against this transfer. Remove those first."
+    }
+    if (entry.returnedKg > 0.0001 && !entry.returnType.equals("TRANSFER", true) && entry.returnStoreKey.isNotBlank()) {
+      val dateStr = entry.dateStr.ifBlank { SarimFormat.dateInput(entry.dateEpoch) }
+      val daySnap = SarimStockCheck.snapshot(
+        storeKey = entry.returnStoreKey,
+        dateStr = dateStr,
+        production = production,
+        sales = sales,
+        settlements = settlements,
+        transfers = stockTransfers,
+      )
+      if (daySnap.availableKg - entry.returnedKg < -0.001) {
+        return "${entry.returnStoreKey} stock on $dateStr was already sold. Changing the ${SarimFormat.formatKg(entry.returnedKg)} return would make stock negative."
+      }
+      val projected = projectedStoreStockAfterProductionDelete(
+        storeKey = entry.returnStoreKey,
+        excludingProdId = entry.returnEntryId,
+        production = production,
+        stockTransfers = stockTransfers,
+        settlements = settlements.filter { it.id != entry.id },
+        sales = sales,
+      )
+      if (projected < -0.001) {
+        return "Store stock on ${entry.returnStoreKey} was already sold. Removing the ${SarimFormat.formatKg(entry.returnedKg)} return would leave it short by ${SarimFormat.formatKg(abs(projected))}."
       }
     }
     return null

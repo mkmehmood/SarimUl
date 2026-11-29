@@ -1613,7 +1613,16 @@ class SarimRepository(
       allCusts.firstOrNull { !it.isRepCustomer && it.name.equals(effectiveCustomerName, ignoreCase = true) }
     } else null
     val fallbackStorePrice = store?.salePricePerKg ?: 400.0
-    val anticipatedPricePerKg = existingCustMatch?.customSalePrice ?: repPriceContact?.customSalePrice ?: fallbackStorePrice
+    val isSameSaleBasis = existing != null && mode == "SALE" && existing.mode == "SALE" &&
+      existing.isRepSale == isRepSale && (
+        isRepSale ||
+          (existing.storeKey == (store?.storeKey ?: "") && existing.customerName.equals(effectiveCustomerName, true))
+      )
+    val lockedUnitPrice = if (isSameSaleBasis && existing!!.pricePerKg > 0.0) existing.pricePerKg else null
+    val effectiveCostPerKg = if (isSameSaleBasis && existing!!.quantityKg > 0.0) existing.totalCost / existing.quantityKg else costPerKg
+    val effectiveCostSource = if (isSameSaleBasis && !existing!!.costSource.isNullOrBlank()) existing.costSource else costSource
+
+    val anticipatedPricePerKg = lockedUnitPrice ?: existingCustMatch?.customSalePrice ?: repPriceContact?.customSalePrice ?: fallbackStorePrice
     val anticipatedTotal = if (mode == "SALE") SarimLinkEngine.round2(quantityKg * anticipatedPricePerKg) else amountReceived
 
     if (existing != null) {
@@ -1654,7 +1663,7 @@ class SarimRepository(
       )
     }
 
-    val pricePerKg = cust?.customSalePrice ?: repPriceContact?.customSalePrice ?: fallbackStorePrice
+    val pricePerKg = lockedUnitPrice ?: cust?.customSalePrice ?: repPriceContact?.customSalePrice ?: fallbackStorePrice
 
     val allSalesNow = dao.getAllSales()
     val allSettlementsNow = dao.getAllSettlements()
@@ -1732,7 +1741,7 @@ class SarimRepository(
       "COLLECTION" -> if (allocList.isNotEmpty()) cashLeftForCollection else amountReceived
       else -> amountReceived
     }
-    val totalCost = if (mode == "SALE") SarimLinkEngine.round2(quantityKg * costPerKg) else 0.0
+    val totalCost = if (mode == "SALE") SarimLinkEngine.round2(quantityKg * effectiveCostPerKg) else 0.0
     val profit = when (mode) {
       "SALE" -> SarimLinkEngine.round2(totalValue - totalCost)
       "COLLECTION" -> totalValue
@@ -1830,12 +1839,13 @@ class SarimRepository(
       supplyDate = dateStr,
       timeStr = existing?.timeStr?.takeIf { it.isNotBlank() } ?: SarimFormat.formatTime(now),
       customerPhone = cust?.phone ?: "",
-      creditReceived = (effectivePaymentType == "CASH" || mode == "COLLECTION"),
+      creditReceived = (effectivePaymentType == "CASH" || mode == "COLLECTION" ||
+        (existing != null && existing.partialPaymentReceived >= totalValue - 0.01 && totalValue > 0.0)),
       isCollection = (mode == "COLLECTION"),
       ledgerId = ledgerId,
       notes = notes.trim(),
       transactionType = existing?.transactionType ?: mode,
-      costSource = costSource ?: if (mode == "SALE" && store != null) "store" else existing?.costSource,
+      costSource = effectiveCostSource ?: if (mode == "SALE" && store != null) "store" else existing?.costSource,
       affectsInventory = !isRepSale && mode == "SALE",
       isMoneyOut = (mode == "MONEY_OUT"),
       isRepReturn = false,
@@ -3032,9 +3042,6 @@ class SarimRepository(
   suspend fun saveCalculatorSettlement(settlement: CalculatorSettlementEntity) {
     val now = System.currentTimeMillis()
     val existing = dao.getAllSettlements().firstOrNull { it.id == settlement.id && !it.isDeleted }
-    if (existing != null) {
-      revertSettlementLinks(existing, now, groupId = null)
-    }
 
     val dateStr = settlement.dateStr.ifBlank { SarimFormat.dateInput(settlement.dateEpoch) }
     val statusClass = when {
@@ -3048,6 +3055,96 @@ class SarimRepository(
     }
     JsonCodecs.decodeLineItems(settlement.commissionItemsJson).forEach {
       appendCategoryToKv("commission_categories", it.category, now)
+    }
+
+    val history = existing?.let { JsonCodecs.decodeEditHistory(it.editHistoryJson) }?.toMutableList() ?: mutableListOf()
+    if (existing != null) {
+      val origDateStr = existing.dateStr.ifBlank { SarimFormat.dateInput(existing.dateEpoch) }
+      val changes = SarimLinkEngine.buildEditDiffs(
+        listOf(
+          QuadrupleDiff("seller", "Rep", existing.repName, settlement.repName),
+          QuadrupleDiff("dateStr", "Date", origDateStr, dateStr),
+          QuadrupleDiff("totalSold", "Total Sold", existing.totalSoldKg.toString(), settlement.totalSoldKg.toString()),
+          QuadrupleDiff("returned", "Returned", existing.returnedKg.toString(), settlement.returnedKg.toString()),
+          QuadrupleDiff("expired", "Expired", existing.expiredKg.toString(), settlement.expiredKg.toString()),
+          QuadrupleDiff("shared", "Shared", existing.sharedDeductionKg.toString(), settlement.sharedDeductionKg.toString()),
+          QuadrupleDiff("creditQty", "Credit Qty", existing.creditSalesQty.toString(), settlement.creditSalesQty.toString()),
+          QuadrupleDiff("prevColl", "Recovered Credit", existing.recoveredCredit.toString(), settlement.recoveredCredit.toString()),
+          QuadrupleDiff("fieldExpenses", "Field Expenses", existing.fieldExpenses.toString(), settlement.fieldExpenses.toString()),
+          QuadrupleDiff("commissionPaid", "Comm Paid", existing.commissionPaid.toString(), settlement.commissionPaid.toString()),
+          QuadrupleDiff("received", "Cash Received", existing.receivedCash.toString(), settlement.receivedCash.toString()),
+          QuadrupleDiff("status", "Status", existing.status, settlement.status),
+        )
+      )
+      history.add(0, EditHistoryEntry(now, "Edited Settlement · ${settlement.repName}", by = creatorName().orEmpty().ifBlank { "Admin" }, changes = changes))
+    }
+
+    val isFullEdit = if (existing == null) {
+      false
+    } else {
+      val origDateStr = existing.dateStr.ifBlank { SarimFormat.dateInput(existing.dateEpoch) }
+      val origRetType = existing.returnType ?: if (!existing.returnRep.isNullOrBlank()) "TRANSFER" else "RETURN"
+      val newRetType = settlement.returnType ?: if (!settlement.returnRep.isNullOrBlank()) "TRANSFER" else "RETURN"
+      val origRetTarget = if (origRetType.equals("TRANSFER", true)) existing.returnRep.orEmpty() else existing.returnStoreKey
+      val newRetTarget = if (newRetType.equals("TRANSFER", true)) settlement.returnRep.orEmpty() else settlement.returnStoreKey
+      !settlement.repName.equals(existing.repName, ignoreCase = false) ||
+        dateStr != origDateStr ||
+        kotlin.math.abs(SarimLinkEngine.round2(settlement.totalSoldKg) - SarimLinkEngine.round2(existing.totalSoldKg)) > 0.005 ||
+        kotlin.math.abs(SarimLinkEngine.round2(settlement.returnedKg) - SarimLinkEngine.round2(existing.returnedKg)) > 0.005 ||
+        kotlin.math.abs(SarimLinkEngine.round2(settlement.expiredKg) - SarimLinkEngine.round2(existing.expiredKg)) > 0.005 ||
+        (settlement.returnedKg > 0.0001 && (
+          !newRetType.equals(origRetType, ignoreCase = true) ||
+            !newRetTarget.equals(origRetTarget, ignoreCase = true)
+          ))
+    }
+
+    if (existing != null && !isFullEdit) {
+      if (com.example.data.backup.YearCloseMerge.isMergedId(existing.id) || existing.isMerged) {
+        throw IllegalStateException("Merged opening balance records cannot be modified or deleted.")
+      }
+      var touchedLedger = false
+      dao.getAllDailyLedger().filter { !it.isDeleted && it.sourceType == "CALCULATOR" && it.sourceId == existing.id }.forEach { l ->
+        dao.softDeleteLedgerEntry(l.id, now)
+        touchedLedger = true
+      }
+      val quickUpdated = settlement.copy(
+        fromDateEpoch = existing.fromDateEpoch,
+        dateStr = dateStr,
+        returnStoreKey = existing.returnStoreKey,
+        returnLogId = existing.returnLogId,
+        returnEntryId = existing.returnEntryId,
+        transferSaleId = existing.transferSaleId,
+        returnRep = existing.returnRep,
+        returnType = existing.returnType,
+        statusClass = statusClass,
+        expiredApplied = existing.expiredApplied,
+        linkedSalesIdsJson = existing.linkedSalesIdsJson,
+        linkedRepSalesIdsJson = existing.linkedRepSalesIdsJson,
+        linkedRepReturnIdsJson = existing.linkedRepReturnIdsJson,
+        editHistoryJson = JsonCodecs.encodeEditHistory(history.take(100)),
+        isEdited = true,
+        editedAt = editedAtIso(now),
+        isMerged = existing.isMerged,
+        createdAt = existing.createdAt,
+        syncPending = true,
+        updatedAt = now,
+      )
+      dao.upsertSettlement(quickUpdated)
+      enqueueOutboxSet(SarimWebSchema.COL_CALCULATOR, quickUpdated.id, SarimWebSchema.settlementToMap(quickUpdated))
+      writeCalculatorLedgerEntries(quickUpdated, dateStr, now, touchedLedger)
+      return
+    }
+
+    if (existing != null) {
+      SarimLinkEngine.getCalcEditBlockReason(
+        entry = existing,
+        settlements = dao.getAllSettlements(),
+        sales = dao.getAllSales(),
+        production = dao.getAllProductionEntries(),
+        stockTransfers = dao.getAllStockTransfers(),
+        rawMaterials = dao.getAllRawMaterials(),
+      )?.let { msg -> throw IllegalStateException(msg) }
+      revertSettlementLinks(existing, now, groupId = null)
     }
 
     var returnLogId: String? = null
@@ -3120,7 +3217,24 @@ class SarimRepository(
       dao.upsertReturnLog(log)
       enqueueOutboxSet(SarimWebSchema.COL_RETURNS, log.id, SarimWebSchema.returnLogToMap(log))
 
-      val retStore = dao.getAllStores().firstOrNull { it.storeKey == settlement.returnStoreKey }
+      val allStores = dao.getAllStores()
+      val allProduction = dao.getAllProductionEntries()
+      val allFormulas = dao.getAllFormulas()
+      val allMaterials = dao.getAllRawMaterials()
+      val retStore = allStores.firstOrNull { it.storeKey == settlement.returnStoreKey }
+      val retSalePrice = retStore?.salePricePerKg ?: 0.0
+      val retCostPerKg = com.example.util.CostIndex.build(allProduction).costPerKgOrFormula(
+        storeKey = settlement.returnStoreKey,
+        dateStr = dateStr,
+        stores = allStores,
+        production = allProduction,
+        formulas = allFormulas,
+        materials = allMaterials,
+      )
+      val retTotalCost = SarimLinkEngine.round2(settlement.returnedKg * retCostPerKg)
+      val retTotalValue = SarimLinkEngine.round2(settlement.returnedKg * retSalePrice)
+      val retTotalProfit = SarimLinkEngine.round2(retTotalValue - retTotalCost)
+      val retProfitPerKg = SarimLinkEngine.round2(retSalePrice - retCostPerKg)
       val prodReturn = ProductionEntryEntity(
         id = SarimUuid.generateUUID(SarimUuid.PREFIX_RET, tsMs = now),
         dateEpoch = settlement.dateEpoch,
@@ -3133,19 +3247,21 @@ class SarimRepository(
         netWeightKg = settlement.returnedKg,
         formulaUnitsUsed = 0.0,
         formulaUnitCost = 0.0,
-        totalFormulaCost = 0.0,
-        costPerKg = if (settlement.netSoldKg > 0.0001) settlement.totalCost / settlement.netSoldKg else 0.0,
-        salePricePerKg = retStore?.salePricePerKg ?: 0.0,
-        profitPerKg = 0.0,
-        totalValue = 0.0,
-        totalProfit = 0.0,
+        totalFormulaCost = retTotalCost,
+        costPerKg = retCostPerKg,
+        salePricePerKg = retSalePrice,
+        profitPerKg = retProfitPerKg,
+        totalValue = retTotalValue,
+        totalProfit = retTotalProfit,
         dateStr = dateStr,
         timeStr = SarimFormat.formatTime(now),
         isReturn = true,
         returnedBy = settlement.repName,
-        returnNote = "Rep settlement return",
+        returnNote = "Returned by ${settlement.repName}",
         returnLogId = returnLogId,
+        createdBy = creatorName(),
         syncPending = true,
+        createdAt = now,
         updatedAt = now,
       )
       returnEntryId = prodReturn.id
@@ -3210,6 +3326,11 @@ class SarimRepository(
       linkedSalesIdsJson = JsonCodecs.encodeStrings(linkedSalesIds),
       linkedRepSalesIdsJson = JsonCodecs.encodeStrings(linkedRepSalesIds),
       linkedRepReturnIdsJson = JsonCodecs.encodeStrings(coveredReturnIds),
+      editHistoryJson = JsonCodecs.encodeEditHistory(history.take(100)),
+      isEdited = existing != null,
+      editedAt = if (existing != null) editedAtIso(now) else null,
+      isMerged = existing?.isMerged == true,
+      createdAt = existing?.createdAt ?: settlement.createdAt,
       syncPending = true,
       updatedAt = now,
     )
@@ -3230,6 +3351,16 @@ class SarimRepository(
       }
     }
 
+    writeCalculatorLedgerEntries(updatedSettlement, dateStr, now, touchedBefore = false)
+  }
+
+  private suspend fun writeCalculatorLedgerEntries(
+    settlement: CalculatorSettlementEntity,
+    dateStr: String,
+    now: Long,
+    touchedBefore: Boolean,
+  ) {
+    var touched = touchedBefore
     if (settlement.addToLedger) {
       val calcLink = JsonCodecs.encodeLedgerLink(mapOf("calcId" to settlement.id))
       if (settlement.receivedCash > 0.0) {
@@ -3249,6 +3380,7 @@ class SarimRepository(
             updatedAt = now,
           )
         )
+        touched = true
       }
       if (settlement.fieldExpenses > 0.0) {
         dao.upsertLedgerEntry(
@@ -3267,6 +3399,7 @@ class SarimRepository(
             updatedAt = now,
           )
         )
+        touched = true
       }
       if (settlement.commissionPaid > 0.0) {
         dao.upsertLedgerEntry(
@@ -3285,14 +3418,23 @@ class SarimRepository(
             updatedAt = now,
           )
         )
+        touched = true
       }
-      touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
     }
+    if (touched) touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
   }
 
   suspend fun deleteSettlement(id: String) {
     val now = System.currentTimeMillis()
     val s = dao.getAllSettlements().firstOrNull { it.id == id } ?: return
+    SarimLinkEngine.getCalcEditBlockReason(
+      entry = s,
+      settlements = dao.getAllSettlements(),
+      sales = dao.getAllSales(),
+      production = dao.getAllProductionEntries(),
+      stockTransfers = dao.getAllStockTransfers(),
+      rawMaterials = dao.getAllRawMaterials(),
+    )?.let { msg -> throw IllegalStateException(msg) }
     val groupId = SarimUuid.generateUUID("${SarimUuid.PREFIX_GRP}_calc", tsMs = now)
 
     revertSettlementLinks(s, now, groupId = groupId)
