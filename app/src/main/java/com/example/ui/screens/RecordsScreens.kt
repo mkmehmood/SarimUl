@@ -568,9 +568,8 @@ fun AddRawMaterialScreen(
           Box(modifier = Modifier.weight(1.4f)) {
             SarimSearchFieldWithDropdown(
               value = materialName,
-              onValueChange = { materialName = it },
+              onValueChange = { materialName = it.take(80) },
               label = "Search or add material",
-              maxLength = 80,
               placeholder = "Search saved materials or type a new one",
               suggestions = materials.map { it.name },
               onSuggestionSelected = { picked ->

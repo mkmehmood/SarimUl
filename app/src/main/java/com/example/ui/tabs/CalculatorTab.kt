@@ -1058,9 +1058,8 @@ private fun LineItemsPopupDialog(
         Text(caption, color = palette.textMuted, fontSize = 12.sp)
         SarimSearchFieldWithDropdown(
           value = catText,
-          onValueChange = { catText = it },
+          onValueChange = { catText = it.take(80) },
           label = "Category",
-          maxLength = 80,
           placeholder = categoryPlaceholder,
           suggestions = knownCategories,
           onSuggestionSelected = { catText = it },

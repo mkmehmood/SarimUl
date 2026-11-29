@@ -181,9 +181,8 @@ fun RepSalesTab(
           Box(modifier = Modifier.weight(1f)) {
             SarimSearchFieldWithDropdown(
               value = customerName,
-              onValueChange = { customerName = it },
+              onValueChange = { customerName = it.take(80) },
               label = "Customer Name",
-              maxLength = 80,
               placeholder = "Search customer...",
               suggestions = repCustomers.map { it.name },
               onSuggestionSelected = { customerName = it },

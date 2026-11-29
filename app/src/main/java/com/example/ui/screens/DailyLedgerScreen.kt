@@ -677,9 +677,8 @@ fun DailyLedgerScreen(
           }
           SarimSearchFieldWithDropdown(
             value = selectedCategory,
-            onValueChange = { selectedCategory = it },
+            onValueChange = { selectedCategory = it.take(80) },
             label = "Category",
-            maxLength = 80,
             placeholder = "Search or type category...",
             suggestions = allSuggestions,
             onSuggestionSelected = { selectedCategory = it },

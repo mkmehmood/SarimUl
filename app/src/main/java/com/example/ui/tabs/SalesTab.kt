@@ -260,9 +260,8 @@ fun SalesTab(
             } else {
             SarimSearchFieldWithDropdown(
               value = customerName,
-              onValueChange = { customerName = it },
+              onValueChange = { customerName = it.take(80) },
               label = "Customer Name",
-              maxLength = 80,
               placeholder = "Search or type new...",
               suggestions = directCustomers.map { it.name },
               onSuggestionSelected = { customerName = it },
