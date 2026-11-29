@@ -86,7 +86,7 @@ fun CustomerDetailsScreen(
     state.sales.filter {
       !it.isDeleted && it.isRepSale == customer.isRepCustomer &&
         (it.customerId == customer.id || it.customerName.equals(customer.name, ignoreCase = true))
-    }.sortedByDescending { it.dateEpoch }
+    }.sortedWith(com.example.util.TxOrder.sales.reversed())
   }
 
   var searchQuery by remember { mutableStateOf("") }

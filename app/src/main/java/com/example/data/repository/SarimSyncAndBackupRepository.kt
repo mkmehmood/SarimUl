@@ -2206,6 +2206,35 @@ class SarimSyncAndBackupRepository(
     )
   }
 
+  /** Per-collection result of [verifyTimestamps]. */
+  data class TimestampCheck(val collection: String, val total: Int, val missing: Int, val updatedBeforeCreated: Int, val inFuture: Int) {
+    val issues: Int get() = missing + updatedBeforeCreated + inFuture
+  }
+
+  /**
+   * Read-only counterpart of the web "verify timestamp consistency" tool. Flags records with no timestamp,
+   * an update time earlier than the creation time, or a time more than a day in the future.
+   */
+  suspend fun verifyTimestamps(now: Long = System.currentTimeMillis()): List<TimestampCheck> {
+    val limit = now + 24L * 60 * 60 * 1000
+    fun check(name: String, rows: List<Pair<Long, Long>>) = TimestampCheck(
+      collection = name,
+      total = rows.size,
+      missing = rows.count { (c, u) -> c <= 0L || u <= 0L },
+      updatedBeforeCreated = rows.count { (c, u) -> c > 0L && u > 0L && u < c },
+      inFuture = rows.count { (c, u) -> c > limit || u > limit },
+    )
+    return listOf(
+      check("Production", dao.getAllProductionEntries().filter { !it.isDeleted }.map { it.createdAt to it.updatedAt }),
+      check("Sales", dao.getAllSales().filter { !it.isDeleted && !it.isRepSale }.map { it.createdAt to it.updatedAt }),
+      check("Rep sales", dao.getAllSales().filter { !it.isDeleted && it.isRepSale }.map { it.createdAt to it.updatedAt }),
+      check("Customers", dao.getAllCustomers().filter { !it.isDeleted }.map { it.createdAt to it.updatedAt }),
+      check("Payments", dao.getAllPaymentTransactions().filter { !it.isDeleted }.map { it.createdAt to it.updatedAt }),
+      check("Expenses", dao.getAllExpenses().filter { !it.isDeleted }.map { it.createdAt to it.updatedAt }),
+      check("Calculator", dao.getAllSettlements().filter { !it.isDeleted }.map { it.createdAt to it.updatedAt }),
+    )
+  }
+
   suspend fun deduplicateAllData(): Int {
     val now = System.currentTimeMillis()
     var removed = 0

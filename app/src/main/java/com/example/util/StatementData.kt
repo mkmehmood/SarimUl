@@ -47,7 +47,7 @@ object StatementData {
     else -> "${amt(-b, hide)} CR"
   }
   private fun kgNum(v: Double) = SarimFormat.formatQty(v, 3)
-  private fun saleOrder() = compareBy<SaleTransactionEntity>({ it.dateEpoch }, { it.createdAt })
+  private fun saleOrder(): Comparator<SaleTransactionEntity> = TxOrder.sales
   private fun payOrder() = compareBy<PaymentTransactionEntity>({ it.dateEpoch }, { it.createdAt })
 
   private fun saleDebitCredit(t: SaleTransactionEntity): Pair<Double, Double> = when {

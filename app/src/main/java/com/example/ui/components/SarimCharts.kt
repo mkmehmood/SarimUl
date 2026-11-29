@@ -267,6 +267,26 @@ fun ColumnBarChart(
           }
         }
       }
+      // Dashed average line, like the web column chart.
+      if (safeValues.size > 1) {
+        val avg = safeValues.average()
+        val avgY = if (!hasNeg) size.height - ((avg / totalSpan).toFloat().coerceIn(0f, 1f)) * (size.height * 0.9f)
+        else zeroY - ((avg / totalSpan).toFloat().coerceIn(-1f, 1f)) * usableH
+        drawLine(
+          color = palette.textMuted.copy(alpha = 0.7f),
+          start = Offset(0f, avgY),
+          end = Offset(size.width, avgY),
+          strokeWidth = 1.dp.toPx(),
+          pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx())),
+        )
+      }
+    }
+    if (safeValues.size > 1) {
+      Text(
+        "Average: ${SarimFormat.formatSouthAsian(safeValues.average())}",
+        color = palette.textMuted,
+        style = TabularNumberStyle.copy(fontSize = 11.sp),
+      )
     }
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
       labels.forEach { lbl ->

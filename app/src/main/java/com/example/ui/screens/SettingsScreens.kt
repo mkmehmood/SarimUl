@@ -1043,6 +1043,11 @@ users/{uid} (root workspace doc: roles, approved, ownerUid, lastWrite)
         }
 
         if (state.isAdmin) {
+          SarimPrimaryButton(
+            text = "Verify Timestamps",
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { viewModel.runTimestampCheck() },
+          )
           SarimDangerButton(
             text = "Deduplicate All Data",
             icon = Icons.Rounded.DeleteSweep,
