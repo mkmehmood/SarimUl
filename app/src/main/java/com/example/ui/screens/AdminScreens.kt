@@ -16,8 +16,10 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.*
+import androidx.credentials.CredentialManager
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.AppAccountEntity
 import com.example.data.model.RolesHelper
 import com.example.data.model.UserRole
 import com.example.data.repository.SarimLinkEngine
@@ -55,11 +58,14 @@ fun AppAccountsScreen(
   viewModel: SarimViewModel,
 ) {
   val palette = LocalSarimPalette.current
+  val context = LocalContext.current
+  val credentialManager = remember(context) { CredentialManager.create(context) }
   var email by remember { mutableStateOf("") }
   var password by remember { mutableStateOf("") }
   var showPassword by remember { mutableStateOf(false) }
   var fullName by remember { mutableStateOf("") }
   var selectedRoles by remember { mutableStateOf(setOf(UserRole.REP)) }
+  var passwordTarget by remember { mutableStateOf<AppAccountEntity?>(null) }
 
   LaunchedEffect(state.currentUid, state.isOnline) {
     viewModel.refreshAccounts()
@@ -218,6 +224,19 @@ fun AppAccountsScreen(
                     fontWeight = FontWeight.Medium,
                   )
                 }
+                IconButton(
+                  enabled = !state.isAccountActionBusy,
+                  onClick = { passwordTarget = acct },
+                  modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("acct_pwd_$targetUid"),
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.VpnKey,
+                    contentDescription = "Update password",
+                    tint = palette.cyan,
+                  )
+                }
                 if (!isOwner && !isSelf) {
                   IconButton(
                     enabled = !state.isAccountActionBusy,
@@ -270,6 +289,194 @@ fun AppAccountsScreen(
     }
     Spacer(Modifier.height(24.dp))
   }
+
+  passwordTarget?.let { targetAcct ->
+    val targetUid = targetAcct.uid.ifBlank { targetAcct.id }
+    val isSelfTarget = targetUid == state.currentUid
+    RegisteredAccountPasswordDialog(
+      account = targetAcct,
+      isSelf = isSelfTarget,
+      isBusy = state.isAccountActionBusy,
+      onDismiss = { if (!state.isAccountActionBusy) passwordTarget = null },
+      onSubmitUpdate = { currentPwd, newPwd, onInlineError ->
+        viewModel.updateRegisteredAccountPassword(
+          context = context,
+          credentialManager = credentialManager,
+          acct = targetAcct,
+          currentPassword = currentPwd,
+          newPassword = newPwd,
+          onDismissDialog = { passwordTarget = null },
+          onInlineError = onInlineError,
+        )
+      },
+      onSendResetEmail = {
+        viewModel.sendAccountPasswordReset(
+          acct = targetAcct,
+          onDismissDialog = { passwordTarget = null },
+        )
+      },
+    )
+  }
+}
+
+@Composable
+private fun RegisteredAccountPasswordDialog(
+  account: AppAccountEntity,
+  isSelf: Boolean,
+  isBusy: Boolean,
+  onDismiss: () -> Unit,
+  onSubmitUpdate: (currentPassword: String, newPassword: String, onInlineError: (String) -> Unit) -> Unit,
+  onSendResetEmail: () -> Unit,
+) {
+  val palette = LocalSarimPalette.current
+  val scheme = MaterialTheme.colorScheme
+  var currentPassword by remember(account.uid, account.id) { mutableStateOf("") }
+  var newPassword by remember(account.uid, account.id) { mutableStateOf("") }
+  var confirmPassword by remember(account.uid, account.id) { mutableStateOf("") }
+  var showCurrent by remember { mutableStateOf(false) }
+  var showNew by remember { mutableStateOf(false) }
+  var inlineError by remember(account.uid, account.id) { mutableStateOf("") }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    shape = RoundedCornerShape(28.dp),
+    containerColor = scheme.surfaceContainerLow,
+    title = {
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+          text = "Update Login Password",
+          color = palette.textPrimary,
+          fontWeight = FontWeight.Bold,
+          fontSize = 18.sp,
+        )
+        Text(
+          text = "${account.name.ifBlank { account.email }} • ${account.email}",
+          color = palette.textMuted,
+          fontSize = 12.5.sp,
+        )
+      }
+    },
+    text = {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Text(
+          text = if (isSelf) {
+            "Set or update the login password for your account. Email & Password and Google Sign-In automatically open the exact same account."
+          } else {
+            "Enter the account's current password to set a new password immediately, or tap Send Reset Email if the user signs in with Google or forgot their password."
+          },
+          color = palette.textMuted,
+          fontSize = 12.5.sp,
+          lineHeight = 18.sp,
+        )
+
+        SarimTextField(
+          value = currentPassword,
+          onValueChange = { currentPassword = it; inlineError = "" },
+          label = if (isSelf) "Current Password (optional)" else "Current Password (for direct update)",
+          placeholder = if (isSelf) "Leave blank unless prompted" else "Current password or leave blank to reset",
+          isPassword = true,
+          passwordVisible = showCurrent,
+          keyboardType = KeyboardType.Password,
+          trailingContent = {
+            IconButton(
+              onClick = { showCurrent = !showCurrent },
+              modifier = Modifier.minimumInteractiveComponentSize().testTag("acct_pwd_toggle_current"),
+            ) {
+              Icon(
+                imageVector = if (showCurrent) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                contentDescription = if (showCurrent) "Hide current password" else "Show current password",
+                tint = palette.textMuted,
+              )
+            }
+          },
+          testTag = "acct_pwd_current_input",
+        )
+
+        SarimTextField(
+          value = newPassword,
+          onValueChange = { newPassword = it; inlineError = "" },
+          label = "New Password",
+          placeholder = "Minimum 6 characters",
+          isPassword = true,
+          passwordVisible = showNew,
+          keyboardType = KeyboardType.Password,
+          trailingContent = {
+            IconButton(
+              onClick = { showNew = !showNew },
+              modifier = Modifier.minimumInteractiveComponentSize().testTag("acct_pwd_toggle_new"),
+            ) {
+              Icon(
+                imageVector = if (showNew) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                contentDescription = if (showNew) "Hide new password" else "Show new password",
+                tint = palette.textMuted,
+              )
+            }
+          },
+          testTag = "acct_pwd_new_input",
+        )
+
+        SarimTextField(
+          value = confirmPassword,
+          onValueChange = { confirmPassword = it; inlineError = "" },
+          label = "Confirm New Password",
+          placeholder = "Re-enter new password",
+          isPassword = true,
+          passwordVisible = showNew,
+          keyboardType = KeyboardType.Password,
+          testTag = "acct_pwd_confirm_input",
+        )
+
+        if (inlineError.isNotBlank()) {
+          SarimCallout(text = inlineError, toneColor = palette.red)
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          SarimPrimaryButton(
+            text = if (isBusy) "Updating..." else "Update Password",
+            enabled = !isBusy,
+            testTag = "acct_pwd_submit_btn",
+            onClick = {
+              inlineError = ""
+              if (newPassword.length < 6) {
+                inlineError = "New password must be at least 6 characters."
+                return@SarimPrimaryButton
+              }
+              if (newPassword != confirmPassword) {
+                inlineError = "New password and confirmation do not match."
+                return@SarimPrimaryButton
+              }
+              onSubmitUpdate(currentPassword, newPassword) { err ->
+                inlineError = err
+              }
+            },
+          )
+          SarimSecondaryButton(
+            text = "Send Reset Email",
+            modifier = Modifier.fillMaxWidth(),
+            testTag = "acct_pwd_reset_email_btn",
+            onClick = {
+              if (!isBusy) onSendResetEmail()
+            },
+          )
+        }
+      }
+    },
+    confirmButton = {},
+    dismissButton = {
+      TextButton(
+        enabled = !isBusy,
+        onClick = onDismiss,
+        modifier = Modifier.minimumInteractiveComponentSize().testTag("acct_pwd_cancel_btn"),
+      ) {
+        Text("Cancel", color = palette.textMuted)
+      }
+    },
+  )
 }
 
 @Composable

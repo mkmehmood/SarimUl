@@ -99,6 +99,12 @@ sealed interface AdminAccountPrepareResult {
   data class Blocked(val title: String, val message: String) : AdminAccountPrepareResult
 }
 
+sealed interface AdminPasswordUpdateResult {
+  data object Updated : AdminPasswordUpdateResult
+  data class NeedsResetEmail(val message: String) : AdminPasswordUpdateResult
+  data class Failure(val message: String) : AdminPasswordUpdateResult
+}
+
 data class PendingSubmitItem(
   val collection: String,
   val docId: String,
@@ -764,6 +770,7 @@ class FirebaseSyncManager(
     context: Context,
     credentialManager: CredentialManager,
     newPassword: String,
+    currentPassword: String = "",
   ): Result<Set<String>> {
     if (!isFirebaseConfigured) {
       return Result.failure(IllegalStateException("Firebase is not configured."))
@@ -788,14 +795,30 @@ class FirebaseSyncManager(
         try {
           applyChange(user)
         } catch (_: FirebaseAuthRecentLoginRequiredException) {
-          when (val tokenRes = acquireGoogleIdToken(context, credentialManager, silentFirst = false, targetEmail = email)) {
-            is GoogleTokenAcquireResult.Success -> {
-              user.reauthenticate(GoogleAuthProvider.getCredential(tokenRes.idToken, null)).await()
-              applyChange(user)
+          var reauthenticated = false
+          if (currentPassword.isNotBlank() && hasPasswordProvider(user)) {
+            val reauthRes = runCatching {
+              user.reauthenticate(EmailAuthProvider.getCredential(email, currentPassword)).await()
             }
-            is GoogleTokenAcquireResult.Cancelled -> throw IllegalStateException("Google verification was cancelled.")
-            is GoogleTokenAcquireResult.Failure -> throw IllegalStateException(tokenRes.message)
+            if (reauthRes.isSuccess) {
+              reauthenticated = true
+            }
           }
+          if (!reauthenticated) {
+            when (val tokenRes = acquireGoogleIdToken(context, credentialManager, silentFirst = false, targetEmail = email)) {
+              is GoogleTokenAcquireResult.Success -> {
+                user.reauthenticate(GoogleAuthProvider.getCredential(tokenRes.idToken, null)).await()
+              }
+              is GoogleTokenAcquireResult.Cancelled -> throw IllegalStateException("Google verification was cancelled.")
+              is GoogleTokenAcquireResult.Failure -> {
+                if (currentPassword.isNotBlank()) {
+                  throw IllegalStateException("Could not verify current password. Use Google Sign-In or send a password reset email.")
+                }
+                throw IllegalStateException(tokenRes.message)
+              }
+            }
+          }
+          applyChange(user)
         }
         runCatching { user.reload().await() }
         val providers = currentAuthProviders().toList()
@@ -814,54 +837,90 @@ class FirebaseSyncManager(
     }
   }
 
-  suspend fun linkGoogleToCurrentUser(
+  /**
+   * Updates the login password for any Registered Account in App Accounts:
+   * - For the currently signed-in account (`targetUid == auth.currentUser?.uid`): updates/links password
+   *   directly on the active session (with current-password or Google reauthentication if needed).
+   * - For another registered account: signs into the isolated `_adminCreate` secondary Auth instance
+   *   using the supplied current password and applies `updatePassword(newPassword)`, or returns
+   *   `NeedsResetEmail` when the current password is unknown / Google-only so the admin can dispatch
+   *   a reset email in one tap.
+   */
+  suspend fun adminUpdateRegisteredAccountPassword(
     context: Context,
     credentialManager: CredentialManager,
-  ): Result<Set<String>> {
+    targetAcct: AppAccountEntity,
+    currentPassword: String,
+    newPassword: String,
+  ): AdminPasswordUpdateResult {
     if (!isFirebaseConfigured) {
-      return Result.failure(IllegalStateException("Firebase is not configured."))
+      return AdminPasswordUpdateResult.Failure("Firebase is not configured. Cloud account management requires Firebase.")
     }
-    val user = _auth?.currentUser
-      ?: return Result.failure(IllegalStateException("You must be signed in to link Google Sign-In."))
-    if (hasGoogleProvider(user)) {
-      return Result.success(currentAuthProviders())
+    if (newPassword.length < 6) {
+      return AdminPasswordUpdateResult.Failure("New password must be at least 6 characters.")
     }
+    val targetUid = targetAcct.uid.ifBlank { targetAcct.id }
+    val targetEmail = targetAcct.email.trim().lowercase()
+    if (targetEmail.isBlank()) {
+      return AdminPasswordUpdateResult.Failure("This registered account does not have an email address.")
+    }
+
+    val selfUid = _auth?.currentUser?.uid.orEmpty()
+    if (targetUid == selfUid && selfUid.isNotBlank()) {
+      val selfRes = linkOrUpdateCurrentUserPassword(
+        context = context,
+        credentialManager = credentialManager,
+        newPassword = newPassword,
+        currentPassword = currentPassword,
+      )
+      return selfRes.fold(
+        onSuccess = { AdminPasswordUpdateResult.Updated },
+        onFailure = { AdminPasswordUpdateResult.Failure(it.message ?: "Unable to update password.") },
+      )
+    }
+
+    if (currentPassword.isBlank()) {
+      return AdminPasswordUpdateResult.NeedsResetEmail(
+        "Enter ${targetAcct.name.ifBlank { targetEmail }}'s current password to update it directly, or send them a Firebase password reset email."
+      )
+    }
+
+    val secondaryAuth = try {
+      getOrCreateSecondaryAuth()
+    } catch (e: Exception) {
+      return AdminPasswordUpdateResult.Failure(e.localizedMessage ?: "Unable to initialize secondary auth session.")
+    }
+
     return try {
-      runAuthTransaction {
-        when (val tokenRes = acquireGoogleIdToken(context, credentialManager, silentFirst = false, targetEmail = user.email)) {
-          is GoogleTokenAcquireResult.Cancelled -> {
-            Result.failure(IllegalStateException("Google sign-in cancelled."))
-          }
-          is GoogleTokenAcquireResult.Failure -> {
-            Result.failure(IllegalStateException(tokenRes.message))
-          }
-          is GoogleTokenAcquireResult.Success -> {
-            val googleCred = GoogleAuthProvider.getCredential(tokenRes.idToken, null)
-            try {
-              user.linkWithCredential(googleCred).await()
-            } catch (collision: FirebaseAuthUserCollisionException) {
-              return@runAuthTransaction Result.failure(
-                IllegalStateException(
-                  "This Google account already has a separate Firebase login. Sign out and use Continue with Google (with your password entered if needed) to consolidate them."
-                )
-              )
-            }
-            runCatching { user.reload().await() }
-            val providers = currentAuthProviders().toList()
-            runCatching {
-              db.collection("users").document(user.uid).set(
-                mapOf("authProviders" to providers, "lastLoginAt" to System.currentTimeMillis()),
-                SetOptions.merge(),
-              ).await()
-            }
-            Result.success(providers.toSet())
-          }
+      val cred = try {
+        secondaryAuth.signInWithEmailAndPassword(targetEmail, currentPassword).await()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        val code = (e as? FirebaseAuthException)?.errorCode
+        return if (code in setOf("ERROR_INVALID_CREDENTIAL", "ERROR_WRONG_PASSWORD", "ERROR_USER_NOT_FOUND", "ERROR_OPERATION_NOT_ALLOWED")) {
+          AdminPasswordUpdateResult.NeedsResetEmail(
+            "Could not verify the current password for $targetEmail (or the user signs in via Google). Send a Firebase password reset email instead?"
+          )
+        } else {
+          AdminPasswordUpdateResult.Failure(mapAuthError(e))
         }
       }
+      val secUser = cred.user
+        ?: return AdminPasswordUpdateResult.Failure("Account session could not be opened.")
+      if (targetUid.isNotBlank() && secUser.uid != targetUid) {
+        return AdminPasswordUpdateResult.NeedsResetEmail(
+          "$targetEmail uses a separate Google Sign-In profile. Send a password reset email instead?"
+        )
+      }
+      secUser.updatePassword(newPassword).await()
+      AdminPasswordUpdateResult.Updated
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      Result.failure(IllegalStateException(e.localizedMessage ?: "Failed to link Google account."))
+      AdminPasswordUpdateResult.Failure(mapAuthError(e))
+    } finally {
+      runCatching { secondaryAuth.signOut() }
     }
   }
 
