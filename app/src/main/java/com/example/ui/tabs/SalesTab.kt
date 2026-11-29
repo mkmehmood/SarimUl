@@ -149,7 +149,9 @@ fun SalesTab(
     }
   }
   val inStockKg = daySnap?.availableKg ?: 0.0
-  val unitCostKg = storeStock?.avgCostPerKg ?: 0.0
+  // Web parity (profit-cost.js): production-day cost for the sale date, else the store's costed average.
+  val costIndex = remember(state.productionEntries) { com.example.util.CostIndex.build(state.productionEntries) }
+  val unitCostKg = store?.let { costIndex.costPerKg(it.storeKey, dateKey).takeIf { c -> c > 0.0 } } ?: storeStock?.avgCostPerKg ?: 0.0
   val unitPriceKg = matchedCustomer?.customSalePrice ?: repPriceContact?.customSalePrice ?: (store?.salePricePerKg ?: 400.0)
 
   val qtyNum = SarimFormat.parseSafeDouble(quantityText) ?: 0.0

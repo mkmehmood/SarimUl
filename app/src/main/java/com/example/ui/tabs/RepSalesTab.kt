@@ -126,7 +126,12 @@ fun RepSalesTab(
   val isNewCust = customerName.isNotBlank() && matchedCust == null
   val defaultStore = state.stores.firstOrNull()
   val unitPrice = matchedCust?.customSalePrice ?: (defaultStore?.salePricePerKg ?: 0.0)
-  val costPerKg = defaultStore?.let { snap?.storeMetrics?.get(it.storeKey)?.avgCostPerKg } ?: 0.0
+  // Web parity (rep-sales.js + profit-cost.js): production-day cost for the sale date, else the store average.
+  val repCostIndex = remember(state.productionEntries) { com.example.util.CostIndex.build(state.productionEntries) }
+  val costPerKg = defaultStore?.let {
+    repCostIndex.costPerKg(it.storeKey, SarimFormat.dateInput(dateEpoch)).takeIf { c -> c > 0.0 }
+      ?: snap?.storeMetrics?.get(it.storeKey)?.avgCostPerKg
+  } ?: 0.0
   val qtyNum = SarimFormat.parseSafeDouble(quantityText) ?: 0.0
   val txValue = if (mode == RepTxMode.SALE) qtyNum * unitPrice else (SarimFormat.parseSafeDouble(amountReceivedText) ?: 0.0)
 

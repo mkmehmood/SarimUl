@@ -237,7 +237,7 @@ fun CalculatorTab(
             val vals = compReps.map { r ->
               val list = periodSettlements.filter { it.repName == r }
               when (compMetric) {
-                CompChartMetric.NET_PROFIT -> list.sumOf { it.netProfit }.coerceAtLeast(0.0)
+                CompChartMetric.NET_PROFIT -> list.sumOf { it.grossRevenue - it.totalCost }.coerceAtLeast(0.0)
                 CompChartMetric.GROSS_REV -> list.sumOf { it.grossRevenue }
                 CompChartMetric.QTY_SOLD -> list.sumOf { it.netSoldKg }
               }
@@ -282,7 +282,7 @@ fun CalculatorTab(
                   "Shared (Deduction)" to { l -> SarimFormat.formatKg(l.sumOf { it.sharedDeductionKg }) },
                   "Total Cost" to { l -> SarimFormat.formatRs(l.sumOf { it.totalCost }, false, hideMoney) },
                   "Gross Revenue" to { l -> SarimFormat.formatRs(l.sumOf { it.grossRevenue }, false, hideMoney) },
-                  "Net Profit" to { l -> SarimFormat.formatRs(l.sumOf { it.netProfit }, false, hideMoney) },
+                  "Net Profit" to { l -> SarimFormat.formatRs(l.sumOf { it.grossRevenue - it.totalCost }, false, hideMoney) },
                   "Credit Issued" to { l -> SarimFormat.formatRs(l.sumOf { it.creditIssuedValue }, false, hideMoney) },
                   "Credit Recovered" to { l -> SarimFormat.formatRs(l.sumOf { it.recoveredCredit }, false, hideMoney) },
                   "Field Expenses" to { l -> SarimFormat.formatRs(l.sumOf { it.fieldExpenses }, false, hideMoney) },
@@ -310,8 +310,16 @@ fun CalculatorTab(
       val expiredKg = cycle?.expiredKg ?: 0.0
       val sharedNum = SarimFormat.parseSafeDouble(sharedQtyText) ?: 0.0
       val netSoldKg = (totalSoldKg - returnedKg - expiredKg - sharedNum).coerceAtLeast(0.0)
-      val avgUnitPrice = cycle?.avgUnitPrice ?: fallbackStorePrice
-      val totalCost = cycle?.totalCost ?: 0.0
+      // Web parity (calc-tab.js): revenue uses the default store's sale price and cost uses that store's cost
+      // per kg for the settlement date (production-day, else store average), both x net sold quantity.
+      val avgUnitPrice = state.stores.firstOrNull()?.salePricePerKg ?: 0.0
+      val calcCostIndex = com.example.util.CostIndex.build(state.productionEntries)
+      val defaultStoreKeyForCost = state.stores.firstOrNull()?.storeKey.orEmpty()
+      val costPerKgForCalc = calcCostIndex.costPerKg(defaultStoreKeyForCost, SarimFormat.dateInput(toDate))
+        .takeIf { it > 0.0 }
+        ?: cycle?.takeIf { it.totalSoldKg > 0.0 }?.let { it.totalCost / it.totalSoldKg }
+        ?: 0.0
+      val totalCost = SarimLinkEngine.round2(netSoldKg * costPerKgForCalc)
       val grossRevenue = SarimLinkEngine.round2(netSoldKg * avgUnitPrice)
       val creditQtyNum = SarimFormat.parseSafeDouble(creditSalesQtyText) ?: 0.0
       val creditValue = SarimLinkEngine.round2(creditQtyNum * avgUnitPrice)
@@ -502,6 +510,14 @@ fun CalculatorTab(
                 viewModel.showDialog(AppDialogRequest("Sale Price Missing", "Please set a sale price in Store Manager / Factory Formulas first.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
                 return@SarimPrimaryButton
               }
+              if (totalSoldKg <= 0.0) {
+                viewModel.showDialog(AppDialogRequest("Invalid Quantity", "Please enter valid units sold (must be greater than 0).", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                return@SarimPrimaryButton
+              }
+              if (avgUnitPrice <= 0.0) {
+                viewModel.showDialog(AppDialogRequest("Sale Price Missing", "Please set a sale price in Factory Formulas first.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                return@SarimPrimaryButton
+              }
               if (returnedKg < 0.0 || expiredKg < 0.0 || sharedNum < 0.0) {
                 viewModel.showDialog(AppDialogRequest("Invalid Quantity", "Returned, expired, and shared quantities cannot be negative.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
                 return@SarimPrimaryButton
@@ -589,7 +605,7 @@ fun CalculatorTab(
                         commissionPayable = commPayable,
                         totalCost = totalCost,
                         grossRevenue = grossRevenue,
-                        netProfit = grossRevenue - totalCost - fieldExpTotal - grossCommission,
+                        netProfit = SarimLinkEngine.round2(grossRevenue - totalCost), // web: profit = revenue - cost
                         creditIssuedValue = creditValue,
                         addToLedger = addToLedger,
                       )
@@ -638,7 +654,7 @@ fun CalculatorTab(
             SarimStatTile("Gross Revenue", SarimFormat.formatRs(periodFiltered.sumOf { it.grossRevenue }, false, hideMoney), Modifier.weight(1f), palette.cyan)
           }
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SarimStatTile("Net Profit", SarimFormat.formatRs(periodFiltered.sumOf { it.netProfit }, false, hideMoney), Modifier.weight(1f), palette.emerald)
+            SarimStatTile("Net Profit", SarimFormat.formatRs(periodFiltered.sumOf { it.grossRevenue - it.totalCost }, false, hideMoney), Modifier.weight(1f), palette.emerald)
             SarimStatTile("Expected Cash", SarimFormat.formatRs(periodFiltered.sumOf { it.expectedCash }, false, hideMoney), Modifier.weight(1f), palette.amber)
           }
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -794,7 +810,7 @@ fun CalculatorTab(
               add("Expired" to SarimFormat.formatKg(s.expiredKg))
               add("Net Sold" to SarimFormat.formatKg(s.netSoldKg))
               add("Gross Revenue" to SarimFormat.formatRs(s.grossRevenue, false, hideMoney))
-              add("Net Profit" to SarimFormat.formatRs(s.netProfit, false, hideMoney))
+              add("Net Profit" to SarimFormat.formatRs(s.grossRevenue - s.totalCost, false, hideMoney))
               add("Expected Cash" to SarimFormat.formatRs(s.expectedCash, false, hideMoney))
               add("Cash Received" to SarimFormat.formatRs(s.receivedCash, false, hideMoney))
               add("Field Expenses" to SarimFormat.formatRs(s.fieldExpenses, false, hideMoney))
@@ -847,7 +863,7 @@ fun CalculatorTab(
         add("Commission Paid" to SarimFormat.formatRs(s.commissionPaid, false, hideMoney))
         add("Expected Cash" to SarimFormat.formatRs(s.expectedCash, false, hideMoney))
         add("Cash Received" to SarimFormat.formatRs(s.receivedCash, false, hideMoney))
-        add("Net Profit" to SarimFormat.formatRs(s.netProfit, false, hideMoney))
+        add("Net Profit" to SarimFormat.formatRs(s.grossRevenue - s.totalCost, false, hideMoney))
       },
       extraContent = if (expLines.isNotEmpty() || commLines.isNotEmpty()) {
         {

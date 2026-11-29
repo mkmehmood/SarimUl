@@ -129,7 +129,7 @@ object SarimMetricsEngine {
     referenceDateEpoch: Long = System.currentTimeMillis(),
   ): Pair<List<String>, List<Double>> {
     fun metricValue(s: CalculatorSettlementEntity): Double = when (metric) {
-      CalcIndMetric.NET_PROFIT -> s.netProfit.coerceAtLeast(0.0)
+      CalcIndMetric.NET_PROFIT -> (s.grossRevenue - s.totalCost).coerceAtLeast(0.0)
       CalcIndMetric.GROSS_REV -> s.grossRevenue
       CalcIndMetric.QTY_SOLD -> s.netSoldKg
     }
