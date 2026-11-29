@@ -193,9 +193,6 @@ fun ProductionTab(
               }) { Text("Cancel Edit", color = palette.amber) }
             }
           }
-          if (editingEntryId != null) {
-            SarimCallout("Editing entry · Saving updates the original record.", palette.amber)
-          }
 
           // 1. Formula Units Available
           // Web badge colours: good >= 10, warning < 10, danger <= 0
@@ -564,11 +561,6 @@ viewModel.launchSafely(
         }
       }
       if (photoSelectMode) {
-        Spacer(Modifier.height(6.dp))
-        SarimCallout(
-          text = "Tap photo entries below to select them, then share captioned images.",
-          toneColor = palette.cyan,
-        )
         if (selectedPhotoIds.isNotEmpty()) {
           Spacer(Modifier.height(6.dp))
           Row(

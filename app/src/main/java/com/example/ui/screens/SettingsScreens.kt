@@ -382,7 +382,6 @@ fun BackupRestoreScreen(
   ) {
     SarimCard {
       SarimFieldLabel("Backup")
-      Text("Cloud Backup uploads your data to your account. Encrypted .gznd files use AES-256-GCM and need your account password to restore.", color = palette.textMuted, fontSize = 13.sp)
       SarimPrimaryButton(
         text = "Backup to Phone",
         onClick = {
@@ -423,7 +422,6 @@ fun BackupRestoreScreen(
 
     SarimCard {
       SarimFieldLabel("Restore")
-      Text("Load an encrypted backup file (.gznd). Unencrypted JSON files are blocked. Records merge with your current data, or reverse a Financial Year close.", color = palette.textMuted, fontSize = 13.sp)
       SarimSecondaryButton(
         text = "Restore from Phone",
         icon = Icons.Rounded.FolderOpen,
@@ -509,11 +507,6 @@ fun RecycleBinScreen(
         },
       )
     }
-
-    SarimCallout(
-      text = "Restore puts the record back to its original collection. Records expire after 90 days. Use Delete Forever to erase a record immediately and permanently.",
-      toneColor = palette.amber,
-    )
 
     if (items.isEmpty()) {
       SarimEmptyState(

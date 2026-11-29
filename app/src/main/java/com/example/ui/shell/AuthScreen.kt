@@ -223,11 +223,6 @@ fun AuthScreen(
               fontSize = 20.sp,
               fontWeight = FontWeight.Bold,
             )
-            Text(
-              text = "Sign in with Email & Password or Google — both open the same account and data.",
-              color = palette.textMuted,
-              fontSize = 13.sp,
-            )
           }
 
           SarimTextField(
@@ -380,15 +375,6 @@ fun AuthScreen(
         }
       }
 
-      Spacer(Modifier.height(18.dp))
-
-      Text(
-        text = "No account? Contact the administrator to have yours added.",
-        color = palette.textMuted,
-        fontSize = 12.sp,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.padding(horizontal = 12.dp),
-      )
     }
   }
 }

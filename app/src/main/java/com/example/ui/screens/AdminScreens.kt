@@ -742,11 +742,6 @@ fun CloseFinancialYearScreen(
       PreviewRow("Customer Debt Rolled Forward", SarimFormat.formatRs(state.customers.filter { !it.isDeleted }.sumOf { it.currentCredit }))
     }
 
-    SarimCallout(
-      text = "Original records are merged into opening balances. An encrypted year-end backup is created first — restoring it from Backup & Restore reverses the close. Enter your account password to encrypt it and confirm.",
-      toneColor = palette.red,
-    )
-
     if (!isProcessing && !isComplete) {
       SarimCard {
         SarimTextField(
@@ -861,7 +856,6 @@ fun CloseFinancialYearScreen(
           }
         }
         if (backupFile != null) {
-          Text("An encrypted year-end backup was saved on this device. Keep a copy somewhere safe — restoring it reverses this close.", color = palette.textMuted, fontSize = 12.5.sp)
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SarimSecondaryButton(
               text = "Save Copy",

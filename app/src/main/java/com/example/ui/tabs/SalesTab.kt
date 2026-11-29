@@ -249,9 +249,6 @@ fun SalesTab(
             ) { Text("Cancel Edit", color = palette.amber) }
           }
         }
-        if (editingSaleId != null) {
-          SarimCallout("Editing entry · Saving updates the original record.", palette.amber)
-        }
 
         val lockRepReturnIdentity = editingSaleId != null && mode == SalesMode.REP_RETURN
         SarimToggleGroup(
@@ -415,9 +412,7 @@ fun SalesTab(
               )
             }
 
-            if (isRepSelected) {
-              SarimCallout("Rep deliveries are saved on Credit and reconciled later in Calculator (excluded from Direct Customers & Daily Ledger).", palette.cyan)
-            } else {
+            if (!isRepSelected) {
               if (paymentChoice == PaymentChoice.CASH) {
                 SarimCheckboxRow(
                   checked = saleAddToLedger,
@@ -576,7 +571,6 @@ fun SalesTab(
               SarimStatTile("Return Allowance", SarimFormat.formatKg(allowanceKg), Modifier.weight(1f), palette.cyan)
               SarimStatTile("Goods Credit", SarimFormat.formatRs(creditPlan.value, false, hideMoney), Modifier.weight(1f), palette.green)
             }
-            SarimCallout("Stock moves to CHORA / store inventory only when Calculator settlement is reconciled.", palette.amber)
           }
         }
 

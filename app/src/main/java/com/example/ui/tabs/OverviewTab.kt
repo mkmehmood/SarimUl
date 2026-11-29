@@ -1074,12 +1074,8 @@ fun OverviewTab(
 
       when (finding.fixKind) {
         AuditFixKind.LINK_REPAIR -> Unit
-        AuditFixKind.DELETE_ONLY -> {
-          SarimCallout("Remove the duplicate record below to keep your totals accurate.", palette.red)
-        }
-        AuditFixKind.NEW_ID -> {
-          SarimCallout("Regenerate a fresh unique ID for this record so cloud sync no longer collides.", palette.cyan)
-        }
+        AuditFixKind.DELETE_ONLY -> Unit
+        AuditFixKind.NEW_ID -> Unit
         AuditFixKind.DATE -> {
           SarimDatePickerField(
             label = "Update · ${finding.suggestedFieldLabel}",

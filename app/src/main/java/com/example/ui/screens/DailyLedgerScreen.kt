@@ -824,9 +824,6 @@ fun DailyLedgerScreen(
       onDismiss = { sheetEntry = null },
       extraContent = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          if (isSheetTabOwned) {
-            SarimCallout(SarimLinkEngine.tabEntryNotice(entry), palette.cyan)
-          }
           val sheetParty = entry.party.trim()
           if (!isSheetTabOwned && sheetParty.isNotEmpty() && entry.type != "TRANSFER") {
             val matchingCount = activeEntries.count {

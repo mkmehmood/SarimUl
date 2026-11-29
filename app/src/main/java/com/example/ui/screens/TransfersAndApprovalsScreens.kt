@@ -177,11 +177,6 @@ viewModel.launchSafely(
       )
     }
 
-    SarimCallout(
-      text = "Stock transfer is only allowed up to the stock currently available at the source store.",
-      toneColor = palette.cyan,
-    )
-
     SarimCard {
       Text("Transfer History", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
       val transfers = remember(state.stockTransfers) {
@@ -414,11 +409,6 @@ viewModel.launchSafely(
         },
       )
     }
-
-    SarimCallout(
-      text = "The transfer records an OUT for the source entity and an IN for the destination entity. The source entity needs at least that balance.",
-      toneColor = palette.amber,
-    )
 
     SarimCard {
       Text("Transfer History", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)

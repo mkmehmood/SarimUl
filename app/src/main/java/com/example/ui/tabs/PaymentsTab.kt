@@ -251,9 +251,6 @@ fun PaymentsTab(
             }
           }) { Text(if (editingTxId == null) "Clear" else "Cancel Edit", color = if (editingTxId == null) palette.cyan else palette.amber) }
         }
-        if (editingTxId != null) {
-          SarimCallout("Editing entry · Saving updates the original record.", palette.amber)
-        }
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
           SarimDatePickerField(

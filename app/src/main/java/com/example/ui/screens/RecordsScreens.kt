@@ -166,7 +166,6 @@ fun AddEntityScreen(
         keyboardType = KeyboardType.Decimal,
         testTag = "entityOpeningAmount",
       )
-      Text("Balance carried over from before this app. Leave 0 for none.", color = palette.textMuted, fontSize = 11.5.sp)
     }
 
     // Edit history (only when editing)

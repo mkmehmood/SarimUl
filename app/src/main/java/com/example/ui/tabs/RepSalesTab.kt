@@ -197,9 +197,6 @@ fun RepSalesTab(
             SarimToggleGroup(RepTxMode.entries, mode, { it.label }, { mode = it })
           }
         }
-        if (editingRepTxId != null) {
-          SarimCallout("Editing entry · Saving updates the original record.", palette.amber)
-        }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
           Box(modifier = Modifier.weight(1f)) {
             SarimDatePickerField("Date", dateEpoch, onDateSelected = { dateEpoch = it }, testTag = "rep_date")

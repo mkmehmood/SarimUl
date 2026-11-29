@@ -407,9 +407,6 @@ fun CalculatorTab(
               ) { Text("Cancel Edit", color = palette.amber) }
             }
           }
-          if (editingSettlementId != null) {
-            SarimCallout("Editing settlement · Saving updates the original record & reconciles links.", palette.amber)
-          }
           if (cycle != null) {
             SarimCallout(
               "Pending cycle: ${cycle.selectedDeliveries.size} deliveries · ${cycle.pendingReturns.size} rep returns · ${cycle.pendingRepSales.size} rep tx",
@@ -451,7 +448,6 @@ fun CalculatorTab(
                 onSelect = { _, opt -> transferTargetRep = opt },
                 testTag = "calc_transfer_rep_btn",
               )
-              SarimCallout("Creates a Credit delivery to $chosenTarget without changing physical store stock.", palette.purple)
             } else if (state.stores.isNotEmpty()) {
               SarimFieldLabel("Return Stock To Physical Inventory")
               SarimToggleGroup(
@@ -461,7 +457,6 @@ fun CalculatorTab(
                 { returnStoreKey = it.storeKey },
                 testTagPrefix = "calc_return_store",
               )
-              Text("This will increase the store's stock level without creating a new production record.", color = palette.textMuted, fontSize = 11.sp)
             }
           }
 

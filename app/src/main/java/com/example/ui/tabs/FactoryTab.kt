@@ -151,9 +151,6 @@ fun FactoryTab(
             }
           }
         }
-        if (editingBatchId != null) {
-          SarimCallout("Editing entry · Saving updates the original record.", palette.amber)
-        }
         SarimDatePickerField("Date", factoryDate, onDateSelected = { factoryDate = it }, testTag = "factory_date")
 
         SarimFieldLabel("Formula")

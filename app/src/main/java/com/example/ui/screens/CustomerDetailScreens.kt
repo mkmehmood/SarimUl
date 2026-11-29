@@ -638,7 +638,6 @@ fun CustomerEditScreen(
         maxLength = 80,
         testTag = "edit_cust_name",
       )
-      Text("Editing the name will update all records for this customer.", color = palette.textMuted, fontSize = 11.5.sp)
     }
 
     // Contact
