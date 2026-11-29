@@ -1,5 +1,12 @@
 package com.example.ui.shell
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -9,23 +16,34 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.PlayfairDisplayFontFamily
+import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.theme.TabularNumberStyle
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -34,7 +52,6 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.min
 import kotlin.math.sin
 
 private val SPLASH_QUOTES: List<Pair<String, String>> = listOf(
@@ -100,6 +117,48 @@ private val SPLASH_QUOTES: List<Pair<String, String>> = listOf(
   "The way to get started is to quit talking and begin doing." to "Walt Disney",
 )
 
+/** Web `#splash-screen` tokens (app.css): dark = black page / white text, light = white page / black text. */
+private class SplashInk(
+  val bg: Color,
+  val text: Color,
+  val muted: Color,
+  val track: Color,
+  val ink: Color,
+  val soft: Color,
+)
+
+private val SplashDark = SplashInk(
+  bg = Color(0xFF000000),
+  text = Color(0xFFFFFFFF),
+  muted = Color(0xFFFFFFFF),
+  track = Color(0xFFFFFFFF).copy(alpha = 0.30f),
+  ink = Color(0xFF4ADE80),
+  soft = Color(0xFF4ADE80).copy(alpha = 0.16f),
+)
+
+private val SplashLight = SplashInk(
+  bg = Color(0xFFFFFFFF),
+  text = Color(0xFF000000),
+  muted = Color(0xFF000000),
+  track = Color(0xFF000000).copy(alpha = 0.30f),
+  ink = Color(0xFF059669),
+  soft = Color(0xFF10B981).copy(alpha = 0.16f),
+)
+
+private const val SPLASH_HOLD_MS = 2800L
+private const val SPLASH_FADE_MS = 550
+
+/** Web `render()` period table: [glow 1, glow 2, sun / moon colour]. */
+private class SplashPeriod(val g1: Color, val g2: Color, val dot: Color)
+
+private fun splashPeriodFor(h: Float): SplashPeriod = when {
+  h < 5f -> SplashPeriod(Color(0x4D6366F1), Color(0x1F10B981), Color(0xFFE2E8F0))
+  h < 8f -> SplashPeriod(Color(0x57FBBF24), Color(0x2910B981), Color(0xFFF59E0B))
+  h < 16f -> SplashPeriod(Color(0x4210B981), Color(0x240891B2), Color(0xFFF59E0B))
+  h < 18f -> SplashPeriod(Color(0x52FB923C), Color(0x290891B2), Color(0xFFF97316))
+  else -> SplashPeriod(Color(0x4D6366F1), Color(0x1F10B981), Color(0xFFE2E8F0))
+}
+
 /**
  * Splash screen. When [locked] (fingerprint lock on) the same screen stays up and the system
  * fingerprint / screen-lock prompt is shown over it, exactly like the web `#splash-screen.splash-locked`;
@@ -112,13 +171,18 @@ fun SplashScreen(
   onUnlocked: () -> Unit = {},
 ) {
   val palette = LocalSarimPalette.current
+  val ink = if (palette.isDark) SplashDark else SplashLight
   val context = LocalContext.current
   var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
   val selectedQuote = remember { SPLASH_QUOTES.random() }
 
+  var fading by remember { mutableStateOf(false) }
+  val fadeAlpha by animateFloatAsState(if (fading) 0f else 1f, tween(SPLASH_FADE_MS), label = "splashFade")
   LaunchedEffect(locked) {
     if (!locked) {
-      delay(1500)
+      delay(SPLASH_HOLD_MS)
+      fading = true
+      delay(SPLASH_FADE_MS + 30L)
       onFinished()
     }
   }
@@ -185,314 +249,286 @@ fun SplashScreen(
   val hourFrac = hr + mn / 60f
   val isDay = hourFrac >= 6f && hourFrac < 18f
   val dialProgress = if (isDay) (hourFrac - 6f) / 12f else ((hourFrac - 18f + 24f) % 24f) / 12f
+  val period = splashPeriodFor(hourFrac)
 
   val greeting = when {
-    hr < 5 -> "EARLY HOURS"
-    hr < 12 -> "GOOD MORNING"
-    hr < 17 -> "GOOD AFTERNOON"
+    hourFrac < 5f -> "EARLY HOURS"
+    hourFrac < 12f -> "GOOD MORNING"
+    hourFrac < 17f -> "GOOD AFTERNOON"
     else -> "GOOD EVENING"
   }
-
-  val periodGlow = when {
-    hr < 5 -> Color(0xFF6366F1)
-    hr < 8 -> Color(0xFFF59E0B)
-    hr < 16 -> Color(0xFF10B981)
-    hr < 18 -> Color(0xFFF97316)
-    else -> Color(0xFF6366F1)
-  }
-
-  val clockDigits = remember(now) {
-    val h12 = cal.get(Calendar.HOUR).let { if (it == 0) 12 else it }
-    "%d:%02d".format(h12, mn)
-  }
-  val amPm = if (cal.get(Calendar.AM_PM) == Calendar.AM) "AM" else "PM"
+  val clockDigits = remember(now) { "%d:%02d".format(((hr + 11) % 12) + 1, mn) }
+  val amPm = if (hr < 12) "AM" else "PM"
   val dateStr = remember(now) {
-    val dayFmt = SimpleDateFormat("EEEE", Locale.US).format(Date(now)).uppercase(Locale.US)
-    val monthFmt = SimpleDateFormat("d MMMM", Locale.US).format(Date(now)).uppercase(Locale.US)
-    "$dayFmt · $monthFmt"
+    val dayFmt = SimpleDateFormat("EEEE", Locale.US).format(Date(now))
+    val monthFmt = SimpleDateFormat("d MMMM", Locale.US).format(Date(now))
+    "$dayFmt · $monthFmt".uppercase(Locale.US)
   }
+
+  // Responsive rules from app.css (#splash-screen media queries)
+  val cfg = LocalConfiguration.current
+  val sw = cfg.screenWidthDp
+  val sh = cfg.screenHeightDp
+  val wide = sw >= 900 && sh >= 760
+  val dialW: Dp = if (wide) 420.dp else minOf(352.dp, (sw * 0.92f).dp)
+  val clockSize = when {
+    wide -> 59.2.sp
+    sh <= 700 -> 36.8.sp
+    else -> 49.6.sp
+  }
+  val brandSize = if (wide) 28.sp else 24.sp
+  val brandGap = if (sh <= 700 && !wide) 18.dp else 46.dp
+  val quoteSize = when {
+    wide -> 20.8.sp
+    sh <= 780 -> 16.64.sp
+    else -> 18.24.sp
+  }
+  val quoteMaxW: Dp = if (wide) 460.dp else minOf(320.dp, (sw * 0.86f).dp)
+
+  val blink by rememberInfiniteTransition(label = "splashBlink").animateFloat(
+    initialValue = 1f,
+    targetValue = 0.35f,
+    animationSpec = infiniteRepeatable(tween(700, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+    label = "splashBlinkAlpha",
+  )
+  val textMeasurer = rememberTextMeasurer()
 
   Box(
     modifier = Modifier
       .fillMaxSize()
-      .background(
-        Brush.verticalGradient(
-          listOf(Color(0xFF060A08), Color(0xFF0B1C14), Color(0xFF060A08))
-        )
-      )
+      .alpha(if (locked) 1f else fadeAlpha)
+      .background(ink.bg)
       .clickable {
         if (locked) {
           if (!busy) { failures = 0; retryDelayMs = 0L; retryTick += 1 }
         } else onFinished()
-      }
-      .systemBarsPadding()
-      .padding(horizontal = 24.dp, vertical = 22.dp),
+      },
   ) {
+    // .splash-glow: 520px (max 130vw) soft radial wash, centred 14% above the middle
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val d = minOf(520.dp.toPx(), size.width * 1.3f)
+      val c = Offset(size.width / 2f, size.height / 2f - 0.22f * d)
+      val r = 0.7658f * d
+      drawCircle(
+        brush = Brush.radialGradient(
+          0f to period.g1,
+          0.38f to period.g2,
+          0.68f to Color.Transparent,
+          center = c,
+          radius = r,
+        ),
+        center = c,
+        radius = r,
+      )
+    }
+
     Column(
-      modifier = Modifier.fillMaxSize(),
+      modifier = Modifier
+        .fillMaxSize()
+        .systemBarsPadding()
+        .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 72.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.SpaceBetween,
+      verticalArrangement = Arrangement.Center,
     ) {
-      Spacer(Modifier.height(12.dp))
+      // ---- .splash-dial (300 x 160 viewBox) ----
+      Box(modifier = Modifier.width(dialW).aspectRatio(300f / 160f)) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+          val s = size.width / 300f
+          fun pt(x: Float, y: Float) = Offset(x * s, y * s)
 
-      // Semi-circular Day/Night Solar-Lunar Dial
-      Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-          modifier = Modifier
-            .fillMaxWidth()
-            .widthIn(max = 330.dp)
-            .height(210.dp),
-          contentAlignment = Alignment.BottomCenter,
-        ) {
-          Canvas(modifier = Modifier.fillMaxSize()) {
-            val radius = min(size.width * 0.42f, size.height * 0.78f)
-            val cx = size.width / 2f
-            val cy = size.height * 0.84f
-
-            // Subtle ambient dome glow
-            drawCircle(
-              brush = Brush.radialGradient(
-                listOf(periodGlow.copy(alpha = 0.22f), Color.Transparent),
-                center = Offset(cx, cy - radius * 0.35f),
-                radius = radius * 1.15f,
-              ),
-              center = Offset(cx, cy - radius * 0.35f),
-              radius = radius * 1.15f,
+          // 13 ticks outside the arc (radius 130-141 on the quarters, 131-136 between)
+          for (k in 0..12) {
+            val an = PI * k / 12.0
+            val lg = k % 6 == 0
+            val r1 = if (lg) 130f else 131f
+            val r2 = if (lg) 141f else 136f
+            drawLine(
+              color = ink.track,
+              start = pt(150f - (r1 * cos(an)).toFloat(), 150f - (r1 * sin(an)).toFloat()),
+              end = pt(150f - (r2 * cos(an)).toFloat(), 150f - (r2 * sin(an)).toFloat()),
+              strokeWidth = (if (lg) 1.8f else 1f) * s,
+              cap = StrokeCap.Round,
             )
-
-            // 13 radial ticks along upper semicircle
-            for (k in 0..12) {
-              val ang = PI * (1.0 - k / 12.0)
-              val tickInner = radius * 1.07f
-              val tickOuter = radius * (if (k == 0 || k == 6 || k == 12) 1.16f else 1.11f)
-              drawLine(
-                color = Color.White.copy(alpha = if (k == 6) 0.45f else 0.24f),
-                start = Offset(cx + (tickInner * cos(ang)).toFloat(), cy - (tickInner * sin(ang)).toFloat()),
-                end = Offset(cx + (tickOuter * cos(ang)).toFloat(), cy - (tickOuter * sin(ang)).toFloat()),
-                strokeWidth = if (k == 6) 2.dp.toPx() else 1.2.dp.toPx(),
-                cap = StrokeCap.Round,
-              )
-            }
-
-            // Dotted track upper semicircle (from 180 deg to 360 deg = sweep +180)
-            val arcTopLeft = Offset(cx - radius, cy - radius)
-            val arcSize = Size(radius * 2f, radius * 2f)
-            drawArc(
-              color = Color.White.copy(alpha = 0.28f),
-              startAngle = 180f,
-              sweepAngle = 180f,
-              useCenter = false,
-              topLeft = arcTopLeft,
-              size = arcSize,
-              style = Stroke(
-                width = 1.6.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 9f), 0f),
-              ),
-            )
-
-            // Active progress glow arc
-            drawArc(
-              color = palette.green.copy(alpha = 0.55f),
-              startAngle = 180f,
-              sweepAngle = 180f * dialProgress.coerceIn(0.01f, 1f),
-              useCenter = false,
-              topLeft = arcTopLeft,
-              size = arcSize,
-              style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round),
-            )
-
-            // Sun or Crescent Moon orb
-            val orbAng = PI * (1.0 - dialProgress.coerceIn(0f, 1f))
-            val ox = cx + (radius * cos(orbAng)).toFloat()
-            val oy = cy - (radius * sin(orbAng)).toFloat()
-            drawCircle(
-              brush = Brush.radialGradient(
-                listOf(
-                  (if (isDay) Color(0xFFFBBF24) else Color(0xFFE2E8F0)).copy(alpha = 0.45f),
-                  Color.Transparent,
-                ),
-                center = Offset(ox, oy),
-                radius = 28.dp.toPx(),
-              ),
-              center = Offset(ox, oy),
-              radius = 28.dp.toPx(),
-            )
-            if (isDay) {
-              drawCircle(color = Color(0xFFF59E0B), radius = 11.dp.toPx(), center = Offset(ox, oy))
-              drawCircle(color = Color(0xFFFEF08A), radius = 6.dp.toPx(), center = Offset(ox, oy))
-            } else {
-              drawCircle(color = Color(0xFFE2E8F0), radius = 10.5.dp.toPx(), center = Offset(ox, oy))
-              drawCircle(
-                color = Color(0xFF14211D),
-                radius = 9.dp.toPx(),
-                center = Offset(ox + 4.dp.toPx(), oy - 3.dp.toPx()),
-              )
-            }
           }
 
-          Column(
-            modifier = Modifier.padding(bottom = 26.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-          ) {
-            Text(
-              text = greeting,
-              color = palette.green,
-              fontSize = 11.sp,
-              fontWeight = FontWeight.Bold,
-              letterSpacing = 2.sp,
-            )
-            Row(
-              verticalAlignment = Alignment.Bottom,
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-              Text(
-                text = clockDigits,
-                color = Color.White,
-                style = TabularNumberStyle.copy(fontSize = 36.sp, fontWeight = FontWeight.Medium),
-              )
-              Text(
-                text = amPm,
-                color = Color.White.copy(alpha = 0.78f),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(bottom = 6.dp),
-              )
-            }
-            Text(
-              text = dateStr,
-              color = Color.White.copy(alpha = 0.72f),
-              fontSize = 10.5.sp,
-              letterSpacing = 1.4.sp,
-            )
+          val arcTopLeft = pt(26f, 26f)
+          val arcSize = Size(248f * s, 248f * s)
+          // dotted track: dasharray 0.45 1.35 on a pathLength of 100
+          val unit = (PI * 124.0).toFloat() / 100f
+          drawArc(
+            color = ink.track,
+            startAngle = 180f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = arcTopLeft,
+            size = arcSize,
+            style = Stroke(width = 1.4f * s, pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.45f * unit * s, 1.35f * unit * s), 0f)),
+          )
+          // progress arc
+          drawArc(
+            color = ink.ink,
+            startAngle = 180f,
+            sweepAngle = (180f * dialProgress).coerceAtLeast(0.4f),
+            useCenter = false,
+            topLeft = arcTopLeft,
+            size = arcSize,
+            style = Stroke(width = 3f * s, cap = StrokeCap.Round),
+          )
+
+          // sun / moon at the current position
+          val f = dialProgress.toDouble()
+          val orb = pt(150f - (124.0 * cos(PI * f)).toFloat(), 150f - (124.0 * sin(PI * f)).toFloat())
+          drawCircle(
+            brush = Brush.radialGradient(listOf(period.dot.copy(alpha = 0.55f), period.dot.copy(alpha = 0f)), center = orb, radius = 22f * s),
+            center = orb,
+            radius = 22f * s,
+          )
+          if (isDay) {
+            drawCircle(color = period.dot, radius = 9.5f * s, center = orb)
+            drawCircle(color = ink.bg, radius = 9.5f * s, center = orb, style = Stroke(width = 2.5f * s))
+          } else {
+            val full = Path().apply { addOval(Rect(center = orb, radius = 9.5f * s)) }
+            val cut = Path().apply { addOval(Rect(center = orb + Offset(4f * s, -3f * s), radius = 7.5f * s)) }
+            drawPath(Path.combine(PathOperation.Difference, full, cut), color = Color(0xFFE2E8F0))
+          }
+
+          // horizon labels (7.5 units, bold, tracking 1.5)
+          val labelStyle = TextStyle(
+            fontFamily = PlusJakartaFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = (7.5f * s).toSp(),
+            letterSpacing = (1.5f * s).toSp(),
+          )
+          listOf(26f to (if (isDay) "06" else "18"), 274f to (if (isDay) "18" else "06")).forEach { (x, label) ->
+            val m = textMeasurer.measure(label, labelStyle)
+            drawText(m, color = ink.muted, topLeft = Offset(x * s - m.size.width / 2f, 158f * s - m.firstBaseline))
           }
         }
 
-        // Left / right dial horizon numbers ("06"/"18" or "18"/"06")
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .widthIn(max = 310.dp)
-            .padding(horizontal = 24.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
+        // .splash-dial-in: greeting, clock, date, 2px above the bottom edge
+        Column(
+          modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 2.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
         ) {
           Text(
-            text = if (isDay) "06" else "18",
-            color = Color.White.copy(alpha = 0.85f),
-            style = TabularNumberStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+            text = greeting,
+            color = ink.ink,
+            fontFamily = PlusJakartaFontFamily,
+            fontSize = 10.24.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 2.66.sp,
           )
+          Row(modifier = Modifier.padding(top = 4.dp)) {
+            Text(
+              text = clockDigits,
+              color = ink.text,
+              fontFamily = CinzelFontFamily,
+              fontWeight = FontWeight.SemiBold,
+              fontSize = clockSize,
+              lineHeight = clockSize * 1.05f,
+              letterSpacing = 0.02.em,
+              modifier = Modifier.alignByBaseline(),
+            )
+            Text(
+              text = amPm,
+              color = ink.muted,
+              fontFamily = CinzelFontFamily,
+              fontWeight = FontWeight.SemiBold,
+              fontSize = 14.4.sp,
+              letterSpacing = 0.14.em,
+              modifier = Modifier.padding(start = 6.dp).alignByBaseline(),
+            )
+          }
           Text(
-            text = if (isDay) "18" else "06",
-            color = Color.White.copy(alpha = 0.85f),
-            style = TabularNumberStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+            text = dateStr,
+            color = ink.muted,
+            fontFamily = PlusJakartaFontFamily,
+            fontSize = 11.2.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.16.em,
+            modifier = Modifier.padding(top = 6.dp),
           )
         }
       }
 
-      // Brand title + glowing green dot divider + random quote
-      Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.padding(horizontal = 12.dp),
+      // ---- .splash-brand ----
+      Spacer(Modifier.height(brandGap))
+      Text(
+        text = "GULL AND ZUBAIR",
+        color = ink.text,
+        fontFamily = CinzelFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = brandSize,
+        letterSpacing = 0.1.em,
+        textAlign = TextAlign.Center,
+      )
+      Text(
+        text = "NASWAR DEALERS",
+        color = ink.ink,
+        fontFamily = PlusJakartaFontFamily,
+        fontSize = 11.2.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.34.em,
+        modifier = Modifier.padding(top = 8.dp),
+      )
+
+      // ---- .splash-rule: 150 x 1 fading line, 6dp dot with a 5dp halo ----
+      Box(
+        modifier = Modifier.padding(top = 24.dp, bottom = 22.dp).width(150.dp).height(6.dp + 10.dp),
+        contentAlignment = Alignment.Center,
       ) {
-        Text(
-          text = "GULL AND ZUBAIR",
-          color = Color.White,
-          fontFamily = CinzelFontFamily,
-          fontWeight = FontWeight.Bold,
-          fontSize = 23.sp,
-          letterSpacing = 2.6.sp,
-          textAlign = TextAlign.Center,
-        )
-        Text(
-          text = "NASWAR DEALERS",
-          color = palette.green,
-          fontSize = 11.5.sp,
-          fontWeight = FontWeight.Bold,
-          letterSpacing = 2.4.sp,
-        )
-
-        Spacer(Modifier.height(4.dp))
-
         Box(
-          modifier = Modifier.fillMaxWidth(0.55f),
-          contentAlignment = Alignment.Center,
-        ) {
-          Box(
-            modifier = Modifier
-              .fillMaxWidth()
-              .height(1.dp)
-              .background(
-                Brush.horizontalGradient(
-                  listOf(Color.Transparent, palette.green.copy(alpha = 0.4f), Color.Transparent)
-                )
-              ),
-          )
-          Box(
-            modifier = Modifier
-              .size(16.dp)
-              .clip(CircleShape)
-              .background(palette.green.copy(alpha = 0.22f)),
-            contentAlignment = Alignment.Center,
-          ) {
-            Box(
-              modifier = Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(palette.green),
-            )
-          }
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        Text(
-          text = "\"${selectedQuote.first}\"",
-          color = Color.White.copy(alpha = 0.88f),
-          fontFamily = PlayfairDisplayFontFamily,
-          fontStyle = FontStyle.Italic,
-          fontSize = 15.sp,
-          lineHeight = 22.sp,
-          textAlign = TextAlign.Center,
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(Brush.horizontalGradient(listOf(Color.Transparent, ink.track, Color.Transparent))),
         )
-        Text(
-          text = "— ${selectedQuote.second.uppercase(Locale.US)}",
-          color = Color.White.copy(alpha = 0.56f),
-          fontSize = 10.5.sp,
-          letterSpacing = 1.6.sp,
-        )
-      }
-
-      if (!locked) {
-        // Bottom footer dot + PREPARING YOUR DAY
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          modifier = Modifier.padding(bottom = 6.dp),
-        ) {
-          Box(
-            modifier = Modifier
-              .size(14.dp)
-              .clip(CircleShape)
-              .background(palette.green.copy(alpha = 0.22f)),
-            contentAlignment = Alignment.Center,
-          ) {
-            Box(
-              modifier = Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(palette.green),
-            )
-          }
-          Text(
-            text = "PREPARING YOUR DAY",
-            color = Color.White.copy(alpha = 0.78f),
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 1.8.sp,
-          )
+        Box(modifier = Modifier.size(16.dp).clip(CircleShape).background(ink.soft), contentAlignment = Alignment.Center) {
+          Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(ink.ink))
         }
       }
+
+      // ---- quote ----
+      Text(
+        text = "\"${selectedQuote.first}\"",
+        color = ink.text,
+        fontFamily = PlayfairDisplayFontFamily,
+        fontStyle = FontStyle.Italic,
+        fontWeight = FontWeight.Medium,
+        fontSize = quoteSize,
+        lineHeight = quoteSize * 1.55f,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.widthIn(max = quoteMaxW),
+      )
+      Text(
+        text = "— ${selectedQuote.second.uppercase(Locale.US)}",
+        color = ink.muted,
+        fontFamily = PlusJakartaFontFamily,
+        fontSize = 10.88.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.16.em,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(top = 12.dp),
+      )
+    }
+
+    // ---- .splash-foot: blinking dot + PREPARING YOUR DAY, 36dp above the bottom inset ----
+    Row(
+      modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 36.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Box(modifier = Modifier.size(14.dp).alpha(blink).clip(CircleShape).background(ink.soft), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(ink.ink))
+      }
+      Text(
+        text = "PREPARING YOUR DAY",
+        color = ink.muted,
+        fontFamily = PlusJakartaFontFamily,
+        fontSize = 9.92.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.24.em,
+      )
     }
   }
 }
