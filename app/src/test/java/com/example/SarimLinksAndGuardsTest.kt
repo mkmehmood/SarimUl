@@ -143,6 +143,32 @@ class SarimLinksAndGuardsTest {
   }
 
   @Test
+  fun newCollection_isNotAppliedToCreditSale() = runBlocking {
+    val now = System.currentTimeMillis()
+    val store = StoreEntity(storeKey = "zubair2", name = "Zubair Store 2", formulaId = "f1", salePricePerKg = 400.0)
+    dao.upsertStore(store)
+    repo.saveCustomer(null, "Farid", "0301", "", 0.0, null, "", "", false, "")
+    val sale = repo.saveSaleOrCollection(
+      editingId = null, dateEpoch = now - 86_400_000L, mode = "SALE", customerName = "Farid", newCustomerPhone = "",
+      repName = "Direct", store = store, quantityKg = 10.0, costPerKg = 200.0, paymentType = "CREDIT", amountReceived = 0.0,
+      expiredQtyKg = 0.0, returnedQtyKg = 0.0, addToLedger = false, isRepSale = false,
+    )
+    val col = repo.saveSaleOrCollection(
+      editingId = null, dateEpoch = now, mode = "COLLECTION", customerName = "Farid", newCustomerPhone = "",
+      repName = "Direct", store = null, quantityKg = 0.0, costPerKg = 0.0, paymentType = "COLLECTION", amountReceived = 4000.0,
+      expiredQtyKg = 0.0, returnedQtyKg = 0.0, addToLedger = false, isRepSale = false,
+    )
+    val after = dao.getAllSales().first { it.id == sale.id }
+    assertFalse(after.creditReceived)
+    assertEquals(0.0, after.partialPaymentReceived, 0.01)
+    assertTrue(JsonCodecs.decodeCollectionAllocs(after.collectionAllocsJson).isEmpty())
+    assertTrue(JsonCodecs.decodeAllocations(col.allocationsJson).isEmpty())
+    assertEquals(4000.0, col.totalValue, 0.01)
+    // The balance still drops by the collection: 4000 owed - 4000 received.
+    assertEquals(0.0, dao.getAllCustomers().first { it.name == "Farid" && !it.isDeleted }.currentCredit, 0.01)
+  }
+
+  @Test
   fun auditAndRepairSaleLinks_cleansOrphansAndRecomputesPartialAndCustomerDebt() = runBlocking {
     val now = System.currentTimeMillis()
     val store = StoreEntity(storeKey = "zubair", name = "Zubair Store", formulaId = "f1", salePricePerKg = 400.0)
@@ -182,6 +208,20 @@ class SarimLinksAndGuardsTest {
       returnedQtyKg = 0.0,
       addToLedger = false,
       isRepSale = false,
+    )
+
+    // Collections no longer allocate on save, so seed the legacy link a pre-change collection would have created.
+    dao.upsertSale(
+      collection.copy(
+        totalValue = 0.0,
+        allocationsJson = JsonCodecs.encodeAllocations(listOf(JsonCodecs.AllocationItem(saleId = creditSale.id, amount = 1500.0, full = false))),
+      )
+    )
+    dao.upsertSale(
+      creditSale.copy(
+        partialPaymentReceived = 1500.0,
+        collectionAllocsJson = JsonCodecs.encodeCollectionAllocs(listOf(JsonCodecs.CollectionAllocItem(cid = collection.id, amount = 1500.0, full = false))),
+      )
     )
 
     // Deleting credit sale while collectionAllocs has an entry must throw

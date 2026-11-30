@@ -836,7 +836,7 @@ fun OverviewTab(
                   viewModel.showDialog(
                     AppDialogRequest(
                       title = "Repair Payment Links",
-                      body = "${linkFindings.size} record(s) will be repaired. Collection cash that no sale confirms is applied to that customer's unpaid sales then old debt, newest first, and payments from deleted collections are taken off the sales. Records that are already correct are not touched.",
+                      body = "${linkFindings.size} record(s) will be repaired. Payments from deleted collections are taken off the sales. Collection cash is never applied to sales; only Calculator reconciliation marks a sale paid. Records that are already correct are not touched.",
                       tone = DialogTone.WARNING,
                       confirmLabel = "Repair All",
                       onConfirm = { viewModel.repairSaleLinks() },

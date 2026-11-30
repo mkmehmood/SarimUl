@@ -2,7 +2,6 @@ package com.example
 
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.repository.SarimLinkEngine
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,18 +29,14 @@ class SarimOldDebtRepairTest {
   )
 
   @Test
-  fun leftoverCollectionCash_goesToUnpaidSalesThenOldDebt() {
+  fun collectionCash_isNeverAppliedToSales() {
     val sales = listOf(
       oldDebt("od", 500.0),
       credit("s1", base, 200.0),
       collection("c", base + day, 400.0),
     )
     val plan = SarimLinkEngine.planLinkRepairs(sales)
-    val byId = plan.updatedSales.associateBy { it.id }
-    assertEquals(200.0, byId.getValue("s1").partialPaymentReceived, 0.01)
-    assertTrue(byId.getValue("s1").creditReceived)
-    assertEquals(200.0, byId.getValue("od").partialPaymentReceived, 0.01) // remainder lands on old debt
-    assertEquals(0.0, byId.getValue("c").totalValue, 0.01)
+    assertTrue(plan.updatedSales.isEmpty())
   }
 
   @Test
@@ -51,8 +46,8 @@ class SarimOldDebtRepairTest {
   }
 
   @Test
-  fun auditFlagsUnappliedCollectionWhenDebtRemains() {
+  fun auditDoesNotFlagCollectionWhenDebtRemains() {
     val issues = SarimLinkEngine.auditLinks(listOf(oldDebt("od", 500.0), collection("c", base, 300.0)))
-    assertTrue(issues.any { it.kind == "col_unapplied" && it.recordId == "c" })
+    assertTrue(issues.none { it.kind == "col_unapplied" })
   }
 }

@@ -1853,53 +1853,14 @@ class SarimRepository(
       expVal = SarimLinkEngine.planGoodsCredit(expiredQtyKg, expUnitPrice, partyOwedAfterCash).value
     }
 
-    // Collection Allocation against unpaid CREDIT / OLD_DEBT sales (newest credit sales first, OLD_DEBT last)
-    val allocList = mutableListOf<JsonCodecs.AllocationItem>()
-    var cashLeftForCollection = amountReceived
-    var expAllocated = 0.0
-    if (mode == "COLLECTION" && (amountReceived > 0.0 || expVal > 0.0)) {
-      val eligibleOpen = SarimLinkEngine.sortForCollection(
-        SarimLinkEngine.collectionEligible(
-          allSalesNow.filter {
-            !it.isDeleted && it.id != txId && it.isRepSale == isRepSale &&
-              it.customerName.equals(effectiveCustomerName, true) &&
-              !it.creditReceived && it.usedInCalcId.isNullOrBlank() && !it.isRepTransfer &&
-              (it.mode == "OLD_DEBT" || it.transactionType == "OLD_DEBT" || (it.mode == "SALE" && it.paymentType == "CREDIT"))
-          },
-          dateStr,
-        )
-      )
-      val dues = eligibleOpen.map { it.id to (it.totalValue - it.partialPaymentReceived).coerceAtLeast(0.0) }
-      val planned = SarimLinkEngine.planCollectionAllocation(amountReceived + expVal, dues)
-      for (a in planned) {
-        val parent = eligibleOpen.firstOrNull { it.id == a.saleId } ?: continue
-        val newPartial = SarimLinkEngine.round2(parent.partialPaymentReceived + a.amount)
-        val full = a.full || newPartial >= parent.totalValue - 0.01
-        val existingChildAllocs = JsonCodecs.decodeCollectionAllocs(parent.collectionAllocsJson).toMutableList()
-        existingChildAllocs.removeAll { it.cid == txId }
-        existingChildAllocs += JsonCodecs.CollectionAllocItem(cid = txId, amount = a.amount, full = full)
-        val updatedParent = parent.copy(
-          partialPaymentReceived = newPartial,
-          creditReceived = full,
-          collectionAllocsJson = JsonCodecs.encodeCollectionAllocs(existingChildAllocs),
-          syncPending = true,
-          updatedAt = now,
-        )
-        dao.upsertSale(updatedParent)
-        enqueueOutboxSet(saleCol, updatedParent.id, SarimWebSchema.saleToMap(updatedParent))
-        allocList += a.copy(full = full)
-      }
-      if (allocList.isNotEmpty()) {
-        val totalAlloc = allocList.sumOf { it.amount }
-        val cashPaid = minOf(amountReceived, totalAlloc)
-        cashLeftForCollection = SarimLinkEngine.round2((amountReceived - cashPaid).coerceAtLeast(0.0))
-        expAllocated = SarimLinkEngine.round2((totalAlloc - cashPaid).coerceAtLeast(0.0))
-      }
-    }
+    // Collections are no longer applied to sales: they only lower the party's balance. A credit sale becomes
+    // paid exclusively through Calculator reconciliation.
+    val allocList = emptyList<JsonCodecs.AllocationItem>()
+    val expAllocated = 0.0
 
     val totalValue = when (mode) {
       "SALE" -> SarimLinkEngine.round2(quantityKg * pricePerKg)
-      "COLLECTION" -> if (allocList.isNotEmpty()) cashLeftForCollection else amountReceived
+      "COLLECTION" -> amountReceived
       else -> amountReceived
     }
     val totalCost = if (mode == "SALE") SarimLinkEngine.round2(quantityKg * effectiveCostPerKg) else 0.0
@@ -4131,7 +4092,7 @@ class SarimRepository(
    */
   suspend fun reconcileLinkedData(now: Long = System.currentTimeMillis()): Int {
     var fixed = 0
-    val plan = SarimLinkEngine.planLinkRepairs(dao.getAllSales(), now, applyUnappliedCash = false)
+    val plan = SarimLinkEngine.planLinkRepairs(dao.getAllSales(), now)
     plan.updatedSales.forEach { s ->
       dao.upsertSale(s)
       enqueueOutboxSet(if (s.isRepSale) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES, s.id, SarimWebSchema.saleToMap(s))
