@@ -1009,10 +1009,85 @@ object SarimLinkEngine {
     return null
   }
 
+  // ---- Ports of web `link-graph.js` guards -------------------------------------------------------------
+
+  /** Web `getOldDebtEditIssue`: an opening balance cannot be set below what was already collected against it. */
+  fun getOldDebtEditIssue(newAmount: Double, collected: Double): String? =
+    if (collected > 0.0 && newAmount + 0.01 < collected) {
+      "${round2(collected)} has already been collected against this old balance, so it cannot be set below that. Delete those payment records first."
+    } else null
+
+  /** Web `getCollectionRevertIssue`: a collection cannot be deleted while a newer one was applied to the same sale(s). */
+  fun getCollectionRevertIssue(collection: SaleTransactionEntity, allSales: List<SaleTransactionEntity>): String? {
+    if (!(collection.mode == "COLLECTION" || collection.isCollection) || allSales.isEmpty()) return null
+    val byId = allSales.associateBy { it.id }
+    JsonCodecs.decodeAllocations(collection.allocationsJson).forEach { a ->
+      val parent = byId[a.saleId]?.takeIf { !it.isDeleted } ?: return@forEach
+      val allocs = JsonCodecs.decodeCollectionAllocs(parent.collectionAllocsJson)
+      val i = allocs.indexOfFirst { it.cid == collection.id }
+      if (i >= 0 && i < allocs.size - 1) {
+        return "A newer collection was applied to the same sale(s) after this one. Delete or edit the newer collection first."
+      }
+    }
+    return null
+  }
+
+  /**
+   * Web `getCollectionReapplyIssue` (+ the cap check of `planChildReattach`): a deleted collection can only be
+   * recovered while every credit sale / opening balance it paid still exists, is still unpaid, and still has room.
+   * [pendingSaleIds] are sales restored in the same batch (restored first, so they count as present).
+   */
+  fun getCollectionReapplyIssue(
+    collection: SaleTransactionEntity,
+    sales: List<SaleTransactionEntity>,
+    pendingSaleIds: Set<String> = emptySet(),
+  ): String? {
+    val byId = sales.associateBy { it.id }
+    JsonCodecs.decodeAllocations(collection.allocationsJson).forEach { a ->
+      if (a.saleId in pendingSaleIds) return@forEach
+      val parent = byId[a.saleId]?.takeIf { !it.isDeleted }
+        ?: return "A sale this collection paid is no longer in your records. Recover that sale first, then recover the collection."
+      if (parent.creditReceived) {
+        return "A sale this collection paid has since been settled another way, so the collection cannot be recovered."
+      }
+      val next = round2(parent.partialPaymentReceived + a.amount)
+      if (next > parent.totalValue + 0.01) {
+        return "Recovering this payment would put $next against a sale worth ${round2(parent.totalValue)}. The sale was changed after the payment was deleted."
+      }
+    }
+    return null
+  }
+
+  /** Web `getCashShortIssue`. */
+  fun getCashShortIssue(need: Double, available: Double, what: String): String? {
+    if (need <= 0.0 || available - need >= -0.0001) return null
+    return "$what would take ${round2(need)} out of cash in hand, but only ${round2(available.coerceAtLeast(0.0))} is available. Record the money in first."
+  }
+
+  /** Web `getRestoreCashNeed`: money a restored payment takes out of cash (non-payable OUT / expense, not merged). */
+  fun getRestoreCashNeed(tx: PaymentTransactionEntity): Double =
+    if (!tx.isMerged && !tx.isPayable && (tx.type == "PAYMENT_OUT" || tx.type == "EXPENSE")) tx.amount.coerceAtLeast(0.0) else 0.0
+
+  /** Web `getSupplierCreditReconsumeIssue`: the supplier credit a payment used must still be there to re-consume. */
+  fun getSupplierCreditReconsumeIssue(tx: PaymentTransactionEntity, livePayments: List<PaymentTransactionEntity>): String? {
+    val consumed = JsonCodecs.decodeConsumedCredits(tx.consumedCreditsJson)
+    if (consumed.isEmpty()) return null
+    val byId = livePayments.filter { !it.isDeleted }.associateBy { it.id }
+    val short = consumed.count { c ->
+      val src = byId[c.id] ?: return@count false
+      src.supplierCreditAmount + 0.01 < c.amount
+    }
+    return if (short > 0) {
+      "The supplier credit this payment used has since been consumed by another payment, so recovering it would count that money twice. Delete the newer payment first."
+    } else null
+  }
+
   fun getCollectionDeleteBlockReason(
     sale: SaleTransactionEntity,
     rawMaterials: List<RawMaterialEntity>,
+    allSales: List<SaleTransactionEntity> = emptyList(),
   ): String? {
+    getCollectionRevertIssue(sale, allSales)?.let { return it }
     if ((sale.mode == "COLLECTION" || sale.isCollection) && sale.expiredQtyKg > 0.0001 && !sale.isRepReturn) {
       val chora = rawMaterials.firstOrNull { !it.isDeleted && it.name.equals("CHORA", ignoreCase = true) }
       val choraStock = chora?.stockKg ?: 0.0

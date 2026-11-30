@@ -230,10 +230,62 @@ class SarimRecycleRestoreEngine(
       activeFormulasPre += it.copy(isDeleted = false)
     }
 
+    val restoringSaleIds = ordered.filter { it.first == "SALE" }.map { it.second }.toSet()
+    val restoringEntityIds = ordered.filter { it.first == "ENTITY" }.map { it.second }.toSet()
+    val allPaymentsPre = dao.getAllPaymentTransactions()
+    val liveEntityIds = dao.getAllPaymentEntities().filter { !it.isDeleted }.map { it.id }.toSet()
+    val liveExpenseIds = dao.getAllExpenses().filter { !it.isDeleted }.map { it.id }.toSet()
+    val allMatsRaw = dao.getAllRawMaterials()
+    // Cash already promised to payments restored earlier in this same batch (web `ctx.cashUsed`).
+    var cashUsed = 0.0
+    val cashAvailable: Double by lazy {
+      SarimLinkEngine.computeCashInHandBreakdown(
+        sales = allSalesPre.filter { !it.isDeleted },
+        settlements = allSettlementsPre.filter { !it.isDeleted },
+        payments = allPaymentsPre.filter { !it.isDeleted },
+        factoryBatches = allBatchesPre.filter { !it.isDeleted },
+        productions = allProdPre.filter { !it.isDeleted },
+      ).netCash
+    }
+
     for ((type, id) in ordered) {
       when (type) {
+        "PAYMENT" -> {
+          val tx = allPaymentsPre.firstOrNull { it.id == id } ?: continue
+          val entId = tx.entityId
+          if (!entId.isNullOrBlank() && entId !in liveEntityIds && entId !in restoringEntityIds) {
+            throw IllegalStateException("The entity this payment belongs to no longer exists. Recover that entity first.")
+          }
+          val expId = tx.expenseId
+          if (!expId.isNullOrBlank() && expId !in liveExpenseIds && ("EXPENSE" to expId) !in targetKeys) {
+            // Expense is restored together with its payment (see restorePaymentItem), so only a hard-missing one blocks.
+            if (dao.getAllExpenses().none { it.id == expId }) {
+              throw IllegalStateException("The expense this payment is linked to no longer exists.")
+            }
+          }
+          if (tx.isPayable && tx.type == "PAYMENT_OUT") {
+            SarimLinkEngine.getSupplierCreditReconsumeIssue(tx, allPaymentsPre)?.let { throw IllegalStateException(it) }
+          }
+          val need = SarimLinkEngine.getRestoreCashNeed(tx)
+          if (need > 0.0) {
+            SarimLinkEngine.getCashShortIssue(need + cashUsed, cashAvailable, "Recovering this payment")?.let { throw IllegalStateException(it) }
+            cashUsed += need
+          }
+        }
+        "MATERIAL" -> {
+          val m = allMatsRaw.firstOrNull { it.id == id } ?: continue
+          val sid = m.supplierId
+          if (!sid.isNullOrBlank() && sid !in liveEntityIds && sid !in restoringEntityIds) {
+            throw IllegalStateException(
+              "This material was linked to ${m.supplierName?.takeIf { it.isNotBlank() } ?: "a supplier"} who is no longer in your payments. Recover that supplier first, then recover the material."
+            )
+          }
+        }
         "SALE" -> {
           val s = allSalesPre.firstOrNull { it.id == id } ?: continue
+          if ((s.mode == "COLLECTION" || s.isCollection) && !s.isRepReturn) {
+            SarimLinkEngine.getCollectionReapplyIssue(s, allSalesPre, restoringSaleIds)?.let { throw IllegalStateException(it) }
+          }
           val calcOwner = allSettlementsPre.firstOrNull { it.transferSaleId == s.id }
           if (calcOwner != null && ("SETTLEMENT" to calcOwner.id) !in targetKeys) {
             throw IllegalStateException("This rep transfer belongs to Calculator settlement for ${calcOwner.repName}. Restore that settlement instead.")

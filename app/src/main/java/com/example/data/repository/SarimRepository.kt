@@ -1348,6 +1348,14 @@ class SarimRepository(
       }
       history.add(0, EditHistoryEntry(now, summaryText, by = actor, changes = changes))
     }
+    if (existing != null) {
+      // Web `getOldDebtEditIssue`: the opening balance cannot drop below what was already collected against it.
+      val oldDebtTx = dao.getAllSales().firstOrNull {
+        !it.isDeleted && (it.mode == "OLD_DEBT" || it.transactionType == "OLD_DEBT") &&
+          (it.customerId == existing.id || (it.isRepSale == existing.isRepCustomer && it.customerName.equals(existing.name, true)))
+      }
+      SarimLinkEngine.getOldDebtEditIssue(oldDebit, oldDebtTx?.partialPaymentReceived ?: 0.0)?.let { throw IllegalStateException(it) }
+    }
     val deltaOldDebit = oldDebit - (existing?.oldDebit ?: 0.0)
     val resolvedConfirmed = locationConfirmed ?: when {
       existing == null -> false
@@ -2003,7 +2011,7 @@ class SarimRepository(
       SarimLinkEngine.getSaleBlockReason(sale, dao.getAllSettlements())?.let { msg ->
         throw IllegalStateException(msg)
       }
-      SarimLinkEngine.getCollectionDeleteBlockReason(sale, dao.getAllRawMaterials())?.let { msg ->
+      SarimLinkEngine.getCollectionDeleteBlockReason(sale, dao.getAllRawMaterials(), dao.getAllSales())?.let { msg ->
         throw IllegalStateException(msg)
       }
       applySaleReversalOnDeleteOrEdit(sale, now)
@@ -2664,7 +2672,7 @@ class SarimRepository(
           val sale = dao.getAllSales().firstOrNull { it.id == saleId && !it.isDeleted }
           if (sale != null) {
             SarimLinkEngine.getSaleBlockReason(sale, dao.getAllSettlements())?.let { throw IllegalStateException(it) }
-            SarimLinkEngine.getCollectionDeleteBlockReason(sale, dao.getAllRawMaterials())?.let { throw IllegalStateException(it) }
+            SarimLinkEngine.getCollectionDeleteBlockReason(sale, dao.getAllRawMaterials(), dao.getAllSales())?.let { throw IllegalStateException(it) }
             applySaleReversalOnDeleteOrEdit(sale, now)
             dao.softDeleteSale(sale.id, now)
             enqueueOutboxDelete(
