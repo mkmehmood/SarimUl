@@ -616,7 +616,7 @@ class SarimLinksAndGuardsTest {
   @Test
   fun auditFix_newIdRepointsLedger_refusesWhenReferenced_andValidatesValues() = runBlocking {
     val now = System.currentTimeMillis()
-    val sale = SaleTransactionEntity(dateEpoch = now, mode = "SALE", customerName = "Zed", quantityKg = 1.0, pricePerKg = 100.0, totalValue = 100.0)
+    val sale = SaleTransactionEntity(dateEpoch = now, mode = "SALE", customerId = "", customerName = "Zed", quantityKg = 1.0, pricePerKg = 100.0, totalValue = 100.0)
     dao.upsertSale(sale)
     dao.upsertLedgerEntry(DailyLedgerEntity(dateEpoch = now, type = "IN", amount = 100.0, sourceType = "SALE", sourceId = sale.id))
 
@@ -633,7 +633,7 @@ class SarimLinksAndGuardsTest {
     }
 
     // A record another record points at cannot be re-keyed.
-    val child = SaleTransactionEntity(dateEpoch = now, mode = "SALE", customerName = "Zed", relatedSaleId = moved.id)
+    val child = SaleTransactionEntity(dateEpoch = now, mode = "SALE", customerId = "", customerName = "Zed", relatedSaleId = moved.id)
     dao.upsertSale(child)
     assertThrows(IllegalStateException::class.java) { runBlocking { repo.applyAuditFix("SALE", moved.id, "newId", "") } }
     assertFalse(dao.getAllSales().first { it.id == moved.id }.isDeleted)
