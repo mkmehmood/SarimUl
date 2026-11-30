@@ -484,7 +484,7 @@ fun StoreManagerScreen(
   var editingStoreKey by remember { mutableStateOf<String?>(null) }
   var storeName by remember { mutableStateOf("") }
   var formulaIndex by remember { mutableIntStateOf(0) }
-  var salePriceText by remember { mutableStateOf("0") }
+  var salePriceText by remember { mutableStateOf("") }
 
   Column(
     modifier = Modifier
@@ -545,7 +545,7 @@ fun StoreManagerScreen(
             modifier = Modifier.weight(1f),
             onClick = {
               viewModel.requestCancelEdit(hasEdits) {
-                editingStoreKey = null; storeName = ""; formulaIndex = 0; salePriceText = "0"
+                editingStoreKey = null; storeName = ""; formulaIndex = 0; salePriceText = ""
               }
             },
           )
@@ -564,9 +564,21 @@ fun StoreManagerScreen(
               viewModel.showDialog(AppDialogRequest("Formula Required", "Choose a formula for this store.", tone = DialogTone.ERROR, cancelLabel = null))
               return@SarimPrimaryButton
             }
-            val price = SarimFormat.parseSafeDouble(salePriceText)
-            if (price == null || price !in 0.01..100_000_000.0) {
-              viewModel.showDialog(AppDialogRequest("Invalid Price", "Sale price must be between 0.01 and 100,000,000.", tone = DialogTone.ERROR, cancelLabel = null))
+            if (clean.length > 80) {
+              viewModel.showDialog(AppDialogRequest("Invalid Name", "Store name is too long (at most 80 characters).", tone = DialogTone.ERROR, cancelLabel = null))
+              return@SarimPrimaryButton
+            }
+            // Web: a blank price is allowed (keeps the current price, or 0); a typed price must be 0.01 – 100,000,000.
+            val priceBlank = salePriceText.isBlank()
+            val typedPrice = SarimFormat.parseSafeDouble(salePriceText)
+            val price: Double? = if (priceBlank) null else typedPrice
+            if (!priceBlank && (typedPrice == null || typedPrice < 0.01 || typedPrice > 100_000_000.0)) {
+              val msg = when {
+                typedPrice == null -> "Sale price must be a plain number such as 12.5."
+                typedPrice < 0.01 -> "Sale price cannot be less than 0.01."
+                else -> "Sale price cannot be more than 100,000,000."
+              }
+              viewModel.showDialog(AppDialogRequest("Invalid Price", msg, tone = DialogTone.ERROR, cancelLabel = null))
               return@SarimPrimaryButton
             }
             val dupStore = stores.any { it.storeKey != editingStoreKey && it.name.equals(clean, ignoreCase = true) }
@@ -578,7 +590,7 @@ fun StoreManagerScreen(
             viewModel.showDialog(
               AppDialogRequest(
                 title = if (isEditing) "Update Store?" else "Save Store?",
-                body = "${if (isEditing) "Update" else "Add"} store \"$clean\"?\nFormula: ${selectedFormula.name}\nSale Price: ${SarimFormat.formatRs(price)}/kg",
+                body = "${if (isEditing) "Update" else "Add"} store \"$clean\"?\nFormula: ${selectedFormula.name}\nSale Price: ${if (price != null) SarimFormat.formatRs(price) else "unchanged"}/kg",
                 tone = if (isEditing) DialogTone.WARNING else DialogTone.CONFIRM,
                 confirmLabel = if (isEditing) "Update" else "Save",
                 onConfirm = {
@@ -589,7 +601,7 @@ fun StoreManagerScreen(
                       editingStoreKey = null
                       storeName = ""
                       formulaIndex = 0
-                      salePriceText = "0"
+                      salePriceText = ""
                     },
                   ) {
                     viewModel.repository.saveStore(clean, selectedFormula.id, price, editingStoreKey)
@@ -621,8 +633,16 @@ fun StoreManagerScreen(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Column(modifier = Modifier.weight(1f)) {
-              Text("${st.name} (${st.storeKey})", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-              Text("Formula: $formulaName · Price: ${SarimFormat.formatRs(st.salePricePerKg)}/kg", color = palette.textMuted, fontSize = 12.sp)
+              val hasRecords = SarimLinkEngine.storeUsage(
+                storeKey = st.storeKey, production = state.productionEntries, factoryBatches = state.factoryBatches,
+                sales = state.sales, returns = state.returnLogs, stockTransfers = state.stockTransfers, settlements = state.settlements,
+              ).totalCount > 0
+              Text(st.name, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+              Text(
+                "Key: ${st.storeKey} · $formulaName" + if (hasRecords) " · Has records" else "",
+                color = palette.textMuted, fontSize = 12.sp,
+              )
+              Text("Sale Price: ${if (st.salePricePerKg > 0.0) SarimFormat.formatQty(st.salePricePerKg, 2) else "0"}/kg", color = palette.textMuted, fontSize = 12.sp)
             }
             IconButton(
               modifier = Modifier.minimumInteractiveComponentSize(),
@@ -636,7 +656,7 @@ fun StoreManagerScreen(
             ) {
               Icon(Icons.Rounded.Edit, contentDescription = "Edit store", tint = palette.cyan)
             }
-            IconButton(
+            if (!com.example.data.repository.SarimSeedHelper.isBuiltinStoreKey(st.storeKey)) IconButton(
               modifier = Modifier.minimumInteractiveComponentSize(),
               onClick = {
                 val blockMsg = SarimLinkEngine.storeUsage(

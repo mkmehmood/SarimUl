@@ -260,22 +260,25 @@ fun FactoryTab(
                 .mapValues { (_, list) -> list.sumOf { it.quantity } }
             }.orEmpty()
             val neededFlattened = FormulaCalculator.flattenRawMaterials(selectedFormula, unitsInt.toDouble(), formulasById, matsById)
-            val stockShortages = neededFlattened.mapNotNull { (matId, needKg) ->
-              val mat = matsById[matId]
-              if (mat == null) {
-                "• Material ($matId): not in inventory"
-              } else {
-                val available = mat.stockKg + (restoredByMatId[matId] ?: 0.0)
-                if (available + 1e-6 < needKg) {
-                  "• ${mat.name}: need ${SarimFormat.formatKg(needKg)}, available ${SarimFormat.formatKg(available)} (short ${SarimFormat.formatKg(needKg - available)})"
-                } else null
-              }
+            val missingMats = neededFlattened.keys.filter { matsById[it] == null }
+            val shortageText = if (missingMats.isNotEmpty()) {
+              val names = missingMats.joinToString(", ") { "\"${SarimDisplayNames.materialName(it, "", state.rawMaterials, state.formulas)}\"" }
+              "Cannot produce: $names ${if (missingMats.size == 1) "is" else "are"} not in Raw Material Inventory. " +
+                "Add ${if (missingMats.size == 1) "it" else "them"} with the Add Raw Material button first."
+            } else {
+              SarimLinkEngine.factoryShortageMessage(
+                neededFlattened.mapNotNull { (matId, needKg) ->
+                  val mat = matsById.getValue(matId)
+                  val available = mat.stockKg + (restoredByMatId[matId] ?: 0.0)
+                  if (available + 1e-6 < needKg) Triple(mat.name, available, needKg) else null
+                }
+              )
             }
-            if (stockShortages.isNotEmpty()) {
+            if (shortageText != null) {
               viewModel.showDialog(
                 AppDialogRequest(
-                  title = "Insufficient Stock!",
-                  body = "Not enough raw materials to produce $unitsInt unit(s) of ${selectedFormula.name}:\n\n${stockShortages.joinToString("\n")}",
+                  title = "Something went wrong",
+                  body = shortageText,
                   tone = DialogTone.ERROR,
                   confirmLabel = "OK",
                   cancelLabel = null,
@@ -502,8 +505,7 @@ fun FactoryTab(
         val formula = state.formulas.firstOrNull { !it.isDeleted && it.id == b.formulaId }
         val blockReason = when {
           YearCloseMerge.isMergedId(b.id) -> "Merged opening balance records cannot be edited directly."
-          else -> SarimLinkEngine.getFactoryBatchDeleteBlockReason(b, formula, state.factoryBatches, state.productionEntries)
-            ?.replace("Cannot delete batch:", "Cannot edit batch:")
+          else -> SarimLinkEngine.getFactoryBatchEditBlockReason(b, state.factoryBatches, state.productionEntries)
         }
         if (blockReason != null) {
           viewModel.showDialog(AppDialogRequest("Action Not Allowed", blockReason, tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))

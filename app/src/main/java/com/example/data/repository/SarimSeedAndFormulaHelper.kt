@@ -165,7 +165,24 @@ object SarimSeedHelper {
     }
   }
 
-  fun storeKeyFromName(name: String): String {
-    return name.trim().lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "_").trim('_').ifBlank { "store" }
+  /** Web `slugifyStoreName`: Unicode letters/digits kept, everything else becomes `_`. */
+  fun slugifyStoreName(name: String): String =
+    java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFKC).trim().lowercase(Locale.ROOT)
+      .replace(Regex("[^\\p{L}\\p{N}]+"), "_").trim('_').ifBlank { "store" }
+
+  /** Web `makeStoreKey`: slug, then `_2`, `_3`… until it is unused. */
+  fun makeStoreKey(name: String, taken: Collection<String>): String {
+    val used = taken.toSet()
+    val base = slugifyStoreName(name)
+    var key = base
+    var n = 2
+    while (key in used) key = "${base}_${n++}"
+    return key
   }
+
+  /** Web `DEFAULT_STORE_KEYS`. */
+  val BUILTIN_STORE_KEYS: Set<String> = setOf("zubair", "mahmood", "asaan")
+  fun isBuiltinStoreKey(key: String): Boolean = key in BUILTIN_STORE_KEYS
+
+  fun storeKeyFromName(name: String): String = slugifyStoreName(name)
 }

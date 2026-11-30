@@ -975,15 +975,16 @@ object SarimLinkEngine {
     val totalCount: Int get() = prodCount + batchCount + saleCount + returnCount + transferCount + settlementCount
     fun blockMessage(storeName: String): String? {
       if (totalCount == 0) return null
+      fun pl(n: Int, one: String, many: String) = "$n ${if (n == 1) one else many}"
       val parts = buildList {
-        if (prodCount > 0) add("$prodCount production entry(s)")
-        if (batchCount > 0) add("$batchCount factory batch(es)")
-        if (saleCount > 0) add("$saleCount sale(s)")
-        if (returnCount > 0) add("$returnCount return log(s)")
-        if (transferCount > 0) add("$transferCount stock transfer(s)")
-        if (settlementCount > 0) add("$settlementCount calculator settlement(s)")
+        if (prodCount > 0) add(pl(prodCount, "production entry", "production entries"))
+        if (batchCount > 0) add(pl(batchCount, "factory batch", "factory batches"))
+        if (saleCount > 0) add(pl(saleCount, "sale", "sales"))
+        if (returnCount > 0) add(pl(returnCount, "return", "returns"))
+        if (transferCount > 0) add(pl(transferCount, "stock transfer", "stock transfers"))
+        if (settlementCount > 0) add(pl(settlementCount, "calculator settlement", "calculator settlements"))
       }
-      return "Cannot delete store $storeName: referenced by ${parts.joinToString(", ")}."
+      return "\"$storeName\" still has ${parts.joinToString(", ")}. Delete or move those records first, so no stock is left without a store."
     }
   }
 
@@ -1071,26 +1072,53 @@ object SarimLinkEngine {
     return map
   }
 
+  /** Web `_usedBatchMessage`: any unit of this batch already consumed by production blocks edit / update / delete. */
+  fun getFactoryBatchUsedBlockReason(
+    batch: FactoryBatchEntity,
+    factoryBatches: List<FactoryBatchEntity>,
+    production: List<ProductionEntryEntity>,
+    action: String,
+  ): String? {
+    val used = usedUnitsByBatch(factoryBatches, production)[batch.id] ?: 0.0
+    if (used <= 0.0005) return null
+    return "Cannot $action: ${fmtNum(used)} of this batch's ${fmtNum(batch.unitsProduced)} units are already used in production entries. Delete or reduce those production entries first."
+  }
+
+  /** Web `startEditFactoryEntry`: only the used-units rule applies when starting an edit. */
+  fun getFactoryBatchEditBlockReason(
+    batch: FactoryBatchEntity,
+    factoryBatches: List<FactoryBatchEntity>,
+    production: List<ProductionEntryEntity>,
+  ): String? = getFactoryBatchUsedBlockReason(batch, factoryBatches, production, "edit")
+
+  /** Web `deleteFactoryEntry`: used-units rule first, then the formula's remaining pool must still cover the batch. */
   fun getFactoryBatchDeleteBlockReason(
     batch: FactoryBatchEntity,
     formula: FormulaEntity?,
     factoryBatches: List<FactoryBatchEntity>,
     production: List<ProductionEntryEntity>,
   ): String? {
-    if (formula != null && formula.unitsAvailable + 0.0005 < batch.unitsProduced) {
-      return "Cannot delete batch: only ${round2(formula.unitsAvailable)} of ${round2(batch.unitsProduced)} produced units remain unused."
-    }
-    val usedOnBatch = usedUnitsByBatch(factoryBatches, production)[batch.id] ?: 0.0
-    if (formula != null) {
-      // Only block via FIFO map if total remaining pool cannot absorb removing this batch's units
-      val totalProduced = factoryBatches.filter { !it.isDeleted && it.formulaId == batch.formulaId }.sumOf { it.unitsProduced }
-      val totalProdUsed = production.filter { !it.isDeleted && !it.isReturn && it.formulaId == batch.formulaId }.sumOf { it.formulaUnitsUsed }
-      if (totalProdUsed > 0.0005 && (totalProduced - batch.unitsProduced) + 0.0005 < totalProdUsed && usedOnBatch > 0.0005) {
-        return "Cannot delete batch: $usedOnBatch unit(s) have already been consumed by production."
-      }
+    getFactoryBatchUsedBlockReason(batch, factoryBatches, production, "delete")?.let { return it }
+    if (formula != null && formula.unitsAvailable + 1e-9 < batch.unitsProduced) {
+      val short = batch.unitsProduced - formula.unitsAvailable
+      return "Cannot delete: ${fmtNum(short)} unit${if (short == 1.0) "" else "s"} of this batch already used in manufacturing entries. Delete those first."
     }
     return null
   }
+
+  /** Web factory save: one shortage gets the detailed line, several get a bulleted list. */
+  fun factoryShortageMessage(shortages: List<Triple<String, Double, Double>>): String? = when {
+    shortages.isEmpty() -> null
+    shortages.size == 1 -> shortages[0].let { (n, have, need) ->
+      "Insufficient \"$n\" in inventory! Available: ${fmtNum(have)} kg, Required: ${fmtNum(need)} kg. Shortage: ${fmtNum(need - have)} kg"
+    }
+    else -> "Insufficient inventory for ${shortages.size} materials:\n" + shortages.joinToString("\n") { (n, have, need) ->
+      " \u2022 $n: ${fmtNum(have)} kg available, ${fmtNum(need)} kg required (short ${fmtNum(need - have)} kg)"
+    }
+  }
+
+  /** Web `fmtNum`: up to 2 decimals, trailing zeros dropped. */
+  fun fmtNum(v: Double): String = java.math.BigDecimal.valueOf(round2(v)).stripTrailingZeros().toPlainString()
 
   fun getPurchaseLotDeleteBlockReason(
     lot: RawMaterialPurchaseEntity,

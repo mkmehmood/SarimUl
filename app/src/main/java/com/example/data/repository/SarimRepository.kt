@@ -251,16 +251,30 @@ class SarimRepository(
     return if (c.isRepCustomer) "rep-cust:${c.repName}:$cleanName" else "cust:$cleanName"
   }
 
-  suspend fun saveStore(name: String, formulaId: String, salePrice: Double, editingKey: String? = null) {
-    val cleanName = name.trim().uppercase()
-    val key = editingKey ?: SarimSeedHelper.storeKeyFromName(cleanName)
+  suspend fun saveStore(name: String, formulaId: String, salePrice: Double?, editingKey: String? = null) {
+    // Web `saveStoreFromForm` + `commitStoresWithFormulas`.
+    val cleanName = name.trim().replace(Regex("\\s+"), " ").uppercase()
+    if (cleanName.isEmpty()) throw IllegalStateException("Store name is required")
+    if (cleanName.length > 80) throw IllegalStateException("Store name is too long (at most 80 characters).")
+    if (formulaId.isBlank()) throw IllegalStateException("Select a formula from the Formula Store")
+    if (dao.getAllFormulas().none { it.id == formulaId && !it.isDeleted }) {
+      throw IllegalStateException("Selected formula no longer exists in the Formula Store")
+    }
+    val all = dao.getAllStores()
+    val live = all.filter { !it.isDeleted }
+    if (live.any { it.storeKey != editingKey && it.name == cleanName }) {
+      throw IllegalStateException("A store with this name already exists")
+    }
+    val existing = editingKey?.let { k -> all.firstOrNull { it.storeKey == k } }
+    val key = editingKey ?: SarimSeedHelper.makeStoreKey(cleanName, all.map { it.storeKey })
+    val price = salePrice?.takeIf { !it.isNaN() && it >= 0.0 } ?: existing?.salePricePerKg?.takeIf { it > 0.0 } ?: 0.0
     val now = System.currentTimeMillis()
     dao.upsertStore(
       StoreEntity(
         storeKey = key,
         name = cleanName,
         formulaId = formulaId,
-        salePricePerKg = salePrice,
+        salePricePerKg = price,
         syncPending = true,
         updatedAt = now,
       )
@@ -271,6 +285,9 @@ class SarimRepository(
   suspend fun deleteStore(key: String) {
     val now = System.currentTimeMillis()
     val s = dao.getAllStores().firstOrNull { it.storeKey == key }
+    if (SarimSeedHelper.isBuiltinStoreKey(key)) {
+      throw IllegalStateException("\"${s?.name ?: key}\" is a built-in store and can't be deleted.")
+    }
     val usage = SarimLinkEngine.storeUsage(
       storeKey = key,
       production = dao.getAllProductionEntries(),
@@ -1051,6 +1068,14 @@ class SarimRepository(
     val now = System.currentTimeMillis()
     val existing = editingId?.let { id -> dao.getAllFactoryBatches().firstOrNull { it.id == id && !it.isDeleted } }
 
+    // Web `_saveFactoryProductionEntryImpl`: whole units only, and a used batch can't be updated.
+    if (units <= 0.0) throw IllegalStateException("Invalid units")
+    if (units != Math.floor(units)) throw IllegalStateException("Units must be a whole number.")
+    if (existing != null) {
+      SarimLinkEngine.getFactoryBatchUsedBlockReason(existing, dao.getAllFactoryBatches().filter { !it.isDeleted }, dao.getAllProductionEntries(), "update")
+        ?.let { throw IllegalStateException(it) }
+    }
+
     // Validate before any DB mutation so failed checks leave stocks & formulas untouched
     val allFormulasInit = dao.getAllFormulas().filter { !it.isDeleted }.associateBy { it.id }.toMutableMap()
     val allMaterialsInit = dao.getAllRawMaterials().filter { !it.isDeleted }.associateBy { it.id }.toMutableMap()
@@ -1083,18 +1108,22 @@ class SarimRepository(
 
     val targetFormulaCheck = allFormulasInit[formula.id] ?: formula
     val flatRawCheck = FormulaCalculator.flattenRawMaterials(targetFormulaCheck, units, allFormulasInit, allMaterialsInit)
-    flatRawCheck.forEach { (matId, kgUsed) ->
-      val mat = allMaterialsInit[matId]
-        ?: throw IllegalStateException(
-          "Raw material \"${missingMaterialName(matId, targetFormulaCheck, allFormulasInit.values)}\" is missing or was deleted, " +
-            "but ${targetFormulaCheck.name} needs it. Open Formula Store and re-select that ingredient, or add the material again."
-        )
-      if (mat.stockKg + 1e-6 < kgUsed) {
-        throw IllegalStateException(
-          "Insufficient ${mat.name} stock: need ${SarimLinkEngine.round2(kgUsed)} kg, available ${SarimLinkEngine.round2(mat.stockKg)} kg."
-        )
-      }
+    if (flatRawCheck.isEmpty()) {
+      throw IllegalStateException("No formula configured for this store. Assign a formula to it in Store Manager first.")
     }
+    val notInInventory = flatRawCheck.keys.filter { allMaterialsInit[it] == null }
+    if (notInInventory.isNotEmpty()) {
+      val names = notInInventory.joinToString(", ") { "\"${missingMaterialName(it, targetFormulaCheck, allFormulasInit.values)}\"" }
+      throw IllegalStateException(
+        "Cannot produce: $names ${if (notInInventory.size == 1) "is" else "are"} not in Raw Material Inventory. " +
+          "Add ${if (notInInventory.size == 1) "it" else "them"} with the Add Raw Material button first."
+      )
+    }
+    val shortages = flatRawCheck.mapNotNull { (matId, kgUsed) ->
+      val mat = allMaterialsInit.getValue(matId)
+      if (mat.stockKg + 1e-6 < kgUsed) Triple(mat.name, mat.stockKg, kgUsed) else null
+    }
+    SarimLinkEngine.factoryShortageMessage(shortages)?.let { throw IllegalStateException(it) }
 
     // All checks passed — apply reversals (if edit) & new deductions
     if (existing != null) {
