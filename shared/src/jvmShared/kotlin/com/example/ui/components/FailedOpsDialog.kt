@@ -16,7 +16,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,7 +32,6 @@ import java.util.Locale
 @Composable
 fun FailedOpsDialog(ops: List<FailedOp>, viewModel: SarimViewModel) {
   val palette = LocalSarimPalette.current
-  val context = LocalContext.current
   val stamp = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
 
   SarimGlassDialogShell(
