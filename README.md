@@ -18,6 +18,18 @@ View your app in AI Studio: https://ai.studio/apps/52c8b0ba-b077-481f-806a-9a270
 
 Screens, components and the ViewModel move into `shared` in later phases.
 
+## Guidance for AI assistants and contributors
+
+**Put new work in `shared` first.** The app is being migrated to Compose Multiplatform, so anything that is not Android-specific belongs in the `shared` module, not in `app`.
+
+- **Business rules, data and engines** (balances, formulas, units, stock, store rules, link/delete guards, formatting, Room entities and DAO, web-schema mapping) go in `shared/src/jvmShared/kotlin` (or `commonMain` when it has no JVM-only APIs such as `java.*`). The Android app and the desktop app both use that code.
+- **Android-only code** (Firebase, camera, location, PDF/share intents, notifications, workers, `AndroidManifest`) stays in `app` or `shared/src/androidMain`. Desktop-only code goes in `desktopApp` or `shared/src/desktopMain`.
+- **Screens, components and the ViewModel** still live in `app` for now. When you touch one, keep the logic out of the composable: put the rule in `shared` and call it from the screen, so the screen can move later without a rewrite.
+- **Do not add new Android imports** (`android.*`, `androidx.*` other than Compose/Room/lifecycle already used by `shared`) to `shared/commonMain` or `shared/jvmShared`.
+- **Match the web app** (https://github.com/mkmehmood/sarim) for rules, wording and sync shapes. Firestore documents must stay compatible with it.
+- **Verify before pushing.** The GitHub Actions builds (`Release Latest Android APK`, `Multiplatform (desktop + iOS)`) and the unit tests in `app/src/test` and `shared/src/desktopTest` are the compile check. Check the run after every push and fix failures before moving on.
+- Keep the `sarimul` repository aligned with this one (same `main`).
+
 ## Run Locally
 
 **Prerequisites:**  [Android Studio](https://developer.android.com/studio)
