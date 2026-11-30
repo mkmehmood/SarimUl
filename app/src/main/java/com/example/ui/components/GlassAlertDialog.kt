@@ -426,7 +426,7 @@ fun GlassAlertDialog(
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (request.cancelLabel != null) {
           DlgButton(
-            text = request.cancelLabel,
+            text = request.cancelLabel!!,
             solid = false,
             style = style,
             modifier = Modifier.weight(1f),
@@ -482,7 +482,7 @@ fun GlassAlertDialog(
                 Column(modifier = Modifier.weight(1f)) {
                   Text(choice.label, color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                   if (!choice.subtitle.isNullOrBlank()) {
-                    Text(choice.subtitle, color = faint, fontSize = 12.sp)
+                    Text(choice.subtitle!!, color = faint, fontSize = 12.sp)
                   }
                 }
                 Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = faint, modifier = Modifier.size(18.dp))

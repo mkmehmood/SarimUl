@@ -225,7 +225,7 @@ fun RepOsmMapCard(
                 hypot((tap.x - p.x).toDouble(), (tap.y - p.y).toDouble())
               }
               if (hit != null && hit.latitude != null && hit.longitude != null) {
-                val p = projectToCanvas(hit.latitude, hit.longitude, size.width.toFloat(), size.height.toFloat())
+                val p = projectToCanvas(hit.latitude!!, hit.longitude!!, size.width.toFloat(), size.height.toFloat())
                 val dist = hypot((tap.x - p.x).toDouble(), (tap.y - p.y).toDouble())
                 if (dist <= 44.dp.toPx()) {
                   onSelectPin(hit.id)

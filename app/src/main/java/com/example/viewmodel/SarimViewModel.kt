@@ -1013,7 +1013,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
           val tx = st.paymentTransactions.firstOrNull { !it.isDeleted && it.id == target.id }
           if (tx != null && !tx.entityId.isNullOrBlank()) {
             _uiState.update { it.copy(pendingRecordFocus = PendingRecordFocus("transactions", tx.id)) }
-            openStandalone(StandaloneScreen.EntityDetails(tx.entityId))
+            openStandalone(StandaloneScreen.EntityDetails(tx.entityId!!))
           } else {
             selectTab(MainTab.PAYMENTS)
           }
@@ -1029,7 +1029,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
             openStandalone(StandaloneScreen.ExpenseDetails(tx.entityOrExpenseName))
           } else if (!tx.entityId.isNullOrBlank()) {
             _uiState.update { it.copy(pendingRecordFocus = PendingRecordFocus("transactions", tx.id)) }
-            openStandalone(StandaloneScreen.EntityDetails(tx.entityId))
+            openStandalone(StandaloneScreen.EntityDetails(tx.entityId!!))
           } else {
             selectTab(MainTab.PAYMENTS)
           }

@@ -1220,7 +1220,7 @@ private fun buildSaleMetrics(s: SaleTransactionEntity, hideMoney: Boolean, balan
       add("Profit" to SarimFormat.formatRs(s.profit, false, hideMoney))
       add("Payment" to s.paymentType)
       add("Rep" to s.repName.ifBlank { "Direct" })
-      if (!s.repTransferFrom.isNullOrBlank()) add("Transferred From" to s.repTransferFrom)
+      if (!s.repTransferFrom.isNullOrBlank()) add("Transferred From" to s.repTransferFrom!!)
     }
     else -> {
       add("Amount Received" to SarimFormat.formatRs(displaySaleAmount(s), false, hideMoney))

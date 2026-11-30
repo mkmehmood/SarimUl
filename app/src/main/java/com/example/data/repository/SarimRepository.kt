@@ -607,10 +607,10 @@ class SarimRepository(
       }
       if (item.isReturn && !item.returnLogId.isNullOrBlank()) {
         val log = dao.getAllReturns().firstOrNull { it.id == item.returnLogId }
-        dao.softDeleteReturnLog(item.returnLogId, now)
+        dao.softDeleteReturnLog(item.returnLogId!!, now)
         enqueueOutboxDelete(
           collection = SarimWebSchema.COL_RETURNS,
-          docId = item.returnLogId,
+          docId = item.returnLogId!!,
           title = "Return: ${log?.seller ?: item.returnedBy.orEmpty()}",
           subtitle = "${item.netWeightKg} kg -> ${item.storeName}",
           amountText = "${item.netWeightKg} kg",
@@ -2577,7 +2577,7 @@ class SarimRepository(
         )
         touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
       } else if (existing?.ledgerId != null) {
-        dao.softDeleteLedgerEntry(existing.ledgerId, now)
+        dao.softDeleteLedgerEntry(existing.ledgerId!!, now)
         touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
       }
     }

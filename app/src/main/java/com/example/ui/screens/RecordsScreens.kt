@@ -522,7 +522,7 @@ fun AddRawMaterialScreen(
                 viewModel.showDialog(
                   AppDialogRequest(
                     title = "Update Supplier Payable?",
-                    body = "Purchase total changed from ${viewModel.redactMoney(SarimFormat.formatRs(editingLot.totalAmount))} to ${viewModel.redactMoney(SarimFormat.formatRs(totalAmt))} for ${selectedExistingSupplier.name}.\n\nUpdate their payable balance as well?",
+                    body = "Purchase total changed from ${viewModel.redactMoney(SarimFormat.formatRs(editingLot.totalAmount))} to ${viewModel.redactMoney(SarimFormat.formatRs(totalAmt))} for ${selectedExistingSupplier?.name.orEmpty()}.\n\nUpdate their payable balance as well?",
                     tone = DialogTone.CONFIRM,
                     choices = listOf(
                       DialogChoice("adjust", "Update Payable", "Adjust supplier balance to match the new total"),

@@ -824,7 +824,7 @@ fun CalculatorTab(
               add("Total Sold" to SarimFormat.formatKg(s.totalSoldKg))
               add("Returned" to SarimFormat.formatKg(s.returnedKg))
               if (s.returnType.equals("TRANSFER", true) && !s.returnRep.isNullOrBlank()) {
-                add("Transfer To" to s.returnRep)
+                add("Transfer To" to s.returnRep!!)
               }
               add("Expired" to SarimFormat.formatKg(s.expiredKg))
               add("Net Sold" to SarimFormat.formatKg(s.netSoldKg))
@@ -870,7 +870,7 @@ fun CalculatorTab(
         add("Total Sold" to SarimFormat.formatKg(s.totalSoldKg))
         add("Returned" to SarimFormat.formatKg(s.returnedKg))
         if (s.returnType.equals("TRANSFER", true) && !s.returnRep.isNullOrBlank()) {
-          add("Transfer To" to s.returnRep)
+          add("Transfer To" to s.returnRep!!)
         }
         add("Expired (→ CHORA)" to SarimFormat.formatKg(s.expiredKg))
         add("Shared Deduction" to SarimFormat.formatKg(s.sharedDeductionKg))

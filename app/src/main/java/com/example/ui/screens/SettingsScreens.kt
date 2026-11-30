@@ -313,7 +313,7 @@ fun BackupRestoreScreen(
   LaunchedEffect(incomingBackup) {
     val file = viewModel.consumeIncomingBackup() ?: return@LaunchedEffect
     if (file.error != null) {
-      fail("Couldn't Open File", file.error)
+      fail("Couldn't Open File", file.error!!)
     } else if (SarimBackupService.isAllowedEncryptedUpload(file.name, file.bytes)) {
       askPasswordAndOpen(file.bytes)
     } else {
