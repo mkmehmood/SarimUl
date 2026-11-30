@@ -377,6 +377,12 @@ fun CustomerDetailsScreen(
       focusRecordKey = focusRecordId,
       onFocusConsumed = { viewModel.consumePendingRecordFocus() },
       actions = HistoryRecordActions(
+        extraLabel = { tx ->
+          if (!tx.isMerged && !YearCloseMerge.isMergedId(tx.id) && SarimLinkEngine.isSettleableSale(tx)) {
+            if (tx.creditReceived) "Mark Unpaid" else "Mark Paid"
+          } else null
+        },
+        onExtra = { tx -> viewModel.toggleCreditReceived(tx.id) },
         onDelete = { tx ->
           val blockMsg = if (YearCloseMerge.isMergedId(tx.id)) {
             "Merged opening balance records cannot be deleted."

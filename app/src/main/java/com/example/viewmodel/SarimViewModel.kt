@@ -2323,6 +2323,10 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
+  fun toggleCreditReceived(id: String) {
+    launchSafely(errorTitle = "Cannot Change Payment Status") { repository.toggleCreditReceived(id) }
+  }
+
   fun repairSaleLinks() {
     launchSafely(errorTitle = "Link Repair Failed") {
       val repaired = repository.repairSaleLinks()

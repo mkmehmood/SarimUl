@@ -209,6 +209,49 @@ class SarimRecycleRestoreEngine(
         }
       }
     }
+
+    // Web `expandRecoveryMembers` / `findParentTombstones`: deleted parents travel with the record, so recovering a
+    // sale also recovers its deleted customer, a collection its deleted sales, a payment its deleted entity, and a
+    // material its deleted supplier (instead of making the user hunt for them in the Recycle Bin).
+    val allSalesX = dao.getAllSales()
+    val customersX = dao.getAllCustomers()
+    val entitiesX = dao.getAllPaymentEntities()
+    val paymentsX = dao.getAllPaymentTransactions()
+    val materialsX = dao.getAllRawMaterials()
+    var grew = true
+    while (grew) {
+      grew = false
+      for ((type, id) in targets.keys.toList()) {
+        suspend fun pull(t: String, i: String?, deleted: Boolean) {
+          if (i.isNullOrBlank() || !deleted || (t to i) in targets) return
+          addTarget(t, i)
+          grew = true
+        }
+        when (type) {
+          "SALE" -> {
+            val sale = allSalesX.firstOrNull { it.id == id } ?: continue
+            sale.relatedSaleId?.let { rid -> pull("SALE", rid, allSalesX.firstOrNull { it.id == rid }?.isDeleted == true) }
+            JsonCodecs.decodeAllocations(sale.allocationsJson).forEach { a ->
+              pull("SALE", a.saleId, allSalesX.firstOrNull { it.id == a.saleId }?.isDeleted == true)
+            }
+            val directOnly = sale.isRepSale || sale.repName.isBlank() || sale.repName.equals("Direct", true)
+            if (!sale.isRepTransfer && directOnly && sale.customerName.isNotBlank()) {
+              customersX.firstOrNull {
+                it.isRepCustomer == sale.isRepSale && (it.id == sale.customerId || it.name.equals(sale.customerName.trim(), true))
+              }?.let { c -> pull("CUSTOMER", c.id, c.isDeleted) }
+            }
+          }
+          "PAYMENT" -> {
+            val tx = paymentsX.firstOrNull { it.id == id } ?: continue
+            tx.entityId?.let { eid -> pull("ENTITY", eid, entitiesX.firstOrNull { it.id == eid }?.isDeleted == true) }
+          }
+          "MATERIAL" -> {
+            val m = materialsX.firstOrNull { it.id == id } ?: continue
+            m.supplierId?.let { sid -> pull("ENTITY", sid, entitiesX.firstOrNull { it.id == sid }?.isDeleted == true) }
+          }
+        }
+      }
+    }
     return targets
   }
 
@@ -238,6 +281,8 @@ class SarimRecycleRestoreEngine(
     val allMatsRaw = dao.getAllRawMaterials()
     // Cash already promised to payments restored earlier in this same batch (web `ctx.cashUsed`).
     var cashUsed = 0.0
+    val allTransfersPre = dao.getAllStockTransfers()
+    val stockUsed = HashMap<String, Double>()
     val cashAvailable: Double by lazy {
       SarimLinkEngine.computeCashInHandBreakdown(
         sales = allSalesPre.filter { !it.isDeleted },
@@ -266,11 +311,27 @@ class SarimRecycleRestoreEngine(
           if (tx.isPayable && tx.type == "PAYMENT_OUT") {
             SarimLinkEngine.getSupplierCreditReconsumeIssue(tx, allPaymentsPre)?.let { throw IllegalStateException(it) }
           }
+          if (tx.isPayable) {
+            // Web `getTxLinkIssue`: a supplier payment must still have at least one material it settles.
+            val matIds = JsonCodecs.decodeStrings(tx.materialIdsJson)
+            if (matIds.isNotEmpty() && matIds.none { mid -> allMatsRaw.any { it.id == mid && !it.isDeleted } || ("MATERIAL" to mid) in targetKeys }) {
+              throw IllegalStateException("None of the materials this supplier payment settles exist anymore.")
+            }
+          }
           val need = SarimLinkEngine.getRestoreCashNeed(tx)
           if (need > 0.0) {
             SarimLinkEngine.getCashShortIssue(need + cashUsed, cashAvailable, "Recovering this payment")?.let { throw IllegalStateException(it) }
             cashUsed += need
           }
+        }
+        "STOCK_TRANSFER" -> {
+          val tr = allTransfersPre.firstOrNull { it.id == id } ?: continue
+          val key = "${tr.fromStoreKey}|${tr.dateStr}"
+          val used = stockUsed[key] ?: 0.0
+          val snap = SarimStockCheck.snapshot(tr.fromStoreKey, tr.dateStr, allProdPre, allSalesPre, allSettlementsPre, allTransfersPre)
+          val issue = SarimLinkEngine.getStockOverdrawIssue(tr.fromStoreName.ifBlank { tr.fromStoreKey }, tr.quantityKg + used, snap.availableKg)
+          if (issue != null) throw IllegalStateException(issue)
+          stockUsed[key] = used + tr.quantityKg
         }
         "MATERIAL" -> {
           val m = allMatsRaw.firstOrNull { it.id == id } ?: continue
@@ -285,6 +346,20 @@ class SarimRecycleRestoreEngine(
           val s = allSalesPre.firstOrNull { it.id == id } ?: continue
           if ((s.mode == "COLLECTION" || s.isCollection) && !s.isRepReturn) {
             SarimLinkEngine.getCollectionReapplyIssue(s, allSalesPre, restoringSaleIds)?.let { throw IllegalStateException(it) }
+          }
+          if ((s.mode == "COLLECTION" || s.isCollection) && !s.relatedSaleId.isNullOrBlank() &&
+            JsonCodecs.decodeAllocations(s.allocationsJson).isEmpty() && s.relatedSaleId !in restoringSaleIds
+          ) {
+            SarimLinkEngine.getChildReattachIssue(s, allSalesPre.firstOrNull { it.id == s.relatedSaleId })?.let { throw IllegalStateException(it) }
+          }
+          if (s.mode == "SALE" && s.quantityKg > 0.0 && s.storeKey.isNotBlank() && !s.isRepReturn) {
+            val day = s.supplyDate.ifBlank { SarimFormat.dateInput(s.dateEpoch) }
+            val key = "${s.storeKey}|$day"
+            val used = stockUsed[key] ?: 0.0
+            val snap = SarimStockCheck.snapshot(s.storeKey, day, allProdPre, allSalesPre, allSettlementsPre, allTransfersPre)
+            val issue = SarimLinkEngine.getStockOverdrawIssue(s.storeName.ifBlank { s.storeKey }, s.quantityKg + used, snap.availableKg)
+            if (issue != null) throw IllegalStateException(issue)
+            stockUsed[key] = used + s.quantityKg
           }
           val calcOwner = allSettlementsPre.firstOrNull { it.transferSaleId == s.id }
           if (calcOwner != null && ("SETTLEMENT" to calcOwner.id) !in targetKeys) {
@@ -475,6 +550,29 @@ class SarimRecycleRestoreEngine(
     val saleCol = if (sale.isRepSale) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES
     var finalSale = sale.copy(isDeleted = false, deletedAt = null, syncPending = true, updatedAt = now)
 
+    // Web `applyRenameOnRecovery`: if the customer was renamed after this record was deleted, it comes back under the
+    // customer's current name (matched by id) instead of reappearing as an orphan under the old one.
+    if (sale.customerId.isNotBlank()) {
+      dao.getAllCustomers().firstOrNull { !it.isDeleted && it.isRepCustomer == sale.isRepSale && it.id == sale.customerId }
+        ?.takeIf { !it.name.equals(sale.customerName, ignoreCase = true) && sale.customerName.isNotBlank() }
+        ?.let { liveCust ->
+          finalSale = finalSale.copy(customerName = liveCust.name)
+          dao.upsertSale(finalSale)
+        }
+    }
+
+    // Web `planChildReattach`: a restored part-payment goes back onto its credit sale's paid-so-far total.
+    if ((sale.mode == "COLLECTION" || sale.isCollection) && !sale.relatedSaleId.isNullOrBlank() &&
+      JsonCodecs.decodeAllocations(sale.allocationsJson).isEmpty()
+    ) {
+      dao.getAllSales().firstOrNull { it.id == sale.relatedSaleId && !it.isDeleted }?.let { parent ->
+        val next = SarimLinkEngine.round2(parent.partialPaymentReceived + sale.totalValue)
+        val updParent = parent.copy(partialPaymentReceived = next, syncPending = true, updatedAt = now)
+        dao.upsertSale(updParent)
+        enqueueOutboxSet(saleCol, updParent.id, SarimWebSchema.saleToMap(updParent), now)
+      }
+    }
+
     if (sale.mode == "COLLECTION" || sale.isCollection) {
       val origAllocs = JsonCodecs.decodeAllocations(sale.allocationsJson)
       if (origAllocs.isNotEmpty()) {
@@ -589,6 +687,16 @@ class SarimRecycleRestoreEngine(
         dao.upsertPaymentEntity(updEnt)
         enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, updEnt.id, SarimWebSchema.entityToMap(updEnt), now)
       }
+    }
+    // Same rename rule for payments: follow the entity's current name.
+    tx.entityId?.takeIf { it.isNotBlank() }?.let { eid ->
+      dao.getAllPaymentEntities().firstOrNull { !it.isDeleted && it.id == eid }
+        ?.takeIf { !it.name.equals(tx.entityOrExpenseName, ignoreCase = true) && tx.type != "EXPENSE" }
+        ?.let { liveEnt ->
+          val renamed = tx.copy(isDeleted = false, deletedAt = null, entityOrExpenseName = liveEnt.name, syncPending = true, updatedAt = now)
+          dao.upsertPaymentTransaction(renamed)
+          enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, renamed.id, SarimWebSchema.transactionToMap(renamed), now)
+        }
     }
     val consumed = JsonCodecs.decodeConsumedCredits(tx.consumedCreditsJson)
     var consumedTotal = 0.0

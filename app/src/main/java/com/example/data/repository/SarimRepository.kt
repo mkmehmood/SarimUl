@@ -2004,6 +2004,18 @@ class SarimRepository(
     return entity
   }
 
+  /** Web `toggleTransactionStatus`: flips a credit sale / opening balance between paid and unpaid (after the link guards). */
+  suspend fun toggleCreditReceived(id: String) {
+    val now = System.currentTimeMillis()
+    val sale = dao.getAllSales().firstOrNull { it.id == id && !it.isDeleted } ?: return
+    SarimLinkEngine.getSettleToggleBlockReason(sale, dao.getAllSales(), dao.getAllSettlements())?.let { throw IllegalStateException(it) }
+    val updated = sale.copy(creditReceived = !sale.creditReceived, syncPending = true, updatedAt = now)
+    dao.upsertSale(updated)
+    val col = if (updated.isRepSale) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES
+    enqueueOutboxSet(col, updated.id, SarimWebSchema.saleToMap(updated))
+    refreshStoredCredit(updated.customerName, updated.isRepSale, now)
+  }
+
   suspend fun deleteSale(id: String) {
     val now = System.currentTimeMillis()
     val sale = dao.getAllSales().firstOrNull { it.id == id }

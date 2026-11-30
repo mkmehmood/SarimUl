@@ -1058,6 +1058,57 @@ object SarimLinkEngine {
     return null
   }
 
+  /** Web `isSettleableSale`: only credit sales and opening balances can be marked paid / unpaid. */
+  fun isSettleableSale(sale: SaleTransactionEntity): Boolean =
+    sale.mode == "OLD_DEBT" || sale.transactionType == "OLD_DEBT" || (sale.mode == "SALE" && sale.paymentType == "CREDIT")
+
+  /** Web `getPartialPaidIssue`. */
+  fun getPartialPaidIssue(childTotal: Double): String? =
+    if (childTotal > 0.0) "${round2(childTotal)} was already collected through separate payment records on this sale. Marking it paid would count that money twice. Delete those payment records first." else null
+
+  /** Web `getSettleToggleBlockReason`: why a credit sale cannot be flipped between paid and unpaid right now. */
+  fun getSettleToggleBlockReason(
+    sale: SaleTransactionEntity,
+    allSales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity>,
+  ): String? {
+    if (sale.isMerged || YearCloseMerge.isMergedId(sale.id)) return "Opening balance records cannot be toggled. Use Bulk Payment to settle."
+    if (!isSettleableSale(sale)) return "Only credit sales can be marked paid or unpaid."
+    if (JsonCodecs.decodeCollectionAllocs(sale.collectionAllocsJson).isNotEmpty()) {
+      return "This sale was paid through a bulk/partial collection. Delete or edit that collection to change it."
+    }
+    getSaleBlockReason(sale, settlements)?.let { return it }
+    if (!sale.creditReceived) {
+      val kids = allSales.filter { !it.isDeleted && it.relatedSaleId == sale.id && (it.mode == "COLLECTION" || it.isCollection) }
+      return getPartialPaidIssue(kids.sumOf { it.totalValue })
+    }
+    return null
+  }
+
+  /** Web `getStockOverdrawIssue`. */
+  fun getStockOverdrawIssue(label: String, qty: Double, availableNow: Double): String? {
+    if (qty <= 0.0) return null
+    if (availableNow - qty < -0.0001) {
+      return "Recovering this would use ${round2(qty)} kg of $label stock but only ${round2(availableNow.coerceAtLeast(0.0))} kg is available on that date. Recover or add the stock first."
+    }
+    return null
+  }
+
+  /** Web `planChildReattach` guard: a deleted part-payment can only return to a live credit sale with room for it. */
+  fun getChildReattachIssue(child: SaleTransactionEntity, parent: SaleTransactionEntity?): String? {
+    if (child.relatedSaleId.isNullOrBlank() || !(child.mode == "COLLECTION" || child.isCollection)) return null
+    if (parent == null || parent.isDeleted) {
+      return "The credit sale this payment belongs to is not in your records. Recover that sale first, then recover the payment."
+    }
+    val isCredit = parent.mode == "OLD_DEBT" || parent.transactionType == "OLD_DEBT" || (parent.mode == "SALE" && parent.paymentType == "CREDIT")
+    if (!isCredit) return "The sale this payment belongs to is no longer a credit sale."
+    val next = round2(parent.partialPaymentReceived + child.totalValue)
+    if (parent.totalValue > 0.0 && next > parent.totalValue + 0.01) {
+      return "Recovering this payment would put $next against a sale worth ${round2(parent.totalValue)}. The sale was changed after the payment was deleted."
+    }
+    return null
+  }
+
   /** Web `getCashShortIssue`. */
   fun getCashShortIssue(need: Double, available: Double, what: String): String? {
     if (need <= 0.0 || available - need >= -0.0001) return null
