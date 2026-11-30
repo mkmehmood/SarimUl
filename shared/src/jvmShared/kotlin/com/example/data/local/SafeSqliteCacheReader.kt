@@ -210,7 +210,7 @@ class SafeSqliteCacheReader(private val dao: SarimDao) {
       return sb.toString()
     }
 
-    internal fun isBlobTooBigError(t: Throwable): Boolean {
+    fun isBlobTooBigError(t: Throwable): Boolean {
       var cur: Throwable? = t
       while (cur != null) {
         val name = cur.javaClass.simpleName

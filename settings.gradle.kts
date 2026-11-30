@@ -22,4 +22,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "Gull and Zubair"
 
+include(":shared")
 include(":app")
+include(":desktopApp")

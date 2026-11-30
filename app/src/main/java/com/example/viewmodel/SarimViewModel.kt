@@ -147,7 +147,7 @@ data class PasswordResetUi(
 )
 
 class SarimViewModel(application: Application) : AndroidViewModel(application) {
-  private val db = SarimDatabase.getInstance(application)
+  private val db = SarimDatabaseProvider.getInstance(application)
   private val dao = db.dao()
   private val safeReader = SafeSqliteCacheReader(dao)
   val prefsManager = PreferencesManager(application)

@@ -45,12 +45,12 @@ object YearCloseMerge {
 
   fun isMerged(r: Rec): Boolean = r["isMerged"] == true || isMergedId(str(r["id"]))
 
-  internal fun num(v: Any?): Double = when (v) {
+  fun num(v: Any?): Double = when (v) {
     is Number -> v.toDouble()
     is String -> v.toDoubleOrNull() ?: 0.0
     else -> 0.0
   }
-  internal fun str(v: Any?): String = when (v) { null -> ""; is String -> v; else -> v.toString() }
+  fun str(v: Any?): String = when (v) { null -> ""; is String -> v; else -> v.toString() }
   private fun round2(x: Double) = round(x * 100.0) / 100.0
   private fun round4(x: Double) = round(x * 10000.0) / 10000.0
 

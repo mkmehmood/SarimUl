@@ -32,7 +32,7 @@ object SarimBackupCrypto {
     return encryptWith(plaintext, email, password, uid, salt, iv)
   }
 
-  internal fun encryptWith(plaintext: ByteArray, email: String, password: String, uid: String, salt: ByteArray, iv: ByteArray): ByteArray {
+  fun encryptWith(plaintext: ByteArray, email: String, password: String, uid: String, salt: ByteArray, iv: ByteArray): ByteArray {
     val key = deriveKey(email, password, uid, salt)
     val cipher = Cipher.getInstance("AES/GCM/NoPadding")
     cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
@@ -81,7 +81,7 @@ object SarimBackupCrypto {
   }
 
   /** Straight PBKDF2 over raw bytes so the result is identical to WebCrypto on every JVM / Android build. */
-  internal fun pbkdf2HmacSha512(password: ByteArray, salt: ByteArray, iterations: Int, dkLen: Int): ByteArray {
+  fun pbkdf2HmacSha512(password: ByteArray, salt: ByteArray, iterations: Int, dkLen: Int): ByteArray {
     val mac = Mac.getInstance("HmacSHA512")
     mac.init(SecretKeySpec(password, "HmacSHA512"))
     val hLen = mac.macLength

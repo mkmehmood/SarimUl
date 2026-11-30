@@ -1977,7 +1977,7 @@ object SarimLinkEngine {
     currentLat: Double,
     currentLng: Double,
     now: Long = System.currentTimeMillis(),
-    radiusMeters: Double = com.example.util.LocationHelper.GPS_CLUSTER_RADIUS_METERS,
+    radiusMeters: Double = com.example.util.GeoDistance.GPS_CLUSTER_RADIUS_METERS,
   ): Pair<Double, Double>? {
     if (customer.locationConfirmed) return null
     val addr = customer.address.trim()
@@ -2003,7 +2003,7 @@ object SarimLinkEngine {
     for (visit in pastVisits) {
       val vLat = visit.latitude ?: continue
       val vLng = visit.longitude ?: continue
-      if (com.example.util.LocationHelper.haversineMeters(currentLat, currentLng, vLat, vLng) <= radiusMeters) {
+      if (com.example.util.GeoDistance.haversineMeters(currentLat, currentLng, vLat, vLng) <= radiusMeters) {
         clusterCount++
         clusterLat += vLat
         clusterLng += vLng

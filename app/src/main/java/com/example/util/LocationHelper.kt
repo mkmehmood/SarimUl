@@ -20,20 +20,12 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 object LocationHelper {
-  const val GPS_CLUSTER_RADIUS_METERS = 150.0
+  const val GPS_CLUSTER_RADIUS_METERS = GeoDistance.GPS_CLUSTER_RADIUS_METERS
   private const val EARTH_RADIUS_METERS = 6_371_000.0
   private const val MAX_CACHED_FIX_AGE_MS = 5 * 60 * 1000L
 
-  /** Exact port of web `getDistanceFromLatLonInMeters` using Earth radius 6,371,000 m. */
-  fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
-    val dLat = Math.toRadians(lat2 - lat1)
-    val dLon = Math.toRadians(lon2 - lon1)
-    val a = sin(dLat / 2.0) * sin(dLat / 2.0) +
-      cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) *
-      sin(dLon / 2.0) * sin(dLon / 2.0)
-    val c = 2.0 * atan2(sqrt(a), sqrt(1.0 - a))
-    return EARTH_RADIUS_METERS * c
-  }
+  fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double =
+    GeoDistance.haversineMeters(lat1, lon1, lat2, lon2)
 
   fun hasLocationPermission(context: Context): Boolean {
     val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==

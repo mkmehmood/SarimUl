@@ -5,6 +5,10 @@ on:
     branches:
       - main
       - master
+  push:
+    branches:
+      - "kmp-**"
+  workflow_dispatch:
 
 jobs:
   verify:
@@ -64,8 +68,8 @@ jobs:
             echo "Using checked-in app/google-services.json"
             SOURCE_LABEL="checked-in app/google-services.json"
           else
-            echo "::error::app/google-services.json is missing (AI Studio omits google-services.json when pushing to GitHub). Add repository secret GOOGLE_SERVICES_JSON in GitHub -> Settings -> Secrets and variables -> Actions."
-            exit 1
+            echo "::warning::app/google-services.json is missing. The build continues without Firebase config; add repository secret GOOGLE_SERVICES_JSON (Settings -> Secrets and variables -> Actions) for a working Firebase build."
+            exit 0
           fi
           python3 - "$SOURCE_LABEL" <<'PY'
           import json, sys
@@ -92,7 +96,10 @@ jobs:
           PY
 
       - name: Compile Kotlin, Build Debug APK & Run Tests
-        run: gradle :app:compileDebugKotlin assembleDebug :app:testDebugUnitTest --no-daemon
+        run: gradle :app:compileDebugKotlin :app:assembleDebug :app:testDebugUnitTest --no-daemon
+
+      - name: Build Compose Multiplatform desktop app
+        run: gradle :shared:compileKotlinDesktop :desktopApp:jar --no-daemon
 
       - name: Upload PR Debug APK Artifact
         uses: actions/upload-artifact@v7

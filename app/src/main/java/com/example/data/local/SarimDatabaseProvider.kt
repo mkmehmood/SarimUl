@@ -1,51 +1,15 @@
 package com.example.data.local
 
 import android.content.Context
-import androidx.room.Database
 import androidx.room.Room
-import androidx.room.RoomDatabase
-
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(
-  entities = [
-    SchemaVersionEntity::class,
-    KvStoreEntity::class,
-    NdappOutboxEntity::class,
-    StoreEntity::class,
-    RawMaterialEntity::class,
-    RawMaterialPurchaseEntity::class,
-    FormulaEntity::class,
-    FactoryBatchEntity::class,
-    ProductionEntryEntity::class,
-    CustomerEntity::class,
-    SaleTransactionEntity::class,
-    PaymentEntityRecord::class,
-    PaymentTransactionEntity::class,
-    ExpenseRecordEntity::class,
-    ReturnLogEntity::class,
-    DailyLedgerEntity::class,
-    CalculatorSettlementEntity::class,
-    StockTransferEntity::class,
-    PaymentTransferEntity::class,
-    SavedMixCalcEntity::class,
-    ApprovalRequestEntity::class,
-    AppAccountEntity::class,
-    DeletionTombstoneEntity::class,
-    PhotoRecordEntity::class,
-  ],
-  version = 7,
-  exportSchema = false,
-)
-abstract class SarimDatabase : RoomDatabase() {
-  abstract fun dao(): SarimDao
-
-  val safeReader: SafeSqliteCacheReader by lazy { SafeSqliteCacheReader(dao()) }
-
-  companion object {
-    const val SCHEMA_VERSION = 7
-
+/**
+ * Android database builder + on-device schema migrations. The [SarimDatabase] schema itself lives in
+ * the multiplatform `shared` module; desktop builds its own instance (fresh schema, no migrations).
+ */
+object SarimDatabaseProvider {
     val MIGRATION_3_4 = object : Migration(3, 4) {
       override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE pending ADD COLUMN submittedByUid TEXT NOT NULL DEFAULT ''")
@@ -105,5 +69,4 @@ abstract class SarimDatabase : RoomDatabase() {
           .also { INSTANCE = it }
       }
     }
-  }
 }

@@ -14,6 +14,7 @@ import androidx.work.WorkerParameters
 import com.example.data.local.PreferencesManager
 import com.example.data.local.SafeSqliteCacheReader
 import com.example.data.local.SarimDatabase
+import com.example.data.local.SarimDatabaseProvider
 import com.example.data.model.UserRole
 import com.example.data.remote.FirebaseSyncManager
 import com.example.data.remote.RoomKvStorePersistence
@@ -46,7 +47,7 @@ class PendingSyncWorker(context: Context, params: WorkerParameters) : CoroutineW
       val prefs = prefsManager.prefsFlow.first()
       if (prefs.offlineModeActive) return Result.success()
 
-      val dao = SarimDatabase.getInstance(app).dao()
+      val dao = SarimDatabaseProvider.getInstance(app).dao()
       val safeReader = SafeSqliteCacheReader(dao)
       val uuidRegistry = UuidSyncRegistry(RoomKvStorePersistence(dao, safeReader))
       val syncRepo = SarimSyncAndBackupRepository(dao, syncManager, prefsManager, safeReader, uuidRegistry)
