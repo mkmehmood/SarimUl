@@ -98,6 +98,8 @@ fun CustomerDetailsScreen(
         (it.customerId == customer.id || it.customerName.equals(customer.name, ignoreCase = true))
     }.sortedWith(com.example.util.TxOrder.sales.reversed())
   }
+  // Web `pinOpeningDays`: old debt / year-end rows always group on the customer's earliest day.
+  val earliestDay = remember(custSales) { custSales.minOfOrNull { it.dateEpoch } ?: 0L }
 
   // Web customers.js `_runBal`: live running balance after each row (oldest → newest).
   val runBal = remember(custSales, customer.name, state.settlements) {
@@ -348,7 +350,7 @@ fun CustomerDetailsScreen(
         HistoryRecordDisplay(
           item = tx,
           badges = recordBadges(isEdited = tx.isEdited, isMerged = tx.isMerged, createdBy = tx.createdBy, salesRep = if (tx.isRepSale) tx.repName else null, transferFrom = tx.transferFrom ?: tx.repTransferFrom, isOldDebt = tx.transactionType == "OLD_DEBT"),
-          dateEpoch = tx.dateEpoch,
+          dateEpoch = if (tx.isMerged || tx.transactionType == "OLD_DEBT" || tx.mode == "OLD_DEBT") minOf(tx.dateEpoch, earliestDay) else tx.dateEpoch,
           title = typeLabel,
           subtitle = sub,
           amountText = SarimFormat.formatRs(rowAmount, privacyHidden = hide),

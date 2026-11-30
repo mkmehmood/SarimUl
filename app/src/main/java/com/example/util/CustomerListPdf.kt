@@ -35,8 +35,8 @@ object CustomerListPdf {
       val received = if (rows.isNotEmpty()) com.example.data.repository.SarimLinkEngine.periodTotals(rows).second else c.totalReceived.coerceAtLeast(0.0)
       CustomerListRow(
         name = c.name,
-        phone = c.phone.ifBlank { "N/A" },
-        address = c.address.ifBlank { "N/A" },
+        phone = c.phone,
+        address = c.address,
         debit = debt + received,
         credit = received,
         qty = if (rows.isNotEmpty()) rows.filter { it.mode == "SALE" }.sumOf { it.quantityKg } else c.totalQuantityKg,
