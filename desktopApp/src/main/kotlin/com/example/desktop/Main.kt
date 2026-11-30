@@ -30,6 +30,7 @@ import com.example.data.model.MainTab
 import com.example.ui.tabs.CalculatorTab
 import com.example.ui.tabs.FactoryTab
 import com.example.ui.tabs.OverviewTab
+import com.example.ui.tabs.ProductionTab
 import com.example.ui.theme.SarimTheme
 import com.example.viewmodel.SarimDependencies
 import com.example.viewmodel.SarimViewModel
@@ -84,6 +85,7 @@ fun main() = application {
               MainTab.OVERVIEW -> OverviewTab(state, viewModel)
               MainTab.CALCULATOR -> CalculatorTab(state, viewModel)
               MainTab.FACTORY -> FactoryTab(state, viewModel)
+              MainTab.PRODUCTION -> ProductionTab(state, viewModel)
               else -> Text("${state.activeTab.title} is not on desktop yet.", Modifier.padding(24.dp))
             }
           }
@@ -93,7 +95,7 @@ fun main() = application {
   }
 }
 
-private val DESKTOP_TABS = setOf(MainTab.OVERVIEW, MainTab.FACTORY, MainTab.CALCULATOR)
+private val DESKTOP_TABS = setOf(MainTab.OVERVIEW, MainTab.PRODUCTION, MainTab.FACTORY, MainTab.CALCULATOR)
 
 private fun MainTab.icon() = when (this) {
   MainTab.FACTORY -> Icons.Rounded.Factory

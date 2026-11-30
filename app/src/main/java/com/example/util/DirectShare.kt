@@ -23,7 +23,6 @@ fun toInternationalDigits(raw: String?, countryCode: String = "92"): String {
   return if (d.length in 8..15) d else ""
 }
 
-enum class ShareOutcome { SHARED_DIRECT, SHARED_CHOOSER, NOT_INSTALLED, FAILED }
 
 /**
  * Port of the web app's `native.js` + `DirectSharePlugin`: send files or text straight to a
