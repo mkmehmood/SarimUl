@@ -2336,6 +2336,26 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
+  fun runBalanceCheck() {
+    launchSafely(errorTitle = "Balance Check Failed") {
+      val r = syncRepo.verifyBalances()
+      val lines = r.mismatches.take(8).joinToString("\n") { m ->
+        "• ${m.kind} ${m.name}: stored ${SarimFormat.formatRs(m.stored)} vs live ${SarimFormat.formatRs(m.live)}"
+      }
+      val more = if (r.mismatches.size > 8) "\n…and ${r.mismatches.size - 8} more" else ""
+      showDialog(
+        AppDialogRequest(
+          title = if (r.mismatches.isEmpty()) "Balances Match" else "${r.mismatches.size} Balance Difference(s)",
+          body = "Checked ${r.customersChecked} customers and ${r.entitiesChecked} entities (${r.entitiesSkipped} suppliers/transferred entities skipped)." +
+            if (r.mismatches.isEmpty()) "\n\nStored balances agree with the transactions." else "\n\n$lines$more\n\nScreens already show the live customer figures; customers are corrected automatically once per session.",
+          tone = if (r.mismatches.isEmpty()) DialogTone.SUCCESS else DialogTone.WARNING,
+          confirmLabel = "OK",
+          cancelLabel = null,
+        )
+      )
+    }
+  }
+
   fun runTimestampCheck() {
     launchSafely(errorTitle = "Timestamp Check Failed") {
       val results = syncRepo.verifyTimestamps()

@@ -178,12 +178,36 @@ object SarimLinkEngine {
   ): List<com.example.data.local.CustomerEntity> {
     if (sales.isEmpty()) return customers
     val live = liveBalances(sales, settlements)
+    // Quantity / sales / received per customer from the actual rows (same definitions the save path used to add up).
+    class Agg { var qty = 0.0; var sale = 0.0; var received = 0.0; var rows = 0 }
+    val agg = HashMap<String, Agg>()
+    sales.forEach { t ->
+      if (t.isDeleted || t.isMerged || t.customerName.isBlank()) return@forEach
+      val a = agg.getOrPut(liveKey(t.customerName, t.isRepSale)) { Agg() }
+      a.rows++
+      when {
+        t.mode == "SALE" -> {
+          a.qty += t.quantityKg
+          a.sale += t.totalValue
+          if (t.paymentType == "CASH") a.received += t.totalValue
+        }
+        t.mode == "COLLECTION" || t.isCollection -> a.received += if (t.collectedAmount > 0.0) t.collectedAmount else t.amountReceived
+      }
+    }
     return customers.map { c ->
       val key = liveKey(c.name, c.isRepCustomer)
+      var out = c
       if (key in live || c.currentCredit < -0.01) {
         val debt = (live[key] ?: 0.0).coerceAtLeast(0.0)
-        if (kotlin.math.abs(debt - c.currentCredit) > 0.001) c.copy(currentCredit = debt) else c
-      } else c
+        if (kotlin.math.abs(debt - c.currentCredit) > 0.001) out = out.copy(currentCredit = debt)
+      }
+      agg[key]?.let { a ->
+        val qty = round2(a.qty); val sale = round2(a.sale); val rec = round2(a.received)
+        if (kotlin.math.abs(qty - out.totalQuantityKg) > 0.001 || kotlin.math.abs(sale - out.totalSaleValue) > 0.001 ||
+          kotlin.math.abs(rec - out.totalReceived) > 0.001
+        ) out = out.copy(totalQuantityKg = qty, totalSaleValue = sale, totalReceived = rec)
+      }
+      out
     }
   }
 

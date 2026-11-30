@@ -29,15 +29,11 @@ object TxOrder {
     sales: List<SaleTransactionEntity>,
     settlements: List<com.example.data.local.CalculatorSettlementEntity> = emptyList(),
   ): List<CustomerEntity> {
-    val live = com.example.data.repository.SarimLinkEngine.liveBalances(sales, settlements)
     val lastSale = sales.filter { !it.isDeleted }
       .groupBy { it.customerName.trim().lowercase() }
       .mapValues { (_, v) -> v.maxOf { it.dateEpoch } }
-    return customers
-      .map { c ->
-        val debt = (live[com.example.data.repository.SarimLinkEngine.liveKey(c.name, c.isRepCustomer)] ?: 0.0).coerceAtLeast(0.0)
-        c.copy(currentCredit = debt)
-      }
+    return com.example.data.repository.SarimLinkEngine.withLiveDebt(customers, sales, settlements)
+      .map { c -> if (c.currentCredit < 0.0) c.copy(currentCredit = 0.0) else c }
       .sortedWith(
         compareByDescending<CustomerEntity> { it.currentCredit }
           .thenByDescending { lastSale[it.name.trim().lowercase()] ?: 0L }

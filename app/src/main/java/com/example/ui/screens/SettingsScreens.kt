@@ -1042,6 +1042,11 @@ users/{uid} (root workspace doc: roles, approved, ownerUid, lastWrite)
             modifier = Modifier.fillMaxWidth(),
             onClick = { viewModel.runTimestampCheck() },
           )
+          SarimPrimaryButton(
+            text = "Verify Balances",
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { viewModel.runBalanceCheck() },
+          )
           SarimDangerButton(
             text = "Deduplicate All Data",
             icon = Icons.Rounded.DeleteSweep,

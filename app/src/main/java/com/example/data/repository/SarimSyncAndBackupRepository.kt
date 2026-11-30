@@ -2206,6 +2206,43 @@ class SarimSyncAndBackupRepository(
     )
   }
 
+  /** Read-only comparison of stored balances against what the transactions add up to. */
+  data class BalanceMismatch(val kind: String, val name: String, val stored: Double, val live: Double)
+
+  data class BalanceCheck(val customersChecked: Int, val entitiesChecked: Int, val entitiesSkipped: Int, val mismatches: List<BalanceMismatch>)
+
+  /**
+   * Customers: stored debt vs live debt from their transactions. Plain payment entities (not suppliers, no transfers):
+   * stored balance vs opening + payments in - payments out. Suppliers and transferred entities depend on purchase
+   * payables and transfer rules, so they are skipped rather than guessed.
+   */
+  suspend fun verifyBalances(): BalanceCheck {
+    val sales = dao.getAllSales()
+    val live = SarimLinkEngine.liveBalances(sales, dao.getAllSettlements())
+    val out = mutableListOf<BalanceMismatch>()
+    var custChecked = 0
+    dao.getAllCustomers().filter { !it.isDeleted }.forEach { c ->
+      val key = SarimLinkEngine.liveKey(c.name, c.isRepCustomer)
+      if (key !in live) return@forEach
+      custChecked++
+      val l = (live[key] ?: 0.0).coerceAtLeast(0.0)
+      if (kotlin.math.abs(c.currentCredit - l) > 0.01) out += BalanceMismatch("Customer", c.name, c.currentCredit, l)
+    }
+    val txs = dao.getAllPaymentTransactions().filter { !it.isDeleted }
+    val transferred = dao.getAllPaymentTransfers().filter { !it.isDeleted }.flatMap { listOf(it.fromEntityId, it.toEntityId) }.toSet()
+    var entChecked = 0
+    var entSkipped = 0
+    dao.getAllPaymentEntities().filter { !it.isDeleted && !it.isExpenseEntity }.forEach { e ->
+      if (e.isSupplier || e.id in transferred) { entSkipped++; return@forEach }
+      entChecked++
+      val opening = if (e.openingType == "CREDIT") e.openingAmount else -e.openingAmount
+      val net = txs.filter { it.entityId == e.id }.sumOf { if (it.type == "PAYMENT_IN") it.amount else if (it.type == "PAYMENT_OUT") -it.amount else 0.0 }
+      val expected = SarimLinkEngine.round2(opening + net)
+      if (kotlin.math.abs(e.currentBalance - expected) > 0.01) out += BalanceMismatch("Entity", e.name, e.currentBalance, expected)
+    }
+    return BalanceCheck(custChecked, entChecked, entSkipped, out)
+  }
+
   /** Per-collection result of [verifyTimestamps]. */
   data class TimestampCheck(val collection: String, val total: Int, val missing: Int, val updatedBeforeCreated: Int, val inFuture: Int) {
     val issues: Int get() = missing + updatedBeforeCreated + inFuture
