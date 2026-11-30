@@ -1,20 +1,29 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.local.AppAccountEntity
 import com.example.data.local.SaleTransactionEntity
+import com.example.ui.theme.LocalSarimPalette
 import com.example.viewmodel.SarimViewModel
 
 /**
- * Platform UI hooks installed at startup by Android and Desktop so shared screens in `jvmShared`
- * can launch OS pickers, runtime permissions, image byte decoding, backups, and credentials without
- * depending on Android framework APIs.
+ * Platform UI hooks installed at startup by each platform environment (`app`, `desktopApp`, etc.)
+ * so platform-specific integrations (maps, pickers, OS dialogs, permissions, credentials) execute
+ * natively in each platform's own module rather than inside `shared`.
  */
 object SarimPlatformUiHooks {
-  /** Decodes PNG/JPEG bytes into a Compose [ImageBitmap] (BitmapFactory on Android, Skia on Desktop). */
-  var decodeImageBytes: (ByteArray) -> ImageBitmap? = { null }
-
   /** Wraps an action that benefits from location permission on mobile; runs directly elsewhere. */
   var rememberLocationSaveRunner: @Composable () -> ((after: () -> Unit) -> Unit) = {
     { after -> after() }
@@ -25,7 +34,7 @@ object SarimPlatformUiHooks {
     { onResult(null, "GPS address lookup is available on mobile devices.") }
   }
 
-  /** Renders the interactive rep route map (shared OSM slippy-tile street map across Android & Desktop). */
+  /** Renders the interactive rep route map provided by each platform's own environment. */
   var repMapCard: @Composable (
     mappedPins: List<SaleTransactionEntity>,
     dayPinsCount: Int,
@@ -33,15 +42,21 @@ object SarimPlatformUiHooks {
     selectedPinId: String?,
     hideMoney: Boolean,
     onSelectPin: (String?) -> Unit,
-  ) -> Unit = { mappedPins, dayPinsCount, selectedDateEpoch, selectedPinId, hideMoney, onSelectPin ->
-    SarimOsmMapCard(
-      mappedPins = mappedPins,
-      dayPinsCount = dayPinsCount,
-      selectedDateEpoch = selectedDateEpoch,
-      selectedPinId = selectedPinId,
-      hideMoney = hideMoney,
-      onSelectPin = onSelectPin,
-    )
+  ) -> Unit = { mappedPins, _, _, _, _, _ ->
+    val palette = LocalSarimPalette.current
+    Surface(
+      shape = RoundedCornerShape(20.dp),
+      color = MaterialTheme.colorScheme.surfaceContainerHigh,
+      modifier = Modifier.fillMaxWidth().height(160.dp),
+    ) {
+      Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(16.dp)) {
+        Text(
+          text = if (mappedPins.isEmpty()) "No GPS route pins recorded" else "${mappedPins.size} GPS route pin(s) recorded",
+          color = palette.textMuted,
+          fontSize = 12.5.sp,
+        )
+      }
+    }
   }
 
   /** Opens a file picker to read an encrypted `.gznd` backup file. */

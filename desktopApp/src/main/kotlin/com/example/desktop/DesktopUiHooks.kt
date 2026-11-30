@@ -12,7 +12,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -28,16 +27,22 @@ import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.jetbrains.skia.Image as SkiaImage
 
-/** Installs desktop file dialogs, Skia image decoding, photo picker, and backup persistence. */
+/** Installs desktop file dialogs, OSM route map, photo picker, and backup persistence. */
 fun installDesktopPlatformUiHooks(home: File = File(System.getProperty("user.home"), ".sarim")) {
   SarimPhotoAttachments.bar = { photoUris, onAddUris, onClearAll, onViewPhotos, modifier, onError ->
     DesktopPhotoAttachmentBar(photoUris, onAddUris, onClearAll, onViewPhotos, modifier, onError)
   }
 
-  SarimPlatformUiHooks.decodeImageBytes = { bytes ->
-    runCatching { SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap() }.getOrNull()
+  SarimPlatformUiHooks.repMapCard = { mappedPins, dayPinsCount, selectedDateEpoch, selectedPinId, hideMoney, onSelectPin ->
+    DesktopOsmMapCard(
+      mappedPins = mappedPins,
+      dayPinsCount = dayPinsCount,
+      selectedDateEpoch = selectedDateEpoch,
+      selectedPinId = selectedPinId,
+      hideMoney = hideMoney,
+      onSelectPin = onSelectPin,
+    )
   }
 
   SarimPlatformUiHooks.rememberLocationSaveRunner = { { after -> after() } }

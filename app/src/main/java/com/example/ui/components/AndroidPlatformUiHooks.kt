@@ -5,14 +5,12 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
 import android.location.Geocoder
 import android.location.LocationManager
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -28,10 +26,6 @@ import kotlinx.coroutines.withContext
 
 /** Installs Android-specific UI hooks for permissions, OSM maps, pickers, backups, and credentials. */
 fun installAndroidPlatformUiHooks(appContext: Context) {
-  SarimPlatformUiHooks.decodeImageBytes = { bytes ->
-    runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
-  }
-
   SarimPlatformUiHooks.rememberLocationSaveRunner = {
     val context = LocalContext.current
     var askedLocationOnce by remember { mutableStateOf(false) }
@@ -103,6 +97,17 @@ fun installAndroidPlatformUiHooks(appContext: Context) {
         if (granted) fetchDeviceLocation() else permLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
       }
     }
+  }
+
+  SarimPlatformUiHooks.repMapCard = { mappedPins, dayPinsCount, selectedDateEpoch, selectedPinId, hideMoney, onSelectPin ->
+    RepOsmMapCard(
+      mappedPins = mappedPins,
+      dayPinsCount = dayPinsCount,
+      selectedDateEpoch = selectedDateEpoch,
+      selectedPinId = selectedPinId,
+      hideMoney = hideMoney,
+      onSelectPin = onSelectPin,
+    )
   }
 
   SarimPlatformUiHooks.rememberBackupFilePicker = { onPicked, onError ->
