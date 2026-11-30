@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -35,9 +34,9 @@ import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.storeColorForKey
 import com.example.util.AppDialogRequest
 import com.example.util.DialogTone
-import com.example.util.ProductionPhotoSharer
 import com.example.util.SarimFormat
 import com.example.util.ShareOutcome
+import com.example.util.SarimProductionPhotoShare
 import com.example.viewmodel.SarimMetricsEngine
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
@@ -61,7 +60,6 @@ fun ProductionTab(
   viewModel: SarimViewModel,
 ) {
   val palette = LocalSarimPalette.current
-  val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val snap = state.snapshot
   val hideMoney = state.hideMoneyFigures
@@ -528,7 +526,7 @@ viewModel.launchSafely(
       val triggerMultiPhotoShare: (List<ProductionEntryEntity>) -> Unit = { chosen ->
         scope.launch {
           viewModel.postStatus("Preparing captioned photos…")
-          ProductionPhotoSharer.shareCaptionedPhotos(context, chosen, hideMoney) { viewModel.repository.photoData(it) }.fold(
+          SarimProductionPhotoShare.share(chosen, hideMoney) { viewModel.repository.photoData(it) }.fold(
             onSuccess = { (count, outcome) ->
               if (outcome == ShareOutcome.FAILED) {
                 viewModel.postStatus("Unable to open the share sheet")
@@ -753,7 +751,7 @@ viewModel.launchSafely(
               sheetEntry = null
               scope.launch {
                 viewModel.postStatus("Preparing captioned photos…")
-                ProductionPhotoSharer.shareCaptionedPhotos(context, listOf(p), hideMoney) { viewModel.repository.photoData(it) }.fold(
+                SarimProductionPhotoShare.share(listOf(p), hideMoney) { viewModel.repository.photoData(it) }.fold(
                   onSuccess = { (count, outcome) ->
                     if (outcome == ShareOutcome.FAILED) {
                       viewModel.postStatus("Unable to open the share sheet")

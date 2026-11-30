@@ -113,6 +113,10 @@ class MainActivity : ComponentActivity() {
     com.example.ui.theme.installSarimFonts()
     com.example.ui.theme.installSarimWindowEffects()
     com.example.ui.components.installSarimPhotoAttachments()
+    val appCtx = applicationContext
+    com.example.util.SarimProductionPhotoShare.handler = { entries, hidden, resolve ->
+      com.example.util.ProductionPhotoSharer.shareCaptionedPhotos(appCtx, entries, hidden, resolve)
+    }
     SarimPush.ensureChannel(applicationContext)
     if (savedInstanceState == null) { readPushTap(intent); readResetLinkIntent(intent); readBackupIntent(intent) }
     setContent {
