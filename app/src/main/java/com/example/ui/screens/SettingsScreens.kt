@@ -532,11 +532,12 @@ fun RecycleBinScreen(
               onClick = {
                 scope.launch {
                   val preview = viewModel.syncRepo.previewRecycleRestore(rec)
-                  if (preview.blockedReason != null) {
+                  val blocked = preview.blockedReason
+                  if (blocked != null) {
                     viewModel.showDialog(
                       AppDialogRequest(
                         title = "Warning",
-                        body = preview.blockedReason,
+                        body = blocked,
                         tone = DialogTone.WARNING,
                         confirmLabel = "OK",
                         cancelLabel = null,
