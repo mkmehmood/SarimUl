@@ -109,6 +109,7 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
+    com.example.ui.theme.installSarimFonts()
     SarimPush.ensureChannel(applicationContext)
     if (savedInstanceState == null) { readPushTap(intent); readResetLinkIntent(intent); readBackupIntent(intent) }
     setContent {
@@ -192,7 +193,7 @@ class MainActivity : ComponentActivity() {
       androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.foundation.LocalOverscrollFactory provides null,
       ) {
-      SarimTheme(themeMode = state.prefs.themeMode) {
+      SarimTheme(themeMode = state.prefs.themeMode, photoRenderer = com.example.ui.components.CoilPhotoRenderer) {
         when {
           // The splash doubles as the lock screen (web parity): same screen, fingerprint prompt over it.
           state.showSplash || (state.isLockedByFingerprint && state.isAuthenticated) -> {
