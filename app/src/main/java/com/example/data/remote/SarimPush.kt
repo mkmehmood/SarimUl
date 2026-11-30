@@ -67,11 +67,6 @@ object SarimPush {
     "tab:payments",
   )
 
-  data class NotificationTarget(
-    val k: String,
-    val id: String,
-  )
-
   fun parseTarget(
     raw: String?,
     explicitKey: String? = null,

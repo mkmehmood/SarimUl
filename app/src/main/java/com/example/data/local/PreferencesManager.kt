@@ -20,22 +20,7 @@ import java.io.IOException
 
 private val Context.dataStore by preferencesDataStore(name = "sarim_prefs")
 
-data class UserPrefs(
-  val themeMode: AppThemeMode = AppThemeMode.DARK,
-  val hapticIntensity: HapticIntensity = HapticIntensity.MEDIUM,
-  val soundIntensity: SoundIntensity = SoundIntensity.STANDARD,
-  val fingerprintLockEnabled: Boolean = false,
-  val savedEmail: String = "",
-  val activeOverviewPanel: OverviewPanel = OverviewPanel.SALES,
-  val lastSyncMillis: Long = 0L,
-  val offlineModeActive: Boolean = false,
-  val snippets: List<String> = emptyList(),
-  val cachedSessionJson: String = "",
-  val sessionStartMillis: Long = 0L,
-  val lastHandledYearCloseSignal: Long = 0L,
-)
-
-class PreferencesManager(private val context: Context) : LastSyncStore {
+class PreferencesManager(private val context: Context) : AppPrefs {
   private object Keys {
     val THEME = stringPreferencesKey("theme_mode")
     val HAPTIC = stringPreferencesKey("haptic_intensity")
@@ -51,7 +36,7 @@ class PreferencesManager(private val context: Context) : LastSyncStore {
     val LAST_YEAR_CLOSE_SIGNAL = longPreferencesKey("last_year_close_signal")
   }
 
-  val prefsFlow: Flow<UserPrefs> = context.dataStore.data
+  override val prefsFlow: Flow<UserPrefs> = context.dataStore.data
     .catch { exception ->
       if (exception is IOException) {
         emit(emptyPreferences())
@@ -76,7 +61,7 @@ class PreferencesManager(private val context: Context) : LastSyncStore {
       )
     }
 
-  suspend fun cycleTheme(current: AppThemeMode) {
+  override suspend fun cycleTheme(current: AppThemeMode) {
     val next = when (current) {
       AppThemeMode.DARK -> AppThemeMode.AUTO
       AppThemeMode.AUTO -> AppThemeMode.LIGHT
@@ -85,23 +70,23 @@ class PreferencesManager(private val context: Context) : LastSyncStore {
     context.dataStore.edit { it[Keys.THEME] = next.name }
   }
 
-  suspend fun setHaptic(intensity: HapticIntensity) {
+  override suspend fun setHaptic(intensity: HapticIntensity) {
     context.dataStore.edit { it[Keys.HAPTIC] = intensity.name }
   }
 
-  suspend fun setSound(intensity: SoundIntensity) {
+  override suspend fun setSound(intensity: SoundIntensity) {
     context.dataStore.edit { it[Keys.SOUND] = intensity.name }
   }
 
-  suspend fun setFingerprintLock(enabled: Boolean) {
+  override suspend fun setFingerprintLock(enabled: Boolean) {
     context.dataStore.edit { it[Keys.FINGERPRINT] = enabled }
   }
 
-  suspend fun setSavedEmail(email: String) {
+  override suspend fun setSavedEmail(email: String) {
     context.dataStore.edit { it[Keys.SAVED_EMAIL] = email }
   }
 
-  suspend fun setOverviewPanel(panel: OverviewPanel) {
+  override suspend fun setOverviewPanel(panel: OverviewPanel) {
     context.dataStore.edit { it[Keys.OVERVIEW_PANEL] = panel.name }
   }
 
@@ -109,28 +94,28 @@ class PreferencesManager(private val context: Context) : LastSyncStore {
     context.dataStore.edit { it[Keys.LAST_SYNC] = millis }
   }
 
-  suspend fun setOfflineMode(active: Boolean) {
+  override suspend fun setOfflineMode(active: Boolean) {
     context.dataStore.edit { it[Keys.OFFLINE_MODE] = active }
   }
 
-  suspend fun saveSnippets(list: List<String>) {
+  override suspend fun saveSnippets(list: List<String>) {
     val bounded = list.take(30).map { it.take(500) }
     context.dataStore.edit { it[Keys.SNIPPETS] = JsonCodecs.encodeStrings(bounded) }
   }
 
-  suspend fun saveAccountSession(info: AccountSessionInfo) {
+  override suspend fun saveAccountSession(info: AccountSessionInfo) {
     context.dataStore.edit { prefs ->
       prefs[Keys.ACCOUNT_SESSION_JSON] = info.toJson()
       if (info.email.isNotBlank()) prefs[Keys.SAVED_EMAIL] = info.email
     }
   }
 
-  suspend fun readCachedAccountSession(): AccountSessionInfo? {
+  override suspend fun readCachedAccountSession(): AccountSessionInfo? {
     val json = prefsFlow.first().cachedSessionJson
     return AccountSessionInfo.fromJson(json)
   }
 
-  suspend fun clearAccountSession() {
+  override suspend fun clearAccountSession() {
     context.dataStore.edit { prefs ->
       prefs.remove(Keys.ACCOUNT_SESSION_JSON)
       prefs.remove(Keys.SESSION_START_MILLIS)
@@ -138,15 +123,15 @@ class PreferencesManager(private val context: Context) : LastSyncStore {
     }
   }
 
-  suspend fun setSessionStartMillis(millis: Long) {
+  override suspend fun setSessionStartMillis(millis: Long) {
     context.dataStore.edit { it[Keys.SESSION_START_MILLIS] = millis }
   }
 
-  suspend fun getSessionStartMillis(): Long = prefsFlow.first().sessionStartMillis
+  override suspend fun getSessionStartMillis(): Long = prefsFlow.first().sessionStartMillis
 
-  suspend fun setLastHandledYearCloseSignal(ts: Long) {
+  override suspend fun setLastHandledYearCloseSignal(ts: Long) {
     context.dataStore.edit { it[Keys.LAST_YEAR_CLOSE_SIGNAL] = ts }
   }
 
-  suspend fun getLastHandledYearCloseSignal(): Long = prefsFlow.first().lastHandledYearCloseSignal
+  override suspend fun getLastHandledYearCloseSignal(): Long = prefsFlow.first().lastHandledYearCloseSignal
 }

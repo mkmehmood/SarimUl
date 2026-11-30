@@ -13,13 +13,6 @@ import java.io.FileOutputStream
 /** One printed line of an invoice (web `invp-row`). */
 data class InvoiceLine(val title: String, val sub: String, val amount: String, val incoming: Boolean = false)
 
-/** Which web statement a share belongs to (web `exportEntityToPDF` / `exportCustomerToPDF` / rep statement). */
-enum class StatementKind(val pdfTitle: String, val urduTitle: String, val filePrefix: String, val greeting: String) {
-  ENTITY("Account Statement", "اکاؤنٹ اسٹیٹمنٹ", "Entity_Statement", "Account of"),
-  CUSTOMER("Customer Account Statement", "کسٹمر اکاؤنٹ اسٹیٹمنٹ", "Customer_Statement", "Billed to"),
-  REP("Rep Customer Account Statement", "ریپ کسٹمر اکاؤنٹ اسٹیٹمنٹ", "Rep_Customer_Statement", "Billed to"),
-}
-
 /**
  * Android ports of the web app's shareable artefacts: the invoice picture (`prepareInvoiceFile`)
  * and the Urdu statement message (`_buildStatementText`), both sent through [DirectShare].

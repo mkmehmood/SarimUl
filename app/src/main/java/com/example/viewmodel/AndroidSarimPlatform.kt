@@ -1,0 +1,103 @@
+package com.example.viewmodel
+
+import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import com.example.data.local.PreferencesManager
+import com.example.data.local.SarimDatabaseProvider
+import com.example.data.model.HapticIntensity
+import com.example.data.model.SoundIntensity
+import com.example.data.remote.FirebaseSyncManager
+import com.example.data.remote.RemoteActivityAlert
+import com.example.data.remote.SarimPush
+import com.example.util.DirectShare
+import com.example.util.FeedbackManager
+import com.example.util.LocationHelper
+import com.example.util.OwnActionNotifier
+import com.example.util.ShareOutcome
+import com.example.work.PendingSyncWorker
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import java.io.File
+
+class AndroidSarimPlatform(private val app: Application) : SarimPlatform {
+  val feedback = FeedbackManager(app)
+  private val notifier by lazy { OwnActionNotifier(app) }
+  private val sharePrefs = app.getSharedPreferences("sarim_share", Context.MODE_PRIVATE)
+
+  private fun connectivity() = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+
+  override fun isNetworkConnected(): Boolean = try {
+    val cm = connectivity()
+    val net = cm?.activeNetwork ?: return false
+    val caps = cm.getNetworkCapabilities(net) ?: return false
+    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+  } catch (_: Exception) {
+    false
+  }
+
+  override fun startNetworkMonitor(callback: () -> Unit): AutoCloseable {
+    val cm = connectivity()
+    val cb = object : ConnectivityManager.NetworkCallback() {
+      override fun onAvailable(network: Network) { callback() }
+    }
+    runCatching { cm?.registerDefaultNetworkCallback(cb) }
+    return AutoCloseable { runCatching { cm?.unregisterNetworkCallback(cb) } }
+  }
+
+  override fun setBackgroundSyncEnabled(enabled: Boolean) {
+    if (enabled) PendingSyncWorker.schedulePeriodic(app) else PendingSyncWorker.cancelAll(app)
+  }
+
+  override fun showRemoteActivityNotifications(alerts: List<RemoteActivityAlert>) {
+    alerts.forEach { alert ->
+      val target = SarimPush.parseTarget(null, alert.targetKey, alert.targetId)
+      SarimPush.showRemoteActivityNotification(
+        context = app,
+        title = alert.title,
+        body = alert.body,
+        target = target,
+        tag = alert.tag,
+        subText = alert.category,
+        accentColor = alert.colorHex,
+      )
+    }
+  }
+
+  override fun notifyStatus(message: String) { notifier.notifyStatus(message) }
+  override fun notifyFailure(title: String, detail: String) { notifier.notifyFailure(title, detail) }
+  override suspend fun currentLocationOrNull(): Pair<Double, Double>? = LocationHelper.getCurrentLocationOrNull(app)
+  override fun tapFeedback() { feedback.performTapFeedback() }
+  override fun updateFeedbackSettings(haptic: HapticIntensity, sound: SoundIntensity) { feedback.updateSettings(haptic, sound) }
+  override fun release() { feedback.release() }
+  override fun getFlag(key: String, default: Boolean): Boolean = sharePrefs.getBoolean(key, default)
+  override fun setFlag(key: String, value: Boolean) { sharePrefs.edit().putBoolean(key, value).apply() }
+
+  override fun shareTextFile(fileName: String, mimeType: String, title: String, content: String): Boolean {
+    val file = runCatching {
+      val dir = File(app.cacheDir, "exports").apply { mkdirs() }
+      File(dir, fileName).also { it.writeText(content) }
+    }.getOrNull() ?: return false
+    return DirectShare.shareViaChooser(app, file, mimeType, title) != ShareOutcome.FAILED
+  }
+}
+
+/** Builds the Android dependencies for [SarimViewModel]. */
+class SarimViewModelFactory(private val app: Application) : ViewModelProvider.Factory {
+  @Suppress("UNCHECKED_CAST")
+  override fun <T : ViewModel> create(modelClass: Class<T>): T {
+    val deps = SarimDependencies(
+      dao = SarimDatabaseProvider.getInstance(app).dao(),
+      prefs = PreferencesManager(app),
+      cloud = FirebaseSyncManager(app),
+      platform = AndroidSarimPlatform(app),
+    )
+    return SarimViewModel(deps) as T
+  }
+}
+
+/** Concrete Android handles for UI code that needs Firebase/Android APIs. */
+val SarimViewModel.syncManager: FirebaseSyncManager get() = cloud as FirebaseSyncManager
+val SarimViewModel.feedbackManager: FeedbackManager get() = (platform as AndroidSarimPlatform).feedback

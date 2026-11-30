@@ -1,10 +1,6 @@
 package com.example.viewmodel
 
-import android.app.Application
-import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.*
 import com.example.data.backup.BackupPreview
@@ -19,12 +15,7 @@ import com.example.ui.navigation.SarimRoute
 import com.example.util.AppDialogRequest
 import com.example.util.DialogCheckbox
 import com.example.util.DialogTone
-import com.example.util.DirectShare
-import com.example.util.ShareOutcome
-import com.example.util.FeedbackManager
-import com.example.util.LocationHelper
 import com.example.util.SarimFormat
-import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -146,22 +137,20 @@ data class PasswordResetUi(
   val message: String = "",
 )
 
-class SarimViewModel(application: Application) : AndroidViewModel(application) {
-  private val db = SarimDatabaseProvider.getInstance(application)
-  private val dao = db.dao()
+class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
+  private val dao = deps.dao
   private var lastUnitsSig = Long.MIN_VALUE
   private val safeReader = SafeSqliteCacheReader(dao)
-  val prefsManager = PreferencesManager(application)
-  val syncManager = FirebaseSyncManager(application)
+  val appPrefs: AppPrefs = deps.prefs
+  val cloud: CloudBackend = deps.cloud
+  val platform: SarimPlatform = deps.platform
   val uuidRegistry = UuidSyncRegistry(RoomKvStorePersistence(dao, safeReader))
   val repository = SarimRepository(dao, safeReader, uuidRegistry)
-  val syncRepo = SarimSyncAndBackupRepository(dao, syncManager, prefsManager, safeReader, uuidRegistry)
-  val feedbackManager = FeedbackManager(application)
+  val syncRepo = SarimSyncAndBackupRepository(dao, cloud, appPrefs, safeReader, uuidRegistry)
 
   private val _uiState = MutableStateFlow(SarimUiState())
   val uiState: StateFlow<SarimUiState> = _uiState.asStateFlow()
 
-  private val sharePrefs = application.getSharedPreferences("sarim_share", android.content.Context.MODE_PRIVATE)
   private val _pendingInvoiceShare = MutableStateFlow<PendingInvoiceShare?>(null)
   val pendingInvoiceShare: StateFlow<PendingInvoiceShare?> = _pendingInvoiceShare.asStateFlow()
   fun clearPendingInvoiceShare() { _pendingInvoiceShare.value = null }
@@ -171,7 +160,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
 
   @Volatile private var deviceId: String = ""
   @Volatile private var lastLiveDiagnostics: LiveFirestoreDiagnostics? = null
-  private var currentFirebaseUser: FirebaseUser? = syncManager.currentUser()
+  private var currentFirebaseUser: SyncUser? = cloud.currentSyncUser()
   private var lastInitialSyncedUid: String? = null
   private var activeListenerKey: String? = null
   private var pingPullJob: Job? = null
@@ -251,9 +240,9 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
         if (sigType.isNotEmpty() && sigType !in setOf("close", "restore", "fyClose")) return@launch
         val triggeredAt = if (doc["triggeredAt"] != null) SarimWebSchema.parseEpoch(doc["triggeredAt"]) else 0L
         val triggeredBy = doc["triggeredBy"]?.toString().orEmpty()
-        val lastHandled = runCatching { prefsManager.getLastHandledYearCloseSignal() }.getOrDefault(0L)
+        val lastHandled = runCatching { appPrefs.getLastHandledYearCloseSignal() }.getOrDefault(0L)
         if (triggeredAt > lastHandled && triggeredBy != deviceId) {
-          runCatching { prefsManager.setLastHandledYearCloseSignal(triggeredAt) }
+          runCatching { appPrefs.setLastHandledYearCloseSignal(triggeredAt) }
           val msg = if (sigType == "restore") {
             "Backup was restored on another device. Syncing fresh cloud state..."
           } else {
@@ -374,27 +363,13 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
   init {
     com.example.util.PhotoResolver.lookup = { key -> repository.photoData(key) }
     startAutoSync()
-    syncManager.onQuotaEvent = { reads, writes ->
+    cloud.onQuotaEvent = { reads, writes ->
       viewModelScope.launch {
         if (reads > 0) uuidRegistry.trackFirestoreRead(reads)
         if (writes > 0) uuidRegistry.trackFirestoreWrite(writes)
       }
     }
-    syncRepo.onRemoteActivityAlerts = { alerts ->
-      val ctx = getApplication<Application>()
-      alerts.forEach { alert ->
-        val target = SarimPush.parseTarget(null, alert.targetKey, alert.targetId)
-        SarimPush.showRemoteActivityNotification(
-          context = ctx,
-          title = alert.title,
-          body = alert.body,
-          target = target,
-          tag = alert.tag,
-          subText = alert.category,
-          accentColor = alert.colorHex,
-        )
-      }
-    }
+    syncRepo.onRemoteActivityAlerts = { alerts -> platform.showRemoteActivityNotifications(alerts) }
     viewModelScope.launch {
       try {
         uuidRegistry.loadAll()
@@ -414,8 +389,8 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     super.onCleared()
     stopAutoSync()
     pingPullJob?.cancel()
-    syncManager.stopRealtimeListeners()
-    feedbackManager.release()
+    cloud.stopRealtimeListeners()
+    platform.release()
   }
 
   fun registerSignOutHandler(handler: () -> Unit) {
@@ -426,16 +401,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     _uiState.update { it.copy(authErrorMessage = null) }
   }
 
-  private fun isNetworkConnected(): Boolean {
-    return try {
-      val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-      val net = cm?.activeNetwork ?: return false
-      val caps = cm.getNetworkCapabilities(net) ?: return false
-      caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-    } catch (_: Exception) {
-      false
-    }
-  }
+  private fun isNetworkConnected(): Boolean = platform.isNetworkConnected()
 
   private fun currentSessionInfo(): AccountSessionInfo? {
     val st = _uiState.value
@@ -456,7 +422,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     val st = _uiState.value
     return st.workspaceOwnerUid?.takeIf { it.isNotBlank() }
       ?: st.currentUid.takeIf { it.isNotBlank() }
-      ?: syncManager.currentUser()?.uid.orEmpty()
+      ?: cloud.currentSyncUser()?.uid.orEmpty()
   }
 
   private fun observeAllData() {
@@ -493,7 +459,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     val group4 = combine(
       repository.approvals,
       repository.accounts,
-      prefsManager.prefsFlow,
+      appPrefs.prefsFlow,
       _uiState.map { it.overviewRange }.distinctUntilChanged(),
       combine(repository.categoryAndRepKv, repository.returns) { catKvs, rets -> catKvs to rets },
     ) { approvals, accounts, prefs, range, catAndReturns ->
@@ -503,7 +469,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     viewModelScope.launch {
       combine(group1, group2, group3, group4) { g1, g2, g3, g4 ->
         val prefs = g4.c
-        feedbackManager.updateSettings(prefs.hapticIntensity, prefs.soundIntensity)
+        platform.updateFeedbackSettings(prefs.hapticIntensity, prefs.soundIntensity)
         val storedReps = runCatching { repository.getSalesReps() }.getOrDefault(emptyList())
         val kvMap = g4.e.first.associateBy { it.userKey }
         val returnLogs = g4.e.second
@@ -631,8 +597,8 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
 
   fun dismissSplash() {
     viewModelScope.launch {
-      val user = syncManager.currentUser()
-      val cached = prefsManager.readCachedAccountSession()
+      val user = cloud.currentSyncUser()
+      val cached = appPrefs.readCachedAccountSession()
       val prefs = _uiState.value.prefs
       val lockNeeded = prefs.fingerprintLockEnabled && (user != null || prefs.offlineModeActive)
       val cachedRoles = cached?.let { RolesHelper.toUserRoleSet(it.roles, it.legacy) } ?: setOf(UserRole.ADMIN)
@@ -666,15 +632,14 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
-  fun onFirebaseAuthChanged(user: FirebaseUser?) {
+  fun onFirebaseAuthChanged(user: SyncUser?) {
     currentFirebaseUser = user
-    if (user == null) com.example.work.PendingSyncWorker.cancelAll(getApplication())
-    else com.example.work.PendingSyncWorker.schedulePeriodic(getApplication())
+    platform.setBackgroundSyncEnabled(user != null)
     if (user == null) {
       lastInitialSyncedUid = null
       activeListenerKey = null
-      syncManager.stopRealtimeListeners()
-      syncManager.clearCachedWorkspace()
+      cloud.stopRealtimeListeners()
+      cloud.clearCachedWorkspace()
       if (!_uiState.value.isOfflineSession && _uiState.value.isAuthenticated) {
         _uiState.update {
           it.copy(
@@ -689,17 +654,17 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     viewModelScope.launch {
-      val result = syncManager.checkUserApprovedAndLoadSession(user, isNetworkConnected())
+      val result = cloud.checkUserApprovedAndLoadSession(user, isNetworkConnected())
       when (result) {
         is SessionCheckResult.Allowed -> {
           applyApprovedSession(user, result.session)
         }
         is SessionCheckResult.Denied -> {
-          syncManager.stopRealtimeListeners()
-          syncManager.clearCachedWorkspace()
+          cloud.stopRealtimeListeners()
+          cloud.clearCachedWorkspace()
           activeListenerKey = null
           lastInitialSyncedUid = null
-          runCatching { prefsManager.clearAccountSession() }
+          runCatching { appPrefs.clearAccountSession() }
           _uiState.update {
             it.copy(
               isAuthenticated = false,
@@ -719,13 +684,13 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
-  private suspend fun applyApprovedSession(user: FirebaseUser, info: AccountSessionInfo) {
-    val existingStart = runCatching { prefsManager.getSessionStartMillis() }.getOrDefault(0L)
+  private suspend fun applyApprovedSession(user: SyncUser, info: AccountSessionInfo) {
+    val existingStart = runCatching { appPrefs.getSessionStartMillis() }.getOrDefault(0L)
     val startMs = if (existingStart > 0L) existingStart else System.currentTimeMillis()
     runCatching {
-      prefsManager.saveAccountSession(info)
-      prefsManager.setOfflineMode(false)
-      if (existingStart <= 0L) prefsManager.setSessionStartMillis(startMs)
+      appPrefs.saveAccountSession(info)
+      appPrefs.setOfflineMode(false)
+      if (existingStart <= 0L) appPrefs.setSessionStartMillis(startMs)
     }
 
     val roles = RolesHelper.toUserRoleSet(info.roles, info.legacy)
@@ -761,11 +726,11 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
-  private suspend fun restoreSessionOfflineFallback(user: FirebaseUser) {
+  private suspend fun restoreSessionOfflineFallback(user: SyncUser) {
     val email = (user.email ?: "").trim().lowercase()
-    val cached = prefsManager.readCachedAccountSession()
+    val cached = appPrefs.readCachedAccountSession()
     if (cached != null && !cached.approved && (cached.uid == user.uid || cached.email.equals(email, ignoreCase = true))) {
-      runCatching { prefsManager.clearAccountSession() }
+      runCatching { appPrefs.clearAccountSession() }
       _uiState.update {
         it.copy(
           isAuthenticated = false,
@@ -807,7 +772,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     val roles = RolesHelper.toUserRoleSet(info.roles, info.legacy)
-    val startMs = runCatching { prefsManager.getSessionStartMillis() }.getOrDefault(0L).takeIf { it > 0L }
+    val startMs = runCatching { appPrefs.getSessionStartMillis() }.getOrDefault(0L).takeIf { it > 0L }
       ?: System.currentTimeMillis()
     SarimUuid.currentAppMode = SarimUuid.deriveAppMode(RolesHelper.fromUserRoleSet(roles))
     SarimUuid.assignedManagerName = info.takeIf { !it.legacy }?.name?.trim()?.takeIf { it.isNotBlank() }
@@ -840,7 +805,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     val key = "${info.uid}|$wsUid|$isAdmin|$isGated"
     if (activeListenerKey == key) return
     activeListenerKey = key
-    syncManager.startRealtimeListeners(
+    cloud.startRealtimeListeners(
       selfUid = info.uid,
       wsUid = wsUid,
       selfEmail = info.email,
@@ -857,7 +822,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     val rolesChanged = nextRoles != prev.activeRoles
     SarimUuid.currentAppMode = SarimUuid.deriveAppMode(RolesHelper.fromUserRoleSet(nextRoles))
     SarimUuid.assignedManagerName = info.takeIf { !it.legacy }?.name?.trim()?.takeIf { it.isNotBlank() }
-    runCatching { prefsManager.saveAccountSession(info) }
+    runCatching { appPrefs.saveAccountSession(info) }
     val nextDisplay = info.name.ifBlank { prev.signedInDisplayName }.uppercase()
     _uiState.update { current ->
       val allowedTabs = current.copy(activeRoles = nextRoles).visibleTabs()
@@ -884,14 +849,14 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
 
   private suspend fun performForcedSignOut(reason: String) {
     pingPullJob?.cancel()
-    syncManager.stopRealtimeListeners()
-    syncManager.clearCachedWorkspace()
+    cloud.stopRealtimeListeners()
+    cloud.clearCachedWorkspace()
     activeListenerKey = null
     lastInitialSyncedUid = null
     lastLiveDiagnostics = null
     SarimUuid.currentAppMode = SarimUuid.MODE_ADMIN
     SarimUuid.assignedManagerName = null
-    runCatching { prefsManager.clearAccountSession() }
+    runCatching { appPrefs.clearAccountSession() }
     runCatching { syncRepo.wipeAllLocalWorkspaceData() }
     runCatching { uuidRegistry.clearDeviceIdStorage() }
     deviceId = runCatching { uuidRegistry.loadOrInitDeviceId() }.getOrDefault("")
@@ -917,8 +882,8 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     SarimUuid.assignedManagerName = matchedAccount?.name?.trim()?.takeIf { it.isNotBlank() && roles.none { r -> r == UserRole.ADMIN } }
     viewModelScope.launch {
       runCatching {
-        prefsManager.setOfflineMode(true)
-        if (emailHint.isNotBlank()) prefsManager.setSavedEmail(emailHint.trim())
+        appPrefs.setOfflineMode(true)
+        if (emailHint.isNotBlank()) appPrefs.setSavedEmail(emailHint.trim())
       }
       if (deviceId.isBlank()) {
         deviceId = runCatching { uuidRegistry.loadOrInitDeviceId() }.getOrDefault("")
@@ -946,7 +911,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
   fun registerPush() {
     val st = _uiState.value
     if (!st.isAuthenticated || !st.isAdmin || st.isOfflineSession || !isNetworkConnected()) return
-    viewModelScope.launch { runCatching { syncManager.registerPushToken() } }
+    viewModelScope.launch { runCatching { cloud.registerPushToken() } }
   }
 
   private var wasBackgroundedForLock: Boolean = false
@@ -976,7 +941,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     _uiState.update { it.copy(pendingPaymentEditId = null) }
   }
 
-  fun openNotificationTarget(target: SarimPush.NotificationTarget) {
+  fun openNotificationTarget(target: com.example.data.remote.NotificationTarget) {
     val st = _uiState.value
     when (target.k) {
       "view" -> when (target.id) {
@@ -1148,16 +1113,16 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
           confirmLabel = "Logout",
           onConfirm = {
             viewModelScope.launch {
-              withTimeoutOrNull(2_500L) { runCatching { syncManager.removePushToken() } }
+              withTimeoutOrNull(2_500L) { runCatching { cloud.removePushToken() } }
               pingPullJob?.cancel()
-              syncManager.stopRealtimeListeners()
-              syncManager.clearCachedWorkspace()
+              cloud.stopRealtimeListeners()
+              cloud.clearCachedWorkspace()
               activeListenerKey = null
               lastInitialSyncedUid = null
               lastLiveDiagnostics = null
               SarimUuid.currentAppMode = SarimUuid.MODE_ADMIN
     SarimUuid.assignedManagerName = null
-              runCatching { prefsManager.clearAccountSession() }
+              runCatching { appPrefs.clearAccountSession() }
               runCatching { syncRepo.wipeAllLocalWorkspaceData() }
               runCatching { uuidRegistry.clearDeviceIdStorage() }
               deviceId = runCatching { uuidRegistry.loadOrInitDeviceId() }.getOrDefault("")
@@ -1185,7 +1150,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     val wsUid = workspaceRootUid()
     if (wsUid.isBlank() || !_uiState.value.isAdmin || !isNetworkConnected()) return
     viewModelScope.launch {
-      syncManager.loadWorkspaceAccounts(wsUid).getOrNull()?.let { list ->
+      cloud.loadWorkspaceAccounts(wsUid).getOrNull()?.let { list ->
         syncRepo.replaceAccountsFromCloud(list)
         refreshDiagnostics()
       }
@@ -1218,7 +1183,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     viewModelScope.launch {
       _uiState.update { it.copy(isAccountActionBusy = true) }
       try {
-        val prepRes = syncManager.prepareAdminAccount(email, password, name, roleKeys, wsUid)
+        val prepRes = cloud.prepareAdminAccount(email, password, name, roleKeys, wsUid)
         prepRes.fold(
           onSuccess = { prep ->
             when (prep) {
@@ -1265,7 +1230,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
   ) {
     _uiState.update { it.copy(isAccountActionBusy = true) }
     try {
-      val res = syncManager.finalizeAdminAccount(uid, email, name, roles, wsUid)
+      val res = cloud.finalizeAdminAccount(uid, email, name, roles, wsUid)
       res.fold(
         onSuccess = { acct ->
           repository.upsertLocalAppAccount(acct)
@@ -1345,7 +1310,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
           viewModelScope.launch {
             _uiState.update { it.copy(isAccountActionBusy = true) }
             try {
-              val res = syncManager.adminUpdateAccountRoles(acct, afterRoles, wsUid)
+              val res = cloud.adminUpdateAccountRoles(acct, afterRoles, wsUid)
               res.fold(
                 onSuccess = {
                   val updated = acct.copy(
@@ -1408,7 +1373,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
           viewModelScope.launch {
             _uiState.update { it.copy(isAccountActionBusy = true) }
             try {
-              syncManager.adminToggleAccountApproval(acct, nextApproved, wsUid).fold(
+              cloud.adminToggleAccountApproval(acct, nextApproved, wsUid).fold(
                 onSuccess = {
                   repository.upsertLocalAppAccount(acct.copy(approved = nextApproved, syncPending = false))
                   refreshAccounts()
@@ -1464,7 +1429,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
           viewModelScope.launch {
             _uiState.update { it.copy(isAccountActionBusy = true) }
             try {
-              syncManager.adminRemoveAccount(acct, wsUid).fold(
+              cloud.adminRemoveAccount(acct, wsUid).fold(
                 onSuccess = {
                   repository.deleteLocalAppAccount(acct.id)
                   if (plan.remove) {
@@ -1514,7 +1479,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     refreshDiagnostics()
   }
 
-  val backupService = SarimBackupService(syncRepo, repository, dao, syncManager)
+  val backupService = SarimBackupService(syncRepo, repository, dao, cloud)
 
   /** (email, uid) the encrypted backups are tied to, same as the web app's `currentUser`. */
   fun backupIdentity(): Pair<String, String> = _uiState.value.signedInEmail to _uiState.value.currentUid
@@ -1526,8 +1491,8 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     val st = _uiState.value
     val activeDevId = deviceId.ifBlank { uuidRegistry.loadOrInitDeviceId() }.also { deviceId = it }
     val (fyCount, _, _) = repository.readYearCloseMeta()
-    runCatching { prefsManager.setLastHandledYearCloseSignal(now) }
-    syncManager.pushSingletonDoc(
+    runCatching { appPrefs.setLastHandledYearCloseSignal(now) }
+    cloud.pushSingletonDoc(
       SarimWebSchema.COL_SETTINGS,
       "yearCloseSignal",
       SarimWebSchema.yearCloseSignalPayload(type = type, triggeredAt = now, triggeredBy = activeDevId, fyCloseCount = fyCount),
@@ -1623,7 +1588,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
       if (tail.isNotEmpty()) { if (isNotEmpty()) append("\n\n"); append(tail) }
       if (warning != null) { if (isNotEmpty()) append("\n\n"); append("Warning: $warning") }
     }
-    feedbackManager.performTapFeedback()
+    platform.tapFeedback()
     showDialog(
       AppDialogRequest(
         title = title,
@@ -1634,10 +1599,10 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
         // A gated session only sends the entry for approval, so there is nothing to invoice yet.
         checkbox = if (shareAfterSave != null && !gated) DialogCheckbox(
           label = "Share invoice after saving",
-          checked = sharePrefs.getBoolean("shareInvoiceAfterSave", false),
+          checked = platform.getFlag("shareInvoiceAfterSave", false),
           confirmLabelWhenChecked = "$confirmWord & Share",
           onChanged = { on ->
-            sharePrefs.edit().putBoolean("shareInvoiceAfterSave", on).apply()
+            platform.setFlag("shareInvoiceAfterSave", on)
             _pendingInvoiceShare.value = if (on) {
               PendingInvoiceShare(shareAfterSave.kind, shareAfterSave.name.trim(), SarimFormat.dateInput(shareAfterSave.dateEpoch), System.currentTimeMillis())
             } else null
@@ -1668,7 +1633,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun selectTab(tab: MainTab) {
-    feedbackManager.performTapFeedback()
+    platform.tapFeedback()
     val targetRoute = SarimRoute.routeForTab(tab)
     _uiState.update { it.copy(activeTab = tab, activeRoute = targetRoute, activeStandalone = null) }
     _navActions.tryEmit(SarimNavAction.Navigate(targetRoute, popUpToStart = true))
@@ -1681,7 +1646,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
       postStatus("This section is locked for your account")
       return
     }
-    feedbackManager.performTapFeedback()
+    platform.tapFeedback()
     val matchedTab = SarimRoute.tabForRoute(route.route)
     _uiState.update {
       it.copy(
@@ -1715,14 +1680,14 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
       postStatus("This section is locked for your account")
       return
     }
-    feedbackManager.performTapFeedback()
+    platform.tapFeedback()
     val targetRoute = SarimRoute.routeForStandalone(screen)
     _uiState.update { it.copy(activeStandalone = screen, activeRoute = targetRoute) }
     _navActions.tryEmit(SarimNavAction.Navigate(targetRoute, popUpToStart = false))
   }
 
   fun closeStandalone() {
-    feedbackManager.performTapFeedback()
+    platform.tapFeedback()
     _uiState.update { it.copy(activeStandalone = null) }
     _navActions.tryEmit(SarimNavAction.PopBack)
   }
@@ -1744,22 +1709,22 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun setOverviewRange(range: OverviewRange) {
-    feedbackManager.performTapFeedback()
+    platform.tapFeedback()
     _uiState.update { it.copy(overviewRange = range) }
   }
 
   fun setOverviewPanel(panel: OverviewPanel) {
-    feedbackManager.performTapFeedback()
-    viewModelScope.launch { runCatching { prefsManager.setOverviewPanel(panel) } }
+    platform.tapFeedback()
+    viewModelScope.launch { runCatching { appPrefs.setOverviewPanel(panel) } }
   }
 
   fun cycleTheme() {
-    feedbackManager.performTapFeedback()
-    viewModelScope.launch { runCatching { prefsManager.cycleTheme(_uiState.value.prefs.themeMode) } }
+    platform.tapFeedback()
+    viewModelScope.launch { runCatching { appPrefs.cycleTheme(_uiState.value.prefs.themeMode) } }
   }
 
   fun toggleFingerprintLock() {
-    feedbackManager.performTapFeedback()
+    platform.tapFeedback()
     val currentlyEnabled = _uiState.value.prefs.fingerprintLockEnabled
     if (currentlyEnabled) {
       showDialog(
@@ -1769,24 +1734,24 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
           tone = DialogTone.PERMANENT,
           confirmLabel = "Remove Lock",
           onConfirm = {
-            viewModelScope.launch { runCatching { prefsManager.setFingerprintLock(false) } }
+            viewModelScope.launch { runCatching { appPrefs.setFingerprintLock(false) } }
           },
         )
       )
     } else {
       viewModelScope.launch {
-        runCatching { prefsManager.setFingerprintLock(true) }
+        runCatching { appPrefs.setFingerprintLock(true) }
         postStatus("Biometric Lock Enabled")
       }
     }
   }
 
   fun setHapticIntensity(intensity: HapticIntensity) {
-    viewModelScope.launch { runCatching { prefsManager.setHaptic(intensity) } }
+    viewModelScope.launch { runCatching { appPrefs.setHaptic(intensity) } }
   }
 
   fun setSoundIntensity(intensity: SoundIntensity) {
-    viewModelScope.launch { runCatching { prefsManager.setSound(intensity) } }
+    viewModelScope.launch { runCatching { appPrefs.setSound(intensity) } }
   }
 
   fun addSnippet(text: String) {
@@ -1795,7 +1760,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     viewModelScope.launch {
       runCatching {
         val updated = (listOf(clean) + _uiState.value.prefs.snippets).distinct().take(30)
-        prefsManager.saveSnippets(updated)
+        appPrefs.saveSnippets(updated)
       }
     }
   }
@@ -1828,11 +1793,9 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     _uiState.update { it.copy(statusMessage = null) }
   }
 
-  private val ownActionNotifier by lazy { com.example.util.OwnActionNotifier(getApplication()) }
-
   fun postStatus(msg: String) {
     _uiState.update { it.copy(statusMessage = msg) }
-    runCatching { ownActionNotifier.notifyStatus(msg) }
+    runCatching { platform.notifyStatus(msg) }
   }
 
   fun launchSafely(
@@ -1851,7 +1814,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
-        runCatching { ownActionNotifier.notifyFailure(errorTitle, e.localizedMessage.orEmpty()) }
+        runCatching { platform.notifyFailure(errorTitle, e.localizedMessage.orEmpty()) }
         showDialog(
           AppDialogRequest(
             title = errorTitle,
@@ -1886,7 +1849,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
   // ---- Automatic background sync of pending local changes (silent: no dialogs) ----
   private val autoSyncMutex = kotlinx.coroutines.sync.Mutex()
   private var autoSyncJob: Job? = null
-  private var autoSyncNetCallback: ConnectivityManager.NetworkCallback? = null
+  private var autoSyncNetMonitor: AutoCloseable? = null
 
   /** Pushes pending local changes when signed in and online. Never shows dialogs; failures retry on the next tick. */
   private fun autoSyncPending() {
@@ -1939,24 +1902,14 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
         .filter { it }
         .collect { delay(1_500L); autoSyncPending() }
     }
-    runCatching {
-      val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-      val cb = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: android.net.Network) {
-          viewModelScope.launch { delay(1_500L); autoSyncPending() }
-        }
-      }
-      cm?.registerDefaultNetworkCallback(cb)
-      autoSyncNetCallback = cb
-    }
+    autoSyncNetMonitor = runCatching {
+      platform.startNetworkMonitor { viewModelScope.launch { delay(1_500L); autoSyncPending() } }
+    }.getOrNull()
   }
 
   private fun stopAutoSync() {
     autoSyncJob?.cancel()
-    runCatching {
-      val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-      autoSyncNetCallback?.let { cm?.unregisterNetworkCallback(it) }
-    }
+    runCatching { autoSyncNetMonitor?.close(); autoSyncNetMonitor = null }
   }
 
   fun syncDataNow() {
@@ -2062,18 +2015,15 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   /** Writes the failed operations as JSON and opens the share sheet (web "Export JSON"). */
-  fun exportFailedOps(context: android.content.Context) {
+  fun exportFailedOps() {
     viewModelScope.launch {
       val json = runCatching { syncRepo.failedOps.exportJson() }.getOrNull()
       if (json.isNullOrBlank() || json == "[]") {
         postStatus("No failed operations to export")
         return@launch
       }
-      val file = runCatching {
-        val dir = java.io.File(context.cacheDir, "exports").apply { mkdirs() }
-        java.io.File(dir, "failed_operations_${SarimFormat.dateInput(System.currentTimeMillis())}.json").also { it.writeText(json) }
-      }.getOrNull()
-      if (file == null || DirectShare.shareViaChooser(context, file, "application/json", "Failed operations") == ShareOutcome.FAILED) {
+      val name = "failed_operations_${SarimFormat.dateInput(System.currentTimeMillis())}.json"
+      if (!platform.shareTextFile(name, "application/json", "Failed operations", json)) {
         postStatus("Unable to export failed operations")
       }
     }
@@ -2085,7 +2035,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
         if (includeCloudDiagnostics && isNetworkConnected() && !_uiState.value.isOfflineSession) {
           val wsUid = workspaceRootUid()
           if (wsUid.isNotBlank()) {
-            syncManager.fetchLiveDatabaseDiagnostics(wsUid).getOrNull()?.let { live ->
+            cloud.fetchLiveDatabaseDiagnostics(wsUid).getOrNull()?.let { live ->
               lastLiveDiagnostics = live
             }
           }
@@ -2127,11 +2077,11 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
   )
 
   suspend fun verifyPasswordForSensitiveAction(password: String): Result<Unit> =
-    syncRepo.run { syncManager.verifyCurrentUserPassword(password) }
+    syncRepo.run { cloud.verifyCurrentUserPassword(password) }
 
   fun updateRegisteredAccountPassword(
-    context: Context,
-    credentialManager: androidx.credentials.CredentialManager,
+    context: Any,
+    credentialManager: Any,
     acct: AppAccountEntity,
     currentPassword: String,
     newPassword: String,
@@ -2147,7 +2097,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
       _uiState.update { it.copy(isAccountActionBusy = true) }
       try {
         when (
-          val res = syncManager.adminUpdateRegisteredAccountPassword(
+          val res = cloud.adminUpdateRegisteredAccountPassword(
             context = context,
             credentialManager = credentialManager,
             targetAcct = acct,
@@ -2195,7 +2145,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     val link = com.example.util.PasswordResetLinks.parse(url) ?: return
     _uiState.update { it.copy(passwordReset = PasswordResetUi(code = link.oobCode)) }
     viewModelScope.launch {
-      syncManager.verifyPasswordResetCode(link.oobCode).fold(
+      cloud.verifyPasswordResetCode(link.oobCode).fold(
         onSuccess = { email ->
           _uiState.update { st ->
             st.copy(passwordReset = st.passwordReset?.copy(email = email, stage = PasswordResetStage.READY, message = ""))
@@ -2224,7 +2174,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     }
     _uiState.update { it.copy(passwordReset = cur.copy(stage = PasswordResetStage.SAVING, message = "")) }
     viewModelScope.launch {
-      syncManager.confirmPasswordReset(cur.code, newPassword).fold(
+      cloud.confirmPasswordReset(cur.code, newPassword).fold(
         onSuccess = {
           _uiState.update { st ->
             st.copy(passwordReset = st.passwordReset?.copy(stage = PasswordResetStage.DONE, message = "Your password was updated. Sign in with your new password."))
@@ -2262,7 +2212,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
     viewModelScope.launch {
       _uiState.update { it.copy(isAccountActionBusy = true) }
       try {
-        syncManager.sendPasswordReset(email).fold(
+        cloud.sendPasswordReset(email).fold(
           onSuccess = {
             onDismissDialog()
             showDialog(
@@ -2417,7 +2367,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
 
   fun attachGpsAndConfirmCustomerAsync(saleId: String) {
     viewModelScope.launch(Dispatchers.IO) {
-      val loc = LocationHelper.getCurrentLocationOrNull(getApplication()) ?: return@launch
+      val loc = platform.currentLocationOrNull() ?: return@launch
       val msg = runCatching {
         repository.patchSaleGpsAndConfirmCustomer(saleId, loc.first, loc.second)
       }.getOrNull()

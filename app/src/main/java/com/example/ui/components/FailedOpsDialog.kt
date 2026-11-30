@@ -51,7 +51,7 @@ fun FailedOpsDialog(ops: List<FailedOp>, viewModel: SarimViewModel) {
           text = "Export JSON",
           solid = false,
           tone = DialogTone.ERROR,
-          onClick = { viewModel.exportFailedOps(context) },
+          onClick = { viewModel.exportFailedOps() },
           modifier = Modifier.weight(1f),
           testTag = "failed_ops_export",
         )

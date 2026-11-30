@@ -73,13 +73,13 @@ class SarimFeatureParityUnitTest {
   @Test
   fun sarimPush_parseTargetValidatesAndPreservesNestedViewColons() {
     val saleTarget = SarimPush.parseTarget("sales:sale_abc123")
-    assertEquals(SarimPush.NotificationTarget("sales", "sale_abc123"), saleTarget)
+    assertEquals(com.example.data.remote.NotificationTarget("sales", "sale_abc123"), saleTarget)
 
     val viewTabTarget = SarimPush.parseTarget("view:tab:rep")
-    assertEquals(SarimPush.NotificationTarget("view", "tab:rep"), viewTabTarget)
+    assertEquals(com.example.data.remote.NotificationTarget("view", "tab:rep"), viewTabTarget)
 
     val explicitTarget = SarimPush.parseTarget(raw = null, explicitKey = "daily_ledger", explicitId = "dl_99")
-    assertEquals(SarimPush.NotificationTarget("daily_ledger", "dl_99"), explicitTarget)
+    assertEquals(com.example.data.remote.NotificationTarget("daily_ledger", "dl_99"), explicitTarget)
 
     assertNull(SarimPush.parseTarget("view:unknown-screen"))
     assertNull(SarimPush.parseTarget("unknown_collection:id_1"))
@@ -243,7 +243,7 @@ class SarimFeatureParityUnitTest {
     val sale = OwnActionNotifier.describeAction("Direct sale saved for Ali Traders")
     assertEquals("Sales Saved", sale.title)
     assertEquals("Sales", sale.category)
-    assertEquals(SarimPush.NotificationTarget("view", "tab:sales"), sale.inferredTarget)
+    assertEquals(com.example.data.remote.NotificationTarget("view", "tab:sales"), sale.inferredTarget)
     assertFalse(sale.failed)
 
     val repair = OwnActionNotifier.describeAction("Data links repaired (4 links)")
@@ -254,7 +254,7 @@ class SarimFeatureParityUnitTest {
     val bin = OwnActionNotifier.describeAction("Sale moved to Recycle Bin")
     assertEquals("Moved to Recycle Bin", bin.title)
     assertEquals("Recycle Bin", bin.category)
-    assertEquals(SarimPush.NotificationTarget("view", "recycle-bin"), bin.inferredTarget)
+    assertEquals(com.example.data.remote.NotificationTarget("view", "recycle-bin"), bin.inferredTarget)
 
     val acctFail = OwnActionNotifier.describeAction("Could not update account password: network unavailable")
     assertTrue(acctFail.failed)

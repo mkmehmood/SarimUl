@@ -35,7 +35,7 @@ class OwnActionNotifier(context: Context) {
     val category: String,
     val colorHex: Int,
     val failed: Boolean,
-    val target: SarimPush.NotificationTarget?,
+    val target: com.example.data.remote.NotificationTarget?,
   )
 
   data class ActionDescriptor(
@@ -44,7 +44,7 @@ class OwnActionNotifier(context: Context) {
     val category: String,
     val colorHex: Int,
     val failed: Boolean,
-    val inferredTarget: SarimPush.NotificationTarget?,
+    val inferredTarget: com.example.data.remote.NotificationTarget?,
   )
 
   companion object {
@@ -94,21 +94,21 @@ class OwnActionNotifier(context: Context) {
       val failed = explicitFailed || listOf("failed", "could not", "couldn't", "error", "unable").any { it in lower }
 
       val (category, inferredTarget) = when {
-        "recycle bin" in lower -> "Recycle Bin" to SarimPush.NotificationTarget("view", "recycle-bin")
-        "rep " in lower || "rep customer" in lower -> "Rep Sales" to SarimPush.NotificationTarget("view", "tab:rep")
+        "recycle bin" in lower -> "Recycle Bin" to com.example.data.remote.NotificationTarget("view", "recycle-bin")
+        "rep " in lower || "rep customer" in lower -> "Rep Sales" to com.example.data.remote.NotificationTarget("view", "tab:rep")
         "sale" in lower || "collection" in lower || "money out" in lower || "customer" in lower ->
-          "Sales" to SarimPush.NotificationTarget("view", "tab:sales")
-        "ledger" in lower -> "Daily Ledger" to SarimPush.NotificationTarget("view", "daily-ledger")
+          "Sales" to com.example.data.remote.NotificationTarget("view", "tab:sales")
+        "ledger" in lower -> "Daily Ledger" to com.example.data.remote.NotificationTarget("view", "daily-ledger")
         "calculator" in lower || "settlement" in lower || "mix" in lower ->
-          "Calculator" to SarimPush.NotificationTarget("view", "tab:calc")
+          "Calculator" to com.example.data.remote.NotificationTarget("view", "tab:calc")
         "factory" in lower || "batch" in lower || "formula" in lower || "material" in lower || "purchase" in lower ->
-          "Factory" to SarimPush.NotificationTarget("view", "tab:factory")
+          "Factory" to com.example.data.remote.NotificationTarget("view", "tab:factory")
         "production" in lower || "transfer" in lower || "return" in lower ->
-          "Production" to SarimPush.NotificationTarget("view", "tab:prod")
+          "Production" to com.example.data.remote.NotificationTarget("view", "tab:prod")
         "payment" in lower || "expense" in lower || "entity" in lower || "transaction" in lower ->
-          "Payments" to SarimPush.NotificationTarget("view", "tab:payments")
+          "Payments" to com.example.data.remote.NotificationTarget("view", "tab:payments")
         "approval" in lower || "approved" in lower || "discarded" in lower ->
-          "Approvals" to SarimPush.NotificationTarget("view", "approvals")
+          "Approvals" to com.example.data.remote.NotificationTarget("view", "approvals")
         "account" in lower || "role" in lower || "suspend" in lower || "reinstate" in lower || "password" in lower ->
           "App Accounts" to null
         "link" in lower || "repair" in lower || "dedup" in lower || "duplicate" in lower || "timestamp" in lower ->
@@ -169,7 +169,7 @@ class OwnActionNotifier(context: Context) {
     }
   }
 
-  fun notifyStatus(message: String, target: SarimPush.NotificationTarget? = null) {
+  fun notifyStatus(message: String, target: com.example.data.remote.NotificationTarget? = null) {
     if (!isActionMessage(message)) return
     val d = describeAction(message)
     enqueue(
@@ -184,7 +184,7 @@ class OwnActionNotifier(context: Context) {
     )
   }
 
-  fun notifyFailure(title: String, body: String, target: SarimPush.NotificationTarget? = null) {
+  fun notifyFailure(title: String, body: String, target: com.example.data.remote.NotificationTarget? = null) {
     val d = describeAction(body.ifBlank { title }, explicitFailed = true, explicitTitle = title)
     enqueue(
       Item(

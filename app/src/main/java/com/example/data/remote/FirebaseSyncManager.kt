@@ -73,12 +73,6 @@ enum class OperationType(val value: String) {
   WRITE("write"),
 }
 
-sealed interface SessionCheckResult {
-  data class Allowed(val session: AccountSessionInfo) : SessionCheckResult
-  data class Denied(val reason: String) : SessionCheckResult
-  data object OfflineFallback : SessionCheckResult
-}
-
 sealed interface UnifiedAuthOutcome {
   data class Success(
     val user: FirebaseUser,
@@ -92,42 +86,6 @@ private sealed interface GoogleTokenAcquireResult {
   data class Success(val idToken: String, val email: String) : GoogleTokenAcquireResult
   data object Cancelled : GoogleTokenAcquireResult
   data class Failure(val message: String, val noCredential: Boolean = false) : GoogleTokenAcquireResult
-}
-
-sealed interface AdminAccountPrepareResult {
-  data class Ready(val uid: String, val email: String, val name: String, val roles: List<String>) : AdminAccountPrepareResult
-  data class NeedsAdoptConfirm(val uid: String, val email: String, val name: String, val roles: List<String>) : AdminAccountPrepareResult
-  data class Blocked(val title: String, val message: String) : AdminAccountPrepareResult
-}
-
-sealed interface AdminPasswordUpdateResult {
-  data object Updated : AdminPasswordUpdateResult
-  data class NeedsResetEmail(val message: String) : AdminPasswordUpdateResult
-  data class Failure(val message: String) : AdminPasswordUpdateResult
-}
-
-interface RealtimeSyncCallbacks {
-  fun getSessionStartMillis(): Long
-  fun isCurrentlyOnline(): Boolean
-  fun onForceSignOut(reason: String)
-  fun onSessionDocChanged(info: AccountSessionInfo)
-  fun onRemotePing(collections: List<String>)
-  fun onAdminPendingSnapshot(items: List<ApprovalRequestEntity>)
-  fun onOwnPendingResolved(item: ApprovalRequestEntity)
-  fun onSettingsConfigDoc(doc: Map<String, Any>)
-  fun onTeamDoc(doc: Map<String, Any>)
-  fun onYearCloseSignal(doc: Map<String, Any>)
-  fun onStoresDoc(doc: Map<String, Any>)
-  fun onFormulasDoc(doc: Map<String, Any>)
-  fun onDailyLedgerDoc(doc: Map<String, Any>)
-  fun onCategoryDoc(colKey: String, doc: Map<String, Any>)
-  fun onDeletionsSnapshot(upserts: List<Pair<String, Map<String, Any>>>, removedIds: List<String>)
-  fun onPhotosSnapshot(upserts: List<Pair<String, Map<String, Any>>>)
-  fun onRecordCollectionSnapshot(
-    collection: String,
-    docs: List<Pair<String, Map<String, Any>>>,
-    removedIds: List<String>,
-  )
 }
 
 fun handleFirestoreError(exception: Throwable, operationType: OperationType, path: String?): String {
@@ -175,7 +133,7 @@ class FirebaseSyncManager(
   private val appContext: Context? = null,
   db: FirebaseFirestore? = null,
   auth: FirebaseAuth? = null,
-) : SyncRemote {
+) : CloudBackend {
   init {
     SarimWebSchema.externalEpochReader = { v -> (v as? Timestamp)?.toDate()?.time }
   }
@@ -209,7 +167,7 @@ class FirebaseSyncManager(
   @Volatile private var lastEmitPingAt: Long = 0L
   @Volatile private var lastSeenPingTs: Long = 0L
   @Volatile private var isSigningOut: Boolean = false
-  @Volatile var onQuotaEvent: ((reads: Int, writes: Int) -> Unit)? = null
+  @Volatile override var onQuotaEvent: ((reads: Int, writes: Int) -> Unit)? = null
   private val authTxDepth = AtomicInteger(0)
   private val authTxPulse = MutableSharedFlow<FirebaseUser?>(extraBufferCapacity = 8)
   private val activeListeners = mutableListOf<ListenerRegistration>()
@@ -223,13 +181,20 @@ class FirebaseSyncManager(
 
   fun currentUser(): FirebaseUser? = _auth?.currentUser
 
-  override fun currentSyncUser(): SyncUser? = _auth?.currentUser?.let { u ->
-    object : SyncUser {
-      override val uid: String get() = u.uid
-      override val displayName: String? get() = u.displayName
-      override val email: String? get() = u.email
-    }
-  }
+  override fun currentSyncUser(): SyncUser? = _auth?.currentUser?.let { FirebaseSyncUser(it) }
+
+  override suspend fun checkUserApprovedAndLoadSession(user: SyncUser, isOnline: Boolean): SessionCheckResult =
+    checkUserApprovedAndLoadSession((user as FirebaseSyncUser).raw, isOnline)
+
+  override suspend fun adminUpdateRegisteredAccountPassword(
+    context: Any,
+    credentialManager: Any,
+    targetAcct: AppAccountEntity,
+    currentPassword: String,
+    newPassword: String,
+  ): AdminPasswordUpdateResult = adminUpdateRegisteredAccountPassword(
+    context as Context, credentialManager as CredentialManager, targetAcct, currentPassword, newPassword,
+  )
 
   fun currentAuthProviders(): Set<String> =
     _auth?.currentUser?.providerData
@@ -280,7 +245,7 @@ class FirebaseSyncManager(
     return uid
   }
 
-  fun clearCachedWorkspace() {
+  override fun clearCachedWorkspace() {
     cachedWorkspaceUid = null
   }
 
@@ -917,7 +882,7 @@ class FirebaseSyncManager(
     }
   }
 
-  suspend fun verifyCurrentUserPassword(password: String): Result<Unit> {
+  override suspend fun verifyCurrentUserPassword(password: String): Result<Unit> {
     if (!isFirebaseConfigured) return Result.success(Unit)
     val user = _auth?.currentUser ?: return Result.success(Unit)
     val usesPassword = user.providerData.any { it.providerId == EmailAuthProvider.PROVIDER_ID }
@@ -976,7 +941,7 @@ class FirebaseSyncManager(
    * project's Firebase Hosting domain) instead of the browser; if the project is not set up for in-app links
    * the plain reset email is sent so the reset still works.
    */
-  suspend fun sendPasswordReset(email: String): Result<Unit> {
+  override suspend fun sendPasswordReset(email: String): Result<Unit> {
     if (!isFirebaseConfigured) {
       return Result.failure(IllegalStateException("Firebase is not configured. Password reset requires cloud auth."))
     }
@@ -1021,7 +986,7 @@ class FirebaseSyncManager(
   }
 
   /** Checks the `oobCode` from a reset link and returns the account email it belongs to. */
-  suspend fun verifyPasswordResetCode(code: String): Result<String> {
+  override suspend fun verifyPasswordResetCode(code: String): Result<String> {
     if (!isFirebaseConfigured) return Result.failure(IllegalStateException("Firebase is not configured."))
     return try {
       Result.success(auth.verifyPasswordResetCode(code).await())
@@ -1033,7 +998,7 @@ class FirebaseSyncManager(
   }
 
   /** Sets the new password for the account the `oobCode` belongs to. */
-  suspend fun confirmPasswordReset(code: String, newPassword: String): Result<Unit> {
+  override suspend fun confirmPasswordReset(code: String, newPassword: String): Result<Unit> {
     if (!isFirebaseConfigured) return Result.failure(IllegalStateException("Firebase is not configured."))
     return try {
       auth.confirmPasswordReset(code, newPassword).await()
@@ -1165,7 +1130,7 @@ class FirebaseSyncManager(
   /**
    * Step 1 of App Account creation/adoption matching `_adminAddAccountRaw()` in `app-accounts.screen.html`.
    */
-  suspend fun prepareAdminAccount(
+  override suspend fun prepareAdminAccount(
     email: String,
     password: String,
     name: String,
@@ -1239,7 +1204,7 @@ class FirebaseSyncManager(
   /**
    * Step 2 of App Account creation/adoption: writes `/users/{uid}` and `/users/{wsUid}/settings/accounts`.
    */
-  suspend fun finalizeAdminAccount(
+  override suspend fun finalizeAdminAccount(
     uid: String,
     email: String,
     name: String,
@@ -1306,7 +1271,7 @@ class FirebaseSyncManager(
     }
   }
 
-  suspend fun adminUpdateAccountRoles(
+  override suspend fun adminUpdateAccountRoles(
     targetAcct: AppAccountEntity,
     nextRoles: List<String>,
     wsUid: String,
@@ -1348,7 +1313,7 @@ class FirebaseSyncManager(
     }
   }
 
-  suspend fun adminToggleAccountApproval(
+  override suspend fun adminToggleAccountApproval(
     targetAcct: AppAccountEntity,
     newApproved: Boolean,
     wsUid: String,
@@ -1385,7 +1350,7 @@ class FirebaseSyncManager(
     }
   }
 
-  suspend fun adminRemoveAccount(
+  override suspend fun adminRemoveAccount(
     targetAcct: AppAccountEntity,
     wsUid: String,
   ): Result<Unit> {
@@ -1445,7 +1410,7 @@ class FirebaseSyncManager(
   private val pushScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   /** Admin devices only (web `registerAdminPush`): store this device's FCM token for the workspace. */
-  suspend fun registerPushToken(): Result<Unit> {
+  override suspend fun registerPushToken(): Result<Unit> {
     val ctx = appContext ?: return Result.failure(IllegalStateException("No context"))
     return try {
       val user = _auth?.currentUser ?: return Result.failure(IllegalStateException("Not signed in"))
@@ -1465,7 +1430,7 @@ class FirebaseSyncManager(
   }
 
   /** Web `removePushToken`: call before signing out so a signed-out device stops getting alerts. */
-  suspend fun removePushToken() {
+  override suspend fun removePushToken() {
     val ctx = appContext ?: return
     val root = SarimPush.tokenRoot(ctx) ?: return
     val uid = _auth?.currentUser?.uid
@@ -2001,7 +1966,7 @@ class FirebaseSyncManager(
     }
   }
 
-  suspend fun fetchLiveDatabaseDiagnostics(wsUid: String): Result<LiveFirestoreDiagnostics> {
+  override suspend fun fetchLiveDatabaseDiagnostics(wsUid: String): Result<LiveFirestoreDiagnostics> {
     if (!isFirebaseConfigured || _auth?.currentUser == null || wsUid.isBlank()) {
       return Result.failure(IllegalStateException("Not authenticated"))
     }
@@ -2069,14 +2034,14 @@ class FirebaseSyncManager(
   // Realtime Snapshot Listeners Coordinator (mirrors subscribeToRealtime in sync.js)
   // =====================================================================
 
-  fun stopRealtimeListeners() {
+  override fun stopRealtimeListeners() {
     synchronized(listenerLock) {
       activeListeners.forEach { reg -> runCatching { reg.remove() } }
       activeListeners.clear()
     }
   }
 
-  fun startRealtimeListeners(
+  override fun startRealtimeListeners(
     selfUid: String,
     wsUid: String,
     selfEmail: String,

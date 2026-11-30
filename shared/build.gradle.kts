@@ -39,6 +39,7 @@ kotlin {
       api(libs.cmp.material.icons.extended)
       api(libs.androidx.room.runtime)
       api(libs.kotlinx.coroutines.core)
+      api(libs.androidx.lifecycle.viewmodel)
     }
     androidMain {
       kotlin.srcDir(jvmSharedDir)

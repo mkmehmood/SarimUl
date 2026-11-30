@@ -28,10 +28,11 @@ import com.example.ui.components.PasswordResetDialog
 import com.example.ui.shell.*
 import com.example.ui.theme.SarimTheme
 import com.example.viewmodel.SarimViewModel
+import com.example.viewmodel.syncManager
 
 class MainActivity : ComponentActivity() {
   /** Set when the user taps an approval or activity alert; consumed once the session is ready. */
-  private var pendingPushTarget by mutableStateOf<SarimPush.NotificationTarget?>(null)
+  private var pendingPushTarget by mutableStateOf<com.example.data.remote.NotificationTarget?>(null)
 
   private fun readPushTap(intent: Intent?) {
     if (intent == null) return
@@ -50,7 +51,7 @@ class MainActivity : ComponentActivity() {
         intent.removeExtra(SarimPush.EXTRA_TYPE)
       }
       type == SarimPush.TYPE_APPROVAL -> {
-        pendingPushTarget = SarimPush.NotificationTarget("view", "approvals")
+        pendingPushTarget = com.example.data.remote.NotificationTarget("view", "approvals")
         intent.removeExtra(SarimPush.EXTRA_TYPE)
       }
     }
@@ -114,7 +115,7 @@ class MainActivity : ComponentActivity() {
     SarimPush.ensureChannel(applicationContext)
     if (savedInstanceState == null) { readPushTap(intent); readResetLinkIntent(intent); readBackupIntent(intent) }
     setContent {
-      val viewModel: SarimViewModel = viewModel()
+      val viewModel: SarimViewModel = viewModel(factory = com.example.viewmodel.SarimViewModelFactory(application))
       val state by viewModel.uiState.collectAsStateWithLifecycle()
       val context = LocalContext.current
       val scope = rememberCoroutineScope()
@@ -131,7 +132,7 @@ class MainActivity : ComponentActivity() {
       }
 
       LaunchedEffect(firebaseUser?.uid) {
-        viewModel.onFirebaseAuthChanged(firebaseUser)
+        viewModel.onFirebaseAuthChanged(firebaseUser?.let { com.example.data.remote.FirebaseSyncUser(it) })
       }
 
       val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -210,7 +211,7 @@ class MainActivity : ComponentActivity() {
               syncManager = viewModel.syncManager,
               authErrorMessage = state.authErrorMessage,
               onClearAuthError = { viewModel.clearAuthError() },
-              onGoogleAuthSuccess = { viewModel.onFirebaseAuthChanged(viewModel.syncManager.currentUser()) },
+              onGoogleAuthSuccess = { viewModel.onFirebaseAuthChanged(viewModel.syncManager.currentSyncUser()) },
               onEnterOfflineMode = { emailHint -> viewModel.enterOfflineSession(emailHint) },
             )
           }
