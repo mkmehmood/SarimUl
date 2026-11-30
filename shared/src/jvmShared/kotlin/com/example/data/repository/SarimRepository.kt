@@ -2227,14 +2227,18 @@ class SarimRepository(
       )?.let { msg -> throw IllegalStateException(msg) }
     }
 
-    // Unlink supplier from raw materials & purchase lots
+    // Reverse each payment's effects (lot payable / material pending / paid status) before the payments are removed,
+    // exactly like deleting them one by one.
+    linkedTxs.forEach { tx -> revertPaymentTransactionEffects(tx, now) }
+
+    // Unlink supplier from raw materials & purchase lots (payable on them belonged to this supplier, so it is cleared)
     dao.getAllRawMaterials().filter { !it.isDeleted && it.supplierId == id }.forEach { mat ->
-      val updatedMat = mat.copy(supplierId = null, supplierName = null, syncPending = true, updatedAt = now)
+      val updatedMat = mat.copy(supplierId = null, supplierName = null, pendingSupplierAmount = 0.0, paymentStatus = "pending", syncPending = true, updatedAt = now)
       dao.upsertRawMaterial(updatedMat)
       enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, updatedMat.id, SarimWebSchema.materialToMap(updatedMat))
     }
     dao.getAllPurchases().filter { !it.isDeleted && it.supplierId == id }.forEach { lot ->
-      val updatedLot = lot.copy(supplierId = null, supplierName = null, syncPending = true, updatedAt = now)
+      val updatedLot = lot.copy(supplierId = null, supplierName = null, supplierMode = "NONE", totalPayable = 0.0, paymentStatus = "pending", syncPending = true, updatedAt = now)
       dao.upsertPurchase(updatedLot)
       enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, updatedLot.id, SarimWebSchema.purchaseLotToMap(updatedLot))
     }
@@ -3420,6 +3424,8 @@ class SarimRepository(
     }
 
     writeCalculatorLedgerEntries(updatedSettlement, dateStr, now, touchedBefore = false)
+    // Reconciling / re-saving a settlement changes which rep sales and returns count toward balances.
+    reconcileLinkedData(now)
   }
 
   private suspend fun writeCalculatorLedgerEntries(
@@ -3517,6 +3523,8 @@ class SarimRepository(
       snapshotMap = SarimWebSchema.settlementToMap(s),
       groupId = groupId,
     )
+    // Sales / returns released by this settlement count toward customer balances again.
+    reconcileLinkedData(now)
   }
 
   suspend fun saveStockTransfer(from: StoreEntity, to: StoreEntity, dateEpoch: Long, qtyKg: Double, note: String) {
