@@ -352,7 +352,7 @@ class SarimRecycleRestoreEngine(
           ) {
             SarimLinkEngine.getChildReattachIssue(s, allSalesPre.firstOrNull { it.id == s.relatedSaleId })?.let { throw IllegalStateException(it) }
           }
-          if (s.mode == "SALE" && s.quantityKg > 0.0 && s.storeKey.isNotBlank() && !s.isRepReturn) {
+          if (s.mode == "SALE" && s.quantityKg > 0.0 && s.storeKey.isNotBlank() && !s.isRepReturn && !s.isRepTransfer) {
             val day = s.supplyDate.ifBlank { SarimFormat.dateInput(s.dateEpoch) }
             val key = "${s.storeKey}|$day"
             val used = stockUsed[key] ?: 0.0
