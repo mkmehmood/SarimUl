@@ -856,6 +856,8 @@ class SarimRepository(
   suspend fun deleteRawMaterial(id: String) {
     val now = System.currentTimeMillis()
     val mat = dao.getAllRawMaterials().firstOrNull { it.id == id }
+    // Web `deleteFactoryInventoryItem`: unlink the supplier first so its payable payments / balance are reversed.
+    if (mat != null && !mat.isDeleted && !mat.supplierId.isNullOrBlank()) unlinkSupplierFromMaterial(id)
     val lots = dao.getAllPurchases().filter { !it.isDeleted && it.materialId == id }
     val groupId = if (lots.isNotEmpty()) SarimUuid.generateUUID("${SarimUuid.PREFIX_GRP}_mat", tsMs = now) else null
 
@@ -1495,10 +1497,16 @@ class SarimRepository(
 
     if (c != null) {
       val saleCol = if (c.isRepCustomer) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES
-      dao.getAllSales().filter {
+      val custSales = dao.getAllSales().filter {
         !it.isDeleted && it.isRepSale == c.isRepCustomer &&
           (it.customerId == c.id || it.customerName.equals(c.name, true))
-      }.forEach { s ->
+      }
+      // Web `deleteCurrentCustomer`: refuse (before changing anything) when a transaction is locked by a
+      // Calculator settlement or rep transfer. Linked collections are deleted together, so they don't block.
+      val settlementsNow = dao.getAllSettlements()
+      custSales.firstNotNullOfOrNull { SarimLinkEngine.getSaleBlockReason(it, settlementsNow, ignoreChildren = true) }
+        ?.let { msg -> throw IllegalStateException("Cannot delete \"${c.name}\": $msg") }
+      custSales.forEach { s ->
         // Reverse everything the sale did (CHORA stock, linked ledger row, links); the customer record itself is deleted below.
         applySaleReversalOnDeleteOrEdit(s, now, adjustCustomer = false)
         dao.softDeleteSale(s.id, now)

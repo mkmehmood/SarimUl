@@ -1159,9 +1159,11 @@ object SarimLinkEngine {
     return null
   }
 
+  /** @param ignoreChildren true when the linked collections are being deleted together with the sale (customer delete). */
   fun getSaleBlockReason(
     sale: SaleTransactionEntity,
     settlements: List<CalculatorSettlementEntity>,
+    ignoreChildren: Boolean = false,
   ): String? {
     if (!sale.usedInCalcId.isNullOrBlank()) {
       return "This transaction is reconciled in a Calculator settlement (${sale.usedInCalcId}). Delete or update that settlement first."
@@ -1181,7 +1183,7 @@ object SarimLinkEngine {
     }
     val isCreditOrOldDebt = sale.mode == "OLD_DEBT" || sale.transactionType == "OLD_DEBT" ||
       (sale.mode == "SALE" && sale.paymentType == "CREDIT")
-    if (isCreditOrOldDebt &&
+    if (isCreditOrOldDebt && !ignoreChildren &&
       (JsonCodecs.decodeCollectionAllocs(sale.collectionAllocsJson).isNotEmpty() || sale.partialPaymentReceived > 0.01)
     ) {
       return "This credit sale already has collection payments applied. Delete the linked collection entries first."
