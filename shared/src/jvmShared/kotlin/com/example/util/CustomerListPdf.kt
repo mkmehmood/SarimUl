@@ -1,6 +1,5 @@
 package com.example.util
 
-import android.graphics.Color
 import com.example.data.local.CustomerEntity
 import com.example.data.local.SaleTransactionEntity
 import kotlin.math.abs
@@ -110,7 +109,7 @@ object CustomerListPdf {
       ),
       closingLabel = "Net Outstanding (${rows.size} customers)",
       closingValue = netText,
-      accent = Color.rgb(40, 167, 69),
+      accent = rgbInt(40, 167, 69),
     )
   }
 }

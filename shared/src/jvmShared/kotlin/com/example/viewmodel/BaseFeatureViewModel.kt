@@ -1,7 +1,6 @@
 package com.example.viewmodel
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.*
 import com.example.data.repository.SarimRepository
@@ -258,12 +257,5 @@ open class BaseLedgerViewModel(
 
   fun clearMessages() {
     updateState { it.copy(statusMessage = null, errorMessage = null) }
-  }
-
-  class Factory(private val repository: SarimRepository) : ViewModelProvider.Factory {
-    @Suppress("UNCHECKED_CAST")
-    override fun <T : ViewModel> create(modelClass: Class<T>): T {
-      return BaseLedgerViewModel(repository) as T
-    }
   }
 }

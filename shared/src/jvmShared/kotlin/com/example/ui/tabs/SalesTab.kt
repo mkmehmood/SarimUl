@@ -1,7 +1,5 @@
 package com.example.ui.tabs
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.combinedClickable
@@ -25,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -50,7 +47,6 @@ import com.example.util.StatementKind
 import com.example.util.StatementData
 import com.example.util.DialogHighlight
 import com.example.util.DialogTone
-import com.example.util.PdfExporter
 import com.example.util.SarimFormat
 import com.example.viewmodel.SarimMetricsEngine
 import com.example.viewmodel.SarimUiState
@@ -73,7 +69,6 @@ fun SalesTab(
   state: SarimUiState,
   viewModel: SarimViewModel,
 ) {
-  val context = LocalContext.current
   val palette = LocalSarimPalette.current
   val snap = state.snapshot
   val hideMoney = state.hideMoneyFigures
@@ -870,7 +865,6 @@ fun SalesTab(
                 } else {
                   com.example.ui.components.shareReportChoices(
                     viewModel,
-                    context,
                     com.example.util.CustomerListPdf.spec(
                       fileBase = "All_Customers_List",
                       title = "All Customers — Complete List",
@@ -913,11 +907,11 @@ fun SalesTab(
                     onClick = {
                       runCatching {
                         com.example.util.AppLockGuard.suppressFor()
-                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${c.phone}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        viewModel.platform.dial(c.phone)
                       }.onFailure { viewModel.postStatus("No dialer app available") }
                     },
                     onLongClick = {
-                      if (!com.example.util.DirectShare.openWhatsAppChat(context, c.phone)) viewModel.postStatus("WhatsApp or browser unavailable")
+                      if (!viewModel.platform.openWhatsAppChat(c.phone)) viewModel.postStatus("WhatsApp or browser unavailable")
                     },
                   ),
                 )
@@ -1094,7 +1088,7 @@ fun SalesTab(
             )
           }
           if (data == null) viewModel.postStatus("Nothing to invoice for this day.")
-          else StatementData.shareDayInvoice(context, data)?.let { viewModel.postStatus(it) }
+          else viewModel.platform.shareDayInvoice(data)?.let { viewModel.postStatus(it) }
         }
       } else null,
       onEdit = {

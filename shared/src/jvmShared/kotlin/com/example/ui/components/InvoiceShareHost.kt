@@ -5,7 +5,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.platform.LocalContext
 import com.example.data.local.CustomerEntity
 import com.example.data.local.PaymentEntityRecord
 import com.example.data.local.PaymentTransactionEntity
@@ -67,7 +66,6 @@ private fun buildPendingInvoice(state: SarimUiState, p: PendingInvoiceShare) =
  */
 @Composable
 fun InvoiceShareHost(state: SarimUiState, viewModel: SarimViewModel) {
-  val context = LocalContext.current
   val pending by viewModel.pendingInvoiceShare.collectAsState()
   val latest by rememberUpdatedState(state)
 
@@ -80,7 +78,7 @@ fun InvoiceShareHost(state: SarimUiState, viewModel: SarimViewModel) {
     if (data == null) {
       viewModel.postStatus("Saved, but there is nothing to invoice for that day.")
     } else {
-      StatementData.shareDayInvoice(context, data)?.let { viewModel.postStatus("Saved, but the invoice could not be shared: $it") }
+      viewModel.platform.shareDayInvoice(data)?.let { viewModel.postStatus("Saved, but the invoice could not be shared: $it") }
     }
     viewModel.clearPendingInvoiceShare()
   }

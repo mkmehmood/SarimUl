@@ -11,22 +11,6 @@ import com.example.R
 import java.io.File
 import java.io.FileOutputStream
 
-/** One line of the summary box. */
-data class SummaryText(val text: String, val color: Int)
-
-/**
- * Summary box under the table. Web statements use [top] / [left] / [right] / [closing]; generic reports
- * use [kv] rows and a [closingKv] line.
- */
-data class StatementTotals(
-  val fill: Int,
-  val top: SummaryText? = null,
-  val left: SummaryText? = null,
-  val right: SummaryText? = null,
-  val closing: SummaryText? = null,
-  val kv: List<Pair<String, String>> = emptyList(),
-  val closingKv: Pair<String, String>? = null,
-)
 
 /** Everything the web-style statement PDF needs (web `exportCustomerToPDF` / `exportEntityToPDF` / rep statement). */
 data class StatementPdfSpec(

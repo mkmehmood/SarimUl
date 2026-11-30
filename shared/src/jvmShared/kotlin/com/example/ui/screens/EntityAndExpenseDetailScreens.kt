@@ -1,7 +1,5 @@
 package com.example.ui.screens
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -25,7 +23,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -40,7 +37,6 @@ import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.util.AppDialogRequest
 import com.example.util.DialogTone
-import com.example.util.DirectShare
 import com.example.util.StatementData
 import com.example.util.SarimFormat
 import com.example.viewmodel.SarimMetricsEngine
@@ -65,7 +61,6 @@ fun EntityDetailsScreen(
   viewModel: SarimViewModel,
 ) {
   val palette = LocalSarimPalette.current
-  val context = LocalContext.current
   var showStatementFlow by remember { mutableStateOf(false) }
   var menuExpanded by remember { mutableStateOf(false) }
   val entity = remember(entityId, state.paymentEntities) { state.paymentEntities.firstOrNull { it.id == entityId } }
@@ -181,11 +176,11 @@ fun EntityDetailsScreen(
                     onClick = {
                       runCatching {
                         com.example.util.AppLockGuard.suppressFor()
-                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${entity.phone}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        viewModel.platform.dial(entity.phone)
                       }.onFailure { viewModel.postStatus("No dialer app available") }
                     },
                     onLongClick = {
-                      if (!DirectShare.openWhatsAppChat(context, entity.phone)) viewModel.postStatus("WhatsApp or browser unavailable")
+                      if (!viewModel.platform.openWhatsAppChat(entity.phone)) viewModel.postStatus("WhatsApp or browser unavailable")
                     },
                   ),
                 )
@@ -413,7 +408,7 @@ fun EntityDetailsScreen(
               val dayKey = SarimFormat.dateInput(dayItems.first().dateEpoch)
               val data = StatementData.entityDayInvoice(entity, txs, dayKey, hide)
               if (data == null) viewModel.postStatus("Nothing to invoice for this day.")
-              else StatementData.shareDayInvoice(context, data)?.let { viewModel.postStatus(it) }
+              else viewModel.platform.shareDayInvoice(data)?.let { viewModel.postStatus(it) }
             },
           ),
         )
@@ -481,7 +476,6 @@ fun ExpenseDetailsScreen(
     }.sumOf { it.amount }
   }
 
-  val context = androidx.compose.ui.platform.LocalContext.current
 
   var menuExpanded by remember { mutableStateOf(false) }
   val hide = state.hideMoneyFigures
@@ -494,8 +488,7 @@ fun ExpenseDetailsScreen(
     val nowMs = System.currentTimeMillis()
     com.example.ui.components.shareReportChoices(
       viewModel,
-      context,
-      com.example.util.PdfExporter.expenseCategorySpec(
+      com.example.util.ReportSpecs.expenseCategorySpec(
         expenseName = expenseName,
         rangeLabel = rangeOptions[rangeIndex],
         generatedLabel = "${SarimFormat.formatDate(nowMs)} ${SarimFormat.formatClock(nowMs)}",

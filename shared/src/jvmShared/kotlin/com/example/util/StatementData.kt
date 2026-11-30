@@ -1,6 +1,5 @@
 package com.example.util
 
-import android.content.Context
 import com.example.data.local.CalculatorSettlementEntity
 import com.example.data.local.CustomerEntity
 import com.example.data.local.PaymentEntityRecord
@@ -154,10 +153,10 @@ object StatementData {
     else -> "Overpaid by: $prefix${amt(-bal, hide)}"
   }
 
-  private val RED = android.graphics.Color.rgb(220, 53, 69)
-  private val GREEN = android.graphics.Color.rgb(40, 167, 69)
-  private val GRAY = android.graphics.Color.rgb(100, 100, 100)
-  private val BLUE = android.graphics.Color.rgb(30, 80, 160)
+  private val RED = rgbInt(220, 53, 69)
+  private val GREEN = rgbInt(40, 167, 69)
+  private val GRAY = rgbInt(100, 100, 100)
+  private val BLUE = rgbInt(30, 80, 160)
 
   /** Customer / rep-customer statement for the From–To range. [allSales] must already be this customer's non-deleted sales. */
   fun salesStatement(
@@ -181,7 +180,7 @@ object StatementData {
     var totCredit = 0.0
     val lines = buildList {
       if (hasPrior) {
-        add(StatementShare.StatementLine("Prior", "OPENING", "Opening Balance", "", "", if (abs(opening) < 0.01) "SETTLED" else amt(abs(opening), hide)))
+        add(StatementLine("Prior", "OPENING", "Opening Balance", "", "", if (abs(opening) < 0.01) "SETTLED" else amt(abs(opening), hide)))
       }
       inside.forEach { t ->
         val split = SarimLinkEngine.ledgerSplit(t, t.totalValue, reconciledReturns, honor)
@@ -190,7 +189,7 @@ object StatementData {
         totDebit += d
         totCredit += c
         add(
-          StatementShare.StatementLine(
+          StatementLine(
             date = if (isOldDebt(t)) "" else SarimFormat.formatDate(t.dateEpoch),
             type = typeLabel(t),
             details = saleDetails(t, hide),
@@ -210,7 +209,7 @@ object StatementData {
       else -> GREEN
     }
     val totals = StatementTotals(
-      fill = if (kind == StatementKind.REP) android.graphics.Color.rgb(240, 235, 255) else android.graphics.Color.rgb(245, 255, 245),
+      fill = if (kind == StatementKind.REP) rgbInt(240, 235, 255) else rgbInt(245, 255, 245),
       top = if (showOpening) SummaryText("Opening Balance: ${if (opening > 0) "+" else "-"}$pre${amt(abs(opening), hide)}", BLUE) else null,
       left = SummaryText((if (showOpening) "Period Debit: " else "Total Debit (Sales): ") + pre + amt(totDebit, hide), RED),
       right = SummaryText((if (showOpening) "Period Credit: " else "Total Credit (Rcvd): ") + pre + amt(totCredit, hide), GREEN),
@@ -272,13 +271,13 @@ object StatementData {
     var totIn = 0.0
     val lines = buildList {
       if (prior != null) {
-        add(StatementShare.StatementLine("Prior", "OPENING", "Opening Balance", "", "", if (abs(opening) < 0.01) "SETTLED" else amt(abs(opening), hide)))
+        add(StatementLine("Prior", "OPENING", "Opening Balance", "", "", if (abs(opening) < 0.01) "SETTLED" else amt(abs(opening), hide)))
       }
       inside.forEach { (t, b) ->
         val isIn = t.type == "PAYMENT_IN"
         if (isIn) totIn += t.amount else totOut += t.amount
         add(
-          StatementShare.StatementLine(
+          StatementLine(
             date = SarimFormat.formatDate(t.dateEpoch),
             type = t.type,
             details = t.description.ifBlank { "-" }.take(35),
@@ -294,7 +293,7 @@ object StatementData {
     val showOpening = prior != null && abs(opening) >= 0.01
     val isPayee = entity.type.equals("payee", true)
     val totals = StatementTotals(
-      fill = android.graphics.Color.rgb(245, 245, 245),
+      fill = rgbInt(245, 245, 245),
       top = if (showOpening) SummaryText("Opening Bal: ${if (opening > 0) "+" else "-"}${amt(abs(opening), hide)}", BLUE) else null,
       left = SummaryText((if (showOpening) "Period OUT: " else "Total OUT: ") + amt(totOut, hide), RED),
       right = SummaryText((if (showOpening) "Period IN: " else "Cash IN: ") + amt(totIn, hide), GREEN),
@@ -321,7 +320,7 @@ object StatementData {
       infoRight = if (entity.wallet.isNotBlank()) listOf("Wallet/Account" to entity.wallet) else emptyList(),
       hasPrior = prior != null,
       totals = totals,
-      accent = if (isPayee) android.graphics.Color.rgb(230, 100, 20) else android.graphics.Color.rgb(0, 122, 200),
+      accent = if (isPayee) rgbInt(230, 100, 20) else rgbInt(0, 122, 200),
     )
   }
 
@@ -450,27 +449,4 @@ object StatementData {
     )
   }
 
-  /** Render the day invoice to a PNG and send it straight to the customer's WhatsApp chat. Returns an error message or null. */
-  fun shareDayInvoice(context: Context, data: DayInvoiceData): String? {
-    val png = StatementShare.renderInvoicePng(
-      context = context,
-      fileBaseName = "Invoice_${data.name}_${data.dayKey}",
-      name = data.name,
-      phone = data.phone,
-      dateLabel = data.dateLabel,
-      previousBalance = data.previous,
-      lines = data.lines,
-      totalLines = data.totals,
-      dueLabel = data.dueLabel,
-      dueText = data.dueText,
-      greeting = data.kind.greeting,
-      dueNegative = data.dueNegative,
-      progress = run {
-        val owed = maxOf(0.0, data.opening) + data.sold
-        if (owed > 0.005) (data.got / owed).coerceIn(0.0, 1.0).toFloat() else 1f
-      },
-      showProgress = data.kind != StatementKind.ENTITY,
-    ).getOrElse { return it.localizedMessage ?: "Unable to share invoice" }
-    return if (DirectShare.shareFiles(context, listOf(png), "image/png", data.phone, title = "Invoice") == ShareOutcome.FAILED) "Unable to share invoice" else null
-  }
 }
