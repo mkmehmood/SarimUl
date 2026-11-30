@@ -8,6 +8,16 @@ This contains everything you need to run your app locally.
 
 View your app in AI Studio: https://ai.studio/apps/52c8b0ba-b077-481f-806a-9a270888770d
 
+## Project structure (Compose Multiplatform)
+
+| Module | What it is |
+| --- | --- |
+| `shared` | Kotlin Multiplatform library (Android + Desktop). Room schema, DAO, business engines (balances, formulas, stock, metrics), formatting and theme colours. JVM-shared code lives in `shared/src/jvmShared/kotlin`; platform code in `androidMain` / `desktopMain`. |
+| `app` | Android app (Firebase, camera, PDF, sharing, workers and all current screens) built on `shared`. |
+| `desktopApp` | Compose Desktop app on the same schema (`~/.sarim/naswar_dealers.sqlite`). Run with `gradle :desktopApp:run`. |
+
+Screens, components and the ViewModel move into `shared` in later phases.
+
 ## Run Locally
 
 **Prerequisites:**  [Android Studio](https://developer.android.com/studio)
