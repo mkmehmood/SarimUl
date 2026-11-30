@@ -1072,6 +1072,34 @@ object SarimLinkEngine {
     return map
   }
 
+  /** Web `computeUnitPools` (formula-pools.js): per-formula produced / consumed / available plus the unit cost history. */
+  data class UnitPool(
+    val produced: Double = 0.0,
+    val consumed: Double = 0.0,
+    val costHistory: List<Triple<String, Double, Double>> = emptyList(), // dateStr, costPerUnit, units
+  ) {
+    val available: Double get() = maxOf(0.0, produced - consumed)
+  }
+
+  fun computeUnitPools(
+    factoryBatches: List<FactoryBatchEntity>,
+    production: List<ProductionEntryEntity>,
+  ): Map<String, UnitPool> {
+    val pools = linkedMapOf<String, UnitPool>()
+    factoryBatches.filter { !it.isDeleted && it.unitsProduced > 0.0 && it.formulaId.isNotBlank() }.forEach { b ->
+      val cur = pools[b.formulaId] ?: UnitPool()
+      pools[b.formulaId] = cur.copy(
+        produced = cur.produced + b.unitsProduced,
+        costHistory = if (b.totalCost > 0.0) cur.costHistory + Triple(b.dateStr, b.totalCost / b.unitsProduced, b.unitsProduced) else cur.costHistory,
+      )
+    }
+    production.filter { !it.isDeleted && !it.isReturn && it.formulaId.isNotBlank() && it.formulaUnitsUsed != 0.0 }.forEach { e ->
+      val cur = pools[e.formulaId] ?: UnitPool()
+      pools[e.formulaId] = cur.copy(consumed = cur.consumed + e.formulaUnitsUsed)
+    }
+    return pools
+  }
+
   /** Web `_usedBatchMessage`: any unit of this batch already consumed by production blocks edit / update / delete. */
   fun getFactoryBatchUsedBlockReason(
     batch: FactoryBatchEntity,

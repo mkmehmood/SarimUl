@@ -149,6 +149,7 @@ data class PasswordResetUi(
 class SarimViewModel(application: Application) : AndroidViewModel(application) {
   private val db = SarimDatabaseProvider.getInstance(application)
   private val dao = db.dao()
+  private var lastUnitsSig = Long.MIN_VALUE
   private val safeReader = SafeSqliteCacheReader(dao)
   val prefsManager = PreferencesManager(application)
   val syncManager = FirebaseSyncManager(application)
@@ -577,6 +578,17 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
           postStatus(err.localizedMessage ?: "Error refreshing business data")
         }
         .collect { bundle ->
+          // Web `updateFormulaInventory`: formula units are derived from batches + production, so re-derive them
+          // whenever either list (or the stored numbers) changes. A no-op when nothing differs.
+          val unitsSig = bundle.factoryBatches.sumOf { (it.id.hashCode() + it.unitsProduced.hashCode() + (if (it.isDeleted) 7 else 0)).toLong() } +
+            bundle.productionEntries.sumOf { (it.id.hashCode() + it.formulaUnitsUsed.hashCode() + (if (it.isDeleted || it.isReturn) 11 else 0)).toLong() } +
+            bundle.formulas.sumOf { (it.id.hashCode() + it.unitsAvailable.hashCode() + it.unitsUsed.hashCode()).toLong() }
+          if (unitsSig != lastUnitsSig) {
+            lastUnitsSig = unitsSig
+            viewModelScope.launch(Dispatchers.IO) {
+              runCatching { com.example.data.repository.FormulaUnitsReconciler.reconcile(dao) }
+            }
+          }
           _uiState.update { current ->
             current.copy(
               prefs = bundle.prefs,

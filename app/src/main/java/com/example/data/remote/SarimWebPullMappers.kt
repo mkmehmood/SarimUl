@@ -383,7 +383,7 @@ object SarimWebPullMappers {
         costAdjustmentFactor = num(m["factor"], num(adjMap[id], existing?.costAdjustmentFactor ?: 1.0)),
         ingredientsJson = if (ings.isNotEmpty()) JsonCodecs.encodeIngredients(ings) else (existing?.ingredientsJson ?: "[]"),
         unitsAvailable = num(tr?.get("available"), existing?.unitsAvailable ?: 0.0),
-        unitsUsed = num(tr?.get("used"), existing?.unitsUsed ?: 0.0),
+        unitsUsed = num(tr?.get("consumed"), num(tr?.get("used"), existing?.unitsUsed ?: 0.0)),
         syncPending = false,
         createdAt = existing?.createdAt ?: ts,
         updatedAt = ts,
