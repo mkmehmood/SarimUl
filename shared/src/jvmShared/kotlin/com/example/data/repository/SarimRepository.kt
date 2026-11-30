@@ -591,7 +591,7 @@ class SarimRepository(
       totalValue = totalValue,
       totalProfit = totalProfit,
       photoUrisJson = JsonCodecs.encodeStrings(photoUris),
-      dateStr = existing?.dateStr?.takeIf { it.isNotBlank() } ?: SarimFormat.dateInput(batchEpoch),
+      dateStr = SarimFormat.dateInput(dateEpoch),
       timeStr = existing?.timeStr?.takeIf { it.isNotBlank() } ?: SarimFormat.formatTime(now),
       formulaMaterialsJson = JsonCodecs.encodeFormulaMaterialsUsed(formulaMats),
       editHistoryJson = JsonCodecs.encodeEditHistory(history.take(100)),
