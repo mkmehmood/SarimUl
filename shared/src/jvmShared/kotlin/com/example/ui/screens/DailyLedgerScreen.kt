@@ -24,14 +24,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.DailyLedgerEntity
 import com.example.data.local.JsonCodecs
 import com.example.data.repository.SarimLinkEngine
@@ -51,9 +49,8 @@ fun DailyLedgerScreen(
   ledgerViewModel: BaseLedgerViewModel,
 ) {
   val palette = LocalSarimPalette.current
-  val context = LocalContext.current
   val clipboardManager = LocalClipboardManager.current
-  val ledgerState by ledgerViewModel.uiState.collectAsStateWithLifecycle()
+  val ledgerState by ledgerViewModel.uiState.collectAsState()
 
   val activeEntries = ledgerState.entries
   val channelBalances = ledgerState.channelBalances
@@ -175,7 +172,6 @@ fun DailyLedgerScreen(
                     val shown = activeEntries.take(80)
                     com.example.ui.components.shareReportChoices(
                       viewModel,
-                      context,
                       ReportSpec(
                         fileBase = "daily_ledger_${SarimFormat.dateInput(System.currentTimeMillis())}",
                         title = "Daily Ledger Cashbook",

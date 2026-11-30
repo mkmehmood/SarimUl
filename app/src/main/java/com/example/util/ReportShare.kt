@@ -3,26 +3,6 @@ package com.example.util
 import android.content.Context
 import android.graphics.Color
 
-/**
- * Any tabular report (customer list, unified entities / expenses, expense category, daily ledger)
- * described once, so it can be sent exactly like an account statement: PDF, PDF to WhatsApp,
- * image to WhatsApp, WhatsApp text or SMS.
- */
-data class ReportSpec(
-  val fileBase: String,
-  val title: String,
-  val name: String,
-  val rangeLabel: String,
-  val columns: List<PdfColumn>,
-  val rows: List<List<String>>,
-  val summary: List<Pair<String, String>>,
-  val closingLabel: String,
-  val closingValue: String,
-  val accent: Int = Color.rgb(40, 167, 69),
-  val phone: String = "",
-  /** Overrides the "Generated" stamp; defaults to today's date. */
-  val generatedLabel: String? = null,
-)
 
 /** Shared sender behind [StatementSender] and every other report: one PDF layout, one image path, one text format. */
 object ReportSender {

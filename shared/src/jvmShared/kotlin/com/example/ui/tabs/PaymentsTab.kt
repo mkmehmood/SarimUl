@@ -1,7 +1,5 @@
 package com.example.ui.tabs
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -21,7 +19,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -39,9 +36,9 @@ import com.example.ui.theme.TabularNumberStyle
 import com.example.util.AppDialogRequest
 import com.example.viewmodel.ShareAfterSave
 import com.example.util.StatementKind
+import com.example.util.ReportSpecs
 import com.example.util.DialogHighlight
 import com.example.util.DialogTone
-import com.example.util.PdfExporter
 import com.example.util.SarimFormat
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
@@ -114,7 +111,6 @@ fun PaymentsTab(
   state: SarimUiState,
   viewModel: SarimViewModel,
 ) {
-  val context = LocalContext.current
   val palette = LocalSarimPalette.current
   val snap = state.snapshot
   val hideMoney = state.hideMoneyFigures
@@ -653,7 +649,7 @@ fun PaymentsTab(
                   val exportEntities = state.paymentEntities.filter {
                     q.isBlank() || it.name.lowercase().contains(q) || it.phone.contains(q) || it.wallet.lowercase().contains(q)
                   }
-                  PdfExporter.unifiedEntitiesSpec(
+                  ReportSpecs.unifiedEntitiesSpec(
                     periodLabel = unifiedPeriod.label,
                     entities = exportEntities,
                     materials = state.rawMaterials,
@@ -662,13 +658,13 @@ fun PaymentsTab(
                   )
                 } else {
                   val exportExpenses = periodExpenses.filter { q.isBlank() || it.entityOrExpenseName.lowercase().contains(q) }
-                  PdfExporter.unifiedExpensesSpec(
+                  ReportSpecs.unifiedExpensesSpec(
                     periodLabel = unifiedPeriod.label,
                     expenses = exportExpenses,
                     privacyHidden = hideMoney,
                   )
                 }
-                com.example.ui.components.shareReportChoices(viewModel, context, spec)
+                com.example.ui.components.shareReportChoices(viewModel, spec)
               },
               modifier = Modifier.size(48.dp).testTag("unified_records_pdf_btn"),
             ) { Icon(Icons.Rounded.PictureAsPdf, contentDescription = "Download PDF", tint = palette.cyan) }
@@ -709,11 +705,11 @@ fun PaymentsTab(
             onClick = {
               runCatching {
                 com.example.util.AppLockGuard.suppressFor()
-                context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                viewModel.platform.dial(phone)
               }.onFailure { viewModel.postStatus("No dialer app available") }
             },
             onLongClick = {
-              if (!com.example.util.DirectShare.openWhatsAppChat(context, phone)) viewModel.postStatus("WhatsApp or browser unavailable")
+              if (!viewModel.platform.openWhatsAppChat(phone)) viewModel.postStatus("WhatsApp or browser unavailable")
             },
           )
           // Same table as Sales > CUSTOMERS: one bordered list, avatar + ledger-page badge, phone dial / WhatsApp, pinned totals.

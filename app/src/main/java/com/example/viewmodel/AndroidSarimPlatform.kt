@@ -17,6 +17,14 @@ import com.example.util.FeedbackManager
 import com.example.util.LocationHelper
 import com.example.util.OwnActionNotifier
 import com.example.util.ShareOutcome
+import com.example.util.DayInvoiceData
+import com.example.util.DayInvoiceSharer
+import com.example.util.ReportSender
+import com.example.util.ReportSpec
+import com.example.util.StatementSender
+import com.example.util.StatementSpec
+import android.content.Intent
+import android.net.Uri
 import com.example.work.PendingSyncWorker
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -74,6 +82,14 @@ class AndroidSarimPlatform(private val app: Application) : SarimPlatform {
   override fun release() { feedback.release() }
   override fun getFlag(key: String, default: Boolean): Boolean = sharePrefs.getBoolean(key, default)
   override fun setFlag(key: String, value: Boolean) { sharePrefs.edit().putBoolean(key, value).apply() }
+
+  override fun dial(phone: String) {
+    runCatching { app.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+  }
+  override fun openWhatsAppChat(phone: String?): Boolean = DirectShare.openWhatsAppChat(app, phone)
+  override fun sendReport(spec: ReportSpec, format: String): String? = ReportSender.send(app, spec, format)
+  override fun sendStatement(spec: StatementSpec, format: String): String? = StatementSender.send(app, spec, format)
+  override fun shareDayInvoice(data: DayInvoiceData): String? = DayInvoiceSharer.share(app, data)
 
   override fun shareTextFile(fileName: String, mimeType: String, title: String, content: String): Boolean {
     val file = runCatching {

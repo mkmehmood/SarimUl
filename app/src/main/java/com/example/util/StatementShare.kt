@@ -10,8 +10,6 @@ import android.graphics.Typeface
 import java.io.File
 import java.io.FileOutputStream
 
-/** One printed line of an invoice (web `invp-row`). */
-data class InvoiceLine(val title: String, val sub: String, val amount: String, val incoming: Boolean = false)
 
 /**
  * Android ports of the web app's shareable artefacts: the invoice picture (`prepareInvoiceFile`)
@@ -359,16 +357,6 @@ object StatementShare {
     file
   }
 
-  /** One statement line, shared by the PDF table and the text message (web `_captureAutoTables`). */
-  data class StatementLine(
-    val date: String,
-    /** Machine key: SALE/CASH/CREDIT/COLLECTION/MONEY_OUT/REP_RETURN/PAYMENT_IN/PAYMENT_OUT. */
-    val type: String,
-    val details: String,
-    val debit: String,
-    val credit: String,
-    val balance: String,
-  )
 
   // ---- exact port of the web `_buildStatementText` helpers (utilities-core.js) ----
   private const val LRI = "\u2066"

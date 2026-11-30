@@ -171,13 +171,13 @@ fun CustomerDetailsScreen(
                 onClick = {
                   runCatching {
                     com.example.util.AppLockGuard.suppressFor()
-                    context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${customer.phone}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    viewModel.platform.dial(customer.phone)
                   }.onFailure {
                     viewModel.postStatus("No dialer app available")
                   }
                 },
                 onLongClick = {
-                  if (!DirectShare.openWhatsAppChat(context, customer.phone)) viewModel.postStatus("WhatsApp or browser unavailable")
+                  if (!viewModel.platform.openWhatsAppChat(customer.phone)) viewModel.postStatus("WhatsApp or browser unavailable")
                 },
               ),
             )
@@ -432,7 +432,7 @@ fun CustomerDetailsScreen(
           val dayKey = SarimFormat.dateInput(dayItems.first().dateEpoch)
           val data = StatementData.salesDayInvoice(stmtKind, customer, custSales, dayKey, hide, state.settlements)
           if (data == null) viewModel.postStatus("Nothing to invoice for this day.")
-          else StatementData.shareDayInvoice(context, data)?.let { viewModel.postStatus(it) }
+          else viewModel.platform.shareDayInvoice(data)?.let { viewModel.postStatus(it) }
         },
       ),
     )

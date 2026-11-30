@@ -3,36 +3,6 @@ package com.example.util
 import android.content.Context
 import android.graphics.Color
 
-/** Everything needed to send one account statement (web `promptStatementShare` flow). */
-data class StatementSpec(
-  val kind: StatementKind,
-  val name: String,
-  val phone: String,
-  val rangeLabel: String,
-  val lines: List<StatementShare.StatementLine>,
-  /** Shown in the PDF summary box, e.g. "Total Debit (Sales)" to a formatted amount. */
-  val summary: List<Pair<String, String>>,
-  val closingLabel: String,
-  val closingValue: String,
-  /** Text for the "Total balance" line of the WhatsApp / SMS message. */
-  val closingForText: String,
-  /** Header info block (label to value), left and right of the web statement header. */
-  val infoLeft: List<Pair<String, String>> = emptyList(),
-  val infoRight: List<Pair<String, String>> = emptyList(),
-  /** An opening ("Prior") row leads the table. */
-  val hasPrior: Boolean = false,
-  val totals: StatementTotals? = null,
-  /** Banner / rule colour; defaults per [StatementKind]. */
-  val accent: Int? = null,
-)
-
-object StatementFormat {
-  const val PDF = "PDF"
-  const val PDF_WHATSAPP = "PDF_WA"
-  const val IMAGE_WHATSAPP = "IMAGE"
-  const val WHATSAPP_TEXT = "WHATSAPP"
-  const val SMS = "SMS"
-}
 
 /**
  * Port of the web statement senders: PDF file, PDF/images straight into the customer's WhatsApp chat

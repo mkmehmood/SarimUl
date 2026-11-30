@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,20 +14,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalSarimPalette
 import com.example.util.AppDialogRequest
 import com.example.util.DialogChoice
 import com.example.util.DialogTone
-import com.example.util.ReportSender
 import com.example.util.ReportSpec
 import com.example.util.SarimFormat
 import com.example.util.StatementFormat
-import com.example.util.StatementSender
 import com.example.util.StatementSpec
 import com.example.viewmodel.SarimViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Web `promptStatementRange`: pick the From / To dates a statement should cover. */
 @Composable
@@ -106,7 +105,8 @@ fun showShareChoices(viewModel: SarimViewModel, title: String, body: String, sen
       onChoiceSelected = { fmt ->
         send(fmt)?.let { err ->
           // the choice dialog dismisses itself right after this callback, so show the error on the next frame
-          android.os.Handler(android.os.Looper.getMainLooper()).post {
+          viewModel.viewModelScope.launch {
+            delay(60)
             viewModel.showDialog(AppDialogRequest("Share Failed", err, tone = DialogTone.ERROR, cancelLabel = null))
           }
         }
@@ -116,9 +116,9 @@ fun showShareChoices(viewModel: SarimViewModel, title: String, body: String, sen
 }
 
 /** Share any [ReportSpec] (customer list, unified records, expense history, daily ledger) like a statement. */
-fun shareReportChoices(viewModel: SarimViewModel, context: Context, spec: ReportSpec) {
+fun shareReportChoices(viewModel: SarimViewModel, spec: ReportSpec) {
   showShareChoices(viewModel, "Share Report", "Choose how you want to share \"${spec.title}\".") { fmt ->
-    ReportSender.send(context, spec, fmt)
+    viewModel.platform.sendReport(spec, fmt)
   }
 }
 
@@ -135,7 +135,6 @@ fun StatementShareFlow(
   buildSpec: (from: Long, to: Long) -> StatementSpec,
   onDismiss: () -> Unit,
 ) {
-  val context = LocalContext.current
   StatementRangeDialog(
     title = "Statement Range",
     minEpoch = minEpoch,
@@ -145,7 +144,7 @@ fun StatementShareFlow(
       onDismiss()
       val spec = buildSpec(from, to)
       showShareChoices(viewModel, "Share Statement", "Choose how you want to share $personName's statement.") { fmt ->
-        StatementSender.send(context, spec, fmt)
+        viewModel.platform.sendStatement(spec, fmt)
       }
     },
   )

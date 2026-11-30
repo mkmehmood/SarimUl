@@ -59,7 +59,7 @@ fun AppShell(
   val navController = rememberNavController()
 
   val ledgerViewModel: BaseLedgerViewModel = viewModel(
-    factory = remember(viewModel.repository) { BaseLedgerViewModel.Factory(viewModel.repository) },
+    factory = remember(viewModel.repository) { com.example.viewmodel.BaseLedgerViewModelFactory(viewModel.repository) },
   )
 
   val initialRoute = remember { SarimRoute.routeForTab(state.activeTab) }

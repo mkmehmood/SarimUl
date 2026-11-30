@@ -567,7 +567,6 @@ fun RepSalesTab(
                 } else {
                   com.example.ui.components.shareReportChoices(
                     viewModel,
-                    context,
                     com.example.util.CustomerListPdf.spec(
                       fileBase = "My_Customers_${repLabel.replace(Regex("[^A-Za-z0-9]"), "_")}",
                       title = "My Customers — $repLabel",
@@ -602,11 +601,11 @@ fun RepSalesTab(
                     onClick = {
                       runCatching {
                         AppLockGuard.suppressFor()
-                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${c.phone}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        viewModel.platform.dial(c.phone)
                       }.onFailure { viewModel.postStatus("No dialer app available") }
                     },
                     onLongClick = {
-                      if (!com.example.util.DirectShare.openWhatsAppChat(context, c.phone)) viewModel.postStatus("WhatsApp or browser unavailable")
+                      if (!viewModel.platform.openWhatsAppChat(c.phone)) viewModel.postStatus("WhatsApp or browser unavailable")
                     },
                   ),
                 )
@@ -707,7 +706,7 @@ fun RepSalesTab(
         val cust = state.customers.firstOrNull { !it.isDeleted && it.isRepCustomer && (it.id == s.customerId || it.name.equals(s.customerName, ignoreCase = true)) }
         val data = cust?.let { StatementData.salesDayInvoice(StatementKind.REP, it, customerSalesOf(state, it), SarimFormat.dateInput(s.dateEpoch), state.hideMoneyFigures, state.settlements) }
         if (data == null) viewModel.postStatus("Nothing to invoice for this day.")
-        else StatementData.shareDayInvoice(context, data)?.let { viewModel.postStatus(it) }
+        else viewModel.platform.shareDayInvoice(data)?.let { viewModel.postStatus(it) }
       },
       onEdit = {
         val editBlock = when {
