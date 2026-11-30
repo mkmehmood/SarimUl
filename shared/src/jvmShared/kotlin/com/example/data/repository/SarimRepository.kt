@@ -710,6 +710,21 @@ class SarimRepository(
   ) {
     val now = System.currentTimeMillis()
     val cleanMat = materialName.trim()
+    // Web factory purchase save validation, enforced here so no caller can skip it.
+    if (cleanMat.isBlank()) throw IllegalStateException("Enter the material name.")
+    if (!unitsBought.isFinite() || unitsBought <= 0.0) throw IllegalStateException("Enter a quantity greater than zero.")
+    if (!weightPerUnitKg.isFinite() || weightPerUnitKg <= 0.0) throw IllegalStateException("Enter the weight per unit (kg) greater than zero.")
+    if (!costPerUnit.isFinite() || costPerUnit < 0.0) throw IllegalStateException("Enter a valid cost per unit.")
+    if (supplierMode == "NEW") {
+      if (newSupplierName.isBlank()) throw IllegalStateException("Enter the supplier name, or choose No supplier.")
+      val wanted = newSupplierName.trim().replace(Regex("\\s+"), " ").lowercase()
+      dao.getAllPaymentEntities()
+        .firstOrNull { !it.isDeleted && !it.isExpenseEntity && it.name.trim().replace(Regex("\\s+"), " ").lowercase() == wanted }
+        ?.let { dup -> throw IllegalStateException("A supplier named \"${dup.name}\" already exists. Choose Existing supplier and pick it from the list.") }
+    }
+    if (supplierMode == "EXISTING" && existingSupplier == null) {
+      throw IllegalStateException("Pick the supplier from the list, or choose No supplier.")
+    }
     val existingLot = editingLotId?.let { id -> dao.getAllPurchases().firstOrNull { it.id == id && !it.isDeleted } }
     val totalKg = unitsBought * weightPerUnitKg
     val totalAmount = unitsBought * costPerUnit
@@ -768,8 +783,9 @@ class SarimRepository(
       if (supplierMode != "NONE") totalAmount else 0.0
     } else existingLot.totalPayable
 
-    var supplierId = existingSupplier?.id
-    var supplierNameFinal = existingSupplier?.name
+    // "No supplier" must not carry a supplier from a leftover selection.
+    var supplierId = if (supplierMode == "NONE") null else existingSupplier?.id
+    var supplierNameFinal = if (supplierMode == "NONE") null else existingSupplier?.name
     if (supplierMode == "NEW" && newSupplierName.isNotBlank()) {
       val newEnt = PaymentEntityRecord(
         name = newSupplierName.trim(),

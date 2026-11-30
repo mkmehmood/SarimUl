@@ -568,4 +568,29 @@ class SarimLinksAndGuardsTest {
     }
     assertFalse(dao.getAllProductionEntries().first { it.id == prodDay1.id }.isDeleted)
   }
+
+  @Test
+  fun purchaseSave_rejectsDuplicateSupplierMissingSupplierAndBadNumbers() = runBlocking {
+    val now = System.currentTimeMillis()
+    repo.savePaymentEntity(null, "Haji Traders", "03001234567", "Bank", "", "CREDIT", 0.0, "")
+    // Same name (case/spacing-insensitive) as an existing entity: web asks to pick the existing supplier.
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking { repo.saveRawMaterialPurchase("Leaf", now, "bag", 1.0, 50.0, 100.0, "NEW", null, "  haji   TRADERS ", "") }
+    }
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking { repo.saveRawMaterialPurchase("Leaf", now, "bag", 1.0, 50.0, 100.0, "NEW", null, "", "") }
+    }
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking { repo.saveRawMaterialPurchase("Leaf", now, "bag", 1.0, 50.0, 100.0, "EXISTING", null, "", "") }
+    }
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking { repo.saveRawMaterialPurchase("Leaf", now, "bag", 0.0, 50.0, 100.0, "NONE", null, "", "") }
+    }
+    assertTrue(dao.getAllPurchases().isEmpty())
+    // "No supplier" ignores a leftover supplier selection.
+    val haji = dao.getAllPaymentEntities().first { it.name == "Haji Traders" && !it.isDeleted }
+    repo.saveRawMaterialPurchase("Leaf", now, "bag", 1.0, 50.0, 100.0, "NONE", haji, "", "")
+    assertNull(dao.getAllPurchases().first { !it.isDeleted }.supplierId)
+    assertEquals(0.0, dao.getAllPaymentEntities().first { it.id == haji.id }.currentBalance, 0.01)
+  }
 }
