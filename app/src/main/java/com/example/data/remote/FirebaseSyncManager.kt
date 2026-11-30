@@ -106,18 +106,6 @@ sealed interface AdminPasswordUpdateResult {
   data class Failure(val message: String) : AdminPasswordUpdateResult
 }
 
-data class LiveConfigDocCloudState(
-  val exists: Boolean,
-  val presentFields: Set<String> = emptySet(),
-  val fieldPreviews: Map<String, String> = emptyMap(),
-)
-
-data class LiveFirestoreDiagnostics(
-  val collectionCounts: Map<String, Int>,
-  val configDocs: Map<String, LiveConfigDocCloudState>,
-  val fetchedAt: Long = System.currentTimeMillis(),
-)
-
 interface RealtimeSyncCallbacks {
   fun getSessionStartMillis(): Long
   fun isCurrentlyOnline(): Boolean

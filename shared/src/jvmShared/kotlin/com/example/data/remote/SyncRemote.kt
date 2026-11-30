@@ -20,6 +20,18 @@ data class PendingSubmitItem(
   val isEdit: Boolean = false,
 )
 
+data class LiveConfigDocCloudState(
+  val exists: Boolean,
+  val presentFields: Set<String> = emptySet(),
+  val fieldPreviews: Map<String, String> = emptyMap(),
+)
+
+data class LiveFirestoreDiagnostics(
+  val collectionCounts: Map<String, Int>,
+  val configDocs: Map<String, LiveConfigDocCloudState>,
+  val fetchedAt: Long = System.currentTimeMillis(),
+)
+
 /** Remote (cloud) operations the repositories depend on. Android implements this with Firestore. */
 interface SyncRemote {
   fun currentSyncUser(): SyncUser?
