@@ -25,6 +25,8 @@ class SarimOldDebtRepairTest {
 
   private fun collection(id: String, at: Long, cash: Double) = SaleTransactionEntity(
     id = id, dateEpoch = at, mode = "COLLECTION", customerId = "c1", customerName = "Ali", totalValue = cash, amountReceived = cash,
+    // Same shape saveSaleOrCollection stores: collectedAmount mirrors the cash received and profit equals the unallocated cash.
+    collectedAmount = cash, profit = cash,
     paymentType = "COLLECTION",
   )
 
