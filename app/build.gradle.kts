@@ -12,7 +12,7 @@ android {
   compileSdk { version = release(37) }
 
   defaultConfig {
-    applicationId = "com.gullzubair.sarim"
+    applicationId = "com.sarim.dealersapp"
     minSdk = 24
     targetSdk = 36
     versionCode = 1
