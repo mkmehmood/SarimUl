@@ -12,7 +12,9 @@
 
 **Phase 3 (done):** `GlassAlertDialog`, `AccordionHistory`, `RecordBadges` and `EditHistoryCard` live in `shared/src/jvmShared`. Dialog/sheet dim and blur-behind go through the `SarimWindowEffects` hook (Android: `installSarimWindowEffects()` in `app`; no-op elsewhere). Helpers that `app` calls must be public, not `internal`, once they live in `shared`.
 
-**Remaining:** the tabs and screens (most have no Android imports and can follow), `SarimViewModel` (needs the repository/Firebase split first), `AppShell`/navigation. Android-only pieces to keep behind interfaces: camera, OSM map, PDF/share, Firebase, workers.
+**Phase 4 (done):** the data layer moved into `shared`: `SarimRepository`, `SarimSyncAndBackupRepository`, `SarimBackupService`, `UuidSyncRegistry`, `SarimWebSchema`, `SarimWebPullMappers`, `RemoteActivityPlanner`, `FormulaUnitsReconciler`, `SarimRecycleRestoreEngine`. Cloud access goes through the `SyncRemote` interface (Android: `FirebaseSyncManager`), preferences through `LastSyncStore` (Android: `PreferencesManager`), backup naming through `BackupNames`. Firestore `Timestamp` parsing is installed via `SarimWebSchema.externalEpochReader`. CI now annotates Gradle compiler/test errors.
+
+**Remaining:** `SarimViewModel` (now only needs the Android pieces behind interfaces: `Application`/Context, share prefs, connectivity, `FeedbackManager`, `OwnActionNotifier`, `FirebaseUser`), then the tabs and screens, then `AppShell`/navigation. Android-only pieces to keep behind interfaces: camera, OSM map, PDF/share, Firebase, workers.
 
 ## Guidance for AI assistants and contributors
 
