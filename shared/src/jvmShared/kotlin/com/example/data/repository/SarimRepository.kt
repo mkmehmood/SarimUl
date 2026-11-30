@@ -341,6 +341,37 @@ class SarimRepository(
     }
   }
 
+  /**
+   * Per-day version of [assertStoreRemainingNonNegative], matching the web app (`computeStoreStockSnapshot`):
+   * stock is checked for one store on one day, so deleting / shrinking / moving a production entry can't leave
+   * that day oversold just because other days of the same store have plenty.
+   * [excludingProdId] is left out of the day's production and [addedNetKg] is counted in its place.
+   */
+  private suspend fun assertStoreDayRemainingNonNegative(
+    storeKey: String,
+    dateStr: String,
+    excludingProdId: String?,
+    addedNetKg: Double,
+  ) {
+    val day = dateStr.trim()
+    if (storeKey.isBlank() || day.isBlank()) return
+    val snap = SarimStockCheck.snapshot(
+      storeKey = storeKey,
+      dateStr = day,
+      production = dao.getAllProductionEntries().filter { it.id != excludingProdId },
+      sales = dao.getAllSales(),
+      settlements = dao.getAllSettlements(),
+      transfers = dao.getAllStockTransfers(),
+    )
+    val shortBy = -(snap.availableKg + addedNetKg)
+    if (shortBy > 1e-6) {
+      throw IllegalStateException(
+        "Cannot change this entry: ${SarimFormat.formatKg(shortBy)} of ${storeKey.uppercase()} stock on $day was already sold or transferred. " +
+          "Reduce or delete those records first.",
+      )
+    }
+  }
+
   suspend fun repriceSalesForProductionDay(storeKey: String, dateStr: String, now: Long = System.currentTimeMillis()) {
     val cleanKey = storeKey.trim()
     val cleanDate = dateStr.trim()
@@ -395,12 +426,31 @@ class SarimRepository(
     actor: String = "Admin",
   ) {
     val now = System.currentTimeMillis()
+    // The unit pool is re-read from the database: the screen's copy can be stale after a sync or another save.
+    val requestedFormulaId = formula.id
+    @Suppress("NAME_SHADOWING")
+    val formula = dao.getAllFormulas().firstOrNull { it.id == requestedFormulaId && !it.isDeleted }
+      ?: throw IllegalStateException("Selected formula not found.")
     val existing = editingId?.let { id -> dao.getAllProductionEntries().firstOrNull { it.id == id } }
     val netKg = (grossKg - containerKg).coerceAtLeast(0.0)
-    if (existing != null && !existing.isReturn && existing.storeKey != store.storeKey) {
-      assertStoreRemainingNonNegative(existing.storeKey, existing.id, 0.0)
+    if (existing != null && (existing.isMerged || com.example.data.backup.YearCloseMerge.isMergedId(existing.id))) {
+      throw IllegalStateException("Merged opening balance records cannot be edited.")
+    }
+    // Web `_recordEntryImpl` validation, enforced here too so no caller can skip it.
+    if (netKg <= 0.0) throw IllegalStateException("Net production must be greater than zero. Please check weights.")
+    if (unitsUsed <= 0.0) throw IllegalStateException("Please enter formula units used.")
+    if (store.salePricePerKg <= 0.0) throw IllegalStateException("Please set a sale price in Factory Formulas first.")
+    val newDay = SarimFormat.dateInput(dateEpoch)
+    if (existing != null && !existing.isReturn) {
+      val oldDay = existing.dateStr.ifBlank { SarimFormat.dateInput(existing.dateEpoch) }
+      if (existing.storeKey != store.storeKey) assertStoreRemainingNonNegative(existing.storeKey, existing.id, 0.0)
+      // The day/store the entry leaves must still cover what was sold from it.
+      if (!existing.storeKey.equals(store.storeKey, true) || oldDay != newDay) {
+        assertStoreDayRemainingNonNegative(existing.storeKey, oldDay, existing.id, 0.0)
+      }
     }
     assertStoreRemainingNonNegative(store.storeKey, existing?.id, netKg)
+    assertStoreDayRemainingNonNegative(store.storeKey, newDay, existing?.id, netKg)
 
     // Guard against drawing more formula units than available (matches web factory-prod pool rule)
     if (existing == null) {
@@ -577,6 +627,9 @@ class SarimRepository(
     val now = System.currentTimeMillis()
     val item = dao.getAllProductionEntries().firstOrNull { it.id == id }
     if (item != null) {
+      if (item.isMerged || com.example.data.backup.YearCloseMerge.isMergedId(item.id)) {
+        throw IllegalStateException("Merged opening balance records cannot be deleted.")
+      }
       if (item.isReturn) {
         val calcOwner = dao.getAllSettlements().firstOrNull { !it.isDeleted && it.returnEntryId == item.id }
         if (calcOwner != null) {
@@ -585,6 +638,9 @@ class SarimRepository(
       }
       if (!item.isReturn || !item.returnLogId.isNullOrBlank()) {
         assertStoreRemainingNonNegative(item.storeKey, item.id, 0.0)
+      }
+      if (!item.isReturn) {
+        assertStoreDayRemainingNonNegative(item.storeKey, item.dateStr.ifBlank { SarimFormat.dateInput(item.dateEpoch) }, item.id, 0.0)
       }
     }
     val groupId = if (item?.isReturn == true && !item.returnLogId.isNullOrBlank()) {

@@ -525,4 +525,47 @@ class SarimLinksAndGuardsTest {
     assertNull(preview.blockedReason)
     assertTrue(preview.groupSize >= 1)
   }
+
+  @Test
+  fun productionEntry_deleteAndEditAreCheckedPerDay_notAcrossTheWholeStore() = runBlocking {
+    val now = System.currentTimeMillis()
+    val day = 24L * 60 * 60 * 1000
+    val day1 = now - 2 * day
+    val day2 = now - day
+    repo.saveRawMaterialPurchase("Leaf", now, "bag", 2.0, 50.0, 1000.0, "NONE", null, "", "")
+    val mat = dao.getAllRawMaterials().first { it.name == "Leaf" && !it.isDeleted }
+    repo.saveFormula(null, "MixD", 50.0, 1.0, listOf(FormulaIngredient(refType = "MATERIAL", refId = mat.id, refName = mat.name, qtyKg = 10.0)))
+    val formula = dao.getAllFormulas().first { it.name == "MIXD" && !it.isDeleted }
+    repo.saveStore("D1", formula.id, 300.0)
+    repo.saveStore("D2", formula.id, 320.0)
+    val d1 = dao.getAllStores().first { it.storeKey == "d1" }
+    repo.saveFactoryBatch(now, formula, 5.0)
+    repo.saveProductionEntry(null, day1, d1, dao.getAllFormulas().first { it.id == formula.id }, 52.0, 2.0, 1.0, 100.0, emptyList())
+    repo.saveProductionEntry(null, day2, d1, dao.getAllFormulas().first { it.id == formula.id }, 52.0, 2.0, 1.0, 100.0, emptyList())
+    val prodDay1 = dao.getAllProductionEntries().first { !it.isDeleted && it.dateStr == SarimFormat.dateInput(day1) }
+
+    // 40 kg leave d1 on day 1. Store-wide there is still 100 - 40 kg, but day 1 itself would go negative.
+    dao.upsertStockTransfer(
+      StockTransferEntity(
+        id = SarimUuid.generateUUID("st", tsMs = now),
+        dateEpoch = day1,
+        dateStr = SarimFormat.dateInput(day1),
+        fromStoreKey = "d1", fromStoreName = "D1", toStoreKey = "d2", toStoreName = "D2",
+        quantityKg = 40.0,
+        outDocId = SarimUuid.generateUUID("p_out", tsMs = now),
+        inDocId = SarimUuid.generateUUID("p_in", tsMs = now),
+        createdAt = now, updatedAt = now,
+      ),
+    )
+    assertThrows(IllegalStateException::class.java) { runBlocking { repo.deleteProductionEntry(prodDay1.id) } }
+    // Moving the entry to another day takes the 50 kg away from day 1 as well.
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking { repo.saveProductionEntry(prodDay1.id, day2, d1, dao.getAllFormulas().first { it.id == formula.id }, 52.0, 2.0, 1.0, 100.0, emptyList()) }
+    }
+    // Net must be positive and units must be given, as on the web.
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking { repo.saveProductionEntry(null, day2, d1, dao.getAllFormulas().first { it.id == formula.id }, 2.0, 2.0, 1.0, 100.0, emptyList()) }
+    }
+    assertFalse(dao.getAllProductionEntries().first { it.id == prodDay1.id }.isDeleted)
+  }
 }
