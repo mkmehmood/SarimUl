@@ -44,11 +44,20 @@ object BackupFiles {
   fun uriFromIntent(intent: Intent?): Uri? {
     intent ?: return null
     return when (intent.action) {
-      Intent.ACTION_VIEW -> intent.data
-      Intent.ACTION_SEND -> if (Build.VERSION.SDK_INT >= 33) {
-        intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-      } else {
-        @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
+      Intent.ACTION_VIEW -> intent.data?.takeIf { uri ->
+        val scheme = uri.scheme?.lowercase()
+        scheme == "content" || scheme == "file"
+      }
+      Intent.ACTION_SEND -> {
+        val streamUri = if (Build.VERSION.SDK_INT >= 33) {
+          intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+          @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
+        streamUri?.takeIf { uri ->
+          val scheme = uri.scheme?.lowercase()
+          scheme == "content" || scheme == "file"
+        }
       }
       else -> null
     }

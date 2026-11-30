@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -877,8 +878,13 @@ interface SarimPhotoRenderer {
   /** Resolves a stored photo reference (data URL, URI or photo key) to a loadable model, or null while loading/unavailable. */
   @Composable fun rememberModel(raw: String, maxDim: Int): Any?
 
-  /** Draws [model] (as returned by [rememberModel]) cropped to fill [modifier]. */
-  @Composable fun Image(model: Any, contentDescription: String?, modifier: Modifier)
+  /** Draws [model] (as returned by [rememberModel]) using [contentScale] inside [modifier]. */
+  @Composable fun Image(
+    model: Any,
+    contentDescription: String?,
+    modifier: Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+  )
 }
 
 val LocalSarimPhotoRenderer = staticCompositionLocalOf<SarimPhotoRenderer?> { null }

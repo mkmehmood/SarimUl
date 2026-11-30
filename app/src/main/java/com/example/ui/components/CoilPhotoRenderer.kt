@@ -12,7 +12,12 @@ object CoilPhotoRenderer : SarimPhotoRenderer {
   override fun rememberModel(raw: String, maxDim: Int): Any? = rememberPhotoModel(raw, maxDim).value
 
   @Composable
-  override fun Image(model: Any, contentDescription: String?, modifier: Modifier) {
-    AsyncImage(model = model, contentDescription = contentDescription, contentScale = ContentScale.Crop, modifier = modifier)
+  override fun Image(
+    model: Any,
+    contentDescription: String?,
+    modifier: Modifier,
+    contentScale: ContentScale,
+  ) {
+    AsyncImage(model = model, contentDescription = contentDescription, contentScale = contentScale, modifier = modifier)
   }
 }

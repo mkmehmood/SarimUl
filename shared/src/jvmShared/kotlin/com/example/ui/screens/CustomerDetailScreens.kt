@@ -1,21 +1,9 @@
 package com.example.ui.screens
 
-import android.Manifest
-import android.annotation.SuppressLint
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.location.Geocoder
-import android.location.LocationManager
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -29,17 +17,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.core.content.ContextCompat
-import coil.compose.AsyncImage
 import com.example.data.backup.YearCloseMerge
 import com.example.data.local.JsonCodecs
 import com.example.data.local.SaleTransactionEntity
@@ -49,22 +33,12 @@ import com.example.ui.components.*
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.util.AppDialogRequest
-import com.example.util.DialogChoice
 import com.example.util.DialogTone
-import com.example.util.DirectShare
-import com.example.util.InvoiceLine
-import com.example.util.PdfExporter
-import com.example.util.ShareOutcome
+import com.example.util.SarimFormat
 import com.example.util.StatementData
 import com.example.util.StatementKind
-import com.example.util.StatementShare
-import com.example.util.SarimFormat
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -72,7 +46,7 @@ import kotlin.math.roundToInt
  * credit purchase, so it counts as a sale (never as received unless it was actually paid). Money out is returned separately:
  * Debt = Total Sale + Money Out - Received.
  */
-private fun periodTotalsOf(rows: List<com.example.data.local.SaleTransactionEntity>): Triple<Double, Double, Double> =
+private fun periodTotalsOf(rows: List<SaleTransactionEntity>): Triple<Double, Double, Double> =
   SarimLinkEngine.periodTotals(rows)
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -84,7 +58,6 @@ fun CustomerDetailsScreen(
   viewModel: SarimViewModel,
 ) {
   val palette = LocalSarimPalette.current
-  val context = LocalContext.current
   val customer = remember(customerId, state.customers) { state.customers.firstOrNull { it.id == customerId } }
 
   if (customer == null) {
@@ -101,7 +74,7 @@ fun CustomerDetailsScreen(
   // Web `pinOpeningDays`: old debt / year-end rows always group on the customer's earliest day.
   val earliestDay = remember(custSales) { custSales.minOfOrNull { it.dateEpoch } ?: 0L }
 
-  // Web customers.js `_runBal`: live running balance after each row (oldest → newest).
+  // Web customers.js `_runBal`: live running balance after each row (oldest -> newest).
   val runBal = remember(custSales, customer.name, state.settlements) {
     SarimLinkEngine.runningBalances(custSales.map { it.copy(customerName = customer.name) }, state.settlements)
   }
@@ -140,8 +113,6 @@ fun CustomerDetailsScreen(
     }
   }
 
-  // Web `custSummaryHtml`: debt = max(0, live running total); Total Sale / Received come from `periodTotals`;
-  // the meter is received / (received + debt).
   val debtNow = liveBalance.coerceAtLeast(0.0)
   val (totalSaleNow, totalReceivedNow, moneyOutNow) = remember(custSales) { periodTotalsOf(custSales) }
   val pctReceived = if (totalReceivedNow + debtNow > 0.005) ((totalReceivedNow / (totalReceivedNow + debtNow)) * 100).roundToInt().coerceIn(0, 100) else 0
@@ -319,7 +290,6 @@ fun CustomerDetailsScreen(
           tx.mode == "COLLECTION" -> tx.amountReceived.takeIf { it > 0.0 } ?: tx.totalValue
           else -> tx.totalValue
         }
-        // Row amount = how far this row moves the balance (collections include expired-goods credit), like the web ledger.
         val rowAmount = if (tx.mode == "COLLECTION") SarimLinkEngine.ledgerAmount(tx) else displayAmount
         val details = buildList {
           if (tx.storeName.isNotBlank()) add("Store" to tx.storeName)
@@ -582,8 +552,6 @@ fun CustomerEditScreen(
   viewModel: SarimViewModel,
 ) {
   val palette = LocalSarimPalette.current
-  val context = LocalContext.current
-  val scope = rememberCoroutineScope()
   val existing = remember(customerId, state.customers) { customerId?.let { id -> state.customers.firstOrNull { it.id == id } } }
 
   var photoUris by remember(existing) { mutableStateOf(listOfNotNull(existing?.photoUri?.takeIf { it.isNotBlank() })) }
@@ -595,41 +563,9 @@ fun CustomerEditScreen(
   var customPriceText by remember(existing) { mutableStateOf(existing?.customSalePrice?.toString() ?: "") }
   var ledgerPage by remember(existing) { mutableStateOf(existing?.ledgerPage ?: "") }
 
-  @SuppressLint("MissingPermission")
-  fun fetchDeviceLocation() {
-    scope.launch {
-      locationStatus = "Locating GPS..."
-      try {
-        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
-        val loc = lm?.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-          ?: lm?.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-        if (loc == null) {
-          locationStatus = "No cached GPS fix available right now."
-        } else {
-          val resolved = withContext(Dispatchers.IO) {
-            try {
-              @Suppress("DEPRECATION")
-              val list = Geocoder(context, Locale.getDefault()).getFromLocation(loc.latitude, loc.longitude, 1)
-              list?.firstOrNull()?.let { addr ->
-                listOfNotNull(addr.subLocality, addr.locality, addr.adminArea).joinToString(", ")
-              }
-            } catch (_: Exception) {
-              null
-            }
-          }
-          address = resolved?.takeIf { it.isNotBlank() } ?: "${String.format(Locale.US, "%.4f", loc.latitude)}, ${String.format(Locale.US, "%.4f", loc.longitude)}"
-          locationStatus = "Location updated from GPS."
-        }
-      } catch (e: Exception) {
-        locationStatus = "Location unavailable: ${e.message ?: "error"}"
-      }
-    }
-  }
-
-  val locationPermissionLauncher = rememberLauncherForActivityResult(
-    contract = ActivityResultContracts.RequestPermission(),
-  ) { granted ->
-    if (granted) fetchDeviceLocation() else locationStatus = "Location permission denied."
+  val locateAddress = SarimPlatformUiHooks.rememberAddressLocator { resolvedAddr, status ->
+    if (!resolvedAddr.isNullOrBlank()) address = resolvedAddr
+    locationStatus = status
   }
 
   Column(
@@ -644,6 +580,8 @@ fun CustomerEditScreen(
       SarimFieldLabel("Identity")
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         val curPhoto = photoUris.firstOrNull()
+        val renderer = LocalSarimPhotoRenderer.current
+        val curPhotoModel = if (!curPhoto.isNullOrBlank() && renderer != null) renderer.rememberModel(curPhoto, 1024) else null
         Box(
           modifier = Modifier
             .size(66.dp)
@@ -653,8 +591,13 @@ fun CustomerEditScreen(
             .clickable { if (!curPhoto.isNullOrBlank()) viewModel.openPhotoViewer(listOf(curPhoto), 0) },
           contentAlignment = Alignment.Center,
         ) {
-          if (!curPhoto.isNullOrBlank()) {
-            AsyncImage(model = com.example.util.rememberPhotoModel(curPhoto.orEmpty(), 1024).value, contentDescription = "Customer photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+          if (curPhotoModel != null && renderer != null) {
+            renderer.Image(
+              model = curPhotoModel,
+              contentDescription = "Customer photo",
+              modifier = Modifier.fillMaxSize(),
+              contentScale = ContentScale.Crop,
+            )
           } else {
             Text(SarimFormat.initials(name.ifBlank { "CU" }), color = palette.green, fontWeight = FontWeight.Bold, fontSize = 20.sp)
           }
@@ -704,10 +647,7 @@ fun CustomerEditScreen(
         SarimSecondaryButton(
           text = "Locate",
           icon = Icons.Rounded.MyLocation,
-          onClick = {
-            val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-            if (granted) fetchDeviceLocation() else locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
-          },
+          onClick = locateAddress,
         )
       }
       if (locationStatus.isNotBlank()) {

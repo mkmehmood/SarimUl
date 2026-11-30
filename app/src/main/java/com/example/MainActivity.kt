@@ -113,6 +113,7 @@ class MainActivity : ComponentActivity() {
     com.example.ui.theme.installSarimFonts()
     com.example.ui.theme.installSarimWindowEffects()
     com.example.ui.components.installSarimPhotoAttachments()
+    com.example.ui.components.installAndroidPlatformUiHooks(applicationContext)
     val appCtx = applicationContext
     com.example.util.SarimProductionPhotoShare.handler = { entries, hidden, resolve ->
       com.example.util.ProductionPhotoSharer.shareCaptionedPhotos(appCtx, entries, hidden, resolve)
@@ -164,6 +165,9 @@ class MainActivity : ComponentActivity() {
         val link = pendingResetLink
         if (link != null) {
           viewModel.onPasswordResetLink(link)
+          if (state.showSplash && !state.isLockedByFingerprint) {
+            viewModel.dismissSplash()
+          }
           pendingResetLink = null
         }
       }

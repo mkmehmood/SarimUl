@@ -2,6 +2,7 @@ package com.example.ui.navigation
 
 import com.example.data.model.MainTab
 import com.example.data.model.StandaloneScreen
+import java.net.URLDecoder
 import java.net.URLEncoder
 
 /** Percent-encoding equivalent to android.net.Uri.encode (spaces as %20, unreserved marks kept). */
@@ -270,6 +271,30 @@ sealed class SarimRoute(
       route?.startsWith("entity_details") == true -> EntityDetails("")
       route?.startsWith("expense_details") == true -> ExpenseDetails("")
       else -> null
+    }
+
+    /** Extracts a decoded query (`?arg=...`) or trailing path (`prefix/{arg}`) argument from [route]. */
+    fun extractArg(route: String?, queryKey: String? = null): String? {
+      if (route.isNullOrBlank()) return null
+      val qIdx = route.indexOf('?')
+      if (qIdx >= 0) {
+        val query = route.substring(qIdx + 1)
+        val pairs = query.split('&')
+        val matched = pairs.firstOrNull { pair ->
+          val key = pair.substringBefore('=')
+          queryKey == null || key == queryKey
+        } ?: return null
+        val rawVal = matched.substringAfter('=', "").trim()
+        if (rawVal.isEmpty() || rawVal.startsWith("{")) return null
+        return runCatching { URLDecoder.decode(rawVal, "UTF-8") }.getOrDefault(rawVal)
+      }
+      val slashIdx = route.indexOf('/')
+      if (slashIdx >= 0 && slashIdx < route.lastIndex) {
+        val rawVal = route.substring(slashIdx + 1).trim()
+        if (rawVal.isEmpty() || rawVal.startsWith("{")) return null
+        return runCatching { URLDecoder.decode(rawVal, "UTF-8") }.getOrDefault(rawVal)
+      }
+      return null
     }
   }
 }

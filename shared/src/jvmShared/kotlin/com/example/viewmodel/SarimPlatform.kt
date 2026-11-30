@@ -36,6 +36,14 @@ interface SarimPlatform {
   fun sendReport(spec: ReportSpec, format: String): String? = "Sharing reports is not available on this platform yet."
   fun sendStatement(spec: StatementSpec, format: String): String? = "Sharing statements is not available on this platform yet."
   fun shareDayInvoice(data: DayInvoiceData): String? = "Sharing invoices is not available on this platform yet."
+  /** Opens coordinates in the device's maps app or browser. Returns false if unavailable. */
+  fun openGeoLocation(lat: Double, lng: Double, label: String): Boolean = false
+  /** Opens a web URL in the system browser. Returns false if unavailable. */
+  fun openExternalUrl(url: String): Boolean = false
+  /** Triggers a test haptic pulse for [intensity] and returns a user-facing status string. */
+  fun triggerHapticTest(intensity: HapticIntensity): String = "Haptic feedback is not available on this device"
+  /** Plays a test confirmation sound for [intensity] and returns a user-facing status string. */
+  fun triggerSoundTest(intensity: SoundIntensity): String = "Sound preview unavailable on this device"
 }
 
 class SarimDependencies(

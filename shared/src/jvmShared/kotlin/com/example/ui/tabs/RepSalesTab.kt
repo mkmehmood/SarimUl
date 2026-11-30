@@ -1,13 +1,6 @@
 package com.example.ui.tabs
 
-import android.Manifest
-import android.content.Intent
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,19 +9,13 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -42,23 +29,17 @@ import com.example.data.repository.SarimLinkEngine
 import com.example.ui.components.*
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
-import com.example.ui.theme.avatarColorForName
 import com.example.util.AppDialogRequest
 import com.example.util.AppLockGuard
-import com.example.viewmodel.ShareAfterSave
-import com.example.util.StatementKind
-import com.example.util.StatementData
-import com.example.util.DialogHighlight
 import com.example.util.DialogTone
-import com.example.util.LocationHelper
-import com.example.util.PdfExporter
 import com.example.util.SarimFormat
+import com.example.util.StatementData
+import com.example.util.StatementKind
 import com.example.viewmodel.SarimMetricsEngine
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
+import com.example.viewmodel.ShareAfterSave
 import java.util.Locale
-import kotlin.math.hypot
-import kotlinx.coroutines.launch
 
 private enum class RepTxMode(val label: String) { SALE("Sale"), COLLECTION("Collection") }
 private enum class RepPayType(val label: String) { CREDIT("Credit"), CASH("Cash") }
@@ -68,7 +49,6 @@ fun RepSalesTab(
   state: SarimUiState,
   viewModel: SarimViewModel,
 ) {
-  val context = LocalContext.current
   val palette = LocalSarimPalette.current
   val snap = state.snapshot
   val hideMoney = state.hideMoneyFigures
@@ -88,11 +68,9 @@ fun RepSalesTab(
   var custFilter by remember { mutableStateOf("") }
   var editingRepTxId by remember { mutableStateOf<String?>(null) }
   var sheetRepSale by remember { mutableStateOf<SaleTransactionEntity?>(null) }
-  // Web rep-sales.js `_runBal`: live running balance per rep customer (oldest → newest).
+  // Web rep-sales.js `_runBal`: live running balance per rep customer (oldest -> newest).
   val repBalAfter = remember(state.sales, state.settlements) { SarimLinkEngine.runningBalances(state.sales.filter { it.isRepSale }, state.settlements) }
   var selectedMapPinId by remember { mutableStateOf<String?>(null) }
-  var askedLocationOnce by remember { mutableStateOf(false) }
-  var pendingSaveCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
   var prevDayRef by remember { mutableLongStateOf(state.currentLocalDayEpoch) }
 
   LaunchedEffect(state.currentLocalDayEpoch) {
@@ -104,13 +82,7 @@ fun RepSalesTab(
     }
   }
 
-  val locationPermLauncher = rememberLauncherForActivityResult(
-    contract = ActivityResultContracts.RequestPermission(),
-  ) { _ ->
-    val run = pendingSaveCallback
-    pendingSaveCallback = null
-    run?.invoke()
-  }
+  val runLocationAndSave = SarimPlatformUiHooks.rememberLocationSaveRunner()
 
   val allRepCustomers = remember(state.customers, state.sales, state.settlements) {
     com.example.util.TxOrder.customersByDebt(state.customers.filter { it.isRepCustomer }, state.sales, state.settlements)
@@ -358,16 +330,12 @@ fun RepSalesTab(
                       costSource = repCostSource,
                       actor = state.signedInDisplayName.ifBlank { "Admin" },
                     )
-                    if (LocationHelper.hasLocationPermission(context)) {
-                      viewModel.attachGpsAndConfirmCustomerAsync(savedTx.id)
-                    }
+                    viewModel.attachGpsAndConfirmCustomerAsync(savedTx.id)
                   }
                 }
               }
-              if (currentEditId == null && !LocationHelper.hasLocationPermission(context) && !askedLocationOnce) {
-                askedLocationOnce = true
-                pendingSaveCallback = launchSave
-                locationPermLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+              if (currentEditId == null) {
+                runLocationAndSave(launchSave)
               } else {
                 launchSave()
               }
@@ -468,14 +436,13 @@ fun RepSalesTab(
             SarimDatePickerField("Select Date", adminMapDate, onDateSelected = { adminMapDate = it }, modifier = Modifier.weight(1f), testTag = "rep_admin_map_date")
           }
 
-          RepOsmMapCard(
-            mappedPins = mappedPins,
-            dayPinsCount = dayPins.size,
-            selectedDateEpoch = adminMapDate,
-            selectedPinId = selectedMapPinId,
-            hideMoney = hideMoney,
-            onSelectPin = { selectedMapPinId = it },
-          )
+          SarimPlatformUiHooks.repMapCard(
+            mappedPins,
+            dayPins.size,
+            adminMapDate,
+            selectedMapPinId,
+            hideMoney,
+          ) { selectedMapPinId = it }
           Text("Cash Sale (Green) · Collection (Cyan) · Credit Sale (Amber) · Drag & pinch to pan/zoom, tap pin for details", color = palette.textMuted, fontSize = 11.sp)
 
           if (selectedPin != null) {
@@ -503,11 +470,9 @@ fun RepSalesTab(
                 }
                 IconButton(
                   onClick = {
-                    val uri = Uri.parse("geo:$lat,$lng?q=$lat,$lng(${Uri.encode(selectedPin.customerName)})")
-                    runCatching {
-                      AppLockGuard.suppressFor()
-                      context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }.onFailure { viewModel.postStatus("No maps app installed") }
+                    if (!viewModel.platform.openGeoLocation(lat, lng, selectedPin.customerName)) {
+                      viewModel.postStatus("No maps app installed")
+                    }
                   },
                   modifier = Modifier.size(48.dp).testTag("rep_map_open_external_btn"),
                 ) {

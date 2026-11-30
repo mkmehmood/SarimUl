@@ -5,7 +5,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
@@ -13,17 +12,14 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
-import com.example.data.model.MainTab
-import com.example.data.model.StandaloneScreen
-import com.example.ui.screens.*
-import com.example.ui.tabs.*
+import com.example.ui.shell.SarimRouteContent
 import com.example.viewmodel.BaseLedgerViewModel
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
 
 /**
- * Central NavHost managing transitions between Dashboard, Ledger,
- * and all operational tabs and detail screens.
+ * Central Android NavHost managing transitions between Dashboard, Ledger,
+ * and all operational tabs and detail screens while delegating rendering to [SarimRouteContent].
  */
 @Composable
 fun SarimNavHost(
@@ -61,117 +57,63 @@ fun SarimNavHost(
       }
     },
   ) {
-    composable(SarimRoute.Dashboard.route) {
-      if (state.isAdmin) {
-        OverviewTab(state, viewModel)
-      } else {
-        androidx.compose.foundation.layout.Box(
-          modifier = Modifier.fillMaxSize(),
-          contentAlignment = androidx.compose.ui.Alignment.Center,
-        ) {
-          androidx.compose.material3.Text(
-            "No access assigned yet. Ask an admin to assign a role.",
-            color = com.example.ui.theme.LocalSarimPalette.current.textMuted,
-          )
-        }
+    val staticRoutes = listOf(
+      SarimRoute.Dashboard.route,
+      SarimRoute.Ledger.route,
+      SarimRoute.Production.route,
+      SarimRoute.Sales.route,
+      SarimRoute.Calculator.route,
+      SarimRoute.Factory.route,
+      SarimRoute.Payments.route,
+      SarimRoute.RepSales.route,
+      SarimRoute.Settings.route,
+      SarimRoute.Approvals.route,
+      SarimRoute.StockTransfer.route,
+      SarimRoute.PaymentTransfer.route,
+      SarimRoute.FormulaStore.route,
+      SarimRoute.BackupRestore.route,
+      SarimRoute.RecycleBin.route,
+      SarimRoute.DatabaseStructure.route,
+      SarimRoute.SoundHaptics.route,
+      SarimRoute.AppAccounts.route,
+      SarimRoute.StoreManager.route,
+      SarimRoute.CloseFinancialYear.route,
+    )
+    staticRoutes.forEach { r ->
+      composable(r) { SarimRouteContent(r, state, viewModel, ledgerViewModel) }
+    }
+
+    val optionalArgRoutes = listOf(
+      SarimRoute.AddEntity.ROUTE to SarimRoute.AddEntity.ARG,
+      SarimRoute.AddRawMaterial.ROUTE to SarimRoute.AddRawMaterial.ARG,
+      SarimRoute.FormulaEdit.ROUTE to SarimRoute.FormulaEdit.ARG,
+      SarimRoute.Batching.ROUTE to SarimRoute.Batching.ARG,
+      SarimRoute.BatchCorrection.ROUTE to SarimRoute.BatchCorrection.ARG,
+      SarimRoute.CustomerEdit.ROUTE to SarimRoute.CustomerEdit.ARG,
+      SarimRoute.RepCustomerEdit.ROUTE to SarimRoute.RepCustomerEdit.ARG,
+    )
+    optionalArgRoutes.forEach { (pattern, argName) ->
+      composable(
+        route = pattern,
+        arguments = listOf(navArgument(argName) { type = NavType.StringType; nullable = true; defaultValue = null }),
+      ) { entry ->
+        SarimRouteContent(pattern, state, viewModel, ledgerViewModel, argOverride = entry.arguments?.getString(argName))
       }
     }
-    composable(SarimRoute.Ledger.route) {
-      DailyLedgerScreen(
-        state = state,
-        viewModel = viewModel,
-        ledgerViewModel = ledgerViewModel,
-      )
-    }
-    composable(SarimRoute.Production.route) { ProductionTab(state, viewModel) }
-    composable(SarimRoute.Sales.route) { SalesTab(state, viewModel) }
-    composable(SarimRoute.Calculator.route) { CalculatorTab(state, viewModel) }
-    composable(SarimRoute.Factory.route) { FactoryTab(state, viewModel) }
-    composable(SarimRoute.Payments.route) { PaymentsTab(state, viewModel) }
-    composable(SarimRoute.RepSales.route) { RepSalesTab(state, viewModel) }
 
-    composable(SarimRoute.Settings.route) { SettingsScreen(state, viewModel) }
-    composable(SarimRoute.Approvals.route) { ApprovalsScreen(state, viewModel) }
-    composable(SarimRoute.StockTransfer.route) { StockTransferScreen(state, viewModel) }
-    composable(SarimRoute.PaymentTransfer.route) { PaymentTransferScreen(state, viewModel) }
-    composable(
-      route = SarimRoute.AddEntity.ROUTE,
-      arguments = listOf(navArgument(SarimRoute.AddEntity.ARG) { type = NavType.StringType; nullable = true; defaultValue = null }),
-    ) { entry ->
-      AddEntityScreen(entry.arguments?.getString(SarimRoute.AddEntity.ARG), state, viewModel)
-    }
-    composable(
-      route = SarimRoute.AddRawMaterial.ROUTE,
-      arguments = listOf(navArgument(SarimRoute.AddRawMaterial.ARG) { type = NavType.StringType; nullable = true; defaultValue = null }),
-    ) { entry ->
-      AddRawMaterialScreen(entry.arguments?.getString(SarimRoute.AddRawMaterial.ARG), state, viewModel)
-    }
-    composable(SarimRoute.FormulaStore.route) { FormulaStoreScreen(state, viewModel) }
-    composable(
-      route = SarimRoute.FormulaEdit.ROUTE,
-      arguments = listOf(navArgument(SarimRoute.FormulaEdit.ARG) { type = NavType.StringType; nullable = true; defaultValue = null }),
-    ) { entry ->
-      FormulaEditScreen(entry.arguments?.getString(SarimRoute.FormulaEdit.ARG), state, viewModel)
-    }
-    composable(
-      route = SarimRoute.Batching.ROUTE,
-      arguments = listOf(navArgument(SarimRoute.Batching.ARG) { type = NavType.StringType; nullable = true; defaultValue = null }),
-    ) { entry ->
-      BatchingScreen(entry.arguments?.getString(SarimRoute.Batching.ARG), state, viewModel)
-    }
-    composable(
-      route = SarimRoute.BatchCorrection.ROUTE,
-      arguments = listOf(navArgument(SarimRoute.BatchCorrection.ARG) { type = NavType.StringType; nullable = true; defaultValue = null }),
-    ) { entry ->
-      BatchCorrectionScreen(entry.arguments?.getString(SarimRoute.BatchCorrection.ARG), state, viewModel)
-    }
-    composable(SarimRoute.BackupRestore.route) { BackupRestoreScreen(viewModel) }
-    composable(SarimRoute.RecycleBin.route) { RecycleBinScreen(state, viewModel) }
-    composable(SarimRoute.DatabaseStructure.route) { DatabaseStructureScreen(state, viewModel) }
-    composable(SarimRoute.SoundHaptics.route) { SoundHapticsScreen(state, viewModel) }
-    composable(SarimRoute.AppAccounts.route) { AppAccountsScreen(state, viewModel) }
-    composable(SarimRoute.StoreManager.route) { StoreManagerScreen(state, viewModel) }
-    composable(SarimRoute.CloseFinancialYear.route) { CloseFinancialYearScreen(state, viewModel) }
-
-    composable(
-      route = SarimRoute.CustomerDetails.ROUTE,
-      arguments = listOf(navArgument(SarimRoute.CustomerDetails.ARG) { type = NavType.StringType }),
-    ) { entry ->
-      val id = entry.arguments?.getString(SarimRoute.CustomerDetails.ARG).orEmpty()
-      CustomerDetailsScreen(id, isRep = false, state = state, viewModel = viewModel)
-    }
-    composable(
-      route = SarimRoute.CustomerEdit.ROUTE,
-      arguments = listOf(navArgument(SarimRoute.CustomerEdit.ARG) { type = NavType.StringType; nullable = true; defaultValue = null }),
-    ) { entry ->
-      CustomerEditScreen(entry.arguments?.getString(SarimRoute.CustomerEdit.ARG), isRep = false, state = state, viewModel = viewModel)
-    }
-    composable(
-      route = SarimRoute.RepCustomerDetails.ROUTE,
-      arguments = listOf(navArgument(SarimRoute.RepCustomerDetails.ARG) { type = NavType.StringType }),
-    ) { entry ->
-      val id = entry.arguments?.getString(SarimRoute.RepCustomerDetails.ARG).orEmpty()
-      CustomerDetailsScreen(id, isRep = true, state = state, viewModel = viewModel)
-    }
-    composable(
-      route = SarimRoute.RepCustomerEdit.ROUTE,
-      arguments = listOf(navArgument(SarimRoute.RepCustomerEdit.ARG) { type = NavType.StringType; nullable = true; defaultValue = null }),
-    ) { entry ->
-      CustomerEditScreen(entry.arguments?.getString(SarimRoute.RepCustomerEdit.ARG), isRep = true, state = state, viewModel = viewModel)
-    }
-    composable(
-      route = SarimRoute.EntityDetails.ROUTE,
-      arguments = listOf(navArgument(SarimRoute.EntityDetails.ARG) { type = NavType.StringType }),
-    ) { entry ->
-      val id = entry.arguments?.getString(SarimRoute.EntityDetails.ARG).orEmpty()
-      EntityDetailsScreen(id, state, viewModel)
-    }
-    composable(
-      route = SarimRoute.ExpenseDetails.ROUTE,
-      arguments = listOf(navArgument(SarimRoute.ExpenseDetails.ARG) { type = NavType.StringType }),
-    ) { entry ->
-      val name = entry.arguments?.getString(SarimRoute.ExpenseDetails.ARG).orEmpty()
-      ExpenseDetailsScreen(name, state, viewModel)
+    val requiredArgRoutes = listOf(
+      SarimRoute.CustomerDetails.ROUTE to SarimRoute.CustomerDetails.ARG,
+      SarimRoute.RepCustomerDetails.ROUTE to SarimRoute.RepCustomerDetails.ARG,
+      SarimRoute.EntityDetails.ROUTE to SarimRoute.EntityDetails.ARG,
+      SarimRoute.ExpenseDetails.ROUTE to SarimRoute.ExpenseDetails.ARG,
+    )
+    requiredArgRoutes.forEach { (pattern, argName) ->
+      composable(
+        route = pattern,
+        arguments = listOf(navArgument(argName) { type = NavType.StringType }),
+      ) { entry ->
+        SarimRouteContent(pattern, state, viewModel, ledgerViewModel, argOverride = entry.arguments?.getString(argName).orEmpty())
+      }
     }
   }
 }

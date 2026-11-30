@@ -1,9 +1,5 @@
 package com.example.ui.screens
 
-import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,17 +15,16 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.*
-import androidx.credentials.CredentialManager
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.backup.CloseYearResult
 import com.example.data.local.AppAccountEntity
 import com.example.data.model.RolesHelper
 import com.example.data.model.UserRole
@@ -43,13 +38,7 @@ import com.example.util.DialogTone
 import com.example.util.SarimFormat
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
-import androidx.core.content.FileProvider
-import com.example.data.backup.CloseYearResult
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.File
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -58,8 +47,6 @@ fun AppAccountsScreen(
   viewModel: SarimViewModel,
 ) {
   val palette = LocalSarimPalette.current
-  val context = LocalContext.current
-  val credentialManager = remember(context) { CredentialManager.create(context) }
   var email by remember { mutableStateOf("") }
   var password by remember { mutableStateOf("") }
   var showPassword by remember { mutableStateOf(false) }
@@ -307,14 +294,13 @@ fun AppAccountsScreen(
       isBusy = state.isAccountActionBusy,
       onDismiss = { if (!state.isAccountActionBusy) passwordTarget = null },
       onSubmitUpdate = { currentPwd, newPwd, onInlineError ->
-        viewModel.updateRegisteredAccountPassword(
-          context = context,
-          credentialManager = credentialManager,
-          acct = targetAcct,
-          currentPassword = currentPwd,
-          newPassword = newPwd,
-          onDismissDialog = { passwordTarget = null },
-          onInlineError = onInlineError,
+        SarimPlatformUiHooks.updateAccountPassword(
+          viewModel,
+          targetAcct,
+          currentPwd,
+          newPwd,
+          { passwordTarget = null },
+          onInlineError,
         )
       },
       onSendResetEmail = {
@@ -568,7 +554,6 @@ fun StoreManagerScreen(
               viewModel.showDialog(AppDialogRequest("Invalid Name", "Store name is too long (at most 80 characters).", tone = DialogTone.ERROR, cancelLabel = null))
               return@SarimPrimaryButton
             }
-            // Web: a blank price is allowed (keeps the current price, or 0); a typed price must be 0.01 – 100,000,000.
             val priceBlank = salePriceText.isBlank()
             val typedPrice = SarimFormat.parseSafeDouble(salePriceText)
             val price: Double? = if (priceBlank) null else typedPrice
@@ -656,7 +641,7 @@ fun StoreManagerScreen(
             ) {
               Icon(Icons.Rounded.Edit, contentDescription = "Edit store", tint = palette.cyan)
             }
-            if (!com.example.data.repository.SarimSeedHelper.isBuiltinStoreKey(st.storeKey)) IconButton(
+            if (!SarimSeedHelper.isBuiltinStoreKey(st.storeKey)) IconButton(
               modifier = Modifier.minimumInteractiveComponentSize(),
               onClick = {
                 val blockMsg = SarimLinkEngine.storeUsage(
@@ -712,24 +697,18 @@ fun CloseFinancialYearScreen(
   var compactedCount by remember { mutableIntStateOf(0) }
   var isComplete by remember { mutableStateOf(false) }
   var closeResult by remember { mutableStateOf<CloseYearResult?>(null) }
-  var backupFile by remember { mutableStateOf<File?>(null) }
-  val context = LocalContext.current
+  var backupPayload by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
+  var autoSavedPath by remember { mutableStateOf<String?>(null) }
 
-  val saveCopyLauncher = rememberLauncherForActivityResult(
-    contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
-  ) { uri ->
-    val src = backupFile
-    if (uri != null && src != null) {
-      scope.launch {
-        try {
-          withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.use { out -> src.inputStream().use { it.copyTo(out) } } }
-          viewModel.showDialog(AppDialogRequest("Backup Saved", "A copy of the year-end backup was saved.", tone = DialogTone.SUCCESS, confirmLabel = "OK", cancelLabel = null))
-        } catch (e: Exception) {
-          viewModel.showDialog(AppDialogRequest("Save Failed", e.message ?: "Unable to save the backup.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
-        }
-      }
-    }
-  }
+  val saveCopy = SarimPlatformUiHooks.rememberBackupSaver(
+    false,
+    { where ->
+      viewModel.showDialog(AppDialogRequest("Backup Saved", "A copy of the year-end backup was saved to $where.", tone = DialogTone.SUCCESS, confirmLabel = "OK", cancelLabel = null))
+    },
+    { msg ->
+      viewModel.showDialog(AppDialogRequest("Save Failed", msg, tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
+    },
+  )
 
   Column(
     modifier = Modifier
@@ -738,7 +717,6 @@ fun CloseFinancialYearScreen(
       .padding(horizontal = 16.dp, vertical = 12.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
-    // Header band
     SarimCard(tonalAccent = palette.red) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(Icons.Rounded.Warning, contentDescription = null, tint = palette.red, modifier = Modifier.size(28.dp))
@@ -752,7 +730,6 @@ fun CloseFinancialYearScreen(
       }
     }
 
-    // Preview Grid
     SarimCard {
       SarimFieldLabel("Compaction Preview")
       PreviewRow("Sales & Rep Records", "${state.sales.count { !it.isDeleted }} entries")
@@ -818,10 +795,9 @@ fun CloseFinancialYearScreen(
                           password = password,
                           onStage = { text, p -> stageText = text; progress = p },
                           onBackupReady = { bytes ->
-                            // Written to app storage before any record is changed.
-                            val dir = File(context.filesDir, "year_close_backups").apply { mkdirs() }
                             val name = "NaswarDealers_YearClose_${SarimFormat.dateInput(System.currentTimeMillis())}_${System.currentTimeMillis() % 100000}.gznd"
-                            backupFile = withContext(Dispatchers.IO) { File(dir, name).apply { writeBytes(bytes) } }
+                            backupPayload = name to bytes
+                            SarimPlatformUiHooks.persistYearCloseBackup(name, bytes).onSuccess { autoSavedPath = it }
                           },
                         )
                         closeResult = res
@@ -873,29 +849,32 @@ fun CloseFinancialYearScreen(
             Text("Financial Year Closed", color = palette.green, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             val created = closeResult?.mergedByCollection?.values?.sum() ?: 0
             Text("Merged $compactedCount historical records into $created opening-balance records.", color = palette.textMuted, fontSize = 12.5.sp)
+            autoSavedPath?.let { path ->
+              Text("Encrypted backup saved: $path", color = palette.cyan, fontSize = 11.sp)
+            }
           }
         }
-        if (backupFile != null) {
+        backupPayload?.let { (name, bytes) ->
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SarimSecondaryButton(
               text = "Save Copy",
               modifier = Modifier.weight(1f),
-              onClick = { backupFile?.let { saveCopyLauncher.launch(it.name) } },
+              onClick = { saveCopy(name, bytes) },
             )
             SarimSecondaryButton(
               text = "Share",
               modifier = Modifier.weight(1f),
               onClick = {
-                backupFile?.let { f ->
-                  val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
-                  val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = "application/octet-stream"
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                  }
-                  com.example.util.AppLockGuard.suppressFor()
-                  context.startActivity(Intent.createChooser(intent, "Share Year-End Backup").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }
+                SarimPlatformUiHooks.shareBackupBytes(name, bytes, "Share Year-End Backup").fold(
+                  onSuccess = { msg ->
+                    if (msg.isNotBlank()) {
+                      viewModel.showDialog(AppDialogRequest("Backup Shared", msg, tone = DialogTone.SUCCESS, confirmLabel = "OK", cancelLabel = null))
+                    }
+                  },
+                  onFailure = { err ->
+                    viewModel.showDialog(AppDialogRequest("Share Failed", err.message ?: "Unable to share backup.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
+                  },
+                )
               },
             )
           }

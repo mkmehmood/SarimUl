@@ -1,27 +1,32 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AlternateEmail
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,15 +35,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.ui.theme.LocalSarimPalette
+import com.example.util.DialogTone
 import com.example.viewmodel.PasswordResetStage
 import com.example.viewmodel.PasswordResetUi
+import kotlinx.coroutines.launch
 
 /**
- * Opened when the user taps the password reset link in the email: the link is an Android App Link, so it lands
- * here (in the app) instead of in the browser. Works while signed out, on top of the sign-in screen.
+ * Opened when the user taps the password reset link in the email: the link is an Android App Link,
+ * so it lands inside the app instead of in the browser. Styled with [SarimGlassDialogShell].
  */
 @Composable
 fun PasswordResetDialog(
@@ -47,101 +52,300 @@ fun PasswordResetDialog(
   onDismiss: () -> Unit,
 ) {
   val palette = LocalSarimPalette.current
-  val scheme = MaterialTheme.colorScheme
   var password by remember(state.code) { mutableStateOf("") }
   var confirm by remember(state.code) { mutableStateOf("") }
   var visible by remember { mutableStateOf(false) }
   val busy = state.stage == PasswordResetStage.VERIFYING || state.stage == PasswordResetStage.SAVING
 
-  Dialog(
-    onDismissRequest = { if (!busy) onDismiss() },
-    properties = DialogProperties(dismissOnBackPress = !busy, dismissOnClickOutside = false),
+  val tone = when (state.stage) {
+    PasswordResetStage.ERROR -> DialogTone.ERROR
+    PasswordResetStage.DONE -> DialogTone.SUCCESS
+    else -> DialogTone.CONFIRM
+  }
+  val icon = when (state.stage) {
+    PasswordResetStage.ERROR -> Icons.Rounded.ErrorOutline
+    PasswordResetStage.DONE -> Icons.Rounded.CheckCircle
+    else -> Icons.Rounded.LockReset
+  }
+
+  SarimGlassDialogShell(
+    tone = tone,
+    icon = icon,
+    title = "Set a New Password",
+    chipLabel = "Email Reset",
+    subtitle = state.email.takeIf { it.isNotBlank() } ?: when (state.stage) {
+      PasswordResetStage.VERIFYING -> "Verifying your password reset link"
+      PasswordResetStage.DONE -> "Password updated"
+      PasswordResetStage.ERROR -> "Reset link problem"
+      else -> "Choose your new login password"
+    },
+    dismissOnClickOutside = !busy,
+    maxWidth = 440.dp,
+    containerTestTag = "password_reset_dialog",
+    onDismiss = { if (!busy) onDismiss() },
+    footerContent = {
+      when (state.stage) {
+        PasswordResetStage.VERIFYING -> {
+          SarimGlassDialogButton(
+            text = "Cancel",
+            solid = false,
+            tone = tone,
+            onClick = onDismiss,
+            modifier = Modifier.fillMaxWidth(),
+            testTag = "password_reset_cancel",
+          )
+        }
+
+        PasswordResetStage.ERROR -> {
+          SarimGlassDialogButton(
+            text = "Close",
+            solid = true,
+            tone = DialogTone.ERROR,
+            onClick = onDismiss,
+            modifier = Modifier.fillMaxWidth(),
+            testTag = "password_reset_close",
+          )
+        }
+
+        PasswordResetStage.DONE -> {
+          SarimGlassDialogButton(
+            text = "Continue to Sign In",
+            solid = true,
+            tone = DialogTone.SUCCESS,
+            onClick = onDismiss,
+            modifier = Modifier.fillMaxWidth(),
+            testTag = "password_reset_done",
+          )
+        }
+
+        PasswordResetStage.READY, PasswordResetStage.SAVING -> {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            SarimGlassDialogButton(
+              text = "Cancel",
+              solid = false,
+              tone = tone,
+              enabled = !busy,
+              onClick = onDismiss,
+              modifier = Modifier.weight(1f),
+              testTag = "password_reset_cancel",
+            )
+            SarimGlassDialogButton(
+              text = if (state.stage == PasswordResetStage.SAVING) "Saving…" else "Update Password",
+              solid = true,
+              tone = tone,
+              enabled = state.stage == PasswordResetStage.READY && password.isNotEmpty() && confirm.isNotEmpty(),
+              onClick = { if (state.stage == PasswordResetStage.READY) onSubmit(password, confirm) },
+              modifier = Modifier.weight(2.2f),
+              testTag = "password_reset_submit",
+            )
+          }
+        }
+      }
+    },
   ) {
-    Surface(
-      shape = RoundedCornerShape(28.dp),
-      color = scheme.surfaceContainerHigh,
-      modifier = Modifier.fillMaxWidth().testTag("password_reset_dialog"),
-    ) {
-      Column(
-        modifier = Modifier.padding(22.dp).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-      ) {
-        Text("Set a new password", color = palette.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    when (state.stage) {
+      PasswordResetStage.VERIFYING -> {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          CircularProgressIndicator(
+            modifier = Modifier.size(22.dp),
+            strokeWidth = 2.4.dp,
+            color = palette.green,
+          )
+          Text("Checking your reset link…", color = palette.textMuted, fontSize = 14.sp)
+        }
+      }
 
-        when (state.stage) {
-          PasswordResetStage.VERIFYING -> {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-              CircularProgressIndicator(modifier = Modifier.padding(2.dp), strokeWidth = 2.dp)
-              Text("Checking your reset link…", color = palette.textMuted, fontSize = 14.sp)
-            }
-          }
+      PasswordResetStage.ERROR -> {
+        SarimCallout(text = state.message.ifBlank { "This reset link is invalid or expired." }, toneColor = palette.red)
+      }
 
-          PasswordResetStage.ERROR -> {
-            Text(state.message, color = palette.red, fontSize = 14.sp)
-            SarimPrimaryButton(text = "Close", onClick = onDismiss, modifier = Modifier.fillMaxWidth(), testTag = "password_reset_close")
-          }
+      PasswordResetStage.DONE -> {
+        SarimCallout(
+          text = state.message.ifBlank { "Your password was updated. Sign in with your new password." },
+          toneColor = palette.green,
+        )
+      }
 
-          PasswordResetStage.DONE -> {
-            Text(state.message, color = palette.green, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            SarimPrimaryButton(text = "Continue to sign in", onClick = onDismiss, modifier = Modifier.fillMaxWidth(), testTag = "password_reset_done")
-          }
-
-          PasswordResetStage.READY, PasswordResetStage.SAVING -> {
-            if (state.email.isNotBlank()) {
-              Text("For ${state.email}", color = palette.textMuted, fontSize = 13.sp)
-            }
-            SarimTextField(
-              value = password,
-              onValueChange = { password = it },
-              label = "New password",
-              placeholder = "At least 6 characters",
-              leadingIcon = Icons.Rounded.Lock,
-              keyboardType = KeyboardType.Password,
-              isPassword = true,
-              passwordVisible = visible,
-              trailingContent = {
-                IconButton(onClick = { visible = !visible }) {
-                  Icon(
-                    imageVector = if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                    contentDescription = if (visible) "Hide password" else "Show password",
-                    tint = palette.textMuted,
-                  )
-                }
-              },
-              testTag = "password_reset_new",
-            )
-            SarimTextField(
-              value = confirm,
-              onValueChange = { confirm = it },
-              label = "Confirm new password",
-              placeholder = "Repeat the password",
-              leadingIcon = Icons.Rounded.Lock,
-              keyboardType = KeyboardType.Password,
-              isPassword = true,
-              passwordVisible = visible,
-              testTag = "password_reset_confirm",
-            )
-            if (state.message.isNotBlank()) {
-              Text(state.message, color = palette.red, fontSize = 13.sp)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(SarimButtonDefaults.RowSpacing), modifier = Modifier.fillMaxWidth()) {
-              SarimSecondaryButton(
-                text = "Cancel",
-                onClick = onDismiss,
-                modifier = Modifier.weight(1f),
-                testTag = "password_reset_cancel",
+      PasswordResetStage.READY, PasswordResetStage.SAVING -> {
+        if (state.email.isNotBlank()) {
+          Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            color = palette.green.copy(alpha = 0.12f),
+            border = BorderStroke(1.dp, palette.green.copy(alpha = 0.28f)),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.AlternateEmail,
+                contentDescription = null,
+                tint = palette.green,
+                modifier = Modifier.size(18.dp),
               )
-              SarimPrimaryButton(
-                text = if (state.stage == PasswordResetStage.SAVING) "Saving…" else "Update password",
-                onClick = { if (state.stage == PasswordResetStage.READY) onSubmit(password, confirm) },
-                modifier = Modifier.weight(1f),
-                enabled = state.stage == PasswordResetStage.READY && password.isNotEmpty() && confirm.isNotEmpty(),
-                testTag = "password_reset_submit",
+              Text(
+                text = state.email,
+                color = palette.textPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
               )
             }
           }
         }
+
+        Text(
+          text = "Choose a new login password for this account. Email & Password and Google Sign-In both open the same workspace.",
+          color = palette.textMuted,
+          fontSize = 12.5.sp,
+          lineHeight = 18.sp,
+        )
+
+        SarimTextField(
+          value = password,
+          onValueChange = { password = it },
+          label = "New password",
+          placeholder = "At least 6 characters",
+          leadingIcon = Icons.Rounded.Lock,
+          keyboardType = KeyboardType.Password,
+          isPassword = true,
+          passwordVisible = visible,
+          trailingContent = {
+            IconButton(
+              onClick = { visible = !visible },
+              modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("password_reset_toggle"),
+            ) {
+              Icon(
+                imageVector = if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                contentDescription = if (visible) "Hide password" else "Show password",
+                tint = palette.textMuted,
+              )
+            }
+          },
+          testTag = "password_reset_new",
+        )
+
+        SarimTextField(
+          value = confirm,
+          onValueChange = { confirm = it },
+          label = "Confirm new password",
+          placeholder = "Repeat the password",
+          leadingIcon = Icons.Rounded.Lock,
+          keyboardType = KeyboardType.Password,
+          isPassword = true,
+          passwordVisible = visible,
+          testTag = "password_reset_confirm",
+        )
+
+        if (state.message.isNotBlank()) {
+          SarimCallout(text = state.message, toneColor = palette.red)
+        }
       }
+    }
+  }
+}
+
+private val EMAIL_SIMPLE_REGEX = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
+
+/** Shared "Forgot password" glass modal usable on both Android and Desktop. */
+@Composable
+fun ForgotPasswordDialog(
+  initialEmail: String,
+  onSendReset: suspend (String) -> Result<Unit>,
+  onDismiss: () -> Unit,
+  onSent: (email: String) -> Unit,
+) {
+  val palette = LocalSarimPalette.current
+  val scope = rememberCoroutineScope()
+  var email by remember(initialEmail) { mutableStateOf(initialEmail.trim()) }
+  var isSending by remember { mutableStateOf(false) }
+  var inlineError by remember { mutableStateOf("") }
+
+  SarimGlassDialogShell(
+    tone = DialogTone.CONFIRM,
+    icon = Icons.Rounded.Email,
+    title = "Reset Password",
+    chipLabel = "Email Link",
+    subtitle = "Receive a reset link that opens right inside Gull & Zubair",
+    dismissOnClickOutside = !isSending,
+    maxWidth = 420.dp,
+    containerTestTag = "forgot_password_dialog",
+    onDismiss = { if (!isSending) onDismiss() },
+    footerContent = {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        SarimGlassDialogButton(
+          text = "Cancel",
+          solid = false,
+          tone = DialogTone.CONFIRM,
+          enabled = !isSending,
+          onClick = onDismiss,
+          modifier = Modifier.weight(1f),
+          testTag = "forgot_pwd_cancel_btn",
+        )
+        SarimGlassDialogButton(
+          text = if (isSending) "Sending…" else "Send Reset Link",
+          solid = true,
+          tone = DialogTone.CONFIRM,
+          enabled = !isSending,
+          onClick = {
+            inlineError = ""
+            val clean = email.trim()
+            if (clean.isEmpty() || !EMAIL_SIMPLE_REGEX.matches(clean)) {
+              inlineError = "Enter a valid email address."
+              return@SarimGlassDialogButton
+            }
+            isSending = true
+            scope.launch {
+              onSendReset(clean).fold(
+                onSuccess = {
+                  isSending = false
+                  onSent(clean.lowercase())
+                },
+                onFailure = { err ->
+                  isSending = false
+                  inlineError = err.message ?: "Unable to send password reset email."
+                },
+              )
+            }
+          },
+          modifier = Modifier.weight(2f),
+          testTag = "forgot_pwd_send_btn",
+        )
+      }
+    },
+  ) {
+    Text(
+      text = "Enter your account email address. When you tap the link in the email, it opens Set a New Password directly inside the app.",
+      color = palette.textMuted,
+      fontSize = 12.5.sp,
+      lineHeight = 18.sp,
+    )
+
+    SarimTextField(
+      value = email,
+      onValueChange = { email = it; inlineError = "" },
+      label = "Email address",
+      placeholder = "name@example.com",
+      leadingIcon = Icons.Rounded.Email,
+      keyboardType = KeyboardType.Email,
+      testTag = "forgot_pwd_email_input",
+    )
+
+    if (inlineError.isNotBlank()) {
+      SarimCallout(text = inlineError, toneColor = palette.red)
     }
   }
 }

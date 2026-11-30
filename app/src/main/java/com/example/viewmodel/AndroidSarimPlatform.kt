@@ -91,6 +91,22 @@ class AndroidSarimPlatform(private val app: Application) : SarimPlatform {
   override fun sendStatement(spec: StatementSpec, format: String): String? = StatementSender.send(app, spec, format)
   override fun shareDayInvoice(data: DayInvoiceData): String? = DayInvoiceSharer.share(app, data)
 
+  override fun openGeoLocation(lat: Double, lng: Double, label: String): Boolean = runCatching {
+    com.example.util.AppLockGuard.suppressFor()
+    val uri = Uri.parse("geo:$lat,$lng?q=$lat,$lng(${Uri.encode(label)})")
+    app.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    true
+  }.getOrDefault(false)
+
+  override fun openExternalUrl(url: String): Boolean = runCatching {
+    com.example.util.AppLockGuard.suppressFor()
+    app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    true
+  }.getOrDefault(false)
+
+  override fun triggerHapticTest(intensity: HapticIntensity): String = feedback.triggerHaptic(intensity)
+  override fun triggerSoundTest(intensity: SoundIntensity): String = feedback.triggerSound(intensity)
+
   override fun shareTextFile(fileName: String, mimeType: String, title: String, content: String): Boolean {
     val file = runCatching {
       val dir = File(app.cacheDir, "exports").apply { mkdirs() }

@@ -43,6 +43,7 @@ import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.data.remote.FirebaseSyncManager
 import com.example.data.remote.UnifiedAuthOutcome
+import com.example.ui.components.ForgotPasswordDialog
 import com.example.ui.components.SarimCallout
 import com.example.ui.components.SarimPrimaryButton
 import com.example.ui.components.SarimSecondaryButton
@@ -71,6 +72,7 @@ fun AuthScreen(
   var isLoading by remember { mutableStateOf(false) }
   var errorMessage by remember { mutableStateOf(authErrorMessage.orEmpty()) }
   var infoMessage by remember { mutableStateOf("") }
+  var showForgotPasswordDialog by remember { mutableStateOf(false) }
 
   LaunchedEffect(authErrorMessage) {
     if (!authErrorMessage.isNullOrBlank()) {
@@ -259,27 +261,18 @@ fun AuthScreen(
             testTag = "auth_password",
           )
 
-          // Reset link goes to the typed email; tapping it in the email opens the in-app "set a new password" screen.
+          // Reset link goes to the chosen email; tapping it opens the in-app "set a new password" screen.
           androidx.compose.material3.TextButton(
             onClick = {
-              val address = email.trim()
-              if (address.isBlank() || !address.contains('@')) {
-                errorMessage = "Enter your email address above, then tap Forgot password."
-                infoMessage = ""
-              } else {
-                scope.launch {
-                  isLoading = true
-                  errorMessage = ""
-                  syncManager.sendPasswordReset(address).fold(
-                    onSuccess = { infoMessage = "Password reset email sent to $address. Open the link on this phone to set a new password." },
-                    onFailure = { errorMessage = it.message ?: "Could not send the reset email." },
-                  )
-                  isLoading = false
-                }
-              }
+              errorMessage = ""
+              infoMessage = ""
+              onClearAuthError()
+              showForgotPasswordDialog = true
             },
             enabled = !isLoading,
-            modifier = Modifier.testTag("auth_forgot_password"),
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .testTag("auth_forgot_password"),
           ) {
             Text("Forgot password?", color = palette.cyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
           }
@@ -375,6 +368,20 @@ fun AuthScreen(
         }
       }
 
+    }
+
+    if (showForgotPasswordDialog) {
+      ForgotPasswordDialog(
+        initialEmail = email,
+        onSendReset = { targetEmail -> syncManager.sendPasswordReset(targetEmail) },
+        onDismiss = { showForgotPasswordDialog = false },
+        onSent = { sentEmail ->
+          showForgotPasswordDialog = false
+          email = sentEmail
+          errorMessage = ""
+          infoMessage = "Password reset email sent to $sentEmail. Open the link on this device to set a new password inside the app."
+        },
+      )
     }
   }
 }

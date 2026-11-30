@@ -1,11 +1,6 @@
 package com.example.ui.screens
 
-import android.content.Intent
-import android.provider.OpenableColumns
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -19,19 +14,20 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.FileProvider
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.style.TextOverflow
+import com.example.data.backup.BackupCryptoException
+import com.example.data.backup.BackupPreview
+import com.example.data.backup.RestoreSummary
+import com.example.data.backup.SarimBackupCrypto
+import com.example.data.backup.SarimBackupService
 import com.example.data.model.HapticIntensity
 import com.example.data.model.SoundIntensity
 import com.example.data.model.StandaloneScreen
@@ -41,22 +37,12 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.util.AppDialogRequest
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
 import com.example.util.DialogChoice
-import com.example.data.backup.SarimBackupCrypto
-import com.example.data.backup.SarimBackupService
-import com.example.data.backup.RestoreSummary
-import com.example.data.backup.BackupPreview
-import com.example.data.backup.BackupCryptoException
 import com.example.util.DialogTone
 import com.example.util.SarimFormat
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
-import com.example.viewmodel.feedbackManager
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
-import java.io.File
 
 @Composable
 fun SettingsScreen(
@@ -170,11 +156,8 @@ private fun SettingsRow(
 fun BackupRestoreScreen(
   viewModel: SarimViewModel,
 ) {
-  val context = LocalContext.current
-  val palette = LocalSarimPalette.current
-  val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+  val uiState by viewModel.uiState.collectAsState()
   val scope = rememberCoroutineScope()
-  var pendingBackup by remember { mutableStateOf<ByteArray?>(null) }
 
   fun fail(title: String, message: String) =
     viewModel.showDialog(AppDialogRequest(title, message, tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
@@ -264,53 +247,34 @@ fun BackupRestoreScreen(
     )
   }
 
-  val createDocLauncher = rememberLauncherForActivityResult(
-    contract = ActivityResultContracts.CreateDocument(com.example.data.backup.BackupFiles.MIME),
-  ) { uri ->
-    val bytes = pendingBackup
-    pendingBackup = null
-    if (uri != null && bytes != null) {
-      scope.launch {
-        try {
-          withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes); it.flush() } }
-          viewModel.showDialog(AppDialogRequest("Backup Created", "Encrypted backup saved. The file needs your account password to restore.", tone = DialogTone.SUCCESS, confirmLabel = "OK", cancelLabel = null))
-        } catch (e: Exception) {
-          fail("Backup Failed", e.message ?: "Unable to write backup file.")
-        }
+  val pickBackupFile = SarimPlatformUiHooks.rememberBackupFilePicker(
+    { displayName, bytes ->
+      if (SarimBackupService.isAllowedEncryptedUpload(displayName, bytes)) {
+        askPasswordAndOpen(bytes)
+      } else {
+        fail("Unsupported file", "Only encrypted .gznd backup files can be restored.")
       }
-    }
-  }
+    },
+    { msg -> fail("Restore Failed", msg) },
+  )
 
-  val openDocLauncher = rememberLauncherForActivityResult(
-    contract = ActivityResultContracts.OpenDocument(),
-  ) { uri ->
-    if (uri != null) {
-      scope.launch {
-        try {
-          val displayName = withContext(Dispatchers.IO) {
-            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-              val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-              if (idx >= 0 && c.moveToFirst()) c.getString(idx) else null
-            } ?: uri.lastPathSegment
-          }
-          if (!displayName.isNullOrBlank() && !com.example.data.backup.BackupFiles.hasBackupExtension(displayName)) {
-            fail("Unsupported file", "Only encrypted .gznd backup files can be restored.")
-            return@launch
-          }
-          val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } } ?: ByteArray(0)
-          if (SarimBackupService.isAllowedEncryptedUpload(displayName, bytes)) {
-            askPasswordAndOpen(bytes)
-          } else {
-            fail("Unsupported file", "Only encrypted .gznd backup files can be restored.")
-          }
-        } catch (e: Exception) {
-          fail("Restore Failed", e.message ?: "Unable to read file.")
-        }
-      }
-    }
-  }
+  val saveBackupFile = SarimPlatformUiHooks.rememberBackupSaver(
+    true,
+    { where ->
+      viewModel.showDialog(
+        AppDialogRequest(
+          title = "Backup Saved",
+          body = "Saved to $where.\n\nOpen the file to restore it; it needs your account password.",
+          tone = DialogTone.SUCCESS,
+          confirmLabel = "OK",
+          cancelLabel = null,
+        )
+      )
+    },
+    { msg -> fail("Backup Failed", msg) },
+  )
 
-  val incomingBackup by viewModel.incomingBackup.collectAsStateWithLifecycle()
+  val incomingBackup by viewModel.incomingBackup.collectAsState()
   LaunchedEffect(incomingBackup) {
     val file = viewModel.consumeIncomingBackup() ?: return@LaunchedEffect
     if (file.error != null) {
@@ -342,28 +306,18 @@ fun BackupRestoreScreen(
               val bytes = viewModel.backupService.createEncryptedBackup(email, password, uid)
               val name = "NaswarDealers_SecureBackup_${SarimFormat.dateInput(System.currentTimeMillis())}.gznd"
               if (share) {
-                val (_, uri) = com.example.data.backup.BackupFiles.shareFile(context, name, bytes)
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                  type = "application/octet-stream"
-                  putExtra(Intent.EXTRA_STREAM, uri)
-                  putExtra(Intent.EXTRA_SUBJECT, name)
-                  addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                com.example.util.AppLockGuard.suppressFor()
-                context.startActivity(Intent.createChooser(intent, "Share Backup").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-              } else {
-                // Download straight to the Downloads folder; fall back to "Save as" when that isn't possible.
-                val saved = withContext(Dispatchers.IO) { com.example.data.backup.BackupFiles.saveToDownloads(context, name, bytes) }
-                saved.fold(
-                  onSuccess = { where ->
-                    viewModel.showDialog(AppDialogRequest("Backup Downloaded", "Saved as $where.\n\nOpen the file from your file manager to restore it here; it needs your account password.", tone = DialogTone.SUCCESS, confirmLabel = "OK", cancelLabel = null))
+                SarimPlatformUiHooks.shareBackupBytes(name, bytes, "Share Backup").fold(
+                  onSuccess = { msg ->
+                    if (msg.isNotBlank()) {
+                      viewModel.showDialog(AppDialogRequest("Backup Exported", msg, tone = DialogTone.SUCCESS, confirmLabel = "OK", cancelLabel = null))
+                    }
                   },
-                  onFailure = {
-                    com.example.util.AppLockGuard.suppressFor()
-                    pendingBackup = bytes
-                    createDocLauncher.launch(name)
+                  onFailure = { err ->
+                    fail("Share Failed", err.message ?: "Unable to share backup file.")
                   },
                 )
+              } else {
+                saveBackupFile(name, bytes)
               }
             } catch (e: Exception) {
               fail("Backup Failed", e.message ?: "Encryption failed.")
@@ -384,7 +338,8 @@ fun BackupRestoreScreen(
     SarimCard {
       SarimFieldLabel("Backup")
       SarimPrimaryButton(
-        text = "Backup to Phone",
+        text = "Backup to Device",
+        testTag = "backup_save_btn",
         onClick = {
           if (uiState.isOnline && !uiState.isOfflineSession) {
             viewModel.showDialog(
@@ -394,7 +349,7 @@ fun BackupRestoreScreen(
                 tone = DialogTone.CONFIRM,
                 choices = listOf(
                   DialogChoice("cloud", "Cloud Backup", "Upload latest changes to your cloud workspace"),
-                  DialogChoice("file", "Download Encrypted File (.gznd)", "Save a password-encrypted backup file to phone"),
+                  DialogChoice("file", "Download Encrypted File (.gznd)", "Save a password-encrypted backup file"),
                 ),
                 cancelLabel = "Cancel",
                 onChoiceSelected = { choice ->
@@ -417,6 +372,7 @@ fun BackupRestoreScreen(
       SarimSecondaryButton(
         text = "Quick Share Backup File",
         modifier = Modifier.fillMaxWidth(),
+        testTag = "backup_share_btn",
         onClick = { askPasswordAndBackup(share = true) },
       )
     }
@@ -424,16 +380,11 @@ fun BackupRestoreScreen(
     SarimCard {
       SarimFieldLabel("Restore")
       SarimSecondaryButton(
-        text = "Restore from Phone",
+        text = "Restore from File",
         icon = Icons.Rounded.FolderOpen,
         modifier = Modifier.fillMaxWidth(),
-        onClick = {
-          runCatching {
-            openDocLauncher.launch(arrayOf("*/*"))
-          }.onFailure { err ->
-            fail("Restore Unavailable", err.localizedMessage ?: "No file picker available.")
-          }
-        },
+        testTag = "backup_restore_btn",
+        onClick = pickBackupFile,
       )
     }
   }
@@ -1108,7 +1059,7 @@ fun SoundHapticsScreen(
       title = "Haptic Feedback Intensity",
       subtitle = "Tactile vibration for taps and toggles.",
       buttonText = "Test",
-      onButtonClick = { hapticStatus = viewModel.feedbackManager.triggerHaptic(state.prefs.hapticIntensity) },
+      onButtonClick = { hapticStatus = viewModel.platform.triggerHapticTest(state.prefs.hapticIntensity) },
       selectedLabel = state.prefs.hapticIntensity.label,
       selectedDescription = state.prefs.hapticIntensity.description,
       accentColor = palette.green,
@@ -1118,7 +1069,7 @@ fun SoundHapticsScreen(
       onSelect = { idx ->
         val level = HapticIntensity.entries[idx]
         viewModel.setHapticIntensity(level)
-        hapticStatus = viewModel.feedbackManager.triggerHaptic(level)
+        hapticStatus = viewModel.platform.triggerHapticTest(level)
       },
       statusText = hapticStatus,
       statusColor = palette.cyan,
@@ -1129,7 +1080,7 @@ fun SoundHapticsScreen(
       title = "Sound Feedback Intensity",
       subtitle = "Crisp confirmation tone on UI interactions.",
       buttonText = "Play",
-      onButtonClick = { soundStatus = viewModel.feedbackManager.triggerSound(state.prefs.soundIntensity) },
+      onButtonClick = { soundStatus = viewModel.platform.triggerSoundTest(state.prefs.soundIntensity) },
       selectedLabel = state.prefs.soundIntensity.label,
       selectedDescription = state.prefs.soundIntensity.description,
       accentColor = palette.cyan,
@@ -1139,7 +1090,7 @@ fun SoundHapticsScreen(
       onSelect = { idx ->
         val level = SoundIntensity.entries[idx]
         viewModel.setSoundIntensity(level)
-        soundStatus = viewModel.feedbackManager.triggerSound(level)
+        soundStatus = viewModel.platform.triggerSoundTest(level)
       },
       statusText = soundStatus,
       statusColor = palette.green,
@@ -1154,7 +1105,6 @@ fun SoundHapticsScreen(
   }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SoundHapticsDropdownCard(
   title: String,
@@ -1181,7 +1131,7 @@ private fun SoundHapticsDropdownCard(
       }
       SarimSecondaryButton(text = buttonText, onClick = onButtonClick, testTag = "${testTag}_test")
     }
-    val density = androidx.compose.ui.platform.LocalDensity.current
+    val density = LocalDensity.current
     var anchorWidthPx by remember { mutableIntStateOf(0) }
     Box(modifier = Modifier.fillMaxWidth()) {
       Surface(
