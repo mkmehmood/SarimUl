@@ -1,7 +1,5 @@
 package com.example.ui.components
 
-import android.os.Build
-import android.view.WindowManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,7 +24,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -34,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import com.example.ui.theme.LocalSarimPalette
 import com.example.util.DialogTone
 import com.example.util.SarimFormat
@@ -120,18 +116,7 @@ fun CustomCalendarDialog(
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false),
   ) {
-    val view = LocalView.current
-    SideEffect {
-      val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
-      window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-      window.setDimAmount(if (palette.isDark) 0.66f else 0.42f)
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-        val attrs = window.attributes
-        attrs.blurBehindRadius = 14
-        window.attributes = attrs
-      }
-    }
+    SarimWindowEffects.Apply(dim = if (palette.isDark) 0.66f else 0.42f, blur = true)
 
     val shape = RoundedCornerShape(28.dp)
     val line = palette.textPrimary.copy(alpha = 0.12f)
