@@ -1228,7 +1228,7 @@ private fun buildSaleMetrics(s: SaleTransactionEntity, hideMoney: Boolean, balan
 }
 
 /** Web parity: "Supply Date" is shown only when it differs from the recorded date. */
-internal fun hasDistinctSupplyDate(s: SaleTransactionEntity): Boolean {
+fun hasDistinctSupplyDate(s: SaleTransactionEntity): Boolean {
   if (s.mode != "SALE" || s.isRepReturn || s.supplyDate.isBlank()) return false
   val rec = s.dateStr.ifBlank { SarimFormat.dateInput(s.dateEpoch) }
   return s.supplyDate != rec
