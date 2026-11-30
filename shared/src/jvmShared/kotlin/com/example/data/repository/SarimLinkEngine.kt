@@ -558,6 +558,16 @@ object SarimLinkEngine {
     return GoodsCreditPlan(cappedVal, raw > owed + 0.001)
   }
 
+  /**
+   * Web `markRepSalesEntriesAsUsed` only links rep sales whose paymentType is CREDIT or COLLECTION:
+   * cash sales and partial-payment children never carry `usedInCalcId`.
+   */
+  fun isCalcLinkableRepSale(s: SaleTransactionEntity): Boolean {
+    val isCollection = (s.mode == "COLLECTION" || s.isCollection) && s.relatedSaleId.isNullOrBlank()
+    val isCreditSale = s.mode == "SALE" && s.paymentType == "CREDIT"
+    return isCollection || isCreditSale
+  }
+
   fun getPendingRepDeliveries(
     repName: String,
     sales: List<SaleTransactionEntity>,
@@ -645,8 +655,9 @@ object SarimLinkEngine {
   /**
    * Exact port of web `modules/rep-return-link.js::pickReturnsCovered`:
    * 1. Exact chronological subset-sum match up to 24 pending returns (200k step cap).
-   * 2. Greedy chronological fit within remaining returned/expired targets.
-   * 3. Bounded chronological remainder pass if needed.
+   * 2. Otherwise a greedy chronological fit that skips any return which would push the
+   *    linked returned/expired totals above the targets (0.0001 tolerance, like the web `EPS`).
+   * The web has no further "remainder" pass, so returns that do not fit stay pending for a later settlement.
    */
   fun pickReturnsCovered(
     pending: List<SaleTransactionEntity>,
@@ -672,29 +683,17 @@ object SarimLinkEngine {
     )
     if (exact != null) return exact
 
-    var remR = cleanR
-    var remE = cleanE
+    val eps = 1e-4
+    var usedR = 0.0
+    var usedE = 0.0
     val chosen = mutableListOf<SaleTransactionEntity>()
-    val chosenIds = hashSetOf<String>()
     for (p in sorted) {
-      val r = p.returnedQtyKg.coerceAtLeast(0.0)
-      val e = p.expiredQtyKg.coerceAtLeast(0.0)
-      if (r <= remR + 1e-6 && e <= remE + 1e-6) {
-        chosen += p
-        chosenIds += p.id
-        remR = (remR - r).coerceAtLeast(0.0)
-        remE = (remE - e).coerceAtLeast(0.0)
-      }
-    }
-    var need = remR + remE
-    for (p in sorted) {
-      if (need <= 1e-6) break
-      if (p.id in chosenIds) continue
-      val qty = p.returnedQtyKg.coerceAtLeast(0.0) + p.expiredQtyKg.coerceAtLeast(0.0)
-      if (qty <= 0.0) continue
+      val nextR = usedR + p.returnedQtyKg.coerceAtLeast(0.0)
+      val nextE = usedE + p.expiredQtyKg.coerceAtLeast(0.0)
+      if (nextR > cleanR + eps || nextE > cleanE + eps) continue
+      usedR = nextR
+      usedE = nextE
       chosen += p
-      chosenIds += p.id
-      need -= qty
     }
     return chosen
   }
@@ -744,6 +743,7 @@ object SarimLinkEngine {
     val pendingRepSales = sales.filter { s ->
       !s.isDeleted &&
         s.isRepSale &&
+        isCalcLinkableRepSale(s) &&
         s.repName.equals(repName, ignoreCase = true) &&
         s.id !in takenRepSales &&
         (s.usedInCalcId.isNullOrBlank() || s.usedInCalcId == excludeCalcId) &&
@@ -758,6 +758,7 @@ object SarimLinkEngine {
     val returnedKg = round2(pendingReturns.sumOf { it.returnedQtyKg })
     val expiredKg = round2(pendingReturns.sumOf { it.expiredQtyKg })
     val creditSalesQty = round2(pendingRepSales.filter { it.mode == "SALE" && it.paymentType == "CREDIT" }.sumOf { it.quantityKg })
+    // Web autoFillTotalSoldQuantity: recovered cash is the collection's totalValue.
     val recoveredCredit = round2(
       pendingRepSales.filter { it.mode == "COLLECTION" || it.isCollection }
         .sumOf { s -> s.collectedAmount.takeIf { it > 0.0 } ?: s.amountReceived.takeIf { it > 0.0 } ?: s.totalValue }
