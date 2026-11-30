@@ -176,7 +176,7 @@ fun createTempCameraUri(context: Context): Uri {
 }
 
 @Composable
-fun PhotoAttachmentBar(
+fun AndroidPhotoAttachmentBar(
   photoUris: List<String>,
   onAddUris: (List<String>) -> Unit,
   onClearAll: () -> Unit,
@@ -307,5 +307,12 @@ fun PhotoAttachmentBar(
         reportError(msg)
       },
     )
+  }
+}
+
+/** Wires the Android photo picker / camera into the shared [PhotoAttachmentBar]. */
+fun installSarimPhotoAttachments() {
+  SarimPhotoAttachments.bar = { uris, onAdd, onClear, onView, modifier, onError ->
+    AndroidPhotoAttachmentBar(uris, onAdd, onClear, onView, modifier, onError)
   }
 }

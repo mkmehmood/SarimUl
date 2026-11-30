@@ -112,6 +112,7 @@ class MainActivity : ComponentActivity() {
     enableEdgeToEdge()
     com.example.ui.theme.installSarimFonts()
     com.example.ui.theme.installSarimWindowEffects()
+    com.example.ui.components.installSarimPhotoAttachments()
     SarimPush.ensureChannel(applicationContext)
     if (savedInstanceState == null) { readPushTap(intent); readResetLinkIntent(intent); readBackupIntent(intent) }
     setContent {
