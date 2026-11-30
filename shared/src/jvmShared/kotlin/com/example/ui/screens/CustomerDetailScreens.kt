@@ -352,12 +352,26 @@ fun CustomerDetailsScreen(
       focusRecordKey = focusRecordId,
       onFocusConsumed = { viewModel.consumePendingRecordFocus() },
       actions = HistoryRecordActions(
-        extraLabel = { tx ->
-          if (!tx.isMerged && !YearCloseMerge.isMergedId(tx.id) && SarimLinkEngine.isSettleableSale(tx)) {
-            if (tx.creditReceived) "Mark Unpaid" else "Mark Paid"
-          } else null
+        onEdit = { tx ->
+          val editBlock = when {
+            YearCloseMerge.isMergedId(tx.id) -> "Merged opening balance records cannot be edited directly."
+            tx.mode == "MONEY_OUT" || tx.isMoneyOut -> "Customer Money Out payouts cannot be edited directly here. Delete and re-record if needed."
+            tx.isRepTransfer || state.settlements.any { !it.isDeleted && it.transferSaleId == tx.id } ->
+              "Rep transfers belong to a Calculator settlement. Delete or update that Calculator settlement first."
+            !tx.usedInCalcId.isNullOrBlank() ||
+              (!tx.isRepSale && tx.id in SarimLinkEngine.reconciledAdminSalesIds(state.settlements)) ||
+              (tx.isRepSale && tx.id in SarimLinkEngine.reconciledRepSalesIds(state.settlements)) ||
+              (tx.isRepReturn && tx.id in SarimLinkEngine.reconciledRepReturnIds(state.settlements)) ->
+              "This entry is already reconciled in the Calculator. Delete the Calculator settlement first to edit it."
+            else -> null
+          }
+          if (editBlock != null) {
+            viewModel.showDialog(AppDialogRequest(title = "Cannot Edit", body = editBlock, tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
+          } else {
+            viewModel.requestSaleEdit(tx.id, tx.isRepSale)
+          }
         },
-        onExtra = { tx -> viewModel.toggleCreditReceived(tx.id) },
+        editLabel = "Edit",
         onDelete = { tx ->
           val blockMsg = if (YearCloseMerge.isMergedId(tx.id)) {
             "Merged opening balance records cannot be deleted."

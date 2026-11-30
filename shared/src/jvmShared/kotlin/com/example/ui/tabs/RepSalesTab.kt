@@ -640,6 +640,38 @@ fun RepSalesTab(
     }
   }
 
+  val startRepEdit: (SaleTransactionEntity) -> Unit = { s ->
+        val editBlock = when {
+          YearCloseMerge.isMergedId(s.id) -> "Merged opening balance records cannot be edited directly."
+          !s.usedInCalcId.isNullOrBlank() || s.id in SarimLinkEngine.reconciledRepSalesIds(state.settlements) ->
+            "Reconciled Calculator transactions cannot be edited directly. Delete the Calculator settlement first."
+          else -> null
+        }
+        if (editBlock != null) {
+          viewModel.showDialog(AppDialogRequest("Action Not Allowed", editBlock, tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+        } else {
+          editingRepTxId = s.id
+          dateEpoch = s.dateEpoch
+          customerName = s.customerName
+          if (s.mode == "COLLECTION") {
+            mode = RepTxMode.COLLECTION
+            amountReceivedText = (if (s.mode == "COLLECTION" || s.mode == "MONEY_OUT") SarimLinkEngine.ledgerAmount(s) else s.totalValue).toString()
+            expiredQtyText = if (s.expiredQtyKg > 0.0) s.expiredQtyKg.toString() else ""
+          } else {
+            mode = RepTxMode.SALE
+            quantityText = s.quantityKg.toString()
+            payType = if (s.paymentType == "CASH") RepPayType.CASH else RepPayType.CREDIT
+          }
+        }
+  }
+
+  LaunchedEffect(state.pendingSaleEdit) {
+    val req = state.pendingSaleEdit?.takeIf { it.isRep } ?: return@LaunchedEffect
+    viewModel.consumeSaleEditRequest()
+    val sale = state.sales.firstOrNull { it.id == req.id && !it.isDeleted }
+    if (sale == null) viewModel.postStatus("That transaction is no longer available.") else startRepEdit(sale)
+  }
+
   sheetRepSale?.let { s ->
     val isCash = s.paymentType == "CASH" || s.mode == "COLLECTION"
     val sheetDispAmt = if (s.mode == "COLLECTION" || s.mode == "MONEY_OUT") SarimLinkEngine.ledgerAmount(s) else s.totalValue
@@ -673,30 +705,7 @@ fun RepSalesTab(
         if (data == null) viewModel.postStatus("Nothing to invoice for this day.")
         else viewModel.platform.shareDayInvoice(data)?.let { viewModel.postStatus(it) }
       },
-      onEdit = {
-        val editBlock = when {
-          YearCloseMerge.isMergedId(s.id) -> "Merged opening balance records cannot be edited directly."
-          !s.usedInCalcId.isNullOrBlank() || s.id in SarimLinkEngine.reconciledRepSalesIds(state.settlements) ->
-            "Reconciled Calculator transactions cannot be edited directly. Delete the Calculator settlement first."
-          else -> null
-        }
-        if (editBlock != null) {
-          viewModel.showDialog(AppDialogRequest("Action Not Allowed", editBlock, tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-        } else {
-          editingRepTxId = s.id
-          dateEpoch = s.dateEpoch
-          customerName = s.customerName
-          if (s.mode == "COLLECTION") {
-            mode = RepTxMode.COLLECTION
-            amountReceivedText = sheetDispAmt.toString()
-            expiredQtyText = if (s.expiredQtyKg > 0.0) s.expiredQtyKg.toString() else ""
-          } else {
-            mode = RepTxMode.SALE
-            quantityText = s.quantityKg.toString()
-            payType = if (s.paymentType == "CASH") RepPayType.CASH else RepPayType.CREDIT
-          }
-        }
-      },
+      onEdit = { startRepEdit(s) },
       onDelete = {
         val blockMsg = when {
           YearCloseMerge.isMergedId(s.id) -> "Merged opening balance records cannot be deleted."

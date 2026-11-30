@@ -85,6 +85,8 @@ data class SarimUiState(
   val pendingRecordFocus: PendingRecordFocus? = null,
   /** Payment the Payments tab should load into its edit form (Edit from the entity screen, like the web `startEdit`). */
   val pendingPaymentEditId: String? = null,
+  /** Sale / collection / return the Sales or Rep tab should load into its edit form (Edit from the customer screen). */
+  val pendingSaleEdit: PendingSaleEdit? = null,
   val statusMessage: String? = null,
   val lastUpdatedMillis: Long = System.currentTimeMillis(),
 ) {
@@ -119,6 +121,9 @@ data class ShareAfterSave(val kind: com.example.util.StatementKind, val name: St
 
 /** A day invoice waiting for its save to land before it is rendered and shared (web `shareInvoiceAfterSave`). */
 data class PendingInvoiceShare(val kind: com.example.util.StatementKind, val name: String, val dayKey: String, val requestedAt: Long)
+
+/** A sale-type record to open in edit mode on the Sales (admin) or Rep Sales tab. */
+data class PendingSaleEdit(val id: String, val isRep: Boolean)
 
 /** Target record to expand, scroll to, and open after tapping a notification (web `notify-open.js`). */
 data class PendingRecordFocus(
@@ -935,6 +940,16 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   fun openTransferForEdit(transferId: String) {
     _uiState.update { it.copy(pendingRecordFocus = PendingRecordFocus("payment_transfer", transferId)) }
     openStandalone(StandaloneScreen.PaymentTransfer)
+  }
+
+  /** Customer screen "Edit": switch to the Sales / Rep tab and open the record in its edit form. */
+  fun requestSaleEdit(saleId: String, isRep: Boolean) {
+    selectTab(if (isRep) MainTab.REP_SALES else MainTab.SALES)
+    _uiState.update { it.copy(pendingSaleEdit = PendingSaleEdit(saleId, isRep)) }
+  }
+
+  fun consumeSaleEditRequest() {
+    _uiState.update { it.copy(pendingSaleEdit = null) }
   }
 
   fun consumePaymentEditRequest() {
@@ -2285,10 +2300,6 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         notes = note,
       )
     }
-  }
-
-  fun toggleCreditReceived(id: String) {
-    launchSafely(errorTitle = "Cannot Change Payment Status") { repository.toggleCreditReceived(id) }
   }
 
   fun repairSaleLinks() {

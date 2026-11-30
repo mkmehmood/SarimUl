@@ -1058,40 +1058,8 @@ fun SalesTab(
     }  // end admin-only block
   }
 
-  sheetSale?.let { s ->
+  val startSaleEdit: (SaleTransactionEntity) -> Unit = { s ->
     val isReconciledRet = s.isRepReturn && s.id in reconciledReturns
-    val isCash = s.paymentType == "CASH" || s.mode == "COLLECTION"
-    val dispAmt = displaySaleAmount(s)
-    SarimRecordBottomSheet(
-      title = s.customerName,
-      subtitle = "${SarimFormat.formatDate(s.dateEpoch)}${if (s.timeStr.isNotBlank()) " · ${s.timeStr}" else ""}",
-      amountText = SarimFormat.formatRs(dispAmt, true, hideMoney),
-      amountColor = if (isCash || s.isRepReturn) palette.green else palette.amber,
-      badgeText = when {
-        s.isRepReturn -> if (isReconciledRet) "RECONCILED" else "REP RETURN"
-        s.isRepTransfer -> "TRANSFER"
-        s.mode == "SALE" -> if (s.paymentType == "CASH") "PAID" else if (s.creditReceived) "SETTLED" else "PENDING"
-        else -> s.mode
-      },
-      badgeColor = if (isCash || s.creditReceived || s.isRepReturn) palette.green else palette.amber,
-      metrics = buildSaleMetrics(s, hideMoney, balAfter[s.id]),
-      onDismiss = { sheetSale = null },
-      extraActionLabel = if (!s.isRepReturn) "Invoice" else null,
-      extraActionIcon = if (!s.isRepReturn) Icons.Rounded.Share else null,
-      onExtraAction = if (!s.isRepReturn) {
-        {
-          val cust = state.customers.firstOrNull { !it.isDeleted && it.isRepCustomer == s.isRepSale && (it.id == s.customerId || it.name.equals(s.customerName, ignoreCase = true)) }
-          val data = cust?.let {
-            StatementData.salesDayInvoice(
-              if (s.isRepSale) StatementKind.REP else StatementKind.CUSTOMER,
-              it, customerSalesOf(state, it), SarimFormat.dateInput(s.dateEpoch), hideMoney, state.settlements,
-            )
-          }
-          if (data == null) viewModel.postStatus("Nothing to invoice for this day.")
-          else viewModel.platform.shareDayInvoice(data)?.let { viewModel.postStatus(it) }
-        }
-      } else null,
-      onEdit = {
         val editBlock = when {
           YearCloseMerge.isMergedId(s.id) -> "Merged Entry" to "Merged opening balance entries cannot be edited."
           s.isRepTransfer || state.settlements.any { !it.isDeleted && it.transferSaleId == s.id } ->
@@ -1133,7 +1101,49 @@ fun SalesTab(
             onSetRepRet = { repReturnedQtyText = it },
           )
         }
+  }
+
+  LaunchedEffect(state.pendingSaleEdit) {
+    val req = state.pendingSaleEdit?.takeIf { !it.isRep } ?: return@LaunchedEffect
+    viewModel.consumeSaleEditRequest()
+    val sale = state.sales.firstOrNull { it.id == req.id && !it.isDeleted }
+    if (sale == null) viewModel.postStatus("That transaction is no longer available.") else startSaleEdit(sale)
+  }
+
+  sheetSale?.let { s ->
+    val isReconciledRet = s.isRepReturn && s.id in reconciledReturns
+    val isCash = s.paymentType == "CASH" || s.mode == "COLLECTION"
+    val dispAmt = displaySaleAmount(s)
+    SarimRecordBottomSheet(
+      title = s.customerName,
+      subtitle = "${SarimFormat.formatDate(s.dateEpoch)}${if (s.timeStr.isNotBlank()) " · ${s.timeStr}" else ""}",
+      amountText = SarimFormat.formatRs(dispAmt, true, hideMoney),
+      amountColor = if (isCash || s.isRepReturn) palette.green else palette.amber,
+      badgeText = when {
+        s.isRepReturn -> if (isReconciledRet) "RECONCILED" else "REP RETURN"
+        s.isRepTransfer -> "TRANSFER"
+        s.mode == "SALE" -> if (s.paymentType == "CASH") "PAID" else if (s.creditReceived) "SETTLED" else "PENDING"
+        else -> s.mode
       },
+      badgeColor = if (isCash || s.creditReceived || s.isRepReturn) palette.green else palette.amber,
+      metrics = buildSaleMetrics(s, hideMoney, balAfter[s.id]),
+      onDismiss = { sheetSale = null },
+      extraActionLabel = if (!s.isRepReturn) "Invoice" else null,
+      extraActionIcon = if (!s.isRepReturn) Icons.Rounded.Share else null,
+      onExtraAction = if (!s.isRepReturn) {
+        {
+          val cust = state.customers.firstOrNull { !it.isDeleted && it.isRepCustomer == s.isRepSale && (it.id == s.customerId || it.name.equals(s.customerName, ignoreCase = true)) }
+          val data = cust?.let {
+            StatementData.salesDayInvoice(
+              if (s.isRepSale) StatementKind.REP else StatementKind.CUSTOMER,
+              it, customerSalesOf(state, it), SarimFormat.dateInput(s.dateEpoch), hideMoney, state.settlements,
+            )
+          }
+          if (data == null) viewModel.postStatus("Nothing to invoice for this day.")
+          else viewModel.platform.shareDayInvoice(data)?.let { viewModel.postStatus(it) }
+        }
+      } else null,
+      onEdit = { startSaleEdit(s) },
       onDelete = {
         val blockMsg = if (YearCloseMerge.isMergedId(s.id)) {
           "Merged opening balance entries cannot be deleted."
