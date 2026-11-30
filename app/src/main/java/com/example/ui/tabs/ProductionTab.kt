@@ -244,7 +244,9 @@ fun ProductionTab(
             testTag = "net_wt",
           )
           Text(
-            "Dynamic Cost Value: ${SarimFormat.formatRs(totalFormulaCost, true, hideMoney)}",
+            // Per kg of net production (formula cost of the units used / net kg), with the units total as context.
+            "Dynamic Cost: ${SarimFormat.formatRs(costPerKg, true, hideMoney)}/kg" +
+              if (netKg > 0.0001) "  (${SarimFormat.formatRs(totalFormulaCost, true, hideMoney)} for ${SarimFormat.formatQty(unitsNum, 2)} unit(s))" else "",
             color = palette.red,
             style = TabularNumberStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
           )
