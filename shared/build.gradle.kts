@@ -54,6 +54,11 @@ kotlin {
         implementation(libs.org.json)
       }
     }
+    val desktopTest by getting {
+      dependencies {
+        implementation(libs.junit)
+      }
+    }
   }
 }
 
