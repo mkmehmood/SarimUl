@@ -3529,13 +3529,36 @@ class SarimRepository(
 
   suspend fun saveStockTransfer(from: StoreEntity, to: StoreEntity, dateEpoch: Long, qtyKg: Double, note: String) {
     val now = System.currentTimeMillis()
+    // Re-validate against the current database (web `_saveStockTransferImpl`): the screen's figures can be stale after
+    // a sync, and other callers must not be able to move stock that is not there.
+    if (from.storeKey == to.storeKey) throw IllegalStateException("From and To stores must be different.")
+    if (!qtyKg.isFinite() || qtyKg <= 0.0) throw IllegalStateException("Please enter a valid quantity.")
+    val liveStores = dao.getAllStores().filter { !it.isDeleted }
+    val fromLive = liveStores.firstOrNull { it.storeKey == from.storeKey }
+      ?: throw IllegalStateException("Selected store not found.")
+    val toLive = liveStores.firstOrNull { it.storeKey == to.storeKey }
+      ?: throw IllegalStateException("Selected store not found.")
+    val snap = SarimStockCheck.snapshot(
+      storeKey = fromLive.storeKey,
+      dateStr = SarimFormat.dateInput(dateEpoch),
+      production = dao.getAllProductionEntries(),
+      sales = dao.getAllSales(),
+      settlements = dao.getAllSettlements(),
+      transfers = dao.getAllStockTransfers(),
+    )
+    if (qtyKg - snap.availableKg > 1e-6) {
+      throw IllegalStateException(
+        "Insufficient stock at ${fromLive.name}. Available: ${SarimFormat.formatKg(snap.availableKg.coerceAtLeast(0.0))}, " +
+          "Requested: ${SarimFormat.formatKg(qtyKg)}.",
+      )
+    }
     val transfer = StockTransferEntity(
       id = SarimUuid.generateUUID(SarimUuid.PREFIX_TRFPAIR, tsMs = now),
       dateEpoch = dateEpoch,
-      fromStoreKey = from.storeKey,
-      fromStoreName = from.name,
-      toStoreKey = to.storeKey,
-      toStoreName = to.name,
+      fromStoreKey = fromLive.storeKey,
+      fromStoreName = fromLive.name,
+      toStoreKey = toLive.storeKey,
+      toStoreName = toLive.name,
       quantityKg = qtyKg,
       note = note.trim(),
       dateStr = SarimFormat.dateInput(dateEpoch),
@@ -3587,8 +3610,24 @@ class SarimRepository(
 
   suspend fun savePaymentTransfer(from: PaymentEntityRecord, to: PaymentEntityRecord, dateEpoch: Long, amount: Double, note: String, photoUri: String) {
     val now = System.currentTimeMillis()
-    val updatedFrom = from.copy(currentBalance = from.currentBalance - amount, syncPending = true, updatedAt = now)
-    val updatedTo = to.copy(currentBalance = to.currentBalance + amount, syncPending = true, updatedAt = now)
+    // Web `_saveEntityTransferImpl`: validate against the CURRENT entities, not the copies the screen captured
+    // (a sync in between would otherwise be overwritten with a stale balance).
+    val amt = SarimLinkEngine.round2(amount)
+    if (from.id == to.id) throw IllegalStateException("From and To entities must be different.")
+    if (!amt.isFinite() || amt <= 0.0) throw IllegalStateException("Please enter a valid amount.")
+    val liveEntities = dao.getAllPaymentEntities().filter { !it.isDeleted }
+    val fromLive = liveEntities.firstOrNull { it.id == from.id } ?: throw IllegalStateException("Selected entity not found.")
+    val toLive = liveEntities.firstOrNull { it.id == to.id } ?: throw IllegalStateException("Selected entity not found.")
+    if (fromLive.isExpenseEntity || toLive.isExpenseEntity) {
+      throw IllegalStateException("Expense-only entities cannot be used in a transfer.")
+    }
+    if (amt > fromLive.currentBalance + 0.004) {
+      throw IllegalStateException(
+        "${fromLive.name} only has ${SarimFormat.formatRs(fromLive.currentBalance.coerceAtLeast(0.0))} available to transfer.",
+      )
+    }
+    val updatedFrom = fromLive.copy(currentBalance = fromLive.currentBalance - amt, syncPending = true, updatedAt = now)
+    val updatedTo = toLive.copy(currentBalance = toLive.currentBalance + amt, syncPending = true, updatedAt = now)
     dao.upsertPaymentEntity(updatedFrom)
     dao.upsertPaymentEntity(updatedTo)
     enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, updatedFrom.id, SarimWebSchema.entityToMap(updatedFrom))
@@ -3597,11 +3636,11 @@ class SarimRepository(
     val transfer = PaymentTransferEntity(
       id = SarimUuid.generateUUID(SarimUuid.PREFIX_TRFPAIR, tsMs = now),
       dateEpoch = dateEpoch,
-      fromEntityId = from.id,
-      fromEntityName = from.name,
-      toEntityId = to.id,
-      toEntityName = to.name,
-      amount = amount,
+      fromEntityId = fromLive.id,
+      fromEntityName = fromLive.name,
+      toEntityId = toLive.id,
+      toEntityName = toLive.name,
+      amount = amt,
       note = note.trim(),
       photoUri = photoUri,
       dateStr = SarimFormat.dateInput(dateEpoch),
