@@ -10,7 +10,9 @@
 
 **Phase 2 (done):** the Material 3 Expressive theme (`SarimTheme`, typography, shapes) and the platform-free components (`BalanceMath`, `SarimComponents`, `SarimCharts`, `SarimRecordTable`, `SkeletonLoaders`) now live in `shared/src/jvmShared`. Platform hooks: fonts via `SarimFonts.install(...)` (Android: `installSarimFonts()` in `app`), avatar photos via `SarimPhotoRenderer` (Android: `CoilPhotoRenderer`).
 
-**Remaining:** `GlassAlertDialog`, `AccordionHistory`, `RecordBadges`, `EditHistoryCard` (move together; they depend on each other), then the tabs and screens (most have no Android imports and can follow), `SarimViewModel` (needs the repository/Firebase split first), `AppShell`/navigation. Android-only pieces to keep behind interfaces: camera, OSM map, PDF/share, Firebase, workers.
+**Phase 3 (done):** `GlassAlertDialog`, `AccordionHistory`, `RecordBadges` and `EditHistoryCard` live in `shared/src/jvmShared`. Dialog/sheet dim and blur-behind go through the `SarimWindowEffects` hook (Android: `installSarimWindowEffects()` in `app`; no-op elsewhere). Helpers that `app` calls must be public, not `internal`, once they live in `shared`.
+
+**Remaining:** the tabs and screens (most have no Android imports and can follow), `SarimViewModel` (needs the repository/Firebase split first), `AppShell`/navigation. Android-only pieces to keep behind interfaces: camera, OSM map, PDF/share, Firebase, workers.
 
 ## Guidance for AI assistants and contributors
 
