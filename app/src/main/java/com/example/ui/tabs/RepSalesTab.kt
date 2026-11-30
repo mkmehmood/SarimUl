@@ -638,7 +638,7 @@ fun RepSalesTab(
       }
       val records = repHistory.map { s ->
         val isCash = s.paymentType == "CASH" || s.mode == "COLLECTION"
-        val dispAmt = if (s.mode == "COLLECTION" || s.mode == "MONEY_OUT") (s.amountReceived.takeIf { it > 0.0 } ?: s.totalValue) else s.totalValue
+        val dispAmt = if (s.mode == "COLLECTION" || s.mode == "MONEY_OUT") SarimLinkEngine.ledgerAmount(s) else s.totalValue
         HistoryRecordDisplay(
           item = s,
           badges = recordBadges(isEdited = s.isEdited, isMerged = s.isMerged, createdBy = s.createdBy, salesRep = if (s.isRepSale) s.repName else null, transferFrom = s.transferFrom ?: s.repTransferFrom, isOldDebt = s.transactionType == "OLD_DEBT"),
@@ -678,7 +678,7 @@ fun RepSalesTab(
 
   sheetRepSale?.let { s ->
     val isCash = s.paymentType == "CASH" || s.mode == "COLLECTION"
-    val sheetDispAmt = if (s.mode == "COLLECTION" || s.mode == "MONEY_OUT") (s.amountReceived.takeIf { it > 0.0 } ?: s.totalValue) else s.totalValue
+    val sheetDispAmt = if (s.mode == "COLLECTION" || s.mode == "MONEY_OUT") SarimLinkEngine.ledgerAmount(s) else s.totalValue
     SarimRecordBottomSheet(
       title = s.customerName,
       subtitle = "${SarimFormat.formatDate(s.dateEpoch)}${if (s.timeStr.isNotBlank()) " · ${s.timeStr}" else ""}",

@@ -317,6 +317,8 @@ fun CustomerDetailsScreen(
           tx.mode == "COLLECTION" -> tx.amountReceived.takeIf { it > 0.0 } ?: tx.totalValue
           else -> tx.totalValue
         }
+        // Row amount = how far this row moves the balance (collections include expired-goods credit), like the web ledger.
+        val rowAmount = if (tx.mode == "COLLECTION") SarimLinkEngine.ledgerAmount(tx) else displayAmount
         val details = buildList {
           if (tx.storeName.isNotBlank()) add("Store" to tx.storeName)
           if (tx.repName.isNotBlank()) add("Rep" to tx.repName)
@@ -348,7 +350,7 @@ fun CustomerDetailsScreen(
           dateEpoch = tx.dateEpoch,
           title = typeLabel,
           subtitle = sub,
-          amountText = SarimFormat.formatRs(displayAmount, privacyHidden = hide),
+          amountText = SarimFormat.formatRs(rowAmount, privacyHidden = hide),
           amountColor = toneColor,
           chipText = if (tx.mode == "SALE") tx.paymentType else tx.mode,
           chipColor = toneColor,

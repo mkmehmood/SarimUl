@@ -1195,7 +1195,7 @@ fun SalesTab(
 }
 
 private fun displaySaleAmount(s: SaleTransactionEntity): Double = when {
-  s.mode == "COLLECTION" || s.mode == "MONEY_OUT" -> s.amountReceived.takeIf { it > 0.0 } ?: s.totalValue
+  s.mode == "COLLECTION" || s.mode == "MONEY_OUT" -> SarimLinkEngine.ledgerAmount(s)
   s.isRepReturn -> s.returnValue
   else -> s.totalValue
 }

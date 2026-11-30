@@ -54,13 +54,19 @@ object StatementData {
   /**
    * Live running balance after each row, walked in statement order (web `_runBal`), instead of the
    * `balanceAfter` snapshot stored when the row was saved (which goes stale after edits / deletes).
+   * Each row moves the balance by its ledger debit minus credit (allocations honored), so the previous
+   * balance plus this row's amount always equals this row's balance.
    */
-  private fun liveBalances(sorted: List<SaleTransactionEntity>, settlements: List<CalculatorSettlementEntity>): Map<String, Double> {
+  private fun liveBalances(
+    sorted: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity>,
+    honor: SarimLinkEngine.AllocHonor,
+  ): Map<String, Double> {
     val reconciled = SarimLinkEngine.reconciledRepReturnIds(settlements)
     var run = 0.0
     val out = HashMap<String, Double>(sorted.size * 2)
     sorted.forEach { t ->
-      run = SarimLinkEngine.round2(run + SarimLinkEngine.debtDelta(t, reconciled))
+      run = SarimLinkEngine.round2(run + SarimLinkEngine.ledgerDelta(t, reconciled, honor))
       out[t.id] = run
     }
     return out
@@ -68,22 +74,6 @@ object StatementData {
   private fun payOrder() = compareBy<PaymentTransactionEntity>({ it.dateEpoch }, { it.createdAt })
 
   private fun isOldDebt(t: SaleTransactionEntity) = t.mode == "OLD_DEBT" || t.transactionType == "OLD_DEBT"
-
-  /**
-   * Web `finance.js::ledgerSplit`. A sale or old-debt row always shows its FULL amount as Debit (old debt is the
-   * customer's earlier credit purchase, never money received); Credit is only the part already paid. Collections,
-   * returns and money-out follow their change in debt. Debit - Credit therefore always equals the row's change in
-   * what the customer owes, so the columns add up to the closing balance.
-   */
-  private fun saleDebitCredit(t: SaleTransactionEntity, delta: Double): Pair<Double, Double> {
-    val isCollection = t.mode == "COLLECTION" || t.isCollection
-    if (t.isRepReturn || t.paymentType == "REP_RETURN" || t.mode == "MONEY_OUT" || t.isMoneyOut || isCollection) {
-      return (if (delta > 0.0) delta else 0.0) to (if (delta < 0.0) -delta else 0.0)
-    }
-    val gross = t.totalValue.coerceAtLeast(0.0)
-    val credit = SarimLinkEngine.round2((gross - delta).coerceAtLeast(0.0))
-    return SarimLinkEngine.round2(delta + credit) to credit
-  }
 
   private fun saleType(t: SaleTransactionEntity): String = when {
     t.isRepReturn -> "REP_RETURN"
@@ -180,7 +170,8 @@ object StatementData {
     settlements: List<CalculatorSettlementEntity> = emptyList(),
   ): StatementSpec {
     val sorted = allSales.filter { !it.isDeleted }.sortedWith(saleOrder())
-    val live = liveBalances(sorted, settlements)
+    val honor = SarimLinkEngine.allocHonor(sorted)
+    val live = liveBalances(sorted, settlements, honor)
     val reconciledReturns = SarimLinkEngine.reconciledRepReturnIds(settlements)
     val inside = sorted.filter { inRange(it.dateEpoch, from, to) }
     val prior = sorted.lastOrNull { it.dateEpoch < SarimFormat.startOfDay(from) }
@@ -193,7 +184,9 @@ object StatementData {
         add(StatementShare.StatementLine("Prior", "OPENING", "Opening Balance", "", "", if (abs(opening) < 0.01) "SETTLED" else amt(abs(opening), hide)))
       }
       inside.forEach { t ->
-        val (d, c) = saleDebitCredit(t, SarimLinkEngine.debtDelta(t, reconciledReturns))
+        val split = SarimLinkEngine.ledgerSplit(t, t.totalValue, reconciledReturns, honor)
+        val d = split.debit
+        val c = split.credit
         totDebit += d
         totCredit += c
         add(
@@ -349,7 +342,7 @@ object StatementData {
     settlements: List<CalculatorSettlementEntity> = emptyList(),
   ): DayInvoiceData? {
     val sorted = allSales.filter { !it.isDeleted }.sortedWith(saleOrder())
-    val live = liveBalances(sorted, settlements)
+    val live = liveBalances(sorted, settlements, SarimLinkEngine.allocHonor(sorted))
     val day = sorted.filter { SarimFormat.dateInput(it.dateEpoch) == dayKey }
     if (day.isEmpty()) return null
     val opening = sorted.lastOrNull { SarimFormat.dateInput(it.dateEpoch) < dayKey }?.let { live[it.id] } ?: 0.0

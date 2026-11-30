@@ -379,6 +379,9 @@ object SarimLinkEngine {
     settlements: List<CalculatorSettlementEntity> = emptyList(),
   ): Map<String, Double> {
     val reconciledReturns = reconciledRepReturnIds(settlements)
+    // Web `_runBal`: every row moves the balance by exactly its ledger debit minus credit, so
+    // "balance after previous row" + "this row's amount" always equals "balance after this row".
+    val honor = allocHonor(sales)
     val out = HashMap<String, Double>(sales.size * 2)
     sales.withIndex()
       .filter { !it.value.isDeleted && it.value.customerName.isNotBlank() }
@@ -394,11 +397,108 @@ object SarimLinkEngine {
             { it.index },
           ),
         ).forEach { (_, s) ->
-          run = round2(run + debtDelta(s, reconciledReturns))
+          run = round2(run + ledgerDelta(s, reconciledReturns, honor))
           out[s.id] = run
         }
       }
     return out
+  }
+
+  /** Collection rows (web `_isCol`): bulk collections and partial payments. */
+  private fun isCollectionRow(t: SaleTransactionEntity): Boolean = t.mode == "COLLECTION" || t.isCollection
+
+  /**
+   * Port of web `finance.js::allocHonor`. A collection that was allocated to credit sales stores only its
+   * unapplied cash, while each paid sale stores what it received. To show every row with its FULL amount
+   * (like a paper ledger) the allocated part is added back to the sale row and taken off the collection row.
+   * [bySale] / [byCol] always hold the same total, so they cancel out in the party's closing balance.
+   */
+  class AllocHonor(val bySale: Map<String, Double>, val byCol: Map<String, Double>) {
+    fun toSale(id: String): Double = bySale[id] ?: 0.0
+    fun fromCollection(id: String): Double = byCol[id] ?: 0.0
+  }
+
+  fun allocHonor(records: List<SaleTransactionEntity>): AllocHonor {
+    val list = records.filter { !it.isDeleted && it.id.isNotBlank() }
+    val byId = list.associateBy { it.id }
+    val perSale = LinkedHashMap<String, MutableList<Pair<String, Double>>>()
+    list.forEach { c ->
+      if (!isCollectionRow(c)) return@forEach
+      JsonCodecs.decodeAllocations(c.allocationsJson).forEach { a ->
+        val sale = byId[a.saleId] ?: return@forEach
+        val entry = JsonCodecs.decodeCollectionAllocs(sale.collectionAllocsJson).firstOrNull { it.cid == c.id }
+          ?: return@forEach
+        perSale.getOrPut(sale.id) { mutableListOf() }
+          .add(c.id to minOf(a.amount.coerceAtLeast(0.0), entry.amount.coerceAtLeast(0.0)))
+      }
+    }
+    val bySale = HashMap<String, Double>()
+    val byCol = HashMap<String, Double>()
+    perSale.forEach { (saleId, pairs) ->
+      val sale = byId[saleId] ?: return@forEach
+      val cap = if (sale.creditReceived) {
+        if (sale.totalValue > 0.0) sale.totalValue else Double.POSITIVE_INFINITY
+      } else sale.partialPaymentReceived.coerceAtLeast(0.0)
+      val sum = pairs.sumOf { it.second }
+      val factor = if (sum > cap && sum > 0.0) cap / sum else 1.0
+      pairs.forEach { (cid, amt) ->
+        val h = round2(amt * factor)
+        bySale[saleId] = round2((bySale[saleId] ?: 0.0) + h)
+        byCol[cid] = round2((byCol[cid] ?: 0.0) + h)
+      }
+    }
+    return AllocHonor(bySale, byCol)
+  }
+
+  /** Port of web `finance.js::ledgerDelta`: the row's change in what the party owes, with allocations honored. */
+  fun ledgerDelta(
+    t: SaleTransactionEntity,
+    reconciledReturnIds: Set<String> = emptySet(),
+    honor: AllocHonor? = null,
+  ): Double {
+    val d = debtDelta(t, reconciledReturnIds)
+    if (honor == null) return d
+    if (isCollectionRow(t)) return round2(d - honor.fromCollection(t.id))
+    if (t.isRepReturn || t.paymentType == "REP_RETURN" || t.isMerged) return d
+    return round2(d + honor.toSale(t.id))
+  }
+
+  class LedgerSplit(val debit: Double, val credit: Double, val delta: Double)
+
+  /**
+   * Port of web `finance.js::ledgerSplit`. A sale shows its full value as debit and the part already paid as
+   * credit; collections, returns and money-out follow their change in debt. debit - credit == delta.
+   */
+  fun ledgerSplit(
+    t: SaleTransactionEntity,
+    grossValue: Double,
+    reconciledReturnIds: Set<String> = emptySet(),
+    honor: AllocHonor? = null,
+  ): LedgerSplit {
+    val delta = ledgerDelta(t, reconciledReturnIds, honor)
+    val flowRow = t.isRepReturn || t.paymentType == "REP_RETURN" || t.mode == "MONEY_OUT" || t.isMoneyOut || isCollectionRow(t)
+    if (flowRow) return LedgerSplit(if (delta > 0.0) delta else 0.0, if (delta < 0.0) -delta else 0.0, delta)
+    val gross = grossValue.coerceAtLeast(0.0)
+    val credit = round2((gross - delta).coerceAtLeast(0.0))
+    return LedgerSplit(round2(delta + credit), credit, delta)
+  }
+
+  /**
+   * The amount a ledger row shows. A collection shows cash received plus any expired-goods credit (web `rAmt`),
+   * which is exactly how far it lowers the balance once its allocations are honored.
+   */
+  fun ledgerAmount(t: SaleTransactionEntity): Double = when {
+    t.isRepReturn || t.paymentType == "REP_RETURN" -> t.returnValue.takeIf { it > 0.0 } ?: t.totalValue
+    isCollectionRow(t) -> {
+      val pay = when {
+        t.collectedAmount > 0.0 -> t.collectedAmount
+        t.amountReceived > 0.0 -> t.amountReceived
+        else -> t.totalValue
+      }
+      round2(pay + t.expiredValue.coerceAtLeast(0.0))
+    }
+    t.mode == "MONEY_OUT" || t.isMoneyOut -> t.amountReceived.takeIf { it > 0.0 } ?: t.totalValue
+    else -> t.totalValue
   }
 
   /** Web `tx-date.js::txOpeningRank`: merged opening rows first, then old debt, then everything else. */
