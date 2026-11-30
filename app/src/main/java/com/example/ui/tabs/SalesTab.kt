@@ -1032,7 +1032,7 @@ fun SalesTab(
         val subtitle = when {
           s.isRepReturn -> "Exp ${SarimFormat.formatKg(s.expiredQtyKg)} · Ret ${SarimFormat.formatKg(s.returnedQtyKg)}"
           s.isRepTransfer -> "${SarimFormat.formatKg(s.quantityKg)} · From ${s.repTransferFrom ?: "Rep"}"
-          s.mode == "SALE" -> "${SarimFormat.formatKg(s.quantityKg)} · ${s.storeName}${if (isRepLink) " · Rep" else ""}"
+          s.mode == "SALE" -> "${SarimFormat.formatKg(s.quantityKg)} · ${s.storeName}${if (isRepLink) " · Rep" else ""}${if (hasDistinctSupplyDate(s)) " · Supply ${SarimFormat.formatDate(SarimFormat.parseDateInput(s.supplyDate) ?: s.dateEpoch)}" else ""}"
           else -> s.mode
         }
         HistoryRecordDisplay(
@@ -1205,6 +1205,7 @@ private fun buildSaleMetrics(s: SaleTransactionEntity, hideMoney: Boolean, balan
   if (balanceAfter != null) add("Balance after" to balanceStatusText(balanceAfter, hideMoney, showSymbol = false))
   add("Mode" to s.mode)
   if (s.storeName.isNotBlank()) add("Store" to s.storeName)
+  if (hasDistinctSupplyDate(s)) add("Supply Date" to SarimFormat.formatDate(SarimFormat.parseDateInput(s.supplyDate) ?: s.dateEpoch))
   when {
     s.isRepReturn -> {
       add("Rep" to s.repName.ifBlank { s.customerName })
@@ -1232,6 +1233,13 @@ private fun buildSaleMetrics(s: SaleTransactionEntity, hideMoney: Boolean, balan
   }
 }
 
+/** Web parity: "Supply Date" is shown only when it differs from the recorded date. */
+internal fun hasDistinctSupplyDate(s: SaleTransactionEntity): Boolean {
+  if (s.mode != "SALE" || s.isRepReturn || s.supplyDate.isBlank()) return false
+  val rec = s.dateStr.ifBlank { SarimFormat.dateInput(s.dateEpoch) }
+  return s.supplyDate != rec
+}
+
 private fun loadSaleIntoEditor(
   s: SaleTransactionEntity,
   onSetEditing: (String) -> Unit,
@@ -1250,7 +1258,8 @@ private fun loadSaleIntoEditor(
   onSetRepRet: (String) -> Unit,
 ) {
   onSetEditing(s.id)
-  onSetDate(s.dateEpoch)
+  // Web parity: the editor's date field is the supply date; the record date itself is kept on save.
+  onSetDate(SarimFormat.parseDateInput(s.supplyDate) ?: s.dateEpoch)
   val rep = s.repName.takeIf { it.isNotBlank() && !it.equals("NONE", true) && !it.equals("ADMIN", true) } ?: "Direct"
   onSetRep(rep)
   onSetCustomer(s.customerName)

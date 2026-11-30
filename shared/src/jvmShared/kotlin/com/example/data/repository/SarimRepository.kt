@@ -1708,7 +1708,11 @@ class SarimRepository(
     val allSalesNow = dao.getAllSales()
     val allSettlementsNow = dao.getAllSettlements()
     val txId = editingId ?: SarimUuid.generateUUID(SarimUuid.PREFIX_SALE, tsMs = now)
-    val dateStr = SarimFormat.dateInput(dateEpoch)
+    // Web parity (saveCustomerSale): the record date/time is the device date at entry and is kept on edit;
+    // the picked date is only the supply date (what the inventory check reads).
+    val recordEpoch = existing?.dateEpoch ?: now
+    val dateStr = existing?.dateStr?.takeIf { it.isNotBlank() } ?: SarimFormat.dateInput(recordEpoch)
+    val supplyStr = SarimFormat.dateInput(dateEpoch)
     val saleCol = if (isRepSale) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES
 
     // Compute Goods Credit on Collection expired qty (matches web planGoodsCredit)
@@ -1838,6 +1842,7 @@ class SarimRepository(
       val changes = SarimLinkEngine.buildEditDiffs(
         listOf(
           QuadrupleDiff("dateStr", "Date", existing.dateStr, dateStr),
+          QuadrupleDiff("supplyDate", "Supply Date", existing.supplyDate.ifBlank { existing.dateStr }, supplyStr),
           QuadrupleDiff("mode", "Mode", existing.mode, mode),
           QuadrupleDiff("customerName", "Customer", existing.customerName, effectiveCustomerName),
           QuadrupleDiff("store", "Store", existing.storeName, store?.name ?: ""),
@@ -1854,7 +1859,7 @@ class SarimRepository(
 
     val saleEntity = SaleTransactionEntity(
       id = txId,
-      dateEpoch = dateEpoch,
+      dateEpoch = recordEpoch,
       mode = mode,
       customerId = cust?.id ?: "",
       customerName = effectiveCustomerName,
@@ -1876,7 +1881,7 @@ class SarimRepository(
       latitude = lat,
       longitude = lng,
       dateStr = dateStr,
-      supplyDate = dateStr,
+      supplyDate = supplyStr,
       timeStr = existing?.timeStr?.takeIf { it.isNotBlank() } ?: SarimFormat.formatTime(now),
       customerPhone = cust?.phone ?: "",
       creditReceived = (effectivePaymentType == "CASH" || mode == "COLLECTION" ||
@@ -1916,7 +1921,7 @@ class SarimRepository(
         dao.upsertLedgerEntry(
           DailyLedgerEntity(
             id = ledgerId,
-            dateEpoch = dateEpoch,
+            dateEpoch = recordEpoch,
             type = ledgerType,
             amount = amt,
             mode = "Cash",
@@ -4043,7 +4048,7 @@ class SarimRepository(
           "dateEpoch" -> {
             val epoch = newValue.toLongOrNull() ?: return false
             val ds = SarimFormat.dateInput(epoch)
-            sale.copy(dateEpoch = epoch, dateStr = ds, supplyDate = ds, syncPending = true, updatedAt = now)
+            sale.copy(dateEpoch = epoch, dateStr = ds, syncPending = true, updatedAt = now)
           }
           "creditReceived" -> {
             val flag = newValue.equals("true", ignoreCase = true) || newValue == "1"

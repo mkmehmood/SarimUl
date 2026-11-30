@@ -321,6 +321,7 @@ fun CustomerDetailsScreen(
         val rowAmount = if (tx.mode == "COLLECTION") SarimLinkEngine.ledgerAmount(tx) else displayAmount
         val details = buildList {
           if (tx.storeName.isNotBlank()) add("Store" to tx.storeName)
+          if (com.example.ui.tabs.hasDistinctSupplyDate(tx)) add("Supply Date" to SarimFormat.formatDate(SarimFormat.parseDateInput(tx.supplyDate) ?: tx.dateEpoch))
           if (tx.repName.isNotBlank()) add("Rep" to tx.repName)
           if (isReturn) {
             if (tx.returnedQtyKg > 0.0) add("Returned Qty" to SarimFormat.formatKg(tx.returnedQtyKg))

@@ -27,6 +27,12 @@ object SarimFormat {
     return dateInputFmt.get()!!.format(Date(epochMillis))
   }
 
+  /** Parses a yyyy-MM-dd string (as written by [dateInput]); null when blank or malformed. */
+  fun parseDateInput(raw: String): Long? {
+    if (raw.isBlank()) return null
+    return runCatching { dateInputFmt.get()!!.parse(raw.trim())?.time }.getOrNull()
+  }
+
   fun formatMonthYear(epochMillis: Long): String {
     return monthYearFmt.get()!!.format(Date(epochMillis)).uppercase(Locale.US)
   }
