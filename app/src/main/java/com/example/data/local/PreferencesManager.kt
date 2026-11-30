@@ -35,7 +35,7 @@ data class UserPrefs(
   val lastHandledYearCloseSignal: Long = 0L,
 )
 
-class PreferencesManager(private val context: Context) {
+class PreferencesManager(private val context: Context) : LastSyncStore {
   private object Keys {
     val THEME = stringPreferencesKey("theme_mode")
     val HAPTIC = stringPreferencesKey("haptic_intensity")
@@ -105,7 +105,7 @@ class PreferencesManager(private val context: Context) {
     context.dataStore.edit { it[Keys.OVERVIEW_PANEL] = panel.name }
   }
 
-  suspend fun setLastSync(millis: Long) {
+  override suspend fun setLastSync(millis: Long) {
     context.dataStore.edit { it[Keys.LAST_SYNC] = millis }
   }
 

@@ -1,13 +1,11 @@
 package com.example.data.remote
 
-import android.util.Base64
 import com.example.data.local.*
 import com.example.data.model.EditHistoryEntry
 import com.example.data.model.FormulaIngredient
 import com.example.data.repository.SarimLinkEngine
 import com.example.data.repository.SarimMixCalcRecords
 import com.example.util.SarimFormat
-import com.google.firebase.Timestamp
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -216,10 +214,13 @@ object SarimWebSchema {
     return sdf.format(Date(ms))
   }
 
+  /** Lets a platform layer (Firestore) convert its own timestamp type to epoch millis. */
+  @Volatile var externalEpochReader: ((Any) -> Long?)? = null
+
   fun parseEpoch(value: Any?, fallbackDateStr: String? = null): Long {
+    if (value != null) externalEpochReader?.invoke(value)?.let { return it }
     when (value) {
       is Number -> return value.toLong()
-      is Timestamp -> return value.toDate().time
       is Date -> return value.time
       is String -> {
         value.toLongOrNull()?.let { return it }
@@ -255,11 +256,10 @@ object SarimWebSchema {
   }
 
   /** Matches web `btoa(unescape(encodeURIComponent(key))).replace(/[+/=]/g, ...)` */
+  @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
   fun photoDocId(photoKey: String): String =
-    Base64.encodeToString(
-      photoKey.toByteArray(Charsets.UTF_8),
-      Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
-    )
+    kotlin.io.encoding.Base64.UrlSafe.withPadding(kotlin.io.encoding.Base64.PaddingOption.ABSENT)
+      .encode(photoKey.toByteArray(Charsets.UTF_8))
 
   fun editHistoryToMaps(rawJson: String): List<Map<String, Any?>> =
     JsonCodecs.decodeEditHistory(rawJson).map { item ->

@@ -77,8 +77,8 @@ data class DatabaseStructureSnapshot(
 
 class SarimSyncAndBackupRepository(
   private val dao: SarimDao,
-  private val syncManager: FirebaseSyncManager,
-  private val prefs: PreferencesManager,
+  private val syncManager: SyncRemote,
+  private val prefs: LastSyncStore,
   private val safeReader: SafeSqliteCacheReader = SafeSqliteCacheReader(dao),
   val uuidRegistry: UuidSyncRegistry = UuidSyncRegistry(RoomKvStorePersistence(dao, safeReader)),
 ) {
@@ -350,7 +350,7 @@ class SarimSyncAndBackupRepository(
     isGated: Boolean = false,
     session: AccountSessionInfo? = null,
   ): Result<Int> {
-    val user = syncManager.currentUser()
+    val user = syncManager.currentSyncUser()
       ?: return Result.failure(IllegalStateException("Sign in to sync with cloud."))
     val whoUid = session?.uid?.takeIf { it.isNotBlank() } ?: user.uid
     val whoName = session?.name?.takeIf { it.isNotBlank() }

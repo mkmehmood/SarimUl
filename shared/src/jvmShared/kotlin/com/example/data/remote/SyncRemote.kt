@@ -1,0 +1,50 @@
+package com.example.data.remote
+
+import com.example.data.local.AppAccountEntity
+import com.example.data.local.ApprovalRequestEntity
+import com.example.data.local.DeletionTombstoneEntity
+import com.example.data.local.NdappOutboxEntity
+
+/** Minimal view of the signed-in user needed by the sync layer (no Firebase types). */
+interface SyncUser {
+  val uid: String
+  val displayName: String?
+  val email: String?
+}
+
+data class PendingSubmitItem(
+  val collection: String,
+  val docId: String,
+  val action: String, // "set" | "delete"
+  val data: Map<String, Any?>?,
+  val isEdit: Boolean = false,
+)
+
+/** Remote (cloud) operations the repositories depend on. Android implements this with Firestore. */
+interface SyncRemote {
+  fun currentSyncUser(): SyncUser?
+  suspend fun resolveWorkspaceRootUid(): String
+  suspend fun pushCollectionBatch(collectionName: String, docs: List<Pair<String, Map<String, Any?>>>): Result<Int>
+  suspend fun pushSingletonDoc(collectionName: String, docId: String, data: Map<String, Any?>): Result<Unit>
+  suspend fun fetchSingletonDoc(collectionName: String, docId: String): Result<Map<String, Any>?>
+  suspend fun fetchCollectionDocs(collectionName: String): Result<List<Pair<String, Map<String, Any>>>>
+  suspend fun fetchSingleCloudDoc(collection: String, docId: String): Result<Map<String, Any>?>
+  suspend fun commitCollectionChanges(collection: String, deleteIds: List<String>, writes: List<Map<String, Any?>>): Result<Int>
+  suspend fun pushDeletionTombstones(tombstones: List<DeletionTombstoneEntity>): Result<Int>
+  suspend fun purgeDeletionTombstones(): Result<Int>
+  suspend fun emitSyncUpdate(collections: Collection<String>)
+  suspend fun submitPendingBatch(items: List<PendingSubmitItem>, whoUid: String, whoName: String, whoEmail: String): Result<Int>
+  suspend fun loadWorkspaceAccounts(wsUid: String): Result<List<AppAccountEntity>>
+  suspend fun fetchOwnPendingDocs(selfUid: String): Result<List<Pair<String, Map<String, Any>>>>
+  suspend fun drainOutboxOp(
+    op: NdappOutboxEntity,
+    isGated: Boolean = false,
+    whoUid: String = "",
+    whoName: String = "",
+    whoEmail: String = "",
+    isEdit: Boolean = false,
+  ): Result<Unit>
+  suspend fun discardApprovalsBatch(items: List<ApprovalRequestEntity>, deciderUid: String, deciderName: String): Result<Int>
+  suspend fun commitApprovalsBatch(items: List<ApprovalRequestEntity>, deciderUid: String, deciderName: String): Result<Int>
+  suspend fun deleteOwnPendingDoc(pendingId: String)
+}

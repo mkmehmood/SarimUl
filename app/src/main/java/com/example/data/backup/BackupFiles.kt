@@ -11,27 +11,23 @@ import java.io.File
 
 /** File helpers for encrypted `.gznd` backups: download, open-with and share. */
 object BackupFiles {
-  const val EXTENSION = "gznd"
+  const val EXTENSION = BackupNames.EXTENSION
 
   /**
    * A MIME type no system registry maps to an extension. With `application/octet-stream` Android's
    * file picker / MediaStore append `.bin`, which broke the `.gznd` name.
    */
-  const val MIME = "application/x-gznd-backup"
+  const val MIME = BackupNames.MIME
 
-  private val BACKUP_NAME = Regex("\\.(gznd|gnzd)(\\.(bin|dat|txt))?$")
 
   /**
    * Accepts `.gznd` (and the mistyped `.gnzd`), plus the `.gznd.bin` / `.gznd.txt` names that
    * Android pickers and downloads add to files with an unknown type.
    */
-  fun hasBackupExtension(name: String?): Boolean {
-    val n = name?.trim()?.lowercase().orEmpty()
-    return BACKUP_NAME.containsMatchIn(n)
-  }
+  fun hasBackupExtension(name: String?): Boolean = BackupNames.hasBackupExtension(name)
 
   /** True only for a clean `.gznd` name (used to detect a provider that appended an extension). */
-  fun isExactBackupName(name: String?): Boolean = name?.trim()?.lowercase()?.endsWith(".gznd") == true
+  fun isExactBackupName(name: String?): Boolean = BackupNames.isExactBackupName(name)
 
   /** Display name of a content/file URI, or its last path segment. */
   fun displayName(context: Context, uri: Uri): String? {

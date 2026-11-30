@@ -4,7 +4,7 @@ import com.example.data.local.DeletionTombstoneEntity
 import com.example.data.local.KvStoreEntity
 import com.example.data.local.SarimDao
 import com.example.data.model.SarimUuid
-import com.example.data.remote.FirebaseSyncManager
+import com.example.data.remote.SyncRemote
 import com.example.data.remote.SarimWebPullMappers
 import com.example.data.remote.SarimWebSchema
 import com.example.data.repository.SarimRepository
@@ -46,7 +46,7 @@ class SarimBackupService(
   private val syncRepo: SarimSyncAndBackupRepository,
   private val repository: SarimRepository,
   private val dao: SarimDao,
-  private val syncManager: FirebaseSyncManager,
+  private val syncManager: SyncRemote,
 ) {
   companion object {
     /**
@@ -55,7 +55,7 @@ class SarimBackupService(
      */
     fun isAllowedEncryptedUpload(fileName: String?, bytes: ByteArray): Boolean {
       val cleanName = fileName?.trim().orEmpty()
-      if (cleanName.isNotEmpty() && !BackupFiles.hasBackupExtension(cleanName)) {
+      if (cleanName.isNotEmpty() && !BackupNames.hasBackupExtension(cleanName)) {
         return false
       }
       return SarimBackupCrypto.looksEncrypted(bytes)

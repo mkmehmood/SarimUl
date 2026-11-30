@@ -106,14 +106,6 @@ sealed interface AdminPasswordUpdateResult {
   data class Failure(val message: String) : AdminPasswordUpdateResult
 }
 
-data class PendingSubmitItem(
-  val collection: String,
-  val docId: String,
-  val action: String, // "set" | "delete"
-  val data: Map<String, Any?>?,
-  val isEdit: Boolean = false,
-)
-
 data class LiveConfigDocCloudState(
   val exists: Boolean,
   val presentFields: Set<String> = emptySet(),
@@ -195,7 +187,11 @@ class FirebaseSyncManager(
   private val appContext: Context? = null,
   db: FirebaseFirestore? = null,
   auth: FirebaseAuth? = null,
-) {
+) : SyncRemote {
+  init {
+    SarimWebSchema.externalEpochReader = { v -> (v as? Timestamp)?.toDate()?.time }
+  }
+
   private val _db: FirebaseFirestore? = db ?: runCatching {
     if (appContext == null || FirebaseApp.getApps(appContext).isNotEmpty()) {
       FirebaseFirestore.getInstance()
@@ -238,6 +234,14 @@ class FirebaseSyncManager(
   }
 
   fun currentUser(): FirebaseUser? = _auth?.currentUser
+
+  override fun currentSyncUser(): SyncUser? = _auth?.currentUser?.let { u ->
+    object : SyncUser {
+      override val uid: String get() = u.uid
+      override val displayName: String? get() = u.displayName
+      override val email: String? get() = u.email
+    }
+  }
 
   fun currentAuthProviders(): Set<String> =
     _auth?.currentUser?.providerData
@@ -295,7 +299,7 @@ class FirebaseSyncManager(
   /**
    * Mirrors `dataRootUid()` from web repo `modules/business.js`.
    */
-  suspend fun resolveWorkspaceRootUid(): String {
+  override suspend fun resolveWorkspaceRootUid(): String {
     val uid = requireUserId()
     cachedWorkspaceUid?.let { (forUid, ownerUid) ->
       if (forUid == uid) return ownerUid
@@ -1118,7 +1122,7 @@ class FirebaseSyncManager(
     writeAccountsIndex(wsUid, list)
   }
 
-  suspend fun loadWorkspaceAccounts(wsUid: String): Result<List<AppAccountEntity>> {
+  override suspend fun loadWorkspaceAccounts(wsUid: String): Result<List<AppAccountEntity>> {
     if (!isFirebaseConfigured) {
       return Result.failure(IllegalStateException("Firebase is not configured."))
     }
@@ -1429,7 +1433,7 @@ class FirebaseSyncManager(
   // Sync Ping & Collection Push / Pull / Pending / Approvals
   // =====================================================================
 
-  suspend fun emitSyncUpdate(collections: Collection<String>) {
+  override suspend fun emitSyncUpdate(collections: Collection<String>) {
     if (!isFirebaseConfigured || _auth?.currentUser == null || collections.isEmpty()) return
     val now = System.currentTimeMillis()
     if (now - lastEmitPingAt <= 2000L) return
@@ -1507,7 +1511,7 @@ class FirebaseSyncManager(
    * Year close / restore (web `_commitMergedBatch`): delete [deleteIds] and write [writes] in
    * batches of 400. Documents are written exactly as given, so flags such as `isMerged` survive.
    */
-  suspend fun commitCollectionChanges(
+  override suspend fun commitCollectionChanges(
     collection: String,
     deleteIds: List<String>,
     writes: List<Map<String, Any?>>,
@@ -1542,7 +1546,7 @@ class FirebaseSyncManager(
   }
 
   /** Year close hard-deletes tombstones (web "Purging deleted records"). */
-  suspend fun purgeDeletionTombstones(): Result<Int> {
+  override suspend fun purgeDeletionTombstones(): Result<Int> {
     var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/${SarimWebSchema.COL_DELETIONS}"
     return try {
       val rootUid = resolveWorkspaceRootUid()
@@ -1564,7 +1568,7 @@ class FirebaseSyncManager(
     }
   }
 
-  suspend fun submitPendingBatch(
+  override suspend fun submitPendingBatch(
     items: List<PendingSubmitItem>,
     whoUid: String,
     whoName: String,
@@ -1611,7 +1615,7 @@ class FirebaseSyncManager(
     }
   }
 
-  suspend fun commitApprovalsBatch(
+  override suspend fun commitApprovalsBatch(
     items: List<ApprovalRequestEntity>,
     deciderUid: String,
     deciderName: String,
@@ -1686,7 +1690,7 @@ class FirebaseSyncManager(
     }
   }
 
-  suspend fun discardApprovalsBatch(
+  override suspend fun discardApprovalsBatch(
     items: List<ApprovalRequestEntity>,
     deciderUid: String,
     deciderName: String,
@@ -1725,7 +1729,7 @@ class FirebaseSyncManager(
     }
   }
 
-  suspend fun deleteOwnPendingDoc(pendingId: String) {
+  override suspend fun deleteOwnPendingDoc(pendingId: String) {
     val rootUid = runCatching { resolveWorkspaceRootUid() }.getOrNull() ?: return
     runCatching {
       db.collection("users").document(rootUid)
@@ -1734,7 +1738,7 @@ class FirebaseSyncManager(
     }
   }
 
-  suspend fun fetchSingleCloudDoc(collection: String, docId: String): Result<Map<String, Any>?> {
+  override suspend fun fetchSingleCloudDoc(collection: String, docId: String): Result<Map<String, Any>?> {
     var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/$collection/$docId"
     return try {
       val rootUid = resolveWorkspaceRootUid()
@@ -1752,7 +1756,7 @@ class FirebaseSyncManager(
     }
   }
 
-  suspend fun pushCollectionBatch(
+  override suspend fun pushCollectionBatch(
     collectionName: String,
     docs: List<Pair<String, Map<String, Any?>>>,
   ): Result<Int> {
@@ -1786,7 +1790,7 @@ class FirebaseSyncManager(
     }
   }
 
-  suspend fun pushSingletonDoc(
+  override suspend fun pushSingletonDoc(
     collectionName: String,
     docId: String,
     data: Map<String, Any?>,
@@ -1810,7 +1814,7 @@ class FirebaseSyncManager(
     }
   }
 
-  suspend fun fetchSingletonDoc(
+  override suspend fun fetchSingletonDoc(
     collectionName: String,
     docId: String,
   ): Result<Map<String, Any>?> {
@@ -1832,7 +1836,7 @@ class FirebaseSyncManager(
     }
   }
 
-  suspend fun fetchCollectionDocs(collectionName: String): Result<List<Pair<String, Map<String, Any>>>> {
+  override suspend fun fetchCollectionDocs(collectionName: String): Result<List<Pair<String, Map<String, Any>>>> {
     var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/$collectionName"
     return try {
       val rootUid = resolveWorkspaceRootUid()
@@ -1856,7 +1860,7 @@ class FirebaseSyncManager(
     }
   }
 
-  suspend fun fetchOwnPendingDocs(selfUid: String): Result<List<Pair<String, Map<String, Any>>>> {
+  override suspend fun fetchOwnPendingDocs(selfUid: String): Result<List<Pair<String, Map<String, Any>>>> {
     var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/pending"
     return try {
       val rootUid = resolveWorkspaceRootUid()
@@ -1877,7 +1881,7 @@ class FirebaseSyncManager(
     }
   }
 
-  suspend fun pushDeletionTombstones(tombstones: List<DeletionTombstoneEntity>): Result<Int> {
+  override suspend fun pushDeletionTombstones(tombstones: List<DeletionTombstoneEntity>): Result<Int> {
     if (tombstones.isEmpty()) return Result.success(0)
     var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/deletions"
     return try {
@@ -1940,13 +1944,13 @@ class FirebaseSyncManager(
   /**
    * Mirrors `_drainOutbox()` in `modules/business.js`, with gated-session routing into `/pending`.
    */
-  suspend fun drainOutboxOp(
+  override suspend fun drainOutboxOp(
     op: NdappOutboxEntity,
-    isGated: Boolean = false,
-    whoUid: String = "",
-    whoName: String = "",
-    whoEmail: String = "",
-    isEdit: Boolean = false,
+    isGated: Boolean,
+    whoUid: String,
+    whoName: String,
+    whoEmail: String,
+    isEdit: Boolean,
   ): Result<Unit> {
     val rootUid = try {
       resolveWorkspaceRootUid()
