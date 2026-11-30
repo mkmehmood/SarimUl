@@ -20,7 +20,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.example.data.local.JsonCodecs
 import com.example.data.local.RawMaterialPurchaseEntity
 import com.example.data.repository.SarimLinkEngine
@@ -91,7 +90,13 @@ fun AddEntityScreen(
           contentAlignment = Alignment.Center,
         ) {
           if (!currentPhoto.isNullOrBlank()) {
-            AsyncImage(model = com.example.util.rememberPhotoModel(currentPhoto.orEmpty(), 1024).value, contentDescription = "Entity photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            val photoRenderer = LocalSarimPhotoRenderer.current
+            val photoModel = photoRenderer?.rememberModel(currentPhoto.orEmpty(), 1024)
+            if (photoRenderer != null && photoModel != null) {
+              photoRenderer.Image(photoModel, "Entity photo", Modifier.fillMaxSize())
+            } else {
+              Text(SarimFormat.initials(name.ifBlank { "EN" }), color = palette.green, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            }
           } else {
             Text(SarimFormat.initials(name.ifBlank { "EN" }), color = palette.green, fontWeight = FontWeight.Bold, fontSize = 20.sp)
           }
