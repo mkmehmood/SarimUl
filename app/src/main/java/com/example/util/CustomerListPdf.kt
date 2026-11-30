@@ -25,18 +25,22 @@ data class CustomerListRow(
 object CustomerListPdf {
   /** Builds rows from the customer records and their sales (debit − credit = running balance). */
   fun rowsFor(customers: List<CustomerEntity>, sales: List<SaleTransactionEntity>): List<CustomerListRow> {
-    val lastByCustomer = sales.filter { !it.isDeleted }.groupBy { it.customerName.trim().lowercase() }
-      .mapValues { (_, v) -> v.maxOf { it.dateEpoch } }
+    val byCustomer = sales.filter { !it.isDeleted }.groupBy { com.example.data.repository.SarimLinkEngine.liveKey(it.customerName, it.isRepSale) }
+    val live = com.example.data.repository.SarimLinkEngine.liveBalances(sales)
     return customers.filter { !it.isDeleted }.map { c ->
-      val credit = c.totalReceived.coerceAtLeast(0.0)
+      val key = com.example.data.repository.SarimLinkEngine.liveKey(c.name, c.isRepCustomer)
+      val rows = byCustomer[key].orEmpty()
+      // Same logic as the customer screen: live debt, received from the actual rows (never a stale stored total).
+      val debt = if (rows.isNotEmpty()) (live[key] ?: 0.0).coerceAtLeast(0.0) else c.currentCredit.coerceAtLeast(0.0)
+      val received = if (rows.isNotEmpty()) com.example.data.repository.SarimLinkEngine.periodTotals(rows).second else c.totalReceived.coerceAtLeast(0.0)
       CustomerListRow(
         name = c.name,
         phone = c.phone.ifBlank { "N/A" },
         address = c.address.ifBlank { "N/A" },
-        debit = c.currentCredit + credit,
-        credit = credit,
-        qty = c.totalQuantityKg,
-        lastSaleEpoch = lastByCustomer[c.name.trim().lowercase()],
+        debit = debt + received,
+        credit = received,
+        qty = if (rows.isNotEmpty()) rows.filter { it.mode == "SALE" }.sumOf { it.quantityKg } else c.totalQuantityKg,
+        lastSaleEpoch = rows.maxOfOrNull { it.dateEpoch },
       )
     }.sortedByDescending { it.net }
   }

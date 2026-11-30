@@ -167,6 +167,62 @@ object SarimLinkEngine {
     return totals
   }
 
+  /**
+   * Every customer with their debt taken from live transactions (never below zero), so every screen, report and
+   * metric reads the same figure. Until the first sales arrive on this device the stored values are kept.
+   */
+  fun withLiveDebt(
+    customers: List<com.example.data.local.CustomerEntity>,
+    sales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity> = emptyList(),
+  ): List<com.example.data.local.CustomerEntity> {
+    if (sales.isEmpty()) return customers
+    val live = liveBalances(sales, settlements)
+    return customers.map { c ->
+      val key = liveKey(c.name, c.isRepCustomer)
+      if (key in live || c.currentCredit < -0.01) {
+        val debt = (live[key] ?: 0.0).coerceAtLeast(0.0)
+        if (kotlin.math.abs(debt - c.currentCredit) > 0.001) c.copy(currentCredit = debt) else c
+      } else c
+    }
+  }
+
+  /**
+   * (total sale, total received, money out) for a customer's rows, so Debt = Total Sale + Money Out - Received.
+   * Old debt is the customer's earlier credit purchase: it counts as a sale, and as received only if actually paid.
+   */
+  fun periodTotals(rows: List<SaleTransactionEntity>): Triple<Double, Double, Double> {
+    var sale = 0.0
+    var received = 0.0
+    var moneyOut = 0.0
+    rows.forEach { t ->
+      if (t.isDeleted || t.isMerged) return@forEach
+      if (t.mode == "MONEY_OUT" || t.isMoneyOut) {
+        // Cash paid out to the customer: it adds to what they owe but is neither a sale nor a receipt.
+        moneyOut += (t.totalValue.takeIf { it > 0.0 } ?: t.amountReceived).coerceAtLeast(0.0)
+        return@forEach
+      }
+      if (t.isRepReturn || t.paymentType == "REP_RETURN") {
+        received += t.returnValue.coerceAtLeast(0.0)
+        return@forEach
+      }
+      if (t.mode == "COLLECTION" || t.isCollection) {
+        val collected = when {
+          t.collectedAmount > 0.0 -> t.collectedAmount
+          t.amountReceived > 0.0 -> t.amountReceived
+          else -> t.totalValue
+        }
+        received += collected.coerceAtLeast(0.0) + t.expiredValue.coerceAtLeast(0.0)
+        return@forEach
+      }
+      val v = t.totalValue.coerceAtLeast(0.0)
+      sale += v
+      if (t.paymentType == "CASH") received += v
+      else if (t.paymentType == "CREDIT" && t.creditReceived && com.example.data.local.JsonCodecs.decodeAllocations(t.allocationsJson).isEmpty()) received += v
+    }
+    return Triple(round2(sale), round2(received), round2(moneyOut))
+  }
+
   fun liveKey(name: String, isRep: Boolean): String = "$isRep|${name.trim().lowercase()}"
 
   /** Signed party balance: > 0 debt, ~0 settled, < 0 credit. Unlike [partyOutstanding] it is never floored at zero. */

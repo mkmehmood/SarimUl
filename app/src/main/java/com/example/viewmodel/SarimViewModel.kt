@@ -512,13 +512,15 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
           .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
         val commCats = (DEFAULT_COMMISSION_CATEGORIES + JsonCodecs.decodeStrings(kvMap["commission_categories"]?.value ?: "[]"))
           .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+        // One source of truth: every screen/report/metric reads debt computed from live transactions.
+        val liveCustomers = SarimLinkEngine.withLiveDebt(g2.b, g2.c, g3.b)
         val snap = SarimMetricsEngine.compute(
           stores = g1.a,
           materials = g1.b,
           formulas = g1.d,
           production = g2.a,
           sales = g2.c,
-          customers = g2.b,
+          customers = liveCustomers,
           entities = g2.d,
           payments = g2.e,
           ledger = g3.a,
@@ -551,7 +553,7 @@ class SarimViewModel(application: Application) : AndroidViewModel(application) {
           formulas = g1.d,
           factoryBatches = g1.e,
           productionEntries = g2.a,
-          customers = g2.b,
+          customers = liveCustomers,
           sales = g2.c,
           paymentEntities = g2.d,
           paymentTransactions = g2.e,

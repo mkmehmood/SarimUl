@@ -1867,6 +1867,7 @@ class SarimRepository(
     )
     dao.upsertSale(saleEntity)
     enqueueOutboxSet(saleCol, saleEntity.id, SarimWebSchema.saleToMap(saleEntity))
+    refreshStoredCredit(saleEntity.customerName, saleEntity.isRepSale, now)
 
     if (linkedLedgerId == null && ledgerEligible && ledgerId != null) {
       val ledgerType = if (mode == "MONEY_OUT") "OUT" else "IN"
@@ -2023,6 +2024,7 @@ class SarimRepository(
       amountText = "Rs $dispAmt",
       snapshotMap = sale?.let { SarimWebSchema.saleToMap(it) },
     )
+    sale?.let { refreshStoredCredit(it.customerName, it.isRepSale, now) }
   }
 
   suspend fun savePaymentEntity(
@@ -3809,6 +3811,20 @@ class SarimRepository(
    * Rebuilds every customer's stored debt from their live transactions. A stored value can go stale (for example
    * a leftover -1,500 on a customer with no transactions); only customers whose value differs are rewritten.
    */
+  /** Re-derives one customer's stored debt from their live transactions (call after their sales change). */
+  private suspend fun refreshStoredCredit(name: String, isRep: Boolean, now: Long = System.currentTimeMillis()) {
+    if (name.isBlank()) return
+    val live = SarimLinkEngine.liveBalances(dao.getAllSales(), dao.getAllSettlements())
+    val target = (live[SarimLinkEngine.liveKey(name, isRep)] ?: return).coerceAtLeast(0.0)
+    val cust = dao.getAllCustomers().firstOrNull { !it.isDeleted && it.isRepCustomer == isRep && it.name.equals(name.trim(), ignoreCase = true) } ?: return
+    if (kotlin.math.abs(cust.currentCredit - target) > 0.01) {
+      val updated = cust.copy(currentCredit = target, syncPending = true, updatedAt = now)
+      dao.upsertCustomer(updated)
+      val col = if (updated.isRepCustomer) SarimWebSchema.COL_CLIENTS else SarimWebSchema.COL_CUSTOMERS
+      enqueueOutboxSet(col, updated.id, SarimWebSchema.customerToMap(updated))
+    }
+  }
+
   suspend fun rebuildCustomerBalances(): Int {
     val now = System.currentTimeMillis()
     val sales = dao.getAllSales()

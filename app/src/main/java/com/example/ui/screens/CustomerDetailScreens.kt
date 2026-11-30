@@ -72,37 +72,8 @@ import kotlin.math.roundToInt
  * credit purchase, so it counts as a sale (never as received unless it was actually paid). Money out is returned separately:
  * Debt = Total Sale + Money Out - Received.
  */
-private fun periodTotalsOf(rows: List<com.example.data.local.SaleTransactionEntity>): Triple<Double, Double, Double> {
-  var sale = 0.0
-  var received = 0.0
-  var moneyOut = 0.0
-  rows.forEach { t ->
-    if (t.isDeleted || t.isMerged) return@forEach
-    if (t.mode == "MONEY_OUT" || t.isMoneyOut) {
-      // Cash paid out to the customer: it adds to what they owe but is neither a sale nor a receipt.
-      moneyOut += (t.totalValue.takeIf { it > 0.0 } ?: t.amountReceived).coerceAtLeast(0.0)
-      return@forEach
-    }
-    if (t.isRepReturn || t.paymentType == "REP_RETURN") {
-      received += t.returnValue.coerceAtLeast(0.0)
-      return@forEach
-    }
-    if (t.mode == "COLLECTION" || t.isCollection) {
-      val collected = when {
-        t.collectedAmount > 0.0 -> t.collectedAmount
-        t.amountReceived > 0.0 -> t.amountReceived
-        else -> t.totalValue
-      }
-      received += collected.coerceAtLeast(0.0) + t.expiredValue.coerceAtLeast(0.0)
-      return@forEach
-    }
-    val v = t.totalValue.coerceAtLeast(0.0)
-    sale += v
-    if (t.paymentType == "CASH") received += v
-    else if (t.paymentType == "CREDIT" && t.creditReceived && com.example.data.local.JsonCodecs.decodeAllocations(t.allocationsJson).isEmpty()) received += v
-  }
-  return Triple(SarimLinkEngine.round2(sale), SarimLinkEngine.round2(received), SarimLinkEngine.round2(moneyOut))
-}
+private fun periodTotalsOf(rows: List<com.example.data.local.SaleTransactionEntity>): Triple<Double, Double, Double> =
+  SarimLinkEngine.periodTotals(rows)
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
