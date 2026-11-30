@@ -612,4 +612,30 @@ class SarimLinksAndGuardsTest {
     repo.saveFormula(alpha.id, "ALPHA MIX", 12.0, 1.0, ing)
     assertEquals(12.0, dao.getAllFormulas().first { it.id == alpha.id }.additionalCostPerUnit, 0.001)
   }
+
+  @Test
+  fun auditFix_newIdRepointsLedger_refusesWhenReferenced_andValidatesValues() = runBlocking {
+    val now = System.currentTimeMillis()
+    val sale = SaleTransactionEntity(dateEpoch = now, mode = "SALE", customerName = "Zed", quantityKg = 1.0, pricePerKg = 100.0, totalValue = 100.0)
+    dao.upsertSale(sale)
+    dao.upsertLedgerEntry(DailyLedgerEntity(dateEpoch = now, type = "IN", amount = 100.0, sourceType = "SALE", sourceId = sale.id))
+
+    // Duplicate-id fix: the ledger row follows the sale to its new id (so orphan cleanup never removes it).
+    assertTrue(repo.applyAuditFix("SALE", sale.id, "newId", ""))
+    val moved = dao.getAllSales().first { !it.isDeleted }
+    assertNotEquals(sale.id, moved.id)
+    assertEquals(moved.id, dao.getAllDailyLedger().first { !it.isDeleted }.sourceId)
+
+    // Values are validated like the web audit screen.
+    assertThrows(IllegalStateException::class.java) { runBlocking { repo.applyAuditFix("SALE", moved.id, "quantityKg", "-5") } }
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking { repo.applyAuditFix("SALE", moved.id, "dateEpoch", (now + 3L * 24 * 60 * 60 * 1000).toString()) }
+    }
+
+    // A record another record points at cannot be re-keyed.
+    val child = SaleTransactionEntity(dateEpoch = now, mode = "SALE", customerName = "Zed", relatedSaleId = moved.id)
+    dao.upsertSale(child)
+    assertThrows(IllegalStateException::class.java) { runBlocking { repo.applyAuditFix("SALE", moved.id, "newId", "") } }
+    assertFalse(dao.getAllSales().first { it.id == moved.id }.isDeleted)
+  }
 }

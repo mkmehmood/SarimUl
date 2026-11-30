@@ -4309,6 +4309,57 @@ class SarimRepository(
     return "Location confirmed for ${updatedCust.name} after 3 consistent visits."
   }
 
+  /**
+   * Giving a record a new id (audit "duplicate id" fix) would leave anything that points at the old id dangling.
+   * Ledger rows are re-pointed by [repointLedgerSource]; if any other record still references the old id the fix is
+   * refused, so it can never silently break a collection, settlement or transfer link.
+   */
+  private suspend fun assertNoOtherReferences(kind: String, id: String) {
+    val quoted = "\"$id\""
+    val refs = when (kind) {
+      "SALE" ->
+        dao.getAllSales().any {
+          !it.isDeleted && it.id != id &&
+            (it.relatedSaleId == id || it.allocationsJson.contains(quoted) || it.collectionAllocsJson.contains(quoted))
+        } || dao.getAllSettlements().any {
+          !it.isDeleted && (it.transferSaleId == id || it.linkedSalesIdsJson.contains(quoted))
+        }
+      "PRODUCTION" -> dao.getAllSettlements().any { !it.isDeleted && it.returnEntryId == id }
+      "PAYMENT" -> dao.getAllPaymentTransfers().any { !it.isDeleted && (it.outDocId == id || it.inDocId == id) }
+      else -> false
+    }
+    if (refs) {
+      throw IllegalStateException(
+        "This record is referenced by other records (collections, a Calculator settlement or a transfer). " +
+          "Fix or delete those first, then give this record a new id.",
+      )
+    }
+  }
+
+  private suspend fun repointLedgerSource(sourceType: String, oldId: String, newId: String, now: Long) {
+    dao.getAllDailyLedger()
+      .filter { !it.isDeleted && it.sourceType.equals(sourceType, true) && it.sourceId == oldId }
+      .forEach { l ->
+        val moved = l.copy(sourceId = newId, syncPending = true, updatedAt = now)
+        dao.upsertLedgerEntry(moved)
+        enqueueOutboxSet(SarimWebSchema.COL_DAILY_LEDGER, moved.id, SarimWebSchema.dailyLedgerEntryToMap(moved))
+      }
+  }
+
+  /** Web `validateValues` for audit fixes: dates not in the future, numbers finite and in range. */
+  private fun auditNumber(v: Double?, label: String, min: Double = 0.0, max: Double = 1_000_000_000.0): Double {
+    if (v == null || !v.isFinite()) throw IllegalStateException("$label must be a number.")
+    if (v < min) throw IllegalStateException("$label cannot be less than ${SarimLinkEngine.round2(min)}.")
+    if (v > max) throw IllegalStateException("$label is too large.")
+    return v
+  }
+
+  private fun auditDate(epoch: Long): Long {
+    if (epoch <= 0L) throw IllegalStateException("Pick a date.")
+    if (SarimFormat.isFutureDate(epoch)) throw IllegalStateException("Date cannot be in the future.")
+    return epoch
+  }
+
   suspend fun applyAuditFix(recordType: String, recordId: String, valNum: Double): Boolean =
     applyAuditFix(recordType = recordType, recordId = recordId, fieldKey = "", newValue = valNum.toString())
 
@@ -4326,9 +4377,11 @@ class SarimRepository(
         val sale = dao.getAllSales().firstOrNull { it.id == recordId && !it.isDeleted } ?: return false
         val col = if (sale.isRepSale) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES
         if (fieldKey == "newId") {
+          assertNoOtherReferences("SALE", sale.id)
           val newId = SarimUuid.generateUUID(SarimUuid.PREFIX_SALE, tsMs = now)
           val cloned = sale.copy(id = newId, syncPending = true, updatedAt = now)
           dao.upsertSale(cloned)
+          repointLedgerSource("SALE", sale.id, newId, now)
           enqueueOutboxSet(col, cloned.id, SarimWebSchema.saleToMap(cloned))
           dao.softDeleteSale(sale.id, now)
           enqueueOutboxDelete(
@@ -4343,7 +4396,7 @@ class SarimRepository(
         }
         val updated = when (fieldKey) {
           "dateEpoch" -> {
-            val epoch = newValue.toLongOrNull() ?: return false
+            val epoch = auditDate(newValue.toLongOrNull() ?: return false)
             val ds = SarimFormat.dateInput(epoch)
             sale.copy(dateEpoch = epoch, dateStr = ds, syncPending = true, updatedAt = now)
           }
@@ -4352,7 +4405,7 @@ class SarimRepository(
             sale.copy(creditReceived = flag, syncPending = true, updatedAt = now)
           }
           "quantityKg" -> {
-            val q = numVal ?: return false
+            val q = auditNumber(numVal ?: return false, "Quantity", min = 0.001, max = 1_000_000.0)
             val newTotal = SarimLinkEngine.round2(q * sale.pricePerKg)
             val newCost = SarimLinkEngine.round2(if (sale.quantityKg > 0.0001) (sale.totalCost / sale.quantityKg) * q else sale.totalCost)
             sale.copy(
@@ -4365,7 +4418,7 @@ class SarimRepository(
             )
           }
           "totalValue" -> {
-            val v = numVal ?: return false
+            val v = auditNumber(numVal ?: return false, "Total value")
             val p = if (sale.quantityKg > 0.0001) SarimLinkEngine.round2(v / sale.quantityKg) else sale.pricePerKg
             sale.copy(
               totalValue = v,
@@ -4376,7 +4429,7 @@ class SarimRepository(
             )
           }
           "totalCost" -> {
-            val c = numVal ?: return false
+            val c = auditNumber(numVal ?: return false, "Total cost")
             sale.copy(
               totalCost = c,
               profit = SarimLinkEngine.round2(sale.totalValue - c),
@@ -4385,11 +4438,11 @@ class SarimRepository(
             )
           }
           "profit" -> {
-            val p = numVal ?: return false
+            val p = auditNumber(numVal ?: return false, "Profit", min = -1_000_000_000.0)
             sale.copy(profit = p, syncPending = true, updatedAt = now)
           }
           else -> {
-            val price = numVal ?: return false
+            val price = auditNumber(numVal ?: return false, "Unit price", min = 0.01)
             val newTotal = SarimLinkEngine.round2(sale.quantityKg * price)
             sale.copy(
               pricePerKg = price,
@@ -4402,11 +4455,14 @@ class SarimRepository(
         }
         dao.upsertSale(updated)
         enqueueOutboxSet(col, updated.id, SarimWebSchema.saleToMap(updated))
+        // Amount / quantity / paid-flag fixes change customer debt and totals, so rebuild them from the sales.
+        reconcileLinkedData(now)
         true
       }
       "PRODUCTION" -> {
         val prod = dao.getAllProductionEntries().firstOrNull { it.id == recordId && !it.isDeleted } ?: return false
         if (fieldKey == "newId") {
+          assertNoOtherReferences("PRODUCTION", prod.id)
           val newId = SarimUuid.generateUUID(SarimUuid.PREFIX_PROD, tsMs = now)
           val cloned = prod.copy(id = newId, syncPending = true, updatedAt = now)
           dao.upsertProductionEntry(cloned)
@@ -4424,12 +4480,17 @@ class SarimRepository(
         }
         val updated = when (fieldKey) {
           "dateEpoch" -> {
-            val epoch = newValue.toLongOrNull() ?: return false
+            val epoch = auditDate(newValue.toLongOrNull() ?: return false)
             val ds = SarimFormat.dateInput(epoch)
+            if (!prod.isReturn) {
+              // Moving the entry takes its stock away from the day it leaves.
+              val oldDay = prod.dateStr.ifBlank { SarimFormat.dateInput(prod.dateEpoch) }
+              if (oldDay != ds) assertStoreDayRemainingNonNegative(prod.storeKey, oldDay, prod.id, 0.0)
+            }
             prod.copy(dateEpoch = epoch, dateStr = ds, syncPending = true, updatedAt = now)
           }
           "totalProfit" -> {
-            val p = numVal ?: return false
+            val p = auditNumber(numVal ?: return false, "Profit", min = -1_000_000_000.0)
             val perKg = if (prod.netWeightKg > 0.0001) p / prod.netWeightKg else prod.profitPerKg
             prod.copy(totalProfit = p, profitPerKg = perKg, syncPending = true, updatedAt = now)
           }
@@ -4455,8 +4516,14 @@ class SarimRepository(
             )
           }
           else -> {
-            val gross = numVal ?: return false
+            val gross = auditNumber(numVal ?: return false, "Gross weight", min = 0.001, max = 1_000_000.0)
             val net = (gross - prod.containerWeightKg).coerceAtLeast(0.0)
+            if (net <= 0.0) throw IllegalStateException("Net production must be greater than zero. Please check weights.")
+            if (!prod.isReturn) {
+              assertStoreDayRemainingNonNegative(
+                prod.storeKey, prod.dateStr.ifBlank { SarimFormat.dateInput(prod.dateEpoch) }, prod.id, net,
+              )
+            }
             val costPerKg = if (net > 0.0001) prod.totalFormulaCost / net else 0.0
             val totalVal = net * prod.salePricePerKg
             prod.copy(
@@ -4480,7 +4547,7 @@ class SarimRepository(
       }
       "MATERIAL" -> {
         val mat = dao.getAllRawMaterials().firstOrNull { it.id == recordId && !it.isDeleted } ?: return false
-        val valN = numVal ?: return false
+        val valN = auditNumber(numVal ?: return false, if (fieldKey == "avgCostPerKg") "Cost per kg" else "Stock (kg)")
         val updated = if (fieldKey == "avgCostPerKg") {
           mat.copy(avgCostPerKg = valN, syncPending = true, updatedAt = now)
         } else {
@@ -4493,9 +4560,11 @@ class SarimRepository(
       "PAYMENT" -> {
         val tx = dao.getAllPaymentTransactions().firstOrNull { it.id == recordId && !it.isDeleted } ?: return false
         if (fieldKey == "newId") {
+          assertNoOtherReferences("PAYMENT", tx.id)
           val newId = SarimUuid.generateUUID(SarimUuid.PREFIX_PAY, tsMs = now)
           val cloned = tx.copy(id = newId, syncPending = true, updatedAt = now)
           dao.upsertPaymentTransaction(cloned)
+          repointLedgerSource("PAYMENT", tx.id, newId, now)
           enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, cloned.id, SarimWebSchema.transactionToMap(cloned))
           dao.softDeletePaymentTransaction(tx.id, now)
           enqueueOutboxDelete(
@@ -4510,7 +4579,7 @@ class SarimRepository(
         }
         when (fieldKey) {
           "dateEpoch" -> {
-            val epoch = newValue.toLongOrNull() ?: return false
+            val epoch = auditDate(newValue.toLongOrNull() ?: return false)
             savePaymentTransaction(
               editingId = tx.id,
               dateEpoch = epoch,
@@ -4553,7 +4622,7 @@ class SarimRepository(
             )
           }
           else -> {
-            val amt = numVal ?: return false
+            val amt = auditNumber(numVal ?: return false, "Amount", min = 0.01)
             savePaymentTransaction(
               editingId = tx.id,
               dateEpoch = tx.dateEpoch,
@@ -4572,7 +4641,7 @@ class SarimRepository(
       "EXPENSE" -> {
         val exp = dao.getAllExpenses().firstOrNull { it.id == recordId && !it.isDeleted } ?: return false
         val linkedTx = dao.getAllPaymentTransactions().firstOrNull { !it.isDeleted && it.expenseId == exp.id }
-        val amt = numVal ?: return false
+        val amt = auditNumber(numVal ?: return false, "Amount", min = 0.01)
         if (linkedTx != null) {
           savePaymentTransaction(
             editingId = linkedTx.id,
