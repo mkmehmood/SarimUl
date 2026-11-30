@@ -79,17 +79,6 @@ fun photoModel(raw: String): Any {
   }.getOrDefault(raw)
 }
 
-/** Lets the UI turn a photo key (what the web app and synced records store) into its image data. */
-object PhotoResolver {
-  @Volatile var lookup: (suspend (String) -> String?)? = null
-
-  fun isDirectModel(raw: String): Boolean {
-    val t = raw.trim()
-    return t.startsWith("data:", true) || t.startsWith("content:", true) || t.startsWith("file:", true) ||
-      t.startsWith("http", true) || t.startsWith("/")
-  }
-}
-
 private fun decodeDataUrl(raw: String, maxDim: Int): Bitmap? {
   val t = raw.trim()
   val payload = if (t.startsWith("data:", true)) {
