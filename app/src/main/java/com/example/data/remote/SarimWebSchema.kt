@@ -4,6 +4,7 @@ import android.util.Base64
 import com.example.data.local.*
 import com.example.data.model.EditHistoryEntry
 import com.example.data.model.FormulaIngredient
+import com.example.data.repository.SarimLinkEngine
 import com.example.data.repository.SarimMixCalcRecords
 import com.example.util.SarimFormat
 import com.google.firebase.Timestamp
@@ -1026,7 +1027,10 @@ object SarimWebSchema {
     savedCalcs: List<SavedMixCalcEntity>,
     materials: Map<String, RawMaterialEntity>,
     ts: Long,
+    factoryBatches: List<FactoryBatchEntity>? = null,
+    production: List<ProductionEntryEntity>? = null,
   ): Map<String, Any?> {
+    val pools = if (factoryBatches != null && production != null) SarimLinkEngine.computeUnitPools(factoryBatches, production) else null
     val calcsByFormula = savedCalcs.filter { !it.isDeleted }.groupBy { it.formulaId }
     val formulasList = formulas.filter { !it.isDeleted }.map { f ->
       val ings = JsonCodecs.decodeIngredients(f.ingredientsJson).map { ing ->
@@ -1065,14 +1069,23 @@ object SarimWebSchema {
     val defaults = linkedMapOf<String, Any?>()
     val costs = linkedMapOf<String, Double>()
     val adjustment = linkedMapOf<String, Double>()
-    val tracking = linkedMapOf<String, Map<String, Double>>()
+    val tracking = linkedMapOf<String, Map<String, Any?>>()
     formulas.filter { !it.isDeleted }.forEach { f ->
       defaults[f.id] = JsonCodecs.decodeIngredients(f.ingredientsJson).map { ing ->
         mapOf("id" to ing.refId, "name" to ing.refName, "quantity" to ing.qtyKg)
       }
       costs[f.id] = f.additionalCostPerUnit
       adjustment[f.id] = f.costAdjustmentFactor
-      tracking[f.id] = mapOf("available" to f.unitsAvailable, "used" to f.unitsUsed)
+      // Same shape as web `computeUnitPools`: produced / consumed / available / unitCostHistory.
+      val pool = pools?.get(f.id)
+      tracking[f.id] = if (pool != null) {
+        mapOf(
+          "produced" to pool.produced, "consumed" to pool.consumed, "available" to pool.available,
+          "unitCostHistory" to pool.costHistory.map { (d, c, u) -> mapOf("date" to d, "costPerUnit" to c, "units" to u) },
+        )
+      } else {
+        mapOf("produced" to f.unitsAvailable + f.unitsUsed, "consumed" to f.unitsUsed, "available" to f.unitsAvailable, "unitCostHistory" to emptyList<Any>())
+      }
     }
     return linkedMapOf(
       "formulas" to formulasList,

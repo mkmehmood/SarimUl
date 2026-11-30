@@ -451,12 +451,13 @@ class SarimSyncAndBackupRepository(
           }
         }
 
+        runCatching { FormulaUnitsReconciler.reconcile(dao, now) }
         val allFormulas = dao.getAllFormulas()
         val allMixCalcs = dao.getAllMixCalcs()
         if (allFormulas.any { it.syncPending } || allMixCalcs.any { it.syncPending }) {
           val ts = dao.getKvMetaByUserKey("formulas_timestamp")?.ts ?: now
           val matMap = dao.getAllRawMaterials().associateBy { it.id }
-          val payload = SarimWebSchema.formulasConfigDocPayload(allFormulas, allMixCalcs, matMap, ts)
+          val payload = SarimWebSchema.formulasConfigDocPayload(allFormulas, allMixCalcs, matMap, ts, dao.getAllFactoryBatches(), dao.getAllProductionEntries())
           val res = syncManager.pushSingletonDoc(SarimWebSchema.COL_FORMULAS, "config", payload)
           if (res.isSuccess) {
             allFormulas.filter { it.syncPending }.forEach { dao.upsertFormula(it.copy(syncPending = false)) }
@@ -2372,6 +2373,8 @@ class SarimSyncAndBackupRepository(
       savedCalcs = mixCalcs,
       materials = mats.associateBy { it.id },
       ts = System.currentTimeMillis(),
+      factoryBatches = dao.getAllFactoryBatches(),
+      production = dao.getAllProductionEntries(),
     )
     root.put(SarimWebSchema.COL_FORMULAS, JSONArray().apply {
       (formulaCfg["formulas"] as? List<*>).orEmpty().forEach { f -> (f as? Map<*, *>)?.let { put(JSONObject(it)) } }
@@ -2594,7 +2597,7 @@ class SarimSyncAndBackupRepository(
       if (costs != null && costs.has(f.id)) next = next.copy(additionalCostPerUnit = costs.optDouble(f.id, f.additionalCostPerUnit))
       if (adj != null && adj.has(f.id)) next = next.copy(costAdjustmentFactor = adj.optDouble(f.id, f.costAdjustmentFactor))
       tracking?.optJSONObject(f.id)?.let { t ->
-        next = next.copy(unitsAvailable = t.optDouble("available", f.unitsAvailable), unitsUsed = t.optDouble("used", f.unitsUsed))
+        next = next.copy(unitsAvailable = t.optDouble("available", f.unitsAvailable), unitsUsed = t.optDouble("consumed", t.optDouble("used", f.unitsUsed)))
       }
       if (next != f) { dao.upsertFormula(next.copy(syncPending = true, updatedAt = now)); changed++ }
     }

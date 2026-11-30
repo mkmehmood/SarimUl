@@ -393,6 +393,8 @@ class SarimBackupService(
             dao.getAllMixCalcs(),
             dao.getAllRawMaterials().associateBy { it.id },
             now,
+            dao.getAllFactoryBatches(),
+            dao.getAllProductionEntries(),
           ),
         )
         syncManager.pushSingletonDoc(

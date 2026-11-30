@@ -1206,6 +1206,9 @@ class SarimRepository(
       dateEpoch = dateEpoch,
       formulaId = targetFormula.id,
       formulaName = targetFormula.name,
+      // Web batches carry the store that uses the formula (`currentFactoryEntryStore`); its pool needs it.
+      store = existing?.store?.takeIf { it.isNotBlank() }
+        ?: dao.getAllStores().firstOrNull { !it.isDeleted && it.formulaId == targetFormula.id }?.storeKey.orEmpty(),
       unitsProduced = units,
       rawUsedKg = rawUsedKg,
       outputKg = outputKg,
