@@ -10,14 +10,16 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import com.example.ui.components.SarimPhotoRenderer
 import java.io.File
+import java.net.HttpURLConnection
 import java.net.URI
+import java.net.URL
 import java.util.Base64
 import java.util.Collections
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Image as SkiaImage
 
-/** Desktop [SarimPhotoRenderer] decoding Base64 data URLs and local image files via Skiko. */
+/** Desktop [SarimPhotoRenderer] decoding Base64 data URLs, HTTP(S) URLs, and local image files via Skiko. */
 object SkikoPhotoRenderer : SarimPhotoRenderer {
   private val cache: MutableMap<String, ImageBitmap> = Collections.synchronizedMap(
     object : LinkedHashMap<String, ImageBitmap>(48, 0.75f, true) {
@@ -65,6 +67,18 @@ object SkikoPhotoRenderer : SarimPhotoRenderer {
       raw.startsWith("data:image", ignoreCase = true) && raw.contains("base64,", ignoreCase = true) -> {
         val payload = raw.substringAfter("base64,").trim()
         Base64.getDecoder().decode(payload)
+      }
+      raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true) -> {
+        val conn = (URL(raw).openConnection() as HttpURLConnection).apply {
+          connectTimeout = 5_000
+          readTimeout = 8_000
+          setRequestProperty("User-Agent", "SarimDealersDesktop/1.0")
+        }
+        try {
+          if (conn.responseCode in 200..299) conn.inputStream.use { it.readBytes() } else null
+        } finally {
+          conn.disconnect()
+        }
       }
       raw.startsWith("file://", ignoreCase = true) -> {
         File(URI(raw)).takeIf { it.exists() }?.readBytes()

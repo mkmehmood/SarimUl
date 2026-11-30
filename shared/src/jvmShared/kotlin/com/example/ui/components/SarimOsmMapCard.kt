@@ -1,10 +1,7 @@
 package com.example.ui.components
 
-import android.graphics.BitmapFactory
-import android.util.LruCache
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
@@ -15,7 +12,11 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FitScreen
 import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,7 +26,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -41,6 +41,7 @@ import com.example.ui.theme.LocalSarimPalette
 import com.example.util.SarimFormat
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Collections
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -54,18 +55,21 @@ import kotlin.math.tan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private object OsmTileMemoryCache {
-  val cache = object : LruCache<String, ImageBitmap>(72) {}
+private object SarimOsmTileCache {
+  val cache: MutableMap<String, ImageBitmap> = Collections.synchronizedMap(
+    object : LinkedHashMap<String, ImageBitmap>(72, 0.75f, true) {
+      override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 72
+    },
+  )
 }
 
 /**
- * Interactive OpenStreetMap slippy-tile street map for Rep Admin View (port of web Leaflet map
- * in `rep-sales.js`): pan/pinch zoom, +/-/Fit controls, dashed route polyline sorted by time,
- * color-coded pins with tap popups, © OpenStreetMap attribution, and automatic coordinate-grid
- * fallback if offline.
+ * Shared interactive OpenStreetMap slippy-tile street map for Rep Admin View (Android + Desktop):
+ * pan/pinch zoom, +/-/Fit controls, dashed chronological route polyline, color-coded pins with tap
+ * popups, OpenStreetMap attribution, and automatic coordinate-grid fallback when offline.
  */
 @Composable
-fun RepOsmMapCard(
+fun SarimOsmMapCard(
   mappedPins: List<SaleTransactionEntity>,
   dayPinsCount: Int,
   selectedDateEpoch: Long,
@@ -76,7 +80,7 @@ fun RepOsmMapCard(
 ) {
   val palette = LocalSarimPalette.current
   val density = LocalDensity.current
-  val tileSizePx = remember(density) { (256f * density.density.coerceIn(1.35f, 2.25f)) }
+  val tileSizePx = remember(density) { 256f * density.density.coerceIn(1.35f, 2.25f) }
 
   var zoomLevel by remember { mutableIntStateOf(13) }
   var centerLat by remember { mutableDoubleStateOf(32.9910) }
@@ -125,7 +129,6 @@ fun RepOsmMapCard(
   val centerTileX = remember(centerLng, nTiles) { lngToTileX(centerLng, nTiles) }
   val centerTileY = remember(centerLat, nTiles) { latToTileY(centerLat, nTiles) }
 
-  // Determine visible tile coordinates & fetch missing ones
   val visibleTiles = remember(zoomLevel, centerTileX, centerTileY, canvasSize, tileSizePx) {
     val w = canvasSize.width.toFloat().coerceAtLeast(1f)
     val h = canvasSize.height.toFloat().coerceAtLeast(1f)
@@ -151,12 +154,12 @@ fun RepOsmMapCard(
     for ((z, _, wrappedAndY) in visibleTiles) {
       val (txWrapped, ty) = wrappedAndY
       val key = "$z/$txWrapped/$ty"
-      if (OsmTileMemoryCache.cache.get(key) == null && inFlightTiles[key] != true) {
+      if (SarimOsmTileCache.cache[key] == null && inFlightTiles[key] != true) {
         inFlightTiles[key] = true
-        val loaded = fetchOsmTile(z, txWrapped, ty)
+        val loaded = fetchSharedOsmTile(z, txWrapped, ty)
         inFlightTiles.remove(key)
         if (loaded != null) {
-          OsmTileMemoryCache.cache.put(key, loaded)
+          SarimOsmTileCache.cache[key] = loaded
           tileLoadSuccessCount++
           loadedTileRevision++
         } else {
@@ -225,7 +228,7 @@ fun RepOsmMapCard(
                 hypot((tap.x - p.x).toDouble(), (tap.y - p.y).toDouble())
               }
               if (hit != null && hit.latitude != null && hit.longitude != null) {
-                val p = projectToCanvas(hit.latitude!!, hit.longitude!!, size.width.toFloat(), size.height.toFloat())
+                val p = projectToCanvas(hit.latitude, hit.longitude, size.width.toFloat(), size.height.toFloat())
                 val dist = hypot((tap.x - p.x).toDouble(), (tap.y - p.y).toDouble())
                 if (dist <= 44.dp.toPx()) {
                   onSelectPin(hit.id)
@@ -240,11 +243,10 @@ fun RepOsmMapCard(
         val w = size.width
         val h = size.height
 
-        // Draw street map tiles or coordinate grid fallback
         var drewAnyTile = false
         for ((z, txRaw, wrappedAndY) in visibleTiles) {
           val (txWrapped, ty) = wrappedAndY
-          val img = OsmTileMemoryCache.cache.get("$z/$txWrapped/$ty") ?: continue
+          val img = SarimOsmTileCache.cache["$z/$txWrapped/$ty"] ?: continue
           drewAnyTile = true
           val left = (w / 2f + ((txRaw - centerTileX) * tileSizePx)).roundToInt()
           val top = (h / 2f + ((ty - centerTileY) * tileSizePx)).roundToInt()
@@ -265,7 +267,6 @@ fun RepOsmMapCard(
           }
         }
 
-        // Dashed chronological route polyline
         if (mappedPins.size >= 2) {
           val pts = mappedPins.mapNotNull { s ->
             val lat = s.latitude ?: return@mapNotNull null
@@ -283,7 +284,6 @@ fun RepOsmMapCard(
           }
         }
 
-        // Circle markers with white stroke
         mappedPins.forEach { s ->
           val lat = s.latitude ?: return@forEach
           val lng = s.longitude ?: return@forEach
@@ -335,7 +335,6 @@ fun RepOsmMapCard(
         }
       }
 
-      // Interactive Zoom +/- & Fit Controls
       Column(
         modifier = Modifier
           .align(Alignment.TopEnd)
@@ -371,7 +370,6 @@ fun RepOsmMapCard(
         }
       }
 
-      // Tapped Pin Popup Overlay
       if (showPopup && selectedPin != null) {
         val dispVal = if (selectedPin.mode == "COLLECTION") {
           selectedPin.amountReceived.takeIf { it > 0.0 } ?: selectedPin.totalValue
@@ -418,7 +416,6 @@ fun RepOsmMapCard(
         }
       }
 
-      // OpenStreetMap Attribution
       Surface(
         shape = RoundedCornerShape(topStart = 10.dp),
         color = Color(0xFF0F172A).copy(alpha = 0.72f),
@@ -449,7 +446,7 @@ private fun tileYToLat(y: Double, n: Double): Double {
   return Math.toDegrees(kotlin.math.atan(sinh(k)))
 }
 
-private suspend fun fetchOsmTile(z: Int, x: Int, y: Int): ImageBitmap? = withContext(Dispatchers.IO) {
+private suspend fun fetchSharedOsmTile(z: Int, x: Int, y: Int): ImageBitmap? = withContext(Dispatchers.IO) {
   runCatching {
     val conn = (URL("https://tile.openstreetmap.org/$z/$x/$y.png").openConnection() as HttpURLConnection).apply {
       connectTimeout = 5_000
@@ -458,9 +455,8 @@ private suspend fun fetchOsmTile(z: Int, x: Int, y: Int): ImageBitmap? = withCon
     }
     try {
       if (conn.responseCode in 200..299) {
-        conn.inputStream.use { stream ->
-          BitmapFactory.decodeStream(stream)?.asImageBitmap()
-        }
+        val bytes = conn.inputStream.use { it.readBytes() }
+        SarimPlatformUiHooks.decodeImageBytes(bytes)
       } else null
     } finally {
       conn.disconnect()

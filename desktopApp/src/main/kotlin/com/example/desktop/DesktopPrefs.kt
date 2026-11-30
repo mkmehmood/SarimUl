@@ -65,10 +65,32 @@ class DesktopPrefs(home: File = File(System.getProperty("user.home"), ".sarim"))
   override suspend fun setOfflineMode(active: Boolean) = put("offline", active.toString()) { it.copy(offlineModeActive = active) }
   override suspend fun saveSnippets(list: List<String>) = put("snippets", list.joinToString("\u001F")) { it.copy(snippets = list) }
 
-  private var cachedSession: AccountSessionInfo? = null
-  override suspend fun saveAccountSession(info: AccountSessionInfo) { cachedSession = info }
-  override suspend fun readCachedAccountSession(): AccountSessionInfo? = cachedSession
-  override suspend fun clearAccountSession() { cachedSession = null }
+  override suspend fun saveAccountSession(info: AccountSessionInfo) {
+    props.setProperty("sessionJson", info.toJson())
+    if (info.email.isNotBlank()) props.setProperty("savedEmail", info.email)
+    runCatching {
+      file.parentFile?.mkdirs()
+      file.outputStream().use { props.store(it, "Sarim desktop preferences") }
+    }
+    state.value = state.value.copy(
+      cachedSessionJson = info.toJson(),
+      savedEmail = info.email.ifBlank { state.value.savedEmail },
+    )
+  }
+
+  override suspend fun readCachedAccountSession(): AccountSessionInfo? =
+    AccountSessionInfo.fromJson(state.value.cachedSessionJson)
+
+  override suspend fun clearAccountSession() {
+    props.remove("sessionJson")
+    props.remove("sessionStart")
+    props.setProperty("offline", "false")
+    runCatching {
+      file.parentFile?.mkdirs()
+      file.outputStream().use { props.store(it, "Sarim desktop preferences") }
+    }
+    state.value = state.value.copy(cachedSessionJson = "", sessionStartMillis = 0L, offlineModeActive = false)
+  }
 
   override suspend fun setSessionStartMillis(millis: Long) = put("sessionStart", millis.toString()) { it.copy(sessionStartMillis = millis) }
   override suspend fun getSessionStartMillis(): Long = state.value.sessionStartMillis
