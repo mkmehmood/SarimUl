@@ -1847,7 +1847,12 @@ object SarimLinkEngine {
   private fun collectionHeld(col: SaleTransactionEntity): Double =
     round2(col.totalValue + maxOf(0.0, col.expiredValue - col.expiredAllocated))
 
-  fun planLinkRepairs(sales: List<SaleTransactionEntity>, now: Long = System.currentTimeMillis()): LinkRepairResult {
+  /**
+   * @param applyUnappliedCash when false only stale links are cleaned (links to deleted records are dropped and
+   * partial totals rebuilt); unapplied collection cash is NOT re-applied to open sales. Automatic reconciliation
+   * after a sync / delete uses false so it never moves money on its own; the manual Repair button uses true.
+   */
+  fun planLinkRepairs(sales: List<SaleTransactionEntity>, now: Long = System.currentTimeMillis(), applyUnappliedCash: Boolean = true): LinkRepairResult {
     val active = sales.filter { !it.isDeleted }
     val byId = active.associateBy { it.id }.toMutableMap()
     val updatedIds = linkedSetOf<String>()
@@ -1927,7 +1932,7 @@ object SarimLinkEngine {
 
     // Third pass: collection cash that no sale confirms is applied to that customer's unpaid sales, then old debt
     // (newest first), exactly like saving a collection. Collections that are already fully applied are untouched.
-    byId.values
+    (if (applyUnappliedCash) byId.values.toList() else emptyList())
       .filter { it.mode == "COLLECTION" || it.isCollection }
       .sortedWith(compareBy<SaleTransactionEntity>({ it.dateStr.ifBlank { SarimFormat.dateInput(it.dateEpoch) } }, { it.createdAt }))
       .forEach { col0 ->

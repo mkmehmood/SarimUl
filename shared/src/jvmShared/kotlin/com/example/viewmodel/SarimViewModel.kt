@@ -2298,6 +2298,19 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
   }
 
+  /** Moves old orphan transactions (parent deleted) to the Recycle Bin, reversing their effects. */
+  fun clearOrphanTransactions(olderThanMs: Long = 30L * 24 * 60 * 60 * 1000) {
+    launchSafely(errorTitle = "Orphan Cleanup Failed") {
+      val r = repository.clearOrphanTransactions(olderThanMs)
+      val msg = buildString {
+        append(if (r.cleared > 0) "Cleared ${r.cleared} orphan transaction(s)" else "No orphan transactions found")
+        if (r.relinked > 0) append(" · ${r.relinked} linked record(s) updated")
+        if (r.skipped.isNotEmpty()) append(" · ${r.skipped.size} could not be removed (still in use)")
+      }
+      postStatus(msg)
+    }
+  }
+
   fun runBalanceCheck() {
     launchSafely(errorTitle = "Balance Check Failed") {
       val r = syncRepo.verifyBalances()

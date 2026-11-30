@@ -1499,10 +1499,8 @@ class SarimRepository(
         !it.isDeleted && it.isRepSale == c.isRepCustomer &&
           (it.customerId == c.id || it.customerName.equals(c.name, true))
       }.forEach { s ->
-        s.ledgerId?.takeIf { it.isNotBlank() }?.let { lid ->
-          dao.softDeleteLedgerEntry(lid, now)
-          touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
-        }
+        // Reverse everything the sale did (CHORA stock, linked ledger row, links); the customer record itself is deleted below.
+        applySaleReversalOnDeleteOrEdit(s, now, adjustCustomer = false)
         dao.softDeleteSale(s.id, now)
         enqueueOutboxDelete(
           collection = saleCol,
@@ -1530,7 +1528,7 @@ class SarimRepository(
     )
   }
 
-  private suspend fun applySaleReversalOnDeleteOrEdit(sale: SaleTransactionEntity, now: Long) {
+  private suspend fun applySaleReversalOnDeleteOrEdit(sale: SaleTransactionEntity, now: Long, adjustCustomer: Boolean = true) {
     val saleCol = if (sale.isRepSale) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES
 
     // Reverse FIFO child -> parent allocations
@@ -1556,7 +1554,7 @@ class SarimRepository(
 
     // Reverse Customer totals (only when record actually belongs to a registered customer rather than a Rep-linked Admin delivery)
     val isRepLinkedAdmin = SarimLinkEngine.isRepLinkedAdminSale(sale) || sale.isRepReturn
-    if (!isRepLinkedAdmin) {
+    if (!isRepLinkedAdmin && adjustCustomer) {
       val cashCollected = if (sale.collectedAmount > 0.0) sale.collectedAmount else sale.amountReceived
       dao.getAllCustomers().firstOrNull {
         !it.isDeleted && it.isRepCustomer == sale.isRepSale &&
@@ -3000,6 +2998,9 @@ class SarimRepository(
     if (changed) {
       touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
     }
+
+    // Every sync / remote change funnels through here, so also re-derive sale links and customer balances.
+    reconcileLinkedData(now)
   }
 
   private fun modeLabelForSale(s: SaleTransactionEntity): String =
@@ -3941,6 +3942,159 @@ class SarimRepository(
     return plan.updatedSales.size
   }
 
+  // =====================================================================
+  // Database-level cascade + orphan cleanup
+  // =====================================================================
+
+  /**
+   * Idempotent re-derivation of everything that hangs off sales, safe to run after ANY change to the database
+   * (local edit, remote delete/update from sync, restore, approval). It never moves money on its own:
+   *  - drops payment links that point at deleted collections and rebuilds each credit sale's paid total / settled flag,
+   *  - rebuilds every customer's stored debt and totals from live transactions.
+   * Stock/inventory reversals are deliberately NOT repeated here: the device that deleted the record already
+   * reversed them and synced the result, so repeating them would double count.
+   * Returns the number of records rewritten.
+   */
+  suspend fun reconcileLinkedData(now: Long = System.currentTimeMillis()): Int {
+    var fixed = 0
+    val plan = SarimLinkEngine.planLinkRepairs(dao.getAllSales(), now, applyUnappliedCash = false)
+    plan.updatedSales.forEach { s ->
+      dao.upsertSale(s)
+      enqueueOutboxSet(if (s.isRepSale) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES, s.id, SarimWebSchema.saleToMap(s))
+      fixed++
+    }
+    fixed += rebuildCustomerBalances()
+    return fixed
+  }
+
+  data class OrphanTransaction(
+    val kind: String,
+    val id: String,
+    val label: String,
+    val amount: Double,
+    val reason: String,
+  )
+
+  data class OrphanClearResult(val cleared: Int, val skipped: List<OrphanTransaction>, val relinked: Int)
+
+  /**
+   * Live transactions whose parent no longer exists. Only records untouched for [olderThanMs] are returned so a
+   * parent that has simply not synced to this device yet is never mistaken for a missing one (0 = everything).
+   * A check is skipped when its parent table is empty on this device (nothing synced yet).
+   */
+  suspend fun scanOrphanTransactions(
+    olderThanMs: Long = ORPHAN_MIN_AGE_MS,
+    now: Long = System.currentTimeMillis(),
+  ): List<OrphanTransaction> {
+    val cutoff = now - olderThanMs
+    val out = mutableListOf<OrphanTransaction>()
+    val sales = dao.getAllSales()
+    val liveSales = sales.filter { !it.isDeleted }.associateBy { it.id }
+    val livePay = dao.getAllPaymentTransactions().filter { !it.isDeleted }
+    val liveCalcs = dao.getAllSettlements().filter { !it.isDeleted }.associateBy { it.id }
+    val customers = dao.getAllCustomers().filter { !it.isDeleted }
+    val entities = dao.getAllPaymentEntities().filter { !it.isDeleted }
+    val stores = dao.getAllStores().filter { !it.isDeleted }
+
+    // Tab-owned ledger rows whose source record is gone.
+    dao.getAllDailyLedger().filter { !it.isDeleted && it.updatedAt <= cutoff && SarimLinkEngine.isTabOwnedLedgerRow(it) }.forEach { l ->
+      val alive = when (l.sourceType.uppercase()) {
+        "SALE" -> l.sourceId in liveSales
+        "PAYMENT" -> livePay.any { it.id == l.sourceId }
+        "CALCULATOR" -> l.sourceId in liveCalcs
+        else -> true
+      }
+      if (!alive) out += OrphanTransaction("LEDGER", l.id, l.party.ifBlank { l.category }, l.amount, "Its ${l.sourceType.lowercase()} was deleted")
+    }
+
+    // Sales / collections of a customer that no longer exists.
+    if (customers.isNotEmpty()) {
+      sales.filter { !it.isDeleted && it.updatedAt <= cutoff && it.customerName.isNotBlank() }.forEach { s ->
+        if (SarimLinkEngine.isRepLinkedAdminSale(s) || s.isRepReturn) return@forEach
+        val has = customers.any { it.isRepCustomer == s.isRepSale && (it.id == s.customerId || it.name.equals(s.customerName, true)) }
+        if (!has) out += OrphanTransaction("SALE", s.id, "${s.mode}: ${s.customerName}", s.totalValue, "Customer no longer exists")
+      }
+    }
+
+    // Payments to / from an entity that no longer exists.
+    if (entities.isNotEmpty()) {
+      livePay.filter { it.updatedAt <= cutoff && it.type != "EXPENSE" && !it.entityId.isNullOrBlank() }.forEach { t ->
+        if (entities.none { it.id == t.entityId }) {
+          out += OrphanTransaction("PAYMENT", t.id, "${t.type}: ${t.entityOrExpenseName}", t.amount, "Entity no longer exists")
+        }
+      }
+      dao.getAllPaymentTransfers().filter { !it.isDeleted && it.updatedAt <= cutoff }.forEach { t ->
+        if (entities.none { it.id == t.fromEntityId } || entities.none { it.id == t.toEntityId }) {
+          out += OrphanTransaction("PAYMENT_TRANSFER", t.id, "${t.fromEntityName} → ${t.toEntityName}", t.amount, "An entity in this transfer no longer exists")
+        }
+      }
+    }
+
+    // Stock transfers between stores that no longer exist.
+    if (stores.isNotEmpty()) {
+      dao.getAllStockTransfers().filter { !it.isDeleted && it.updatedAt <= cutoff }.forEach { t ->
+        if (stores.none { it.storeKey == t.fromStoreKey } || stores.none { it.storeKey == t.toStoreKey }) {
+          out += OrphanTransaction("STOCK_TRANSFER", t.id, "${t.fromStoreName} → ${t.toStoreName}", t.quantityKg, "A store in this transfer no longer exists")
+        }
+      }
+    }
+    return out
+  }
+
+  /**
+   * Removes the orphans found by [scanOrphanTransactions] (to the Recycle Bin, so they can be restored) with the
+   * same reversal as deleting them by hand, then cleans stale payment links. Orphans the normal delete rules refuse
+   * to remove (for example stock that is already used) are returned in `skipped`.
+   */
+  suspend fun clearOrphanTransactions(
+    olderThanMs: Long = ORPHAN_MIN_AGE_MS,
+    now: Long = System.currentTimeMillis(),
+  ): OrphanClearResult {
+    val skipped = mutableListOf<OrphanTransaction>()
+    var cleared = 0
+    scanOrphanTransactions(olderThanMs, now).forEach { o ->
+      val ok = runCatching {
+        when (o.kind) {
+          "LEDGER" -> {
+            val l = dao.getAllDailyLedger().firstOrNull { it.id == o.id } ?: return@runCatching
+            dao.softDeleteLedgerEntry(l.id, now)
+            recordSingletonDeletion(
+              collection = SarimWebSchema.COL_DAILY_LEDGER, docId = l.id,
+              title = l.party.ifBlank { l.mode }, subtitle = l.category, amountText = "Rs ${l.amount}",
+              snapshotMap = SarimWebSchema.dailyLedgerEntryToMap(l),
+            )
+          }
+          "SALE" -> {
+            val s = dao.getAllSales().firstOrNull { it.id == o.id } ?: return@runCatching
+            applySaleReversalOnDeleteOrEdit(s, now)
+            dao.softDeleteSale(s.id, now)
+            enqueueOutboxDelete(
+              collection = if (s.isRepSale) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES,
+              docId = s.id, title = o.label, subtitle = "${s.quantityKg} kg", amountText = "Rs ${s.totalValue}",
+              snapshotMap = SarimWebSchema.saleToMap(s),
+            )
+          }
+          "PAYMENT" -> {
+            val t = dao.getAllPaymentTransactions().firstOrNull { it.id == o.id } ?: return@runCatching
+            revertPaymentTransactionEffects(t, now)
+            t.ledgerId?.takeIf { it.isNotBlank() }?.let { dao.softDeleteLedgerEntry(it, now) }
+            dao.softDeletePaymentTransaction(t.id, now)
+            enqueueOutboxDelete(
+              collection = SarimWebSchema.COL_TRANSACTIONS, docId = t.id, title = o.label,
+              subtitle = t.description, amountText = "Rs ${t.amount}", snapshotMap = SarimWebSchema.transactionToMap(t),
+            )
+          }
+          "PAYMENT_TRANSFER" -> deletePaymentTransfer(o.id)
+          "STOCK_TRANSFER" -> deleteStockTransfer(o.id)
+        }
+      }.isSuccess
+      if (ok) cleared++ else skipped += o
+    }
+    if (cleared > 0) touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
+    val relinked = reconcileLinkedData(now)
+    return OrphanClearResult(cleared, skipped, relinked)
+  }
+
   suspend fun deleteCustomerEditHistoryEntry(customerId: String, index: Int): Boolean {
     val now = System.currentTimeMillis()
     val existing = dao.getAllCustomers().firstOrNull { it.id == customerId && !it.isDeleted } ?: return false
@@ -4338,5 +4492,6 @@ class SarimRepository(
 
   private companion object {
     const val SAFE_SNAPSHOT_MAX_CHARS = 700_000
+    const val ORPHAN_MIN_AGE_MS = 30L * 24 * 60 * 60 * 1000
   }
 }
