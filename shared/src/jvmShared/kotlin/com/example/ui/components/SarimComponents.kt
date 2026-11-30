@@ -91,7 +91,7 @@ fun ShimmerHeading(
 }
 
 @Composable
-internal fun sarimTonalSurface(base: Color, accent: Color?, tintAmount: Float = 0.10f): Color =
+fun sarimTonalSurface(base: Color, accent: Color?, tintAmount: Float = 0.10f): Color =
   if (accent != null) lerp(base, accent, tintAmount) else base
 
 @Composable
@@ -124,7 +124,7 @@ fun SarimCard(
 
 /** Spring-driven press feedback: the control squishes slightly and its corners tighten. */
 @Composable
-internal fun rememberExpressivePress(
+fun rememberExpressivePress(
   source: MutableInteractionSource,
   restCorner: Dp,
   pressedCorner: Dp,
