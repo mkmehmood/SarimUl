@@ -14,6 +14,7 @@ import com.example.data.model.TimePeriod
 import com.example.data.repository.FormulaCalculator
 import com.example.data.repository.FormulaCostSummary
 import com.example.data.repository.SarimLinkEngine
+import com.example.util.CostIndex
 import com.example.util.SarimFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -674,6 +675,7 @@ object SarimMetricsEngine {
     }
 
     // 4. Sales checks (excluding ledger / collection / transfer rows)
+    val auditCostIndex = CostIndex.build(activeProd)
     activeSales.filter { !isLedgerSaleRow(it) && it.mode == "SALE" }.forEach { s ->
       if (s.quantityKg <= 0.0) {
         findings += AuditFinding(
@@ -711,18 +713,27 @@ object SarimMetricsEngine {
       } else {
         val expectedVal = com.example.data.repository.SarimLinkEngine.round2(s.quantityKg * s.pricePerKg)
         val expectedProfit = com.example.data.repository.SarimLinkEngine.round2(s.totalValue - s.totalCost)
-        if (s.pricePerKg > 0.0 && abs(s.totalValue - expectedVal) > maxOf(1.0, s.totalValue * 0.005)) {
+        val missingUnitPrice = s.pricePerKg <= 0.0 && s.totalValue > 0.0 && s.quantityKg > 0.0001
+        if (missingUnitPrice || (s.pricePerKg > 0.0 && abs(s.totalValue - expectedVal) > maxOf(1.0, s.totalValue * 0.005))) {
+          val suggestedPrice = if (missingUnitPrice) {
+            com.example.data.repository.SarimLinkEngine.round2(s.totalValue / s.quantityKg)
+          } else {
+            s.pricePerKg
+          }
           findings += AuditFinding(
             id = "sale_total_mismatch_${s.id}",
             severity = "ERROR",
             recordType = "SALE",
             recordId = s.id,
             dateEpoch = s.dateEpoch,
-            title = "Sale total mismatch · ${s.customerName}",
-            reasons = listOf("Recorded ${SarimFormat.formatRs(s.totalValue)}, expected ${SarimFormat.formatRs(expectedVal)}"),
+            title = if (missingUnitPrice) "Missing unit price · ${s.customerName}" else "Sale total mismatch · ${s.customerName}",
+            reasons = listOf(
+              if (missingUnitPrice) "Total ${SarimFormat.formatRs(s.totalValue)} for ${SarimFormat.formatKg(s.quantityKg)} has Rs 0 unit price"
+              else "Recorded ${SarimFormat.formatRs(s.totalValue)}, expected ${SarimFormat.formatRs(expectedVal)}"
+            ),
             note = "Confirm or update unit price to resync total and profit.",
             suggestedFieldLabel = "Price per kg (Rs)",
-            currentFieldValue = s.pricePerKg.toString(),
+            currentFieldValue = suggestedPrice.toString(),
             fixKind = AuditFixKind.NUMBER,
             fieldKey = "pricePerKg",
             code = "sale_total_mismatch",
@@ -746,6 +757,9 @@ object SarimMetricsEngine {
         }
       }
       if (s.totalCost <= 0.0 && s.totalValue > 0.0) {
+        val sDate = s.dateStr.ifBlank { SarimFormat.dateInput(s.dateEpoch) }
+        val estPerKg = auditCostIndex.costPerKgOrFormula(s.storeKey, sDate, stores, activeProd, formulas, activeMats)
+        val estTotal = if (estPerKg > 0.0 && s.quantityKg > 0.0) com.example.data.repository.SarimLinkEngine.round2(estPerKg * s.quantityKg) else 0.0
         findings += AuditFinding(
           id = "sale_no_cost_${s.id}",
           severity = "WARNING",
@@ -754,15 +768,20 @@ object SarimMetricsEngine {
           dateEpoch = s.dateEpoch,
           title = "Sale with no cost · ${s.customerName}",
           reasons = listOf("Sale value ${SarimFormat.formatRs(s.totalValue)} has Rs 0 cost recorded"),
-          note = "Enter total cost so profit figures stay accurate.",
+          note = if (estTotal > 0.0) {
+            "Suggested total cost from batch/formula (${SarimFormat.formatRs(estPerKg)}/kg). Enter a positive cost."
+          } else {
+            "Enter a positive total cost so profit figures stay accurate."
+          },
           suggestedFieldLabel = "Total Cost (Rs)",
-          currentFieldValue = s.totalCost.toString(),
+          currentFieldValue = if (estTotal > 0.0) estTotal.toString() else "",
           fixKind = AuditFixKind.NUMBER,
           fieldKey = "totalCost",
           code = "sale_no_cost",
         )
       }
       if (s.profit < -0.01) {
+        val unitCost = if (s.quantityKg > 0.0001 && s.totalCost > 0.0) s.totalCost / s.quantityKg else 0.0
         findings += AuditFinding(
           id = "loss_sale_${s.id}",
           severity = "WARNING",
@@ -771,7 +790,11 @@ object SarimMetricsEngine {
           dateEpoch = s.dateEpoch,
           title = "Sale at negative profit · ${s.customerName}",
           reasons = listOf("Sale price (${SarimFormat.formatRs(s.pricePerKg)}/kg) is below cost", "Net loss of ${SarimFormat.formatRs(abs(s.profit))}"),
-          note = "Update unit price or review production batch cost.",
+          note = if (unitCost > 0.0) {
+            "Avg cost is ${SarimFormat.formatRs(unitCost)}/kg — set unit price above this to clear loss, or skip if intentional."
+          } else {
+            "Update unit price or review production batch cost."
+          },
           suggestedFieldLabel = "Price per kg (Rs)",
           currentFieldValue = s.pricePerKg.toString(),
           fixKind = AuditFixKind.NUMBER,
@@ -901,9 +924,9 @@ object SarimMetricsEngine {
           dateEpoch = p.dateEpoch,
           title = "Zero net production weight · ${p.storeName}",
           reasons = listOf("Gross weight (${p.grossWeightKg} kg) does not exceed container (${p.containerWeightKg} kg)"),
-          note = "Correct gross weight in kg.",
+          note = "Container weight is ${p.containerWeightKg} kg — enter gross weight greater than container.",
           suggestedFieldLabel = "Gross Weight (kg)",
-          currentFieldValue = p.grossWeightKg.toString(),
+          currentFieldValue = "",
           fixKind = AuditFixKind.NUMBER,
           fieldKey = "grossWeightKg",
           deletable = true,
@@ -974,9 +997,9 @@ object SarimMetricsEngine {
           dateEpoch = m.updatedAt,
           title = "Out of stock material · ${m.name}",
           reasons = listOf("Current stock is ${SarimFormat.formatKg(m.stockKg)}"),
-          note = "Record a new purchase or adjust stock quantity.",
+          note = "Enter restocked quantity in kg (> 0).",
           suggestedFieldLabel = "Stock (kg)",
-          currentFieldValue = m.stockKg.toString(),
+          currentFieldValue = "",
           fixKind = AuditFixKind.NUMBER,
           fieldKey = "stockKg",
           code = "oos_mat",
@@ -991,9 +1014,9 @@ object SarimMetricsEngine {
           dateEpoch = m.updatedAt,
           title = "Material with no cost · ${m.name}",
           reasons = listOf("${SarimFormat.formatKg(m.stockKg)} on hand has Rs 0 avg cost/kg"),
-          note = "Set a positive cost per kg so formula batch costing works.",
+          note = "Enter a positive cost per kg (> 0) so formula batch costing works.",
           suggestedFieldLabel = "Avg Cost / kg (Rs)",
-          currentFieldValue = m.avgCostPerKg.toString(),
+          currentFieldValue = "",
           fixKind = AuditFixKind.NUMBER,
           fieldKey = "avgCostPerKg",
           code = "inv_bad_cost",

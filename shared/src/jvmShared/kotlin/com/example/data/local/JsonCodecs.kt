@@ -258,11 +258,24 @@ object JsonCodecs {
 
   fun encodeMap(map: Map<*, *>): String = encodeObject(map.filterValues { it != null })
 
-  private fun encodeObject(map: Map<*, *>): String = buildString {
+  fun encodeMapPreservingNulls(map: Map<*, *>): String = encodeObject(map, preserveNulls = true)
+
+  fun decodeObjectPreservingNulls(raw: String): Map<String, Any?> {
+    if (raw.isBlank()) return emptyMap()
+    return runCatching {
+      @Suppress("UNCHECKED_CAST")
+      val parsed = PureJsonParser(raw).parseValue() as? Map<*, *> ?: return emptyMap()
+      val out = linkedMapOf<String, Any?>()
+      parsed.forEach { (k, v) -> if (k != null) out[k.toString()] = v }
+      out
+    }.getOrDefault(emptyMap())
+  }
+
+  private fun encodeObject(map: Map<*, *>, preserveNulls: Boolean = false): String = buildString {
     append('{')
     var first = true
     for ((k, v) in map) {
-      if (k == null || v == null) continue
+      if (k == null || (!preserveNulls && v == null)) continue
       if (!first) append(',')
       first = false
       append('"').append(escapeJson(k.toString())).append("\":")

@@ -229,9 +229,6 @@ class FirebaseSyncManager(
   }
 
   private fun resolveWebClientId(context: Context): String? {
-    val direct = runCatching { context.getString(com.example.R.string.default_web_client_id) }
-      .getOrNull()?.takeIf { it.isNotBlank() }
-    if (direct != null) return direct
     val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
     if (resId == 0) return null
     return runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
@@ -1611,8 +1608,7 @@ class FirebaseSyncManager(
               val rawMap = runCatching {
                 SarimWebSchema.jsonObjectToMap(JSONObject(req.payloadJson))
               }.getOrDefault(emptyMap())
-                .filterValues { it != null }
-                .toMutableMap()
+                .toFirestoreMergePayload()
               rawMap["id"] = docId
               rawMap["approvedBy"] = deciderName.ifBlank { "Admin" }
               rawMap["updatedAt"] = FieldValue.serverTimestamp()
@@ -1709,6 +1705,14 @@ class FirebaseSyncManager(
     }
   }
 
+  private fun Map<String, Any?>.toFirestoreMergePayload(): MutableMap<String, Any> {
+    val out = linkedMapOf<String, Any>()
+    for ((k, v) in this) {
+      out[k] = v ?: FieldValue.delete()
+    }
+    return out
+  }
+
   override suspend fun pushCollectionBatch(
     collectionName: String,
     docs: List<Pair<String, Map<String, Any?>>>,
@@ -1724,7 +1728,7 @@ class FirebaseSyncManager(
         chunk.forEach { (docId, rawMap) ->
           val docRef = db.collection("users").document(rootUid)
             .collection(collectionName).document(docId)
-          val payload = rawMap.filterValues { it != null }.toMutableMap()
+          val payload = rawMap.toFirestoreMergePayload()
           if (!payload.containsKey("updatedAt")) {
             payload["updatedAt"] = FieldValue.serverTimestamp()
           }
@@ -1752,7 +1756,7 @@ class FirebaseSyncManager(
     return try {
       val rootUid = resolveWorkspaceRootUid()
       path = "users/$rootUid/$collectionName/$docId"
-      val payload = data.filterValues { it != null }
+      val payload = data.toFirestoreMergePayload()
       db.collection("users").document(rootUid)
         .collection(collectionName).document(docId)
         .set(payload, SetOptions.merge())
@@ -1946,7 +1950,7 @@ class FirebaseSyncManager(
         }
         else -> {
           val rawMap = if (!op.payload.isNullOrBlank()) {
-            SarimWebSchema.jsonObjectToMap(JSONObject(op.payload)).filterValues { it != null }.toMutableMap()
+            SarimWebSchema.jsonObjectToMap(JSONObject(op.payload)).toFirestoreMergePayload()
           } else {
             mutableMapOf()
           }

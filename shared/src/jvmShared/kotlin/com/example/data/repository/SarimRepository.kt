@@ -48,7 +48,7 @@ class SarimRepository(
 
   private suspend fun enqueueOutboxSet(collection: String, docId: String, payloadMap: Map<String, Any?>) {
     val now = System.currentTimeMillis()
-    val json = mapToJsonString(payloadMap)
+    val json = JsonCodecs.encodeMapPreservingNulls(payloadMap)
     dao.removeOutboxForDoc(collection, docId)
     dao.insertOutbox(
       NdappOutboxEntity(
@@ -3065,8 +3065,17 @@ class SarimRepository(
       val lid = s.ledgerId?.takeIf { it.isNotBlank() } ?: return@forEach
       val amt = if (s.mode == "SALE") s.totalValue else s.amountReceived.takeIf { it > 0.0 } ?: s.totalValue
       val wantType = if (s.mode == "MONEY_OUT") "OUT" else "IN"
+      val wantDateStr = s.dateStr.ifBlank { SarimFormat.dateInput(s.dateEpoch) }
       val cur = byId[lid]
-      if (cur == null || cur.isDeleted || kotlin.math.abs(cur.amount - amt) > 0.01 || cur.party != s.customerName || cur.type != wantType) {
+      if (
+        cur == null ||
+        cur.isDeleted ||
+        kotlin.math.abs(cur.amount - amt) > 0.01 ||
+        cur.party != s.customerName ||
+        cur.type != wantType ||
+        cur.dateEpoch != s.dateEpoch ||
+        cur.dateStr != wantDateStr
+      ) {
         dao.upsertLedgerEntry(
           DailyLedgerEntity(
             id = lid,
@@ -3079,7 +3088,7 @@ class SarimRepository(
             category = if (s.mode == "SALE") "Cash Sale" else if (s.mode == "COLLECTION") "Collection" else "Customer Payout",
             sourceType = "SALE",
             sourceId = s.id,
-            dateStr = s.dateStr.ifBlank { SarimFormat.dateInput(s.dateEpoch) },
+            dateStr = wantDateStr,
             linkJson = JsonCodecs.encodeLedgerLink(mapOf("saleId" to s.id, "isRep" to s.isRepSale)),
             createdAt = cur?.createdAt ?: s.createdAt,
             updatedAt = now,
@@ -3093,9 +3102,20 @@ class SarimRepository(
     activePayments.values.filter { it.addToLedger && it.amount > 0.0 }.forEach { tx ->
       val lid = tx.ledgerId?.takeIf { it.isNotBlank() } ?: return@forEach
       val wantType = if (tx.type == "PAYMENT_IN") "IN" else "OUT"
+      val wantDateStr = tx.dateStr.ifBlank { SarimFormat.dateInput(tx.dateEpoch) }
       val cur = byId[lid]
       val linkedByManual = cur?.let { !SarimLinkEngine.isTabOwnedLedgerRow(it) } == true
-      if (!linkedByManual && (cur == null || cur.isDeleted || kotlin.math.abs(cur.amount - tx.amount) > 0.01 || cur.party != tx.entityOrExpenseName || cur.type != wantType)) {
+      if (
+        !linkedByManual && (
+          cur == null ||
+            cur.isDeleted ||
+            kotlin.math.abs(cur.amount - tx.amount) > 0.01 ||
+            cur.party != tx.entityOrExpenseName ||
+            cur.type != wantType ||
+            cur.dateEpoch != tx.dateEpoch ||
+            cur.dateStr != wantDateStr
+          )
+      ) {
         dao.upsertLedgerEntry(
           DailyLedgerEntity(
             id = lid,
@@ -4432,42 +4452,77 @@ class SarimRepository(
           )
           return true
         }
+        fun adjustSaleSettlementAfterValueChange(s: SaleTransactionEntity): SaleTransactionEntity {
+          return when {
+            s.paymentType.equals("CASH", ignoreCase = true) -> {
+              s.copy(amountReceived = s.totalValue, creditReceived = true)
+            }
+            s.mode == "SALE" && s.paymentType.equals("CREDIT", ignoreCase = true) -> {
+              val hasCollectionAllocs = JsonCodecs.decodeCollectionAllocs(s.collectionAllocsJson).isNotEmpty()
+              if (hasCollectionAllocs) {
+                s
+              } else {
+                val clampedPartial = s.partialPaymentReceived.coerceAtMost(s.totalValue).coerceAtLeast(0.0)
+                val settled = !s.usedInCalcId.isNullOrBlank() || (s.totalValue > 0.0 && clampedPartial >= s.totalValue - 0.01)
+                s.copy(partialPaymentReceived = clampedPartial, creditReceived = settled)
+              }
+            }
+            else -> s
+          }
+        }
         val updated = when (fieldKey) {
           "dateEpoch" -> {
             val epoch = auditDate(newValue.toLongOrNull() ?: return false)
             val ds = SarimFormat.dateInput(epoch)
-            sale.copy(dateEpoch = epoch, dateStr = ds, syncPending = true, updatedAt = now)
+            val oldDs = sale.dateStr.ifBlank { SarimFormat.dateInput(sale.dateEpoch) }
+            val nextSupply = if (sale.supplyDate.isBlank() || sale.supplyDate == oldDs) ds else sale.supplyDate
+            sale.copy(dateEpoch = epoch, dateStr = ds, supplyDate = nextSupply, syncPending = true, updatedAt = now)
           }
           "creditReceived" -> {
             val flag = newValue.equals("true", ignoreCase = true) || newValue == "1"
-            sale.copy(creditReceived = flag, syncPending = true, updatedAt = now)
+            val amtReceived = if (sale.paymentType.equals("CASH", ignoreCase = true) && flag && sale.amountReceived <= 0.0) {
+              sale.totalValue
+            } else {
+              sale.amountReceived
+            }
+            sale.copy(creditReceived = flag, amountReceived = amtReceived, syncPending = true, updatedAt = now)
           }
           "quantityKg" -> {
             val q = auditNumber(numVal ?: return false, "Quantity", min = 0.001, max = 1_000_000.0)
-            val newTotal = SarimLinkEngine.round2(q * sale.pricePerKg)
+            val recoveredPrice = when {
+              sale.pricePerKg > 0.0 -> sale.pricePerKg
+              sale.quantityKg > 0.0001 && sale.totalValue > 0.0 -> SarimLinkEngine.round2(sale.totalValue / sale.quantityKg)
+              else -> dao.getAllStores().firstOrNull { !it.isDeleted && it.storeKey.equals(sale.storeKey, ignoreCase = true) }?.salePricePerKg ?: 0.0
+            }
+            val newTotal = if (recoveredPrice > 0.0) SarimLinkEngine.round2(q * recoveredPrice) else sale.totalValue
             val newCost = SarimLinkEngine.round2(if (sale.quantityKg > 0.0001) (sale.totalCost / sale.quantityKg) * q else sale.totalCost)
-            sale.copy(
-              quantityKg = q,
-              totalValue = newTotal,
-              totalCost = newCost,
-              profit = SarimLinkEngine.round2(newTotal - newCost),
-              syncPending = true,
-              updatedAt = now,
+            adjustSaleSettlementAfterValueChange(
+              sale.copy(
+                quantityKg = q,
+                pricePerKg = recoveredPrice,
+                totalValue = newTotal,
+                totalCost = newCost,
+                profit = SarimLinkEngine.round2(newTotal - newCost),
+                syncPending = true,
+                updatedAt = now,
+              )
             )
           }
           "totalValue" -> {
             val v = auditNumber(numVal ?: return false, "Total value")
             val p = if (sale.quantityKg > 0.0001) SarimLinkEngine.round2(v / sale.quantityKg) else sale.pricePerKg
-            sale.copy(
-              totalValue = v,
-              pricePerKg = p,
-              profit = SarimLinkEngine.round2(v - sale.totalCost),
-              syncPending = true,
-              updatedAt = now,
+            adjustSaleSettlementAfterValueChange(
+              sale.copy(
+                totalValue = v,
+                pricePerKg = p,
+                profit = SarimLinkEngine.round2(v - sale.totalCost),
+                syncPending = true,
+                updatedAt = now,
+              )
             )
           }
           "totalCost" -> {
-            val c = auditNumber(numVal ?: return false, "Total cost")
+            val c = auditNumber(numVal ?: return false, "Total cost", min = 0.01)
             sale.copy(
               totalCost = c,
               profit = SarimLinkEngine.round2(sale.totalValue - c),
@@ -4482,19 +4537,21 @@ class SarimRepository(
           else -> {
             val price = auditNumber(numVal ?: return false, "Unit price", min = 0.01)
             val newTotal = SarimLinkEngine.round2(sale.quantityKg * price)
-            sale.copy(
-              pricePerKg = price,
-              totalValue = newTotal,
-              profit = SarimLinkEngine.round2(newTotal - sale.totalCost),
-              syncPending = true,
-              updatedAt = now,
+            adjustSaleSettlementAfterValueChange(
+              sale.copy(
+                pricePerKg = price,
+                totalValue = newTotal,
+                profit = SarimLinkEngine.round2(newTotal - sale.totalCost),
+                syncPending = true,
+                updatedAt = now,
+              )
             )
           }
         }
         dao.upsertSale(updated)
         enqueueOutboxSet(col, updated.id, SarimWebSchema.saleToMap(updated))
-        // Amount / quantity / paid-flag fixes change customer debt and totals, so rebuild them from the sales.
-        reconcileLinkedData(now)
+        // Sync linked Daily Ledger rows AND recalculate collection links & customer balances.
+        syncLedgerFromTabs(now)
         true
       }
       "PRODUCTION" -> {
@@ -4585,7 +4642,8 @@ class SarimRepository(
       }
       "MATERIAL" -> {
         val mat = dao.getAllRawMaterials().firstOrNull { it.id == recordId && !it.isDeleted } ?: return false
-        val valN = auditNumber(numVal ?: return false, if (fieldKey == "avgCostPerKg") "Cost per kg" else "Stock (kg)")
+        val minVal = if (fieldKey == "avgCostPerKg" || (fieldKey == "stockKg" && mat.stockKg >= -0.001)) 0.01 else 0.0
+        val valN = auditNumber(numVal ?: return false, if (fieldKey == "avgCostPerKg") "Cost per kg" else "Stock (kg)", min = minVal)
         val updated = if (fieldKey == "avgCostPerKg") {
           mat.copy(avgCostPerKg = valN, syncPending = true, updatedAt = now)
         } else {

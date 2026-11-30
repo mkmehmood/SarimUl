@@ -141,7 +141,7 @@ object SarimWebSchema {
     isEdit: Boolean = false,
   ): Map<String, Any?> {
     val cleanAction = if (action == "delete") "delete" else "set"
-    val cleanData = if (cleanAction == "delete") null else data?.filterValues { it != null }
+    val cleanData = if (cleanAction == "delete") null else data?.toMap()
     val pid = pendingId(collection, docId)
     val summary = summarizePending(collection, docId, cleanAction, isEdit, cleanData)
     val doc = linkedMapOf<String, Any?>(

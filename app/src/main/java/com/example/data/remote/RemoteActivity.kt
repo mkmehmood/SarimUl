@@ -200,7 +200,7 @@ object RemoteActivityDetector {
     now: Long = System.currentTimeMillis(),
   ): RemoteActivityEvent? {
     if (docId.isBlank() || docId == "_placeholder_" || bool(r["_placeholder"]) || bool(r["isMerged"])) return null
-    val created = SarimWebSchema.parseEpoch(r["createdAt"] ?: r["timestamp"], 0L)
+    val created = (r["createdAt"] ?: r["timestamp"])?.let { SarimWebSchema.parseEpoch(it) } ?: 0L
     if (created <= 0L || now - created > REMOTE_WINDOW_MS) return null
     val fmt: (Double) -> String = { amount -> SarimFormat.formatRs(amount, privacyHidden = hideMoney) }
 
@@ -285,7 +285,7 @@ object RemoteActivityDetector {
   ): RemoteActivityEvent? {
     val id = str(r["id"])
     if (id.isEmpty()) return null
-    val created = SarimWebSchema.parseEpoch(r["timestamp"] ?: r["createdAt"], 0L)
+    val created = (r["timestamp"] ?: r["createdAt"])?.let { SarimWebSchema.parseEpoch(it) } ?: 0L
     if (created <= 0L || now - created > REMOTE_WINDOW_MS) return null
     val author = authorOf(r)
     if (author.isNotEmpty() && selfAuthors.any { it.equals(author, ignoreCase = true) }) return null

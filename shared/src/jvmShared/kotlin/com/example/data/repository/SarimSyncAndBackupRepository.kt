@@ -8,7 +8,10 @@ import com.example.data.model.SarimUuid
 import com.example.data.remote.*
 import com.example.util.SarimFormat
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -86,6 +89,32 @@ class SarimSyncAndBackupRepository(
   val failedOps = FailedOpsQueue(dao, safeReader)
   var onRemoteActivityAlerts: ((List<RemoteActivityAlert>) -> Unit)? = null
   private val notifiedActivityIds = Collections.synchronizedSet(LinkedHashSet<String>())
+  private val syncMutex = Mutex()
+  private val recentLocalPushTs = ConcurrentHashMap<String, Long>()
+
+  private fun recordLocalPush(collection: String, docId: String, updatedAt: Long) {
+    if (collection.isBlank() || docId.isBlank() || updatedAt <= 0L) return
+    recentLocalPushTs["$collection:$docId"] = updatedAt
+    if (recentLocalPushTs.size > 2000) {
+      val iter = recentLocalPushTs.entries.iterator()
+      var removeCount = 500
+      while (iter.hasNext() && removeCount-- > 0) {
+        iter.next()
+        iter.remove()
+      }
+    }
+  }
+
+  private fun shouldKeepRecentlyPushedLocal(
+    collection: String,
+    docId: String,
+    localUpdatedAt: Long,
+    remoteUpdatedAt: Long,
+  ): Boolean {
+    if (localUpdatedAt <= 0L) return false
+    val pushedAt = recentLocalPushTs["$collection:$docId"] ?: return false
+    return pushedAt == localUpdatedAt && remoteUpdatedAt <= localUpdatedAt
+  }
 
   suspend fun captureActivityBaseline(): Map<String, Set<String>> =
     RemoteActivityPlanner.captureKnownIdsSnapshot(dao)
@@ -349,6 +378,13 @@ class SarimSyncAndBackupRepository(
   suspend fun syncWithFirestore(
     isGated: Boolean = false,
     session: AccountSessionInfo? = null,
+  ): Result<Int> = syncMutex.withLock {
+    syncWithFirestoreLocked(isGated = isGated, session = session)
+  }
+
+  private suspend fun syncWithFirestoreLocked(
+    isGated: Boolean = false,
+    session: AccountSessionInfo? = null,
   ): Result<Int> {
     val user = syncManager.currentSyncUser()
       ?: return Result.failure(IllegalStateException("Sign in to sync with cloud."))
@@ -384,10 +420,13 @@ class SarimSyncAndBackupRepository(
         )
         if (res.isSuccess) {
           dao.removeOutbox(op.id)
+          val pushedUpdatedAt = markLocalDocNotPending(op.collection, op.docId)
+          if (pushedUpdatedAt != null && op.action != "delete") {
+            recordLocalPush(op.collection, op.docId, pushedUpdatedAt)
+          }
           if (isGated && SarimWebSchema.isGatedCollection(op.collection)) {
             touchedCols += SarimWebSchema.COL_PENDING
             outboxWritesByCol[SarimWebSchema.COL_PENDING] = (outboxWritesByCol[SarimWebSchema.COL_PENDING] ?: 0) + 1
-            markLocalDocNotPending(op.collection, op.docId)
             if (op.action == "delete") {
               dao.getAllDeletions().firstOrNull { it.id == op.docId || it.recordId == op.docId }?.let { del ->
                 dao.upsertDeletion(del.copy(syncedToCloud = true))
@@ -400,7 +439,6 @@ class SarimSyncAndBackupRepository(
               touchedCols += op.collection
               outboxWritesByCol[op.collection] = (outboxWritesByCol[op.collection] ?: 0) + 1
             }
-            markLocalDocNotPending(op.collection, op.docId)
             if (op.action == "delete") {
               uuidRegistry.clearDirty(op.collection, op.docId)
             } else if (op.collection.isNotBlank()) {
@@ -752,46 +790,83 @@ class SarimSyncAndBackupRepository(
     return 0
   }
 
-  private suspend fun markLocalDocNotPending(collection: String, docId: String) {
+  private suspend fun markLocalDocNotPending(collection: String, docId: String): Long? {
+    var updatedAt: Long? = null
     when (collection) {
       SarimWebSchema.COL_PRODUCTION -> {
-        dao.getAllProductionEntries().firstOrNull { it.id == docId }?.let { dao.upsertProductionEntry(it.copy(syncPending = false)) }
+        dao.getAllProductionEntries().firstOrNull { it.id == docId }?.let {
+          dao.upsertProductionEntry(it.copy(syncPending = false))
+          updatedAt = it.updatedAt
+        }
         dao.getAllStockTransfers().firstOrNull { it.outDocId == docId || it.inDocId == docId || it.id == docId }?.let {
           dao.upsertStockTransfer(it.copy(syncPending = false))
+          if (updatedAt == null) updatedAt = it.updatedAt
         }
       }
       SarimWebSchema.COL_SALES, SarimWebSchema.COL_REP -> {
-        dao.getAllSales().firstOrNull { it.id == docId }?.let { dao.upsertSale(it.copy(syncPending = false)) }
+        dao.getAllSales().firstOrNull { it.id == docId }?.let {
+          dao.upsertSale(it.copy(syncPending = false))
+          updatedAt = it.updatedAt
+        }
       }
       SarimWebSchema.COL_CUSTOMERS, SarimWebSchema.COL_CLIENTS -> {
-        dao.getAllCustomers().firstOrNull { it.id == docId }?.let { dao.upsertCustomer(it.copy(syncPending = false)) }
+        dao.getAllCustomers().firstOrNull { it.id == docId }?.let {
+          dao.upsertCustomer(it.copy(syncPending = false))
+          updatedAt = it.updatedAt
+        }
       }
       SarimWebSchema.COL_INVENTORY -> {
-        dao.getAllRawMaterials().firstOrNull { it.id == docId }?.let { dao.upsertRawMaterial(it.copy(syncPending = false)) }
-        dao.getAllPurchases().firstOrNull { it.id == docId }?.let { dao.upsertPurchase(it.copy(syncPending = false)) }
+        dao.getAllRawMaterials().firstOrNull { it.id == docId }?.let {
+          dao.upsertRawMaterial(it.copy(syncPending = false))
+          updatedAt = it.updatedAt
+        }
+        dao.getAllPurchases().firstOrNull { it.id == docId }?.let {
+          dao.upsertPurchase(it.copy(syncPending = false))
+          if (updatedAt == null) updatedAt = it.updatedAt
+        }
       }
       SarimWebSchema.COL_FACTORY -> {
-        dao.getAllFactoryBatches().firstOrNull { it.id == docId }?.let { dao.upsertFactoryBatch(it.copy(syncPending = false)) }
+        dao.getAllFactoryBatches().firstOrNull { it.id == docId }?.let {
+          dao.upsertFactoryBatch(it.copy(syncPending = false))
+          updatedAt = it.updatedAt
+        }
       }
       SarimWebSchema.COL_ENTITIES -> {
-        dao.getAllPaymentEntities().firstOrNull { it.id == docId }?.let { dao.upsertPaymentEntity(it.copy(syncPending = false)) }
+        dao.getAllPaymentEntities().firstOrNull { it.id == docId }?.let {
+          dao.upsertPaymentEntity(it.copy(syncPending = false))
+          updatedAt = it.updatedAt
+        }
       }
       SarimWebSchema.COL_TRANSACTIONS -> {
-        dao.getAllPaymentTransactions().firstOrNull { it.id == docId }?.let { dao.upsertPaymentTransaction(it.copy(syncPending = false)) }
+        dao.getAllPaymentTransactions().firstOrNull { it.id == docId }?.let {
+          dao.upsertPaymentTransaction(it.copy(syncPending = false))
+          updatedAt = it.updatedAt
+        }
         dao.getAllPaymentTransfers().firstOrNull { it.outDocId == docId || it.inDocId == docId || it.id == docId }?.let {
           dao.upsertPaymentTransfer(it.copy(syncPending = false))
+          if (updatedAt == null) updatedAt = it.updatedAt
         }
       }
       SarimWebSchema.COL_EXPENSES -> {
-        dao.getAllExpenses().firstOrNull { it.id == docId }?.let { dao.upsertExpense(it.copy(syncPending = false)) }
+        dao.getAllExpenses().firstOrNull { it.id == docId }?.let {
+          dao.upsertExpense(it.copy(syncPending = false))
+          updatedAt = it.updatedAt
+        }
       }
       SarimWebSchema.COL_RETURNS -> {
-        dao.getAllReturns().firstOrNull { it.id == docId }?.let { dao.upsertReturnLog(it.copy(syncPending = false)) }
+        dao.getAllReturns().firstOrNull { it.id == docId }?.let {
+          dao.upsertReturnLog(it.copy(syncPending = false))
+          updatedAt = it.updatedAt
+        }
       }
       SarimWebSchema.COL_CALCULATOR -> {
-        dao.getAllSettlements().firstOrNull { it.id == docId }?.let { dao.upsertSettlement(it.copy(syncPending = false)) }
+        dao.getAllSettlements().firstOrNull { it.id == docId }?.let {
+          dao.upsertSettlement(it.copy(syncPending = false))
+          updatedAt = it.updatedAt
+        }
       }
     }
+    return updatedAt
   }
 
   private suspend fun pushInventoryAndPurchases(): Int {
@@ -804,8 +879,8 @@ class SarimSyncAndBackupRepository(
       val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_INVENTORY, batch)
       if (res.isSuccess) {
         count += res.getOrDefault(0)
-        mats.forEach { dao.upsertRawMaterial(it.copy(syncPending = false)) }
-        purchases.forEach { dao.upsertPurchase(it.copy(syncPending = false)) }
+        mats.forEach { dao.upsertRawMaterial(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_INVENTORY, it.id, it.updatedAt) }
+        purchases.forEach { dao.upsertPurchase(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_INVENTORY, it.id, it.updatedAt) }
         uuidRegistry.markUploadedBatch(SarimWebSchema.COL_INVENTORY, batch.map { it.first })
         uuidRegistry.updateSyncStats(SarimWebSchema.COL_INVENTORY, 0, batch.size)
       }
@@ -819,7 +894,7 @@ class SarimSyncAndBackupRepository(
     val docs = batches.map { it.id to SarimWebSchema.factoryBatchToMap(it) }
     val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_FACTORY, docs)
     if (res.isSuccess) {
-      batches.forEach { dao.upsertFactoryBatch(it.copy(syncPending = false)) }
+      batches.forEach { dao.upsertFactoryBatch(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_FACTORY, it.id, it.updatedAt) }
       uuidRegistry.markUploadedBatch(SarimWebSchema.COL_FACTORY, docs.map { it.first })
       uuidRegistry.updateSyncStats(SarimWebSchema.COL_FACTORY, 0, docs.size)
       return res.getOrDefault(0)
@@ -840,7 +915,7 @@ class SarimSyncAndBackupRepository(
     if (docs.isEmpty()) return 0
     val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_PRODUCTION, docs)
     if (res.isSuccess) {
-      prod.forEach { dao.upsertProductionEntry(it.copy(syncPending = false)) }
+      prod.forEach { dao.upsertProductionEntry(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_PRODUCTION, it.id, it.updatedAt) }
       transfers.forEach { dao.upsertStockTransfer(it.copy(syncPending = false)) }
       uuidRegistry.markUploadedBatch(SarimWebSchema.COL_PRODUCTION, docs.map { it.first })
       uuidRegistry.updateSyncStats(SarimWebSchema.COL_PRODUCTION, 0, docs.size)
@@ -858,7 +933,7 @@ class SarimSyncAndBackupRepository(
       val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_CUSTOMERS, docs)
       if (res.isSuccess) {
         count += res.getOrDefault(0)
-        customers.forEach { dao.upsertCustomer(it.copy(syncPending = false)) }
+        customers.forEach { dao.upsertCustomer(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_CUSTOMERS, it.id, it.updatedAt) }
         uuidRegistry.markUploadedBatch(SarimWebSchema.COL_CUSTOMERS, docs.map { it.first })
         uuidRegistry.updateSyncStats(SarimWebSchema.COL_CUSTOMERS, 0, docs.size)
       }
@@ -869,7 +944,7 @@ class SarimSyncAndBackupRepository(
       val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_CLIENTS, docs)
       if (res.isSuccess) {
         count += res.getOrDefault(0)
-        clients.forEach { dao.upsertCustomer(it.copy(syncPending = false)) }
+        clients.forEach { dao.upsertCustomer(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_CLIENTS, it.id, it.updatedAt) }
         uuidRegistry.markUploadedBatch(SarimWebSchema.COL_CLIENTS, docs.map { it.first })
         uuidRegistry.updateSyncStats(SarimWebSchema.COL_CLIENTS, 0, docs.size)
       }
@@ -886,7 +961,7 @@ class SarimSyncAndBackupRepository(
       val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_SALES, docs)
       if (res.isSuccess) {
         count += res.getOrDefault(0)
-        sales.forEach { dao.upsertSale(it.copy(syncPending = false)) }
+        sales.forEach { dao.upsertSale(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_SALES, it.id, it.updatedAt) }
         uuidRegistry.markUploadedBatch(SarimWebSchema.COL_SALES, docs.map { it.first })
         uuidRegistry.updateSyncStats(SarimWebSchema.COL_SALES, 0, docs.size)
       }
@@ -897,7 +972,7 @@ class SarimSyncAndBackupRepository(
       val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_REP, docs)
       if (res.isSuccess) {
         count += res.getOrDefault(0)
-        rep.forEach { dao.upsertSale(it.copy(syncPending = false)) }
+        rep.forEach { dao.upsertSale(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_REP, it.id, it.updatedAt) }
         uuidRegistry.markUploadedBatch(SarimWebSchema.COL_REP, docs.map { it.first })
         uuidRegistry.updateSyncStats(SarimWebSchema.COL_REP, 0, docs.size)
       }
@@ -913,7 +988,7 @@ class SarimSyncAndBackupRepository(
       val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_ENTITIES, docs)
       if (res.isSuccess) {
         count += res.getOrDefault(0)
-        entities.forEach { dao.upsertPaymentEntity(it.copy(syncPending = false)) }
+        entities.forEach { dao.upsertPaymentEntity(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_ENTITIES, it.id, it.updatedAt) }
         uuidRegistry.markUploadedBatch(SarimWebSchema.COL_ENTITIES, docs.map { it.first })
         uuidRegistry.updateSyncStats(SarimWebSchema.COL_ENTITIES, 0, docs.size)
       }
@@ -931,7 +1006,7 @@ class SarimSyncAndBackupRepository(
       val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_TRANSACTIONS, txDocs)
       if (res.isSuccess) {
         count += res.getOrDefault(0)
-        txs.forEach { dao.upsertPaymentTransaction(it.copy(syncPending = false)) }
+        txs.forEach { dao.upsertPaymentTransaction(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_TRANSACTIONS, it.id, it.updatedAt) }
         transfers.forEach { dao.upsertPaymentTransfer(it.copy(syncPending = false)) }
         uuidRegistry.markUploadedBatch(SarimWebSchema.COL_TRANSACTIONS, txDocs.map { it.first })
         uuidRegistry.updateSyncStats(SarimWebSchema.COL_TRANSACTIONS, 0, txDocs.size)
@@ -943,7 +1018,7 @@ class SarimSyncAndBackupRepository(
       val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_EXPENSES, docs)
       if (res.isSuccess) {
         count += res.getOrDefault(0)
-        exps.forEach { dao.upsertExpense(it.copy(syncPending = false)) }
+        exps.forEach { dao.upsertExpense(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_EXPENSES, it.id, it.updatedAt) }
         uuidRegistry.markUploadedBatch(SarimWebSchema.COL_EXPENSES, docs.map { it.first })
         uuidRegistry.updateSyncStats(SarimWebSchema.COL_EXPENSES, 0, docs.size)
       }
@@ -957,7 +1032,7 @@ class SarimSyncAndBackupRepository(
     val docs = rows.map { it.id to SarimWebSchema.returnLogToMap(it) }
     val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_RETURNS, docs)
     if (res.isSuccess) {
-      rows.forEach { dao.upsertReturnLog(it.copy(syncPending = false)) }
+      rows.forEach { dao.upsertReturnLog(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_RETURNS, it.id, it.updatedAt) }
       uuidRegistry.markUploadedBatch(SarimWebSchema.COL_RETURNS, docs.map { it.first })
       uuidRegistry.updateSyncStats(SarimWebSchema.COL_RETURNS, 0, docs.size)
       return res.getOrDefault(0)
@@ -971,7 +1046,7 @@ class SarimSyncAndBackupRepository(
     val docs = rows.map { it.id to SarimWebSchema.settlementToMap(it) }
     val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_CALCULATOR, docs)
     if (res.isSuccess) {
-      rows.forEach { dao.upsertSettlement(it.copy(syncPending = false)) }
+      rows.forEach { dao.upsertSettlement(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_CALCULATOR, it.id, it.updatedAt) }
       uuidRegistry.markUploadedBatch(SarimWebSchema.COL_CALCULATOR, docs.map { it.first })
       uuidRegistry.updateSyncStats(SarimWebSchema.COL_CALCULATOR, 0, docs.size)
       return res.getOrDefault(0)
@@ -1072,7 +1147,7 @@ class SarimSyncAndBackupRepository(
         if (activityBaseline.isNotEmpty() && col in RemoteActivityPlanner.REMOTE_KEYS) {
           pulledActivityRecords[col] = docs.map { (id, m) -> RemoteActivityPlanner.mapRawDoc(col, id, m) }
         }
-        applyRemoteRecordSnapshot(collection = col, docs = docs, removedIds = emptyList(), isFullPull = true)
+        applyRemoteRecordSnapshotLocked(collection = col, docs = docs, removedIds = emptyList(), isFullPull = true)
       }
     }
 
@@ -1594,6 +1669,20 @@ class SarimSyncAndBackupRepository(
     docs: List<Pair<String, Map<String, Any>>>,
     removedIds: List<String>,
     isFullPull: Boolean = false,
+  ) = syncMutex.withLock {
+    applyRemoteRecordSnapshotLocked(
+      collection = collection,
+      docs = docs,
+      removedIds = removedIds,
+      isFullPull = isFullPull,
+    )
+  }
+
+  private suspend fun applyRemoteRecordSnapshotLocked(
+    collection: String,
+    docs: List<Pair<String, Map<String, Any>>>,
+    removedIds: List<String>,
+    isFullPull: Boolean = false,
   ) {
     uuidRegistry.ensureLoaded()
     val tombstones = getTombstoneKeySet()
@@ -1610,11 +1699,12 @@ class SarimSyncAndBackupRepository(
               SarimWebPullMappers.mapToPurchaseLot(id, m)?.let { remote ->
                 val local = localLots[id]
                 if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
+                  val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
                   val localSnap = local?.let {
                     ConflictRecordSnapshot(it.id, it.updatedAt, it.dateEpoch, it.createdAt, it.syncPending, supplierId = it.supplierId, paymentStatus = it.paymentStatus)
                   }
                   val remoteSnap = ConflictRecordSnapshot(remote.id, remote.updatedAt, remote.dateEpoch, remote.createdAt, false, supplierId = remote.supplierId, paymentStatus = remote.paymentStatus)
-                  if (!SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
+                  if (!keepRecentPush && !SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
                     dao.upsertPurchase(remote)
                     downloadedIds += id
                   }
@@ -1624,11 +1714,12 @@ class SarimSyncAndBackupRepository(
               SarimWebPullMappers.mapToMaterial(id, m)?.let { remote ->
                 val local = localMats[id]
                 if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
+                  val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
                   val localSnap = local?.let {
                     ConflictRecordSnapshot(it.id, it.updatedAt, 0L, it.createdAt, it.syncPending, supplierId = it.supplierId, paymentStatus = it.paymentStatus)
                   }
                   val remoteSnap = ConflictRecordSnapshot(remote.id, remote.updatedAt, 0L, remote.createdAt, false, supplierId = remote.supplierId, paymentStatus = remote.paymentStatus)
-                  if (!SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
+                  if (!keepRecentPush && !SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
                     dao.upsertRawMaterial(remote)
                     downloadedIds += id
                   }
@@ -1653,9 +1744,10 @@ class SarimSyncAndBackupRepository(
             SarimWebPullMappers.mapToFactoryBatch(id, m)?.let { remote ->
               val local = localMap[id]
               if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
+                val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
                 val localSnap = local?.let { ConflictRecordSnapshot(it.id, it.updatedAt, it.dateEpoch, it.createdAt, it.syncPending) }
                 val remoteSnap = ConflictRecordSnapshot(remote.id, remote.updatedAt, remote.dateEpoch, remote.createdAt, false)
-                if (!SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
+                if (!keepRecentPush && !SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
                   dao.upsertFactoryBatch(remote)
                   downloadedIds += id
                 }
@@ -1675,6 +1767,7 @@ class SarimSyncAndBackupRepository(
             SarimWebSchema.mapToProduction(id, m)?.let { remote ->
               val local = localProd[id]
               if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
+                val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
                 val localSnap = local?.let {
                   ConflictRecordSnapshot(
                     id = it.id, updatedAt = it.updatedAt, timestamp = it.dateEpoch, createdAt = it.createdAt, syncPending = it.syncPending,
@@ -1685,7 +1778,7 @@ class SarimSyncAndBackupRepository(
                   id = remote.id, updatedAt = remote.updatedAt, timestamp = remote.dateEpoch, createdAt = remote.createdAt, syncPending = false,
                   isReturn = remote.isReturn, formulaUnitsUsed = remote.formulaUnitsUsed, totalFormulaCost = remote.totalFormulaCost,
                 )
-                if (!SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
+                if (!keepRecentPush && !SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
                   dao.upsertProductionEntry(remote)
                   downloadedIds += id
                 }
@@ -1734,9 +1827,10 @@ class SarimSyncAndBackupRepository(
             SarimWebSchema.mapToCustomer(id, m, isRepCustomer = isRep)?.let { remote ->
               val local = localMap[id]
               if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
+                val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
                 val localSnap = local?.let { ConflictRecordSnapshot(it.id, it.updatedAt, 0L, it.createdAt, it.syncPending) }
                 val remoteSnap = ConflictRecordSnapshot(remote.id, remote.updatedAt, 0L, remote.createdAt, false)
-                if (!SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
+                if (!keepRecentPush && !SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
                   dao.upsertCustomer(remote)
                   downloadedIds += id
                 }
@@ -1757,9 +1851,10 @@ class SarimSyncAndBackupRepository(
             SarimWebSchema.mapToSale(id, m, isRep = isRep)?.let { remote ->
               val local = localMap[id]
               if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
+                val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
                 val localSnap = local?.let { ConflictRecordSnapshot(it.id, it.updatedAt, it.dateEpoch, it.createdAt, it.syncPending) }
                 val remoteSnap = ConflictRecordSnapshot(remote.id, remote.updatedAt, remote.dateEpoch, remote.createdAt, false)
-                if (!SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
+                if (!keepRecentPush && !SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
                   dao.upsertSale(remote)
                   downloadedIds += id
                 }
@@ -1778,9 +1873,10 @@ class SarimSyncAndBackupRepository(
             SarimWebSchema.mapToEntity(id, m)?.let { remote ->
               val local = localMap[id]
               if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
+                val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
                 val localSnap = local?.let { ConflictRecordSnapshot(it.id, it.updatedAt, 0L, it.createdAt, it.syncPending) }
                 val remoteSnap = ConflictRecordSnapshot(remote.id, remote.updatedAt, 0L, remote.createdAt, false)
-                if (!SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
+                if (!keepRecentPush && !SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
                   dao.upsertPaymentEntity(remote)
                   downloadedIds += id
                 }
@@ -1799,9 +1895,10 @@ class SarimSyncAndBackupRepository(
             SarimWebSchema.mapToTransaction(id, m)?.let { remote ->
               val local = localTx[id]
               if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
+                val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
                 val localSnap = local?.let { ConflictRecordSnapshot(it.id, it.updatedAt, it.dateEpoch, it.createdAt, it.syncPending) }
                 val remoteSnap = ConflictRecordSnapshot(remote.id, remote.updatedAt, remote.dateEpoch, remote.createdAt, false)
-                if (!SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
+                if (!keepRecentPush && !SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
                   dao.upsertPaymentTransaction(remote)
                   downloadedIds += id
                 }
@@ -1849,9 +1946,10 @@ class SarimSyncAndBackupRepository(
             SarimWebSchema.mapToExpense(id, m)?.let { remote ->
               val local = localMap[id]
               if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
+                val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
                 val localSnap = local?.let { ConflictRecordSnapshot(it.id, it.updatedAt, it.dateEpoch, it.createdAt, it.syncPending) }
                 val remoteSnap = ConflictRecordSnapshot(remote.id, remote.updatedAt, remote.dateEpoch, remote.createdAt, false)
-                if (!SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
+                if (!keepRecentPush && !SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
                   dao.upsertExpense(remote)
                   downloadedIds += id
                 }
@@ -1870,9 +1968,10 @@ class SarimSyncAndBackupRepository(
             SarimWebPullMappers.mapToReturnLog(id, m)?.let { remote ->
               val local = localMap[id]
               if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
+                val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
                 val localSnap = local?.let { ConflictRecordSnapshot(it.id, it.updatedAt, it.dateEpoch, it.createdAt, it.syncPending) }
                 val remoteSnap = ConflictRecordSnapshot(remote.id, remote.updatedAt, remote.dateEpoch, remote.createdAt, false)
-                if (!SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
+                if (!keepRecentPush && !SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
                   dao.upsertReturnLog(remote)
                   downloadedIds += id
                 }
@@ -1891,6 +1990,7 @@ class SarimSyncAndBackupRepository(
             SarimWebPullMappers.mapToSettlement(id, m)?.let { remote ->
               val local = localMap[id]
               if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
+                val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
                 val localSnap = local?.let {
                   ConflictRecordSnapshot(
                     id = it.id, updatedAt = it.updatedAt, timestamp = it.dateEpoch, createdAt = it.createdAt, syncPending = it.syncPending,
@@ -1901,7 +2001,7 @@ class SarimSyncAndBackupRepository(
                   id = remote.id, updatedAt = remote.updatedAt, timestamp = remote.dateEpoch, createdAt = remote.createdAt, syncPending = false,
                   totalSoldKg = remote.totalSoldKg, grossRevenue = remote.grossRevenue,
                 )
-                if (!SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
+                if (!keepRecentPush && !SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
                   dao.upsertSettlement(remote)
                   downloadedIds += id
                 }

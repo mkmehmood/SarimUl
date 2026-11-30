@@ -71,9 +71,14 @@ fun OverviewTab(
   }
 
   fun advanceOrCloseFix() {
-    if (fixQueue.isNotEmpty() && fixQueueIdx + 1 < fixQueue.size) {
-      fixQueueIdx += 1
-      fixingFinding = fixQueue[fixQueueIdx]
+    val liveIds = state.snapshot?.auditFindings?.map { it.id }?.toSet().orEmpty()
+    var nextIdx = fixQueueIdx + 1
+    while (fixQueue.isNotEmpty() && nextIdx < fixQueue.size && fixQueue[nextIdx].id !in liveIds) {
+      nextIdx += 1
+    }
+    if (fixQueue.isNotEmpty() && nextIdx < fixQueue.size) {
+      fixQueueIdx = nextIdx
+      fixingFinding = fixQueue[nextIdx]
     } else {
       fixQueue = emptyList()
       fixQueueIdx = 0
@@ -963,13 +968,14 @@ fun OverviewTab(
 
   // Fix Dialog in Checks panel unified with SarimGlassDialogShell
   fixingFinding?.let { finding ->
-    var inputVal by remember(finding.id) { mutableStateOf(finding.currentFieldValue) }
-    var selectedDateEpoch by remember(finding.id) {
+    var inputVal by remember(finding.id, finding.currentFieldValue) { mutableStateOf(finding.currentFieldValue) }
+    var selectedDateEpoch by remember(finding.id, finding.currentFieldValue) {
       mutableLongStateOf(finding.currentFieldValue.toLongOrNull() ?: System.currentTimeMillis())
     }
-    var checkedBool by remember(finding.id) {
+    var checkedBool by remember(finding.id, finding.currentFieldValue) {
       mutableStateOf(finding.currentFieldValue.equals("true", ignoreCase = true))
     }
+    var isApplyingFix by remember(finding.id) { mutableStateOf(false) }
     val activeFormulas = remember(state.formulas) { state.formulas.filter { !it.isDeleted } }
     val activeEntities = remember(state.paymentEntities) { state.paymentEntities.filter { !it.isDeleted } }
     val payTypes = remember { listOf("EXPENSE", "PAYMENT_IN", "PAYMENT_OUT") }
@@ -1022,10 +1028,16 @@ fun OverviewTab(
       footerContent = {
         if (finding.deletable && finding.fixKind != AuditFixKind.DELETE_ONLY) {
           SarimDangerButton(
-            text = "Delete Record Instead",
+            text = if (isApplyingFix) "Deleting..." else "Delete Record Instead",
+            enabled = !isApplyingFix,
             onClick = {
-              viewModel.deleteAuditFindingRecord(finding)
-              advanceOrCloseFix()
+              if (!isApplyingFix) {
+                isApplyingFix = true
+                viewModel.deleteAuditFindingRecord(finding) { ok ->
+                  isApplyingFix = false
+                  if (ok) advanceOrCloseFix()
+                }
+              }
             },
             modifier = Modifier.fillMaxWidth(),
             testTag = "audit_delete_record_btn",
@@ -1036,22 +1048,29 @@ fun OverviewTab(
             text = if (fixQueue.isNotEmpty()) "Stop" else "Cancel",
             solid = false,
             tone = fixTone,
+            enabled = !isApplyingFix,
             onClick = { fixingFinding = null; fixQueue = emptyList(); fixQueueIdx = 0 },
             modifier = Modifier.weight(1f),
             testTag = "audit_cancel_btn",
           )
           SarimGlassDialogButton(
-            text = primaryText,
+            text = if (isApplyingFix) "Saving..." else primaryText,
             solid = true,
             tone = fixTone,
+            enabled = !isApplyingFix,
             onClick = {
-              val submittedVal = when (finding.fixKind) {
-                AuditFixKind.DATE -> selectedDateEpoch.toString()
-                AuditFixKind.BOOLEAN -> checkedBool.toString()
-                else -> inputVal
+              if (!isApplyingFix) {
+                isApplyingFix = true
+                val submittedVal = when (finding.fixKind) {
+                  AuditFixKind.DATE -> selectedDateEpoch.toString()
+                  AuditFixKind.BOOLEAN -> checkedBool.toString()
+                  else -> inputVal
+                }
+                viewModel.applyAuditFix(finding, submittedVal) { ok ->
+                  isApplyingFix = false
+                  if (ok) advanceOrCloseFix()
+                }
               }
-              viewModel.applyAuditFix(finding, submittedVal)
-              advanceOrCloseFix()
             },
             modifier = Modifier.weight(3f),
             testTag = "audit_save_fix_btn",

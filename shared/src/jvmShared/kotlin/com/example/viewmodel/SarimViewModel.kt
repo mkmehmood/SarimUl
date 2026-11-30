@@ -1802,6 +1802,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     errorTitle: String = "Operation Failed",
     successMessage: String? = null,
     onSuccess: (() -> Unit)? = null,
+    onError: (() -> Unit)? = null,
     block: suspend () -> Unit,
   ) {
     viewModelScope.launch {
@@ -1814,6 +1815,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
+        onError?.invoke()
         runCatching { platform.notifyFailure(errorTitle, e.localizedMessage.orEmpty()) }
         showDialog(
           AppDialogRequest(
@@ -2423,9 +2425,17 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
   }
 
-  fun applyAuditFix(finding: AuditFinding, newValueRaw: String) {
+  fun applyAuditFix(
+    finding: AuditFinding,
+    newValueRaw: String,
+    onComplete: (Boolean) -> Unit = {},
+  ) {
     if (finding.recordType == "LINK_REPAIR" || finding.fixKind == AuditFixKind.LINK_REPAIR) {
-      launchSafely(errorTitle = "Link Repair Failed") {
+      launchSafely(
+        errorTitle = "Link Repair Failed",
+        onSuccess = { onComplete(true) },
+        onError = { onComplete(false) },
+      ) {
         repository.applyAuditFix("LINK_REPAIR", finding.recordId, finding.fieldKey, "")
         postStatus(fixSyncMessage("Repaired sale & collection links"))
       }
@@ -2434,12 +2444,27 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     when (finding.fixKind) {
       AuditFixKind.NUMBER -> {
         val valNum = SarimFormat.parseSafeDouble(newValueRaw)
-        if (valNum == null || valNum < 0.0) {
-          showDialog(AppDialogRequest("Invalid Value", "Enter a valid non-negative number.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
+        val allowNegative = finding.fieldKey == "profit" || finding.fieldKey == "totalProfit"
+        if (valNum == null || (!allowNegative && valNum < 0.0)) {
+          showDialog(
+            AppDialogRequest(
+              "Invalid Value",
+              if (allowNegative) "Enter a valid number." else "Enter a valid non-negative number.",
+              tone = DialogTone.ERROR,
+              confirmLabel = "OK",
+              cancelLabel = null,
+            )
+          )
+          onComplete(false)
           return
         }
-        launchSafely(errorTitle = "Audit Fix Failed") {
-          repository.applyAuditFix(finding.recordType, finding.recordId, finding.fieldKey, valNum.toString())
+        launchSafely(
+          errorTitle = "Audit Fix Failed",
+          onSuccess = { onComplete(true) },
+          onError = { onComplete(false) },
+        ) {
+          val ok = repository.applyAuditFix(finding.recordType, finding.recordId, finding.fieldKey, valNum.toString())
+          if (!ok) throw IllegalStateException("Record could not be updated.")
           postStatus(fixSyncMessage("Saved"))
         }
       }
@@ -2447,10 +2472,16 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         val epoch = newValueRaw.toLongOrNull()
         if (epoch == null || epoch <= 0L) {
           showDialog(AppDialogRequest("Invalid Date", "Select a valid date.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
+          onComplete(false)
           return
         }
-        launchSafely(errorTitle = "Audit Fix Failed") {
-          repository.applyAuditFix(finding.recordType, finding.recordId, finding.fieldKey.ifBlank { "dateEpoch" }, epoch.toString())
+        launchSafely(
+          errorTitle = "Audit Fix Failed",
+          onSuccess = { onComplete(true) },
+          onError = { onComplete(false) },
+        ) {
+          val ok = repository.applyAuditFix(finding.recordType, finding.recordId, finding.fieldKey.ifBlank { "dateEpoch" }, epoch.toString())
+          if (!ok) throw IllegalStateException("Record could not be updated.")
           postStatus(fixSyncMessage("Saved"))
         }
       }
@@ -2461,24 +2492,38 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
       AuditFixKind.NEW_ID -> {
         if (newValueRaw.isBlank() && finding.fixKind != AuditFixKind.NEW_ID) {
           showDialog(AppDialogRequest("Selection Required", "Please select a valid value to apply this fix.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
+          onComplete(false)
           return
         }
-        launchSafely(errorTitle = "Audit Fix Failed") {
-          repository.applyAuditFix(finding.recordType, finding.recordId, finding.fieldKey, newValueRaw)
+        launchSafely(
+          errorTitle = "Audit Fix Failed",
+          onSuccess = { onComplete(true) },
+          onError = { onComplete(false) },
+        ) {
+          val ok = repository.applyAuditFix(finding.recordType, finding.recordId, finding.fieldKey, newValueRaw)
+          if (!ok) throw IllegalStateException("Record could not be updated.")
           postStatus(fixSyncMessage("Saved"))
         }
       }
-      AuditFixKind.DELETE_ONLY -> deleteAuditFindingRecord(finding)
-      AuditFixKind.LINK_REPAIR -> Unit
+      AuditFixKind.DELETE_ONLY -> deleteAuditFindingRecord(finding, onComplete = onComplete)
+      AuditFixKind.LINK_REPAIR -> onComplete(false)
     }
   }
 
-  fun deleteAuditFindingRecord(finding: AuditFinding) {
+  fun deleteAuditFindingRecord(
+    finding: AuditFinding,
+    onComplete: (Boolean) -> Unit = {},
+  ) {
     if (!finding.deletable) {
       postStatus("This record cannot be deleted directly from audit")
+      onComplete(false)
       return
     }
-    launchSafely(errorTitle = "Delete Record Failed") {
+    launchSafely(
+      errorTitle = "Delete Record Failed",
+      onSuccess = { onComplete(true) },
+      onError = { onComplete(false) },
+    ) {
       repository.deleteAuditRecord(finding.recordType, finding.recordId)
       postStatus(fixSyncMessage("Deleted (moved to the Recycle Bin)"))
     }

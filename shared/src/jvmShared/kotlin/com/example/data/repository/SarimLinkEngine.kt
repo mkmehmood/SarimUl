@@ -1735,20 +1735,34 @@ object SarimLinkEngine {
     val activeSales = sales.filter { !it.isDeleted }
     val byId = activeSales.associateBy { it.id }
     val issues = mutableListOf<LinkIssue>()
+    fun isCreditTarget(s: SaleTransactionEntity): Boolean =
+      s.mode == "OLD_DEBT" || s.transactionType == "OLD_DEBT" || (s.mode == "SALE" && s.paymentType == "CREDIT")
 
-    // 1. Check COLLECTION sales for broken or missing parent allocations
+    // 1. Check COLLECTION sales for broken or missing parent allocations or un-synced totals
     activeSales.filter { it.mode == "COLLECTION" || it.isCollection }.forEach { col ->
       val allocs = JsonCodecs.decodeAllocations(col.allocationsJson)
       if (allocs.isNotEmpty()) {
-        val broken = allocs.any { alloc ->
+        val seenParents = hashSetOf<String>()
+        val hasDuplicateOrBad = allocs.any { alloc ->
+          !seenParents.add(alloc.saleId) || alloc.amount <= 0.0
+        }
+        val brokenLink = allocs.any { alloc ->
           val parent = byId[alloc.saleId]
-          if (parent == null) true
+          if (parent == null || !isCreditTarget(parent) ||
+            parent.isRepSale != col.isRepSale ||
+            !parent.customerName.equals(col.customerName, ignoreCase = true)
+          ) true
           else {
             val parentAllocs = JsonCodecs.decodeCollectionAllocs(parent.collectionAllocsJson)
             parentAllocs.none { it.cid == col.id && abs(it.amount - alloc.amount) <= 0.05 }
           }
         }
-        if (broken) {
+        val cashCollected = col.collectedAmount.takeIf { it > 0.0 } ?: col.amountReceived
+        val totalAlloc = allocs.sumOf { it.amount }
+        val cashPaid = minOf(cashCollected, totalAlloc)
+        val expectedCashLeft = round2((cashCollected - cashPaid).coerceAtLeast(0.0))
+        val cashLeftMismatch = cashCollected > 0.0 && abs(col.totalValue - expectedCashLeft) > 0.05
+        if (hasDuplicateOrBad || brokenLink || cashLeftMismatch) {
           issues += LinkIssue(
             id = "col_unapplied_${col.id}",
             kind = "col_unapplied",
@@ -1780,20 +1794,32 @@ object SarimLinkEngine {
       }
     }
 
-    // 2. Check CREDIT / OLD_DEBT sales for orphan collectionAllocs or mismatched partialPaymentReceived
+    // 2. Check CREDIT / OLD_DEBT sales (and stray non-credit links) for orphan collectionAllocs or mismatched partialPaymentReceived
     val liveCollectionsByParent = linkedMapOf<String, Double>()
     activeSales.filter { it.mode == "COLLECTION" || it.isCollection }.forEach { col ->
       JsonCodecs.decodeAllocations(col.allocationsJson).forEach { alloc ->
-        if (alloc.saleId in byId) {
+        if (alloc.saleId in byId && alloc.amount > 0.0) {
           liveCollectionsByParent[alloc.saleId] = round2((liveCollectionsByParent[alloc.saleId] ?: 0.0) + alloc.amount)
         }
       }
     }
 
-    activeSales.filter {
-      it.mode == "OLD_DEBT" || it.transactionType == "OLD_DEBT" || (it.mode == "SALE" && it.paymentType == "CREDIT")
-    }.forEach { sale ->
+    activeSales.forEach { sale ->
       val colAllocs = JsonCodecs.decodeCollectionAllocs(sale.collectionAllocsJson)
+      if (!isCreditTarget(sale)) {
+        if (colAllocs.isNotEmpty() && sale.mode == "SALE") {
+          issues += LinkIssue(
+            id = "link_orphan_${sale.id}",
+            kind = "link_orphan",
+            recordId = sale.id,
+            title = "Orphan payment link · ${sale.customerName}",
+            detail = "Non-credit sale still holds collection link references.",
+            dateEpoch = sale.dateEpoch,
+            severity = "ERROR",
+          )
+        }
+        return@forEach
+      }
       val hasOrphan = colAllocs.any { ca ->
         val c = byId[ca.cid]
         c == null || !(c.mode == "COLLECTION" || c.isCollection)
@@ -1803,8 +1829,11 @@ object SarimLinkEngine {
       } else {
         sale.partialPaymentReceived
       }
-      val partialMismatch = colAllocs.isNotEmpty() && abs(expectedPartial - sale.partialPaymentReceived) > 0.05
-      if (hasOrphan || partialMismatch) {
+      val partialMismatch = (liveCollectionsByParent.containsKey(sale.id) || colAllocs.isNotEmpty()) &&
+        abs(expectedPartial - sale.partialPaymentReceived) > 0.05
+      val overPaid = sale.partialPaymentReceived > sale.totalValue + 0.05
+      val settledInCalcUnmarked = !sale.usedInCalcId.isNullOrBlank() && !sale.creditReceived
+      if (hasOrphan || partialMismatch || overPaid || settledInCalcUnmarked) {
         issues += LinkIssue(
           id = "link_orphan_${sale.id}",
           kind = "link_orphan",
@@ -1861,29 +1890,66 @@ object SarimLinkEngine {
     var collectionsFixed = 0
     var parentsFixed = 0
 
-    val parentChildMap = linkedMapOf<String, MutableList<JsonCodecs.CollectionAllocItem>>()
+    fun isCreditTarget(p: SaleTransactionEntity): Boolean =
+      p.mode == "OLD_DEBT" || p.transactionType == "OLD_DEBT" || (p.mode == "SALE" && p.paymentType == "CREDIT")
 
-    // First pass: clean COLLECTION.allocations pointing to deleted/non-existent parent sales
-    active.filter { it.mode == "COLLECTION" || it.isCollection }.forEach { col ->
-      val origAllocs = JsonCodecs.decodeAllocations(col.allocationsJson)
-      if (origAllocs.isNotEmpty()) {
-        val validAllocs = origAllocs.filter { a ->
+    val parentChildMap = linkedMapOf<String, MutableList<JsonCodecs.CollectionAllocItem>>()
+    val parentAllocatedSoFar = hashMapOf<String, Double>()
+
+    // First pass: normalize COLLECTION.allocations (remove deleted/non-credit/wrong-customer links, merge duplicates,
+    // clamp against reduced parent totalValue, and sync totalValue / collectedAmount / expiredAllocated).
+    active.filter { it.mode == "COLLECTION" || it.isCollection }
+      .sortedWith(compareBy<SaleTransactionEntity>({ it.dateStr.ifBlank { SarimFormat.dateInput(it.dateEpoch) } }, { it.createdAt }))
+      .forEach { col ->
+        val origAllocs = JsonCodecs.decodeAllocations(col.allocationsJson)
+        val mergedBySale = linkedMapOf<String, Pair<Double, Boolean>>()
+        origAllocs.forEach { a ->
           val p = byId[a.saleId]
-          p != null && (p.mode == "OLD_DEBT" || p.transactionType == "OLD_DEBT" || (p.mode == "SALE" && p.paymentType == "CREDIT"))
+          if (p != null && isCreditTarget(p) &&
+            p.isRepSale == col.isRepSale &&
+            p.customerName.equals(col.customerName, ignoreCase = true) &&
+            a.amount > 0.004
+          ) {
+            val prev = mergedBySale[a.saleId]
+            val amt = round2((prev?.first ?: 0.0) + a.amount)
+            mergedBySale[a.saleId] = amt to ((prev?.second == true) || a.full)
+          }
         }
-        validAllocs.forEach { a ->
-          parentChildMap.getOrPut(a.saleId) { mutableListOf() } +=
-            JsonCodecs.CollectionAllocItem(cid = col.id, amount = a.amount, full = a.full)
+        val validAllocs = mutableListOf<JsonCodecs.AllocationItem>()
+        mergedBySale.forEach { (saleId, pair) ->
+          val parent = byId[saleId] ?: return@forEach
+          val alreadyOnParent = parentAllocatedSoFar[saleId] ?: 0.0
+          val cap = (parent.totalValue - alreadyOnParent).coerceAtLeast(0.0)
+          val clampedAmt = round2(minOf(pair.first, cap))
+          if (clampedAmt > 0.004) {
+            val newTotalOnParent = round2(alreadyOnParent + clampedAmt)
+            parentAllocatedSoFar[saleId] = newTotalOnParent
+            val isFull = pair.second || newTotalOnParent >= parent.totalValue - 0.01
+            validAllocs += JsonCodecs.AllocationItem(saleId = saleId, amount = clampedAmt, full = isFull)
+            parentChildMap.getOrPut(saleId) { mutableListOf() } +=
+              JsonCodecs.CollectionAllocItem(cid = col.id, amount = clampedAmt, full = isFull)
+          }
         }
-        if (validAllocs.size != origAllocs.size) {
-          val cashCollected = col.collectedAmount.takeIf { it > 0.0 } ?: col.amountReceived
-          val totalAlloc = validAllocs.sumOf { it.amount }
-          val cashPaid = minOf(cashCollected, totalAlloc)
-          val cashLeft = round2((cashCollected - cashPaid).coerceAtLeast(0.0))
-          val expAllocated = round2((totalAlloc - cashPaid).coerceAtLeast(0.0))
+        val origAllocSum = origAllocs.sumOf { it.amount }
+        val cashCollected = col.collectedAmount.takeIf { it > 0.0 }
+          ?: col.amountReceived.takeIf { it > 0.0 }
+          ?: round2(col.totalValue + origAllocSum)
+        val totalAlloc = round2(validAllocs.sumOf { it.amount })
+        val cashPaid = minOf(cashCollected, totalAlloc)
+        val cashLeft = round2((cashCollected - cashPaid).coerceAtLeast(0.0))
+        val expAllocated = round2((totalAlloc - cashPaid).coerceAtLeast(0.0))
+
+        val needsColUpdate = validAllocs != origAllocs ||
+          abs(col.totalValue - cashLeft) > 0.01 ||
+          abs(col.profit - cashLeft) > 0.01 ||
+          abs(col.expiredAllocated - expAllocated) > 0.01 ||
+          abs(col.collectedAmount - cashCollected) > 0.01
+        if (needsColUpdate) {
           val nextCol = col.copy(
             allocationsJson = JsonCodecs.encodeAllocations(validAllocs),
+            collectedAmount = cashCollected,
             totalValue = if (validAllocs.isNotEmpty()) cashLeft else cashCollected,
+            profit = if (validAllocs.isNotEmpty()) cashLeft else cashCollected,
             expiredAllocated = expAllocated,
             syncPending = true,
             updatedAt = now,
@@ -1893,13 +1959,26 @@ object SarimLinkEngine {
           collectionsFixed++
         }
       }
-    }
 
     // Second pass: rebuild collectionAllocs, partialPaymentReceived, and creditReceived on Credit / OLD_DEBT sales
-    active.filter {
-      it.mode == "OLD_DEBT" || it.transactionType == "OLD_DEBT" || (it.mode == "SALE" && it.paymentType == "CREDIT")
-    }.forEach { sale ->
+    // and clear stray collectionAllocs on non-credit sales.
+    active.forEach { sale ->
       val origAllocs = JsonCodecs.decodeCollectionAllocs(sale.collectionAllocsJson)
+      if (!isCreditTarget(sale)) {
+        if (origAllocs.isNotEmpty() && sale.mode == "SALE") {
+          val cleaned = sale.copy(
+            collectionAllocsJson = "[]",
+            partialPaymentReceived = 0.0,
+            creditReceived = if (sale.paymentType.equals("CASH", true)) true else sale.creditReceived,
+            syncPending = true,
+            updatedAt = now,
+          )
+          byId[sale.id] = cleaned
+          updatedIds += sale.id
+          parentsFixed++
+        }
+        return@forEach
+      }
       val rebuiltAllocs = parentChildMap[sale.id].orEmpty()
       val newPartial = if (rebuiltAllocs.isNotEmpty()) {
         round2(rebuiltAllocs.sumOf { it.amount }).coerceAtMost(sale.totalValue)
@@ -1907,7 +1986,7 @@ object SarimLinkEngine {
         // Had allocations before, all pointed to deleted collections -> reset partial to 0
         0.0
       } else {
-        sale.partialPaymentReceived
+        sale.partialPaymentReceived.coerceAtMost(sale.totalValue)
       }
       val newCreditReceived = when {
         !sale.usedInCalcId.isNullOrBlank() -> true
