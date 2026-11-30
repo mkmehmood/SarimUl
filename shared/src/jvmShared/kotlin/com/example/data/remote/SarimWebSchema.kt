@@ -588,8 +588,9 @@ object SarimWebSchema {
       customerId = "",
       customerName = str(m["customerName"]),
       repName = mappedRep,
-      storeKey = str(m["supplyStore"]),
-      storeName = str(m["supplyStore"]).uppercase(),
+      // Web writes "N/A" for records with no store (transfers); keep that out of local data.
+      storeKey = str(m["supplyStore"]).takeUnless { it.equals("N/A", true) } ?: "",
+      storeName = str(m["supplyStore"]).takeUnless { it.equals("N/A", true) }?.uppercase() ?: "",
       quantityKg = qty,
       pricePerKg = num(m["unitPrice"], if (qty > 0) totalVal / qty else 0.0),
       totalValue = totalVal,
