@@ -1,7 +1,5 @@
 package com.example.ui.components
 
-import android.os.Build
-import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -42,14 +40,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.DialogWindowProvider
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.SarimPalette
 import com.example.ui.theme.TabularNumberStyle
@@ -147,7 +142,7 @@ class HistoryRecordActions<T>(
 )
 
 @Composable
-internal fun historyToneOf(color: Color, explicit: HistoryTone? = null): HistoryTone {
+fun historyToneOf(color: Color, explicit: HistoryTone? = null): HistoryTone {
   if (explicit != null) return explicit
   val p = LocalSarimPalette.current
   return when (color) {
@@ -159,7 +154,7 @@ internal fun historyToneOf(color: Color, explicit: HistoryTone? = null): History
   }
 }
 
-internal fun historyToneColor(tone: HistoryTone, p: SarimPalette): Color = when (tone) {
+fun historyToneColor(tone: HistoryTone, p: SarimPalette): Color = when (tone) {
   HistoryTone.GOOD -> p.green
   HistoryTone.BAD -> p.red
   HistoryTone.WARN -> p.amber
@@ -171,7 +166,7 @@ internal fun historyToneColor(tone: HistoryTone, p: SarimPalette): Color = when 
  * Tone wash used behind ledger rows and the entry sheet (web `.hl-row.is-*` / `.hl-sheet.is-*`).
  * [stripeColor] adds the warn hatch, [dotColor] adds the info dot grid.
  */
-internal fun Modifier.historyToneBackground(
+fun Modifier.historyToneBackground(
   tone: HistoryTone,
   color: Color,
   base: Color,
@@ -226,7 +221,7 @@ internal fun Modifier.historyToneBackground(
 
 /** Web `.badge.status-badge`: expressive tinted pill. */
 @Composable
-internal fun HistoryStatusBadge(text: String, color: Color, modifier: Modifier = Modifier) {
+fun HistoryStatusBadge(text: String, color: Color, modifier: Modifier = Modifier) {
   val scheme = MaterialTheme.colorScheme
   Surface(
     modifier = modifier,
@@ -246,11 +241,11 @@ internal fun HistoryStatusBadge(text: String, color: Color, modifier: Modifier =
   }
 }
 
-internal enum class SheetButtonKind { PRIMARY, SECONDARY, DANGER }
+enum class SheetButtonKind { PRIMARY, SECONDARY, DANGER }
 
 /** Expressive 48dp pill sheet button with spring press feedback. */
 @Composable
-internal fun HistorySheetButton(
+fun HistorySheetButton(
   text: String,
   kind: SheetButtonKind,
   onClick: () -> Unit,
@@ -876,7 +871,7 @@ fun SarimRecordBottomSheet(
   val (g1, g2) = sheetToneGradient(resolved, palette)
   val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
   val borderLine = lerp(palette.textPrimary.copy(alpha = 0.14f), toneColor, 0.28f)
-  val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
+  val maxSheetHeight = windowHeightDp() * 0.88f
   val hasActions = onEdit != null || onDelete != null || (onExtraAction != null && extraActionLabel != null)
 
   ModalBottomSheet(
@@ -889,16 +884,7 @@ fun SarimRecordBottomSheet(
     dragHandle = null,
     contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
   ) {
-    val view = LocalView.current
-    SideEffect {
-      val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-        val attrs = window.attributes
-        attrs.blurBehindRadius = 14
-        window.attributes = attrs
-      }
-    }
+    SarimWindowEffects.Apply(dim = null, blur = true)
 
     Column(
       modifier = Modifier
@@ -1072,7 +1058,7 @@ fun SarimRecordBottomSheet(
 
 /** Web `.hl-row`: expressive tonal transaction card with leading accent bar, dot, title, badge, subtitle, and amount. */
 @Composable
-internal fun <T> LedgerRow(rec: HistoryRecordDisplay<T>, index: Int, onClick: () -> Unit) {
+fun <T> LedgerRow(rec: HistoryRecordDisplay<T>, index: Int, onClick: () -> Unit) {
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
   val tone = historyToneOf(rec.amountColor, rec.tone)

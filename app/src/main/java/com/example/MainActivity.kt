@@ -110,6 +110,7 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
     com.example.ui.theme.installSarimFonts()
+    com.example.ui.theme.installSarimWindowEffects()
     SarimPush.ensureChannel(applicationContext)
     if (savedInstanceState == null) { readPushTap(intent); readResetLinkIntent(intent); readBackupIntent(intent) }
     setContent {

@@ -1,7 +1,5 @@
 package com.example.ui.components
 
-import android.os.Build
-import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -65,9 +63,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -79,7 +75,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.SarimPalette
 import com.example.ui.theme.TabularNumberStyle
@@ -184,20 +179,9 @@ fun SarimGlassDialogShell(
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = dismissOnClickOutside),
   ) {
-    val view = LocalView.current
-    SideEffect {
-      val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
-      window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-      window.setDimAmount(if (palette.isDark) 0.66f else 0.42f)
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-        val attrs = window.attributes
-        attrs.blurBehindRadius = 14
-        window.attributes = attrs
-      }
-    }
+    SarimWindowEffects.Apply(dim = if (palette.isDark) 0.66f else 0.42f, blur = true)
 
-    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
+    val maxHeight = windowHeightDp() * 0.88f
     val chipWidthDp = with(density) { chipSize.width.toDp() }
     val chipHeightDp = with(density) { chipSize.height.toDp() }
     val shape = NotchedCardShape(28.dp, chipWidthDp + 10.dp, chipHeightDp + 10.dp, 20.dp)
