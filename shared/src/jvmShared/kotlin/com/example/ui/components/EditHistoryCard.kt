@@ -28,12 +28,13 @@ import java.util.Locale
 fun EditHistoryCard(
   entries: List<EditHistoryEntry>,
   createdAt: Long?,
-  onDeleteEntry: (Int) -> Unit,
+  /** Called with the entry's index and the entry itself, so the delete can check the list has not changed since. */
+  onDeleteEntry: (Int, EditHistoryEntry) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   if (entries.isEmpty() && (createdAt == null || createdAt <= 0L)) return
   val palette = LocalSarimPalette.current
-  var confirmDeleteIndex by remember { mutableStateOf<Int?>(null) }
+  var confirmDelete by remember { mutableStateOf<Pair<Int, EditHistoryEntry>?>(null) }
   val dateTimeFmt = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US) }
 
   SarimCard(modifier = modifier) {
@@ -127,7 +128,7 @@ fun EditHistoryCard(
                 }
               }
               IconButton(
-                onClick = { confirmDeleteIndex = idx },
+                onClick = { confirmDelete = idx to entry },
                 modifier = Modifier
                   .size(48.dp)
                   .testTag("edit_history_delete_$idx"),
@@ -156,20 +157,20 @@ fun EditHistoryCard(
     }
   }
 
-  confirmDeleteIndex?.let { targetIdx ->
+  confirmDelete?.let { (targetIdx, targetEntry) ->
     SarimGlassDialogShell(
       tone = DialogTone.PERMANENT,
       icon = Icons.Rounded.DeleteOutline,
       title = "Delete Edit Entry",
       dismissOnClickOutside = false,
-      onDismiss = { confirmDeleteIndex = null },
+      onDismiss = { confirmDelete = null },
       footerContent = {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           SarimGlassDialogButton(
             text = "Cancel",
             solid = false,
             tone = DialogTone.PERMANENT,
-            onClick = { confirmDeleteIndex = null },
+            onClick = { confirmDelete = null },
             modifier = Modifier.weight(1f),
           )
           SarimGlassDialogButton(
@@ -177,8 +178,8 @@ fun EditHistoryCard(
             solid = true,
             tone = DialogTone.PERMANENT,
             onClick = {
-              confirmDeleteIndex = null
-              onDeleteEntry(targetIdx)
+              confirmDelete = null
+              onDeleteEntry(targetIdx, targetEntry)
             },
             modifier = Modifier.weight(3f),
             testTag = "confirm_delete_edit_history",

@@ -728,6 +728,14 @@ class SarimRepository(
       throw IllegalStateException("Pick the supplier from the list, or choose No supplier.")
     }
     val existingLot = editingLotId?.let { id -> dao.getAllPurchases().firstOrNull { it.id == id && !it.isDeleted } }
+    if (editingLotId != null && existingLot == null) throw IllegalStateException("This purchase no longer exists.")
+    // Web `_saveFactoryInventoryItemImpl`: the "update supplier payable?" choice only applies while the lot keeps the
+    // same existing supplier. Changing the supplier (or to New / No supplier) always unlinks the old supplier's
+    // payable and books the full purchase to the new one, so the lot and the balances can't disagree.
+    val supplierUnchanged = existingLot != null && supplierMode == "EXISTING" && existingSupplier != null &&
+      !existingLot.supplierId.isNullOrBlank() && existingLot.supplierId == existingSupplier.id
+    @Suppress("NAME_SHADOWING")
+    val adjustSupplierPayable = adjustSupplierPayable || !supplierUnchanged
     val totalKg = unitsBought * weightPerUnitKg
     val totalAmount = unitsBought * costPerUnit
 
@@ -1156,6 +1164,11 @@ class SarimRepository(
   ) {
     val now = System.currentTimeMillis()
     val existing = editingId?.let { id -> dao.getAllFactoryBatches().firstOrNull { it.id == id && !it.isDeleted } }
+    // The screen's copy can be stale after a sync or a delete on another device: never silently re-create the batch.
+    if (editingId != null && existing == null) throw IllegalStateException("This batch no longer exists.")
+    if (existing != null && com.example.data.backup.YearCloseMerge.isMergedId(existing.id)) {
+      throw IllegalStateException("This batch cannot be edited.")
+    }
 
     // Web `_saveFactoryProductionEntryImpl`: whole units only, and a used batch can't be updated.
     if (SarimFormat.isFutureDate(dateEpoch)) throw IllegalStateException("Date cannot be in the future.")
@@ -1171,8 +1184,14 @@ class SarimRepository(
     val allMaterialsInit = dao.getAllRawMaterials().filter { !it.isDeleted }.associateBy { it.id }.toMutableMap()
     if (existing != null) {
       val oldFormula = allFormulasInit[existing.formulaId]
-      if (oldFormula != null && (oldFormula.unitsAvailable + 0.0005) < existing.unitsProduced) {
-        throw IllegalStateException("Some units from this batch have already been consumed.")
+      // Web: the pool after the edit (same formula: +new −old units; other formula: −old units) can't go negative.
+      if (oldFormula != null) {
+        val delta = if (oldFormula.id == formula.id) units - existing.unitsProduced else -existing.unitsProduced
+        if (oldFormula.unitsAvailable + delta < -1e-9) {
+          throw IllegalStateException(
+            "Cannot change this batch: its units are already used in manufacturing entries. Delete or reduce those first.",
+          )
+        }
       }
       val oldMatsUsed = JsonCodecs.decodeFormulaMaterialsUsed(existing.materialsUsedJson)
       if (oldMatsUsed.isNotEmpty()) {
@@ -1264,7 +1283,8 @@ class SarimRepository(
         id = matId,
         name = mat?.name ?: matId,
         quantity = kgUsed,
-        cost = kgUsed * (mat?.avgCostPerKg ?: 0.0),
+        // Web stores the material's per-kg cost here (`inventoryItem.cost`), not the line total.
+        cost = mat?.avgCostPerKg ?: 0.0,
       )
       if (mat != null) {
         val updated = mat.copy(
@@ -1291,13 +1311,16 @@ class SarimRepository(
     )
     touchTimestampKey("formulas_timestamp", SarimWebSchema.COL_FORMULAS, now)
 
+    // Web keeps an edited batch's original date and time.
+    val batchEpoch = existing?.dateEpoch ?: dateEpoch
     val batch = FactoryBatchEntity(
       id = existing?.id ?: SarimUuid.generateUUID(SarimUuid.PREFIX_FPROD, tsMs = now),
-      dateEpoch = dateEpoch,
+      dateEpoch = batchEpoch,
       formulaId = targetFormula.id,
       formulaName = targetFormula.name,
       // Web batches carry the store that uses the formula (`currentFactoryEntryStore`); its pool needs it.
-      store = existing?.store?.takeIf { it.isNotBlank() }
+      // Keep the old store only while the formula is unchanged; a new formula belongs to the store that uses it.
+      store = existing?.store?.takeIf { it.isNotBlank() && existing.formulaId == targetFormula.id }
         ?: dao.getAllStores().firstOrNull { !it.isDeleted && it.formulaId == targetFormula.id }?.storeKey.orEmpty(),
       unitsProduced = units,
       rawUsedKg = rawUsedKg,
@@ -1306,7 +1329,7 @@ class SarimRepository(
       additionalCost = additionalTotal,
       totalCost = totalCost,
       costPerUnit = summary.totalCostPerUnit,
-      dateStr = SarimFormat.dateInput(dateEpoch),
+      dateStr = existing?.dateStr?.takeIf { it.isNotBlank() } ?: SarimFormat.dateInput(batchEpoch),
       timeStr = existing?.timeStr?.takeIf { it.isNotBlank() } ?: SarimFormat.formatTime(now),
       materialsUsedJson = JsonCodecs.encodeFormulaMaterialsUsed(matsUsedList),
       createdAt = existing?.createdAt ?: now,
@@ -4238,12 +4261,27 @@ class SarimRepository(
     return OrphanClearResult(cleared, skipped, relinked)
   }
 
-  suspend fun deleteCustomerEditHistoryEntry(customerId: String, index: Int): Boolean {
+  /**
+   * The index comes from the list the screen showed. A sync or another edit can change the list before the delete
+   * runs, so when [expected] is given the entry is found by value, and the delete is refused if it is gone.
+   */
+  private fun resolveHistoryIndex(history: List<EditHistoryEntry>, index: Int, expected: EditHistoryEntry?): Int {
+    if (expected == null) {
+      if (index !in history.indices) throw IllegalStateException("This history entry no longer exists.")
+      return index
+    }
+    if (history.getOrNull(index) == expected) return index
+    val found = history.indexOf(expected)
+    if (found < 0) throw IllegalStateException("This history entry has changed or was already deleted. Reopen and try again.")
+    return found
+  }
+
+  suspend fun deleteCustomerEditHistoryEntry(customerId: String, index: Int, expected: EditHistoryEntry? = null): Boolean {
     val now = System.currentTimeMillis()
-    val existing = dao.getAllCustomers().firstOrNull { it.id == customerId && !it.isDeleted } ?: return false
+    val existing = dao.getAllCustomers().firstOrNull { it.id == customerId && !it.isDeleted }
+      ?: throw IllegalStateException("This customer no longer exists.")
     val history = JsonCodecs.decodeEditHistory(existing.editHistoryJson).toMutableList()
-    if (index !in history.indices) return false
-    history.removeAt(index)
+    history.removeAt(resolveHistoryIndex(history, index, expected))
     val updated = existing.copy(
       editHistoryJson = JsonCodecs.encodeEditHistory(history),
       syncPending = true,
@@ -4255,12 +4293,12 @@ class SarimRepository(
     return true
   }
 
-  suspend fun deletePaymentEntityEditHistoryEntry(entityId: String, index: Int): Boolean {
+  suspend fun deletePaymentEntityEditHistoryEntry(entityId: String, index: Int, expected: EditHistoryEntry? = null): Boolean {
     val now = System.currentTimeMillis()
-    val existing = dao.getAllPaymentEntities().firstOrNull { it.id == entityId && !it.isDeleted } ?: return false
+    val existing = dao.getAllPaymentEntities().firstOrNull { it.id == entityId && !it.isDeleted }
+      ?: throw IllegalStateException("This entity no longer exists.")
     val history = JsonCodecs.decodeEditHistory(existing.editHistoryJson).toMutableList()
-    if (index !in history.indices) return false
-    history.removeAt(index)
+    history.removeAt(resolveHistoryIndex(history, index, expected))
     val updated = existing.copy(
       editHistoryJson = JsonCodecs.encodeEditHistory(history),
       syncPending = true,

@@ -759,7 +759,7 @@ fun CustomerEditScreen(
       com.example.ui.components.EditHistoryCard(
         entries = hist,
         createdAt = existing.createdAt,
-        onDeleteEntry = { idx -> viewModel.deleteCustomerEditHistoryEntry(existing.id, idx) },
+        onDeleteEntry = { idx, entry -> viewModel.deleteCustomerEditHistoryEntry(existing.id, idx, entry) },
       )
     }
 

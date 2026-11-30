@@ -179,7 +179,7 @@ fun AddEntityScreen(
       com.example.ui.components.EditHistoryCard(
         entries = history,
         createdAt = editingEntity.createdAt,
-        onDeleteEntry = { idx -> viewModel.deletePaymentEntityEditHistoryEntry(editingEntity.id, idx) },
+        onDeleteEntry = { idx, entry -> viewModel.deletePaymentEntityEditHistoryEntry(editingEntity.id, idx, entry) },
       )
     }
 
