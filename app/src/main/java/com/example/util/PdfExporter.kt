@@ -209,7 +209,7 @@ object PdfExporter {
       listOf(
         ent.name + if (ent.id in mergedEntityIds) " ★" else "",
         role,
-        ent.phone.ifBlank { "N/A" },
+        ent.phone,
         source,
         balDisp,
         status,

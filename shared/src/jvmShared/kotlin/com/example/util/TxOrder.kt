@@ -8,11 +8,16 @@ import com.example.data.local.SaleTransactionEntity
  * date and creation time. Used for statements and customer history so running balances match the web app.
  */
 object TxOrder {
-  private fun rank(type: String?): Int = if (type == "OLD_DEBT") 1 else 2
+  /** Year-end merged balances first, then old debt, then everything else (web `txChronoCompare`). */
+  private fun rank(t: SaleTransactionEntity): Int = when {
+    t.isMerged -> 0
+    t.transactionType == "OLD_DEBT" || t.mode == "OLD_DEBT" -> 1
+    else -> 2
+  }
 
   val sales: Comparator<SaleTransactionEntity> = Comparator { a, b ->
-    val ra = rank(a.transactionType)
-    val rb = rank(b.transactionType)
+    val ra = rank(a)
+    val rb = rank(b)
     when {
       ra != rb -> ra.compareTo(rb)
       a.dateEpoch != b.dateEpoch -> a.dateEpoch.compareTo(b.dateEpoch)

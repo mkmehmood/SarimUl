@@ -118,7 +118,7 @@ object StatementSender {
         title = spec.kind.pdfTitle,
         rangeLabel = spec.rangeLabel,
         accent = spec.accent ?: accent(spec.kind),
-        infoLeft = spec.infoLeft.ifEmpty { listOf("Name" to spec.name, "Phone" to spec.phone.ifBlank { "N/A" }) },
+        infoLeft = spec.infoLeft.ifEmpty { listOfNotNull("Name" to spec.name, spec.phone.takeIf { it.isNotBlank() }?.let { "Phone" to it }) },
         infoRight = spec.infoRight,
         generated = SarimFormat.formatDate(now),
         footerStamp = "${SarimFormat.formatDate(now)} at ${SarimFormat.formatClock(now)}",

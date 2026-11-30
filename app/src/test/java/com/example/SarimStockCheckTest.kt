@@ -57,4 +57,12 @@ class SarimStockCheckTest {
     assertEquals(StockTone.OK, SarimStockCheck.tone(100.0, 10.0))
     assertEquals(StockTone.OK, SarimStockCheck.tone(100.0, 0.0))
   }
+
+  @Test fun saleIsCountedOnItsSupplyDateNotItsRecordDate() {
+    val s = sale("zubair", 40.0).copy(dateStr = "2026-11-30", supplyDate = day)
+    val onSupplyDay = snap(listOf(prod("zubair", 100.0)), listOf(s))
+    assertEquals(40.0, onSupplyDay.soldKg, 1e-9)
+    val onRecordDay = SarimStockCheck.snapshot("zubair", "2026-11-30", listOf(prod("zubair", 100.0, date = "2026-11-30")), listOf(s), emptyList(), emptyList())
+    assertEquals(0.0, onRecordDay.soldKg, 1e-9)
+  }
 }

@@ -227,10 +227,11 @@ object StatementData {
       closingLabel = dueWords(finalBal, hide),
       closingValue = "",
       closingForText = balDisplay(finalBal, hide).replace('\n', ' '),
-      infoLeft = listOf(
+      infoLeft = listOfNotNull(
         "Customer" to customer.name,
-        "Phone" to customer.phone.ifBlank { "N/A" },
-        (if (isRep) "Sales Rep" to customer.repName.ifBlank { "N/A" } else "Address" to customer.address.ifBlank { "N/A" }.take(60)),
+        customer.phone.takeIf { it.isNotBlank() }?.let { "Phone" to it },
+        if (isRep) customer.repName.takeIf { it.isNotBlank() }?.let { "Sales Rep" to it }
+        else customer.address.takeIf { it.isNotBlank() }?.let { "Address" to it.take(60) },
       ),
       hasPrior = hasPrior,
       totals = totals,
@@ -316,7 +317,7 @@ object StatementData {
       closingLabel = "Net Balance: $closing",
       closingValue = "",
       closingForText = closing,
-      infoLeft = listOf("Name" to entity.name, "Phone" to entity.phone.ifBlank { "N/A" }),
+      infoLeft = listOfNotNull("Name" to entity.name, entity.phone.takeIf { it.isNotBlank() }?.let { "Phone" to it }),
       infoRight = if (entity.wallet.isNotBlank()) listOf("Wallet/Account" to entity.wallet) else emptyList(),
       hasPrior = prior != null,
       totals = totals,
