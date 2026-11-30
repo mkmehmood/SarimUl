@@ -457,15 +457,16 @@ object SarimWebPullMappers {
       val mOut = outEntry.second
       val dateStr = str(mOut["date"], SarimFormat.dateInput(System.currentTimeMillis()))
       val epoch = parseEpoch(mOut["timestamp"] ?: mOut["createdAt"], dateStr)
+      val toName = str(mOut["transferPeerEntityName"], inEntry?.second?.get("entityName")?.toString() ?: "")
       PaymentTransferEntity(
         id = pairId,
         dateEpoch = epoch,
         fromEntityId = str(mOut["entityId"]),
         fromEntityName = str(mOut["entityName"]),
         toEntityId = str(mOut["transferPeerEntityId"], inEntry?.second?.get("entityId")?.toString() ?: ""),
-        toEntityName = str(mOut["transferPeerEntityName"], inEntry?.second?.get("entityName")?.toString() ?: ""),
+        toEntityName = toName,
         amount = num(mOut["amount"]),
-        note = str(mOut["description"]),
+        note = SarimWebSchema.transferNoteFromDescription(str(mOut["description"]), "Transfer to $toName"),
         dateStr = dateStr,
         outDocId = outEntry.first,
         inDocId = inEntry?.first ?: com.example.data.model.SarimUuid.generateUUID(com.example.data.model.SarimUuid.PREFIX_PAY),

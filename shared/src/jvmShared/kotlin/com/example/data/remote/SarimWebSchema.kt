@@ -1143,6 +1143,20 @@ object SarimWebSchema {
     }
   }
 
+  /** Web `_saveEntityTransferImpl` writes "Transfer to X" or "Transfer to X: note". */
+  fun transferDescription(prefix: String, note: String): String =
+    if (note.isBlank()) prefix else "$prefix: ${note.trim()}"
+
+  /**
+   * Inverse of [transferDescription]: recovers the user's note from a web description. Only an exact
+   * "<prefix>" or "<prefix>: " match is stripped, so older Android-written bare notes are left untouched.
+   */
+  fun transferNoteFromDescription(description: String, prefix: String): String {
+    if (description == prefix) return ""
+    val p = "$prefix: "
+    return if (description.startsWith(p)) description.removePrefix(p).trim() else description
+  }
+
   fun paymentTransferToOutInMaps(e: PaymentTransferEntity): Pair<Pair<String, Map<String, Any?>>, Pair<String, Map<String, Any?>>> {
     val date = e.dateStr.ifBlank { SarimFormat.dateInput(e.dateEpoch) }
     val outMap = linkedMapOf<String, Any?>(
@@ -1152,7 +1166,9 @@ object SarimWebSchema {
       "type" to "OUT",
       "amount" to e.amount,
       "date" to date,
-      "description" to e.note.ifBlank { "Transfer to ${e.toEntityName}" },
+      "description" to transferDescription("Transfer to ${e.toEntityName}", e.note),
+      "isPayable" to false,
+      "isExpense" to false,
       "isTransfer" to true,
       "transferPairId" to e.id,
       "transferPeerEntityId" to e.toEntityId,
@@ -1169,7 +1185,9 @@ object SarimWebSchema {
       "type" to "IN",
       "amount" to e.amount,
       "date" to date,
-      "description" to e.note.ifBlank { "Transfer from ${e.fromEntityName}" },
+      "description" to transferDescription("Transfer from ${e.fromEntityName}", e.note),
+      "isPayable" to false,
+      "isExpense" to false,
       "isTransfer" to true,
       "transferPairId" to e.id,
       "transferPeerEntityId" to e.fromEntityId,

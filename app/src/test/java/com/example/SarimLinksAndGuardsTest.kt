@@ -525,4 +525,117 @@ class SarimLinksAndGuardsTest {
     assertNull(preview.blockedReason)
     assertTrue(preview.groupSize >= 1)
   }
+
+  @Test
+  fun productionEntry_deleteAndEditAreCheckedPerDay_notAcrossTheWholeStore() = runBlocking {
+    val now = System.currentTimeMillis()
+    val day = 24L * 60 * 60 * 1000
+    val day1 = now - 2 * day
+    val day2 = now - day
+    repo.saveRawMaterialPurchase("Leaf", now, "bag", 2.0, 50.0, 1000.0, "NONE", null, "", "")
+    val mat = dao.getAllRawMaterials().first { it.name == "Leaf" && !it.isDeleted }
+    repo.saveFormula(null, "MixD", 50.0, 1.0, listOf(FormulaIngredient(refType = "MATERIAL", refId = mat.id, refName = mat.name, qtyKg = 10.0)))
+    val formula = dao.getAllFormulas().first { it.name == "MIXD" && !it.isDeleted }
+    repo.saveStore("D1", formula.id, 300.0)
+    repo.saveStore("D2", formula.id, 320.0)
+    val d1 = dao.getAllStores().first { it.storeKey == "d1" }
+    repo.saveFactoryBatch(now, formula, 5.0)
+    repo.saveProductionEntry(null, day1, d1, dao.getAllFormulas().first { it.id == formula.id }, 52.0, 2.0, 1.0, 100.0, emptyList())
+    repo.saveProductionEntry(null, day2, d1, dao.getAllFormulas().first { it.id == formula.id }, 52.0, 2.0, 1.0, 100.0, emptyList())
+    val prodDay1 = dao.getAllProductionEntries().first { !it.isDeleted && it.dateStr == SarimFormat.dateInput(day1) }
+
+    // 40 kg leave d1 on day 1. Store-wide there is still 100 - 40 kg, but day 1 itself would go negative.
+    dao.upsertStockTransfer(
+      StockTransferEntity(
+        id = SarimUuid.generateUUID("st", tsMs = now),
+        dateEpoch = day1,
+        dateStr = SarimFormat.dateInput(day1),
+        fromStoreKey = "d1", fromStoreName = "D1", toStoreKey = "d2", toStoreName = "D2",
+        quantityKg = 40.0,
+        outDocId = SarimUuid.generateUUID("p_out", tsMs = now),
+        inDocId = SarimUuid.generateUUID("p_in", tsMs = now),
+        createdAt = now, updatedAt = now,
+      ),
+    )
+    assertThrows(IllegalStateException::class.java) { runBlocking { repo.deleteProductionEntry(prodDay1.id) } }
+    // Moving the entry to another day takes the 50 kg away from day 1 as well.
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking { repo.saveProductionEntry(prodDay1.id, day2, d1, dao.getAllFormulas().first { it.id == formula.id }, 52.0, 2.0, 1.0, 100.0, emptyList()) }
+    }
+    // Net must be positive and units must be given, as on the web.
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking { repo.saveProductionEntry(null, day2, d1, dao.getAllFormulas().first { it.id == formula.id }, 2.0, 2.0, 1.0, 100.0, emptyList()) }
+    }
+    assertFalse(dao.getAllProductionEntries().first { it.id == prodDay1.id }.isDeleted)
+  }
+
+  @Test
+  fun purchaseSave_rejectsDuplicateSupplierMissingSupplierAndBadNumbers() = runBlocking {
+    val now = System.currentTimeMillis()
+    repo.savePaymentEntity(null, "Haji Traders", "03001234567", "Bank", "", "CREDIT", 0.0, "")
+    // Same name (case/spacing-insensitive) as an existing entity: web asks to pick the existing supplier.
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking { repo.saveRawMaterialPurchase("Leaf", now, "bag", 1.0, 50.0, 100.0, "NEW", null, "  haji   TRADERS ", "") }
+    }
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking { repo.saveRawMaterialPurchase("Leaf", now, "bag", 1.0, 50.0, 100.0, "NEW", null, "", "") }
+    }
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking { repo.saveRawMaterialPurchase("Leaf", now, "bag", 1.0, 50.0, 100.0, "EXISTING", null, "", "") }
+    }
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking { repo.saveRawMaterialPurchase("Leaf", now, "bag", 0.0, 50.0, 100.0, "NONE", null, "", "") }
+    }
+    assertTrue(dao.getAllPurchases().isEmpty())
+    // "No supplier" ignores a leftover supplier selection.
+    val haji = dao.getAllPaymentEntities().first { it.name == "Haji Traders" && !it.isDeleted }
+    repo.saveRawMaterialPurchase("Leaf", now, "bag", 1.0, 50.0, 100.0, "NONE", haji, "", "")
+    assertNull(dao.getAllPurchases().first { !it.isDeleted }.supplierId)
+    assertEquals(0.0, dao.getAllPaymentEntities().first { it.id == haji.id }.currentBalance, 0.01)
+  }
+
+  @Test
+  fun formulaSave_rejectsDuplicateNameEmptyIngredientsAndBadNumbers() = runBlocking {
+    val now = System.currentTimeMillis()
+    repo.saveRawMaterialPurchase("Leaf", now, "kg", 10.0, 1.0, 100.0, "NONE", null, "", "")
+    val mat = dao.getAllRawMaterials().first { it.name == "Leaf" && !it.isDeleted }
+    val ing = listOf(FormulaIngredient(refType = "MATERIAL", refId = mat.id, refName = mat.name, qtyKg = 5.0))
+    repo.saveFormula(null, "Alpha Mix", 10.0, 1.0, ing)
+    assertThrows(IllegalStateException::class.java) { runBlocking { repo.saveFormula(null, "  alpha   mix ", 10.0, 1.0, ing) } }
+    assertThrows(IllegalStateException::class.java) { runBlocking { repo.saveFormula(null, "Beta", 10.0, 1.0, emptyList()) } }
+    assertThrows(IllegalStateException::class.java) { runBlocking { repo.saveFormula(null, "Beta", -1.0, 1.0, ing) } }
+    assertThrows(IllegalStateException::class.java) { runBlocking { repo.saveFormula(null, "Beta", 10.0, 0.0, ing) } }
+    assertThrows(IllegalStateException::class.java) { runBlocking { repo.saveFormula(null, " ", 10.0, 1.0, ing) } }
+    assertEquals(1, dao.getAllFormulas().count { !it.isDeleted })
+    // Editing the same formula keeps its own name without tripping the duplicate check.
+    val alpha = dao.getAllFormulas().first { !it.isDeleted }
+    repo.saveFormula(alpha.id, "ALPHA MIX", 12.0, 1.0, ing)
+    assertEquals(12.0, dao.getAllFormulas().first { it.id == alpha.id }.additionalCostPerUnit, 0.001)
+  }
+
+  @Test
+  fun auditFix_newIdRepointsLedger_refusesWhenReferenced_andValidatesValues() = runBlocking {
+    val now = System.currentTimeMillis()
+    val sale = SaleTransactionEntity(dateEpoch = now, mode = "SALE", customerName = "Zed", quantityKg = 1.0, pricePerKg = 100.0, totalValue = 100.0)
+    dao.upsertSale(sale)
+    dao.upsertLedgerEntry(DailyLedgerEntity(dateEpoch = now, type = "IN", amount = 100.0, sourceType = "SALE", sourceId = sale.id))
+
+    // Duplicate-id fix: the ledger row follows the sale to its new id (so orphan cleanup never removes it).
+    assertTrue(repo.applyAuditFix("SALE", sale.id, "newId", ""))
+    val moved = dao.getAllSales().first { !it.isDeleted }
+    assertNotEquals(sale.id, moved.id)
+    assertEquals(moved.id, dao.getAllDailyLedger().first { !it.isDeleted }.sourceId)
+
+    // Values are validated like the web audit screen.
+    assertThrows(IllegalStateException::class.java) { runBlocking { repo.applyAuditFix("SALE", moved.id, "quantityKg", "-5") } }
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking { repo.applyAuditFix("SALE", moved.id, "dateEpoch", (now + 3L * 24 * 60 * 60 * 1000).toString()) }
+    }
+
+    // A record another record points at cannot be re-keyed.
+    val child = SaleTransactionEntity(dateEpoch = now, mode = "SALE", customerName = "Zed", relatedSaleId = moved.id)
+    dao.upsertSale(child)
+    assertThrows(IllegalStateException::class.java) { runBlocking { repo.applyAuditFix("SALE", moved.id, "newId", "") } }
+    assertFalse(dao.getAllSales().first { it.id == moved.id }.isDeleted)
+  }
 }
