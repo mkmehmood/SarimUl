@@ -14,7 +14,9 @@
 
 **Phase 4 (done):** the data layer moved into `shared`: `SarimRepository`, `SarimSyncAndBackupRepository`, `SarimBackupService`, `UuidSyncRegistry`, `SarimWebSchema`, `SarimWebPullMappers`, `RemoteActivityPlanner`, `FormulaUnitsReconciler`, `SarimRecycleRestoreEngine`. Cloud access goes through the `SyncRemote` interface (Android: `FirebaseSyncManager`), preferences through `LastSyncStore` (Android: `PreferencesManager`), backup naming through `BackupNames`. Firestore `Timestamp` parsing is installed via `SarimWebSchema.externalEpochReader`. CI now annotates Gradle compiler/test errors.
 
-**Remaining:** `SarimViewModel` (now only needs the Android pieces behind interfaces: `Application`/Context, share prefs, connectivity, `FeedbackManager`, `OwnActionNotifier`, `FirebaseUser`), then the tabs and screens, then `AppShell`/navigation. Android-only pieces to keep behind interfaces: camera, OSM map, PDF/share, Firebase, workers.
+**Phase 5 (done):** `SarimViewModel` lives in `shared/src/jvmShared` and extends the multiplatform `androidx.lifecycle.ViewModel`. It is built from `SarimDependencies(dao, prefs: AppPrefs, cloud: CloudBackend, platform: SarimPlatform)`. Android supplies them in `SarimViewModelFactory` (`AndroidSarimPlatform`, `FirebaseSyncManager : CloudBackend`, `PreferencesManager : AppPrefs`); `SarimViewModel.syncManager` / `.feedbackManager` extension properties give Android UI the concrete classes. `SarimRoute`/`SarimNavAction`, `UserPrefs`, `StatementKind`, `NotificationTarget`, `PhotoResolver` and `AppLockGuard` moved with it. A desktop `SarimPlatform` + `CloudBackend` (local-only is fine) is the next step for running the real ViewModel on desktop.
+
+**Remaining:** the tabs and screens (all now only need `SarimViewModel`, which is shared; move the ones with no Android imports first), then `AppShell`/navigation host. Android-only pieces to keep behind interfaces: camera, OSM map, PDF/share, Firebase, workers.
 
 ## Guidance for AI assistants and contributors
 
