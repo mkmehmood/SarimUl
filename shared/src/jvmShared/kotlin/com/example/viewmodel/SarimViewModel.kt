@@ -2390,15 +2390,15 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
   }
 
-  fun deleteCustomerEditHistoryEntry(customerId: String, index: Int) {
+  fun deleteCustomerEditHistoryEntry(customerId: String, index: Int, expected: EditHistoryEntry? = null) {
     launchSafely(errorTitle = "Delete History Entry Failed", successMessage = "Edit history entry removed") {
-      repository.deleteCustomerEditHistoryEntry(customerId, index)
+      repository.deleteCustomerEditHistoryEntry(customerId, index, expected)
     }
   }
 
-  fun deletePaymentEntityEditHistoryEntry(entityId: String, index: Int) {
+  fun deletePaymentEntityEditHistoryEntry(entityId: String, index: Int, expected: EditHistoryEntry? = null) {
     launchSafely(errorTitle = "Delete History Entry Failed", successMessage = "Edit history entry removed") {
-      repository.deletePaymentEntityEditHistoryEntry(entityId, index)
+      repository.deletePaymentEntityEditHistoryEntry(entityId, index, expected)
     }
   }
 

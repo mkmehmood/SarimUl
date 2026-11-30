@@ -638,4 +638,87 @@ class SarimLinksAndGuardsTest {
     assertThrows(IllegalStateException::class.java) { runBlocking { repo.applyAuditFix("SALE", moved.id, "newId", "") } }
     assertFalse(dao.getAllSales().first { it.id == moved.id }.isDeleted)
   }
+
+  @Test
+  fun factoryBatchSave_refusesStaleEditAndKeepsWebShape() = runBlocking {
+    val now = System.currentTimeMillis()
+    val yesterday = now - 86_400_000L
+    repo.saveRawMaterialPurchase("Leaf", now, "kg", 100.0, 1.0, 200.0, "NONE", null, "", "")
+    val mat = dao.getAllRawMaterials().first { it.name == "Leaf" && !it.isDeleted }
+    repo.saveFormula(null, "Mix B", 0.0, 1.0, listOf(FormulaIngredient("MATERIAL", mat.id, mat.name, 10.0)))
+    val f = dao.getAllFormulas().first { it.name == "MIX B" && !it.isDeleted }
+    repo.saveStore("STORE B", f.id, 400.0)
+
+    repo.saveFactoryBatch(yesterday, f, 2.0)
+    val batch = dao.getAllFactoryBatches().first { !it.isDeleted }
+    // Web stores the per-kg cost of each material used, not the line total.
+    val used = JsonCodecs.decodeFormulaMaterialsUsed(batch.materialsUsedJson).single()
+    assertEquals(200.0, used.cost, 0.01)
+    assertEquals(20.0, used.quantity, 0.0001)
+
+    // Editing keeps the original date even if the screen sends another one.
+    repo.saveFactoryBatch(now, dao.getAllFormulas().first { it.id == f.id }, 3.0, editingId = batch.id)
+    val edited = dao.getAllFactoryBatches().first { it.id == batch.id }
+    assertEquals(batch.dateEpoch, edited.dateEpoch)
+    assertEquals(batch.dateStr, edited.dateStr)
+    assertEquals(70.0, dao.getAllRawMaterials().first { it.id == mat.id }.stockKg, 0.01)
+    assertEquals(3.0, dao.getAllFormulas().first { it.id == f.id }.unitsAvailable, 0.0001)
+
+    // A batch deleted elsewhere must not be silently re-created by a stale edit.
+    repo.deleteFactoryBatch(batch.id)
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking { repo.saveFactoryBatch(now, dao.getAllFormulas().first { it.id == f.id }, 1.0, editingId = batch.id) }
+    }
+    assertTrue(dao.getAllFactoryBatches().none { !it.isDeleted })
+    assertEquals(100.0, dao.getAllRawMaterials().first { it.id == mat.id }.stockKg, 0.01)
+  }
+
+  @Test
+  fun purchaseEdit_changingSupplierMovesPayableEvenWhenAdjustIsOff() = runBlocking {
+    val now = System.currentTimeMillis()
+    repo.savePaymentEntity(null, "Supplier A", "03001110001", "Cash", "", "CREDIT", 0.0, "")
+    repo.savePaymentEntity(null, "Supplier B", "03001110002", "Cash", "", "CREDIT", 0.0, "")
+    val a = dao.getAllPaymentEntities().first { it.name == "Supplier A" && !it.isDeleted }
+    val b = dao.getAllPaymentEntities().first { it.name == "Supplier B" && !it.isDeleted }
+    repo.saveRawMaterialPurchase("Lime", now, "bag", 2.0, 50.0, 1000.0, "EXISTING", a, "", "")
+    val lot = dao.getAllPurchases().first { !it.isDeleted }
+    assertEquals(2000.0, dao.getAllPaymentEntities().first { it.id == a.id }.currentBalance, 0.01)
+
+    repo.saveRawMaterialPurchase("Lime", now, "bag", 2.0, 50.0, 1000.0, "EXISTING", b, "", "", editingLotId = lot.id, adjustSupplierPayable = false)
+    assertEquals(0.0, dao.getAllPaymentEntities().first { it.id == a.id }.currentBalance, 0.01)
+    assertEquals(2000.0, dao.getAllPaymentEntities().first { it.id == b.id }.currentBalance, 0.01)
+    val moved = dao.getAllPurchases().first { it.id == lot.id }
+    assertEquals(b.id, moved.supplierId)
+    assertEquals(2000.0, moved.totalPayable, 0.01)
+    assertEquals(2000.0, dao.getAllRawMaterials().first { it.id == moved.materialId }.pendingSupplierAmount, 0.01)
+
+    // Switching to "No supplier" unlinks the payable too.
+    repo.saveRawMaterialPurchase("Lime", now, "bag", 2.0, 50.0, 1000.0, "NONE", null, "", "", editingLotId = lot.id, adjustSupplierPayable = false)
+    assertEquals(0.0, dao.getAllPaymentEntities().first { it.id == b.id }.currentBalance, 0.01)
+    val none = dao.getAllPurchases().first { it.id == lot.id }
+    assertNull(none.supplierId)
+    assertEquals(0.0, none.totalPayable, 0.01)
+    assertEquals(0.0, dao.getAllRawMaterials().first { it.id == none.materialId }.pendingSupplierAmount, 0.01)
+  }
+
+  @Test
+  fun editHistoryDelete_usesTheEntryNotAStaleIndex() = runBlocking {
+    repo.savePaymentEntity(null, "Hist Co", "03001110003", "Cash", "", "CREDIT", 0.0, "")
+    val ent = dao.getAllPaymentEntities().first { it.name == "Hist Co" && !it.isDeleted }
+    val raw = listOf(1L to "first", 2L to "second", 3L to "third").map { (ts, s) -> com.example.data.model.EditHistoryEntry(timestamp = ts, summary = s) }
+    // Use the entries as they come back from storage, which is what the screen holds.
+    val (e1, e2, e3) = JsonCodecs.decodeEditHistory(JsonCodecs.encodeEditHistory(raw))
+    dao.upsertPaymentEntity(ent.copy(editHistoryJson = JsonCodecs.encodeEditHistory(listOf(e1, e2, e3))))
+
+    // The screen showed [e1, e2, e3] and the user picked e2 at index 1, but a sync dropped e1 meanwhile.
+    dao.upsertPaymentEntity(dao.getAllPaymentEntities().first { it.id == ent.id }.copy(editHistoryJson = JsonCodecs.encodeEditHistory(listOf(e2, e3))))
+    repo.deletePaymentEntityEditHistoryEntry(ent.id, 1, e2)
+    assertEquals(listOf(e3), JsonCodecs.decodeEditHistory(dao.getAllPaymentEntities().first { it.id == ent.id }.editHistoryJson))
+
+    // An entry that is already gone is refused instead of deleting a neighbour.
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking { repo.deletePaymentEntityEditHistoryEntry(ent.id, 0, e2) }
+    }
+    assertEquals(listOf(e3), JsonCodecs.decodeEditHistory(dao.getAllPaymentEntities().first { it.id == ent.id }.editHistoryJson))
+  }
 }
