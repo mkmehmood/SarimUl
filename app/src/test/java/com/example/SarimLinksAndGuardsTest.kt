@@ -593,4 +593,23 @@ class SarimLinksAndGuardsTest {
     assertNull(dao.getAllPurchases().first { !it.isDeleted }.supplierId)
     assertEquals(0.0, dao.getAllPaymentEntities().first { it.id == haji.id }.currentBalance, 0.01)
   }
+
+  @Test
+  fun formulaSave_rejectsDuplicateNameEmptyIngredientsAndBadNumbers() = runBlocking {
+    val now = System.currentTimeMillis()
+    repo.saveRawMaterialPurchase("Leaf", now, "kg", 10.0, 1.0, 100.0, "NONE", null, "", "")
+    val mat = dao.getAllRawMaterials().first { it.name == "Leaf" && !it.isDeleted }
+    val ing = listOf(FormulaIngredient(refType = "MATERIAL", refId = mat.id, refName = mat.name, qtyKg = 5.0))
+    repo.saveFormula(null, "Alpha Mix", 10.0, 1.0, ing)
+    assertThrows(IllegalStateException::class.java) { runBlocking { repo.saveFormula(null, "  alpha   mix ", 10.0, 1.0, ing) } }
+    assertThrows(IllegalStateException::class.java) { runBlocking { repo.saveFormula(null, "Beta", 10.0, 1.0, emptyList()) } }
+    assertThrows(IllegalStateException::class.java) { runBlocking { repo.saveFormula(null, "Beta", -1.0, 1.0, ing) } }
+    assertThrows(IllegalStateException::class.java) { runBlocking { repo.saveFormula(null, "Beta", 10.0, 0.0, ing) } }
+    assertThrows(IllegalStateException::class.java) { runBlocking { repo.saveFormula(null, " ", 10.0, 1.0, ing) } }
+    assertEquals(1, dao.getAllFormulas().count { !it.isDeleted })
+    // Editing the same formula keeps its own name without tripping the duplicate check.
+    val alpha = dao.getAllFormulas().first { !it.isDeleted }
+    repo.saveFormula(alpha.id, "ALPHA MIX", 12.0, 1.0, ing)
+    assertEquals(12.0, dao.getAllFormulas().first { it.id == alpha.id }.additionalCostPerUnit, 0.001)
+  }
 }

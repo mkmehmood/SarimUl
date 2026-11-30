@@ -437,6 +437,7 @@ class SarimRepository(
       throw IllegalStateException("Merged opening balance records cannot be edited.")
     }
     // Web `_recordEntryImpl` validation, enforced here too so no caller can skip it.
+    if (SarimFormat.isFutureDate(dateEpoch)) throw IllegalStateException("Date cannot be in the future.")
     if (netKg <= 0.0) throw IllegalStateException("Net production must be greater than zero. Please check weights.")
     if (unitsUsed <= 0.0) throw IllegalStateException("Please enter formula units used.")
     if (store.salePricePerKg <= 0.0) throw IllegalStateException("Please set a sale price in Factory Formulas first.")
@@ -712,6 +713,7 @@ class SarimRepository(
     val cleanMat = materialName.trim()
     // Web factory purchase save validation, enforced here so no caller can skip it.
     if (cleanMat.isBlank()) throw IllegalStateException("Enter the material name.")
+    if (SarimFormat.isFutureDate(dateEpoch)) throw IllegalStateException("Date cannot be in the future.")
     if (!unitsBought.isFinite() || unitsBought <= 0.0) throw IllegalStateException("Enter a quantity greater than zero.")
     if (!weightPerUnitKg.isFinite() || weightPerUnitKg <= 0.0) throw IllegalStateException("Enter the weight per unit (kg) greater than zero.")
     if (!costPerUnit.isFinite() || costPerUnit < 0.0) throw IllegalStateException("Enter a valid cost per unit.")
@@ -1070,7 +1072,20 @@ class SarimRepository(
   ) {
     val now = System.currentTimeMillis()
     val liveFormulas = dao.getAllFormulas().filter { !it.isDeleted }.associateBy { it.id }
-    val existing = editingId?.let { id -> dao.getAllFormulas().firstOrNull { it.id == id } }
+    val existing = editingId?.let { id -> dao.getAllFormulas().firstOrNull { it.id == id && !it.isDeleted } }
+    if (editingId != null && existing == null) throw IllegalStateException("This formula no longer exists.")
+    // Web `_saveFormulaStoreEntryRaw` validation, enforced here so no caller can skip it.
+    val cleanName = name.trim().replace(Regex("\\s+"), " ")
+    if (cleanName.isBlank()) throw IllegalStateException("Enter a formula name")
+    if (ingredients.isEmpty()) throw IllegalStateException("Add at least one ingredient with quantity")
+    if (!additionalCost.isFinite() || additionalCost < 0.0) throw IllegalStateException("Additional cost cannot be negative.")
+    if (!costFactor.isFinite() || costFactor <= 0.0) throw IllegalStateException("Cost factor must be greater than zero.")
+    if (ingredients.any { !it.qtyKg.isFinite() || it.qtyKg !in 0.001..1_000_000.0 }) {
+      throw IllegalStateException("Each ingredient quantity must be between 0.001 and 1,000,000 kg.")
+    }
+    liveFormulas.values
+      .firstOrNull { it.id != existing?.id && it.name.trim().replace(Regex("\\s+"), " ").equals(cleanName, ignoreCase = true) }
+      ?.let { dup -> throw IllegalStateException("A formula named \"${dup.name}\" already exists. Choose a different name or edit that formula.") }
     val engineFormulas = FormulaCalculator.engineFormulas(liveFormulas)
     ingredients.filter { it.refType.equals("FORMULA", ignoreCase = true) }.forEach { link ->
       if (liveFormulas[link.refId] == null) {
@@ -1081,8 +1096,8 @@ class SarimRepository(
       }
     }
     dao.upsertFormula(
-      (existing ?: FormulaEntity(name = name.trim())).copy(
-        name = name.trim().uppercase(),
+      (existing ?: FormulaEntity(name = cleanName)).copy(
+        name = cleanName.uppercase(),
         additionalCostPerUnit = additionalCost,
         costAdjustmentFactor = costFactor,
         ingredientsJson = JsonCodecs.encodeIngredients(ingredients),
@@ -1143,6 +1158,7 @@ class SarimRepository(
     val existing = editingId?.let { id -> dao.getAllFactoryBatches().firstOrNull { it.id == id && !it.isDeleted } }
 
     // Web `_saveFactoryProductionEntryImpl`: whole units only, and a used batch can't be updated.
+    if (SarimFormat.isFutureDate(dateEpoch)) throw IllegalStateException("Date cannot be in the future.")
     if (units <= 0.0) throw IllegalStateException("Invalid units")
     if (units != Math.floor(units)) throw IllegalStateException("Units must be a whole number.")
     if (existing != null) {
@@ -1180,7 +1196,7 @@ class SarimRepository(
       }
     }
 
-    val targetFormulaCheck = allFormulasInit[formula.id] ?: formula
+    val targetFormulaCheck = allFormulasInit[formula.id] ?: throw IllegalStateException("Selected formula not found.")
     val flatRawCheck = FormulaCalculator.flattenRawMaterials(targetFormulaCheck, units, allFormulasInit, allMaterialsInit)
     if (flatRawCheck.isEmpty()) {
       throw IllegalStateException("No formula configured for this store. Assign a formula to it in Store Manager first.")
