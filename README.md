@@ -8,7 +8,9 @@
 | `app` | Android app (Firebase, camera, PDF, sharing, workers and all current screens) built on `shared`. |
 | `desktopApp` | Compose Desktop app on the same schema (`~/.sarim/naswar_dealers.sqlite`). Run with `gradle :desktopApp:run`. |
 
-Screens, components and the ViewModel move into `shared` in later phases.
+**Phase 2 (done):** the Material 3 Expressive theme (`SarimTheme`, typography, shapes) and the platform-free components (`BalanceMath`, `SarimComponents`, `SarimCharts`, `SarimRecordTable`, `SkeletonLoaders`) now live in `shared/src/jvmShared`. Platform hooks: fonts via `SarimFonts.install(...)` (Android: `installSarimFonts()` in `app`), avatar photos via `SarimPhotoRenderer` (Android: `CoilPhotoRenderer`).
+
+**Remaining:** `GlassAlertDialog`, `AccordionHistory`, `RecordBadges`, `EditHistoryCard` (move together; they depend on each other), then the tabs and screens (most have no Android imports and can follow), `SarimViewModel` (needs the repository/Firebase split first), `AppShell`/navigation. Android-only pieces to keep behind interfaces: camera, OSM map, PDF/share, Firebase, workers.
 
 ## Guidance for AI assistants and contributors
 

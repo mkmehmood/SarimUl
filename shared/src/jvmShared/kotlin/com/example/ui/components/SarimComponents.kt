@@ -814,7 +814,8 @@ fun InitialsAvatar(
 ) {
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
-  val photoModel = if (photoUri.isNotBlank()) com.example.util.rememberPhotoModel(photoUri, 384).value else null
+  val renderer = LocalSarimPhotoRenderer.current
+  val photoModel = if (photoUri.isNotBlank() && renderer != null) renderer.rememberModel(photoUri, 384) else null
   Box(contentAlignment = Alignment.BottomEnd) {
     Box(
       modifier = Modifier
@@ -830,10 +831,9 @@ fun InitialsAvatar(
       contentAlignment = Alignment.Center,
     ) {
       if (photoModel != null) {
-        coil.compose.AsyncImage(
+        renderer?.Image(
           model = photoModel,
           contentDescription = "$name photo",
-          contentScale = androidx.compose.ui.layout.ContentScale.Crop,
           modifier = Modifier.fillMaxSize().clip(CircleShape),
         )
       } else {
@@ -868,3 +868,17 @@ fun InitialsAvatar(
     }
   }
 }
+
+/**
+ * Platform photo loading for avatars. Android supplies a Coil-backed implementation; where none is
+ * provided (desktop for now) avatars simply show initials.
+ */
+interface SarimPhotoRenderer {
+  /** Resolves a stored photo reference (data URL, URI or photo key) to a loadable model, or null while loading/unavailable. */
+  @Composable fun rememberModel(raw: String, maxDim: Int): Any?
+
+  /** Draws [model] (as returned by [rememberModel]) cropped to fill [modifier]. */
+  @Composable fun Image(model: Any, contentDescription: String?, modifier: Modifier)
+}
+
+val LocalSarimPhotoRenderer = staticCompositionLocalOf<SarimPhotoRenderer?> { null }

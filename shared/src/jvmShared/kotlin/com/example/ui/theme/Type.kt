@@ -2,53 +2,53 @@ package com.example.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.example.R
 
-val PlayfairDisplayFontFamily = FontFamily(
-  Font(R.font.playfair_display, FontWeight.Normal),
-  Font(R.font.playfair_display, FontWeight.SemiBold),
-  Font(R.font.playfair_display, FontWeight.Bold),
-)
+/**
+ * Font families are supplied by the platform. Android installs the bundled TTFs from `res/font`
+ * at startup ([SarimFonts.install]); desktop (and anything before install) falls back to system
+ * fonts, so the shared UI never references Android `R` resources.
+ */
+object SarimFonts {
+  @Volatile var playfairDisplay: FontFamily = FontFamily.Serif
+  @Volatile var cinzel: FontFamily = FontFamily.Serif
+  @Volatile var plusJakarta: FontFamily = FontFamily.SansSerif
+  @Volatile var manrope: FontFamily = FontFamily.SansSerif
+  @Volatile var jetBrainsMono: FontFamily = FontFamily.Monospace
+  @Volatile var notoNastaliqUrdu: FontFamily = FontFamily.Default
 
-val CinzelFontFamily = FontFamily(
-  Font(R.font.cinzel, FontWeight.Normal),
-  Font(R.font.cinzel, FontWeight.SemiBold),
-  Font(R.font.cinzel, FontWeight.Bold),
-)
+  fun install(
+    playfairDisplay: FontFamily,
+    cinzel: FontFamily,
+    plusJakarta: FontFamily,
+    manrope: FontFamily,
+    jetBrainsMono: FontFamily,
+    notoNastaliqUrdu: FontFamily,
+  ) {
+    this.playfairDisplay = playfairDisplay
+    this.cinzel = cinzel
+    this.plusJakarta = plusJakarta
+    this.manrope = manrope
+    this.jetBrainsMono = jetBrainsMono
+    this.notoNastaliqUrdu = notoNastaliqUrdu
+  }
+}
 
-val PlusJakartaFontFamily = FontFamily(
-  Font(R.font.plus_jakarta_sans, FontWeight.Normal),
-  Font(R.font.plus_jakarta_sans, FontWeight.Medium),
-  Font(R.font.plus_jakarta_sans, FontWeight.SemiBold),
-  Font(R.font.plus_jakarta_sans, FontWeight.Bold),
-)
+val PlayfairDisplayFontFamily: FontFamily get() = SarimFonts.playfairDisplay
+val CinzelFontFamily: FontFamily get() = SarimFonts.cinzel
+val PlusJakartaFontFamily: FontFamily get() = SarimFonts.plusJakarta
+val ManropeFontFamily: FontFamily get() = SarimFonts.manrope
+val JetBrainsMonoFontFamily: FontFamily get() = SarimFonts.jetBrainsMono
+val NotoNastaliqUrduFontFamily: FontFamily get() = SarimFonts.notoNastaliqUrdu
 
-val ManropeFontFamily = FontFamily(
-  Font(R.font.manrope, FontWeight.Normal),
-  Font(R.font.manrope, FontWeight.Medium),
-  Font(R.font.manrope, FontWeight.SemiBold),
-  Font(R.font.manrope, FontWeight.Bold),
-)
-
-val JetBrainsMonoFontFamily = FontFamily(
-  Font(R.font.jetbrains_mono, FontWeight.Normal),
-  Font(R.font.jetbrains_mono, FontWeight.Medium),
-)
-
-val NotoNastaliqUrduFontFamily = FontFamily(
-  Font(R.font.noto_nastaliq_urdu, FontWeight.Normal)
-)
-
-val TabularNumberStyle = TextStyle(
+val TabularNumberStyle: TextStyle get() = TextStyle(
   fontFamily = ManropeFontFamily,
   fontFeatureSettings = "tnum",
 )
 
-val SarimTypography = Typography(
+val SarimTypography: Typography get() = Typography(
   displayLarge = TextStyle(
     fontFamily = PlayfairDisplayFontFamily,
     fontWeight = FontWeight.Bold,

@@ -10,9 +10,12 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AppThemeMode
+import com.example.ui.components.LocalSarimPhotoRenderer
+import com.example.ui.components.SarimPhotoRenderer
 
 /**
  * Material 3 Expressive color roles, seeded from the Sarim green. Every tonal role is defined so
@@ -112,6 +115,7 @@ val SarimShapes = Shapes(
 @Composable
 fun SarimTheme(
   themeMode: AppThemeMode = AppThemeMode.DARK,
+  photoRenderer: SarimPhotoRenderer? = null,
   content: @Composable () -> Unit,
 ) {
   val useDark = when (themeMode) {
@@ -120,14 +124,18 @@ fun SarimTheme(
     AppThemeMode.AUTO -> isSystemInDarkTheme()
   }
   val palette = if (useDark) DarkSarimPalette else LightSarimPalette
+  val typography = remember { SarimTypography }
   val colorScheme = if (useDark) SarimDarkColorScheme else SarimLightColorScheme
 
-  CompositionLocalProvider(LocalSarimPalette provides palette) {
+  CompositionLocalProvider(
+    LocalSarimPalette provides palette,
+    LocalSarimPhotoRenderer provides photoRenderer,
+  ) {
     MaterialExpressiveTheme(
       colorScheme = colorScheme,
       motionScheme = MotionScheme.expressive(),
       shapes = SarimShapes,
-      typography = SarimTypography,
+      typography = typography,
       content = content,
     )
   }
