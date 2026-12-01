@@ -4,6 +4,8 @@ import com.example.data.local.*
 import com.example.data.model.EditHistoryChange
 import com.example.data.model.EditHistoryEntry
 import com.example.data.model.FormulaIngredient
+import com.example.data.model.RepRemovalPlan
+import com.example.data.model.RolesHelper
 import com.example.data.model.SarimUuid
 import com.example.data.remote.SarimWebSchema
 import com.example.data.remote.UuidSyncRegistry
@@ -43,6 +45,29 @@ class SarimRepository(
   suspend fun initDefaults() {
     SarimSeedHelper.ensureStructuralDefaults(dao)
   }
+
+  /**
+   * Whether removing [name] as a rep would orphan history. Reads every expense and return row
+   * (including deleted ones) from Room so the ViewModel never has to touch the DAO.
+   */
+  suspend fun repRemovalPlan(
+    name: String?,
+    repsList: List<String>,
+    sales: List<SaleTransactionEntity>,
+    customers: List<CustomerEntity>,
+    transactions: List<PaymentTransactionEntity>,
+  ): RepRemovalPlan = RolesHelper.repRemovalPlan(
+    name = name,
+    repsList = repsList,
+    sales = sales,
+    customers = customers,
+    transactions = transactions,
+    expenses = dao.getAllExpenses(),
+    returns = dao.getAllReturns(),
+  )
+
+  /** Re-derives each formula's available/used units from batches and production. Returns how many changed. */
+  suspend fun reconcileFormulaUnits(): Int = FormulaUnitsReconciler.reconcile(dao)
 
   private fun mapToJsonString(map: Map<String, Any?>): String = JsonCodecs.encodeMap(map)
 

@@ -559,7 +559,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           if (unitsSig != lastUnitsSig) {
             lastUnitsSig = unitsSig
             viewModelScope.launch(Dispatchers.IO) {
-              runCatching { com.example.data.repository.FormulaUnitsReconciler.reconcile(dao) }
+              runCatching { repository.reconcileFormulaUnits() }
             }
           }
           _uiState.update { current ->
@@ -1363,14 +1363,12 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
       val removingRep = roleKey == "rep" && "rep" !in afterRoles
       val plan = if (removingRep) {
         val st = _uiState.value
-        RolesHelper.repRemovalPlan(
+        repository.repRemovalPlan(
           name = acct.name,
           repsList = st.salesReps,
           sales = st.sales,
           customers = st.customers,
           transactions = st.paymentTransactions,
-          expenses = dao.getAllExpenses(),
-          returns = dao.getAllReturns(),
         )
       } else null
 
@@ -1485,14 +1483,12 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
     viewModelScope.launch {
       val st = _uiState.value
-      val plan = RolesHelper.repRemovalPlan(
+      val plan = repository.repRemovalPlan(
         name = acct.name,
         repsList = st.salesReps,
         sales = st.sales,
         customers = st.customers,
         transactions = st.paymentTransactions,
-        expenses = dao.getAllExpenses(),
-        returns = dao.getAllReturns(),
       )
       val note = if (plan.blocked) {
         "\n\nExisting historical records (${plan.count}) for ${acct.name} remain preserved."
