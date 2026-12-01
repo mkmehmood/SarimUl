@@ -368,6 +368,7 @@ class SarimLinksAndGuardsTest {
     assertTrue(repricedSale.totalCost < sale.totalCost)
 
     // Cash guard on PAYMENT_IN delete: add cash IN 1000 then spend it via EXPENSE so netCash drops -> deleting PAYMENT_IN blocked
+    repo.savePaymentEntity(null, "Investor", "", "Cash", "", "CREDIT", 0.0, "")
     val pIn = repo.savePaymentTransaction(null, now, "PAYMENT_IN", "Investor", 1000.0, "", "", false)
     val breakBeforeSpend = SarimLinkEngine.computeCashInHandBreakdown(dao.getAllSales(), dao.getAllSettlements(), dao.getAllPaymentTransactions(), dao.getAllFactoryBatches(), productions = dao.getAllProductionEntries())
     // Spend all cash + leave < pIn.amount remaining net cash
