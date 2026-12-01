@@ -197,7 +197,7 @@ fun AppShell(
                   onClick = { viewModel.syncDataNow() },
                   modifier = Modifier.size(48.dp).testTag("header_sync_btn"),
                 ) {
-                  Icon(Icons.Rounded.Sync, contentDescription = "Sync pending data", tint = scheme.primary)
+                  Icon(Icons.Rounded.Sync, contentDescription = "Sync pending data", tint = palette.green)
                 }
               }
 
@@ -219,7 +219,7 @@ fun AppShell(
                 Icon(
                   Icons.Rounded.Settings,
                   contentDescription = "Open settings",
-                  tint = if (currentRoute == SarimRoute.Settings.route) scheme.primary else palette.textMuted,
+                  tint = if (currentRoute == SarimRoute.Settings.route) palette.green else palette.textMuted,
                 )
               }
             }
@@ -257,7 +257,7 @@ fun AppShell(
                     .size(48.dp)
                     .testTag("header_sync_btn"),
                 ) {
-                  Icon(Icons.Rounded.Sync, contentDescription = "Sync pending data", tint = scheme.primary)
+                  Icon(Icons.Rounded.Sync, contentDescription = "Sync pending data", tint = palette.green)
                 }
               }
             }
@@ -348,13 +348,6 @@ private fun SarimNavigationRail(
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
   val visibleTabs = state.visibleTabs()
-  val railColors = NavigationRailItemDefaults.colors(
-    selectedIconColor = scheme.onSecondaryContainer,
-    selectedTextColor = scheme.onSurface,
-    indicatorColor = scheme.secondaryContainer,
-    unselectedIconColor = scheme.onSurfaceVariant,
-    unselectedTextColor = scheme.onSurfaceVariant,
-  )
   NavigationRail(
     containerColor = scheme.surfaceContainerLow,
     contentColor = palette.textPrimary,
@@ -365,44 +358,26 @@ private fun SarimNavigationRail(
   ) {
     visibleTabs.forEach { tab ->
       val route = SarimRoute.routeForTab(tab)
-      val selected = currentRoute == route
       val label = if (tab == MainTab.PRODUCTION) "Prod." else tab.title
       NavigationRailItem(
-        selected = selected,
+        selected = currentRoute == route,
         onClick = { onSelectTab(tab) },
         icon = { Icon(tab.railIcon(), contentDescription = tab.title) },
-        label = {
-          Text(
-            text = label,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        },
-        colors = railColors,
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.testTag("rail_tab_${tab.name.lowercase()}"),
       )
     }
     if (state.isAdmin) {
-      val ledgerSelected = currentRoute == SarimRoute.Ledger.route
       Spacer(Modifier.height(6.dp))
       HorizontalDivider(
         color = scheme.outlineVariant.copy(alpha = 0.4f),
         modifier = Modifier.widthIn(max = 48.dp).padding(vertical = 4.dp),
       )
       NavigationRailItem(
-        selected = ledgerSelected,
+        selected = currentRoute == SarimRoute.Ledger.route,
         onClick = onOpenLedger,
         icon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = "Daily Ledger") },
-        label = {
-          Text(
-            text = "Ledger",
-            fontWeight = if (ledgerSelected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        },
-        colors = railColors,
+        label = { Text("Ledger", maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.testTag("rail_ledger"),
       )
     }

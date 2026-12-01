@@ -524,7 +524,7 @@ fun CalculatorTab(
             }
           }
 
-          SarimSwitchRow(
+          SarimCheckboxRow(
             checked = addToLedger,
             onCheckedChange = { addToLedger = it },
             label = "Add cash received, expenses and commission to Daily Ledger",

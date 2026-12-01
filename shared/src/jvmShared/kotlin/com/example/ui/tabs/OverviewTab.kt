@@ -1112,7 +1112,7 @@ fun OverviewTab(
           )
         }
         AuditFixKind.BOOLEAN -> {
-          SarimSwitchRow(
+          SarimCheckboxRow(
             checked = checkedBool,
             onCheckedChange = {
               checkedBool = it

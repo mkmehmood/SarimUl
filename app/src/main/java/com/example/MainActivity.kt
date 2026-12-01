@@ -195,15 +195,6 @@ class MainActivity : ComponentActivity() {
       androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.foundation.LocalOverscrollFactory provides null,
       ) {
-      val useDarkBars = com.example.ui.theme.resolveSarimDarkTheme(state.prefs.themeMode)
-      val hostView = androidx.compose.ui.platform.LocalView.current
-      if (!hostView.isInEditMode) {
-        SideEffect {
-          val controller = androidx.core.view.WindowCompat.getInsetsController(window, hostView)
-          controller.isAppearanceLightStatusBars = !useDarkBars
-          controller.isAppearanceLightNavigationBars = !useDarkBars
-        }
-      }
       SarimTheme(themeMode = state.prefs.themeMode, photoRenderer = com.example.ui.components.CoilPhotoRenderer) {
         when {
           // The splash doubles as the lock screen (web parity): same screen, fingerprint prompt over it.

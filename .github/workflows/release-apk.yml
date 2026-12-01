@@ -36,13 +36,6 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Cache Robolectric Android jars
-        uses: actions/cache@v4
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: robolectric-jars-${{ hashFiles('gradle/libs.versions.toml') }}
-          restore-keys: robolectric-jars-
-
       - name: Restore stable repository signing keystore
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}

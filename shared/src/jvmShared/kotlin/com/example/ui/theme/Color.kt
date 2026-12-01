@@ -1,6 +1,5 @@
 package com.example.ui.theme
 
-import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -99,27 +98,6 @@ val LightSarimPalette = SarimPalette(
 )
 
 val LocalSarimPalette = staticCompositionLocalOf { DarkSarimPalette }
-
-/**
- * Derives surface, text, border, and dynamic glow tokens from the active Material 3 [ColorScheme]
- * (including Android 12+ wallpaper dynamic colors) while keeping financial semantics (profit green,
- * credit amber, debt red, cyan info) high-contrast and unmistakable.
- */
-fun sarimPaletteFromColorScheme(scheme: ColorScheme, isDark: Boolean): SarimPalette {
-  val base = if (isDark) DarkSarimPalette else LightSarimPalette
-  return base.copy(
-    isDark = isDark,
-    background = scheme.background,
-    surface = scheme.surfaceContainer,
-    surfaceElevated = scheme.surfaceContainerHigh,
-    textPrimary = scheme.onBackground,
-    textMuted = scheme.onSurfaceVariant,
-    border = scheme.outlineVariant,
-    gradientStart = scheme.tertiary,
-    gradientEnd = scheme.primary,
-    cardGlow = scheme.primary.copy(alpha = if (isDark) 0.10f else 0.08f),
-  )
-}
 
 fun storeColorForKey(storeKey: String, isDark: Boolean): Color {
   return when (storeKey.lowercase()) {

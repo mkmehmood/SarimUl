@@ -342,12 +342,9 @@ fun PaymentsTab(
         )
 
         SarimFieldLabel(if (editingTxId != null) "Transaction Type (Locked while editing)" else "Transaction Type")
-        val scheme = MaterialTheme.colorScheme
-        // Stable Surface-based toggles: the expressive ToggleButton colour factory crashes (NoSuchMethodError) when the
-        // app resolves a different Material3 build than the shared module was compiled against.
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-          val types = PayTxType.entries
-          types.forEachIndexed { index, t ->
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          val scheme = MaterialTheme.colorScheme
+          PayTxType.entries.forEach { t ->
             val sel = t == txType
             val lockedOut = typeLocked(t)
             val c = when (t) {
@@ -355,43 +352,36 @@ fun PaymentsTab(
               PayTxType.PAYMENT_IN -> palette.green
               PayTxType.PAYMENT_OUT -> palette.amber
             }
-            val shape = when (index) {
-              0 -> RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp, topEnd = 6.dp, bottomEnd = 6.dp)
-              types.lastIndex -> RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 16.dp, bottomEnd = 16.dp)
-              else -> RoundedCornerShape(6.dp)
-            }
+            val typeSource = remember { MutableInteractionSource() }
+            val (scale, corner) = rememberExpressivePress(typeSource, restCorner = 18.dp, pressedCorner = 12.dp, pressedScale = 0.97f)
+            val shape = RoundedCornerShape(corner)
             Surface(
-              checked = sel,
-              onCheckedChange = { txType = t },
-              enabled = !lockedOut,
               shape = shape,
-              color = if (sel) lerp(scheme.surfaceContainerHigh, c, 0.24f) else scheme.surfaceContainerHigh,
-              contentColor = if (sel) c else palette.textMuted,
+              color = if (sel) lerp(scheme.surfaceContainerHigh, c, 0.22f) else scheme.surfaceContainerHigh,
               modifier = Modifier
                 .weight(1f)
                 .defaultMinSize(minHeight = 56.dp)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .alpha(if (lockedOut) 0.4f else 1f)
+                .clip(shape)
+                .clickable(interactionSource = typeSource, indication = LocalIndication.current, enabled = !lockedOut) { txType = t }
                 .testTag("expense_type_${t.code.lowercase()}"),
             ) {
               Column(
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
               ) {
                 Text(
                   t.title,
+                  color = if (sel) c else palette.textMuted,
                   fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                  fontSize = 12.sp,
+                  fontSize = 12.5.sp,
                   textAlign = TextAlign.Center,
-                  lineHeight = 14.sp,
-                  maxLines = 1,
+                  lineHeight = 15.sp,
                 )
                 if (t.sub.isNotBlank()) {
-                  Text(
-                    "(${t.sub})",
-                    fontSize = 10.sp,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                  )
+                  Text("(${t.sub})", color = if (sel) c.copy(alpha = 0.85f) else palette.textMuted, fontSize = 10.5.sp, textAlign = TextAlign.Center)
                 }
               }
             }
@@ -400,7 +390,7 @@ fun PaymentsTab(
 
         // Web hides `#expense-ledger-wrap` for operating expenses.
         if (txType != PayTxType.EXPENSE) {
-          SarimSwitchRow(checked = addToLedger, onCheckedChange = { addToLedger = it }, label = "Add to Daily Ledger")
+          SarimCheckboxRow(checked = addToLedger, onCheckedChange = { addToLedger = it }, label = "Add to Daily Ledger")
         }
 
         SarimPrimaryButton(

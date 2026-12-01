@@ -2,7 +2,6 @@ package com.example.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
@@ -17,15 +16,6 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.AppThemeMode
 import com.example.ui.components.LocalSarimPhotoRenderer
 import com.example.ui.components.SarimPhotoRenderer
-
-/**
- * Platform bridge for Android 12+ (`SDK_INT >= 31`) wallpaper-derived [ColorScheme]s.
- * Platforms without dynamic color (Android < 12, Compose Desktop) leave [colorSchemeProvider] null
- * and gracefully use the brand-seeded [SarimDarkColorScheme] / [SarimLightColorScheme].
- */
-object SarimDynamicTheme {
-  var colorSchemeProvider: (@Composable (darkTheme: Boolean) -> ColorScheme?)? = null
-}
 
 /**
  * Material 3 Expressive color roles, seeded from the Sarim green. Every tonal role is defined so
@@ -121,13 +111,6 @@ val SarimShapes = Shapes(
   extraExtraLarge = RoundedCornerShape(48.dp),
 )
 
-@Composable
-fun resolveSarimDarkTheme(themeMode: AppThemeMode): Boolean = when (themeMode) {
-  AppThemeMode.DARK -> true
-  AppThemeMode.LIGHT -> false
-  AppThemeMode.AUTO -> isSystemInDarkTheme()
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SarimTheme(
@@ -135,13 +118,14 @@ fun SarimTheme(
   photoRenderer: SarimPhotoRenderer? = null,
   content: @Composable () -> Unit,
 ) {
-  val useDark = resolveSarimDarkTheme(themeMode)
-  val dynamicScheme = SarimDynamicTheme.colorSchemeProvider?.invoke(useDark)
-  val colorScheme = dynamicScheme ?: if (useDark) SarimDarkColorScheme else SarimLightColorScheme
-  val palette = remember(colorScheme, useDark) {
-    sarimPaletteFromColorScheme(colorScheme, useDark)
+  val useDark = when (themeMode) {
+    AppThemeMode.DARK -> true
+    AppThemeMode.LIGHT -> false
+    AppThemeMode.AUTO -> isSystemInDarkTheme()
   }
+  val palette = if (useDark) DarkSarimPalette else LightSarimPalette
   val typography = remember { SarimTypography }
+  val colorScheme = if (useDark) SarimDarkColorScheme else SarimLightColorScheme
 
   CompositionLocalProvider(
     LocalSarimPalette provides palette,

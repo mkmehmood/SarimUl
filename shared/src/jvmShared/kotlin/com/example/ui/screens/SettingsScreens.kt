@@ -15,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -92,16 +91,11 @@ fun SettingsScreen(
     // 3. Security
     SarimFieldLabel("Security")
     SarimCard(contentPadding = 4.dp) {
-      SarimSwitchRow(
-        checked = state.prefs.fingerprintLockEnabled,
-        onCheckedChange = { viewModel.toggleFingerprintLock() },
-        label = "FINGERPRINT LOCK",
-        supporting = if (state.prefs.fingerprintLockEnabled) "Enabled — biometric unlock required" else "Disabled — tap switch to enable",
-        leadingIcon = Icons.Rounded.Fingerprint,
+      SettingsRow(
+        label = if (state.prefs.fingerprintLockEnabled) "DISABLE FINGERPRINT LOCK" else "ENABLE FINGERPRINT LOCK",
+        icon = Icons.Rounded.Fingerprint,
         iconColor = palette.green,
-        accentColor = MaterialTheme.colorScheme.primary,
-        testTag = "settings_fingerprint_switch",
-      )
+      ) { viewModel.toggleFingerprintLock() }
       if (state.isAdmin) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
         SettingsRow("APP ACCOUNTS", Icons.Rounded.ManageAccounts, palette.purple) { viewModel.openStandalone(StandaloneScreen.AppAccounts) }
@@ -136,25 +130,16 @@ private fun SettingsRow(
   onClick: () -> Unit,
 ) {
   val palette = LocalSarimPalette.current
-  val scheme = MaterialTheme.colorScheme
   Row(
     modifier = Modifier
       .fillMaxWidth()
       .defaultMinSize(minHeight = 52.dp)
       .clickable(onClick = onClick)
-      .padding(horizontal = 14.dp, vertical = 10.dp),
+      .padding(horizontal = 14.dp, vertical = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    horizontalArrangement = Arrangement.spacedBy(14.dp),
   ) {
-    Surface(
-      shape = MaterialTheme.shapes.small,
-      color = lerp(scheme.surfaceContainerHigh, iconColor, 0.16f),
-      modifier = Modifier.size(36.dp),
-    ) {
-      Box(contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(20.dp))
-      }
-    }
+    Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(22.dp))
     Text(
       text = label,
       color = textColor ?: palette.textPrimary,
@@ -665,8 +650,9 @@ fun DatabaseStructureScreen(
                 style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
               )
             }
-            SarimLinearProgress(
+            LinearProgressIndicator(
               progress = { readRatio },
+              modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
               color = readTone,
               trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             )
@@ -680,8 +666,9 @@ fun DatabaseStructureScreen(
                 style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
               )
             }
-            SarimLinearProgress(
+            LinearProgressIndicator(
               progress = { writeRatio },
+              modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
               color = writeTone,
               trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             )

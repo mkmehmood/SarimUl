@@ -45,10 +45,6 @@ kotlin {
       kotlin.srcDir(jvmSharedDir)
       dependencies {
         implementation(libs.kotlinx.coroutines.android)
-        // Compile the Android target against the exact Material3 the app runs (BOM-pinned stable), not the
-        // JetBrains alpha, so experimental APIs can never be binary-incompatible at runtime (NoSuchMethodError).
-        implementation(project.dependencies.platform(libs.androidx.compose.bom))
-        implementation(libs.androidx.compose.material3)
       }
     }
     val desktopMain by getting {
