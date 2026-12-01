@@ -43,9 +43,11 @@ Naswar dealer ledger app: customers, sales, production, payments, factory/store 
 | --- | --- | --- |
 | `Android PR Check` (`verify` job) | pull requests and feature branches | compile, debug APK and Android unit tests |
 | `Android PR Check` (`desktop` job) | pull requests and feature branches | `:shared:desktopTest`, `:desktopApp:compileKotlin`, and `:desktopApp:jar` |
-| `Release Latest Android APK` | push to `main` | tests, signed release + debug APK, updates the `latest` release |
+| `Release Latest Android APK` (`release-latest-apk` job) | push to `main` | tests, signed release + debug APK, updates the `latest` release |
+| `Release Latest Android APK` (`desktop-packages` jobs) | push to `main` | packages the desktop app on Linux (`.deb`), Windows (`.msi`) and macOS (`.dmg`); `:shared:desktopTest` runs on the Linux leg |
+| `Release Latest Android APK` (`attach-desktop` job) | after the two above | uploads `Sarim-Desktop-linux.deb`, `Sarim-Desktop-windows.msi`, `Sarim-Desktop-macos.dmg` and `SHA256SUMS-desktop.txt` to the same `latest` release. A failed desktop leg never blocks the APK release; that installer is just missing until the next run |
 
-The Android workflows restore `google-services.json` and the upload keystore from repository secrets and **fail early if the Firebase client package does not match `applicationId`**. The secret is for `com.gullzubair.sarim`, so do not change `applicationId` in `app/build.gradle.kts` unless you also update the `GOOGLE_SERVICES_JSON` secret (changing it to `com.sarim.dealersapp` broke every `main` build until it was reverted). Gradle compiler and test errors are surfaced as run annotations.
+The desktop packaging jobs bundle `app/google-services.json` (restored from the same secrets) so the desktop cloud backend works; they warn and build without it if no secret is set. Installers are unsigned. The Android workflows restore `google-services.json` and the upload keystore from repository secrets and **fail early if the Firebase client package does not match `applicationId`**. The secret is for `com.gullzubair.sarim`, so do not change `applicationId` in `app/build.gradle.kts` unless you also update the `GOOGLE_SERVICES_JSON` secret (changing it to `com.sarim.dealersapp` broke every `main` build until it was reverted). Gradle compiler and test errors are surfaced as run annotations.
 
 ## Guidance for AI assistants and contributors
 

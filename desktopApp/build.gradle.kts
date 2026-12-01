@@ -30,6 +30,8 @@ compose.desktop {
     nativeDistributions {
       targetFormats(TargetFormat.Deb, TargetFormat.Msi, TargetFormat.Dmg)
       packageName = "Sarim"
+      // jlink would otherwise strip modules (java.sql, java.naming, jdk.unsupported...) that SQLite/JSON/Ktor-style code loads reflectively.
+      includeAllModules = true
       packageVersion = "1.0.0"
     }
   }
