@@ -4,7 +4,10 @@ import com.example.data.local.SaleTransactionEntity
 import com.example.data.repository.SarimLinkEngine
 import com.example.util.TxOrder
 import com.example.data.local.CustomerEntity
+import com.example.util.StatementData
+import com.example.util.StatementKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -53,5 +56,22 @@ class SarimStatementSplitTest {
     val credit = (gross - delta).coerceAtLeast(0.0)
     assertEquals(1000.0, delta + credit, 0.001) // Debit column = full old debt
     assertEquals(400.0, credit, 0.001) // Credit = only what was paid
+  }
+
+  @Test
+  fun statementHasNoPaidSettledOrPartialLabels_andClosesAtTheLiveBalance() {
+    val cust = CustomerEntity(name = "Ali", phone = "0300")
+    val paid = credit("s1", 9600.0).copy(creditReceived = true, dateEpoch = 1_700_000_000_000L)
+    val part = credit("s2", 3200.0).copy(partialPaymentReceived = 750.0, dateEpoch = 1_700_000_100_000L)
+    val open = credit("s3", 1000.0).copy(dateEpoch = 1_700_000_200_000L)
+    val sales = listOf(paid, part, open)
+    val spec = StatementData.salesStatement(StatementKind.CUSTOMER, cust, sales, 0L, Long.MAX_VALUE, false)
+    spec.lines.forEach { l ->
+      val text = l.type + " " + l.details
+      assertFalse(text, text.contains("PAID") || text.contains("PARTIAL") || text.contains("Settled by") || text.contains("Paid:"))
+    }
+    val live = SarimLinkEngine.partyBalance("Ali", sales)
+    val closing = spec.lines.last().balance.replace(",", "").toDouble()
+    assertEquals(live, closing, 0.01)
   }
 }

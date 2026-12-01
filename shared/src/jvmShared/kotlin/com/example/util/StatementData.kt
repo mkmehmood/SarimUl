@@ -59,7 +59,7 @@ object StatementData {
   private fun liveBalances(
     sorted: List<SaleTransactionEntity>,
     settlements: List<CalculatorSettlementEntity>,
-    honor: SarimLinkEngine.AllocHonor,
+    honor: SarimLinkEngine.AllocHonor?,
   ): Map<String, Double> {
     val reconciled = SarimLinkEngine.reconciledRepReturnIds(settlements)
     var run = 0.0
@@ -70,6 +70,26 @@ object StatementData {
     }
     return out
   }
+  /**
+   * Paper-ledger allocation split, used only while it reproduces the live balance exactly. If the honored running
+   * total ever differs from the live party balance (sum of each row's debt change) the statement falls back to the
+   * plain per-row debt change, so the closing balance on the PDF, SMS and image always equals the live balance.
+   */
+  private fun reconciledHonor(
+    sorted: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity>,
+  ): SarimLinkEngine.AllocHonor? {
+    val honor = SarimLinkEngine.allocHonor(sorted)
+    val reconciled = SarimLinkEngine.reconciledRepReturnIds(settlements)
+    var live = 0.0
+    var honored = 0.0
+    sorted.forEach { t ->
+      live = SarimLinkEngine.round2(live + SarimLinkEngine.debtDelta(t, reconciled))
+      honored = SarimLinkEngine.round2(honored + SarimLinkEngine.ledgerDelta(t, reconciled, honor))
+    }
+    return if (abs(live - honored) <= 0.01) honor else null
+  }
+
   private fun payOrder() = compareBy<PaymentTransactionEntity>({ it.dateEpoch }, { it.createdAt })
 
   private fun isOldDebt(t: SaleTransactionEntity) = t.mode == "OLD_DEBT" || t.transactionType == "OLD_DEBT"
@@ -87,11 +107,7 @@ object StatementData {
       t.transactionType == "OLD_DEBT" -> "OLD DEBT"
       key == "REP_RETURN" -> "REP RETURN"
       key == "CASH" -> "CASH"
-      key == "CREDIT" -> when {
-        t.creditReceived -> "CREDIT\n(PAID)"
-        t.partialPaymentReceived > 0.0 -> "CREDIT\n(PARTIAL)"
-        else -> "CREDIT"
-      }
+      key == "CREDIT" -> "CREDIT"
       key == "PARTIAL_PAYMENT" -> "PARTIAL\nPAYMENT"
       key == "MONEY_OUT" -> "MONEY OUT"
       else -> key.replace('_', ' ')
@@ -108,12 +124,7 @@ object StatementData {
     return when {
       t.transactionType == "OLD_DEBT" -> t.notes.ifBlank { "Previous balance" }.take(55)
       key == "CASH" -> qty + (if (t.storeName.isNotBlank()) "\n${t.storeName}" else "")
-      key == "CREDIT" -> qty + when {
-        t.creditReceived -> "\nSettled by collection"
-        t.partialPaymentReceived > 0.0 ->
-          "\nPaid: ${amt(t.partialPaymentReceived, hide)} | Due: ${amt(t.totalValue - t.partialPaymentReceived, hide)}"
-        else -> ""
-      }
+      key == "CREDIT" -> qty
       key == "REP_RETURN" -> {
         val e = t.expiredQtyKg
         val r = t.returnedQtyKg
@@ -169,7 +180,7 @@ object StatementData {
     settlements: List<CalculatorSettlementEntity> = emptyList(),
   ): StatementSpec {
     val sorted = allSales.filter { !it.isDeleted }.sortedWith(saleOrder())
-    val honor = SarimLinkEngine.allocHonor(sorted)
+    val honor = reconciledHonor(sorted, settlements)
     val live = liveBalances(sorted, settlements, honor)
     val reconciledReturns = SarimLinkEngine.reconciledRepReturnIds(settlements)
     val inside = sorted.filter { inRange(it.dateEpoch, from, to) }
@@ -342,7 +353,7 @@ object StatementData {
     settlements: List<CalculatorSettlementEntity> = emptyList(),
   ): DayInvoiceData? {
     val sorted = allSales.filter { !it.isDeleted }.sortedWith(saleOrder())
-    val live = liveBalances(sorted, settlements, SarimLinkEngine.allocHonor(sorted))
+    val live = liveBalances(sorted, settlements, reconciledHonor(sorted, settlements))
     val day = sorted.filter { SarimFormat.dateInput(it.dateEpoch) == dayKey }
     if (day.isEmpty()) return null
     val opening = sorted.lastOrNull { SarimFormat.dateInput(it.dateEpoch) < dayKey }?.let { live[it.id] } ?: 0.0
