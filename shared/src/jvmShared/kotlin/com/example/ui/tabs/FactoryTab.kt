@@ -54,6 +54,7 @@ private data class IngredientLine(
 private fun FormulaChoice(
   options: List<FormulaEntity>,
   selected: FormulaEntity?,
+  testTagPrefix: String = "factory_formula",
   onSelect: (FormulaEntity) -> Unit,
 ) {
   val palette = LocalSarimPalette.current
@@ -65,6 +66,7 @@ private fun FormulaChoice(
       selected = selected,
       labelOf = { it.name },
       onSelect = onSelect,
+      testTagPrefix = testTagPrefix,
     )
   }
 }
@@ -108,7 +110,30 @@ fun FactoryTab(
   // Units Available also keeps formulas that still have stock even if no store uses them any more.
   val availFormulas = liveFormulas.filter { it.id in usedFormulaIds || it.unitsAvailable > 0.0 }
 
-  val selectedFormula = entryFormulas.firstOrNull { it.id == selectedFormulaId } ?: entryFormulas.firstOrNull()
+  LaunchedEffect(entryFormulas, editingBatchId) {
+    if (entryFormulas.isEmpty()) {
+      if (editingBatchId == null) selectedFormulaId = ""
+    } else if (entryFormulas.none { it.id == selectedFormulaId }) {
+      selectedFormulaId = (
+        entryFormulas.firstOrNull { JsonCodecs.decodeIngredients(it.ingredientsJson).isNotEmpty() }
+          ?: entryFormulas.first()
+        ).id
+    }
+  }
+  LaunchedEffect(availFormulas) {
+    if (availFormulas.isEmpty()) {
+      availFormulaId = ""
+    } else if (availFormulas.none { it.id == availFormulaId }) {
+      availFormulaId = (
+        availFormulas.firstOrNull { JsonCodecs.decodeIngredients(it.ingredientsJson).isNotEmpty() }
+          ?: availFormulas.first()
+        ).id
+    }
+  }
+
+  val selectedFormula = entryFormulas.firstOrNull { it.id == selectedFormulaId }
+    ?: entryFormulas.firstOrNull { JsonCodecs.decodeIngredients(it.ingredientsJson).isNotEmpty() }
+    ?: entryFormulas.firstOrNull()
   val selectedSummary = selectedFormula?.let { snap?.formulaSummaries?.get(it.id) }
   val unitsInt = (SarimFormat.parseSafeDouble(unitsText)?.toInt() ?: 0).coerceAtLeast(0)
   val batchTotalCost = (selectedSummary?.totalCostPerUnit ?: 0.0) * unitsInt
@@ -121,7 +146,8 @@ fun FactoryTab(
         .map { (matId, kg) ->
           val mat = mats[matId]
           IngredientLine(
-            name = mat?.name?.takeIf { it.isNotBlank() } ?: "Material",
+            name = mat?.name?.takeIf { it.isNotBlank() }
+              ?: SarimDisplayNames.materialName(matId, "", state.rawMaterials, state.formulas),
             kg = kg,
             cost = kg * (mat?.avgCostPerKg ?: 0.0),
             missing = mat == null,
@@ -159,7 +185,7 @@ fun FactoryTab(
         SarimDatePickerField("Date", factoryDate, onDateSelected = { factoryDate = it }, testTag = "factory_date")
 
         SarimFieldLabel("Formula")
-        FormulaChoice(entryFormulas, selectedFormula) { selectedFormulaId = it.id }
+        FormulaChoice(entryFormulas, selectedFormula, testTagPrefix = "factory_formula") { selectedFormulaId = it.id }
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
           SarimTextField(
@@ -202,6 +228,12 @@ fun FactoryTab(
               )
               if (ingredientLines.isEmpty()) {
                 Text("No ingredients configured yet. Edit in Formula Store.", color = palette.textMuted, fontSize = 12.sp)
+                TextButton(
+                  onClick = { viewModel.openStandalone(StandaloneScreen.FormulaEdit(selectedFormula.id)) },
+                  contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                ) {
+                  Text("Edit ${selectedFormula.name} in Formula Store", color = palette.cyan, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                }
               } else {
                 ingredientLines.forEach { line ->
                   Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
@@ -312,11 +344,13 @@ fun FactoryTab(
     // 2. Units Available Card (admin)
     if (state.isAdmin) {
       item {
-        val availFormula = availFormulas.firstOrNull { it.id == availFormulaId } ?: availFormulas.firstOrNull()
+        val availFormula = availFormulas.firstOrNull { it.id == availFormulaId }
+          ?: availFormulas.firstOrNull { JsonCodecs.decodeIngredients(it.ingredientsJson).isNotEmpty() }
+          ?: availFormulas.firstOrNull()
         if (availFormula == null) {
           SarimCard {
             Text("Units Available", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            FormulaChoice(emptyList(), null) {}
+            FormulaChoice(emptyList(), null, testTagPrefix = "factory_avail_formula") {}
           }
           return@item
         }
@@ -329,7 +363,7 @@ fun FactoryTab(
 
         SarimCard {
           Text("Units Available", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-          FormulaChoice(availFormulas, availFormula) { availFormulaId = it.id }
+          FormulaChoice(availFormulas, availFormula, testTagPrefix = "factory_avail_formula") { availFormulaId = it.id }
           SarimFieldLabel("UNITS")
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SarimStatTile("Available", SarimFormat.formatQty(availFormula.unitsAvailable, 2), Modifier.weight(1f), palette.green)

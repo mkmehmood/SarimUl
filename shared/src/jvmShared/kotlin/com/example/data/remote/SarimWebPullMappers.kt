@@ -358,6 +358,8 @@ object SarimWebPullMappers {
     @Suppress("UNCHECKED_CAST")
     val trackingMap = doc["tracking"] as? Map<String, Any?> ?: emptyMap()
     @Suppress("UNCHECKED_CAST")
+    val defaultsMap = doc["defaults"] as? Map<String, Any?> ?: emptyMap()
+    @Suppress("UNCHECKED_CAST")
     val costsMap = doc["costs"] as? Map<String, Any?> ?: emptyMap()
     @Suppress("UNCHECKED_CAST")
     val adjMap = doc["adjustment"] as? Map<String, Any?> ?: emptyMap()
@@ -373,6 +375,7 @@ object SarimWebPullMappers {
       val name = str(m["name"]).trim()
       if (id.isBlank() || name.isBlank()) return@forEach
       val ings = SarimWebSchema.mapIngredientsFromWeb(m["ingredients"])
+        .ifEmpty { SarimWebSchema.mapIngredientsFromWeb(defaultsMap[id]) }
       @Suppress("UNCHECKED_CAST")
       val tr = trackingMap[id] as? Map<String, Any?>
       val existing = existingFormulas[id]

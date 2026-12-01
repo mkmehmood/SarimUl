@@ -2422,6 +2422,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         addToLedger = addToLedger,
         isRepSale = customer.isRepCustomer,
         notes = note,
+        customerId = customer.id,
       )
     }
   }

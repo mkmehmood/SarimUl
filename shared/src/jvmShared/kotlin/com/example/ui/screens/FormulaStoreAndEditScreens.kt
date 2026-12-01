@@ -254,12 +254,41 @@ fun FormulaEditScreen(
   val allMaterials = remember(state.rawMaterials) { state.rawMaterials.filter { !it.isDeleted } }
   val existing = remember(formulaId, allFormulas) { formulaId?.let { id -> allFormulas.firstOrNull { it.id == id } } }
 
-  var name by remember(existing) { mutableStateOf(existing?.name ?: "") }
-  var additionalCostText by remember(existing) { mutableStateOf(existing?.additionalCostPerUnit?.toString() ?: "0") }
-  var costFactorText by remember(existing) { mutableStateOf(existing?.costAdjustmentFactor?.toString() ?: "1") }
-  val rows = remember(existing) {
+  var hydratedFormulaId by remember(formulaId) { mutableStateOf<String?>(if (existing != null) existing.id else null) }
+  var name by remember(formulaId) { mutableStateOf(existing?.name ?: "") }
+  var additionalCostText by remember(formulaId) {
+    mutableStateOf(
+      existing?.additionalCostPerUnit?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() } ?: "0"
+    )
+  }
+  var costFactorText by remember(formulaId) {
+    mutableStateOf(
+      existing?.costAdjustmentFactor?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() } ?: "1"
+    )
+  }
+  var nextRowKey by remember(formulaId) { mutableLongStateOf(1L) }
+  val rows = remember(formulaId) {
     val init = existing?.let { JsonCodecs.decodeIngredients(it.ingredientsJson) } ?: emptyList()
     mutableStateListOf<FormulaIngredient>().apply { addAll(init) }
+  }
+  val rowKeys = remember(formulaId) {
+    mutableStateListOf<Long>().apply {
+      repeat(rows.size) { add(nextRowKey++) }
+    }
+  }
+  LaunchedEffect(existing?.id) {
+    val loaded = existing ?: return@LaunchedEffect
+    if (hydratedFormulaId != loaded.id) {
+      hydratedFormulaId = loaded.id
+      name = loaded.name
+      additionalCostText = if (loaded.additionalCostPerUnit % 1.0 == 0.0) loaded.additionalCostPerUnit.toLong().toString() else loaded.additionalCostPerUnit.toString()
+      costFactorText = if (loaded.costAdjustmentFactor % 1.0 == 0.0) loaded.costAdjustmentFactor.toLong().toString() else loaded.costAdjustmentFactor.toString()
+      rows.clear()
+      rowKeys.clear()
+      val init = JsonCodecs.decodeIngredients(loaded.ingredientsJson)
+      rows.addAll(init)
+      repeat(init.size) { rowKeys.add(nextRowKey++) }
+    }
   }
 
   val formulasMap = remember(allFormulas) { allFormulas.associateBy { it.id } }
@@ -276,11 +305,11 @@ fun FormulaEditScreen(
   val liveSummary = FormulaCalculator.computeFormulaSummary(draftFormula, formulasMap, materialsMap)
 
   val engFormulasAll = remember(formulasMap) { FormulaCalculator.engineFormulas(formulasMap) }
-  val candidateLabels = remember(allMaterials, allFormulas, existing, engFormulasAll) {
-    allMaterials.map { "[Mat] ${it.name}" } +
+  val candidateOptions = remember(allMaterials, allFormulas, existing, engFormulasAll) {
+    allMaterials.map { SarimDropdownOption(id = "MATERIAL|${it.id}", label = "[Mat] ${it.name}", filterText = it.name) } +
       allFormulas
         .filter { cand -> cand.id != existing?.id && (existing == null || SarimFormulaEngine.canLink(engFormulasAll, existing.id, cand.id)) }
-        .map { "[Formula] ${it.name}" }
+        .map { SarimDropdownOption(id = "FORMULA|${it.id}", label = "[Formula] ${it.name}", filterText = it.name) }
   }
 
   Column(
@@ -330,91 +359,107 @@ fun FormulaEditScreen(
       }
 
       rows.forEachIndexed { idx, row ->
-        var qtyInput by remember(idx, rows.size) { mutableStateOf(if (row.qtyKg == 0.0) "" else row.qtyKg.toString()) }
-        var searchLabel by remember(idx, rows.size) { mutableStateOf(row.refName) }
+        val stableRowKey = rowKeys.getOrElse(idx) { idx.toLong() }
+        key(stableRowKey) {
+          var qtyInput by remember(stableRowKey) { mutableStateOf(if (row.qtyKg == 0.0) "" else row.qtyKg.toString()) }
+          var searchLabel by remember(stableRowKey) { mutableStateOf(row.refName) }
 
-        val unitCost = if (row.refType == "FORMULA") {
-          val sub = formulasMap[row.refId]
-          val subSum = sub?.let { FormulaCalculator.computeFormulaSummary(it, formulasMap, materialsMap) }
-          if ((subSum?.unitWeightKg ?: 0.0) > 0.0001) subSum!!.totalCostPerUnit / subSum.unitWeightKg else 0.0
-        } else {
-          materialsMap[row.refId]?.avgCostPerKg ?: 0.0
-        }
+          val unitCost = if (row.refType == "FORMULA") {
+            val sub = formulasMap[row.refId]
+            val subSum = sub?.let { FormulaCalculator.computeFormulaSummary(it, formulasMap, materialsMap) }
+            if ((subSum?.unitWeightKg ?: 0.0) > 0.0001) subSum!!.totalCostPerUnit / subSum.unitWeightKg else 0.0
+          } else {
+            materialsMap[row.refId]?.avgCostPerKg ?: 0.0
+          }
 
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(modifier = Modifier.weight(1.4f)) {
-              SarimSearchFieldWithDropdown(
-                value = searchLabel,
-                onValueChange = { v ->
-                  searchLabel = v
-                  if (idx in rows.indices) {
-                    val r = rows[idx]
-                    rows[idx] = when {
-                      r.refId.isNotBlank() && !r.refName.equals(v.trim(), ignoreCase = true) ->
-                        r.copy(refType = "MATERIAL", refId = "", refName = v)
-                      r.refId.isBlank() -> r.copy(refName = v)
-                      else -> r
+          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              Box(modifier = Modifier.weight(1.4f)) {
+                val selectedOptionId = row.refId.takeIf { it.isNotBlank() }?.let { "${row.refType}|$it" }
+                SarimIdSearchFieldWithDropdown(
+                  value = searchLabel,
+                  selectedId = selectedOptionId,
+                  onValueChange = { v ->
+                    searchLabel = v
+                    val curIdx = rowKeys.indexOf(stableRowKey)
+                    if (curIdx in rows.indices) {
+                      val r = rows[curIdx]
+                      rows[curIdx] = when {
+                        r.refId.isNotBlank() && !r.refName.equals(v.trim(), ignoreCase = true) ->
+                          r.copy(refType = "MATERIAL", refId = "", refName = v)
+                        r.refId.isBlank() -> r.copy(refName = v)
+                        else -> r
+                      }
                     }
+                  },
+                  label = "",
+                  placeholder = "Material or Formula",
+                  options = candidateOptions,
+                  onOptionSelected = { opt ->
+                    val curIdx = rowKeys.indexOf(stableRowKey)
+                    val sep = opt.id.indexOf('|')
+                    if (curIdx in rows.indices && sep > 0) {
+                      val refType = opt.id.substring(0, sep)
+                      val refId = opt.id.substring(sep + 1)
+                      val resolvedName = if (refType == "FORMULA") {
+                        formulasMap[refId]?.name
+                      } else {
+                        materialsMap[refId]?.name
+                      }
+                      if (resolvedName != null) {
+                        searchLabel = resolvedName
+                        rows[curIdx] = rows[curIdx].copy(refType = refType, refId = refId, refName = resolvedName)
+                      }
+                    }
+                  },
+                )
+              }
+              Text(
+                SarimFormat.formatRs(unitCost, showSymbol = false, privacyHidden = state.hideMoneyFigures),
+                color = palette.textMuted,
+                style = TabularNumberStyle.copy(fontSize = 12.sp),
+                modifier = Modifier.weight(0.65f),
+              )
+              SarimTextField(
+                value = qtyInput,
+                onValueChange = { v ->
+                  qtyInput = v
+                  val num = SarimFormat.parseSafeDouble(v) ?: 0.0
+                  val curIdx = rowKeys.indexOf(stableRowKey)
+                  if (curIdx in rows.indices) {
+                    rows[curIdx] = rows[curIdx].copy(qtyKg = num)
                   }
                 },
                 label = "",
-                placeholder = "Material or Formula",
-                suggestions = candidateLabels,
-                onSuggestionSelected = { chosen ->
-                  if (chosen.startsWith("[Formula] ")) {
-                    val fName = chosen.removePrefix("[Formula] ").trim()
-                    val matched = allFormulas.firstOrNull { it.name.equals(fName, ignoreCase = true) }
-                    if (matched != null && idx in rows.indices) {
-                      searchLabel = matched.name
-                      rows[idx] = rows[idx].copy(refType = "FORMULA", refId = matched.id, refName = matched.name)
-                    }
-                  } else {
-                    val mName = chosen.removePrefix("[Mat] ").trim()
-                    val matched = allMaterials.firstOrNull { it.name.equals(mName, ignoreCase = true) }
-                    if (matched != null && idx in rows.indices) {
-                      searchLabel = matched.name
-                      rows[idx] = rows[idx].copy(refType = "MATERIAL", refId = matched.id, refName = matched.name)
-                    }
+                placeholder = "0",
+                keyboardType = KeyboardType.Decimal,
+                modifier = Modifier.weight(0.75f),
+              )
+              IconButton(
+                onClick = {
+                  val curIdx = rowKeys.indexOf(stableRowKey)
+                  if (curIdx in rows.indices) {
+                    rows.removeAt(curIdx)
+                    if (curIdx in rowKeys.indices) rowKeys.removeAt(curIdx)
                   }
                 },
-              )
+                modifier = Modifier.size(48.dp),
+              ) {
+                Icon(Icons.Rounded.Delete, contentDescription = "Remove row", tint = palette.red, modifier = Modifier.size(18.dp))
+              }
             }
-            Text(
-              SarimFormat.formatRs(unitCost, showSymbol = false, privacyHidden = state.hideMoneyFigures),
-              color = palette.textMuted,
-              style = TabularNumberStyle.copy(fontSize = 12.sp),
-              modifier = Modifier.weight(0.65f),
-            )
-            SarimTextField(
-              value = qtyInput,
-              onValueChange = { v ->
-                qtyInput = v
-                val num = SarimFormat.parseSafeDouble(v) ?: 0.0
-                if (idx in rows.indices) {
-                  rows[idx] = rows[idx].copy(qtyKg = num)
-                }
-              },
-              label = "",
-              placeholder = "0",
-              keyboardType = KeyboardType.Decimal,
-              modifier = Modifier.weight(0.75f),
-            )
-            IconButton(
-              onClick = { if (idx in rows.indices) rows.removeAt(idx) },
-              modifier = Modifier.size(48.dp),
-            ) {
-              Icon(Icons.Rounded.Delete, contentDescription = "Remove row", tint = palette.red, modifier = Modifier.size(18.dp))
-            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
           }
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
         }
       }
 
       SarimSecondaryButton(
         text = "+ Add Ingredient Row",
         modifier = Modifier.fillMaxWidth(),
-        onClick = { rows.add(FormulaIngredient()) },
+        onClick = {
+          rowKeys.add(nextRowKey++)
+          rows.add(FormulaIngredient())
+        },
       )
       Text(
         "Tip: search a material, or link a Formula so its materials follow any later changes to it.",

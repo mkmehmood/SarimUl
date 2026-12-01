@@ -101,6 +101,8 @@ object SarimSeedHelper {
           collectedKg = 0.0,
           avgCostPerKg = 0.0,
           syncPending = false,
+          createdAt = 0L,
+          updatedAt = 0L,
         )
       )
     }
@@ -117,6 +119,8 @@ object SarimSeedHelper {
           unitsAvailable = 0.0,
           unitsUsed = 0.0,
           syncPending = false,
+          createdAt = 0L,
+          updatedAt = 0L,
         )
       )
       dao.upsertFormula(
@@ -129,6 +133,8 @@ object SarimSeedHelper {
           unitsAvailable = 0.0,
           unitsUsed = 0.0,
           syncPending = false,
+          createdAt = 0L,
+          updatedAt = 0L,
         )
       )
     }
@@ -142,6 +148,7 @@ object SarimSeedHelper {
           formulaId = "formula_standard",
           salePricePerKg = 400.0,
           syncPending = false,
+          updatedAt = 0L,
         )
       )
       dao.upsertStore(
@@ -151,6 +158,7 @@ object SarimSeedHelper {
           formulaId = "formula_standard",
           salePricePerKg = 400.0,
           syncPending = false,
+          updatedAt = 0L,
         )
       )
       dao.upsertStore(
@@ -160,6 +168,7 @@ object SarimSeedHelper {
           formulaId = "formula_asaan",
           salePricePerKg = 380.0,
           syncPending = false,
+          updatedAt = 0L,
         )
       )
     }
@@ -183,6 +192,12 @@ object SarimSeedHelper {
   /** Web `DEFAULT_STORE_KEYS`. */
   val BUILTIN_STORE_KEYS: Set<String> = setOf("zubair", "mahmood", "asaan")
   fun isBuiltinStoreKey(key: String): Boolean = key in BUILTIN_STORE_KEYS
+
+  /** Structural placeholder formula IDs inserted before real formulas are configured or pulled. */
+  val BUILTIN_SEED_FORMULA_IDS: Set<String> = setOf("formula_standard", "formula_asaan")
+
+  fun normalizeFormulaName(name: String): String =
+    name.trim().replace(Regex("\\s+"), " ").uppercase(Locale.ROOT)
 
   fun storeKeyFromName(name: String): String = slugifyStoreName(name)
 }

@@ -427,6 +427,118 @@ fun SarimSearchFieldWithDropdown(
   }
 }
 
+data class SarimDropdownOption(
+  val id: String,
+  val label: String,
+  val filterText: String = label,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SarimIdSearchFieldWithDropdown(
+  value: String,
+  selectedId: String?,
+  onValueChange: (String) -> Unit,
+  label: String,
+  placeholder: String,
+  options: List<SarimDropdownOption>,
+  onOptionSelected: (SarimDropdownOption) -> Unit,
+  modifier: Modifier = Modifier,
+  leadingIcon: ImageVector? = null,
+  testTag: String = "search_dropdown",
+) {
+  val palette = LocalSarimPalette.current
+  val focusManager = LocalFocusManager.current
+  var showDropdown by remember { mutableStateOf(false) }
+  var filterActive by remember { mutableStateOf(false) }
+
+  val displayedOptions = remember(value, options, filterActive) {
+    val distinct = options
+      .filter { it.id.isNotBlank() && it.label.isNotBlank() }
+      .distinctBy { it.id }
+    if (!filterActive || value.isBlank()) {
+      distinct.take(8)
+    } else {
+      val q = value.trim()
+      val matches = distinct.filter {
+        it.label.contains(q, ignoreCase = true) || it.filterText.contains(q, ignoreCase = true)
+      }
+      (if (matches.isNotEmpty()) matches else distinct).take(8)
+    }
+  }
+  val isMenuVisible = showDropdown && displayedOptions.isNotEmpty()
+
+  Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (label.isNotBlank()) SarimFieldLabel(label)
+    ExposedDropdownMenuBox(
+      expanded = isMenuVisible,
+      onExpandedChange = { open ->
+        filterActive = false
+        showDropdown = open
+      },
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      SarimTextField(
+        value = value,
+        onValueChange = {
+          onValueChange(it)
+          filterActive = true
+          showDropdown = true
+        },
+        label = "",
+        placeholder = placeholder,
+        leadingIcon = leadingIcon,
+        textFieldModifier = Modifier
+          .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true)
+          .onFocusChanged { focusState ->
+            if (!focusState.isFocused && !showDropdown) {
+              filterActive = false
+            }
+          },
+        testTag = testTag,
+      )
+
+      ExposedDropdownMenu(
+        expanded = isMenuVisible,
+        onDismissRequest = {
+          showDropdown = false
+          filterActive = false
+        },
+        shape = SarimMenuDefaults.ContainerShape,
+        containerColor = palette.surfaceElevated,
+        shadowElevation = 12.dp,
+        border = BorderStroke(1.dp, palette.textPrimary.copy(alpha = 0.12f)),
+        modifier = Modifier
+          .exposedDropdownSize(matchAnchorWidth = true)
+          .heightIn(max = 280.dp),
+      ) {
+        SarimMenuGroup {
+          displayedOptions.forEachIndexed { idx, opt ->
+            val isSelected = if (!selectedId.isNullOrBlank()) {
+              opt.id == selectedId
+            } else {
+              opt.label.equals(value.trim(), ignoreCase = true)
+            }
+            SarimMenuItem(
+              title = opt.label,
+              index = idx,
+              count = displayedOptions.size,
+              selected = isSelected,
+              testTag = "${testTag}_option_$idx",
+              onClick = {
+                onOptionSelected(opt)
+                filterActive = false
+                showDropdown = false
+                focusManager.clearFocus()
+              },
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
 @Composable
 fun SarimPopoverSelector(
   label: String,

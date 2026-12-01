@@ -126,6 +126,7 @@ fun PaymentsTab(
   var addToLedger by remember { mutableStateOf(false) }
   var pickedKind by remember { mutableStateOf<PickedKind?>(null) }
   var pickedName by remember { mutableStateOf("") }
+  var pickedEntityId by remember { mutableStateOf<String?>(null) }
 
   // Web tracker opens on "Daily" for the selected date.
   var trackerPeriod by remember { mutableStateOf(TimePeriod.DAILY) }
@@ -155,6 +156,7 @@ fun PaymentsTab(
     addToLedger = false
     pickedKind = null
     pickedName = ""
+    pickedEntityId = null
     txType = PayTxType.PAYMENT_OUT
     dateEpoch = System.currentTimeMillis()
   }
@@ -162,17 +164,33 @@ fun PaymentsTab(
   val editingOriginal = editingTxId?.let { id -> state.paymentTransactions.firstOrNull { it.id == id } }
 
   // Web `handleExpenseSearch`: one dropdown with an EXPENSES section and an ENTITIES section.
+  val activeEntities = remember(state.paymentEntities) {
+    state.paymentEntities.filter { !it.isDeleted && !it.isExpenseEntity }
+  }
   val expenseNames = remember(state.operatingCategories, state.paymentEntities, state.paymentTransactions) {
     (state.operatingCategories +
       state.paymentTransactions.filter { !it.isDeleted && it.type == "EXPENSE" }.map { it.entityOrExpenseName } +
       state.paymentEntities.filter { !it.isDeleted && it.isExpenseEntity }.map { it.name })
       .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
   }
-  val entityNames = remember(state.paymentEntities) {
-    state.paymentEntities.filter { !it.isDeleted && !it.isExpenseEntity }.map { it.name.trim() }
-      .filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+  val entityNames = remember(activeEntities) {
+    activeEntities.map { it.name.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
   }
-  val suggestions = remember(expenseNames, entityNames) { (expenseNames + entityNames).distinctBy { it.lowercase() } }
+  val paymentOptions = remember(expenseNames, activeEntities) {
+    val expOpts = expenseNames.map { SarimDropdownOption(id = "EXPENSE|$it", label = it) }
+    val entOpts = activeEntities
+      .filter { it.name.trim().isNotBlank() }
+      .distinctBy { it.id }
+      .map { ent ->
+        val trimmed = ent.name.trim()
+        SarimDropdownOption(
+          id = "ENTITY|${ent.id}",
+          label = trimmed,
+          filterText = "$trimmed ${ent.wallet} ${ent.phone}".trim(),
+        )
+      }
+    expOpts + entOpts
+  }
 
   fun typeLocked(t: PayTxType): Boolean = when {
     editingOriginal != null -> editingOriginal.type != t.code
@@ -201,7 +219,8 @@ fun PaymentsTab(
     } else {
       editingTxId = p.id
       pickedKind = null
-      pickedName = ""
+      pickedEntityId = if (p.type == "EXPENSE") null else p.entityId?.takeIf { it.isNotBlank() }
+      pickedName = if (pickedEntityId != null) p.entityOrExpenseName.trim() else ""
       dateEpoch = p.dateEpoch
       txType = PayTxType.entries.firstOrNull { it.code == p.type } ?: PayTxType.PAYMENT_OUT
       nameText = p.entityOrExpenseName
@@ -259,33 +278,36 @@ fun PaymentsTab(
             modifier = Modifier.weight(1f),
             testTag = "expense_date",
           )
-          SarimSearchFieldWithDropdown(
+          SarimIdSearchFieldWithDropdown(
             value = nameText,
             onValueChange = { v ->
               nameText = v
-              if (pickedKind != null && !v.trim().equals(pickedName, ignoreCase = true)) {
+              if ((pickedKind != null || pickedEntityId != null) && !v.trim().equals(pickedName, ignoreCase = true)) {
                 pickedKind = null
                 pickedName = ""
+                pickedEntityId = null
               }
             },
             label = "Name/Entity",
             placeholder = "Search expenses or entities...",
-            suggestions = suggestions,
-            onSuggestionSelected = { picked ->
-              nameText = picked
-              val isEntity = entityNames.any { it.equals(picked, ignoreCase = true) }
-              val isExpense = expenseNames.any { it.equals(picked, ignoreCase = true) }
-              val kind = when {
-                isEntity && isExpense -> if (txType == PayTxType.EXPENSE) PickedKind.EXPENSE else PickedKind.ENTITY
-                isEntity -> PickedKind.ENTITY
-                isExpense -> PickedKind.EXPENSE
-                else -> null
-              }
-              pickedKind = kind
-              pickedName = picked.trim()
-              if (editingOriginal == null) {
-                if (kind == PickedKind.ENTITY && txType == PayTxType.EXPENSE) txType = PayTxType.PAYMENT_OUT
-                if (kind == PickedKind.EXPENSE && txType != PayTxType.EXPENSE) txType = PayTxType.EXPENSE
+            options = paymentOptions,
+            selectedId = pickedEntityId?.let { "ENTITY|$it" },
+            onOptionSelected = { picked ->
+              nameText = picked.label
+              pickedName = picked.label.trim()
+              if (picked.id.startsWith("ENTITY|")) {
+                val entId = picked.id.removePrefix("ENTITY|")
+                pickedKind = PickedKind.ENTITY
+                pickedEntityId = entId
+                if (editingOriginal == null && txType == PayTxType.EXPENSE) {
+                  txType = PayTxType.PAYMENT_OUT
+                }
+              } else {
+                pickedKind = PickedKind.EXPENSE
+                pickedEntityId = null
+                if (editingOriginal == null && txType != PayTxType.EXPENSE) {
+                  txType = PayTxType.EXPENSE
+                }
               }
             },
             modifier = Modifier.weight(1.4f),
@@ -461,6 +483,7 @@ fun PaymentsTab(
                   photoUri = photoUris.firstOrNull() ?: "",
                   addToLedger = saveToLedger,
                   actor = state.signedInDisplayName.ifBlank { "Admin" },
+                  entityId = if (savedType == PayTxType.EXPENSE) null else pickedEntityId,
                 )
               }
             }
@@ -788,9 +811,14 @@ fun PaymentsTab(
         Spacer(Modifier.height(6.dp))
         val typed = nameText.trim().lowercase()
         val exactPick = pickedKind != null
+        val targetEntId = pickedEntityId
         val entityById = state.paymentEntities.associateBy { it.id }
         val historyTxs = state.paymentTransactions.filter { p ->
           if (p.isDeleted) return@filter false
+          if (targetEntId != null && p.type != "EXPENSE") {
+            return@filter p.entityId == targetEntId ||
+              (p.entityId.isNullOrBlank() && p.entityOrExpenseName.trim().lowercase() == typed)
+          }
           if (typed.isEmpty()) return@filter true
           val n = p.entityOrExpenseName.trim().lowercase()
           if (exactPick) n == typed else n.contains(typed)
@@ -836,6 +864,7 @@ fun PaymentsTab(
             val outTot = items.filter { it.item.type != "PAYMENT_IN" }.sumOf { it.item.amount }
             "In ${SarimFormat.formatRs(inTot, false, hideMoney)} · Out ${SarimFormat.formatRs(outTot, false, hideMoney)}"
           },
+          itemKey = { it.id },
           emptyTitle = if (typed.isEmpty()) "No payment transactions found." else "No matching payments",
           emptySubtitle = if (typed.isEmpty()) "Saved payments and expenses will list here." else "No matching payments. Clear the name to see all.",
           onItemClick = { rec -> sheetPayment = rec.item },

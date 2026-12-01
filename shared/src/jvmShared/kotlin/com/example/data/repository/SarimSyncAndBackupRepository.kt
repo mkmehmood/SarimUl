@@ -478,7 +478,8 @@ class SarimSyncAndBackupRepository(
         // 2. Push singleton config/ledger/settings documents matching web schema
         val allStores = dao.getAllStores()
         if (allStores.any { it.syncPending }) {
-          val ts = dao.getKvMetaByUserKey("stores_timestamp")?.ts ?: now
+          val pendingMax = allStores.filter { it.syncPending }.maxOfOrNull { it.updatedAt } ?: 0L
+          val ts = maxOf(dao.getKvMetaByUserKey("stores_timestamp")?.ts ?: 0L, pendingMax).takeIf { it > 0L } ?: now
           val res = syncManager.pushSingletonDoc(SarimWebSchema.COL_STORES, "list", SarimWebSchema.storesListDocPayload(allStores, ts))
           if (res.isSuccess) {
             allStores.filter { it.syncPending }.forEach { dao.upsertStore(it.copy(syncPending = false)) }
@@ -493,7 +494,11 @@ class SarimSyncAndBackupRepository(
         val allFormulas = dao.getAllFormulas()
         val allMixCalcs = dao.getAllMixCalcs()
         if (allFormulas.any { it.syncPending } || allMixCalcs.any { it.syncPending }) {
-          val ts = dao.getKvMetaByUserKey("formulas_timestamp")?.ts ?: now
+          val pendingMax = maxOf(
+            allFormulas.filter { it.syncPending }.maxOfOrNull { it.updatedAt } ?: 0L,
+            allMixCalcs.filter { it.syncPending }.maxOfOrNull { it.updatedAt } ?: 0L,
+          )
+          val ts = maxOf(dao.getKvMetaByUserKey("formulas_timestamp")?.ts ?: 0L, pendingMax).takeIf { it > 0L } ?: now
           val matMap = dao.getAllRawMaterials().associateBy { it.id }
           val payload = SarimWebSchema.formulasConfigDocPayload(allFormulas, allMixCalcs, matMap, ts, dao.getAllFactoryBatches(), dao.getAllProductionEntries())
           val res = syncManager.pushSingletonDoc(SarimWebSchema.COL_FORMULAS, "config", payload)
@@ -1488,6 +1493,107 @@ class SarimSyncAndBackupRepository(
     }
   }
 
+  private suspend fun migrateFormulaReferences(
+    fromId: String,
+    toFormula: FormulaEntity,
+    now: Long,
+    markMigratedPending: Boolean,
+  ): Int {
+    if (fromId.isBlank() || fromId == toFormula.id) return 0
+    var touchedStores = 0
+    dao.getAllStores().filter { !it.isDeleted && it.formulaId == fromId }.forEach { st ->
+      val markPending = markMigratedPending && st.updatedAt > 0L
+      dao.upsertStore(
+        st.copy(
+          formulaId = toFormula.id,
+          syncPending = st.syncPending || markPending,
+          updatedAt = if (markPending) now else st.updatedAt,
+        )
+      )
+      touchedStores++
+    }
+    dao.getAllFactoryBatches().filter { !it.isDeleted && it.formulaId == fromId }.forEach { b ->
+      dao.upsertFactoryBatch(
+        b.copy(
+          formulaId = toFormula.id,
+          formulaName = toFormula.name,
+          syncPending = b.syncPending || markMigratedPending,
+          updatedAt = if (markMigratedPending) now else b.updatedAt,
+        )
+      )
+    }
+    dao.getAllProductionEntries().filter { !it.isDeleted && it.formulaId == fromId }.forEach { p ->
+      dao.upsertProductionEntry(
+        p.copy(
+          formulaId = toFormula.id,
+          formulaName = toFormula.name,
+          syncPending = p.syncPending || markMigratedPending,
+          updatedAt = if (markMigratedPending) now else p.updatedAt,
+        )
+      )
+    }
+    dao.getAllMixCalcs().filter { !it.isDeleted && it.formulaId == fromId }.forEach { c ->
+      dao.upsertMixCalc(
+        c.copy(
+          formulaId = toFormula.id,
+          formulaName = toFormula.name,
+          syncPending = c.syncPending || markMigratedPending,
+          updatedAt = if (markMigratedPending) now else c.updatedAt,
+        )
+      )
+    }
+    dao.getAllFormulas().filter { !it.isDeleted && it.id != fromId }.forEach { parent ->
+      val ings = JsonCodecs.decodeIngredients(parent.ingredientsJson)
+      if (ings.any { it.refType.equals("FORMULA", ignoreCase = true) && it.refId == fromId }) {
+        val updatedIngs = ings.map { ing ->
+          if (ing.refType.equals("FORMULA", ignoreCase = true) && ing.refId == fromId) {
+            ing.copy(refId = toFormula.id, refName = toFormula.name)
+          } else ing
+        }
+        dao.upsertFormula(
+          parent.copy(
+            ingredientsJson = JsonCodecs.encodeIngredients(updatedIngs),
+            syncPending = parent.syncPending || markMigratedPending,
+            updatedAt = if (markMigratedPending) now else parent.updatedAt,
+          )
+        )
+      }
+    }
+    return touchedStores
+  }
+
+  private suspend fun healOrphanStoreFormulaLinks(now: Long = System.currentTimeMillis()) {
+    val allFormulas = dao.getAllFormulas()
+    val allById = allFormulas.associateBy { it.id }
+    val active = allFormulas.filter { !it.isDeleted }
+    if (active.isEmpty()) return
+    val activeById = active.associateBy { it.id }
+    val activeByNormName = active.groupBy { SarimSeedHelper.normalizeFormulaName(it.name) }
+
+    dao.getAllStores().filter { !it.isDeleted }.forEach { st ->
+      if (st.formulaId in activeById) return@forEach
+      val expectedNormName = allById[st.formulaId]?.name?.let { SarimSeedHelper.normalizeFormulaName(it) }
+        ?: when (st.formulaId) {
+          "formula_standard" -> "STANDARD"
+          "formula_asaan" -> "ASAAN"
+          else -> null
+        } ?: return@forEach
+      val candidates = activeByNormName[expectedNormName].orEmpty()
+      val replacement = candidates
+        .sortedWith(
+          compareByDescending<FormulaEntity> { JsonCodecs.decodeIngredients(it.ingredientsJson).isNotEmpty() }
+            .thenByDescending { it.updatedAt }
+        )
+        .firstOrNull() ?: return@forEach
+      dao.upsertStore(
+        st.copy(
+          formulaId = replacement.id,
+          updatedAt = if (st.updatedAt > 0L) st.updatedAt else now,
+        )
+      )
+    }
+  }
+
   suspend fun applyRemoteStoresDoc(doc: Map<String, Any>) {
     val remoteTs = SarimWebSchema.parseEpoch(doc["stores_timestamp"])
     val localStores = dao.getAllStores().associateBy { it.storeKey }
@@ -1500,7 +1606,8 @@ class SarimSyncAndBackupRepository(
       remoteKeys += remote.storeKey
       if (!isTombstoned(tombstones, SarimWebSchema.COL_STORES, remote.storeKey)) {
         val local = localStores[remote.storeKey]
-        if (local == null || (!local.syncPending && remote.updatedAt >= local.updatedAt)) {
+        val localIsSeed = local != null && !local.syncPending && local.updatedAt == 0L
+        if (local == null || (!local.syncPending && (remote.updatedAt >= local.updatedAt || localIsSeed))) {
           dao.upsertStore(remote)
         }
       }
@@ -1510,21 +1617,60 @@ class SarimSyncAndBackupRepository(
         dao.softDeleteStore(gone.storeKey, System.currentTimeMillis())
       }
     }
+    healOrphanStoreFormulaLinks()
   }
 
   suspend fun applyRemoteFormulasDoc(doc: Map<String, Any>) {
+    val now = System.currentTimeMillis()
     val tombstones = getTombstoneKeySet()
-    val localFormulas = dao.getAllFormulas().associateBy { it.id }
+    val localFormulasList = dao.getAllFormulas()
+    val localFormulas = localFormulasList.associateBy { it.id }
     val localCalcs = dao.getAllMixCalcs().associateBy { it.id }
     val (remoteFormulas, remoteCalcs) = SarimWebPullMappers.mapFormulasConfigDoc(doc, localFormulas)
+    val remoteIds = remoteFormulas.map { it.id }.toSet()
+
     remoteFormulas.forEach { rf ->
       if (!isTombstoned(tombstones, SarimWebSchema.COL_FORMULAS, rf.id)) {
         val local = localFormulas[rf.id]
-        if (local == null || (!local.syncPending && rf.updatedAt >= local.updatedAt)) {
+        val localEmptyWithRemoteIngredients = local != null &&
+          !local.syncPending &&
+          JsonCodecs.decodeIngredients(local.ingredientsJson).isEmpty() &&
+          JsonCodecs.decodeIngredients(rf.ingredientsJson).isNotEmpty()
+        if (local == null || (!local.syncPending && (rf.updatedAt >= local.updatedAt || localEmptyWithRemoteIngredients))) {
           dao.upsertFormula(rf)
         }
+
+        // Collapse unedited local placeholder/empty formulas with the same name so restart seeding never duplicates them.
+        val normName = SarimSeedHelper.normalizeFormulaName(rf.name)
+        dao.getAllFormulas()
+          .filter {
+            !it.isDeleted &&
+              it.id != rf.id &&
+              it.id !in remoteIds &&
+              !it.syncPending &&
+              SarimSeedHelper.normalizeFormulaName(it.name) == normName &&
+              (it.id in SarimSeedHelper.BUILTIN_SEED_FORMULA_IDS ||
+                JsonCodecs.decodeIngredients(it.ingredientsJson).isEmpty())
+          }
+          .forEach { seedDup ->
+            migrateFormulaReferences(seedDup.id, rf, now, markMigratedPending = false)
+            dao.hardDeleteFormula(seedDup.id)
+          }
       }
     }
+
+    if (doc.containsKey("formulas") && remoteFormulas.isNotEmpty()) {
+      val remoteByNormName = remoteFormulas.associateBy { SarimSeedHelper.normalizeFormulaName(it.name) }
+      dao.getAllFormulas()
+        .filter { !it.isDeleted && !it.syncPending && it.id !in remoteIds }
+        .forEach { gone ->
+          remoteByNormName[SarimSeedHelper.normalizeFormulaName(gone.name)]?.let { replacement ->
+            migrateFormulaReferences(gone.id, replacement, now, markMigratedPending = false)
+          }
+          dao.upsertFormula(gone.copy(isDeleted = true, deletedAt = now, syncPending = false))
+        }
+    }
+
     remoteCalcs.forEach { rc ->
       if (!isTombstoned(tombstones, SarimWebSchema.COL_FORMULAS, rc.id)) {
         val local = localCalcs[rc.id]
@@ -1533,6 +1679,8 @@ class SarimSyncAndBackupRepository(
         }
       }
     }
+
+    healOrphanStoreFormulaLinks(now)
   }
 
   suspend fun applyRemoteDailyLedgerDoc(doc: Map<String, Any>) {
@@ -2416,15 +2564,37 @@ class SarimSyncAndBackupRepository(
       }
     }
 
-    // Deduplicate active formulas by normalized name
+    // Deduplicate active formulas by normalized name: prefer configured ingredients and live store/record links
+    val activeStoresForDedup = dao.getAllStores().filter { !it.isDeleted }
+    val activeBatchesForDedup = dao.getAllFactoryBatches().filter { !it.isDeleted }
+    val activeProdForDedup = dao.getAllProductionEntries().filter { !it.isDeleted }
     val dupFormulas = dao.getAllFormulas().filter { !it.isDeleted }
-      .groupBy { it.name.trim().lowercase() }
+      .groupBy { SarimSeedHelper.normalizeFormulaName(it.name) }
+    var dedupedFormulas = false
+    var migratedStores = false
     dupFormulas.values.filter { it.size > 1 }.forEach { group ->
-      val sorted = group.sortedByDescending { it.updatedAt }
+      val sorted = group.sortedWith(
+        compareByDescending<FormulaEntity> { JsonCodecs.decodeIngredients(it.ingredientsJson).isNotEmpty() }
+          .thenByDescending { f -> activeStoresForDedup.count { it.formulaId == f.id } }
+          .thenByDescending { f -> activeBatchesForDedup.count { it.formulaId == f.id } + activeProdForDedup.count { it.formulaId == f.id } }
+          .thenByDescending { f -> if (f.id in SarimSeedHelper.BUILTIN_SEED_FORMULA_IDS) 0 else 1 }
+          .thenByDescending { it.updatedAt }
+      )
+      val winner = sorted.first()
       sorted.drop(1).forEach { dup ->
+        if (migrateFormulaReferences(dup.id, winner, now, markMigratedPending = true) > 0) {
+          migratedStores = true
+        }
         dao.softDeleteFormula(dup.id, now)
+        dedupedFormulas = true
         removed++
       }
+    }
+    if (dedupedFormulas) {
+      dao.upsertKv(KvStoreEntity("formulas_timestamp", "formulas_timestamp", collection = SarimWebSchema.COL_FORMULAS, rowType = "meta", value = now.toString(), ts = now, createdAt = now))
+    }
+    if (migratedStores) {
+      dao.upsertKv(KvStoreEntity("stores_timestamp", "stores_timestamp", collection = SarimWebSchema.COL_STORES, rowType = "meta", value = now.toString(), ts = now, createdAt = now))
     }
 
     return removed
@@ -2762,32 +2932,59 @@ class SarimSyncAndBackupRepository(
 
       // Formulas
       root.optJSONArray(SarimWebSchema.COL_FORMULAS)?.let { formArr ->
+        val nowRestore = System.currentTimeMillis()
+        val defaultsObj = root.optJSONObject("defaults")
+        val trackingObj = root.optJSONObject("tracking")
+        val costsObj = root.optJSONObject("costs")
+        val adjObj = root.optJSONObject("adjustment")
         for (i in 0 until formArr.length()) {
           val o = formArr.getJSONObject(i)
           val id = o.optString("id").ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_FORMULA) }
           val name = o.getString("name")
+          val objMap = SarimWebSchema.jsonObjectToMap(o)
           val ingJson = when {
             o.has("ingredientsJson") -> o.optString("ingredientsJson", "[]")
             o.has("ingredients") -> JsonCodecs.encodeIngredients(
-              SarimWebSchema.mapIngredientsFromWeb(SarimWebSchema.jsonObjectToMap(o)["ingredients"])
+              SarimWebSchema.mapIngredientsFromWeb(objMap["ingredients"])
             )
             else -> "[]"
+          }.let { primary ->
+            if (JsonCodecs.decodeIngredients(primary).isNotEmpty()) {
+              primary
+            } else {
+              val defList = defaultsObj?.let { SarimWebSchema.jsonObjectToMap(it)[id] }
+              val fallback = SarimWebSchema.mapIngredientsFromWeb(defList)
+              if (fallback.isNotEmpty()) JsonCodecs.encodeIngredients(fallback) else primary
+            }
           }
-          dao.upsertFormula(
-            FormulaEntity(
-              id = id,
-              name = name,
-              additionalCostPerUnit = o.optDouble("additionalCostPerUnit", o.optDouble("additionalCost", root.optJSONObject("costs")?.optDouble(id, 0.0) ?: 0.0)),
-              costAdjustmentFactor = o.optDouble("costAdjustmentFactor", o.optDouble("factor", root.optJSONObject("adjustment")?.optDouble(id, 1.0) ?: 1.0)),
-              ingredientsJson = ingJson,
-              // Web keeps units available / used in the separate `tracking` map.
-              unitsAvailable = if (o.has("unitsAvailable")) o.optDouble("unitsAvailable", 0.0) else root.optJSONObject("tracking")?.optJSONObject(id)?.optDouble("available", 0.0) ?: 0.0,
-              unitsUsed = if (o.has("unitsUsed")) o.optDouble("unitsUsed", 0.0) else root.optJSONObject("tracking")?.optJSONObject(id)?.optDouble("used", 0.0) ?: 0.0,
-              syncPending = markPending,
-            )
+          val tr = trackingObj?.optJSONObject(id)
+          val restoredFormula = FormulaEntity(
+            id = id,
+            name = name.trim().uppercase(),
+            additionalCostPerUnit = o.optDouble("additionalCostPerUnit", o.optDouble("additionalCost", costsObj?.optDouble(id, 0.0) ?: 0.0)),
+            costAdjustmentFactor = o.optDouble("costAdjustmentFactor", o.optDouble("factor", adjObj?.optDouble(id, 1.0) ?: 1.0)),
+            ingredientsJson = ingJson,
+            // Web keeps units available / used in the separate `tracking` map.
+            unitsAvailable = if (o.has("unitsAvailable")) o.optDouble("unitsAvailable", 0.0) else tr?.optDouble("available", 0.0) ?: 0.0,
+            unitsUsed = if (o.has("unitsUsed")) o.optDouble("unitsUsed", 0.0) else tr?.optDouble("consumed", tr.optDouble("used", 0.0)) ?: 0.0,
+            syncPending = markPending,
           )
-          (SarimWebSchema.jsonObjectToMap(o)["savedCalcs"] as? List<*>).orEmpty().forEach { raw ->
-            (raw as? Map<*, *>)?.let { upsertWebSavedCalc(it, id, name, onlyIfNewer = false) }
+          dao.upsertFormula(restoredFormula)
+          val normName = SarimSeedHelper.normalizeFormulaName(restoredFormula.name)
+          dao.getAllFormulas()
+            .filter {
+              !it.isDeleted &&
+                it.id != restoredFormula.id &&
+                SarimSeedHelper.normalizeFormulaName(it.name) == normName &&
+                (it.id in SarimSeedHelper.BUILTIN_SEED_FORMULA_IDS ||
+                  JsonCodecs.decodeIngredients(it.ingredientsJson).isEmpty())
+            }
+            .forEach { dupSeed ->
+              migrateFormulaReferences(dupSeed.id, restoredFormula, nowRestore, markMigratedPending = markPending)
+              dao.hardDeleteFormula(dupSeed.id)
+            }
+          (objMap["savedCalcs"] as? List<*>).orEmpty().forEach { rawCal ->
+            (rawCal as? Map<*, *>)?.let { upsertWebSavedCalc(it, id, restoredFormula.name, onlyIfNewer = false) }
           }
           restoredCount++
         }
@@ -2898,6 +3095,8 @@ class SarimSyncAndBackupRepository(
           mergeKvStrings("reps", incoming)
         }
       }
+
+      healOrphanStoreFormulaLinks()
 
       Result.success(restoredCount)
     } catch (e: Exception) {

@@ -60,13 +60,22 @@ fun RepSalesTab(
   var mode by remember { mutableStateOf(RepTxMode.SALE) }
   var dateEpoch by remember { mutableLongStateOf(System.currentTimeMillis()) }
   var customerName by remember { mutableStateOf("") }
+  var selectedCustomerId by remember { mutableStateOf<String?>(null) }
   var newCustPhone by remember { mutableStateOf("") }
   var quantityText by remember { mutableStateOf("") }
   var payType by remember { mutableStateOf(RepPayType.CREDIT) }
   var amountReceivedText by remember { mutableStateOf("") }
   var expiredQtyText by remember { mutableStateOf("") }
 
-  var adminViewRep by remember(snap?.repsList) { mutableStateOf(snap?.repsList?.firstOrNull() ?: "—") }
+  var adminViewRep by remember { mutableStateOf("") }
+  LaunchedEffect(snap?.repsList) {
+    val reps = snap?.repsList.orEmpty()
+    if (adminViewRep.isBlank() || adminViewRep == "—") {
+      adminViewRep = reps.firstOrNull() ?: "—"
+    } else if (adminViewRep != "All Reps" && reps.isNotEmpty() && reps.none { it.equals(adminViewRep, ignoreCase = true) }) {
+      adminViewRep = reps.first()
+    }
+  }
   var adminMapDate by remember { mutableLongStateOf(System.currentTimeMillis()) }
   var analyticsPeriod by remember { mutableStateOf(TimePeriod.MONTHLY) }
   var custFilter by remember { mutableStateOf("") }
@@ -98,13 +107,14 @@ fun RepSalesTab(
     if (activeAdminFilterRep == null) allRepCustomers
     else allRepCustomers.filter { it.repName.isBlank() || it.repName.equals(activeAdminFilterRep, ignoreCase = true) }
   }
-  val matchedCust = remember(customerName, allRepCustomers) {
-    allRepCustomers.firstOrNull { it.name.equals(customerName.trim(), ignoreCase = true) }
+  val matchedCust = remember(selectedCustomerId, customerName, allRepCustomers) {
+    selectedCustomerId?.let { id -> allRepCustomers.firstOrNull { it.id == id } }
+      ?: allRepCustomers.firstOrNull { it.name.equals(customerName.trim(), ignoreCase = true) }
   }
   val isNewCust = customerName.isNotBlank() && matchedCust == null
   val origEditRep = editingRepTxId?.let { id -> state.sales.firstOrNull { !it.isDeleted && it.id == id } }
   val isEditingRepSale = origEditRep != null && mode == RepTxMode.SALE && origEditRep.mode == "SALE"
-  val defaultStore = state.stores.firstOrNull()
+  val defaultStore = remember(state.stores) { state.stores.firstOrNull { !it.isDeleted } }
   val unitPrice = if (isEditingRepSale && origEditRep!!.pricePerKg > 0.0) {
     origEditRep.pricePerKg
   } else {
@@ -163,7 +173,7 @@ fun RepSalesTab(
               TextButton(
                 onClick = {
                   viewModel.requestCancelEdit(hasEdits) {
-                    editingRepTxId = null; customerName = ""; newCustPhone = ""; quantityText = ""; amountReceivedText = ""; expiredQtyText = ""
+                    editingRepTxId = null; selectedCustomerId = null; customerName = ""; newCustPhone = ""; quantityText = ""; amountReceivedText = ""; expiredQtyText = ""
                   }
                 },
                 contentPadding = PaddingValues(0.dp),
@@ -179,13 +189,27 @@ fun RepSalesTab(
             SarimDatePickerField("Date", dateEpoch, onDateSelected = { dateEpoch = it }, testTag = "rep_date")
           }
           Box(modifier = Modifier.weight(1f)) {
-            SarimSearchFieldWithDropdown(
+            val repCustOptions = remember(repCustomers) {
+              repCustomers.map { SarimDropdownOption(id = it.id, label = it.name) }
+            }
+            SarimIdSearchFieldWithDropdown(
               value = customerName,
-              onValueChange = { customerName = it.take(80) },
+              selectedId = selectedCustomerId,
+              onValueChange = { typed ->
+                val clipped = typed.take(80)
+                customerName = clipped
+                val picked = selectedCustomerId?.let { id -> repCustomers.firstOrNull { it.id == id } }
+                if (picked == null || !picked.name.equals(clipped.trim(), ignoreCase = true)) {
+                  selectedCustomerId = null
+                }
+              },
               label = "Customer Name",
               placeholder = "Search customer...",
-              suggestions = repCustomers.map { it.name },
-              onSuggestionSelected = { customerName = it },
+              options = repCustOptions,
+              onOptionSelected = { opt ->
+                selectedCustomerId = opt.id
+                customerName = opt.label
+              },
               testTag = "rep_cust_name",
             )
           }
@@ -312,7 +336,7 @@ fun RepSalesTab(
                   viewModel.launchSafely(
                     errorTitle = "Save Rep Transaction Failed",
                     successMessage = if (currentEditId == null) "Rep transaction saved" else "Rep transaction updated",
-                    onSuccess = { editingRepTxId = null; customerName = ""; newCustPhone = ""; quantityText = ""; amountReceivedText = ""; expiredQtyText = "" },
+                    onSuccess = { editingRepTxId = null; selectedCustomerId = null; customerName = ""; newCustPhone = ""; quantityText = ""; amountReceivedText = ""; expiredQtyText = "" },
                   ) {
                     val savedTx = viewModel.repository.saveSaleOrCollection(
                       editingId = currentEditId,
@@ -334,6 +358,7 @@ fun RepSalesTab(
                       lng = origRep?.longitude,
                       costSource = repCostSource,
                       actor = state.signedInDisplayName.ifBlank { "Admin" },
+                      customerId = matchedCust?.id ?: selectedCustomerId,
                     )
                     viewModel.attachGpsAndConfirmCustomerAsync(savedTx.id)
                   }
@@ -640,6 +665,7 @@ fun RepSalesTab(
         yearSummary = { "" },
         monthSummary = { "" },
         daySummary = { "" },
+        itemKey = { it.id },
         onItemClick = { rec -> sheetRepSale = rec.item },
       )
     }
@@ -657,6 +683,7 @@ fun RepSalesTab(
         } else {
           editingRepTxId = s.id
           dateEpoch = s.dateEpoch
+          selectedCustomerId = s.customerId.takeIf { it.isNotBlank() }
           customerName = s.customerName
           if (s.mode == "COLLECTION") {
             mode = RepTxMode.COLLECTION

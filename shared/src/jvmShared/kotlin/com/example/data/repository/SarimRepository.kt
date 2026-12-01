@@ -708,6 +708,7 @@ class SarimRepository(
     newSupplierPhone: String,
     editingLotId: String? = null,
     adjustSupplierPayable: Boolean = true,
+    materialId: String? = null,
   ) {
     val now = System.currentTimeMillis()
     val cleanMat = materialName.trim()
@@ -783,7 +784,12 @@ class SarimRepository(
     }
 
     val allMats = dao.getAllRawMaterials().filter { !it.isDeleted }
-    val existingMat = allMats.firstOrNull { it.name.equals(cleanMat, ignoreCase = true) }
+    val cleanMatId = materialId?.takeIf { it.isNotBlank() }
+    val existingMat = (cleanMatId?.let { id -> allMats.firstOrNull { it.id == id } }
+      ?: existingLot?.materialId?.takeIf { it.isNotBlank() }?.let { lotMatId ->
+        allMats.firstOrNull { it.id == lotMatId && it.name.equals(cleanMat, ignoreCase = true) }
+      }
+      ?: allMats.firstOrNull { it.name.equals(cleanMat, ignoreCase = true) })
     val prevStock = existingMat?.stockKg ?: 0.0
     val prevAvg = existingMat?.avgCostPerKg ?: 0.0
     val newStock = prevStock + totalKg
@@ -1750,6 +1756,7 @@ class SarimRepository(
     costSource: String? = null,
     linkedLedgerId: String? = null,
     actor: String = "Admin",
+    customerId: String? = null,
   ): SaleTransactionEntity {
     val now = System.currentTimeMillis()
     val existing = editingId?.let { id -> dao.getAllSales().firstOrNull { it.id == id } }
@@ -1761,10 +1768,13 @@ class SarimRepository(
     val effectiveCustomerName = if (isRepLinkedAdmin) cleanRep else customerName.trim()
     val effectivePaymentType = if (isRepLinkedAdmin) "CREDIT" else paymentType
     val effectiveAddToLedger = if (isRepLinkedAdmin) false else addToLedger
+    val targetCustomerId = customerId?.takeIf { it.isNotBlank() }
+      ?: existing?.customerId?.takeIf { it.isNotBlank() && existing.customerName.equals(effectiveCustomerName, ignoreCase = true) }
 
     val allCusts = dao.getAllCustomers().filter { !it.isDeleted }
     val existingCustMatch = if (isRepLinkedAdmin) null else {
-      allCusts.firstOrNull { it.name.equals(effectiveCustomerName, ignoreCase = true) && it.isRepCustomer == isRepSale }
+      targetCustomerId?.let { cid -> allCusts.firstOrNull { it.id == cid && it.isRepCustomer == isRepSale } }
+        ?: allCusts.firstOrNull { it.name.equals(effectiveCustomerName, ignoreCase = true) && it.isRepCustomer == isRepSale }
     }
     val repPriceContact = if (isRepLinkedAdmin) {
       allCusts.firstOrNull { !it.isRepCustomer && it.name.equals(effectiveCustomerName, ignoreCase = true) }
@@ -1804,20 +1814,21 @@ class SarimRepository(
     var cust = if (isRepLinkedAdmin) {
       null
     } else {
-      dao.getAllCustomers().firstOrNull {
-        !it.isDeleted && it.name.equals(effectiveCustomerName, ignoreCase = true) && it.isRepCustomer == isRepSale
-      } ?: saveCustomer(
-        editingId = null,
-        name = effectiveCustomerName,
-        phone = newCustomerPhone,
-        address = "",
-        oldDebit = 0.0,
-        customSalePrice = null,
-        ledgerPage = "",
-        photoUri = "",
-        isRepCustomer = isRepSale,
-        repName = if (isRepSale) cleanRep else "",
-      )
+      val liveCusts = dao.getAllCustomers().filter { !it.isDeleted }
+      (targetCustomerId?.let { cid -> liveCusts.firstOrNull { it.id == cid && it.isRepCustomer == isRepSale } }
+        ?: liveCusts.firstOrNull { it.name.equals(effectiveCustomerName, ignoreCase = true) && it.isRepCustomer == isRepSale })
+        ?: saveCustomer(
+          editingId = null,
+          name = effectiveCustomerName,
+          phone = newCustomerPhone,
+          address = "",
+          oldDebit = 0.0,
+          customSalePrice = null,
+          ledgerPage = "",
+          photoUri = "",
+          isRepCustomer = isRepSale,
+          repName = if (isRepSale) cleanRep else "",
+        )
     }
 
     val pricePerKg = lockedUnitPrice ?: cust?.customSalePrice ?: repPriceContact?.customSalePrice ?: fallbackStorePrice
@@ -1990,7 +2001,7 @@ class SarimRepository(
     )
     dao.upsertSale(saleEntity)
     enqueueOutboxSet(saleCol, saleEntity.id, SarimWebSchema.saleToMap(saleEntity))
-    refreshStoredCredit(saleEntity.customerName, saleEntity.isRepSale, now)
+    refreshStoredCredit(saleEntity.customerName, saleEntity.isRepSale, now, customerId = saleEntity.customerId)
 
     if (linkedLedgerId == null && ledgerEligible && ledgerId != null) {
       val ledgerType = if (mode == "MONEY_OUT") "OUT" else "IN"
@@ -2147,7 +2158,7 @@ class SarimRepository(
       amountText = "Rs $dispAmt",
       snapshotMap = sale?.let { SarimWebSchema.saleToMap(it) },
     )
-    sale?.let { refreshStoredCredit(it.customerName, it.isRepSale, now) }
+    sale?.let { refreshStoredCredit(it.customerName, it.isRepSale, now, customerId = it.customerId) }
   }
 
   suspend fun savePaymentEntity(
@@ -2246,6 +2257,18 @@ class SarimRepository(
         val updatedLot = lot.copy(supplierName = rec.name, syncPending = true, updatedAt = now)
         dao.upsertPurchase(updatedLot)
         enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, updatedLot.id, SarimWebSchema.purchaseLotToMap(updatedLot))
+      }
+      dao.getAllPaymentTransfers().filter { !it.isDeleted && (it.fromEntityId == rec.id || it.toEntityId == rec.id) }.forEach { tr ->
+        val updatedTr = tr.copy(
+          fromEntityName = if (tr.fromEntityId == rec.id) rec.name else tr.fromEntityName,
+          toEntityName = if (tr.toEntityId == rec.id) rec.name else tr.toEntityName,
+          syncPending = true,
+          updatedAt = now,
+        )
+        dao.upsertPaymentTransfer(updatedTr)
+        val (outPair, inPair) = SarimWebSchema.paymentTransferToOutInMaps(updatedTr)
+        enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, outPair.first, outPair.second)
+        enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, inPair.first, inPair.second)
       }
     }
 
@@ -2438,6 +2461,7 @@ class SarimRepository(
     category: String? = null,
     linkedLedgerId: String? = null,
     actor: String = "Admin",
+    entityId: String? = null,
   ): PaymentTransactionEntity {
     val now = System.currentTimeMillis()
     val cleanName = name.trim()
@@ -2455,7 +2479,11 @@ class SarimRepository(
     }
 
     val entity = if (type != "EXPENSE") {
-      dao.getAllPaymentEntities().firstOrNull { !it.isDeleted && it.name.equals(cleanName, ignoreCase = true) }
+      val liveEntities = dao.getAllPaymentEntities().filter { !it.isDeleted }
+      val targetEntityId = entityId?.takeIf { it.isNotBlank() }
+        ?: existing?.entityId?.takeIf { it.isNotBlank() && existing.entityOrExpenseName.equals(cleanName, ignoreCase = true) }
+      (targetEntityId?.let { eid -> liveEntities.firstOrNull { it.id == eid } }
+        ?: liveEntities.firstOrNull { it.name.equals(cleanName, ignoreCase = true) })
         ?: savePaymentEntity(null, cleanName, "", "", "", "CREDIT", 0.0, "")
     } else null
 
@@ -2827,6 +2855,7 @@ class SarimRepository(
           addToLedger = false,
           category = entry.category,
           linkedLedgerId = entry.id,
+          entityId = target.entity.id,
         )
         JsonCodecs.encodeLedgerLink(
           mapOf(
@@ -2857,13 +2886,15 @@ class SarimRepository(
           isRepSale = false,
           notes = entry.note,
           linkedLedgerId = entry.id,
+          customerId = target.customer?.id,
         )
         JsonCodecs.encodeLedgerLink(
-          mapOf(
-            "kind" to "customer",
-            "saleId" to sale.id,
-            "name" to target.name,
-          )
+          buildMap {
+            put("kind", "customer")
+            put("saleId", sale.id)
+            if (sale.customerId.isNotBlank()) put("customerId", sale.customerId)
+            put("name", target.name)
+          }
         )
       }
       is SarimLinkEngine.LedgerLinkTarget.ExpenseTarget -> {
@@ -4005,11 +4036,20 @@ class SarimRepository(
    * a leftover -1,500 on a customer with no transactions); only customers whose value differs are rewritten.
    */
   /** Re-derives one customer's stored debt from their live transactions (call after their sales change). */
-  private suspend fun refreshStoredCredit(name: String, isRep: Boolean, now: Long = System.currentTimeMillis()) {
-    if (name.isBlank()) return
+  private suspend fun refreshStoredCredit(
+    name: String,
+    isRep: Boolean,
+    now: Long = System.currentTimeMillis(),
+    customerId: String? = null,
+  ) {
+    if (name.isBlank() && customerId.isNullOrBlank()) return
     val live = SarimLinkEngine.liveBalances(dao.getAllSales(), dao.getAllSettlements())
-    val target = (live[SarimLinkEngine.liveKey(name, isRep)] ?: return).coerceAtLeast(0.0)
-    val cust = dao.getAllCustomers().firstOrNull { !it.isDeleted && it.isRepCustomer == isRep && it.name.equals(name.trim(), ignoreCase = true) } ?: return
+    val allCusts = dao.getAllCustomers().filter { !it.isDeleted && it.isRepCustomer == isRep }
+    val cust = customerId?.takeIf { it.isNotBlank() }?.let { cid -> allCusts.firstOrNull { it.id == cid } }
+      ?: allCusts.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }
+      ?: return
+    val resolvedName = cust.name.ifBlank { name }
+    val target = (live[SarimLinkEngine.liveKey(resolvedName, isRep)] ?: live[SarimLinkEngine.liveKey(name, isRep)] ?: return).coerceAtLeast(0.0)
     if (kotlin.math.abs(cust.currentCredit - target) > 0.01) {
       val updated = cust.copy(currentCredit = target, syncPending = true, updatedAt = now)
       dao.upsertCustomer(updated)
@@ -4635,6 +4675,7 @@ class SarimRepository(
               photoUri = tx.photoUri,
               addToLedger = tx.addToLedger,
               category = tx.category,
+              entityId = tx.entityId,
             )
           }
           "type" -> {
@@ -4650,6 +4691,7 @@ class SarimRepository(
               photoUri = tx.photoUri,
               addToLedger = tx.addToLedger,
               category = tx.category,
+              entityId = if (nextType == "EXPENSE") null else tx.entityId,
             )
           }
           "entityId" -> {
@@ -4664,6 +4706,7 @@ class SarimRepository(
               photoUri = tx.photoUri,
               addToLedger = tx.addToLedger,
               category = tx.category,
+              entityId = ent.id,
             )
           }
           else -> {
@@ -4678,6 +4721,7 @@ class SarimRepository(
               photoUri = tx.photoUri,
               addToLedger = tx.addToLedger,
               category = tx.category,
+              entityId = tx.entityId,
             )
           }
         }

@@ -70,7 +70,7 @@ fun ProductionTab(
   var selectedDate by remember { mutableLongStateOf(System.currentTimeMillis()) }
   var grossWeight by remember { mutableStateOf("") }
   var containerWeight by remember { mutableStateOf("0") }
-  var selectedStoreKey by remember(state.stores) { mutableStateOf(state.stores.firstOrNull()?.storeKey ?: "zubair") }
+  var selectedStoreKey by remember { mutableStateOf("") }
   var formulaUnits by remember { mutableStateOf("1") }
   var attachedPhotos by remember { mutableStateOf<List<String>>(emptyList()) }
   var editingEntryId by remember { mutableStateOf<String?>(null) }
@@ -79,6 +79,13 @@ fun ProductionTab(
   var pickGroup by remember { mutableStateOf<ProdDayGroup?>(null) }
   var selectedPhotoIds by remember { mutableStateOf<Set<String>>(emptySet()) }
   var prevDayRef by remember { mutableLongStateOf(state.currentLocalDayEpoch) }
+
+  LaunchedEffect(state.stores) {
+    val activeStores = state.stores.filter { !it.isDeleted }
+    if (activeStores.isNotEmpty() && activeStores.none { it.storeKey == selectedStoreKey }) {
+      selectedStoreKey = activeStores.first().storeKey
+    }
+  }
 
   LaunchedEffect(state.currentLocalDayEpoch) {
     val newDay = state.currentLocalDayEpoch
@@ -93,8 +100,11 @@ fun ProductionTab(
   var compareMetric by remember { mutableStateOf(CompareMetric.WEIGHT) }
   var analyticsPeriod by remember { mutableStateOf(TimePeriod.WEEKLY) }
 
-  val selectedStore = state.stores.firstOrNull { it.storeKey == selectedStoreKey } ?: state.stores.firstOrNull()
-  val linkedFormula = state.formulas.firstOrNull { it.id == selectedStore?.formulaId } ?: state.formulas.firstOrNull()
+  val activeStores = remember(state.stores) { state.stores.filter { !it.isDeleted } }
+  val selectedStore = activeStores.firstOrNull { it.storeKey == selectedStoreKey } ?: activeStores.firstOrNull()
+  val linkedFormula = selectedStore?.let { st ->
+    state.formulas.firstOrNull { !it.isDeleted && it.id == st.formulaId }
+  }
   val formulaSummary = linkedFormula?.let { snap?.formulaSummaries?.get(it.id) }
 
   val grossNum = SarimFormat.parseSafeDouble(grossWeight) ?: 0.0
@@ -114,10 +124,10 @@ fun ProductionTab(
   val unitsAvailable = linkedFormula?.unitsAvailable ?: 0.0
   val insufficientUnits = unitsNum > unitsAvailable + unitCredit + 1e-9
 
-  val overview = remember(state.stores, state.productionEntries, state.sales, state.stockTransfers, combinedPeriod, selectedDate, state.isAdmin, topView) {
+  val overview = remember(activeStores, state.productionEntries, state.sales, state.stockTransfers, combinedPeriod, selectedDate, state.isAdmin, topView) {
     if (state.isAdmin && topView == ProdTopView.COMBINED) {
       SarimStoreSummary.summarize(
-        state.stores.map { it.storeKey to it.name },
+        activeStores.map { it.storeKey to it.name },
         state.productionEntries, state.sales, state.stockTransfers, combinedPeriod, selectedDate,
       )
     } else null
@@ -197,15 +207,22 @@ fun ProductionTab(
 
           // 1. Formula Units Available
           // Web badge colours: good >= 10, warning < 10, danger <= 0
-          val availTone = when {
-            unitsAvailable <= 0.0 -> palette.red
-            unitsAvailable < 10.0 -> palette.amber
-            else -> palette.green
+          if (selectedStore != null && linkedFormula == null) {
+            SarimCallout(
+              text = "No formula is linked to ${selectedStore.name}. Assign a formula in Store Manager first.",
+              toneColor = palette.red,
+            )
+          } else {
+            val availTone = when {
+              unitsAvailable <= 0.0 -> palette.red
+              unitsAvailable < 10.0 -> palette.amber
+              else -> palette.green
+            }
+            SarimCallout(
+              text = "Formula Units Available: ${SarimFormat.formatQty(unitsAvailable, 2)} units available" + (linkedFormula?.name?.let { " · $it" } ?: ""),
+              toneColor = availTone,
+            )
           }
-          SarimCallout(
-            text = "Formula Units Available: ${SarimFormat.formatQty(unitsAvailable, 2)} units available" + (linkedFormula?.name?.let { " · $it" } ?: ""),
-            toneColor = availTone,
-          )
 
           // 2. Date
           SarimDatePickerField("Select Date", selectedDate, onDateSelected = { selectedDate = it }, testTag = "prod_date")
@@ -253,11 +270,11 @@ fun ProductionTab(
           )
 
           // 7. Select Store
-          if (state.stores.isNotEmpty()) {
+          if (activeStores.isNotEmpty()) {
             SarimFieldLabel("Select Store")
             SarimToggleGroup(
-              options = state.stores,
-              selected = selectedStore ?: state.stores.first(),
+              options = activeStores,
+              selected = selectedStore ?: activeStores.first(),
               labelOf = { it.name },
               onSelect = { selectedStoreKey = it.storeKey },
               colorOf = { storeColorForKey(it.storeKey, palette.isDark) },
@@ -480,8 +497,8 @@ viewModel.launchSafely(
         SarimCard {
           Text("Compare Stores By", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
           SarimToggleGroup(CompareMetric.entries, compareMetric, { it.label }, { compareMetric = it })
-          val labels = state.stores.map { it.name }
-          val vals = state.stores.map { store ->
+          val labels = activeStores.map { it.name }
+          val vals = activeStores.map { store ->
             val items = filteredProd.filter { it.storeKey == store.storeKey }
             when (compareMetric) {
               CompareMetric.WEIGHT -> items.sumOf { it.netWeightKg }
@@ -490,7 +507,7 @@ viewModel.launchSafely(
               CompareMetric.PROFIT -> items.sumOf { it.totalProfit.coerceAtLeast(0.0) }
             }
           }
-          val colors = state.stores.map { storeColorForKey(it.storeKey, palette.isDark) }
+          val colors = activeStores.map { storeColorForKey(it.storeKey, palette.isDark) }
           ColumnBarChart(labels, vals, colors)
         }
       }
@@ -500,7 +517,7 @@ viewModel.launchSafely(
     if (state.isAdmin && topView == ProdTopView.COMBINED) {
       item {
         val cutoff = SarimMetricsEngine.periodStart(analyticsPeriod)
-        val filtered = state.productionEntries.filter { it.dateEpoch >= cutoff }
+        val filtered = state.productionEntries.filter { !it.isDeleted && it.dateEpoch >= cutoff }
         SarimCard {
           Text("Analytics", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
           SarimToggleGroup(
@@ -509,12 +526,12 @@ viewModel.launchSafely(
             { it.label },
             { analyticsPeriod = it },
           )
-          val labels = state.stores.map { it.name }
-          val vals = state.stores.map { s -> filtered.filter { it.storeKey == s.storeKey }.sumOf { it.netWeightKg } }
-          val colors = state.stores.map { storeColorForKey(it.storeKey, palette.isDark) }
+          val labels = activeStores.map { it.name }
+          val vals = activeStores.map { s -> filtered.filter { it.storeKey == s.storeKey }.sumOf { it.netWeightKg } }
+          val colors = activeStores.map { storeColorForKey(it.storeKey, palette.isDark) }
           ColumnBarChart(labels, vals, colors)
           DonutShareChart(
-            slices = state.stores.mapIndexed { idx, s -> Triple(s.name, vals[idx], colors[idx]) },
+            slices = activeStores.mapIndexed { idx, s -> Triple(s.name, vals[idx], colors[idx]) },
             centerLabel = "${SarimFormat.formatQty(vals.sum(), 1)} kg",
           )
         }

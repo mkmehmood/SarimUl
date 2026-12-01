@@ -53,36 +53,39 @@ fun OverviewTab(
   val palette = LocalSarimPalette.current
   val snap = state.snapshot ?: return
   val hideMoney = state.hideMoneyFigures
-  var fixingFinding by remember { mutableStateOf<AuditFinding?>(null) }
-  var fixQueue by remember { mutableStateOf<List<AuditFinding>>(emptyList()) }
-  var fixQueueIdx by remember { mutableIntStateOf(0) }
+  var fixingFindingId by remember { mutableStateOf<String?>(null) }
+  var fixQueueIds by remember { mutableStateOf<List<String>>(emptyList()) }
+  var fallbackFindings by remember { mutableStateOf<Map<String, AuditFinding>>(emptyMap()) }
+  val liveFindingsById = remember(snap.auditFindings) { snap.auditFindings.associateBy { it.id } }
+  val fixingFinding = fixingFindingId?.let { id -> liveFindingsById[id] ?: fallbackFindings[id] }
+  val fixQueuePos = fixingFindingId?.let { id -> fixQueueIds.indexOf(id) } ?: -1
 
   fun startSingleFix(f: AuditFinding) {
-    fixQueue = emptyList()
-    fixQueueIdx = 0
-    fixingFinding = f
+    fixQueueIds = emptyList()
+    fallbackFindings = mapOf(f.id to f)
+    fixingFindingId = f.id
   }
 
   fun startQueueFix(queue: List<AuditFinding>) {
     if (queue.isEmpty()) return
-    fixQueue = queue
-    fixQueueIdx = 0
-    fixingFinding = queue.first()
+    fixQueueIds = queue.map { it.id }
+    fallbackFindings = queue.associateBy { it.id }
+    fixingFindingId = queue.first().id
   }
 
   fun advanceOrCloseFix() {
     val liveIds = state.snapshot?.auditFindings?.map { it.id }?.toSet().orEmpty()
-    var nextIdx = fixQueueIdx + 1
-    while (fixQueue.isNotEmpty() && nextIdx < fixQueue.size && fixQueue[nextIdx].id !in liveIds) {
+    val curIdx = fixingFindingId?.let { id -> fixQueueIds.indexOf(id) } ?: -1
+    var nextIdx = curIdx + 1
+    while (fixQueueIds.isNotEmpty() && nextIdx in fixQueueIds.indices && fixQueueIds[nextIdx] !in liveIds) {
       nextIdx += 1
     }
-    if (fixQueue.isNotEmpty() && nextIdx < fixQueue.size) {
-      fixQueueIdx = nextIdx
-      fixingFinding = fixQueue[nextIdx]
+    if (fixQueueIds.isNotEmpty() && nextIdx in fixQueueIds.indices) {
+      fixingFindingId = fixQueueIds[nextIdx]
     } else {
-      fixQueue = emptyList()
-      fixQueueIdx = 0
-      fixingFinding = null
+      fixQueueIds = emptyList()
+      fallbackFindings = emptyMap()
+      fixingFindingId = null
     }
   }
 
@@ -863,25 +866,27 @@ fun OverviewTab(
               Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val scheme = MaterialTheme.colorScheme
                 snap.auditFindings.forEach { finding ->
-                  val sevColor = if (finding.severity == "ERROR") palette.red else palette.amber
-                  Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = lerp(scheme.surfaceContainerHigh, sevColor, 0.12f),
-                    modifier = Modifier
-                      .fillMaxWidth()
-                      .defaultMinSize(minHeight = 56.dp)
-                      .clip(RoundedCornerShape(22.dp))
-                      .testTag("overview_finding_${finding.id}")
-                      .clickable { startSingleFix(finding) },
-                  ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(finding.title, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, modifier = Modifier.weight(1f))
-                        SarimChip("Tap to fix", sevColor)
-                      }
-                      Text(SarimFormat.formatDate(finding.dateEpoch), color = palette.textMuted, fontSize = 11.5.sp)
-                      finding.reasons.forEach { r ->
-                        Text("• $r", color = palette.textMuted, fontSize = 12.sp)
+                  key(finding.id) {
+                    val sevColor = if (finding.severity == "ERROR") palette.red else palette.amber
+                    Surface(
+                      shape = RoundedCornerShape(22.dp),
+                      color = lerp(scheme.surfaceContainerHigh, sevColor, 0.12f),
+                      modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 56.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .testTag("overview_finding_${finding.id}")
+                        .clickable { startSingleFix(finding) },
+                    ) {
+                      Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                          Text(finding.title, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, modifier = Modifier.weight(1f))
+                          SarimChip("Tap to fix", sevColor)
+                        }
+                        Text(SarimFormat.formatDate(finding.dateEpoch), color = palette.textMuted, fontSize = 11.5.sp)
+                        finding.reasons.forEach { r ->
+                          Text("• $r", color = palette.textMuted, fontSize = 12.sp)
+                        }
                       }
                     }
                   }
@@ -1011,8 +1016,8 @@ fun OverviewTab(
       icon = fixIcon,
       title = finding.title,
       chipLabel = fixChip,
-      headerCaption = if (fixQueue.isNotEmpty()) "Queue ${fixQueueIdx + 1} / ${fixQueue.size}" else finding.recordType,
-      headerAccessory = if (fixQueue.isNotEmpty()) {
+      headerCaption = if (fixQueueIds.isNotEmpty() && fixQueuePos >= 0) "Queue ${fixQueuePos + 1} / ${fixQueueIds.size}" else finding.recordType,
+      headerAccessory = if (fixQueueIds.isNotEmpty()) {
         {
           TextButton(
             onClick = { advanceOrCloseFix() },
@@ -1024,7 +1029,7 @@ fun OverviewTab(
       } else null,
       dismissOnClickOutside = finding.fixKind != AuditFixKind.DELETE_ONLY,
       maxWidth = 430.dp,
-      onDismiss = { fixingFinding = null; fixQueue = emptyList(); fixQueueIdx = 0 },
+      onDismiss = { fixingFindingId = null; fixQueueIds = emptyList(); fallbackFindings = emptyMap() },
       footerContent = {
         if (finding.deletable && finding.fixKind != AuditFixKind.DELETE_ONLY) {
           SarimDangerButton(
@@ -1045,11 +1050,11 @@ fun OverviewTab(
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           SarimGlassDialogButton(
-            text = if (fixQueue.isNotEmpty()) "Stop" else "Cancel",
+            text = if (fixQueueIds.isNotEmpty()) "Stop" else "Cancel",
             solid = false,
             tone = fixTone,
             enabled = !isApplyingFix,
-            onClick = { fixingFinding = null; fixQueue = emptyList(); fixQueueIdx = 0 },
+            onClick = { fixingFindingId = null; fixQueueIds = emptyList(); fallbackFindings = emptyMap() },
             modifier = Modifier.weight(1f),
             testTag = "audit_cancel_btn",
           )

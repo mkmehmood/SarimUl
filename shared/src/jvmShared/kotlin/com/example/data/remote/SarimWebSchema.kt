@@ -1133,12 +1133,32 @@ object SarimWebSchema {
     val arr = raw as? List<*> ?: return emptyList()
     return arr.mapNotNull { item ->
       val obj = item as? Map<*, *> ?: return@mapNotNull null
-      val subFormulaId = obj["formulaId"]?.toString()?.takeIf { it.isNotBlank() }
+      val rawId = str(obj["id"]).trim()
+      val explicitRefType = str(obj["refType"]).trim()
+      val kindStr = str(obj["kind"]).trim()
+      val explicitFormulaId = obj["formulaId"]?.toString()?.trim()?.takeIf { it.isNotBlank() }
+      val prefixedFormulaId = if (rawId.startsWith("formula:", ignoreCase = true)) {
+        rawId.substringAfter(":").trim().takeIf { it.isNotBlank() }
+      } else null
+      val explicitRefId = str(obj["refId"]).trim()
+      val isFormula = explicitFormulaId != null ||
+        prefixedFormulaId != null ||
+        kindStr.equals("formula", ignoreCase = true) ||
+        explicitRefType.equals("FORMULA", ignoreCase = true)
+      val refId = when {
+        explicitFormulaId != null -> explicitFormulaId
+        prefixedFormulaId != null -> prefixedFormulaId
+        explicitRefId.isNotBlank() -> explicitRefId
+        else -> rawId
+      }
+      if (refId.isBlank()) return@mapNotNull null
+      val refName = str(obj["name"]).ifBlank { str(obj["refName"]) }
+      val qty = if (obj.containsKey("quantity")) num(obj["quantity"]) else num(obj["qtyKg"])
       FormulaIngredient(
-        refType = if (subFormulaId != null) "FORMULA" else "MATERIAL",
-        refId = subFormulaId ?: str(obj["id"]),
-        refName = str(obj["name"]),
-        qtyKg = num(obj["quantity"]),
+        refType = if (isFormula) "FORMULA" else "MATERIAL",
+        refId = refId,
+        refName = refName,
+        qtyKg = qty,
       )
     }
   }

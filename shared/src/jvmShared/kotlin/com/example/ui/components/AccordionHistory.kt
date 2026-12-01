@@ -518,6 +518,7 @@ fun <T> AccordionHistoryList(
   Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     years.forEach { y ->
       val yKey = "y:${y.key}"
+      key(yKey) {
       val yOpen = openState[yKey] ?: (expandAll || (if (hasY) y.key == curY else y.key == latestY))
       LedgerGroupHeader(
         name = if (y.key == UNDATED) "No date" else y.key,
@@ -530,6 +531,7 @@ fun <T> AccordionHistoryList(
         Column(modifier = Modifier.padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
           y.months.forEach { m ->
             val mKey = "m:${m.key}"
+            key(mKey) {
             val mOpen = openState[mKey] ?: (expandAll || (if (hasM) m.key == curM else m.key == latestM))
             LedgerGroupHeader(
               name = if (m.key == UNDATED) "No date" else SarimFormat.formatMonthYear(m.items.first().dateEpoch),
@@ -542,6 +544,7 @@ fun <T> AccordionHistoryList(
               Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 m.days.forEach { d ->
                   val dKey = "d:${d.key}"
+                  key(dKey) {
                   val dOpen = openState[dKey] ?: (expandAll || d.key == today)
                   val firstEpoch = d.items.first().dateEpoch
                   val scheme = MaterialTheme.colorScheme
@@ -608,9 +611,14 @@ fun <T> AccordionHistoryList(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                           ) {
+                            val seenRowKeys = HashSet<Any>(d.items.size)
                             d.items.forEachIndexed { idx, rec ->
-                              LedgerRow(rec, idx) {
-                                if (onItemClick != null) onItemClick(rec) else sheetRec = rec
+                              val rawKey = itemKey?.invoke(rec.item)?.takeIf { it.isNotBlank() }
+                              val rowKey: Any = if (rawKey != null && seenRowKeys.add(rawKey)) rawKey else "${rawKey ?: "row"}#$idx"
+                              key(rowKey) {
+                                LedgerRow(rec, idx) {
+                                  if (onItemClick != null) onItemClick(rec) else sheetRec = rec
+                                }
                               }
                             }
                             val dayAction = actions?.onDayAction
@@ -640,11 +648,14 @@ fun <T> AccordionHistoryList(
                       }
                     }
                   }
+                  }
                 }
               }
             }
+            }
           }
         }
+      }
       }
     }
   }

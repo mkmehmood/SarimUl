@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.backup.CloseYearResult
 import com.example.data.local.AppAccountEntity
+import com.example.data.local.JsonCodecs
 import com.example.data.model.RolesHelper
 import com.example.data.model.UserRole
 import com.example.data.repository.SarimLinkEngine
@@ -467,11 +468,24 @@ fun StoreManagerScreen(
   val scrollState = rememberScrollState()
   val stores = remember(state.stores) { state.stores.filter { !it.isDeleted } }
   val formulas = remember(state.formulas) { state.formulas.filter { !it.isDeleted } }
-  val formulaOptions = remember(formulas) { listOf("Select formula") + formulas.map { it.name } }
+  val formulaOptions = remember(formulas) {
+    val countsByName = formulas.groupingBy { it.name.trim().uppercase() }.eachCount()
+    val decodedCounts = formulas.associate { it.id to JsonCodecs.decodeIngredients(it.ingredientsJson).size }
+    listOf("" to "Select formula") + formulas.map { f ->
+      val ingCount = decodedCounts[f.id] ?: 0
+      val isDup = (countsByName[f.name.trim().uppercase()] ?: 0) > 1
+      val label = when {
+        ingCount == 0 -> "${f.name} (No materials)"
+        isDup -> "${f.name} ($ingCount materials · #${f.id.takeLast(4)})"
+        else -> f.name
+      }
+      f.id to label
+    }
+  }
 
   var editingStoreKey by remember { mutableStateOf<String?>(null) }
   var storeName by remember { mutableStateOf("") }
-  var formulaIndex by remember { mutableIntStateOf(0) }
+  var selectedFormulaId by remember { mutableStateOf("") }
   var salePriceText by remember { mutableStateOf("") }
 
   Column(
@@ -505,13 +519,21 @@ fun StoreManagerScreen(
           fontSize = 11.5.sp,
         )
       }
+      val selectedFormula = formulas.firstOrNull { it.id == selectedFormulaId }
+      val selectedFormulaLabel = formulaOptions.firstOrNull { it.first == selectedFormulaId }?.second ?: "Select formula"
       SarimPopoverSelector(
         label = "Formula",
-        selectedText = formulaOptions.getOrElse(formulaIndex) { "Select formula" },
-        options = formulaOptions,
-        onSelect = { idx, _ -> formulaIndex = idx },
+        selectedText = selectedFormulaLabel,
+        options = formulaOptions.map { it.second },
+        onSelect = { idx, _ -> selectedFormulaId = formulaOptions.getOrNull(idx)?.first.orEmpty() },
         testTag = "store_formula_btn",
       )
+      if (selectedFormula != null && JsonCodecs.decodeIngredients(selectedFormula.ingredientsJson).isEmpty()) {
+        SarimCallout(
+          text = "Selected formula \"${selectedFormula.name}\" has no materials configured yet. Configure materials in Formula Store before producing.",
+          toneColor = palette.amber,
+        )
+      }
       SarimTextField(
         value = salePriceText,
         onValueChange = { salePriceText = it },
@@ -525,15 +547,16 @@ fun StoreManagerScreen(
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (editingStoreKey != null) {
           val origStore = stores.firstOrNull { it.storeKey == editingStoreKey }
+          val currentPrice = if (salePriceText.isBlank()) (origStore?.salePricePerKg ?: 0.0) else (SarimFormat.parseSafeDouble(salePriceText) ?: 0.0)
           val hasEdits = origStore == null ||
-            formulas.getOrNull(formulaIndex - 1)?.id != origStore.formulaId ||
-            (SarimFormat.parseSafeDouble(salePriceText) ?: 0.0) != origStore.salePricePerKg
+            selectedFormulaId != origStore.formulaId ||
+            kotlin.math.abs(currentPrice - origStore.salePricePerKg) > 1e-6
           SarimSecondaryButton(
             text = "Cancel",
             modifier = Modifier.weight(1f),
             onClick = {
               viewModel.requestCancelEdit(hasEdits) {
-                editingStoreKey = null; storeName = ""; formulaIndex = 0; salePriceText = ""
+                editingStoreKey = null; storeName = ""; selectedFormulaId = ""; salePriceText = ""
               }
             },
           )
@@ -547,8 +570,8 @@ fun StoreManagerScreen(
               viewModel.showDialog(AppDialogRequest("Name Required", "Enter a store name.", tone = DialogTone.ERROR, cancelLabel = null))
               return@SarimPrimaryButton
             }
-            val selectedFormula = formulas.getOrNull(formulaIndex - 1)
-            if (selectedFormula == null) {
+            val chosenFormula = formulas.firstOrNull { it.id == selectedFormulaId }
+            if (chosenFormula == null) {
               viewModel.showDialog(AppDialogRequest("Formula Required", "Choose a formula for this store.", tone = DialogTone.ERROR, cancelLabel = null))
               return@SarimPrimaryButton
             }
@@ -577,7 +600,7 @@ fun StoreManagerScreen(
             viewModel.showDialog(
               AppDialogRequest(
                 title = if (isEditing) "Update Store?" else "Save Store?",
-                body = "${if (isEditing) "Update" else "Add"} store \"$clean\"?\nFormula: ${selectedFormula.name}\nSale Price: ${if (price != null) SarimFormat.formatRs(price) else "unchanged"}/kg",
+                body = "${if (isEditing) "Update" else "Add"} store \"$clean\"?\nFormula: ${chosenFormula.name}\nSale Price: ${if (price != null) SarimFormat.formatRs(price) else "unchanged"}/kg",
                 tone = if (isEditing) DialogTone.WARNING else DialogTone.CONFIRM,
                 confirmLabel = if (isEditing) "Update" else "Save",
                 onConfirm = {
@@ -587,11 +610,11 @@ fun StoreManagerScreen(
                     onSuccess = {
                       editingStoreKey = null
                       storeName = ""
-                      formulaIndex = 0
+                      selectedFormulaId = ""
                       salePriceText = ""
                     },
                   ) {
-                    viewModel.repository.saveStore(clean, selectedFormula.id, price, editingStoreKey)
+                    viewModel.repository.saveStore(clean, chosenFormula.id, price, editingStoreKey)
                   }
                 },
               )
@@ -609,7 +632,13 @@ fun StoreManagerScreen(
     SarimCard {
       Text("Existing Stores (${stores.size})", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
       stores.forEach { st ->
-        val formulaName = formulas.firstOrNull { it.id == st.formulaId }?.name ?: "Unlinked"
+        val linkedFormula = formulas.firstOrNull { it.id == st.formulaId }
+        val formulaHasMaterials = linkedFormula != null && JsonCodecs.decodeIngredients(linkedFormula.ingredientsJson).isNotEmpty()
+        val formulaStatus = when {
+          linkedFormula == null -> "Unlinked"
+          !formulaHasMaterials -> "${linkedFormula.name} (No materials)"
+          else -> linkedFormula.name
+        }
         Surface(
           modifier = Modifier.fillMaxWidth(),
           shape = RoundedCornerShape(20.dp),
@@ -626,8 +655,9 @@ fun StoreManagerScreen(
               ).totalCount > 0
               Text(st.name, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
               Text(
-                "Key: ${st.storeKey} · $formulaName" + if (hasRecords) " · Has records" else "",
-                color = palette.textMuted, fontSize = 12.sp,
+                "Key: ${st.storeKey} · $formulaStatus" + if (hasRecords) " · Has records" else "",
+                color = if (linkedFormula == null || !formulaHasMaterials) palette.amber else palette.textMuted,
+                fontSize = 12.sp,
               )
               Text("Sale Price: ${if (st.salePricePerKg > 0.0) SarimFormat.formatQty(st.salePricePerKg, 2) else "0"}/kg", color = palette.textMuted, fontSize = 12.sp)
             }
@@ -636,9 +666,8 @@ fun StoreManagerScreen(
               onClick = {
                 editingStoreKey = st.storeKey
                 storeName = st.name
-                val fIdx = formulas.indexOfFirst { it.id == st.formulaId }
-                formulaIndex = if (fIdx >= 0) fIdx + 1 else 0
-                salePriceText = st.salePricePerKg.toString()
+                selectedFormulaId = formulas.firstOrNull { it.id == st.formulaId }?.id.orEmpty()
+                salePriceText = if (st.salePricePerKg <= 0.0) "" else if (st.salePricePerKg % 1.0 == 0.0) st.salePricePerKg.toLong().toString() else st.salePricePerKg.toString()
                 scope.launch { scrollState.animateScrollTo(0) }
               },
             ) {

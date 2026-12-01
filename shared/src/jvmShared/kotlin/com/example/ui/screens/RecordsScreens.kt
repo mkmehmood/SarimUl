@@ -45,22 +45,36 @@ fun AddEntityScreen(
     entityId?.let { id -> state.paymentEntities.firstOrNull { it.id == id } }
   }
 
-  var photoUris by remember(editingEntity) {
+  var hydratedEntityId by remember(entityId) { mutableStateOf<String?>(editingEntity?.id) }
+  var photoUris by remember(entityId) {
     mutableStateOf(listOfNotNull(editingEntity?.photoUri?.takeIf { it.isNotBlank() }))
   }
-  var name by remember(editingEntity) { mutableStateOf(editingEntity?.name ?: "") }
-  var phone by remember(editingEntity) { mutableStateOf(editingEntity?.phone ?: "") }
-  var wallet by remember(editingEntity) { mutableStateOf(editingEntity?.wallet ?: "") }
-  var ledgerPage by remember(editingEntity) { mutableStateOf(editingEntity?.ledgerPage ?: "") }
+  var name by remember(entityId) { mutableStateOf(editingEntity?.name ?: "") }
+  var phone by remember(entityId) { mutableStateOf(editingEntity?.phone ?: "") }
+  var wallet by remember(entityId) { mutableStateOf(editingEntity?.wallet ?: "") }
+  var ledgerPage by remember(entityId) { mutableStateOf(editingEntity?.ledgerPage ?: "") }
   val openingOptions = listOf(
-    "Credit — we owe them (payable)",
-    "Debit — they owe us (receivable)",
+    "CREDIT" to "Credit — we owe them (payable)",
+    "DEBIT" to "Debit — they owe us (receivable)",
   )
-  var openingIndex by remember(editingEntity) {
-    mutableIntStateOf(if (editingEntity?.openingType == "DEBIT") 1 else 0)
+  var openingType by remember(entityId) {
+    mutableStateOf(if (editingEntity?.openingType == "DEBIT") "DEBIT" else "CREDIT")
   }
-  var openingAmountText by remember(editingEntity) {
+  var openingAmountText by remember(entityId) {
     mutableStateOf(editingEntity?.openingAmount?.takeIf { it > 0.0 }?.toString() ?: "")
+  }
+  LaunchedEffect(entityId, editingEntity?.id) {
+    val loaded = editingEntity ?: return@LaunchedEffect
+    if (hydratedEntityId != loaded.id) {
+      hydratedEntityId = loaded.id
+      photoUris = listOfNotNull(loaded.photoUri.takeIf { it.isNotBlank() })
+      name = loaded.name
+      phone = loaded.phone
+      wallet = loaded.wallet
+      ledgerPage = loaded.ledgerPage
+      openingType = if (loaded.openingType == "DEBIT") "DEBIT" else "CREDIT"
+      openingAmountText = loaded.openingAmount.takeIf { it > 0.0 }?.toString() ?: ""
+    }
   }
 
   Column(
@@ -158,9 +172,9 @@ fun AddEntityScreen(
       SarimFieldLabel("Account")
       SarimPopoverSelector(
         label = "Old balance (already credit or debit)",
-        selectedText = openingOptions[openingIndex],
-        options = openingOptions,
-        onSelect = { idx, _ -> openingIndex = idx },
+        selectedText = openingOptions.firstOrNull { it.first == openingType }?.second ?: openingOptions.first().second,
+        options = openingOptions.map { it.second },
+        onSelect = { idx, _ -> openingType = openingOptions.getOrNull(idx)?.first ?: "CREDIT" },
         testTag = "entityOpeningType",
       )
       SarimTextField(
@@ -266,7 +280,7 @@ fun AddEntityScreen(
           viewModel.showDialog(
             AppDialogRequest(
               title = if (editingEntity == null) "Save Entity?" else "Update Entity?",
-              body = "Name: $clean\nPhone: ${phone.ifBlank { "—" }}\nWallet: ${wallet.ifBlank { "—" }}\nOld Balance: ${if (openingIndex == 0) "Credit (Payable)" else "Debit (Receivable)"} ${SarimFormat.formatRs(openAmt)}\nLedger Page: ${ledgerPage.ifBlank { "—" }}",
+              body = "Name: $clean\nPhone: ${phone.ifBlank { "—" }}\nWallet: ${wallet.ifBlank { "—" }}\nOld Balance: ${if (openingType == "CREDIT") "Credit (Payable)" else "Debit (Receivable)"} ${SarimFormat.formatRs(openAmt)}\nLedger Page: ${ledgerPage.ifBlank { "—" }}",
               confirmLabel = "Save",
               onConfirm = {
                 viewModel.launchSafely(
@@ -280,7 +294,7 @@ fun AddEntityScreen(
                     phone = phone,
                     wallet = wallet,
                     ledgerPage = ledgerPage,
-                    openingType = if (openingIndex == 0) "CREDIT" else "DEBIT",
+                    openingType = openingType,
                     openingAmount = openAmt,
                     photoUri = photoUris.firstOrNull().orEmpty(),
                   )
@@ -307,26 +321,41 @@ fun AddRawMaterialScreen(
   val materials = remember(state.rawMaterials) { state.rawMaterials.filter { !it.isDeleted } }
   val initialMat = remember(materialId, materials) { materialId?.let { id -> materials.firstOrNull { it.id == id } } }
 
-  var editingLotId by remember { mutableStateOf<String?>(null) }
+  var editingLotId by remember(materialId) { mutableStateOf<String?>(null) }
   val editingLot = remember(editingLotId, state.purchases) {
     editingLotId?.let { id -> state.purchases.firstOrNull { it.id == id && !it.isDeleted } }
   }
-  var materialName by remember(initialMat) { mutableStateOf(initialMat?.name ?: "") }
+  var hydratedMatId by remember(materialId) { mutableStateOf<String?>(initialMat?.id) }
+  var selectedMaterialId by remember(materialId) { mutableStateOf<String?>(initialMat?.id) }
+  var materialName by remember(materialId) { mutableStateOf(initialMat?.name ?: "") }
   var dateEpoch by remember { mutableLongStateOf(System.currentTimeMillis()) }
-  var unitName by remember(initialMat) { mutableStateOf(initialMat?.unitName ?: "bag") }
+  var unitName by remember(materialId) { mutableStateOf(initialMat?.unitName ?: "bag") }
   var qtyText by remember { mutableStateOf("") }
-  var weightPerUnitText by remember(initialMat) { mutableStateOf(initialMat?.conversionFactorKg?.toString() ?: "1") }
+  var weightPerUnitText by remember(materialId) { mutableStateOf(initialMat?.conversionFactorKg?.toString() ?: "1") }
   var costPerUnitText by remember { mutableStateOf("") }
   var supplierMode by remember { mutableStateOf("NONE") } // NONE, EXISTING, NEW
+  var selectedExistingSupplierId by remember { mutableStateOf<String?>(null) }
   var existingSupplierName by remember { mutableStateOf("") }
   var newSupplierName by remember { mutableStateOf("") }
   var newSupplierPhone by remember { mutableStateOf("") }
+
+  LaunchedEffect(materialId, initialMat?.id) {
+    val loaded = initialMat ?: return@LaunchedEffect
+    if (hydratedMatId != loaded.id && editingLotId == null) {
+      hydratedMatId = loaded.id
+      selectedMaterialId = loaded.id
+      materialName = loaded.name
+      unitName = loaded.unitName
+      weightPerUnitText = loaded.conversionFactorKg.toString()
+    }
+  }
 
   fun clearEditForm() {
     editingLotId = null
     qtyText = ""
     costPerUnitText = ""
     supplierMode = "NONE"
+    selectedExistingSupplierId = null
     existingSupplierName = ""
     newSupplierName = ""
     newSupplierPhone = ""
@@ -334,6 +363,7 @@ fun AddRawMaterialScreen(
 
   fun loadLotIntoEditor(p: RawMaterialPurchaseEntity) {
     editingLotId = p.id
+    selectedMaterialId = p.materialId.takeIf { it.isNotBlank() }
     materialName = p.materialName
     dateEpoch = p.dateEpoch
     unitName = p.unitName
@@ -341,18 +371,21 @@ fun AddRawMaterialScreen(
     weightPerUnitText = p.weightPerUnitKg.toString()
     costPerUnitText = p.costPerUnit.toString()
     supplierMode = p.supplierMode.ifBlank { "NONE" }
+    selectedExistingSupplierId = p.supplierId?.takeIf { it.isNotBlank() }
     existingSupplierName = p.supplierName.orEmpty()
     newSupplierName = ""
     newSupplierPhone = ""
     scope.launch { scrollState.animateScrollTo(0) }
   }
 
-  val matchedMaterial = remember(materialName, materials) {
-    materials.firstOrNull { it.name.equals(materialName.trim(), ignoreCase = true) }
+  val matchedMaterial = remember(selectedMaterialId, materialName, materials) {
+    selectedMaterialId?.let { id -> materials.firstOrNull { it.id == id } }
+      ?: materials.firstOrNull { it.name.equals(materialName.trim(), ignoreCase = true) }
   }
   val entities = remember(state.paymentEntities) { state.paymentEntities.filter { !it.isDeleted } }
-  val selectedExistingSupplier = remember(existingSupplierName, entities) {
-    entities.firstOrNull { it.name.equals(existingSupplierName.trim(), ignoreCase = true) }
+  val selectedExistingSupplier = remember(selectedExistingSupplierId, existingSupplierName, entities) {
+    selectedExistingSupplierId?.let { id -> entities.firstOrNull { it.id == id } }
+      ?: entities.firstOrNull { it.name.equals(existingSupplierName.trim(), ignoreCase = true) }
   }
 
   val unitsBought = SarimFormat.parseSafeDouble(qtyText) ?: 0.0
@@ -517,6 +550,7 @@ fun AddRawMaterialScreen(
                     newSupplierPhone = newSupplierPhone,
                     editingLotId = editingLot?.id,
                     adjustSupplierPayable = adjustPayable,
+                    materialId = matchedMaterial?.id ?: selectedMaterialId,
                   )
                 }
               }
@@ -575,15 +609,27 @@ fun AddRawMaterialScreen(
         // Web .pf-inline-row: material search grows, date sits beside it
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
           Box(modifier = Modifier.weight(1.4f)) {
-            SarimSearchFieldWithDropdown(
+            val materialOptions = remember(materials) {
+              materials.map { SarimDropdownOption(id = it.id, label = it.name) }
+            }
+            SarimIdSearchFieldWithDropdown(
               value = materialName,
-              onValueChange = { materialName = it.take(80) },
+              selectedId = selectedMaterialId,
+              onValueChange = { typed ->
+                val clipped = typed.take(80)
+                materialName = clipped
+                val pickedMat = selectedMaterialId?.let { id -> materials.firstOrNull { it.id == id } }
+                if (pickedMat == null || !pickedMat.name.equals(clipped.trim(), ignoreCase = true)) {
+                  selectedMaterialId = null
+                }
+              },
               label = "Search or add material",
               placeholder = "Search saved materials or type a new one",
-              suggestions = materials.map { it.name },
-              onSuggestionSelected = { picked ->
-                materialName = picked
-                materials.firstOrNull { it.name.equals(picked, ignoreCase = true) }?.let { m ->
+              options = materialOptions,
+              onOptionSelected = { opt ->
+                selectedMaterialId = opt.id
+                materialName = opt.label
+                materials.firstOrNull { it.id == opt.id }?.let { m ->
                   unitName = m.unitName
                   weightPerUnitText = m.conversionFactorKg.toString()
                 }
@@ -672,13 +718,26 @@ fun AddRawMaterialScreen(
         )
         when (supplierMode) {
           "EXISTING" -> {
-            SarimSearchFieldWithDropdown(
+            val supplierOptions = remember(entities) {
+              entities.filter { !it.isExpenseEntity }.map { SarimDropdownOption(id = it.id, label = it.name) }
+            }
+            SarimIdSearchFieldWithDropdown(
               value = existingSupplierName,
-              onValueChange = { existingSupplierName = it },
+              selectedId = selectedExistingSupplierId,
+              onValueChange = { typed ->
+                existingSupplierName = typed
+                val matched = selectedExistingSupplierId?.let { id -> entities.firstOrNull { it.id == id } }
+                if (matched == null || !matched.name.equals(typed.trim(), ignoreCase = true)) {
+                  selectedExistingSupplierId = null
+                }
+              },
               label = "Select supplier",
               placeholder = "Search or select supplier...",
-              suggestions = entities.map { it.name },
-              onSuggestionSelected = { existingSupplierName = it },
+              options = supplierOptions,
+              onOptionSelected = { opt ->
+                selectedExistingSupplierId = opt.id
+                existingSupplierName = opt.label
+              },
               testTag = "factoryExistingSupplier",
             )
           }
@@ -807,6 +866,7 @@ fun AddRawMaterialScreen(
           yearSummary = { items -> "Purchased ${SarimFormat.formatRs(items.sumOf { it.item.totalAmount }, showSymbol = false, privacyHidden = state.hideMoneyFigures)}" },
           monthSummary = { items -> "${SarimFormat.formatKg(items.sumOf { it.item.totalKg })} · ${SarimFormat.formatRs(items.sumOf { it.item.totalAmount }, showSymbol = false, privacyHidden = state.hideMoneyFigures)}" },
           daySummary = { items -> SarimFormat.formatKg(items.sumOf { it.item.totalKg }) },
+          itemKey = { it.id },
           emptySubtitle = "No purchases recorded yet.",
           actions = HistoryRecordActions<RawMaterialPurchaseEntity>(
             editLabel = "Edit",

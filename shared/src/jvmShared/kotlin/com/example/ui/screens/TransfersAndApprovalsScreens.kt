@@ -36,10 +36,14 @@ fun StockTransferScreen(
 ) {
   val palette = LocalSarimPalette.current
   val stores = remember(state.stores) { state.stores.filter { !it.isDeleted } }
-  val storeNames = remember(stores) { listOf("Select Store") + stores.map { it.name } }
+  val storeOptions = remember(stores) { listOf("" to "Select Store") + stores.map { it.storeKey to it.name } }
 
-  var fromIndex by remember { mutableIntStateOf(0) }
-  var toIndex by remember { mutableIntStateOf(0) }
+  var fromStoreKey by remember { mutableStateOf("") }
+  var toStoreKey by remember { mutableStateOf("") }
+  LaunchedEffect(stores) {
+    if (fromStoreKey.isNotBlank() && stores.none { it.storeKey == fromStoreKey }) fromStoreKey = ""
+    if (toStoreKey.isNotBlank() && stores.none { it.storeKey == toStoreKey }) toStoreKey = ""
+  }
   var dateEpoch by remember { mutableLongStateOf(System.currentTimeMillis()) }
   var prevDayRef by remember { mutableLongStateOf(state.currentLocalDayEpoch) }
   LaunchedEffect(state.currentLocalDayEpoch) {
@@ -52,8 +56,8 @@ fun StockTransferScreen(
   var qtyText by remember { mutableStateOf("") }
   var noteText by remember { mutableStateOf("") }
 
-  val fromStore = stores.getOrNull(fromIndex - 1)
-  val toStore = stores.getOrNull(toIndex - 1)
+  val fromStore = stores.firstOrNull { it.storeKey == fromStoreKey }
+  val toStore = stores.firstOrNull { it.storeKey == toStoreKey }
   val availableAtSource = fromStore?.let { state.snapshot?.storeMetrics?.get(it.storeKey)?.remainingKg ?: 0.0 } ?: 0.0
 
   Column(
@@ -67,20 +71,22 @@ fun StockTransferScreen(
     SarimCard {
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          val fromOpts = storeOptions
           SarimPopoverSelector(
             label = "From Store",
-            selectedText = storeNames.getOrElse(fromIndex) { "Select Store" },
-            options = storeNames,
-            onSelect = { idx, _ -> fromIndex = idx },
+            selectedText = fromStore?.name ?: "Select Store",
+            options = fromOpts.map { it.second },
+            onSelect = { idx, _ -> fromStoreKey = fromOpts.getOrNull(idx)?.first.orEmpty() },
             testTag = "stockTransferFromBtn",
           )
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          val toOpts = storeOptions
           SarimPopoverSelector(
             label = "To Store",
-            selectedText = storeNames.getOrElse(toIndex) { "Select Store" },
-            options = storeNames,
-            onSelect = { idx, _ -> toIndex = idx },
+            selectedText = toStore?.name ?: "Select Store",
+            options = toOpts.map { it.second },
+            onSelect = { idx, _ -> toStoreKey = toOpts.getOrNull(idx)?.first.orEmpty() },
             testTag = "stockTransferToBtn",
           )
         }
@@ -252,10 +258,12 @@ fun PaymentTransferScreen(
 ) {
   val palette = LocalSarimPalette.current
   val entities = remember(state.paymentEntities) { state.paymentEntities.filter { !it.isDeleted && !it.isExpenseEntity } }
-  val entityNames = remember(entities) { entities.map { it.name } }
+  val entityOptions = remember(entities) { entities.map { SarimDropdownOption(id = it.id, label = it.name) } }
 
   var fromQuery by remember { mutableStateOf("") }
+  var fromEntityId by remember { mutableStateOf<String?>(null) }
   var toQuery by remember { mutableStateOf("") }
+  var toEntityId by remember { mutableStateOf<String?>(null) }
   var dateEpoch by remember { mutableLongStateOf(System.currentTimeMillis()) }
   var prevDayRef by remember { mutableLongStateOf(state.currentLocalDayEpoch) }
   LaunchedEffect(state.currentLocalDayEpoch) {
@@ -269,8 +277,14 @@ fun PaymentTransferScreen(
   var noteText by remember { mutableStateOf("") }
   var photoUris by remember { mutableStateOf<List<String>>(emptyList()) }
 
-  val fromEntity = entities.firstOrNull { it.name.equals(fromQuery.trim(), ignoreCase = true) }
-  val toEntity = entities.firstOrNull { it.name.equals(toQuery.trim(), ignoreCase = true) }
+  val fromEntity = remember(fromEntityId, fromQuery, entities) {
+    fromEntityId?.let { id -> entities.firstOrNull { it.id == id } }
+      ?: entities.firstOrNull { it.name.equals(fromQuery.trim(), ignoreCase = true) }
+  }
+  val toEntity = remember(toEntityId, toQuery, entities) {
+    toEntityId?.let { id -> entities.firstOrNull { it.id == id } }
+      ?: entities.firstOrNull { it.name.equals(toQuery.trim(), ignoreCase = true) }
+  }
 
   Column(
     modifier = Modifier
@@ -283,13 +297,23 @@ fun PaymentTransferScreen(
     SarimCard {
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          SarimSearchFieldWithDropdown(
+          SarimIdSearchFieldWithDropdown(
             value = fromQuery,
-            onValueChange = { fromQuery = it },
+            selectedId = fromEntityId,
+            onValueChange = { typed ->
+              fromQuery = typed
+              val matched = fromEntityId?.let { id -> entities.firstOrNull { it.id == id } }
+              if (matched == null || !matched.name.equals(typed.trim(), ignoreCase = true)) {
+                fromEntityId = null
+              }
+            },
             label = "From Entity",
             placeholder = "Search entity...",
-            suggestions = entityNames,
-            onSuggestionSelected = { fromQuery = it },
+            options = entityOptions,
+            onOptionSelected = { opt ->
+              fromEntityId = opt.id
+              fromQuery = opt.label
+            },
             testTag = "payment_transfer_from_search",
           )
           if (fromEntity != null) {
@@ -302,13 +326,23 @@ fun PaymentTransferScreen(
           }
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          SarimSearchFieldWithDropdown(
+          SarimIdSearchFieldWithDropdown(
             value = toQuery,
-            onValueChange = { toQuery = it },
+            selectedId = toEntityId,
+            onValueChange = { typed ->
+              toQuery = typed
+              val matched = toEntityId?.let { id -> entities.firstOrNull { it.id == id } }
+              if (matched == null || !matched.name.equals(typed.trim(), ignoreCase = true)) {
+                toEntityId = null
+              }
+            },
             label = "To Entity",
             placeholder = "Search entity...",
-            suggestions = entityNames,
-            onSuggestionSelected = { toQuery = it },
+            options = entityOptions,
+            onOptionSelected = { opt ->
+              toEntityId = opt.id
+              toQuery = opt.label
+            },
             testTag = "payment_transfer_to_search",
           )
         }
@@ -644,6 +678,7 @@ fun ApprovalsScreen(
       SarimEmptyState("No matches", "Nothing matches your search or filter.")
     } else {
       filtered.forEach { req: ApprovalRequestEntity ->
+        key(req.id) {
         SarimCard(tonalAccent = palette.amber) {
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -706,6 +741,7 @@ fun ApprovalsScreen(
               },
             )
           }
+        }
         }
       }
     }

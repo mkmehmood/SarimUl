@@ -85,7 +85,15 @@ fun CalculatorTab(
   // Individual state
   var sharedQtyText by remember { mutableStateOf("0") }
   var returnTargetMode by remember { mutableStateOf(ReturnTargetMode.RETURN) }
-  var returnStoreKey by remember(state.stores) { mutableStateOf(state.stores.firstOrNull()?.storeKey ?: "zubair") }
+  val activeStores = remember(state.stores) { state.stores.filter { !it.isDeleted } }
+  var returnStoreKey by remember { mutableStateOf("") }
+  LaunchedEffect(activeStores) {
+    if (activeStores.isEmpty()) {
+      returnStoreKey = ""
+    } else if (returnStoreKey.isBlank() || activeStores.none { it.storeKey == returnStoreKey }) {
+      returnStoreKey = activeStores.first().storeKey
+    }
+  }
   var transferTargetRep by remember { mutableStateOf("") }
   var creditSalesQtyText by remember { mutableStateOf("0") }
   var commissionPerUnitText by remember { mutableStateOf("0") }
@@ -135,7 +143,7 @@ fun CalculatorTab(
   val otherReps = remember(reps, selectedRepOption) {
     reps.filter { !it.equals(selectedRepOption, ignoreCase = true) }
   }
-  val fallbackStorePrice = state.stores.firstOrNull()?.salePricePerKg ?: 400.0
+  val fallbackStorePrice = activeStores.firstOrNull()?.salePricePerKg ?: 400.0
   val cycle = remember(selectedRepOption, state.sales, state.settlements, fromDate, toDate, manualFromOverride, editingSettlementId, fallbackStorePrice) {
     if (isComparison) null
     else SarimLinkEngine.getCalcCycleSelection(
@@ -212,7 +220,7 @@ fun CalculatorTab(
     if (isComparison) {
       // Comparison Mode (Section 9.2)
       val cutoff = SarimMetricsEngine.periodStart(compPeriod)
-      val periodSettlements = state.settlements.filter { it.dateEpoch >= cutoff }
+      val periodSettlements = state.settlements.filter { !it.isDeleted && it.dateEpoch >= cutoff }
       val compReps = (reps + periodSettlements.map { it.repName }).distinct()
 
       item {
@@ -428,7 +436,7 @@ fun CalculatorTab(
           }
           SarimTextField(SarimFormat.formatQty(netSoldKg), {}, "Net Sold Qty", readOnly = true, dashedReadOnly = true, suffixText = "kg")
 
-          if (returnedKg > 0.0 && (state.stores.isNotEmpty() || otherReps.isNotEmpty())) {
+          if (returnedKg > 0.0 && (activeStores.isNotEmpty() || otherReps.isNotEmpty())) {
             if (otherReps.isNotEmpty()) {
               SarimFieldLabel("Returned Stock Destination")
               SarimToggleGroup(
@@ -453,11 +461,11 @@ fun CalculatorTab(
                 onSelect = { _, opt -> transferTargetRep = opt },
                 testTag = "calc_transfer_rep_btn",
               )
-            } else if (state.stores.isNotEmpty()) {
+            } else if (activeStores.isNotEmpty()) {
               SarimFieldLabel("Return Stock To Physical Inventory")
               SarimToggleGroup(
-                state.stores,
-                state.stores.firstOrNull { it.storeKey == returnStoreKey } ?: state.stores.first(),
+                activeStores,
+                activeStores.firstOrNull { it.storeKey == returnStoreKey } ?: activeStores.first(),
                 { it.name },
                 { returnStoreKey = it.storeKey },
                 testTagPrefix = "calc_return_store",

@@ -80,10 +80,12 @@ fun SalesTab(
   var mode by remember { mutableStateOf(SalesMode.SALE) }
   var dateEpoch by remember { mutableLongStateOf(System.currentTimeMillis()) }
   var customerName by remember { mutableStateOf("") }
+  var selectedCustomerId by remember { mutableStateOf<String?>(null) }
   var newCustPhone by remember { mutableStateOf("") }
   var selectedRep by remember { mutableStateOf("Direct") }
   var quantityText by remember { mutableStateOf("") }
-  var selectedStoreKey by remember(state.stores) { mutableStateOf(state.stores.firstOrNull()?.storeKey ?: "zubair") }
+  val activeStores = remember(state.stores) { state.stores.filter { !it.isDeleted } }
+  var selectedStoreKey by remember { mutableStateOf("") }
   var paymentChoice by remember { mutableStateOf(PaymentChoice.CREDIT) }
   var saleAddToLedger by remember { mutableStateOf(true) }
   var amountReceivedText by remember { mutableStateOf("") }
@@ -95,6 +97,14 @@ fun SalesTab(
   var editingSaleId by remember { mutableStateOf<String?>(null) }
   var sheetSale by remember { mutableStateOf<SaleTransactionEntity?>(null) }
   var prevDayRef by remember { mutableLongStateOf(state.currentLocalDayEpoch) }
+
+  LaunchedEffect(activeStores, editingSaleId) {
+    if (activeStores.isEmpty()) {
+      if (editingSaleId == null) selectedStoreKey = ""
+    } else if (selectedStoreKey.isBlank() || (editingSaleId == null && activeStores.none { it.storeKey == selectedStoreKey })) {
+      selectedStoreKey = activeStores.first().storeKey
+    }
+  }
 
   LaunchedEffect(state.currentLocalDayEpoch) {
     val newDay = state.currentLocalDayEpoch
@@ -127,9 +137,10 @@ fun SalesTab(
     com.example.util.TxOrder.customersByDebt(state.customers.filter { !it.isRepCustomer }, state.sales, state.settlements)
   }
   val activePartyName = if (isRepSelected) selectedRep else customerName.trim()
-  val matchedCustomer = remember(activePartyName, directCustomers, isRepSelected) {
+  val matchedCustomer = remember(selectedCustomerId, activePartyName, directCustomers, isRepSelected) {
     if (isRepSelected) null
-    else directCustomers.firstOrNull { it.name.equals(activePartyName, ignoreCase = true) }
+    else selectedCustomerId?.let { id -> directCustomers.firstOrNull { it.id == id } }
+      ?: directCustomers.firstOrNull { it.name.equals(activePartyName, ignoreCase = true) }
   }
   val repPriceContact = remember(activePartyName, directCustomers, isRepSelected) {
     if (!isRepSelected) null
@@ -137,7 +148,7 @@ fun SalesTab(
   }
   val isNewCustomer = !isRepSelected && customerName.isNotBlank() && matchedCustomer == null
 
-  val store = state.stores.firstOrNull { it.storeKey == selectedStoreKey } ?: state.stores.firstOrNull()
+  val store = activeStores.firstOrNull { it.storeKey == selectedStoreKey } ?: activeStores.firstOrNull()
   val storeStock = store?.let { snap?.storeMetrics?.get(it.storeKey) }
   // Per-store, per-day stock exactly like the web app: what this store produced / got back on the
   // selected date, minus what it already sold that date (the sale being edited is excluded).
@@ -245,7 +256,7 @@ fun SalesTab(
             TextButton(
               onClick = {
                 viewModel.requestCancelEdit(hasEdits) {
-                  editingSaleId = null; customerName = ""; newCustPhone = ""; quantityText = ""
+                  editingSaleId = null; selectedCustomerId = null; customerName = ""; newCustPhone = ""; quantityText = ""
                   amountReceivedText = ""; expiredQtyText = ""; repExpiredQtyText = ""; repReturnedQtyText = ""
                 }
               },
@@ -284,13 +295,27 @@ fun SalesTab(
               testTag = "cust_name",
             )
             } else {
-            SarimSearchFieldWithDropdown(
+            val custOptions = remember(directCustomers) {
+              directCustomers.map { SarimDropdownOption(id = it.id, label = it.name) }
+            }
+            SarimIdSearchFieldWithDropdown(
               value = customerName,
-              onValueChange = { customerName = it.take(80) },
+              selectedId = selectedCustomerId,
+              onValueChange = { typed ->
+                val clipped = typed.take(80)
+                customerName = clipped
+                val picked = selectedCustomerId?.let { id -> directCustomers.firstOrNull { it.id == id } }
+                if (picked == null || !picked.name.equals(clipped.trim(), ignoreCase = true)) {
+                  selectedCustomerId = null
+                }
+              },
               label = "Customer Name",
               placeholder = "Search or type new...",
-              suggestions = directCustomers.map { it.name },
-              onSuggestionSelected = { customerName = it },
+              options = custOptions,
+              onOptionSelected = { opt ->
+                selectedCustomerId = opt.id
+                customerName = opt.label
+              },
               testTag = "cust_name",
             )
 
@@ -405,11 +430,11 @@ fun SalesTab(
               }
             }
 
-            if (state.stores.isNotEmpty()) {
+            if (activeStores.isNotEmpty()) {
               SarimFieldLabel("Supply")
               SarimToggleGroup(
-                options = state.stores,
-                selected = store ?: state.stores.first(),
+                options = activeStores,
+                selected = store ?: activeStores.first(),
                 labelOf = { it.name },
                 onSelect = { selectedStoreKey = it.storeKey },
                 colorOf = { storeColorForKey(it.storeKey, palette.isDark) },
@@ -678,7 +703,7 @@ fun SalesTab(
                   viewModel.launchSafely(
                     errorTitle = "Save Sale Failed",
                     successMessage = if (editingSaleId == null) "Sale saved" else "Sale updated",
-                    onSuccess = { editingSaleId = null; quantityText = ""; customerName = ""; newCustPhone = "" },
+                    onSuccess = { editingSaleId = null; selectedCustomerId = null; quantityText = ""; customerName = ""; newCustPhone = "" },
                   ) {
                     viewModel.repository.saveSaleOrCollection(
                       editingId = editingSaleId,
@@ -698,6 +723,7 @@ fun SalesTab(
                       isRepSale = false,
                       costSource = unitCostSource,
                       actor = state.signedInDisplayName.ifBlank { "Admin" },
+                      customerId = if (isRepSelected) null else (matchedCustomer?.id ?: selectedCustomerId),
                     )
                   }
                 }
@@ -756,7 +782,7 @@ fun SalesTab(
                   viewModel.launchSafely(
                     errorTitle = "Save Collection Failed",
                     successMessage = if (editingSaleId == null) "Collection saved" else "Collection updated",
-                    onSuccess = { editingSaleId = null; amountReceivedText = ""; expiredQtyText = ""; customerName = ""; newCustPhone = "" },
+                    onSuccess = { editingSaleId = null; selectedCustomerId = null; amountReceivedText = ""; expiredQtyText = ""; customerName = ""; newCustPhone = "" },
                   ) {
                     viewModel.repository.saveSaleOrCollection(
                       editingId = editingSaleId,
@@ -775,6 +801,7 @@ fun SalesTab(
                       addToLedger = collAddToLedger,
                       isRepSale = false,
                       actor = state.signedInDisplayName.ifBlank { "Admin" },
+                      customerId = matchedCustomer?.id ?: selectedCustomerId,
                     )
                   }
                 }
@@ -1057,6 +1084,7 @@ fun SalesTab(
         daySummary = { items ->
           "${SarimFormat.formatKg(items.sumOf { it.item.quantityKg })} sold · ${SarimFormat.formatRs(items.sumOf { displaySaleAmount(it.item) }, false, hideMoney)}"
         },
+        itemKey = { it.id },
         onItemClick = { rec -> sheetSale = rec.item },
       )
     }
@@ -1092,6 +1120,7 @@ fun SalesTab(
             s = s,
             onSetEditing = { editingSaleId = it },
             onSetDate = { dateEpoch = it },
+            onSetCustomerId = { selectedCustomerId = it },
             onSetCustomer = { customerName = it },
             onSetRep = { selectedRep = it },
             onSetMode = { mode = it },
@@ -1254,6 +1283,7 @@ private fun loadSaleIntoEditor(
   s: SaleTransactionEntity,
   onSetEditing: (String) -> Unit,
   onSetDate: (Long) -> Unit,
+  onSetCustomerId: (String?) -> Unit,
   onSetCustomer: (String) -> Unit,
   onSetRep: (String) -> Unit,
   onSetMode: (SalesMode) -> Unit,
@@ -1272,6 +1302,7 @@ private fun loadSaleIntoEditor(
   onSetDate(SarimFormat.parseDateInput(s.supplyDate) ?: s.dateEpoch)
   val rep = s.repName.takeIf { it.isNotBlank() && !it.equals("NONE", true) && !it.equals("ADMIN", true) } ?: "Direct"
   onSetRep(rep)
+  onSetCustomerId(s.customerId.takeIf { it.isNotBlank() })
   onSetCustomer(s.customerName)
   when {
     s.isRepReturn -> {

@@ -568,14 +568,28 @@ fun CustomerEditScreen(
   val palette = LocalSarimPalette.current
   val existing = remember(customerId, state.customers) { customerId?.let { id -> state.customers.firstOrNull { it.id == id } } }
 
-  var photoUris by remember(existing) { mutableStateOf(listOfNotNull(existing?.photoUri?.takeIf { it.isNotBlank() })) }
-  var name by remember(existing) { mutableStateOf(existing?.name ?: "") }
-  var phone by remember(existing) { mutableStateOf(existing?.phone ?: "") }
-  var address by remember(existing) { mutableStateOf(existing?.address ?: "") }
+  var hydratedCustomerId by remember(customerId) { mutableStateOf<String?>(existing?.id) }
+  var photoUris by remember(customerId) { mutableStateOf(listOfNotNull(existing?.photoUri?.takeIf { it.isNotBlank() })) }
+  var name by remember(customerId) { mutableStateOf(existing?.name ?: "") }
+  var phone by remember(customerId) { mutableStateOf(existing?.phone ?: "") }
+  var address by remember(customerId) { mutableStateOf(existing?.address ?: "") }
   var locationStatus by remember { mutableStateOf("") }
-  var oldDebitText by remember(existing) { mutableStateOf(existing?.oldDebit?.takeIf { it != 0.0 }?.toString() ?: "") }
-  var customPriceText by remember(existing) { mutableStateOf(existing?.customSalePrice?.toString() ?: "") }
-  var ledgerPage by remember(existing) { mutableStateOf(existing?.ledgerPage ?: "") }
+  var oldDebitText by remember(customerId) { mutableStateOf(existing?.oldDebit?.takeIf { it != 0.0 }?.toString() ?: "") }
+  var customPriceText by remember(customerId) { mutableStateOf(existing?.customSalePrice?.toString() ?: "") }
+  var ledgerPage by remember(customerId) { mutableStateOf(existing?.ledgerPage ?: "") }
+  LaunchedEffect(customerId, existing?.id) {
+    val loaded = existing ?: return@LaunchedEffect
+    if (hydratedCustomerId != loaded.id) {
+      hydratedCustomerId = loaded.id
+      photoUris = listOfNotNull(loaded.photoUri.takeIf { it.isNotBlank() })
+      name = loaded.name
+      phone = loaded.phone
+      address = loaded.address
+      oldDebitText = loaded.oldDebit.takeIf { it != 0.0 }?.toString() ?: ""
+      customPriceText = loaded.customSalePrice?.toString() ?: ""
+      ledgerPage = loaded.ledgerPage
+    }
+  }
 
   val locateAddress = SarimPlatformUiHooks.rememberAddressLocator { resolvedAddr, status ->
     if (!resolvedAddr.isNullOrBlank()) address = resolvedAddr

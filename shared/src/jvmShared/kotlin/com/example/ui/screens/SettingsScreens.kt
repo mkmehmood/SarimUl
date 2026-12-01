@@ -397,15 +397,14 @@ fun RecycleBinScreen(
 ) {
   val palette = LocalSarimPalette.current
   val filterOptions = listOf("All Tabs", "Sales Tab", "Rep Tab", "Manufacturing Tab", "Calculator Tab", "Factory Tab", "Payments Tab", "Daily Ledger", "Formula Store")
-  var filterIndex by remember { mutableIntStateOf(0) }
+  var selectedFilter by remember { mutableStateOf("All Tabs") }
 
   LaunchedEffect(Unit) { viewModel.refreshDiagnostics() }
 
   val scope = rememberCoroutineScope()
-  val items = remember(state.recycleBinItems, filterIndex) {
-    val selected = filterOptions[filterIndex]
-    if (selected == "All Tabs") state.recycleBinItems
-    else state.recycleBinItems.filter { it.tabCategory == selected }
+  val items = remember(state.recycleBinItems, selectedFilter) {
+    if (selectedFilter == "All Tabs") state.recycleBinItems
+    else state.recycleBinItems.filter { it.tabCategory == selectedFilter }
   }
 
   Column(
@@ -426,9 +425,9 @@ fun RecycleBinScreen(
       Box(modifier = Modifier.weight(1.3f)) {
         SarimPopoverSelector(
           label = "Filter",
-          selectedText = filterOptions[filterIndex],
+          selectedText = selectedFilter,
           options = filterOptions,
-          onSelect = { idx, _ -> filterIndex = idx },
+          onSelect = { _, picked -> selectedFilter = picked },
           testTag = "recycleBinFilterBtn",
         )
       }
@@ -438,7 +437,7 @@ fun RecycleBinScreen(
         enabled = items.isNotEmpty(),
         modifier = Modifier.weight(1f),
         onClick = {
-          val targetLabel = if (filterIndex == 0) "all ${items.size} deleted record(s)" else "${items.size} deleted record(s) in ${filterOptions[filterIndex]}"
+          val targetLabel = if (selectedFilter == "All Tabs") "all ${items.size} deleted record(s)" else "${items.size} deleted record(s) in $selectedFilter"
           viewModel.showDialog(
             AppDialogRequest(
               title = "Empty Recycle Bin",
@@ -467,6 +466,7 @@ fun RecycleBinScreen(
       )
     } else {
       items.forEach { rec ->
+        key(rec.id) {
         SarimCard {
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column(modifier = Modifier.weight(1f)) {
@@ -546,6 +546,7 @@ fun RecycleBinScreen(
               },
             )
           }
+        }
         }
       }
     }

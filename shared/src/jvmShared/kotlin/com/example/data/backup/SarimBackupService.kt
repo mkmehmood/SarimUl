@@ -1,6 +1,7 @@
 package com.example.data.backup
 
 import com.example.data.local.DeletionTombstoneEntity
+import com.example.data.local.JsonCodecs
 import com.example.data.local.KvStoreEntity
 import com.example.data.local.SarimDao
 import com.example.data.model.SarimUuid
@@ -217,13 +218,16 @@ class SarimBackupService(
       }
       filtered.put(SarimWebSchema.COL_STORES, out)
     }
-    val localFormulaIds = dao.getAllFormulas().map { it.id }.toSet()
+    val localFormulasById = dao.getAllFormulas().associateBy { it.id }
+    val localFormulaIds = localFormulasById.keys
     root.optJSONArray(SarimWebSchema.COL_FORMULAS)?.let { arr ->
       val out = JSONArray()
       for (i in 0 until arr.length()) {
         val o = arr.optJSONObject(i) ?: continue
         val fid = o.optString("id")
-        if (fid.isNotBlank() && fid !in localFormulaIds && fid !in deleted) out.put(o)
+        val existingLocal = localFormulasById[fid]
+        val localEmpty = existingLocal != null && JsonCodecs.decodeIngredients(existingLocal.ingredientsJson).isEmpty()
+        if (fid.isNotBlank() && (fid !in localFormulaIds || localEmpty) && fid !in deleted) out.put(o)
       }
       filtered.put(SarimWebSchema.COL_FORMULAS, out)
     }

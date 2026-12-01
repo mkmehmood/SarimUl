@@ -436,27 +436,31 @@ fun ExpenseDetailsScreen(
   viewModel: SarimViewModel,
 ) {
   val palette = LocalSarimPalette.current
-  val rangeOptions = listOf("Today", "This Week", "This Month", "This Year", "All Time")
-  var rangeIndex by remember { mutableIntStateOf(4) }
+  val periodRanges = remember {
+    listOf(
+      TimePeriod.DAILY to "Today",
+      TimePeriod.WEEKLY to "This Week",
+      TimePeriod.MONTHLY to "This Month",
+      TimePeriod.YEARLY to "This Year",
+      TimePeriod.ALL_TIME to "All Time",
+    )
+  }
+  var selectedPeriod by remember { mutableStateOf(TimePeriod.ALL_TIME) }
   var searchQuery by remember { mutableStateOf("") }
   val focusExpenseTxId = state.pendingRecordFocus?.takeIf { it.targetKey == "expenses" }?.recordId
   LaunchedEffect(focusExpenseTxId) {
     if (focusExpenseTxId != null) {
       searchQuery = ""
-      rangeIndex = 4
+      selectedPeriod = TimePeriod.ALL_TIME
     }
   }
   var quickAmount by remember { mutableStateOf("") }
   var quickDesc by remember { mutableStateOf("") }
 
-  val periodEnum = when (rangeIndex) {
-    0 -> TimePeriod.DAILY
-    1 -> TimePeriod.WEEKLY
-    2 -> TimePeriod.MONTHLY
-    3 -> TimePeriod.YEARLY
-    else -> TimePeriod.ALL_TIME
+  val startEpoch = remember(selectedPeriod) { SarimMetricsEngine.periodStart(selectedPeriod) }
+  val selectedRangeLabel = remember(selectedPeriod) {
+    periodRanges.firstOrNull { it.first == selectedPeriod }?.second ?: "All Time"
   }
-  val startEpoch = remember(periodEnum) { SarimMetricsEngine.periodStart(periodEnum) }
 
   val txs = remember(state.paymentTransactions, expenseName, startEpoch, searchQuery) {
     val q = searchQuery.trim().lowercase()
@@ -482,7 +486,7 @@ fun ExpenseDetailsScreen(
 
   fun exportPdf() {
     if (txs.isEmpty()) {
-      viewModel.postStatus("No records to export in ${rangeOptions[rangeIndex]}")
+      viewModel.postStatus("No records to export in $selectedRangeLabel")
       return
     }
     val nowMs = System.currentTimeMillis()
@@ -490,7 +494,7 @@ fun ExpenseDetailsScreen(
       viewModel,
       com.example.util.ReportSpecs.expenseCategorySpec(
         expenseName = expenseName,
-        rangeLabel = rangeOptions[rangeIndex],
+        rangeLabel = selectedRangeLabel,
         generatedLabel = "${SarimFormat.formatDate(nowMs)} ${SarimFormat.formatClock(nowMs)}",
         expenses = txs,
         privacyHidden = hide,
@@ -637,10 +641,10 @@ fun ExpenseDetailsScreen(
     )
 
     SarimToggleGroup(
-      options = rangeOptions.indices.toList(),
-      selected = rangeIndex,
-      labelOf = { idx -> rangeOptions[idx].replace("This ", "") },
-      onSelect = { rangeIndex = it },
+      options = periodRanges.map { it.first },
+      selected = selectedPeriod,
+      labelOf = { p -> periodRanges.firstOrNull { it.first == p }?.second?.replace("This ", "") ?: p.label },
+      onSelect = { selectedPeriod = it },
       testTagPrefix = "expense_range",
     )
 

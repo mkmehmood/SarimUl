@@ -252,7 +252,7 @@ fun BatchingScreen(
 
   var editingCalcId by remember(savedId) { mutableStateOf(savedId) }
   var loadedFor by remember(savedId) { mutableStateOf<String?>(null) }
-  var selectedFormulaIndex by remember { mutableIntStateOf(0) }
+  var selectedFormulaId by remember { mutableStateOf("") }
   var unit by remember { mutableStateOf("kg") }
   var mode by remember { mutableStateOf(SarimFormulaEngine.MODE_TOTAL) }
   var selectedIngId by remember { mutableStateOf("") }
@@ -267,8 +267,7 @@ fun BatchingScreen(
     editingCalcId = calc.id
     // Web scrolls the form back into view when a saved calculation is opened for editing.
     scope.launch { scrollState.animateScrollTo(0) }
-    val fIdx = formulas.indexOfFirst { it.id == calc.formulaId }
-    if (fIdx >= 0) selectedFormulaIndex = fIdx + 1
+    selectedFormulaId = formulas.firstOrNull { it.id == calc.formulaId }?.id.orEmpty()
     unit = if (calc.unit == "g") "g" else "kg"
     mode = SarimFormulaEngine.normalizeMode(d["mode"]?.toString() ?: calc.mode)
     selectedIngId = d["ingredientId"]?.toString().orEmpty()
@@ -285,8 +284,8 @@ fun BatchingScreen(
     }
   }
 
-  val formulaOptions = remember(formulas) { listOf("Select formula") + formulas.map { it.name } }
-  val selectedFormula = formulas.getOrNull(selectedFormulaIndex - 1)
+  val formulaOptions = remember(formulas) { listOf("" to "Select formula") + formulas.map { it.id to it.name } }
+  val selectedFormula = formulas.firstOrNull { it.id == selectedFormulaId }
   val ings = remember(selectedFormula, engFormulas, engMaterials) { mixIngredientsOf(selectedFormula, engFormulas, engMaterials) }
   val mult = if (unit == "g") 1000.0 else 1.0
   val rawValue = SarimFormat.parseSafeDouble(valueText)
@@ -304,11 +303,12 @@ fun BatchingScreen(
     verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
     SarimCard {
+      val fOpts = formulaOptions
       SarimPopoverSelector(
         label = "Formula",
-        selectedText = formulaOptions.getOrElse(selectedFormulaIndex) { "Select formula" },
-        options = formulaOptions,
-        onSelect = { idx, _ -> selectedFormulaIndex = idx; selectedIngId = "" },
+        selectedText = fOpts.firstOrNull { it.first == selectedFormulaId }?.second ?: "Select formula",
+        options = fOpts.map { it.second },
+        onSelect = { idx, _ -> selectedFormulaId = fOpts.getOrNull(idx)?.first.orEmpty(); selectedIngId = "" },
         testTag = "bm_formula_btn",
       )
       if (selectedFormula != null) {
@@ -342,12 +342,13 @@ fun BatchingScreen(
       )
 
       if (mode == SarimFormulaEngine.MODE_INGREDIENT && ings.isNotEmpty()) {
-        val picked = ings.firstOrNull { it.id == selectedIngId } ?: ings.first()
+        val ingOpts = ings
+        val picked = ingOpts.firstOrNull { it.id == selectedIngId } ?: ingOpts.first()
         SarimPopoverSelector(
           label = "Ingredient",
           selectedText = picked.name,
-          options = ings.map { it.name },
-          onSelect = { idx, _ -> selectedIngId = ings.getOrNull(idx)?.id.orEmpty() },
+          options = ingOpts.map { it.name },
+          onSelect = { idx, _ -> selectedIngId = ingOpts.getOrNull(idx)?.id.orEmpty() },
           testTag = "bm_ing_btn",
         )
       }
@@ -511,7 +512,7 @@ fun BatchCorrectionScreen(
 
   var editingCalcId by remember(savedId) { mutableStateOf(savedId) }
   var loadedFor by remember(savedId) { mutableStateOf<String?>(null) }
-  var selectedFormulaIndex by remember { mutableIntStateOf(0) }
+  var selectedFormulaId by remember { mutableStateOf("") }
   var unit by remember { mutableStateOf("g") }
   var originalText by remember { mutableStateOf("") }
   var usedText by remember { mutableStateOf("") }
@@ -533,8 +534,7 @@ fun BatchCorrectionScreen(
     editingCalcId = calc.id
     // Web scrolls the form back into view when a saved calculation is opened for editing.
     scope.launch { scrollState.animateScrollTo(0) }
-    val fIdx = formulas.indexOfFirst { it.id == calc.formulaId }
-    if (fIdx >= 0) selectedFormulaIndex = fIdx + 1
+    selectedFormulaId = formulas.firstOrNull { it.id == calc.formulaId }?.id.orEmpty()
     unit = if (calc.unit == "kg") "kg" else "g"
     if (d["original"] != null) {
       originalText = SarimMixCalcRecords.text(d["original"])
@@ -572,8 +572,8 @@ fun BatchCorrectionScreen(
     }
   }
 
-  val formulaOptions = remember(formulas) { listOf("Select formula") + formulas.map { it.name } }
-  val selectedFormula = formulas.getOrNull(selectedFormulaIndex - 1)
+  val formulaOptions = remember(formulas) { listOf("" to "Select formula") + formulas.map { it.id to it.name } }
+  val selectedFormula = formulas.firstOrNull { it.id == selectedFormulaId }
   val ings = remember(selectedFormula, engFormulas, engMaterials) { mixIngredientsOf(selectedFormula, engFormulas, engMaterials) }
 
   val originalVal = SarimFormat.parseSafeDouble(originalText)
@@ -602,11 +602,12 @@ fun BatchCorrectionScreen(
     verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
     SarimCard {
+      val fOpts = formulaOptions
       SarimPopoverSelector(
         label = "Formula",
-        selectedText = formulaOptions.getOrElse(selectedFormulaIndex) { "Select formula" },
-        options = formulaOptions,
-        onSelect = { idx, _ -> selectedFormulaIndex = idx; actualAmounts.clear(); resetManual() },
+        selectedText = fOpts.firstOrNull { it.first == selectedFormulaId }?.second ?: "Select formula",
+        options = fOpts.map { it.second },
+        onSelect = { idx, _ -> selectedFormulaId = fOpts.getOrNull(idx)?.first.orEmpty(); actualAmounts.clear(); resetManual() },
         testTag = "bf_formula_btn",
       )
 
