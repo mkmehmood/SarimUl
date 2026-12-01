@@ -195,7 +195,8 @@ fun PaymentsTab(
   fun typeLocked(t: PayTxType): Boolean = when {
     editingOriginal != null -> editingOriginal.type != t.code
     pickedKind == PickedKind.ENTITY -> t == PayTxType.EXPENSE
-    pickedKind == PickedKind.EXPENSE -> t != PayTxType.EXPENSE
+    // An expense-only name (category / past expense) must not block Payment IN/OUT: choosing one of those
+    // types turns the name into a real entity (created on save) so it shows up in Unified Records.
     else -> false
   }
 
@@ -364,7 +365,15 @@ fun PaymentsTab(
                 .graphicsLayer { scaleX = scale; scaleY = scale }
                 .alpha(if (lockedOut) 0.4f else 1f)
                 .clip(shape)
-                .clickable(interactionSource = typeSource, indication = LocalIndication.current, enabled = !lockedOut) { txType = t }
+                .clickable(interactionSource = typeSource, indication = LocalIndication.current, enabled = !lockedOut) {
+                  txType = t
+                  if (t != PayTxType.EXPENSE && pickedKind == PickedKind.EXPENSE) {
+                    // Picked from the EXPENSES list but recording a payment: treat as a plain name so the
+                    // repository finds or creates the matching entity.
+                    pickedKind = null
+                    pickedEntityId = null
+                  }
+                }
                 .testTag("expense_type_${t.code.lowercase()}"),
             ) {
               Column(
