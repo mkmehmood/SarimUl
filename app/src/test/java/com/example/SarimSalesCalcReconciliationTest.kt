@@ -117,6 +117,8 @@ class SarimSalesCalcReconciliationTest {
       isRepSale = false,
     )
 
+    repo.saveCustomer(null, "Retail Cash", "", "", 0.0, null, "", "", true, "RepX")
+    repo.saveCustomer(null, "Retail Credit", "", "", 0.0, null, "", "", true, "RepX")
     val repCashSale = repo.saveSaleOrCollection(
       editingId = null,
       dateEpoch = now,
@@ -310,6 +312,7 @@ class SarimSalesCalcReconciliationTest {
     assertEquals("formula-estimate", detail.source)
     assertEquals(120.0, detail.perKg, 0.01)
 
+    repo.saveCustomer(null, "Usman", "", "", 0.0, null, "", "", false, "")
     // Record direct credit sale @ 400/kg, cost 120/kg
     val sale = repo.saveSaleOrCollection(
       editingId = null,

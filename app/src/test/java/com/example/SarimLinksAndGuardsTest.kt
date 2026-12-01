@@ -338,6 +338,7 @@ class SarimLinksAndGuardsTest {
       runBlocking { repo.deleteFactoryBatch(batch.id) }
     }
 
+    repo.saveCustomer(null, "Zaid", "", "", 0.0, null, "", "", false, "")
     // Sale of 10kg on same day reprices when production gross weight changes
     val sale = repo.saveSaleOrCollection(
       editingId = null,
@@ -530,6 +531,7 @@ class SarimLinksAndGuardsTest {
       inDocId = SarimUuid.generateUUID("p_in", tsMs = now),
     )
     dao.upsertStockTransfer(transfer)
+    repo.saveCustomer(null, "C_S2", "", "", 0.0, null, "", "", false, "")
     repo.saveSaleOrCollection(null, now, "SALE", "C_S2", "", "Direct", s2, 15.0, 100.0, "CASH", 0.0, 0.0, 0.0, false, false)
 
     // Deleting stock transfer must be blocked because s2 already sold 15 kg
@@ -539,6 +541,7 @@ class SarimLinksAndGuardsTest {
       )
     )
     // Deleting production entry in s1 must be blocked because 20 kg was transferred out (and remaining would go negative)
+    repo.saveCustomer(null, "C_S1", "", "", 0.0, null, "", "", false, "")
     repo.saveSaleOrCollection(null, now, "SALE", "C_S1", "", "Direct", s1, 40.0, 100.0, "CASH", 0.0, 0.0, 0.0, false, false)
     assertNotNull(
       SarimLinkEngine.getProductionDeleteBlockReason(
