@@ -1,33 +1,61 @@
+# Sarim (Compose Multiplatform)
 
+Naswar dealer ledger app: customers, sales, production, payments, factory/store stock, calculator reconciliation, reports and cloud sync. One Kotlin codebase runs on **Android** and **Desktop (JVM)**.
 
-## Project structure (Compose Multiplatform)
+## Project structure
 
 | Module | What it is |
 | --- | --- |
-| `shared` | Kotlin Multiplatform library (Android + Desktop). Room schema, DAO, business engines (balances, formulas, stock, metrics), formatting and theme colours. JVM-shared code lives in `shared/src/jvmShared/kotlin`; platform code in `androidMain` / `desktopMain`. |
-| `app` | Android app (Firebase, camera, PDF, sharing, workers and all current screens) built on `shared`. |
-| `desktopApp` | Compose Desktop app on the same schema (`~/.sarim/naswar_dealers.sqlite`). Run with `gradle :desktopApp:run`. |
+| `shared` | Kotlin Multiplatform library (targets: `android` and `desktop`). Holds nearly everything: Room schema/DAO, business engines (balances, formulas, stock, metrics), repositories and sync, `SarimViewModel`, theme, components, tabs, screens, navigation routes and the shared shell. JVM-shared code is in `shared/src/jvmShared/kotlin`; the few platform actuals are in `androidMain` / `desktopMain`. |
+| `app` | Thin Android host: `MainActivity`, `AppShell`, `AuthScreen`, `SplashScreen`, `SarimNavigation`, Firebase/FCM, camera, OSM map, PDF/share, workers and the Android implementations of the shared interfaces. |
+| `desktopApp` | Compose Desktop host (`com.example.desktop.MainKt`) with its own platform, prefs, photo renderer, OSM map card and a Firestore-backed `CloudBackend`. Data lives in `~/.sarim/naswar_dealers.sqlite`. Run with `gradle :desktopApp:run`; package with `gradle :desktopApp:packageDistributionForCurrentOS` (Deb, Msi, Dmg). |
 
-**Phase 2 (done):** the Material 3 Expressive theme (`SarimTheme`, typography, shapes) and the platform-free components (`BalanceMath`, `SarimComponents`, `SarimCharts`, `SarimRecordTable`, `SkeletonLoaders`) now live in `shared/src/jvmShared`. Platform hooks: fonts via `SarimFonts.install(...)` (Android: `installSarimFonts()` in `app`), avatar photos via `SarimPhotoRenderer` (Android: `CoilPhotoRenderer`).
+There is no iOS target yet.
 
-**Phase 3 (done):** `GlassAlertDialog`, `AccordionHistory`, `RecordBadges` and `EditHistoryCard` live in `shared/src/jvmShared`. Dialog/sheet dim and blur-behind go through the `SarimWindowEffects` hook (Android: `installSarimWindowEffects()` in `app`; no-op elsewhere). Helpers that `app` calls must be public, not `internal`, once they live in `shared`.
+## Migration status
 
-**Phase 4 (done):** the data layer moved into `shared`: `SarimRepository`, `SarimSyncAndBackupRepository`, `SarimBackupService`, `UuidSyncRegistry`, `SarimWebSchema`, `SarimWebPullMappers`, `RemoteActivityPlanner`, `FormulaUnitsReconciler`, `SarimRecycleRestoreEngine`. Cloud access goes through the `SyncRemote` interface (Android: `FirebaseSyncManager`), preferences through `LastSyncStore` (Android: `PreferencesManager`), backup naming through `BackupNames`. Firestore `Timestamp` parsing is installed via `SarimWebSchema.externalEpochReader`. CI now annotates Gradle compiler/test errors.
+**Done (in `shared`):**
+- Material 3 Expressive theme and typography (fonts supplied per platform through `SarimFonts`, system fallback on desktop).
+- Components: `GlassAlertDialog`, `AccordionHistory`, `RecordBadges`, `EditHistoryCard`, `DatePickerOverlay`, `SarimComponents`, `SarimCharts`, `SarimRecordTable`, `SkeletonLoaders`, `FailedOpsDialog`, `PasswordResetDialog`, `InvoiceShareHost`, `StatementShareFlow`, `FullScreenPhotoViewer`, `PhotoAttachmentBar` and others.
+- Data layer: `SarimRepository`, `SarimSyncAndBackupRepository`, `SarimBackupService`, web-schema mappers, sync planning and the recycle-restore engine.
+- `SarimViewModel`, built from `SarimDependencies(dao, prefs: AppPrefs, cloud: CloudBackend, platform: SarimPlatform)`.
+- All tabs (`Overview`, `Sales`, `Production`, `Payments`, `Factory`, `Calculator`, `RepSales`) and the screen groups under `ui/screens`, plus `NavigationDrawer`, `SarimSharedShell` and the `SarimRoute` definitions.
+- A working desktop app on the same ViewModel and schema.
 
-**Phase 5 (done):** `SarimViewModel` lives in `shared/src/jvmShared` and extends the multiplatform `androidx.lifecycle.ViewModel`. It is built from `SarimDependencies(dao, prefs: AppPrefs, cloud: CloudBackend, platform: SarimPlatform)`. Android supplies them in `SarimViewModelFactory` (`AndroidSarimPlatform`, `FirebaseSyncManager : CloudBackend`, `PreferencesManager : AppPrefs`); `SarimViewModel.syncManager` / `.feedbackManager` extension properties give Android UI the concrete classes. `SarimRoute`/`SarimNavAction`, `UserPrefs`, `StatementKind`, `NotificationTarget`, `PhotoResolver` and `AppLockGuard` moved with it. A desktop `SarimPlatform` + `CloudBackend` (local-only is fine) is the next step for running the real ViewModel on desktop.
+**Platform seams** (interfaces/hooks that each host implements):
 
-**Remaining:** the tabs and screens (all now only need `SarimViewModel`, which is shared; move the ones with no Android imports first), then `AppShell`/navigation host. Android-only pieces to keep behind interfaces: camera, OSM map, PDF/share, Firebase, workers.
+| Concern | Shared hook | Android | Desktop |
+| --- | --- | --- | --- |
+| Cloud sync | `CloudBackend` / `SyncRemote` | `FirebaseSyncManager` | `DesktopFirebaseCloudBackend` |
+| Preferences | `AppPrefs`, `LastSyncStore` | `PreferencesManager` | `DesktopPrefs` |
+| Platform services | `SarimPlatform` | `AndroidSarimPlatform` | `DesktopPlatform` |
+| Avatar photos | `SarimPhotoRenderer` | `CoilPhotoRenderer` | `DesktopPhotoRenderer` |
+| Dialog dim/blur | `SarimWindowEffects` | `installSarimWindowEffects()` | no-op |
+| Map, camera, other UI | `SarimPlatformUiHooks` | `AndroidPlatformUiHooks` | `DesktopOsmMapCard` etc. |
+
+**Remaining:**
+- Move `AppShell`, `AuthScreen`, `SplashScreen` and the navigation host (`SarimNavigation`) from `app` into `shared` where they have no Android-only calls (Android back handling, intents and push taps stay behind hooks).
+- Replace the remaining Android-only pieces behind interfaces: in-app camera, PDF export/sharing, notifications, workers.
+- Decide on an iOS target (needs `commonMain`-only code for anything still using `java.*`).
+- Add a desktop job to CI (see below).
+
+## CI
+
+| Workflow | When | What |
+| --- | --- | --- |
+| `Android PR Check` | pull requests and feature branches | compile, debug APK and unit tests |
+| `Release Latest Android APK` | push to `main` | tests, signed release + debug APK, updates the `latest` release |
+
+Both restore `google-services.json` and the upload keystore from repository secrets and **fail early if the Firebase client package does not match `applicationId`**. The secret is for `com.gullzubair.sarim`, so do not change `applicationId` in `app/build.gradle.kts` unless you also update the `GOOGLE_SERVICES_JSON` secret (changing it to `com.sarim.dealersapp` broke every `main` build until it was reverted). Gradle compiler and test errors are surfaced as run annotations. There is no desktop job yet; `gradle :shared:desktopTest :desktopApp:jar` is the command to run before pushing shared changes.
 
 ## Guidance for AI assistants and contributors
 
-**Put new work in `shared` first.** The app is being migrated to Compose Multiplatform, so anything that is not Android-specific belongs in the `shared` module, not in `app`.
+**Put new work in `shared` first.** Anything that is not Android-specific belongs in `shared`, not in `app`.
 
-- **Business rules, data and engines** (balances, formulas, units, stock, store rules, link/delete guards, formatting, Room entities and DAO, web-schema mapping) go in `shared/src/jvmShared/kotlin` (or `commonMain` when it has no JVM-only APIs such as `java.*`). The Android app and the desktop app both use that code.
+- **Business rules, data, engines, ViewModel, UI** go in `shared/src/jvmShared/kotlin` (or `commonMain` when they avoid JVM-only APIs such as `java.*`). Both apps use that code.
 - **Android-only code** (Firebase, camera, location, PDF/share intents, notifications, workers, `AndroidManifest`) stays in `app` or `shared/src/androidMain`. Desktop-only code goes in `desktopApp` or `shared/src/desktopMain`.
-- **Screens, components and the ViewModel** still live in `app` for now. When you touch one, keep the logic out of the composable: put the rule in `shared` and call it from the screen, so the screen can move later without a rewrite.
-- **Do not add new Android imports** (`android.*`, `androidx.*` other than Compose/Room/lifecycle already used by `shared`) to `shared/commonMain` or `shared/jvmShared`.
+- **Reach platform features through an interface** (see the seam table) and install the implementation from the host, rather than importing Android classes into shared code.
+- **Do not add Android imports** (`android.*`, `androidx.activity/core/navigation`, `coil`, `com.example.R`) to `shared/commonMain` or `shared/jvmShared`. Shared helpers that `app` calls must be `public`, not `internal`.
 - **Match the web app** (https://github.com/mkmehmood/sarim) for rules, wording and sync shapes. Firestore documents must stay compatible with it.
-- **Verify before pushing.** The GitHub Actions builds (`Release Latest Android APK`, `Multiplatform (desktop + iOS)`) and the unit tests in `app/src/test` and `shared/src/desktopTest` are the compile check. Check the run after every push and fix failures before moving on.
+- **Verify before pushing.** CI and the tests in `app/src/test` and `shared/src/desktopTest` are the compile check. Look at the run after every push and fix failures before moving on.
 - Keep the `sarimul` repository aligned with this one (same `main`).
-
-
