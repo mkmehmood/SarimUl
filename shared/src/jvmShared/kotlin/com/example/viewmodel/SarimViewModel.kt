@@ -171,6 +171,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   @Volatile private var sessionVerifiedOnline: Boolean = false
   @Volatile private var lastFreshPullAt: Long = 0L
   private var pingPullJob: Job? = null
+  private var logoutPrepJob: Job? = null
   private var onSignOutCallback: (() -> Unit)? = null
 
   private val realtimeCallbacks = object : RealtimeSyncCallbacks {
@@ -1162,62 +1163,76 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   }
 
   fun logout(onPerformFirebaseSignOut: () -> Unit) {
-    viewModelScope.launch {
-      val st = _uiState.value
-      var syncIncompleteOffline = false
-      if (!st.isOfflineSession && st.isAuthenticated) {
-        if (isNetworkConnected()) {
-          val synced = withTimeoutOrNull(12_000L) {
-            syncRepo.syncWithFirestore(isGated = st.isGatedSession, session = currentSessionInfo())
-          }
-          if (synced == null || synced.isFailure) {
-            syncIncompleteOffline = true
-          }
-        } else {
-          syncIncompleteOffline = true
-        }
-      }
-      val pending = runCatching { syncRepo.countPendingSync() }.getOrDefault(0)
+    logoutPrepJob?.cancel()
+    val st = _uiState.value
+    val onlineNow = isNetworkConnected()
+    val initialPending = st.pendingSyncCount
+    val initialOffline = !st.isOfflineSession && st.isAuthenticated && !onlineNow
+
+    fun buildLogoutDialog(pending: Int, offline: Boolean): AppDialogRequest {
       val body = when {
         pending > 0 -> "$pending local change(s) have not been synced to the cloud yet. Signing out will clear local workspace data on this device. Sign out anyway?"
-        syncIncompleteOffline -> "You are currently offline so cloud sync could not verify pending changes. Signing out will clear local workspace data. Sign out anyway?"
-        else -> "Are you sure you want to sign out of ${_uiState.value.signedInDisplayName}?"
+        offline -> "You are currently offline so cloud sync could not verify pending changes. Signing out will clear local workspace data. Sign out anyway?"
+        else -> "Are you sure you want to sign out of ${st.signedInDisplayName}?"
       }
-      showDialog(
-        AppDialogRequest(
-          title = "Logout",
-          body = body,
-          tone = if (pending > 0 || syncIncompleteOffline) DialogTone.WARNING else DialogTone.CONFIRM,
-          confirmLabel = "Logout",
-          onConfirm = {
-            viewModelScope.launch {
-              withTimeoutOrNull(2_500L) { runCatching { cloud.removePushToken() } }
-              pingPullJob?.cancel()
-              sessionVerifiedOnline = false
-              cloud.stopRealtimeListeners()
-              cloud.clearCachedWorkspace()
-              activeListenerKey = null
-              lastInitialSyncedUid = null
-              lastLiveDiagnostics = null
-              SarimUuid.currentAppMode = SarimUuid.MODE_ADMIN
-              SarimUuid.assignedManagerName = null
-              runCatching { appPrefs.clearAccountSession() }
-              runCatching { syncRepo.wipeAllLocalWorkspaceData() }
-              runCatching { uuidRegistry.clearDeviceIdStorage() }
-              deviceId = runCatching { uuidRegistry.loadOrInitDeviceId() }.getOrDefault("")
-              runCatching { repository.initDefaults() }
-              runCatching { onPerformFirebaseSignOut() }
-              _uiState.update { current ->
-                SarimUiState(
-                  showSplash = false,
-                  isAuthenticated = false,
-                  prefs = current.prefs.copy(offlineModeActive = false, cachedSessionJson = "", sessionStartMillis = 0L),
-                )
-              }
+      return AppDialogRequest(
+        title = "Logout",
+        body = body,
+        tone = if (pending > 0 || offline) DialogTone.WARNING else DialogTone.CONFIRM,
+        confirmLabel = "Logout",
+        onConfirm = {
+          logoutPrepJob?.cancel()
+          logoutPrepJob = null
+          viewModelScope.launch {
+            withTimeoutOrNull(2_500L) { runCatching { cloud.removePushToken() } }
+            pingPullJob?.cancel()
+            sessionVerifiedOnline = false
+            cloud.stopRealtimeListeners()
+            cloud.clearCachedWorkspace()
+            activeListenerKey = null
+            lastInitialSyncedUid = null
+            lastLiveDiagnostics = null
+            SarimUuid.currentAppMode = SarimUuid.MODE_ADMIN
+            SarimUuid.assignedManagerName = null
+            runCatching { appPrefs.clearAccountSession() }
+            runCatching { syncRepo.wipeAllLocalWorkspaceData() }
+            runCatching { uuidRegistry.clearDeviceIdStorage() }
+            deviceId = runCatching { uuidRegistry.loadOrInitDeviceId() }.getOrDefault("")
+            runCatching { repository.initDefaults() }
+            runCatching { onPerformFirebaseSignOut() }
+            _uiState.update { current ->
+              SarimUiState(
+                showSplash = false,
+                isAuthenticated = false,
+                prefs = current.prefs.copy(offlineModeActive = false, cachedSessionJson = "", sessionStartMillis = 0L),
+              )
             }
-          },
-        )
+          }
+        },
       )
+    }
+
+    val shownDialog = buildLogoutDialog(initialPending, initialOffline)
+    showDialog(shownDialog)
+
+    logoutPrepJob = viewModelScope.launch {
+      var pending = runCatching { syncRepo.countPendingSync() }.getOrDefault(initialPending)
+      var syncIncompleteOffline = initialOffline
+      if (pending > 0 && !st.isOfflineSession && st.isAuthenticated && isNetworkConnected()) {
+        val synced = withTimeoutOrNull(8_000L) {
+          syncRepo.syncWithFirestore(isGated = st.isGatedSession, session = currentSessionInfo())
+        }
+        if (synced == null || synced.isFailure) {
+          syncIncompleteOffline = true
+        }
+        pending = runCatching { syncRepo.countPendingSync() }.getOrDefault(pending)
+      }
+      if (pending != initialPending || syncIncompleteOffline != initialOffline) {
+        val updated = buildLogoutDialog(pending, syncIncompleteOffline)
+        _uiState.update { cur ->
+          if (cur.activeDialog === shownDialog) cur.copy(activeDialog = updated) else cur
+        }
+      }
     }
   }
 

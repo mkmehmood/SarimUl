@@ -1,10 +1,7 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -24,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.lerp
 import com.example.data.local.FormulaEntity
 import com.example.data.local.JsonCodecs
 import com.example.data.model.FormulaIngredient
@@ -144,66 +142,77 @@ fun FormulaStoreScreen(
       Spacer(Modifier.height(84.dp))
     }
 
-    // FAB speed dial bottom-right
-    Column(
+    // Material 3 Expressive FAB Menu bottom-right
+    val scheme = MaterialTheme.colorScheme
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    FloatingActionButtonMenu(
+      expanded = fabExpanded,
+      button = {
+        ToggleFloatingActionButton(
+          checked = fabExpanded,
+          onCheckedChange = { fabExpanded = it },
+          containerColor = ToggleFloatingActionButtonDefaults.containerColor(
+            initialColor = scheme.primaryContainer,
+            finalColor = scheme.primary,
+          ),
+          modifier = Modifier.testTag("formulaFabDial"),
+        ) {
+          val showClose by remember { derivedStateOf { checkedProgress > 0.5f } }
+          Icon(
+            imageVector = if (showClose) Icons.Rounded.Close else Icons.Rounded.Add,
+            contentDescription = if (fabExpanded) "Close formula actions" else "Formula actions",
+            modifier = Modifier.then(
+              with(ToggleFloatingActionButtonDefaults) {
+                Modifier.animateIcon(
+                  checkedProgress = { checkedProgress },
+                  color = iconColor(
+                    initialColor = scheme.onPrimaryContainer,
+                    finalColor = scheme.onPrimary,
+                  ),
+                )
+              }
+            ),
+          )
+        }
+      },
       modifier = Modifier
         .align(Alignment.BottomEnd)
         .navigationBarsPadding()
-        .padding(18.dp),
-      horizontalAlignment = Alignment.End,
-      verticalArrangement = Arrangement.spacedBy(10.dp),
+        .padding(8.dp),
     ) {
-      AnimatedVisibility(visible = fabExpanded) {
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          SmallFabRow("Correction", Icons.Rounded.Tune, palette.amber) {
-            fabExpanded = false
-            viewModel.openStandalone(StandaloneScreen.BatchCorrection())
-          }
-          SmallFabRow("Batching", Icons.Rounded.Build, palette.cyan) {
-            fabExpanded = false
-            viewModel.openStandalone(StandaloneScreen.Batching())
-          }
-          SmallFabRow("Formula", Icons.Rounded.Science, palette.green) {
-            fabExpanded = false
-            viewModel.openStandalone(StandaloneScreen.FormulaEdit(null))
-          }
-        }
-      }
-
-      FloatingActionButton(
-        onClick = { fabExpanded = !fabExpanded },
-        containerColor = palette.green,
-        contentColor = Color(0xFF022112),
-        modifier = Modifier.testTag("formulaFabDial"),
-      ) {
-        Icon(if (fabExpanded) Icons.Rounded.Close else Icons.Rounded.Add, contentDescription = "Formula actions")
-      }
-    }
-  }
-}
-
-@Composable
-private fun SmallFabRow(
-  label: String,
-  icon: androidx.compose.ui.graphics.vector.ImageVector,
-  color: Color,
-  onClick: () -> Unit,
-) {
-  val palette = LocalSarimPalette.current
-  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    Surface(
-      shape = RoundedCornerShape(16.dp),
-      color = MaterialTheme.colorScheme.surfaceContainerHighest,
-      modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
-    ) {
-      Text(label, color = palette.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
-    }
-    SmallFloatingActionButton(
-      onClick = onClick,
-      containerColor = color,
-      contentColor = Color(0xFF041A0E),
-    ) {
-      Icon(icon, contentDescription = label, modifier = Modifier.size(18.dp))
+      FloatingActionButtonMenuItem(
+        onClick = {
+          fabExpanded = false
+          viewModel.openStandalone(StandaloneScreen.BatchCorrection())
+        },
+        icon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
+        text = { Text("Correction") },
+        containerColor = lerp(scheme.surfaceContainerHigh, palette.amber, 0.24f),
+        contentColor = palette.amber,
+        modifier = Modifier.testTag("formula_fab_correction"),
+      )
+      FloatingActionButtonMenuItem(
+        onClick = {
+          fabExpanded = false
+          viewModel.openStandalone(StandaloneScreen.Batching())
+        },
+        icon = { Icon(Icons.Rounded.Build, contentDescription = null) },
+        text = { Text("Batching") },
+        containerColor = lerp(scheme.surfaceContainerHigh, palette.cyan, 0.24f),
+        contentColor = palette.cyan,
+        modifier = Modifier.testTag("formula_fab_batching"),
+      )
+      FloatingActionButtonMenuItem(
+        onClick = {
+          fabExpanded = false
+          viewModel.openStandalone(StandaloneScreen.FormulaEdit(null))
+        },
+        icon = { Icon(Icons.Rounded.Science, contentDescription = null) },
+        text = { Text("Formula") },
+        containerColor = scheme.primaryContainer,
+        contentColor = scheme.onPrimaryContainer,
+        modifier = Modifier.testTag("formula_fab_new"),
+      )
     }
   }
 }

@@ -444,7 +444,7 @@ fun SalesTab(
 
             if (!isRepSelected) {
               if (paymentChoice == PaymentChoice.CASH) {
-                SarimCheckboxRow(
+                SarimSwitchRow(
                   checked = saleAddToLedger,
                   onCheckedChange = { saleAddToLedger = it },
                   label = "Add cash sale to Daily Ledger (Cash In +)",
@@ -490,9 +490,8 @@ fun SalesTab(
                   Text("In Stock: ${SarimFormat.formatKg(inStockKg.coerceAtLeast(0.0))}", color = stockTone, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                   SarimChip(SarimStockCheck.note(inStockKg, qtyNum), stockTone)
                 }
-                LinearProgressIndicator(
+                SarimLinearProgress(
                   progress = { SarimStockCheck.usedFraction(inStockKg, qtyNum) },
-                  modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
                   color = stockTone,
                   trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 )
@@ -563,7 +562,7 @@ fun SalesTab(
                 palette.amber,
               )
             }
-            SarimCheckboxRow(
+            SarimSwitchRow(
               checked = collAddToLedger,
               onCheckedChange = { collAddToLedger = it },
               label = "Add to Daily Ledger",

@@ -584,10 +584,14 @@ fun ApprovalsScreen(
         categories.forEach { cat ->
           val count = if (cat == "All") pending.size else pending.count { it.category.equals(cat, ignoreCase = true) }
           if (cat == "All" || count > 0) {
+            val isSelected = selectedType == cat
             FilterChip(
-              selected = selectedType == cat,
+              selected = isSelected,
               onClick = { selectedType = cat },
               label = { Text("$cat ($count)") },
+              leadingIcon = if (isSelected) {
+                { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+              } else null,
               modifier = Modifier.minimumInteractiveComponentSize(),
             )
           }
@@ -601,10 +605,14 @@ fun ApprovalsScreen(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           people.forEach { person ->
+            val isSelected = selectedPerson == person
             FilterChip(
-              selected = selectedPerson == person,
+              selected = isSelected,
               onClick = { selectedPerson = person },
               label = { Text(person) },
+              leadingIcon = if (isSelected) {
+                { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+              } else null,
               modifier = Modifier.minimumInteractiveComponentSize(),
             )
           }

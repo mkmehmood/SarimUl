@@ -61,7 +61,8 @@ fun ShimmerHeading(
   tint: Color? = null,
 ) {
   val palette = LocalSarimPalette.current
-  val baseColor = tint ?: palette.green
+  val scheme = MaterialTheme.colorScheme
+  val baseColor = tint ?: scheme.primary
   val infiniteTransition = rememberInfiniteTransition(label = "shimmer")
   val shift by infiniteTransition.animateFloat(
     initialValue = -200f,
@@ -73,7 +74,7 @@ fun ShimmerHeading(
     label = "shimmer_shift",
   )
   val brush = Brush.linearGradient(
-    colors = listOf(baseColor, palette.textPrimary, palette.cyan, baseColor),
+    colors = listOf(baseColor, palette.textPrimary, scheme.tertiary, baseColor),
     start = Offset(shift, 0f),
     end = Offset(shift + 220f, 40f),
   )
@@ -145,6 +146,7 @@ fun rememberExpressivePress(
   return scale to corner
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun <T> SarimToggleGroup(
   options: List<T>,
@@ -155,50 +157,69 @@ fun <T> SarimToggleGroup(
   colorOf: ((T) -> Color)? = null,
   testTagPrefix: String = "toggle",
 ) {
-  val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
-  Surface(
+  val compactPadding = if (options.size >= 4) {
+    PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+  } else {
+    PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+  }
+  ButtonGroup(
+    overflowIndicator = { menuState ->
+      ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
+    },
     modifier = modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(28.dp),
-    color = scheme.surfaceContainerLow,
+    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
   ) {
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(4.dp),
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      options.forEach { opt ->
-        val isSelected = opt == selected
-        val accent = colorOf?.invoke(opt) ?: palette.green
-        val source = remember { MutableInteractionSource() }
-        val (scale, corner) = rememberExpressivePress(source, restCorner = 24.dp, pressedCorner = 14.dp)
-        val pillShape = RoundedCornerShape(corner)
-        Surface(
-          modifier = Modifier
-            .weight(1f)
-            .defaultMinSize(minHeight = 48.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(pillShape)
-            .testTag("${testTagPrefix}_${labelOf(opt).lowercase().replace(" ", "_")}")
-            .clickable(interactionSource = source, indication = LocalIndication.current) { onSelect(opt) },
-          shape = pillShape,
-          color = if (isSelected) lerp(scheme.surfaceContainerHigh, accent, 0.24f) else scheme.surfaceContainerHigh.copy(alpha = 0.72f),
-        ) {
-          Box(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center,
+    options.forEachIndexed { index, opt ->
+      val isSelected = opt == selected
+      val accent = colorOf?.invoke(opt)
+      val checkedContainer = if (accent != null) lerp(scheme.surfaceContainerHigh, accent, 0.26f) else scheme.primaryContainer
+      val checkedContent = accent ?: scheme.onPrimaryContainer
+      customItem(
+        buttonGroupContent = {
+          val shapes = when {
+            options.size == 1 -> ToggleButtonDefaults.shapes()
+            index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+            index == options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+          }
+          val colors = ToggleButtonDefaults.toggleButtonColors(
+            containerColor = scheme.surfaceContainerHigh,
+            contentColor = scheme.onSurfaceVariant,
+            checkedContainerColor = checkedContainer,
+            checkedContentColor = checkedContent,
+          )
+          ToggleButton(
+            checked = isSelected,
+            onCheckedChange = { onSelect(opt) },
+            shapes = shapes,
+            colors = colors,
+            contentPadding = compactPadding,
+            modifier = Modifier
+              .weight(1f)
+              .defaultMinSize(minHeight = 48.dp)
+              .testTag("${testTagPrefix}_${labelOf(opt).lowercase().replace(" ", "_")}"),
           ) {
             Text(
               text = labelOf(opt),
-              color = if (isSelected) accent else palette.textMuted,
-              fontSize = 12.sp,
+              fontSize = if (options.size >= 5) 11.5.sp else 12.sp,
               fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
               textAlign = TextAlign.Center,
             )
           }
-        }
-      }
+        },
+        menuContent = { state ->
+          DropdownMenuItem(
+            text = { Text(labelOf(opt)) },
+            onClick = {
+              onSelect(opt)
+              state.dismiss()
+            },
+          )
+        },
+      )
     }
   }
 }
@@ -626,6 +647,7 @@ object SarimButtonDefaults {
   val RowSpacing = 10.dp
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SarimPrimaryButton(
   text: String,
@@ -635,37 +657,36 @@ fun SarimPrimaryButton(
   testTag: String = "primary_button",
 ) {
   val scheme = MaterialTheme.colorScheme
-  val source = remember { MutableInteractionSource() }
-  val (scale, corner) = rememberExpressivePress(source, restCorner = SarimButtonDefaults.CornerRadius, pressedCorner = 12.dp)
-  val shape = RoundedCornerShape(corner)
-  Box(
+  Button(
+    onClick = onClick,
+    shapes = ButtonDefaults.shapes(
+      shape = RoundedCornerShape(SarimButtonDefaults.CornerRadius),
+      pressedShape = RoundedCornerShape(12.dp),
+    ),
+    enabled = enabled,
+    colors = ButtonDefaults.buttonColors(
+      containerColor = scheme.primary,
+      contentColor = scheme.onPrimary,
+      disabledContainerColor = scheme.onSurface.copy(alpha = 0.12f),
+      disabledContentColor = scheme.onSurface.copy(alpha = 0.38f),
+    ),
+    contentPadding = PaddingValues(horizontal = SarimButtonDefaults.HorizontalPadding, vertical = 8.dp),
     modifier = modifier
       .fillMaxWidth()
-      .height(SarimButtonDefaults.Height)
-      .graphicsLayer { scaleX = scale; scaleY = scale }
-      .clip(shape)
-      .background(if (enabled) scheme.primary else scheme.onSurface.copy(alpha = 0.12f), shape)
-      .testTag(testTag)
-      .clickable(
-        interactionSource = source,
-        indication = LocalIndication.current,
-        enabled = enabled,
-        onClick = onClick,
-      ),
-    contentAlignment = Alignment.Center,
+      .defaultMinSize(minHeight = SarimButtonDefaults.Height)
+      .testTag(testTag),
   ) {
     Text(
       text = text,
-      color = if (enabled) scheme.onPrimary else scheme.onSurface.copy(alpha = 0.38f),
       fontWeight = FontWeight.Bold,
       fontSize = SarimButtonDefaults.TextSize,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
-      modifier = Modifier.padding(horizontal = SarimButtonDefaults.HorizontalPadding),
     )
   }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SarimSecondaryButton(
   text: String,
@@ -675,33 +696,36 @@ fun SarimSecondaryButton(
   testTag: String = "secondary_button",
 ) {
   val scheme = MaterialTheme.colorScheme
-  val source = remember { MutableInteractionSource() }
-  val (scale, corner) = rememberExpressivePress(source, restCorner = SarimButtonDefaults.CornerRadius, pressedCorner = 12.dp)
-  val shape = RoundedCornerShape(corner)
-  Box(
+  FilledTonalButton(
+    onClick = onClick,
+    shapes = ButtonDefaults.shapes(
+      shape = RoundedCornerShape(SarimButtonDefaults.CornerRadius),
+      pressedShape = RoundedCornerShape(12.dp),
+    ),
+    colors = ButtonDefaults.filledTonalButtonColors(
+      containerColor = scheme.secondaryContainer,
+      contentColor = scheme.onSecondaryContainer,
+    ),
+    contentPadding = PaddingValues(horizontal = SarimButtonDefaults.HorizontalPadding, vertical = 8.dp),
     modifier = modifier
-      .height(SarimButtonDefaults.Height)
-      .graphicsLayer { scaleX = scale; scaleY = scale }
-      .clip(shape)
-      .background(scheme.secondaryContainer, shape)
-      .testTag(testTag)
-      .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick),
-    contentAlignment = Alignment.Center,
+      .defaultMinSize(minHeight = SarimButtonDefaults.Height)
+      .testTag(testTag),
   ) {
-    Row(
-      modifier = Modifier.padding(horizontal = SarimButtonDefaults.HorizontalPadding),
-      horizontalArrangement = Arrangement.Center,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      if (icon != null) {
-        Icon(icon, contentDescription = null, tint = scheme.onSecondaryContainer, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-      }
-      Text(text, color = scheme.onSecondaryContainer, fontSize = SarimButtonDefaults.TextSize, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (icon != null) {
+      Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+      Spacer(Modifier.width(8.dp))
     }
+    Text(
+      text = text,
+      fontSize = SarimButtonDefaults.TextSize,
+      fontWeight = FontWeight.Bold,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
   }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SarimDangerButton(
   text: String,
@@ -713,31 +737,35 @@ fun SarimDangerButton(
 ) {
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
-  val source = remember { MutableInteractionSource() }
-  val (scale, corner) = rememberExpressivePress(source, restCorner = SarimButtonDefaults.CornerRadius, pressedCorner = 12.dp)
-  val shape = RoundedCornerShape(corner)
-  val content = if (enabled) palette.red else palette.textMuted
-  Box(
+  FilledTonalButton(
+    onClick = onClick,
+    shapes = ButtonDefaults.shapes(
+      shape = RoundedCornerShape(SarimButtonDefaults.CornerRadius),
+      pressedShape = RoundedCornerShape(12.dp),
+    ),
+    enabled = enabled,
+    colors = ButtonDefaults.filledTonalButtonColors(
+      containerColor = palette.red.copy(alpha = 0.18f),
+      contentColor = palette.red,
+      disabledContainerColor = scheme.onSurface.copy(alpha = 0.08f),
+      disabledContentColor = palette.textMuted,
+    ),
+    contentPadding = PaddingValues(horizontal = SarimButtonDefaults.HorizontalPadding, vertical = 8.dp),
     modifier = modifier
-      .height(SarimButtonDefaults.Height)
-      .graphicsLayer { scaleX = scale; scaleY = scale }
-      .clip(shape)
-      .background(if (enabled) palette.red.copy(alpha = 0.18f) else scheme.onSurface.copy(alpha = 0.08f), shape)
-      .testTag(testTag)
-      .clickable(interactionSource = source, indication = LocalIndication.current, enabled = enabled, onClick = onClick),
-    contentAlignment = Alignment.Center,
+      .defaultMinSize(minHeight = SarimButtonDefaults.Height)
+      .testTag(testTag),
   ) {
-    Row(
-      modifier = Modifier.padding(horizontal = SarimButtonDefaults.HorizontalPadding),
-      horizontalArrangement = Arrangement.Center,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      if (icon != null) {
-        Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-      }
-      Text(text, color = content, fontSize = SarimButtonDefaults.TextSize, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (icon != null) {
+      Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+      Spacer(Modifier.width(8.dp))
     }
+    Text(
+      text = text,
+      fontSize = SarimButtonDefaults.TextSize,
+      fontWeight = FontWeight.Bold,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
   }
 }
 
@@ -849,11 +877,12 @@ fun SarimCheckboxRow(
   testTag: String = "checkbox_row",
 ) {
   val palette = LocalSarimPalette.current
+  val scheme = MaterialTheme.colorScheme
   Row(
     modifier = modifier
       .fillMaxWidth()
       .defaultMinSize(minHeight = 48.dp)
-      .clip(RoundedCornerShape(14.dp))
+      .clip(MaterialTheme.shapes.medium)
       .testTag(testTag)
       .clickable(enabled = enabled) { onCheckedChange(!checked) }
       .padding(vertical = 4.dp),
@@ -865,13 +894,136 @@ fun SarimCheckboxRow(
       onCheckedChange = if (enabled) onCheckedChange else null,
       enabled = enabled,
       colors = CheckboxDefaults.colors(
-        checkedColor = palette.green,
-        uncheckedColor = palette.textMuted,
-        checkmarkColor = Color(0xFF03210E),
+        checkedColor = scheme.primary,
+        uncheckedColor = scheme.onSurfaceVariant,
+        checkmarkColor = scheme.onPrimary,
       ),
     )
     Text(label, color = palette.textPrimary, fontSize = 13.5.sp)
   }
+}
+
+/**
+ * Material 3 Expressive switch row with unified Rounded check/close thumb iconography and
+ * a full >=48dp accessible touch target.
+ */
+@Composable
+fun SarimSwitchRow(
+  checked: Boolean,
+  onCheckedChange: (Boolean) -> Unit,
+  label: String,
+  modifier: Modifier = Modifier,
+  supporting: String? = null,
+  leadingIcon: ImageVector? = null,
+  iconColor: Color? = null,
+  accentColor: Color? = null,
+  enabled: Boolean = true,
+  testTag: String = "switch_row",
+) {
+  val palette = LocalSarimPalette.current
+  val scheme = MaterialTheme.colorScheme
+  val activeColor = accentColor ?: scheme.primary
+  Row(
+    modifier = modifier
+      .fillMaxWidth()
+      .defaultMinSize(minHeight = 52.dp)
+      .clip(MaterialTheme.shapes.medium)
+      .testTag(testTag)
+      .clickable(enabled = enabled) { onCheckedChange(!checked) }
+      .padding(horizontal = if (leadingIcon != null) 14.dp else 4.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    if (leadingIcon != null) {
+      val tint = iconColor ?: activeColor
+      Surface(
+        shape = MaterialTheme.shapes.small,
+        color = lerp(scheme.surfaceContainerHigh, tint, 0.16f),
+        modifier = Modifier.size(36.dp),
+      ) {
+        Box(contentAlignment = Alignment.Center) {
+          Icon(leadingIcon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        }
+      }
+    }
+    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Text(
+        text = label,
+        color = palette.textPrimary,
+        fontSize = 13.5.sp,
+        fontWeight = if (leadingIcon != null) FontWeight.SemiBold else FontWeight.Medium,
+      )
+      if (!supporting.isNullOrBlank()) {
+        Text(
+          text = supporting,
+          color = palette.textMuted,
+          fontSize = 11.5.sp,
+          lineHeight = 15.sp,
+        )
+      }
+    }
+    Switch(
+      checked = checked,
+      onCheckedChange = if (enabled) onCheckedChange else null,
+      enabled = enabled,
+      thumbContent = {
+        Icon(
+          imageVector = if (checked) Icons.Rounded.Check else Icons.Rounded.Close,
+          contentDescription = null,
+          modifier = Modifier.size(SwitchDefaults.IconSize),
+        )
+      },
+      colors = SwitchDefaults.colors(
+        checkedThumbColor = scheme.onPrimary,
+        checkedTrackColor = activeColor,
+        checkedIconColor = activeColor,
+        uncheckedThumbColor = scheme.outline,
+        uncheckedTrackColor = scheme.surfaceContainerHighest,
+        uncheckedBorderColor = scheme.outlineVariant,
+        uncheckedIconColor = scheme.surfaceContainerHighest,
+      ),
+    )
+  }
+}
+
+/** Material 3 Expressive morphing loading indicator helper shared across dialogs and screens. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun SarimLoadingIndicator(
+  modifier: Modifier = Modifier,
+  color: Color = MaterialTheme.colorScheme.primary,
+  contained: Boolean = false,
+) {
+  val scheme = MaterialTheme.colorScheme
+  if (contained) {
+    ContainedLoadingIndicator(
+      modifier = modifier,
+      containerColor = lerp(scheme.surfaceContainerHigh, color, 0.22f),
+      indicatorColor = color,
+    )
+  } else {
+    LoadingIndicator(
+      modifier = modifier,
+      color = color,
+    )
+  }
+}
+
+/** Material 3 Expressive wavy progress indicator for quotas, collection ratios, and batch compaction. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun SarimLinearProgress(
+  progress: () -> Float,
+  modifier: Modifier = Modifier,
+  color: Color = MaterialTheme.colorScheme.primary,
+  trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+) {
+  LinearWavyProgressIndicator(
+    progress = progress,
+    modifier = modifier.fillMaxWidth(),
+    color = color,
+    trackColor = trackColor,
+  )
 }
 
 @Composable

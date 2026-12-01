@@ -16,7 +16,6 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -153,9 +152,8 @@ fun PasswordResetDialog(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-          CircularProgressIndicator(
-            modifier = Modifier.size(22.dp),
-            strokeWidth = 2.4.dp,
+          SarimLoadingIndicator(
+            modifier = Modifier.size(28.dp),
             color = palette.green,
           )
           Text("Checking your reset link…", color = palette.textMuted, fontSize = 14.sp)

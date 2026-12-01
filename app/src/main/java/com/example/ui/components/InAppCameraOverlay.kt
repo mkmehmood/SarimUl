@@ -438,10 +438,10 @@ fun InAppCameraOverlay(
               .testTag("camera_shutter_btn"),
           ) {
             if (capturing) {
-              CircularProgressIndicator(
+              @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+              LoadingIndicator(
                 color = Color.Black,
-                strokeWidth = 2.5.dp,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(28.dp),
               )
             }
           }

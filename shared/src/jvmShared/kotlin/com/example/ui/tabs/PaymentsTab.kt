@@ -342,9 +342,17 @@ fun PaymentsTab(
         )
 
         SarimFieldLabel(if (editingTxId != null) "Transaction Type (Locked while editing)" else "Transaction Type")
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          val scheme = MaterialTheme.colorScheme
-          PayTxType.entries.forEach { t ->
+        val scheme = MaterialTheme.colorScheme
+        @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+        ButtonGroup(
+          overflowIndicator = { menuState ->
+            ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
+          },
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        ) {
+          val types = PayTxType.entries
+          types.forEachIndexed { index, t ->
             val sel = t == txType
             val lockedOut = typeLocked(t)
             val c = when (t) {
@@ -352,45 +360,71 @@ fun PaymentsTab(
               PayTxType.PAYMENT_IN -> palette.green
               PayTxType.PAYMENT_OUT -> palette.amber
             }
-            val typeSource = remember { MutableInteractionSource() }
-            val (scale, corner) = rememberExpressivePress(typeSource, restCorner = 18.dp, pressedCorner = 12.dp, pressedScale = 0.97f)
-            val shape = RoundedCornerShape(corner)
-            Surface(
-              shape = shape,
-              color = if (sel) lerp(scheme.surfaceContainerHigh, c, 0.22f) else scheme.surfaceContainerHigh,
-              modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 56.dp)
-                .graphicsLayer { scaleX = scale; scaleY = scale }
-                .alpha(if (lockedOut) 0.4f else 1f)
-                .clip(shape)
-                .clickable(interactionSource = typeSource, indication = LocalIndication.current, enabled = !lockedOut) { txType = t }
-                .testTag("expense_type_${t.code.lowercase()}"),
-            ) {
-              Column(
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-              ) {
-                Text(
-                  t.title,
-                  color = if (sel) c else palette.textMuted,
-                  fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                  fontSize = 12.5.sp,
-                  textAlign = TextAlign.Center,
-                  lineHeight = 15.sp,
-                )
-                if (t.sub.isNotBlank()) {
-                  Text("(${t.sub})", color = if (sel) c.copy(alpha = 0.85f) else palette.textMuted, fontSize = 10.5.sp, textAlign = TextAlign.Center)
+            customItem(
+              buttonGroupContent = {
+                val shapes = when (index) {
+                  0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                  types.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                  else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                 }
-              }
-            }
+                val colors = ToggleButtonDefaults.toggleButtonColors(
+                  containerColor = scheme.surfaceContainerHigh,
+                  contentColor = palette.textMuted,
+                  checkedContainerColor = lerp(scheme.surfaceContainerHigh, c, 0.24f),
+                  checkedContentColor = c,
+                )
+                ToggleButton(
+                  checked = sel,
+                  onCheckedChange = { txType = t },
+                  enabled = !lockedOut,
+                  shapes = shapes,
+                  colors = colors,
+                  contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                  modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 56.dp)
+                    .testTag("expense_type_${t.code.lowercase()}"),
+                ) {
+                  Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                  ) {
+                    Text(
+                      t.title,
+                      fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                      fontSize = 12.sp,
+                      textAlign = TextAlign.Center,
+                      lineHeight = 14.sp,
+                      maxLines = 1,
+                    )
+                    if (t.sub.isNotBlank()) {
+                      Text(
+                        "(${t.sub})",
+                        fontSize = 10.sp,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                      )
+                    }
+                  }
+                }
+              },
+              menuContent = { menuState ->
+                DropdownMenuItem(
+                  text = { Text(if (t.sub.isNotBlank()) "${t.title} (${t.sub})" else t.title) },
+                  enabled = !lockedOut,
+                  onClick = {
+                    txType = t
+                    menuState.dismiss()
+                  },
+                )
+              },
+            )
           }
         }
 
         // Web hides `#expense-ledger-wrap` for operating expenses.
         if (txType != PayTxType.EXPENSE) {
-          SarimCheckboxRow(checked = addToLedger, onCheckedChange = { addToLedger = it }, label = "Add to Daily Ledger")
+          SarimSwitchRow(checked = addToLedger, onCheckedChange = { addToLedger = it }, label = "Add to Daily Ledger")
         }
 
         SarimPrimaryButton(

@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -129,6 +130,9 @@ fun AppAccountsScreen(
               selectedRoles = if (active && selectedRoles.size > 1) selectedRoles - role else selectedRoles + role
             },
             label = { Text(role.label) },
+            leadingIcon = if (active) {
+              { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+            } else null,
             modifier = Modifier
               .minimumInteractiveComponentSize()
               .testTag("acct_role_${role.name.lowercase()}"),
@@ -272,6 +276,9 @@ fun AppAccountsScreen(
                     enabled = !state.isAccountActionBusy,
                     onClick = { viewModel.toggleAccountRole(acct, roleKey) },
                     label = { Text(RolesHelper.ROLE_LABELS[roleKey] ?: roleKey, fontSize = 11.5.sp) },
+                    leadingIcon = if (active) {
+                      { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+                    } else null,
                     modifier = Modifier
                       .minimumInteractiveComponentSize()
                       .testTag("acct_chip_${targetUid}_$roleKey"),
@@ -864,9 +871,8 @@ fun CloseFinancialYearScreen(
     if (isProcessing) {
       SarimCard {
         Text("Processing: $stageText (${(progress * 100).toInt()}%)", color = palette.amber, fontWeight = FontWeight.Bold)
-        LinearProgressIndicator(
+        SarimLinearProgress(
           progress = { progress },
-          modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
           color = palette.red,
           trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )

@@ -226,9 +226,8 @@ fun CustomerDetailsScreen(
         }
       }
       if (custSales.size >= 3) {
-        LinearProgressIndicator(
+        SarimLinearProgress(
           progress = { pctReceived / 100f },
-          modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
           color = palette.green,
           trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
@@ -483,14 +482,12 @@ fun CustomerDetailsScreen(
             maxLength = 120,
             testTag = "mo_note",
           )
-          Row(
-            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text("Add to Daily Ledger", color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Switch(checked = moAddToLedger, onCheckedChange = { moAddToLedger = it })
-          }
+          SarimSwitchRow(
+            checked = moAddToLedger,
+            onCheckedChange = { moAddToLedger = it },
+            label = "Add to Daily Ledger",
+            testTag = "mo_add_to_ledger",
+          )
           Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SarimSecondaryButton("Cancel", onClick = { showMoneyOutDialog = false }, modifier = Modifier.weight(1f))
             SarimPrimaryButton(

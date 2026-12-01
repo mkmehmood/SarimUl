@@ -62,7 +62,7 @@ fun SarimNavigationDrawerContent(
       Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
           "GULL AND ZUBAIR",
-          color = palette.green,
+          color = scheme.primary,
           fontFamily = CinzelFontFamily,
           fontWeight = FontWeight.Bold,
           fontSize = 18.sp,
@@ -206,33 +206,46 @@ private fun DrawerItemRow(
 ) {
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
-  val fg = tint ?: if (selected) palette.green else palette.textPrimary
-  Surface(
+  val colors = if (tint != null) {
+    NavigationDrawerItemDefaults.colors(
+      selectedContainerColor = lerp(scheme.surfaceContainerHigh, tint, 0.22f),
+      selectedIconColor = tint,
+      selectedTextColor = tint,
+      unselectedContainerColor = Color.Transparent,
+      unselectedIconColor = tint,
+      unselectedTextColor = tint,
+    )
+  } else {
+    NavigationDrawerItemDefaults.colors(
+      selectedContainerColor = scheme.secondaryContainer,
+      selectedIconColor = scheme.onSecondaryContainer,
+      selectedTextColor = scheme.onSecondaryContainer,
+      unselectedContainerColor = Color.Transparent,
+      unselectedIconColor = scheme.onSurfaceVariant,
+      unselectedTextColor = scheme.onSurface,
+    )
+  }
+  NavigationDrawerItem(
+    label = {
+      Text(
+        text = label,
+        fontSize = 13.5.sp,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+      )
+    },
+    selected = selected,
+    onClick = onClick,
+    icon = {
+      Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp))
+    },
+    badge = if (badgeCount > 0) {
+      { SarimChip(badgeCount.toString(), palette.amber) }
+    } else null,
+    colors = colors,
+    shape = RoundedCornerShape(50),
     modifier = modifier
       .fillMaxWidth()
       .defaultMinSize(minHeight = 48.dp)
-      .clip(RoundedCornerShape(50))
-      .testTag(testTag)
-      .clickable(onClick = onClick),
-    shape = RoundedCornerShape(50),
-    color = if (selected) lerp(scheme.surfaceContainerHigh, palette.green, 0.22f) else Color.Transparent,
-  ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(20.dp))
-      Text(
-        text = label,
-        color = fg,
-        fontSize = 13.5.sp,
-        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-        modifier = Modifier.weight(1f),
-      )
-      if (badgeCount > 0) {
-        SarimChip(badgeCount.toString(), palette.amber)
-      }
-    }
-  }
+      .testTag(testTag),
+  )
 }
