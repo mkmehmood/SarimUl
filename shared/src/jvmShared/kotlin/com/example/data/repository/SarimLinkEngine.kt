@@ -1665,8 +1665,10 @@ object SarimLinkEngine {
     val activePay = payments.filter { !it.isDeleted && inRange(it.dateEpoch) }
     val paymentInCash = round2(activePay.filter { it.type == "PAYMENT_IN" && !it.isPayable }.sumOf { it.amount })
     val paymentOutCash = round2(activePay.filter { it.type == "PAYMENT_OUT" }.sumOf { it.amount })
+    // Operating expenses only: a payment row's `category` is its expense label (Rent, Equipment, ...),
+    // so only the IN/OUT cash-flow categories are excluded, never named operating categories.
     val expensesCash = round2(
-      activePay.filter { it.type == "EXPENSE" && (it.category.isNullOrBlank() || it.category == "operating") }.sumOf { it.amount }
+      activePay.filter { it.type == "EXPENSE" && !it.category.equals("IN", true) && !it.category.equals("OUT", true) }.sumOf { it.amount }
     )
     // Web skips year-close merged factory rows (`entry.isMerged`) when summing additional cost.
     val factoryAddCost = round2(
