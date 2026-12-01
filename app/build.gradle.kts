@@ -142,6 +142,10 @@ dependencies {
 }
 
 tasks.withType<Test>().configureEach {
+  // Robolectric downloads its Android jar at test time; Maven Central answers 429 on busy CI runners, so use the
+  // Google-hosted Central mirror (the jars are also cached in the workflows).
+  systemProperty("robolectric.dependency.repo.id", "central-mirror")
+  systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
   testLogging {
     events("failed")
     exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
