@@ -51,11 +51,20 @@ import kotlin.math.roundToInt
 import kotlin.math.sinh
 import kotlin.math.tan
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 private object OsmTileMemoryCache {
   val cache = object : LruCache<String, ImageBitmap>(72) {}
 }
+
+/** OSM's tile usage policy asks clients to keep to at most two simultaneous downloads. */
+private val OsmTileFetchGate = Semaphore(2)
+
+private class TileFailure(val count: Int, val retryAtMs: Long)
 
 /**
  * Android-native interactive OpenStreetMap slippy-tile street map for Rep Admin View.
@@ -84,6 +93,11 @@ fun RepOsmMapCard(
   var tileLoadSuccessCount by remember { mutableIntStateOf(0) }
   var tileLoadErrorCount by remember { mutableIntStateOf(0) }
   val inFlightTiles = remember { mutableStateMapOf<String, Boolean>() }
+  // Tile downloads run in this scope (not in the LaunchedEffect below) so that panning/zooming, which
+  // restarts that effect, can no longer cancel a download half-way and leave a permanent hole.
+  val tileScope = rememberCoroutineScope()
+  val tileFailures = remember { mutableMapOf<String, TileFailure>() }
+  var retryTick by remember { mutableIntStateOf(0) }
 
   fun fitToPins() {
     if (mappedPins.isEmpty()) {
@@ -142,20 +156,41 @@ fun RepOsmMapCard(
     }
   }
 
-  LaunchedEffect(visibleTiles) {
-    for ((z, _, wrappedAndY) in visibleTiles) {
+  LaunchedEffect(visibleTiles, retryTick) {
+    val now = System.currentTimeMillis()
+    // Centre tiles first: only two downloads run at once.
+    val ordered = visibleTiles.sortedBy { (_, txRaw, wrappedAndY) ->
+      hypot(txRaw + 0.5 - centerTileX, wrappedAndY.second + 0.5 - centerTileY)
+    }
+    for ((z, _, wrappedAndY) in ordered) {
       val (txWrapped, ty) = wrappedAndY
       val key = "$z/$txWrapped/$ty"
-      if (OsmTileMemoryCache.cache.get(key) == null && inFlightTiles[key] != true) {
-        inFlightTiles[key] = true
-        val loaded = fetchOsmTile(z, txWrapped, ty)
-        inFlightTiles.remove(key)
-        if (loaded != null) {
-          OsmTileMemoryCache.cache.put(key, loaded)
-          tileLoadSuccessCount++
-          loadedTileRevision++
-        } else {
-          tileLoadErrorCount++
+      if (OsmTileMemoryCache.cache.get(key) != null || inFlightTiles[key] == true) continue
+      val failure = tileFailures[key]
+      if (failure != null && now < failure.retryAtMs) continue
+      inFlightTiles[key] = true
+      tileScope.launch {
+        var retryDelayMs = 0L
+        try {
+          val loaded = OsmTileFetchGate.withPermit { fetchOsmTile(z, txWrapped, ty) }
+          if (loaded != null) {
+            OsmTileMemoryCache.cache.put(key, loaded)
+            tileFailures.remove(key)
+            tileLoadSuccessCount++
+            loadedTileRevision++
+          } else {
+            val count = (tileFailures[key]?.count ?: 0) + 1
+            retryDelayMs = (1_500L shl (count - 1).coerceAtMost(4)).coerceAtMost(20_000L)
+            tileFailures[key] = TileFailure(count, System.currentTimeMillis() + retryDelayMs)
+            tileLoadErrorCount++
+          }
+        } finally {
+          // Always release the slot, even when cancelled, or this tile would never be requested again.
+          inFlightTiles.remove(key)
+        }
+        if (retryDelayMs > 0L) {
+          delay(retryDelayMs)
+          retryTick++
         }
       }
     }
@@ -188,9 +223,6 @@ fun RepOsmMapCard(
         .clipToBounds()
         .onSizeChanged { canvasSize = it },
     ) {
-      @Suppress("UNUSED_EXPRESSION")
-      loadedTileRevision
-
       Canvas(
         modifier = Modifier
           .fillMaxSize()
@@ -234,6 +266,10 @@ fun RepOsmMapCard(
             }
           },
       ) {
+        // Read inside the draw block so a tile arriving late repaints the canvas immediately.
+        @Suppress("UNUSED_EXPRESSION")
+        loadedTileRevision
+
         val w = size.width
         val h = size.height
 
@@ -443,8 +479,8 @@ private fun tileYToLat(y: Double, n: Double): Double {
 private suspend fun fetchOsmTile(z: Int, x: Int, y: Int): ImageBitmap? = withContext(Dispatchers.IO) {
   runCatching {
     val conn = (java.net.URI("https://tile.openstreetmap.org/$z/$x/$y.png").toURL().openConnection() as HttpURLConnection).apply {
-      connectTimeout = 5_000
-      readTimeout = 6_000
+      connectTimeout = 8_000
+      readTimeout = 10_000
       setRequestProperty("User-Agent", "SarimDealersApp/1.0 (https://sarim.app)")
     }
     try {
