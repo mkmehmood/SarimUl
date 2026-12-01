@@ -1573,6 +1573,23 @@ object SarimLinkEngine {
     val productionStockNet: Double get() = productionValue - soldStockValue + returnedStockValue
   }
 
+  /** Web only knows `paymentType`; Kotlin also flags cash-flow rows through `mode` / booleans. */
+  private fun webPaymentType(s: SaleTransactionEntity): String = when {
+    s.isCollection || s.mode == "COLLECTION" -> "COLLECTION"
+    s.isMoneyOut || s.mode == "MONEY_OUT" -> "MONEY_OUT"
+    else -> s.paymentType
+  }
+
+  /** Web `sale.salesRep && sale.salesRep !== 'NONE'`; Kotlin stores "Direct" for direct sales. */
+  private fun isWebRepLinked(s: SaleTransactionEntity): Boolean =
+    s.isRepSale || (s.repName.isNotBlank() && !s.repName.equals("Direct", true) && !s.repName.equals("NONE", true))
+
+  /** Web `collectionPartialCash`: partial (non-full) allocations received against an unpaid credit sale. */
+  private fun webCollectionPartialCash(s: SaleTransactionEntity): Double {
+    if (s.creditReceived) return 0.0
+    return round2(JsonCodecs.decodeCollectionAllocs(s.collectionAllocsJson).filter { !it.full }.sumOf { it.amount })
+  }
+
   fun computeCashInHandBreakdown(
     sales: List<SaleTransactionEntity>,
     settlements: List<CalculatorSettlementEntity>,
@@ -1595,33 +1612,48 @@ object SarimLinkEngine {
       productions.filter { !it.isDeleted && inRange(it.dateEpoch) }.forEach { p ->
         if (p.isReturn) returnedStockValue += p.totalValue else productionValue += p.totalValue
       }
-      // Web `soldStockValue`: every real sale row (cash, credit or rep-linked); cash-flow rows count 0.
-      soldStockValue = sales.filter {
-        !it.isDeleted && inRange(it.dateEpoch) && it.mode == "SALE" && !it.isCollection && !it.isMoneyOut &&
-          it.paymentType != "PARTIAL_PAYMENT" && it.paymentType != "COLLECTION" && it.paymentType != "MONEY_OUT" &&
-          it.paymentType != "REP_RETURN"
-      }.sumOf { it.totalValue }
     }
     productionValue = round2(productionValue)
     returnedStockValue = round2(returnedStockValue)
+    // Port of web `calculateNetCash` (modules/utilities-sales.js): one pass over the sales rows that
+    // yields sold-stock value and sales cash together. Collection rows add only the cash left after
+    // allocation (their totalValue) minus expired credit; the allocated part already lives on the parent
+    // credit sale as partial cash. Using the full collected amount here double counted cash.
+    var salesCashRaw = 0.0
+    soldStockValue = 0.0
+    sales.filter { !it.isDeleted && inRange(it.dateEpoch) }.forEach { s ->
+      val v = s.totalValue
+      val pt = webPaymentType(s)
+      val repLinked = isWebRepLinked(s)
+      when {
+        pt == "CREDIT" && !s.creditReceived -> {
+          salesCashRaw += webCollectionPartialCash(s)
+          soldStockValue += v
+        }
+        repLinked -> soldStockValue += v
+        (pt == "CASH" || s.creditReceived) && pt != "COLLECTION" && pt != "PARTIAL_PAYMENT" && pt != "MONEY_OUT" -> {
+          salesCashRaw += v
+          soldStockValue += v
+        }
+        pt == "COLLECTION" -> salesCashRaw += v - s.expiredAllocated
+        pt == "PARTIAL_PAYMENT" -> salesCashRaw += v
+        pt == "MONEY_OUT" -> salesCashRaw -= v
+      }
+    }
     soldStockValue = round2(soldStockValue)
-    val activeSales = sales.filter { !it.isDeleted && !it.isRepSale && inRange(it.dateEpoch) }
-    val salesCash = round2(activeSales.filter { it.mode == "SALE" && it.paymentType == "CASH" }.sumOf { it.totalValue })
-    val collectionsCash = round2(
-      activeSales.filter { it.mode == "COLLECTION" || it.isCollection }.sumOf { s ->
-        s.collectedAmount.takeIf { it > 0.0 } ?: s.amountReceived.takeIf { it > 0.0 } ?: s.totalValue
-      }
-    )
-    val moneyOutCash = round2(
-      activeSales.filter { it.mode == "MONEY_OUT" || it.isMoneyOut }.sumOf { s ->
-        s.collectedAmount.takeIf { it > 0.0 } ?: s.amountReceived.takeIf { it > 0.0 } ?: s.totalValue
-      }
-    )
+    if (productions == null) soldStockValue = 0.0
+    // Whole web "sales cash" lives in salesCash; the two legacy fields stay 0 so callers that sum
+    // salesCash + collectionsCash - moneyOutCash still get the web figure.
+    val salesCash = round2(salesCashRaw)
+    val collectionsCash = 0.0
+    val moneyOutCash = 0.0
     val calcCash = round2(settlements.filter { !it.isDeleted && inRange(it.dateEpoch) }.sumOf { it.receivedCash })
     val activePay = payments.filter { !it.isDeleted && inRange(it.dateEpoch) }
     val paymentInCash = round2(activePay.filter { it.type == "PAYMENT_IN" && !it.isPayable }.sumOf { it.amount })
     val paymentOutCash = round2(activePay.filter { it.type == "PAYMENT_OUT" }.sumOf { it.amount })
-    val expensesCash = round2(activePay.filter { it.type == "EXPENSE" }.sumOf { it.amount })
+    val expensesCash = round2(
+      activePay.filter { it.type == "EXPENSE" && (it.category.isNullOrBlank() || it.category == "operating") }.sumOf { it.amount }
+    )
     val factoryAddCost = round2(factoryBatches.filter { !it.isDeleted && inRange(it.dateEpoch) }.sumOf { it.additionalCost })
     val net = round2(
       productionValue - soldStockValue + returnedStockValue +
@@ -1659,18 +1691,21 @@ object SarimLinkEngine {
   ): OutstandingCredits {
     fun inRange(epoch: Long) = epoch >= cutoffEpoch && epoch <= endEpoch
     var salesCredits = 0.0
-    sales.filter { !it.isDeleted && !it.isRepSale && inRange(it.dateEpoch) }.forEach { s ->
-      val value = s.collectedAmount.takeIf { it > 0.0 } ?: s.amountReceived.takeIf { it > 0.0 } ?: s.totalValue
+    sales.filter { !it.isDeleted && inRange(it.dateEpoch) }.forEach { s ->
+      val v = s.totalValue
+      val pt = webPaymentType(s)
       when {
-        s.mode == "COLLECTION" || s.isCollection -> salesCredits -= value
-        s.mode == "MONEY_OUT" || s.isMoneyOut -> salesCredits += value
-        s.paymentType == "PARTIAL_PAYMENT" -> salesCredits -= value
-        s.mode == "SALE" && s.paymentType == "CREDIT" && !s.creditReceived ->
-          salesCredits += (s.totalValue - s.partialPaymentReceived).coerceAtLeast(0.0)
+        pt == "CREDIT" && !s.creditReceived -> salesCredits += (v - s.partialPaymentReceived).coerceAtLeast(0.0)
+        isWebRepLinked(s) -> if (!s.creditReceived) salesCredits += (v - s.partialPaymentReceived).coerceAtLeast(0.0)
+        (pt == "CASH" || s.creditReceived) && pt != "COLLECTION" && pt != "PARTIAL_PAYMENT" && pt != "MONEY_OUT" -> Unit
+        pt == "COLLECTION" -> salesCredits -= v
+        pt == "PARTIAL_PAYMENT" -> salesCredits -= v
+        pt == "MONEY_OUT" -> salesCredits += v
       }
     }
+    // Web: calculatorCredit = max(0, totalIssued - totalRecovered)
     val calc = settlements.filter { !it.isDeleted && inRange(it.dateEpoch) }
-      .sumOf { it.creditIssuedValue - it.recoveredCredit }
+      .sumOf { it.creditIssuedValue - it.recoveredCredit }.coerceAtLeast(0.0)
     return OutstandingCredits(round2(salesCredits), round2(calc))
   }
 

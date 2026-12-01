@@ -202,6 +202,38 @@ object SarimMetricsEngine {
     }
   }
 
+
+  /** Port of the supplier-payable section of web `calculateNetCash`. */
+  private fun webSupplierPayables(
+    materials: List<RawMaterialEntity>,
+    payments: List<PaymentTransactionEntity>,
+  ): Double {
+    fun txMaterialIds(t: PaymentTransactionEntity): Set<String> {
+      val ids = linkedSetOf<String>()
+      t.materialId?.takeIf { it.isNotBlank() }?.let { ids += it }
+      Regex("\"([^\"]+)\"").findAll(t.materialIdsJson).forEach { ids += it.groupValues[1] }
+      return ids
+    }
+    fun hasLiveInvoice(m: RawMaterialEntity): Boolean {
+      val sid = m.supplierId ?: return false
+      return payments.any { t -> t.isPayable && t.type == "PAYMENT_IN" && t.entityId == sid && m.id in txMaterialIds(t) }
+    }
+    var total = 0.0
+    materials.forEach { m ->
+      val pending = m.paymentStatus == "pending" || m.paymentStatus.isBlank()
+      if (!pending) return@forEach
+      if (!m.supplierId.isNullOrBlank()) {
+        if (m.pendingSupplierAmount > 0.0 && hasLiveInvoice(m)) total += m.pendingSupplierAmount
+      } else if (!m.purchasesTracked && m.pendingSupplierAmount > 0.0) {
+        total += m.pendingSupplierAmount
+      }
+    }
+    payments.forEach { t ->
+      if (!t.isExpense && t.isPayable && t.type == "PAYMENT_IN" && t.supplierCreditAmount > 0.0) total += t.supplierCreditAmount
+    }
+    return total
+  }
+
   fun compute(
     stores: List<StoreEntity>,
     materials: List<RawMaterialEntity>,
@@ -1121,13 +1153,23 @@ object SarimMetricsEngine {
 
     val ledgerInAll = ledger.filter { it.type == "IN" }.sumOf { it.amount }
     val ledgerOutAll = ledger.filter { it.type == "OUT" }.sumOf { it.amount }
-    val directRec = customers.filter { !it.isRepCustomer && it.currentCredit > 0.0 }.sumOf { it.currentCredit }
-    val repRec = customers.filter { it.isRepCustomer && it.currentCredit > 0.0 }.sumOf { it.currentCredit }
-    val supPay = materials.sumOf { it.pendingSupplierAmount }
+    // Receivables come from the sales ledger (web calculateNetCash), not stored customer balances.
+    val webCredits = com.example.data.repository.SarimLinkEngine.computeOutstandingCredits(
+      sales = sales,
+      settlements = emptyList(),
+    )
+    val supPay = webSupplierPayables(materials.filter { !it.isDeleted }, payments.filter { !it.isDeleted })
     val entPay = entities.filter { it.currentBalance > 0.0 }.sumOf { it.currentBalance }
+    // Web computeUnitPools: available = max(0, produced - consumed) per formula, from factory batches
+    // and production rows, instead of a stored per-formula counter.
+    val producedUnits = factoryBatches.filter { !it.isDeleted && it.store.isNotBlank() && it.unitsProduced > 0.0 && it.formulaId.isNotBlank() }
+      .groupBy { it.formulaId }.mapValues { (_, l) -> l.sumOf { it.unitsProduced } }
+    val consumedUnits = production.filter { !it.isDeleted && !it.isReturn && it.formulaId.isNotBlank() && it.formulaUnitsUsed > 0.0 }
+      .groupBy { it.formulaId }.mapValues { (_, l) -> l.sumOf { it.formulaUnitsUsed } }
     val formulaUnitInv = formulas.sumOf { f ->
       val unitCost = formulaSummaries[f.id]?.totalCostPerUnit ?: 0.0
-      f.unitsAvailable * unitCost
+      val available = ((producedUnits[f.id] ?: 0.0) - (consumedUnits[f.id] ?: 0.0)).coerceAtLeast(0.0)
+      available * unitCost
     }
 
     return BusinessSnapshot(
@@ -1159,8 +1201,8 @@ object SarimMetricsEngine {
       cashInHandBalance = ledgerInAll - ledgerOutAll,
       rawInventoryValue = totalStockVal,
       formulaUnitsInventoryValue = formulaUnitInv,
-      directReceivables = directRec,
-      repReceivables = repRec,
+      directReceivables = webCredits.salesTabCredits,
+      repReceivables = com.example.data.repository.SarimLinkEngine.computeOutstandingCredits(sales = emptyList(), settlements = settlements).calculatorCredits,
       supplierPayables = supPay,
       entityPayables = entPay,
       recentActivity = recentActivity,
