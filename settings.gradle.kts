@@ -20,9 +20,9 @@ develocity {
   buildScan {
     termsOfUseUrl.set("https://gradle.com/help/legal-terms-of-use")
     termsOfUseAgree.set("yes")
-    // Publish a Build Scan only from GitHub Actions and only when the build fails
+    // Publish a Build Scan from every GitHub Actions build
     // (scans.gradle.com links are public to anyone who has the URL).
-    publishing.onlyIf { System.getenv("CI") != null && it.buildResult.failures.isNotEmpty() }
+    publishing.onlyIf { System.getenv("CI") != null }
     uploadInBackground.set(false)
   }
 }
