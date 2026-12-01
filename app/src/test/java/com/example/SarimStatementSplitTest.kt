@@ -4,6 +4,8 @@ import com.example.data.local.SaleTransactionEntity
 import com.example.data.repository.SarimLinkEngine
 import com.example.util.TxOrder
 import com.example.data.local.CustomerEntity
+import com.example.data.local.PaymentEntityRecord
+import com.example.data.local.PaymentTransactionEntity
 import com.example.util.StatementData
 import com.example.util.StatementKind
 import org.junit.Assert.assertEquals
@@ -73,5 +75,16 @@ class SarimStatementSplitTest {
     val live = SarimLinkEngine.partyBalance("Ali", sales)
     val closing = spec.lines.last().balance.replace(",", "").toDouble()
     assertEquals(live, closing, 0.01)
+  }
+
+  @Test
+  fun entityLiveBalancesWalkForwardAndCloseAtTheLiveBalance() {
+    val ent = PaymentEntityRecord(id = "e1", name = "Supplier", currentBalance = 700.0)
+    val day = 86_400_000L
+    val tIn = PaymentTransactionEntity(id = "t1", dateEpoch = 1_700_000_000_000L, type = "PAYMENT_IN", entityOrExpenseName = "Supplier", entityId = "e1", amount = 300.0)
+    val tOut = PaymentTransactionEntity(id = "t2", dateEpoch = 1_700_000_000_000L + day, type = "PAYMENT_OUT", entityOrExpenseName = "Supplier", entityId = "e1", amount = 100.0)
+    val m = StatementData.entityLiveBalances(ent, listOf(tOut, tIn))
+    assertEquals(800.0, m.getValue("t1"), 0.001) // opening 500, +300 in
+    assertEquals(700.0, m.getValue("t2"), 0.001) // -100 out = live balance
   }
 }

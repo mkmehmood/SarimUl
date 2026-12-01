@@ -99,18 +99,7 @@ fun EntityDetailsScreen(
 
   // Web: running "balance after" per entry, walked oldest → newest and anchored on the live balance.
   val ledgerRows = remember(txs, transferByDocId, entity.currentBalance) {
-    fun delta(t: PaymentTransactionEntity) = when (t.type) {
-      "PAYMENT_IN" -> t.amount
-      "PAYMENT_OUT" -> -t.amount
-      else -> 0.0
-    }
-    val asc = txs.sortedWith(compareBy<PaymentTransactionEntity>({ SarimFormat.startOfDay(it.dateEpoch) }, { it.createdAt }))
-    var run = entity.currentBalance - asc.sumOf { delta(it) }
-    val balAfter = HashMap<String, Double>()
-    asc.forEach { t ->
-      run += delta(t)
-      balAfter[t.id] = run
-    }
+    val balAfter = StatementData.entityLiveBalances(entity, txs)
     txs.map { t ->
       val isIn = t.type == "PAYMENT_IN"
       val transfer = transferByDocId[t.id]

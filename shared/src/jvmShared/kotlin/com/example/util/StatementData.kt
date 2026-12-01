@@ -248,17 +248,37 @@ object StatementData {
     )
   }
 
-  /** Balance after each of the entity's payments, rebuilt backwards from the entity's current balance. */
-  private fun entityBalances(entity: PaymentEntityRecord, txs: List<PaymentTransactionEntity>): List<Pair<PaymentTransactionEntity, Double>> {
-    val sorted = txs.filter { !it.isDeleted && (it.type == "PAYMENT_IN" || it.type == "PAYMENT_OUT") }.sortedWith(payOrder())
-    var bal = entity.currentBalance
-    val out = ArrayList<Pair<PaymentTransactionEntity, Double>>(sorted.size)
-    for (i in sorted.indices.reversed()) {
-      out.add(sorted[i] to bal)
-      bal -= if (sorted[i].type == "PAYMENT_IN") sorted[i].amount else -sorted[i].amount
+  private fun entityDelta(t: PaymentTransactionEntity): Double = when (t.type) {
+    "PAYMENT_IN" -> t.amount
+    "PAYMENT_OUT" -> -t.amount
+    else -> 0.0
+  }
+
+  /** Entity rows in ledger order (day, then entry time): the single order every entity screen / PDF / SMS / image uses. */
+  private fun entityLedgerOrder() =
+    compareBy<PaymentTransactionEntity>({ SarimFormat.startOfDay(it.dateEpoch) }, { it.createdAt })
+
+  /**
+   * Live "balance after" of every entity transaction, walked oldest to newest and anchored on the entity's live
+   * balance, so the last row always equals the live balance. Shared by the entity screen, statement PDF / SMS and
+   * the day invoice image so they can never disagree.
+   */
+  fun entityLiveBalances(entity: PaymentEntityRecord, txs: List<PaymentTransactionEntity>): Map<String, Double> {
+    val asc = txs.filter { !it.isDeleted }.sortedWith(entityLedgerOrder())
+    var run = SarimLinkEngine.round2(entity.currentBalance - asc.sumOf { entityDelta(it) })
+    val out = HashMap<String, Double>(asc.size * 2)
+    asc.forEach { t ->
+      run = SarimLinkEngine.round2(run + entityDelta(t))
+      out[t.id] = run
     }
-    out.reverse()
     return out
+  }
+
+  private fun entityBalances(entity: PaymentEntityRecord, txs: List<PaymentTransactionEntity>): List<Pair<PaymentTransactionEntity, Double>> {
+    val live = entityLiveBalances(entity, txs)
+    return txs.filter { !it.isDeleted && (it.type == "PAYMENT_IN" || it.type == "PAYMENT_OUT") }
+      .sortedWith(entityLedgerOrder())
+      .map { it to (live[it.id] ?: entity.currentBalance) }
   }
 
   private fun entityBalText(b: Double, hide: Boolean) = when {
