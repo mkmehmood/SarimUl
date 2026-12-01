@@ -129,6 +129,18 @@ jobs:
           set -o pipefail
           gradle :app:testDebugUnitTest assembleRelease assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
 
+      - name: Show Build Scan link
+        if: always()
+        shell: bash
+        run: |
+          url=$(grep -ho 'https://[a-z.]*gradle.com/s/[A-Za-z0-9]*' build.log | tail -1)
+          if [ -n "$url" ]; then
+            echo "::notice title=Gradle Build Scan::$url"
+            echo "### Gradle Build Scan: $url" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::No Build Scan link found in build.log"
+          fi
+
       - name: Surface Gradle errors as annotations
         if: failure()
         run: |
