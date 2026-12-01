@@ -338,6 +338,7 @@ class SarimLinksAndGuardsTest {
       runBlocking { repo.deleteFactoryBatch(batch.id) }
     }
 
+    repo.saveCustomer(null, "Zaid", "", "", 0.0, null, "", "", false, "")
     // Sale of 10kg on same day reprices when production gross weight changes
     val sale = repo.saveSaleOrCollection(
       editingId = null,
@@ -367,6 +368,7 @@ class SarimLinksAndGuardsTest {
     assertTrue(repricedSale.totalCost < sale.totalCost)
 
     // Cash guard on PAYMENT_IN delete: add cash IN 1000 then spend it via EXPENSE so netCash drops -> deleting PAYMENT_IN blocked
+    repo.savePaymentEntity(null, "Investor", "", "Cash", "", "CREDIT", 0.0, "")
     val pIn = repo.savePaymentTransaction(null, now, "PAYMENT_IN", "Investor", 1000.0, "", "", false)
     val breakBeforeSpend = SarimLinkEngine.computeCashInHandBreakdown(dao.getAllSales(), dao.getAllSettlements(), dao.getAllPaymentTransactions(), dao.getAllFactoryBatches(), productions = dao.getAllProductionEntries())
     // Spend all cash + leave < pIn.amount remaining net cash
@@ -530,6 +532,7 @@ class SarimLinksAndGuardsTest {
       inDocId = SarimUuid.generateUUID("p_in", tsMs = now),
     )
     dao.upsertStockTransfer(transfer)
+    repo.saveCustomer(null, "C_S2", "", "", 0.0, null, "", "", false, "")
     repo.saveSaleOrCollection(null, now, "SALE", "C_S2", "", "Direct", s2, 15.0, 100.0, "CASH", 0.0, 0.0, 0.0, false, false)
 
     // Deleting stock transfer must be blocked because s2 already sold 15 kg
@@ -539,6 +542,7 @@ class SarimLinksAndGuardsTest {
       )
     )
     // Deleting production entry in s1 must be blocked because 20 kg was transferred out (and remaining would go negative)
+    repo.saveCustomer(null, "C_S1", "", "", 0.0, null, "", "", false, "")
     repo.saveSaleOrCollection(null, now, "SALE", "C_S1", "", "Direct", s1, 40.0, 100.0, "CASH", 0.0, 0.0, 0.0, false, false)
     assertNotNull(
       SarimLinkEngine.getProductionDeleteBlockReason(
