@@ -102,7 +102,7 @@ class AuthSessionAndSyncFreshnessTest {
     override fun shareTextFile(fileName: String, mimeType: String, title: String, content: String): Boolean = false
   }
 
-  private class FakeCloud(
+  private open class FakeCloud(
     var user: SyncUser? = null,
     var sessionResult: SessionCheckResult = SessionCheckResult.OfflineFallback,
   ) : CloudBackend {
@@ -277,6 +277,46 @@ class AuthSessionAndSyncFreshnessTest {
       assertTrue(signedOutCalled)
       assertFalse(afterLogout.isOfflineSession)
       assertEquals(null, prefs.readCachedAccountSession())
+    } finally {
+      db.close()
+    }
+  }
+
+  @Test
+  fun logoutDialogAppearsImmediatelyWithoutWaitingForNetworkSync() = runBlocking {
+    val db = openTestDb("sarim-logout-fast-test")
+    try {
+      val dao = db.dao()
+      val validSession = AccountSessionInfo(
+        uid = "u_admin_fast",
+        email = "admin@sarim.test",
+        name = "Admin Fast",
+        roles = listOf("admin"),
+        approved = true,
+      )
+      val prefs = InMemoryPrefs(UserPrefs(cachedSessionJson = validSession.toJson()))
+      val platform = FakePlatform(online = true)
+      val fakeUser = object : SyncUser {
+        override val uid: String = "u_admin_fast"
+        override val displayName: String = "Admin Fast"
+        override val email: String = "admin@sarim.test"
+      }
+      val cloud = object : FakeCloud(
+        user = fakeUser,
+        sessionResult = SessionCheckResult.Allowed(validSession),
+      ) {
+        override suspend fun fetchCollectionDocs(collectionName: String): Result<List<Pair<String, Map<String, Any>>>> {
+          delay(15_000L)
+          return Result.success(emptyList())
+        }
+      }
+      val vm = SarimViewModel(SarimDependencies(dao, prefs, cloud, platform))
+      vm.dismissSplash()
+      awaitCondition(vm) { !it.showSplash && it.isAuthenticated && !it.isOfflineSession }
+
+      vm.logout {}
+      val dialogNow = vm.uiState.value.activeDialog
+      assertEquals("Logout", dialogNow?.title)
     } finally {
       db.close()
     }
