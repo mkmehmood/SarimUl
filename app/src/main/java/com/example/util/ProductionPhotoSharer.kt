@@ -27,19 +27,8 @@ import kotlinx.coroutines.withContext
  * saves JPEG files into cache, copies summary text to the clipboard, and shares multi-file intents.
  */
 object ProductionPhotoSharer {
-  fun buildCaptionLines(entry: ProductionEntryEntity, privacyHidden: Boolean): List<String> {
-    val dateLabel = entry.dateStr.ifBlank { SarimFormat.dateInput(entry.dateEpoch) }
-    val storeLabel = entry.storeName.ifBlank { entry.storeKey }
-    return buildList {
-      add("$storeLabel · $dateLabel")
-      add(
-        "Gross: ${SarimFormat.formatKg(entry.grossWeightKg)} | Container: ${SarimFormat.formatKg(entry.containerWeightKg)} | Net: ${SarimFormat.formatKg(entry.netWeightKg)}",
-      )
-      if (!privacyHidden) {
-        add("Value: ${SarimFormat.formatRs(entry.totalValue, false, false)}")
-      }
-    }
-  }
+  fun buildCaptionLines(entry: ProductionEntryEntity, privacyHidden: Boolean): List<String> =
+    SarimProductionCaptions.buildCaptionLines(entry, privacyHidden)
 
   /** Statement-style (Urdu, RTL) message shared with the photos: same builder as statements / SMS. */
   fun formatSummaryText(entries: List<ProductionEntryEntity>, privacyHidden: Boolean): String =

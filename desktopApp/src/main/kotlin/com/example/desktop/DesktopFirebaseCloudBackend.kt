@@ -237,6 +237,9 @@ class DesktopFirebaseCloudBackend(
     else -> fallback.ifBlank { "Authentication failed." }
   }
 
+  override suspend fun signInWithCredentials(email: String, password: String): Result<SyncUser> =
+    signInWithEmailPassword(email, password)
+
   suspend fun signInWithEmailPassword(email: String, password: String): Result<SyncUser> {
     if (!isFirebaseConfigured) {
       return Result.failure(IllegalStateException("Firebase is not configured. Check app/google-services.json."))

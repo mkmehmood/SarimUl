@@ -300,6 +300,10 @@ sealed class SarimRoute(
 }
 
 sealed interface SarimNavAction {
-  data class Navigate(val route: String, val popUpToStart: Boolean = false) : SarimNavAction
+  data class Navigate(
+    val route: String,
+    val popUpToStart: Boolean = false,
+    val clearSubScreens: Boolean = false,
+  ) : SarimNavAction
   data object PopBack : SarimNavAction
 }

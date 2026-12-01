@@ -43,6 +43,7 @@ import com.example.util.SarimFormat
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
 import java.util.Calendar
+import kotlinx.coroutines.launch
 
 /** Web `#btn-category-operating / -in / -out` toggle group in the Transaction Manager. */
 private enum class PayTxType(val label: String, val title: String, val sub: String, val code: String) {
@@ -133,6 +134,7 @@ fun PaymentsTab(
   var unifiedPeriod by remember { mutableStateOf(UnifiedPeriod.MONTH) }
   var editingTxId by remember { mutableStateOf<String?>(null) }
   var sheetPayment by remember { mutableStateOf<PaymentTransactionEntity?>(null) }
+  val scope = rememberCoroutineScope()
   val listState = androidx.compose.foundation.lazy.rememberLazyListState()
   var prevDayRef by remember { mutableLongStateOf(state.currentLocalDayEpoch) }
 
@@ -207,6 +209,7 @@ fun PaymentsTab(
       descriptionText = p.description
       photoUris = if (p.photoUri.isNotBlank()) listOf(p.photoUri) else emptyList()
       addToLedger = p.addToLedger
+      scope.launch { listState.animateScrollToItem(0) }
     }
   }
 

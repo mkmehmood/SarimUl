@@ -1,23 +1,14 @@
 package com.example.ui.shell
 
-import android.content.Context
-import android.hardware.biometrics.BiometricPrompt
-import android.os.Build
-import android.os.CancellationSignal
-import android.util.Patterns
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -30,21 +21,18 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.credentials.CredentialManager
-import com.example.R
-import com.example.data.remote.FirebaseSyncManager
-import com.example.data.remote.UnifiedAuthOutcome
+import com.example.data.remote.CloudBackend
+import com.example.data.remote.SyncUser
+import com.example.ui.components.AuthSignInOutcome
 import com.example.ui.components.ForgotPasswordDialog
 import com.example.ui.components.SarimCallout
+import com.example.ui.components.SarimPlatformUiHooks
 import com.example.ui.components.SarimPrimaryButton
 import com.example.ui.components.SarimSecondaryButton
 import com.example.ui.components.SarimTextField
@@ -52,18 +40,24 @@ import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import kotlinx.coroutines.launch
 
+private val AUTH_EMAIL_REGEX = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
+
+/**
+ * Shared multiplatform sign-in screen backed by [SarimPlatformUiHooks.rememberAuthController]
+ * and optional [SarimPlatformUiHooks.brandLogo].
+ */
 @Composable
 fun AuthScreen(
   savedEmail: String,
-  syncManager: FirebaseSyncManager,
+  cloud: CloudBackend,
   authErrorMessage: String? = null,
   onClearAuthError: () -> Unit = {},
-  onGoogleAuthSuccess: () -> Unit,
+  onAuthSuccess: (SyncUser?) -> Unit,
+  onExit: (() -> Unit)? = null,
 ) {
-  val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val palette = LocalSarimPalette.current
-  val credentialManager = remember(context) { CredentialManager.create(context) }
+  val authController = SarimPlatformUiHooks.rememberAuthController(cloud, onAuthSuccess)
 
   var email by remember(savedEmail) { mutableStateOf(savedEmail) }
   var password by remember { mutableStateOf("") }
@@ -79,15 +73,9 @@ fun AuthScreen(
     }
   }
 
-  LaunchedEffect(Unit) {
+  LaunchedEffect(authController, authErrorMessage) {
     if (authErrorMessage.isNullOrBlank()) {
-      syncManager.attemptAutoSignIn(
-        context = context,
-        credentialManager = credentialManager,
-        scope = scope,
-        onAuthSuccess = onGoogleAuthSuccess,
-        onUnauthenticated = {},
-      )
+      authController.attemptAutoSignIn()
     }
   }
 
@@ -101,7 +89,7 @@ fun AuthScreen(
 
   fun validateEmailAndPassword(): Boolean {
     val cleanEmail = email.trim()
-    if (cleanEmail.isEmpty() || !Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches()) {
+    if (cleanEmail.isEmpty() || !AUTH_EMAIL_REGEX.matches(cleanEmail)) {
       errorMessage = "Enter a valid email address."
       return false
     }
@@ -112,11 +100,13 @@ fun AuthScreen(
     return true
   }
 
-  Box(
+  BoxWithConstraints(
     modifier = Modifier
       .fillMaxSize()
       .background(palette.background),
   ) {
+    val screenW = maxWidth
+    val screenH = maxHeight
     Canvas(modifier = Modifier.fillMaxSize()) {
       drawCircle(
         brush = Brush.radialGradient(
@@ -148,40 +138,36 @@ fun AuthScreen(
       verticalArrangement = Arrangement.Center,
     ) {
       val scheme = MaterialTheme.colorScheme
-      // Brand logo, same as the web `.auth-screen .auth-logo`: white 24dp card, full artwork (contain), soft shadow
-      // and a 4dp translucent white ring; width min(86vw, 400) / min(70vw, 260) on short screens / min(86vw, 340) on wide ones.
-      val cfg = androidx.compose.ui.platform.LocalConfiguration.current
-      val logoW = when {
-        cfg.screenWidthDp >= 560 -> minOf(340.dp, (cfg.screenWidthDp * 0.86f).dp)
-        cfg.screenHeightDp <= 720 -> minOf(260.dp, (cfg.screenWidthDp * 0.70f).dp)
-        else -> minOf(400.dp, (cfg.screenWidthDp * 0.86f).dp)
-      }
-      Box(
-        modifier = Modifier
-          .width(logoW + 8.dp)
-          .shadow(
-            elevation = 18.dp,
-            shape = RoundedCornerShape(28.dp),
-            ambientColor = Color.Black.copy(alpha = 0.22f),
-            spotColor = Color.Black.copy(alpha = 0.22f),
-          )
-          .clip(RoundedCornerShape(28.dp))
-          .background(Color.White.copy(alpha = 0.9f))
-          .padding(4.dp),
-      ) {
-        Image(
-          painter = painterResource(id = R.drawable.brand_logo),
-          contentDescription = "Gull And Zubair Naswar Dealers",
-          contentScale = ContentScale.Fit,
+      val logoRenderer = SarimPlatformUiHooks.brandLogo
+      if (logoRenderer != null) {
+        val logoW = when {
+          screenW >= 560.dp -> minOf(340.dp, screenW * 0.86f)
+          screenH <= 720.dp -> minOf(260.dp, screenW * 0.70f)
+          else -> minOf(400.dp, screenW * 0.86f)
+        }
+        Box(
           modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(1080f / 774f)
-            .clip(RoundedCornerShape(24.dp))
-            .background(Color.White),
-        )
+            .width(logoW + 8.dp)
+            .shadow(
+              elevation = 18.dp,
+              shape = RoundedCornerShape(28.dp),
+              ambientColor = Color.Black.copy(alpha = 0.22f),
+              spotColor = Color.Black.copy(alpha = 0.22f),
+            )
+            .clip(RoundedCornerShape(28.dp))
+            .background(Color.White.copy(alpha = 0.9f))
+            .padding(4.dp),
+        ) {
+          logoRenderer(
+            Modifier
+              .fillMaxWidth()
+              .aspectRatio(1080f / 774f)
+              .clip(RoundedCornerShape(24.dp))
+              .background(Color.White),
+          )
+        }
+        Spacer(Modifier.height(if (screenH <= 720.dp) 14.dp else 22.dp))
       }
-
-      Spacer(Modifier.height(if (cfg.screenHeightDp <= 720) 14.dp else 22.dp))
 
       Text(
         text = "GULL AND ZUBAIR",
@@ -224,6 +210,14 @@ fun AuthScreen(
               fontSize = 20.sp,
               fontWeight = FontWeight.Bold,
             )
+            if (logoRenderer == null) {
+              Text(
+                text = "Sign in with your approved account to sync records across Desktop and Android.",
+                color = palette.textMuted,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+              )
+            }
           }
 
           SarimTextField(
@@ -260,8 +254,7 @@ fun AuthScreen(
             testTag = "auth_password",
           )
 
-          // Reset link goes to the chosen email; tapping it opens the in-app "set a new password" screen.
-          androidx.compose.material3.TextButton(
+          TextButton(
             onClick = {
               errorMessage = ""
               infoMessage = ""
@@ -276,32 +269,51 @@ fun AuthScreen(
             Text("Forgot password?", color = palette.cyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
           }
 
-          SarimPrimaryButton(
-            text = if (isLoading) "Signing in..." else "Sign in",
-            enabled = !isLoading,
-            testTag = "email_auth_submit_btn",
-            onClick = {
-              errorMessage = ""
-              infoMessage = ""
-              onClearAuthError()
-              if (!validateEmailAndPassword()) return@SarimPrimaryButton
+          val submitSignIn: () -> Unit = {
+            errorMessage = ""
+            infoMessage = ""
+            onClearAuthError()
+            if (validateEmailAndPassword()) {
               isLoading = true
               scope.launch {
-                val outcome = syncManager.signInUnifiedWithEmailPassword(
-                  context = context,
-                  credentialManager = credentialManager,
-                  email = email,
-                  password = password,
-                )
+                val outcome = authController.signInWithEmailPassword(email, password)
                 isLoading = false
                 when (outcome) {
-                  is UnifiedAuthOutcome.Success -> onGoogleAuthSuccess()
-                  is UnifiedAuthOutcome.Cancelled -> infoMessage = outcome.message
-                  is UnifiedAuthOutcome.Failure -> errorMessage = outcome.message
+                  is AuthSignInOutcome.Success -> Unit
+                  is AuthSignInOutcome.Cancelled -> infoMessage = outcome.message
+                  is AuthSignInOutcome.Failure -> errorMessage = outcome.message
                 }
               }
-            },
-          )
+            }
+          }
+
+          if (onExit != null) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              SarimSecondaryButton(
+                text = "Exit",
+                onClick = onExit,
+                modifier = Modifier.weight(1f),
+                testTag = "auth_exit_btn",
+              )
+              SarimPrimaryButton(
+                text = if (isLoading) "Signing in..." else "Sign in",
+                enabled = !isLoading,
+                testTag = "email_auth_submit_btn",
+                modifier = Modifier.weight(2f),
+                onClick = submitSignIn,
+              )
+            }
+          } else {
+            SarimPrimaryButton(
+              text = if (isLoading) "Signing in..." else "Sign in",
+              enabled = !isLoading,
+              testTag = "email_auth_submit_btn",
+              onClick = submitSignIn,
+            )
+          }
 
           if (errorMessage.isNotBlank()) {
             SarimCallout(text = errorMessage, toneColor = palette.red)
@@ -310,56 +322,52 @@ fun AuthScreen(
             SarimCallout(text = infoMessage, toneColor = palette.green)
           }
 
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            HorizontalDivider(modifier = Modifier.weight(1f), color = palette.border)
-            Text("or", color = palette.textMuted, fontSize = 12.sp)
-            HorizontalDivider(modifier = Modifier.weight(1f), color = palette.border)
-          }
+          val googleHandler = authController.signInWithGoogle
+          if (authController.supportsGoogleSignIn && googleHandler != null) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              HorizontalDivider(modifier = Modifier.weight(1f), color = palette.border)
+              Text("or", color = palette.textMuted, fontSize = 12.sp)
+              HorizontalDivider(modifier = Modifier.weight(1f), color = palette.border)
+            }
 
-          SarimSecondaryButton(
-            text = "Continue with Google",
-            modifier = Modifier.fillMaxWidth(),
-            testTag = "google_sign_in_btn",
-            onClick = {
-              if (isLoading) return@SarimSecondaryButton
-              isLoading = true
-              errorMessage = ""
-              infoMessage = ""
-              onClearAuthError()
-              syncManager.onGoogleSignInClicked(
-                context = context,
-                credentialManager = credentialManager,
-                scope = scope,
-                onAuthSuccess = {
-                  isLoading = false
-                  onGoogleAuthSuccess()
-                },
-                onAuthError = { err ->
-                  isLoading = false
-                  errorMessage = err
-                },
-                onAuthCancelled = {
-                  isLoading = false
-                  infoMessage = "Google sign-in cancelled."
-                },
-                hintEmail = email,
-                hintPassword = password,
-              )
-            },
-          )
+            SarimSecondaryButton(
+              text = "Continue with Google",
+              modifier = Modifier.fillMaxWidth(),
+              testTag = "google_sign_in_btn",
+              onClick = {
+                if (isLoading) return@SarimSecondaryButton
+                isLoading = true
+                errorMessage = ""
+                infoMessage = ""
+                onClearAuthError()
+                googleHandler(
+                  email,
+                  password,
+                  { isLoading = false },
+                  { err ->
+                    isLoading = false
+                    errorMessage = err
+                  },
+                  {
+                    isLoading = false
+                    infoMessage = "Google sign-in cancelled."
+                  },
+                )
+              },
+            )
+          }
         }
       }
-
     }
 
     if (showForgotPasswordDialog) {
       ForgotPasswordDialog(
         initialEmail = email,
-        onSendReset = { targetEmail -> syncManager.sendPasswordReset(targetEmail) },
+        onSendReset = { targetEmail -> authController.sendPasswordReset(targetEmail) },
         onDismiss = { showForgotPasswordDialog = false },
         onSent = { sentEmail ->
           showForgotPasswordDialog = false

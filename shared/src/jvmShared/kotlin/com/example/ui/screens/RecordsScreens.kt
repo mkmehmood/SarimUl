@@ -32,6 +32,7 @@ import com.example.util.DialogTone
 import com.example.util.SarimFormat
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
+import kotlinx.coroutines.launch
 
 @Composable
 fun AddEntityScreen(
@@ -301,6 +302,8 @@ fun AddRawMaterialScreen(
   viewModel: SarimViewModel,
 ) {
   val palette = LocalSarimPalette.current
+  val scope = rememberCoroutineScope()
+  val scrollState = rememberScrollState()
   val materials = remember(state.rawMaterials) { state.rawMaterials.filter { !it.isDeleted } }
   val initialMat = remember(materialId, materials) { materialId?.let { id -> materials.firstOrNull { it.id == id } } }
 
@@ -341,6 +344,7 @@ fun AddRawMaterialScreen(
     existingSupplierName = p.supplierName.orEmpty()
     newSupplierName = ""
     newSupplierPhone = ""
+    scope.launch { scrollState.animateScrollTo(0) }
   }
 
   val matchedMaterial = remember(materialName, materials) {
@@ -561,7 +565,7 @@ fun AddRawMaterialScreen(
       modifier = Modifier
         .fillMaxSize()
         .padding(pad)
-        .verticalScroll(rememberScrollState())
+        .verticalScroll(scrollState)
         .padding(horizontal = 16.dp, vertical = 12.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {

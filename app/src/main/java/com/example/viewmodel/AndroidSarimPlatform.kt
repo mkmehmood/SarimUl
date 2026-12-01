@@ -56,8 +56,24 @@ class AndroidSarimPlatform(private val app: Application) : SarimPlatform {
     return AutoCloseable { runCatching { cm?.unregisterNetworkCallback(cb) } }
   }
 
+  init {
+    SarimPush.ensureChannel(app)
+  }
+
   override fun setBackgroundSyncEnabled(enabled: Boolean) {
     if (enabled) PendingSyncWorker.schedulePeriodic(app) else PendingSyncWorker.cancelAll(app)
+  }
+
+  override fun enqueueBackgroundSync() {
+    PendingSyncWorker.enqueueNow(app)
+  }
+
+  override fun onForegroundChanged(foreground: Boolean) {
+    com.example.work.AppForeground.visible.set(foreground)
+  }
+
+  override fun ensureNotificationChannels() {
+    SarimPush.ensureChannel(app)
   }
 
   override fun showRemoteActivityNotifications(alerts: List<RemoteActivityAlert>) {

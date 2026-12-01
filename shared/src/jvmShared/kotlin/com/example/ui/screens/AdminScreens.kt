@@ -463,6 +463,8 @@ fun StoreManagerScreen(
   viewModel: SarimViewModel,
 ) {
   val palette = LocalSarimPalette.current
+  val scope = rememberCoroutineScope()
+  val scrollState = rememberScrollState()
   val stores = remember(state.stores) { state.stores.filter { !it.isDeleted } }
   val formulas = remember(state.formulas) { state.formulas.filter { !it.isDeleted } }
   val formulaOptions = remember(formulas) { listOf("Select formula") + formulas.map { it.name } }
@@ -475,7 +477,7 @@ fun StoreManagerScreen(
   Column(
     modifier = Modifier
       .fillMaxSize()
-      .verticalScroll(rememberScrollState())
+      .verticalScroll(scrollState)
       .padding(horizontal = 16.dp, vertical = 12.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
@@ -637,6 +639,7 @@ fun StoreManagerScreen(
                 val fIdx = formulas.indexOfFirst { it.id == st.formulaId }
                 formulaIndex = if (fIdx >= 0) fIdx + 1 else 0
                 salePriceText = st.salePricePerKg.toString()
+                scope.launch { scrollState.animateScrollTo(0) }
               },
             ) {
               Icon(Icons.Rounded.Edit, contentDescription = "Edit store", tint = palette.cyan)

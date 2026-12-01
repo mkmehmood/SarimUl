@@ -23,6 +23,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
@@ -106,6 +108,8 @@ fun DailyLedgerScreen(
   var sheetEntry by remember { mutableStateOf<DailyLedgerEntity?>(null) }
   var ambiguousLinkState by remember { mutableStateOf<SarimLinkEngine.LedgerLinkTarget.AmbiguousTarget?>(null) }
   val scope = rememberCoroutineScope()
+  val scrollState = rememberScrollState()
+  var formTopPx by remember { mutableIntStateOf(0) }
 
   fun resetForm() {
     editingId = null
@@ -132,7 +136,7 @@ fun DailyLedgerScreen(
       Column(
         modifier = Modifier
           .fillMaxSize()
-          .verticalScroll(rememberScrollState())
+          .verticalScroll(scrollState)
           .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
       ) {
@@ -254,7 +258,7 @@ fun DailyLedgerScreen(
     }
 
     // Entry Form Card
-    SarimCard {
+    SarimCard(modifier = Modifier.onGloballyPositioned { formTopPx = it.positionInParent().y.toInt() }) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -878,6 +882,7 @@ fun DailyLedgerScreen(
           noteText = entry.note
           selectedCategory = entry.category
           selectedScope = entry.scope.ifBlank { "Business" }
+          scope.launch { scrollState.animateScrollTo(formTopPx) }
         }
       },
       onDelete = if (isSheetTabOwned) null else {

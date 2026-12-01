@@ -44,6 +44,12 @@ interface SarimPlatform {
   fun triggerHapticTest(intensity: HapticIntensity): String = "Haptic feedback is not available on this device"
   /** Plays a test confirmation sound for [intensity] and returns a user-facing status string. */
   fun triggerSoundTest(intensity: SoundIntensity): String = "Sound preview unavailable on this device"
+  /** Schedules a one-shot background upload when leaving the app with pending changes. */
+  fun enqueueBackgroundSync() {}
+  /** Updates foreground visibility tracking for background sync / notification suppression. */
+  fun onForegroundChanged(foreground: Boolean) {}
+  /** Initializes notification channels when the host platform uses OS notification channels. */
+  fun ensureNotificationChannels() {}
 }
 
 class SarimDependencies(

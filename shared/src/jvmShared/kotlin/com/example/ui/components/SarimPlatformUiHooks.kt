@@ -9,21 +9,88 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.AppAccountEntity
 import com.example.data.local.SaleTransactionEntity
+import com.example.data.remote.CloudBackend
+import com.example.data.remote.SyncUser
 import com.example.ui.theme.LocalSarimPalette
 import com.example.viewmodel.SarimViewModel
 
+sealed interface AuthSignInOutcome {
+  data object Success : AuthSignInOutcome
+  data class Cancelled(val message: String) : AuthSignInOutcome
+  data class Failure(val message: String) : AuthSignInOutcome
+}
+
+class SarimAuthController(
+  val supportsGoogleSignIn: Boolean = false,
+  val attemptAutoSignIn: suspend () -> Unit = {},
+  val signInWithEmailPassword: suspend (email: String, password: String) -> AuthSignInOutcome,
+  val signInWithGoogle: ((
+    hintEmail: String,
+    hintPassword: String,
+    onSuccess: () -> Unit,
+    onError: (String) -> Unit,
+    onCancelled: () -> Unit,
+  ) -> Unit)? = null,
+  val sendPasswordReset: suspend (email: String) -> Result<Unit>,
+)
+
 /**
  * Platform UI hooks installed at startup by each platform environment (`app`, `desktopApp`, etc.)
- * so platform-specific integrations (maps, pickers, OS dialogs, permissions, credentials) execute
- * natively in each platform's own module rather than inside `shared`.
+ * so platform-specific integrations (maps, pickers, OS dialogs, permissions, credentials, back handling, biometrics)
+ * execute natively in each platform's own module rather than inside `shared`.
  */
 object SarimPlatformUiHooks {
+  /** Registers a platform back handler (e.g., Android system back button/gesture) while [enabled] is true. */
+  var platformBackHandler: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit = { _, _ -> }
+
+  /**
+   * Coordinates device unlock (e.g., Android BiometricPrompt) over the splash/lock screen while [locked] is true.
+   * Returns a lambda to manually re-trigger the prompt on tap.
+   */
+  var rememberSplashUnlockController: @Composable (locked: Boolean, onUnlocked: () -> Unit) -> (() -> Unit) = { locked, onUnlocked ->
+    LaunchedEffect(locked) {
+      if (locked) onUnlocked()
+    }
+    remember { {} }
+  }
+
+  /** Optional brand logo artwork rendered inside the shared [com.example.ui.shell.AuthScreen]. */
+  var brandLogo: (@Composable (Modifier) -> Unit)? = null
+
+  /** Builds platform auth actions (CredentialManager/Google on Android; email/password via CloudBackend elsewhere). */
+  var rememberAuthController: @Composable (
+    cloud: CloudBackend,
+    onAuthSuccess: (SyncUser?) -> Unit,
+  ) -> SarimAuthController = { cloud, onAuthSuccess ->
+    remember(cloud) {
+      SarimAuthController(
+        supportsGoogleSignIn = false,
+        attemptAutoSignIn = {},
+        signInWithEmailPassword = { email, password ->
+          cloud.signInWithCredentials(email.trim(), password).fold(
+            onSuccess = { user ->
+              onAuthSuccess(user)
+              AuthSignInOutcome.Success
+            },
+            onFailure = { err ->
+              AuthSignInOutcome.Failure(err.message ?: "Sign-in failed.")
+            },
+          )
+        },
+        signInWithGoogle = null,
+        sendPasswordReset = { targetEmail -> cloud.sendPasswordReset(targetEmail) },
+      )
+    }
+  }
+
   /** Wraps an action that benefits from location permission on mobile; runs directly elsewhere. */
   var rememberLocationSaveRunner: @Composable () -> ((after: () -> Unit) -> Unit) = {
     { after -> after() }

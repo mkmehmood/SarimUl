@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,6 +34,7 @@ import com.example.util.SarimFormat
 import com.example.viewmodel.SarimMetricsEngine
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
+import kotlinx.coroutines.launch
 
 private enum class InventorySort(val label: String) {
   MATERIAL("Material"),
@@ -73,6 +75,8 @@ fun FactoryTab(
   viewModel: SarimViewModel,
 ) {
   val palette = LocalSarimPalette.current
+  val scope = rememberCoroutineScope()
+  val listState = rememberLazyListState()
   val snap = state.snapshot
   val hideMoney = state.hideMoneyFigures
 
@@ -128,6 +132,7 @@ fun FactoryTab(
   }
 
   LazyColumn(
+    state = listState,
     modifier = Modifier.fillMaxSize(),
     contentPadding = PaddingValues(16.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -514,6 +519,7 @@ fun FactoryTab(
           factoryDate = b.dateEpoch
           selectedFormulaId = b.formulaId
           unitsText = b.unitsProduced.toInt().coerceAtLeast(1).toString()
+          scope.launch { listState.animateScrollToItem(0) }
         }
       },
       deleteLabel = "Delete & Restore",

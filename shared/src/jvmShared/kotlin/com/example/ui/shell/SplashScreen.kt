@@ -18,8 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -40,11 +38,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.SarimPlatformUiHooks
 import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.PlayfairDisplayFontFamily
 import com.example.ui.theme.PlusJakartaFontFamily
-import com.example.ui.theme.TabularNumberStyle
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -117,7 +115,6 @@ private val SPLASH_QUOTES: List<Pair<String, String>> = listOf(
   "The way to get started is to quit talking and begin doing." to "Walt Disney",
 )
 
-/** Web `#splash-screen` tokens (app.css): dark = black page / white text, light = white page / black text. */
 private class SplashInk(
   val bg: Color,
   val text: Color,
@@ -148,7 +145,6 @@ private val SplashLight = SplashInk(
 private const val SPLASH_HOLD_MS = 2800L
 private const val SPLASH_FADE_MS = 550
 
-/** Web `render()` period table: [glow 1, glow 2, sun / moon colour]. */
 private class SplashPeriod(val g1: Color, val g2: Color, val dot: Color)
 
 private fun splashPeriodFor(h: Float): SplashPeriod = when {
@@ -160,9 +156,9 @@ private fun splashPeriodFor(h: Float): SplashPeriod = when {
 }
 
 /**
- * Splash screen. When [locked] (fingerprint lock on) the same screen stays up and the system
- * fingerprint / screen-lock prompt is shown over it, exactly like the web `#splash-screen.splash-locked`;
- * [onUnlocked] runs after a successful unlock.
+ * Shared multiplatform Splash screen. When [locked] (fingerprint lock on) the same screen stays up
+ * and the platform's unlock controller (e.g. Android BiometricPrompt) runs over it; [onUnlocked]
+ * runs after a successful unlock.
  */
 @Composable
 fun SplashScreen(
@@ -172,7 +168,6 @@ fun SplashScreen(
 ) {
   val palette = LocalSarimPalette.current
   val ink = if (palette.isDark) SplashDark else SplashLight
-  val context = LocalContext.current
   var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
   val selectedQuote = remember { SPLASH_QUOTES.random() }
 
@@ -187,54 +182,7 @@ fun SplashScreen(
     }
   }
 
-  // ---- unlock over the splash (web app-lock.js: settle, prompt, retry < 5 times, retry on resume) ----
-  var failures by remember { mutableIntStateOf(0) }
-  var busy by remember { mutableStateOf(false) }
-  var retryTick by remember { mutableIntStateOf(0) }
-  var retryDelayMs by remember { mutableLongStateOf(350L) }
-  val currentOnUnlocked by rememberUpdatedState(onUnlocked)
-
-  LaunchedEffect(locked, retryTick) {
-    if (!locked) return@LaunchedEffect
-    delay(retryDelayMs)
-    if (busy) return@LaunchedEffect
-    busy = true
-    com.example.util.AppUnlock.authenticate(
-      context,
-      onSuccess = {
-        busy = false
-        failures = 0
-        currentOnUnlocked()
-      },
-      onFailure = { kind, _ ->
-        busy = false
-        when (kind) {
-          com.example.util.AppUnlock.Failure.UNAVAILABLE -> currentOnUnlocked() // nothing to enforce on this device
-          else -> {
-            failures += 1
-            if (failures < 5) {
-              retryDelayMs = if (kind == com.example.util.AppUnlock.Failure.CANCELLED) 1200L else 2000L
-              retryTick += 1
-            }
-          }
-        }
-      },
-    )
-  }
-  DisposableEffect(locked) { onDispose { if (locked) com.example.util.AppUnlock.cancel() } }
-
-  val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-  DisposableEffect(lifecycleOwner, locked) {
-    val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
-      if (locked && event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && !busy) {
-        failures = 0
-        retryDelayMs = 250L
-        retryTick += 1
-      }
-    }
-    lifecycleOwner.lifecycle.addObserver(obs)
-    onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
-  }
+  val triggerUnlock = SarimPlatformUiHooks.rememberSplashUnlockController(locked, onUnlocked)
 
   LaunchedEffect(Unit) {
     while (true) {
@@ -257,33 +205,16 @@ fun SplashScreen(
     hourFrac < 17f -> "GOOD AFTERNOON"
     else -> "GOOD EVENING"
   }
-  val clockDigits = remember(now) { "%d:%02d".format(((hr + 11) % 12) + 1, mn) }
+  val clockDigits = remember(now) {
+    val dispHr = ((hr + 11) % 12) + 1
+    "$dispHr:${mn.toString().padStart(2, '0')}"
+  }
   val amPm = if (hr < 12) "AM" else "PM"
   val dateStr = remember(now) {
     val dayFmt = SimpleDateFormat("EEEE", Locale.US).format(Date(now))
     val monthFmt = SimpleDateFormat("d MMMM", Locale.US).format(Date(now))
     "$dayFmt · $monthFmt".uppercase(Locale.US)
   }
-
-  // Responsive rules from app.css (#splash-screen media queries)
-  val cfg = LocalConfiguration.current
-  val sw = cfg.screenWidthDp
-  val sh = cfg.screenHeightDp
-  val wide = sw >= 900 && sh >= 760
-  val dialW: Dp = if (wide) 420.dp else minOf(352.dp, (sw * 0.92f).dp)
-  val clockSize = when {
-    wide -> 59.2.sp
-    sh <= 700 -> 36.8.sp
-    else -> 49.6.sp
-  }
-  val brandSize = if (wide) 28.sp else 24.sp
-  val brandGap = if (sh <= 700 && !wide) 18.dp else 46.dp
-  val quoteSize = when {
-    wide -> 20.8.sp
-    sh <= 780 -> 16.64.sp
-    else -> 18.24.sp
-  }
-  val quoteMaxW: Dp = if (wide) 460.dp else minOf(320.dp, (sw * 0.86f).dp)
 
   val blink by rememberInfiniteTransition(label = "splashBlink").animateFloat(
     initialValue = 1f,
@@ -293,17 +224,33 @@ fun SplashScreen(
   )
   val textMeasurer = rememberTextMeasurer()
 
-  Box(
+  BoxWithConstraints(
     modifier = Modifier
       .fillMaxSize()
       .alpha(if (locked) 1f else fadeAlpha)
       .background(ink.bg)
       .clickable {
-        if (locked) {
-          if (!busy) { failures = 0; retryDelayMs = 0L; retryTick += 1 }
-        } else onFinished()
+        if (locked) triggerUnlock() else onFinished()
       },
   ) {
+    val sw = maxWidth
+    val sh = maxHeight
+    val wide = sw >= 900.dp && sh >= 760.dp
+    val dialW: Dp = if (wide) 420.dp else minOf(352.dp, sw * 0.92f)
+    val clockSize = when {
+      wide -> 59.2.sp
+      sh <= 700.dp -> 36.8.sp
+      else -> 49.6.sp
+    }
+    val brandSize = if (wide) 28.sp else 24.sp
+    val brandGap = if (sh <= 700.dp && !wide) 18.dp else 46.dp
+    val quoteSize = when {
+      wide -> 20.8.sp
+      sh <= 780.dp -> 16.64.sp
+      else -> 18.24.sp
+    }
+    val quoteMaxW: Dp = if (wide) 460.dp else minOf(320.dp, sw * 0.86f)
+
     // .splash-glow: 520px (max 130vw) soft radial wash, centred 14% above the middle
     Canvas(modifier = Modifier.fillMaxSize()) {
       val d = minOf(520.dp.toPx(), size.width * 1.3f)
@@ -336,7 +283,6 @@ fun SplashScreen(
           val s = size.width / 300f
           fun pt(x: Float, y: Float) = Offset(x * s, y * s)
 
-          // 13 ticks outside the arc (radius 130-141 on the quarters, 131-136 between)
           for (k in 0..12) {
             val an = PI * k / 12.0
             val lg = k % 6 == 0
@@ -353,7 +299,6 @@ fun SplashScreen(
 
           val arcTopLeft = pt(26f, 26f)
           val arcSize = Size(248f * s, 248f * s)
-          // dotted track: dasharray 0.45 1.35 on a pathLength of 100
           val unit = (PI * 124.0).toFloat() / 100f
           drawArc(
             color = ink.track,
@@ -364,7 +309,6 @@ fun SplashScreen(
             size = arcSize,
             style = Stroke(width = 1.4f * s, pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.45f * unit * s, 1.35f * unit * s), 0f)),
           )
-          // progress arc
           drawArc(
             color = ink.ink,
             startAngle = 180f,
@@ -375,7 +319,6 @@ fun SplashScreen(
             style = Stroke(width = 3f * s, cap = StrokeCap.Round),
           )
 
-          // sun / moon at the current position
           val f = dialProgress.toDouble()
           val orb = pt(150f - (124.0 * cos(PI * f)).toFloat(), 150f - (124.0 * sin(PI * f)).toFloat())
           drawCircle(
@@ -392,7 +335,6 @@ fun SplashScreen(
             drawPath(Path.combine(PathOperation.Difference, full, cut), color = Color(0xFFE2E8F0))
           }
 
-          // horizon labels (7.5 units, bold, tracking 1.5)
           val labelStyle = TextStyle(
             fontFamily = PlusJakartaFontFamily,
             fontWeight = FontWeight.Bold,
@@ -405,7 +347,6 @@ fun SplashScreen(
           }
         }
 
-        // .splash-dial-in: greeting, clock, date, 2px above the bottom edge
         Column(
           modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 2.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
@@ -451,7 +392,6 @@ fun SplashScreen(
         }
       }
 
-      // ---- .splash-brand ----
       Spacer(Modifier.height(brandGap))
       Text(
         text = "GULL AND ZUBAIR",
@@ -472,7 +412,6 @@ fun SplashScreen(
         modifier = Modifier.padding(top = 8.dp),
       )
 
-      // ---- .splash-rule: 150 x 1 fading line, 6dp dot with a 5dp halo ----
       Box(
         modifier = Modifier.padding(top = 24.dp, bottom = 22.dp).width(150.dp).height(6.dp + 10.dp),
         contentAlignment = Alignment.Center,
@@ -488,7 +427,6 @@ fun SplashScreen(
         }
       }
 
-      // ---- quote ----
       Text(
         text = "\"${selectedQuote.first}\"",
         color = ink.text,
@@ -512,7 +450,6 @@ fun SplashScreen(
       )
     }
 
-    // ---- .splash-foot: blinking dot + PREPARING YOUR DAY, 36dp above the bottom inset ----
     Row(
       modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 36.dp),
       verticalAlignment = Alignment.CenterVertically,

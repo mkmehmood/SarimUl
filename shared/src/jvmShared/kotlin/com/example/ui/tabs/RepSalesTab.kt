@@ -3,6 +3,7 @@ package com.example.ui.tabs
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -40,6 +41,7 @@ import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
 import com.example.viewmodel.ShareAfterSave
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 private enum class RepTxMode(val label: String) { SALE("Sale"), COLLECTION("Collection") }
 private enum class RepPayType(val label: String) { CREDIT("Credit"), CASH("Cash") }
@@ -50,6 +52,8 @@ fun RepSalesTab(
   viewModel: SarimViewModel,
 ) {
   val palette = LocalSarimPalette.current
+  val scope = rememberCoroutineScope()
+  val listState = rememberLazyListState()
   val snap = state.snapshot
   val hideMoney = state.hideMoneyFigures
 
@@ -127,6 +131,7 @@ fun RepSalesTab(
   val txValue = if (mode == RepTxMode.SALE) qtyNum * unitPrice else (SarimFormat.parseSafeDouble(amountReceivedText) ?: 0.0)
 
   LazyColumn(
+    state = listState,
     modifier = Modifier.fillMaxSize(),
     contentPadding = PaddingValues(16.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -662,6 +667,7 @@ fun RepSalesTab(
             quantityText = s.quantityKg.toString()
             payType = if (s.paymentType == "CASH") RepPayType.CASH else RepPayType.CREDIT
           }
+          scope.launch { listState.animateScrollToItem(0) }
         }
   }
 

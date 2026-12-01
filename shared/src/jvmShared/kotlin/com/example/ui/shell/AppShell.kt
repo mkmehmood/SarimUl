@@ -1,0 +1,395 @@
+package com.example.ui.shell
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Factory
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PointOfSale
+import androidx.compose.material.icons.rounded.PrecisionManufacturing
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.model.MainTab
+import com.example.data.model.StandaloneScreen
+import com.example.ui.components.SarimPlatformUiHooks
+import com.example.ui.components.ShimmerHeading
+import com.example.ui.navigation.SarimNavAction
+import com.example.ui.navigation.SarimNavHost
+import com.example.ui.navigation.SarimRoute
+import com.example.ui.navigation.rememberSarimNavController
+import com.example.ui.theme.CinzelFontFamily
+import com.example.ui.theme.LocalSarimPalette
+import com.example.viewmodel.BaseLedgerViewModelFactory
+import com.example.viewmodel.SarimUiState
+import com.example.viewmodel.SarimViewModel
+import kotlinx.coroutines.launch
+
+/**
+ * Shared multiplatform application shell used by both Android and Compose Desktop.
+ * Adapts to wide screens (>= 880.dp) with a persistent NavigationRail while keeping
+ * mobile navigation drawer gestures and platform back handling via [SarimPlatformUiHooks].
+ */
+@Composable
+fun AppShell(
+  state: SarimUiState,
+  viewModel: SarimViewModel,
+  onLogout: () -> Unit,
+  showDesktopHeaderActions: Boolean = false,
+) {
+  val palette = LocalSarimPalette.current
+  val scheme = MaterialTheme.colorScheme
+  val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+  val scope = rememberCoroutineScope()
+  val snackbarHostState = remember { SnackbarHostState() }
+
+  val initialRoute = remember { SarimRoute.routeForTab(state.activeTab) }
+  val navController = rememberSarimNavController(initialRoute)
+
+  val ledgerViewModel = remember(viewModel.repository) {
+    BaseLedgerViewModelFactory(viewModel.repository).createLedgerViewModel()
+  }
+
+  val currentRoute = navController.currentRoute
+
+  LaunchedEffect(currentRoute) {
+    viewModel.onNavRouteChanged(currentRoute)
+  }
+
+  LaunchedEffect(viewModel) {
+    viewModel.navActions.collect { action ->
+      when (action) {
+        is SarimNavAction.Navigate -> navController.navigate(action)
+        SarimNavAction.PopBack -> {
+          if (!navController.popBack()) {
+            val fallbackRoute = SarimRoute.fromRoute(SarimRoute.routeForTab(state.visibleTabs().first()))
+              ?: SarimRoute.Dashboard
+            if (currentRoute != fallbackRoute.route) {
+              viewModel.openRoute(fallbackRoute)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  LaunchedEffect(state.statusMessage) {
+    val msg = state.statusMessage
+    if (!msg.isNullOrBlank()) {
+      snackbarHostState.showSnackbar(msg)
+      viewModel.clearStatusMessage()
+    }
+  }
+
+  val isPrimaryHeader = SarimRoute.isTopBarPrimaryRoute(currentRoute)
+  val subScreenTitle = SarimRoute.titleForRoute(
+    route = currentRoute,
+    isCloseFinYear = state.activeStandalone is StandaloneScreen.CloseFinancialYear,
+  )
+  val canNavigateBack = navController.canNavigateBack || !isPrimaryHeader
+
+  SarimPlatformUiHooks.platformBackHandler(drawerState.isOpen) {
+    scope.launch { drawerState.close() }
+  }
+  SarimPlatformUiHooks.platformBackHandler(!drawerState.isOpen && canNavigateBack) {
+    viewModel.closeStandalone()
+  }
+
+  ModalNavigationDrawer(
+    drawerState = drawerState,
+    gesturesEnabled = isPrimaryHeader || showDesktopHeaderActions,
+    drawerContent = {
+      SarimNavigationDrawerContent(
+        state = state,
+        onSelectTab = { tab ->
+          scope.launch { drawerState.close() }
+          viewModel.selectTab(tab)
+        },
+        onOpenRoute = { route ->
+          scope.launch { drawerState.close() }
+          viewModel.openRoute(route)
+        },
+        onOpenStandalone = { screen ->
+          scope.launch { drawerState.close() }
+          viewModel.openStandalone(screen)
+        },
+        onLogout = {
+          scope.launch { drawerState.close() }
+          onLogout()
+        },
+      )
+    },
+  ) {
+    Scaffold(
+      containerColor = palette.background,
+      contentWindowInsets = WindowInsets.safeDrawing,
+      snackbarHost = { SarimSnackbarHost(snackbarHostState) },
+      topBar = {
+        Column(modifier = Modifier.fillMaxWidth().background(palette.background)) {
+          if (showDesktopHeaderActions) {
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .height(58.dp)
+                .padding(horizontal = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              IconButton(
+                onClick = { scope.launch { drawerState.open() } },
+                modifier = Modifier.size(48.dp).testTag("hamburger_btn"),
+              ) {
+                Icon(Icons.Rounded.Menu, contentDescription = "Open navigation menu", tint = palette.textPrimary)
+              }
+
+              if (canNavigateBack) {
+                IconButton(
+                  onClick = { viewModel.closeStandalone() },
+                  modifier = Modifier.size(48.dp).testTag("header_back_btn"),
+                ) {
+                  Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Navigate back", tint = palette.textPrimary)
+                }
+              }
+
+              Box(
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                contentAlignment = if (isPrimaryHeader && currentRoute != SarimRoute.Ledger.route) Alignment.Center else Alignment.CenterStart,
+              ) {
+                if (isPrimaryHeader && currentRoute != SarimRoute.Ledger.route) {
+                  ShimmerHeading(
+                    text = state.signedInDisplayName,
+                    fontSizeSp = 17,
+                  )
+                } else if (!SarimRoute.hidesHeaderTitle(currentRoute) && currentRoute != SarimRoute.CloseFinancialYear.route) {
+                  Text(
+                    text = subScreenTitle ?: "DAILY LEDGER",
+                    color = palette.textPrimary,
+                    fontFamily = CinzelFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    letterSpacing = 1.4.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+              }
+
+              if (state.pendingSyncCount > 0 && !state.isOfflineSession) {
+                IconButton(
+                  onClick = { viewModel.syncDataNow() },
+                  modifier = Modifier.size(48.dp).testTag("header_sync_btn"),
+                ) {
+                  Icon(Icons.Rounded.Sync, contentDescription = "Sync pending data", tint = palette.green)
+                }
+              }
+
+              IconButton(
+                onClick = { viewModel.cycleTheme() },
+                modifier = Modifier.size(48.dp).testTag("header_theme_toggle"),
+              ) {
+                Icon(
+                  Icons.Rounded.Palette,
+                  contentDescription = "Cycle color theme (${state.prefs.themeMode.name.lowercase()})",
+                  tint = palette.textMuted,
+                )
+              }
+
+              IconButton(
+                onClick = { viewModel.openStandalone(StandaloneScreen.Settings) },
+                modifier = Modifier.size(48.dp).testTag("header_settings_btn"),
+              ) {
+                Icon(
+                  Icons.Rounded.Settings,
+                  contentDescription = "Open settings",
+                  tint = if (currentRoute == SarimRoute.Settings.route) palette.green else palette.textMuted,
+                )
+              }
+            }
+          } else if (isPrimaryHeader && currentRoute != SarimRoute.Ledger.route) {
+            Box(
+              modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .height(56.dp)
+                .padding(horizontal = 8.dp),
+            ) {
+              IconButton(
+                onClick = { scope.launch { drawerState.open() } },
+                modifier = Modifier
+                  .align(Alignment.CenterStart)
+                  .size(48.dp)
+                  .testTag("hamburger_btn"),
+              ) {
+                Icon(Icons.Rounded.Menu, contentDescription = "Open navigation menu", tint = palette.textPrimary)
+              }
+
+              ShimmerHeading(
+                text = state.signedInDisplayName,
+                fontSizeSp = 17,
+                modifier = Modifier
+                  .align(Alignment.Center)
+                  .padding(horizontal = 52.dp),
+              )
+
+              if (state.pendingSyncCount > 0 && !state.isOfflineSession) {
+                IconButton(
+                  onClick = { viewModel.syncDataNow() },
+                  modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .size(48.dp)
+                    .testTag("header_sync_btn"),
+                ) {
+                  Icon(Icons.Rounded.Sync, contentDescription = "Sync pending data", tint = palette.green)
+                }
+              }
+            }
+          } else if (SarimRoute.hidesHeaderTitle(currentRoute)) {
+            Spacer(Modifier.fillMaxWidth().statusBarsPadding().height(8.dp))
+          } else if (currentRoute != SarimRoute.CloseFinancialYear.route) {
+            Box(
+              modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .height(52.dp)
+                .padding(horizontal = 16.dp),
+            ) {
+              Text(
+                text = subScreenTitle ?: "DAILY LEDGER",
+                color = palette.textPrimary,
+                fontFamily = CinzelFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+                letterSpacing = 1.4.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.CenterStart),
+              )
+            }
+          }
+
+          if (!state.isOnline || state.isOfflineSession || state.pendingSyncCount > 0 || state.failedOps.isNotEmpty()) {
+            SarimSyncStatusStrip(
+              state = state,
+              onSyncClick = { viewModel.syncDataNow() },
+              onFailedOpsClick = { viewModel.openFailedOps() },
+            )
+          }
+        }
+      },
+    ) { innerPadding ->
+      BoxWithConstraints(
+        modifier = Modifier
+          .fillMaxSize()
+          .padding(innerPadding)
+          .consumeWindowInsets(innerPadding),
+      ) {
+        val showSideRail = maxWidth >= 880.dp
+        Row(modifier = Modifier.fillMaxSize()) {
+          if (showSideRail) {
+            SarimNavigationRail(
+              state = state,
+              currentRoute = currentRoute,
+              onSelectTab = { viewModel.selectTab(it) },
+              onOpenLedger = { viewModel.openStandalone(StandaloneScreen.DailyLedger) },
+            )
+            VerticalDivider(color = scheme.outlineVariant.copy(alpha = 0.35f))
+          }
+
+          Box(
+            modifier = Modifier
+              .weight(1f)
+              .fillMaxHeight(),
+            contentAlignment = Alignment.TopCenter,
+          ) {
+            Box(
+              modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = if (showSideRail) 900.dp else 760.dp),
+            ) {
+              SarimNavHost(
+                navController = navController,
+                state = state,
+                viewModel = viewModel,
+                ledgerViewModel = ledgerViewModel,
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun SarimNavigationRail(
+  state: SarimUiState,
+  currentRoute: String,
+  onSelectTab: (MainTab) -> Unit,
+  onOpenLedger: () -> Unit,
+) {
+  val palette = LocalSarimPalette.current
+  val scheme = MaterialTheme.colorScheme
+  val visibleTabs = state.visibleTabs()
+  NavigationRail(
+    containerColor = scheme.surfaceContainerLow,
+    contentColor = palette.textPrimary,
+    modifier = Modifier
+      .fillMaxHeight()
+      .verticalScroll(rememberScrollState())
+      .padding(vertical = 8.dp),
+  ) {
+    visibleTabs.forEach { tab ->
+      val route = SarimRoute.routeForTab(tab)
+      val label = if (tab == MainTab.PRODUCTION) "Prod." else tab.title
+      NavigationRailItem(
+        selected = currentRoute == route,
+        onClick = { onSelectTab(tab) },
+        icon = { Icon(tab.railIcon(), contentDescription = tab.title) },
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        modifier = Modifier.testTag("rail_tab_${tab.name.lowercase()}"),
+      )
+    }
+    if (state.isAdmin) {
+      Spacer(Modifier.height(6.dp))
+      HorizontalDivider(
+        color = scheme.outlineVariant.copy(alpha = 0.4f),
+        modifier = Modifier.widthIn(max = 48.dp).padding(vertical = 4.dp),
+      )
+      NavigationRailItem(
+        selected = currentRoute == SarimRoute.Ledger.route,
+        onClick = onOpenLedger,
+        icon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = "Daily Ledger") },
+        label = { Text("Ledger", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        modifier = Modifier.testTag("rail_ledger"),
+      )
+    }
+  }
+}
+
+private fun MainTab.railIcon(): ImageVector = when (this) {
+  MainTab.OVERVIEW -> Icons.Rounded.Dashboard
+  MainTab.PRODUCTION -> Icons.Rounded.PrecisionManufacturing
+  MainTab.SALES -> Icons.Rounded.PointOfSale
+  MainTab.CALCULATOR -> Icons.Rounded.Calculate
+  MainTab.FACTORY -> Icons.Rounded.Factory
+  MainTab.PAYMENTS -> Icons.Rounded.AccountBalanceWallet
+  MainTab.REP_SALES -> Icons.Rounded.Badge
+}

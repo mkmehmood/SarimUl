@@ -87,18 +87,6 @@ class MainActivity : ComponentActivity() {
     }
   }
 
-  override fun onStart() {
-    super.onStart()
-    com.example.work.AppForeground.visible.set(true)
-  }
-
-  override fun onStop() {
-    com.example.work.AppForeground.visible.set(false)
-    // Leaving the app: upload anything still pending as soon as a connection exists (no-op when nothing is pending).
-    if (!isChangingConfigurations) com.example.work.PendingSyncWorker.enqueueNow(applicationContext)
-    super.onStop()
-  }
-
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
@@ -118,7 +106,6 @@ class MainActivity : ComponentActivity() {
     com.example.util.SarimProductionPhotoShare.handler = { entries, hidden, resolve ->
       com.example.util.ProductionPhotoSharer.shareCaptionedPhotos(appCtx, entries, hidden, resolve)
     }
-    SarimPush.ensureChannel(applicationContext)
     if (savedInstanceState == null) { readPushTap(intent); readResetLinkIntent(intent); readBackupIntent(intent) }
     setContent {
       val viewModel: SarimViewModel = viewModel(factory = com.example.viewmodel.SarimViewModelFactory(application))
@@ -184,8 +171,12 @@ class MainActivity : ComponentActivity() {
       DisposableEffect(lifecycleOwner) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
           when (event) {
-            androidx.lifecycle.Lifecycle.Event.ON_STOP ->
+            androidx.lifecycle.Lifecycle.Event.ON_START ->
+              viewModel.onAppForegroundChanged(true)
+            androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+              viewModel.onAppForegroundChanged(false)
               viewModel.onAppBackgrounded(this@MainActivity.isChangingConfigurations)
+            }
             androidx.lifecycle.Lifecycle.Event.ON_RESUME ->
               viewModel.onAppResumed()
             else -> Unit
@@ -217,10 +208,12 @@ class MainActivity : ComponentActivity() {
           !state.isAuthenticated -> {
             AuthScreen(
               savedEmail = state.prefs.savedEmail,
-              syncManager = viewModel.syncManager,
+              cloud = viewModel.syncManager,
               authErrorMessage = state.authErrorMessage,
               onClearAuthError = { viewModel.clearAuthError() },
-              onGoogleAuthSuccess = { viewModel.onFirebaseAuthChanged(viewModel.syncManager.currentSyncUser()) },
+              onAuthSuccess = { user ->
+                viewModel.onFirebaseAuthChanged(user ?: viewModel.syncManager.currentSyncUser())
+              },
             )
           }
           else -> {

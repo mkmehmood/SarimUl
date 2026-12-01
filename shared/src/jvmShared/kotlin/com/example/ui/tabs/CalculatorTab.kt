@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -45,6 +46,7 @@ import com.example.viewmodel.SarimMetricsEngine
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
 import kotlin.math.abs
+import kotlinx.coroutines.launch
 
 private enum class CompChartMetric(val label: String) {
   NET_PROFIT("Net Profit (Value)"),
@@ -63,6 +65,8 @@ fun CalculatorTab(
   viewModel: SarimViewModel,
 ) {
   val palette = LocalSarimPalette.current
+  val scope = rememberCoroutineScope()
+  val listState = rememberLazyListState()
   val snap = state.snapshot
   val hideMoney = state.hideMoneyFigures
 
@@ -164,6 +168,7 @@ fun CalculatorTab(
   }
 
   LazyColumn(
+    state = listState,
     modifier = Modifier.fillMaxSize(),
     contentPadding = PaddingValues(16.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -945,6 +950,7 @@ fun CalculatorTab(
           expenseItems = expLines
           receivedCashText = s.receivedCash.toString()
           addToLedger = s.addToLedger
+          scope.launch { listState.animateScrollToItem(0) }
         }
       },
       onDelete = {

@@ -3,6 +3,7 @@ package com.example.ui.tabs
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -61,6 +62,7 @@ fun ProductionTab(
 ) {
   val palette = LocalSarimPalette.current
   val scope = rememberCoroutineScope()
+  val listState = rememberLazyListState()
   val snap = state.snapshot
   val hideMoney = state.hideMoneyFigures
 
@@ -153,6 +155,7 @@ fun ProductionTab(
   }
 
   LazyColumn(
+    state = listState,
     modifier = Modifier.fillMaxSize(),
     contentPadding = PaddingValues(16.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -787,6 +790,7 @@ viewModel.launchSafely(
             formulaUnits = p.formulaUnitsUsed.toString()
             attachedPhotos = photos
             topView = ProdTopView.STORE_ENTRY
+            scope.launch { listState.animateScrollToItem(0) }
           }
         }
       },

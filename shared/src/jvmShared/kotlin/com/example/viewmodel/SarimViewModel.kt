@@ -983,19 +983,19 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
 
   /** Web `startEdit('payment', id)` from the entity overlay: switch to Payments and open the entry in edit mode. */
   fun requestPaymentEdit(txId: String) {
-    selectTab(MainTab.PAYMENTS)
+    selectTab(MainTab.PAYMENTS, clearSubScreens = true)
     _uiState.update { it.copy(pendingPaymentEditId = txId) }
   }
 
-  /** Transfers are managed on the Payment Transfer screen; open it focused on this transfer. */
+  /** Transfers are managed on the Payment Transfer screen; close details and open it focused on this transfer. */
   fun openTransferForEdit(transferId: String) {
     _uiState.update { it.copy(pendingRecordFocus = PendingRecordFocus("payment_transfer", transferId)) }
-    openStandalone(StandaloneScreen.PaymentTransfer)
+    openStandalone(StandaloneScreen.PaymentTransfer, replaceCurrent = true)
   }
 
   /** Customer screen "Edit": switch to the Sales / Rep tab and open the record in its edit form. */
   fun requestSaleEdit(saleId: String, isRep: Boolean) {
-    selectTab(if (isRep) MainTab.REP_SALES else MainTab.SALES)
+    selectTab(if (isRep) MainTab.REP_SALES else MainTab.SALES, clearSubScreens = true)
     _uiState.update { it.copy(pendingSaleEdit = PendingSaleEdit(saleId, isRep)) }
   }
 
@@ -1112,8 +1112,14 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     _uiState.update { it.copy(isLockedByFingerprint = false) }
   }
 
+  fun onAppForegroundChanged(foreground: Boolean) {
+    platform.onForegroundChanged(foreground)
+  }
+
   fun onAppBackgrounded(isChangingConfigurations: Boolean) {
     if (isChangingConfigurations) return
+    // Leaving the app: upload anything still pending as soon as a connection exists (no-op when nothing is pending).
+    platform.enqueueBackgroundSync()
     val st = _uiState.value
     if (!st.isAuthenticated || st.showSplash) return
     if (com.example.util.AppLockGuard.isSuppressed()) {
@@ -1705,11 +1711,11 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     return file
   }
 
-  fun selectTab(tab: MainTab) {
+  fun selectTab(tab: MainTab, clearSubScreens: Boolean = false) {
     platform.tapFeedback()
     val targetRoute = SarimRoute.routeForTab(tab)
     _uiState.update { it.copy(activeTab = tab, activeRoute = targetRoute, activeStandalone = null) }
-    _navActions.tryEmit(SarimNavAction.Navigate(targetRoute, popUpToStart = true))
+    _navActions.tryEmit(SarimNavAction.Navigate(targetRoute, popUpToStart = true, clearSubScreens = clearSubScreens))
   }
 
   fun openRoute(route: SarimRoute) {
@@ -1731,7 +1737,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     _navActions.tryEmit(SarimNavAction.Navigate(route.route, popUpToStart = route.isPrimaryDestination))
   }
 
-  fun openStandalone(screen: StandaloneScreen) {
+  fun openStandalone(screen: StandaloneScreen, replaceCurrent: Boolean = false) {
     val st = _uiState.value
     // Lock: non-admin accounts can only reach Settings (reps keep their own detail screens).
     if (st.isLockedAccount && screen !is StandaloneScreen.Settings) {
@@ -1756,7 +1762,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     platform.tapFeedback()
     val targetRoute = SarimRoute.routeForStandalone(screen)
     _uiState.update { it.copy(activeStandalone = screen, activeRoute = targetRoute) }
-    _navActions.tryEmit(SarimNavAction.Navigate(targetRoute, popUpToStart = false))
+    _navActions.tryEmit(SarimNavAction.Navigate(targetRoute, popUpToStart = false, clearSubScreens = replaceCurrent))
   }
 
   fun closeStandalone() {

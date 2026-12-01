@@ -60,6 +60,8 @@ interface CloudBackend : SyncRemote {
     callbacks: RealtimeSyncCallbacks,
   )
   suspend fun checkUserApprovedAndLoadSession(user: SyncUser, isOnline: Boolean): SessionCheckResult
+  suspend fun signInWithCredentials(email: String, password: String): Result<SyncUser> =
+    Result.failure(UnsupportedOperationException("Email/password sign-in is unavailable"))
   suspend fun verifyCurrentUserPassword(password: String): Result<Unit>
   suspend fun sendPasswordReset(email: String): Result<Unit>
   suspend fun verifyPasswordResetCode(code: String): Result<String>

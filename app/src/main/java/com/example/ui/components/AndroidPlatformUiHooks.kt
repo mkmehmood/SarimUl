@@ -8,24 +8,169 @@ import android.content.pm.PackageManager
 import android.location.Geocoder
 import android.location.LocationManager
 import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.runtime.*
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.R
 import com.example.data.backup.BackupFiles
+import com.example.data.remote.FirebaseSyncManager
+import com.example.data.remote.UnifiedAuthOutcome
 import com.example.util.AppLockGuard
+import com.example.util.AppUnlock
 import com.example.util.LocationHelper
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Installs Android-specific UI hooks for permissions, OSM maps, pickers, backups, and credentials. */
+/** Installs Android-specific UI hooks for back handling, biometric unlock, brand logo, auth, permissions, OSM maps, pickers, and backups. */
 fun installAndroidPlatformUiHooks(appContext: Context) {
+  SarimPlatformUiHooks.platformBackHandler = { enabled, onBack ->
+    BackHandler(enabled = enabled, onBack = onBack)
+  }
+
+  SarimPlatformUiHooks.rememberSplashUnlockController = { locked, onUnlocked ->
+    val context = LocalContext.current
+    var failures by remember { mutableIntStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    var retryTick by remember { mutableIntStateOf(0) }
+    var retryDelayMs by remember { mutableLongStateOf(350L) }
+    val currentOnUnlocked by rememberUpdatedState(onUnlocked)
+
+    LaunchedEffect(locked, retryTick) {
+      if (!locked) return@LaunchedEffect
+      delay(retryDelayMs)
+      if (busy) return@LaunchedEffect
+      busy = true
+      AppUnlock.authenticate(
+        context,
+        onSuccess = {
+          busy = false
+          failures = 0
+          currentOnUnlocked()
+        },
+        onFailure = { kind, _ ->
+          busy = false
+          when (kind) {
+            AppUnlock.Failure.UNAVAILABLE -> currentOnUnlocked()
+            else -> {
+              failures += 1
+              if (failures < 5) {
+                retryDelayMs = if (kind == AppUnlock.Failure.CANCELLED) 1200L else 2000L
+                retryTick += 1
+              }
+            }
+          }
+        },
+      )
+    }
+
+    DisposableEffect(locked) {
+      onDispose { if (locked) AppUnlock.cancel() }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, locked) {
+      val obs = LifecycleEventObserver { _, event ->
+        if (locked && event == Lifecycle.Event.ON_RESUME && !busy) {
+          failures = 0
+          retryDelayMs = 250L
+          retryTick += 1
+        }
+      }
+      lifecycleOwner.lifecycle.addObserver(obs)
+      onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+
+    remember(locked) {
+      {
+        if (locked && !busy) {
+          failures = 0
+          retryDelayMs = 0L
+          retryTick += 1
+        }
+      }
+    }
+  }
+
+  SarimPlatformUiHooks.brandLogo = { modifier ->
+    Image(
+      painter = painterResource(id = R.drawable.brand_logo),
+      contentDescription = "Gull And Zubair Naswar Dealers",
+      contentScale = ContentScale.Fit,
+      modifier = modifier,
+    )
+  }
+
+  SarimPlatformUiHooks.rememberAuthController = { cloud, onAuthSuccess ->
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val syncManager = cloud as FirebaseSyncManager
+    val currentOnAuthSuccess by rememberUpdatedState(onAuthSuccess)
+
+    remember(context, credentialManager, syncManager) {
+      SarimAuthController(
+        supportsGoogleSignIn = true,
+        attemptAutoSignIn = {
+          syncManager.attemptAutoSignIn(
+            context = context,
+            credentialManager = credentialManager,
+            scope = scope,
+            onAuthSuccess = { currentOnAuthSuccess(syncManager.currentSyncUser()) },
+            onUnauthenticated = {},
+          )
+        },
+        signInWithEmailPassword = { email, password ->
+          when (
+            val outcome = syncManager.signInUnifiedWithEmailPassword(
+              context = context,
+              credentialManager = credentialManager,
+              email = email,
+              password = password,
+            )
+          ) {
+            is UnifiedAuthOutcome.Success -> {
+              currentOnAuthSuccess(syncManager.currentSyncUser())
+              AuthSignInOutcome.Success
+            }
+            is UnifiedAuthOutcome.Cancelled -> AuthSignInOutcome.Cancelled(outcome.message)
+            is UnifiedAuthOutcome.Failure -> AuthSignInOutcome.Failure(outcome.message)
+          }
+        },
+        signInWithGoogle = { hintEmail, hintPassword, onSuccess, onError, onCancelled ->
+          syncManager.onGoogleSignInClicked(
+            context = context,
+            credentialManager = credentialManager,
+            scope = scope,
+            onAuthSuccess = {
+              onSuccess()
+              currentOnAuthSuccess(syncManager.currentSyncUser())
+            },
+            onAuthError = onError,
+            onAuthCancelled = onCancelled,
+            hintEmail = hintEmail,
+            hintPassword = hintPassword,
+          )
+        },
+        sendPasswordReset = { targetEmail -> syncManager.sendPasswordReset(targetEmail) },
+      )
+    }
+  }
+
   SarimPlatformUiHooks.rememberLocationSaveRunner = {
     val context = LocalContext.current
     var askedLocationOnce by remember { mutableStateOf(false) }
