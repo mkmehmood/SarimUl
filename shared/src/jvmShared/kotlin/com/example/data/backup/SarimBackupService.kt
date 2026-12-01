@@ -351,7 +351,16 @@ class SarimBackupService(
 
     for (listKey in listOf("categories", "field_expense_categories", "commission_categories", "reps")) {
       root.optJSONArray(listKey)?.let { arr ->
-        val incoming = (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
+        val rawItems = (0 until arr.length()).map { idx ->
+          when (val v = arr.opt(idx)) {
+            is JSONObject -> SarimWebSchema.jsonObjectToMap(v)
+            else -> v
+          }
+        }
+        val incoming = JsonCodecs.extractNamedStrings(
+          rawItems,
+          excludeCashFlowTypes = (listKey == SarimWebSchema.COL_CATEGORIES),
+        )
         syncRepo.replaceKvStringList(listKey, incoming)
       }
     }

@@ -171,7 +171,7 @@ fun PaymentsTab(
     (state.operatingCategories +
       state.paymentTransactions.filter { !it.isDeleted && it.type == "EXPENSE" }.map { it.entityOrExpenseName } +
       state.paymentEntities.filter { !it.isDeleted && it.isExpenseEntity }.map { it.name })
-      .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+      .let { com.example.data.local.JsonCodecs.extractNamedStrings(it, excludeCashFlowTypes = true) }
   }
   val entityNames = remember(activeEntities) {
     activeEntities.map { it.name.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }

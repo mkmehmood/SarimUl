@@ -165,7 +165,7 @@ object SarimWebPullMappers {
       party = str(raw["party"]),
       refNo = str(raw["ref"], str(raw["refNo"])),
       note = str(raw["note"]),
-      category = str(raw["category"], "General"),
+      category = JsonCodecs.extractDisplayLabel(raw["category"], "General"),
       sourceType = str(raw["sourceType"], "MANUAL"),
       sourceId = str(raw["sourceId"]),
       scope = str(raw["scope"]),
@@ -255,7 +255,7 @@ object SarimWebPullMappers {
     val list = raw as? List<*> ?: return emptyList()
     return list.mapNotNull { entry ->
       val map = entry as? Map<*, *> ?: return@mapNotNull null
-      val cat = str(map["category"], str(map["name"], "Other"))
+      val cat = JsonCodecs.extractDisplayLabel(map["category"] ?: map["name"], "Other")
       val amt = num(map["amount"])
       if (amt == 0.0 && cat.isBlank()) null else LineItemBreakdown(category = cat, amount = amt)
     }

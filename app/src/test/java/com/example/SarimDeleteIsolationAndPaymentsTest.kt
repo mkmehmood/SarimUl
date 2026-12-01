@@ -417,6 +417,139 @@ class SarimDeleteIsolationAndPaymentsTest {
     assertTrue("Active category must be retained by initDefaults", currentCategories().any { it.equals("NEW EXPENSE", true) })
   }
 
+  @Test
+  fun categorySanitization_unwrapsWebCategoryMaps_excludesCashFlowTypes_andSelfHealsCorruptedKvStore() = runBlocking {
+    val now = System.currentTimeMillis()
+    // 1. Pre-corrupted kv_store strings produced by previous Map.toString() bug
+    dao.upsertKv(
+      KvStoreEntity(
+        fullKey = SarimWebSchema.COL_CATEGORIES,
+        userKey = SarimWebSchema.COL_CATEGORIES,
+        collection = SarimWebSchema.COL_CATEGORIES,
+        rowType = "settings",
+        value = JsonCodecs.encodeStrings(
+          listOf(
+            "{color=#3b82f6, name=Operating Expense, id=operating}",
+            "{color=#10b981, name=Payment IN, id=in}",
+            "{color=#ef4444, name=Payment OUT, id=out}",
+            "{color=#8b5cf6, name=Fuel & Oil, id=fuel_oil}",
+          )
+        ),
+        ts = now,
+        createdAt = now,
+      )
+    )
+    dao.upsertKv(
+      KvStoreEntity(
+        fullKey = SarimWebSchema.COL_FIELD_EXP_CATS,
+        userKey = SarimWebSchema.COL_FIELD_EXP_CATS,
+        collection = SarimWebSchema.COL_FIELD_EXP_CATS,
+        rowType = "settings",
+        value = JsonCodecs.encodeStrings(listOf("{id=fuel, name=Fuel, color=#111}", "Toll")),
+        ts = now,
+        createdAt = now,
+      )
+    )
+    dao.upsertKv(
+      KvStoreEntity(
+        fullKey = "reps",
+        userKey = "reps",
+        collection = SarimWebSchema.COL_SETTINGS,
+        rowType = "settings",
+        value = JsonCodecs.encodeStrings(listOf("{name=Zeeshan, id=rep_1}")),
+        ts = now,
+        createdAt = now,
+      )
+    )
+
+    // UI decoder must immediately sanitize corrupted entries without waiting for initDefaults
+    val decodedImmediate = JsonCodecs.decodeNamedStrings(
+      safeReader.getKvByUserKeyOnce(SarimWebSchema.COL_CATEGORIES)?.value ?: "[]",
+      excludeCashFlowTypes = true,
+    )
+    assertEquals(listOf("Operating Expense", "Fuel & Oil"), decodedImmediate)
+
+    // initDefaults scrubs persisted corrupted kv_store entries
+    dao.upsertPaymentTransaction(
+      PaymentTransactionEntity(
+        id = "exp_fuel_1",
+        dateEpoch = now,
+        type = "EXPENSE",
+        entityOrExpenseName = "Fuel & Oil",
+        amount = 100.0,
+        createdAt = now,
+        updatedAt = now,
+      )
+    )
+    repo.initDefaults()
+    assertEquals(listOf("Operating Expense", "Fuel & Oil"), currentCategories())
+    assertEquals(
+      listOf("Fuel", "Toll"),
+      JsonCodecs.decodeStrings(safeReader.getKvByUserKeyOnce(SarimWebSchema.COL_FIELD_EXP_CATS)?.value ?: "[]"),
+    )
+    assertEquals(listOf("Zeeshan"), repo.getSalesReps())
+
+    // 2. Remote Firestore category doc containing Map objects must unwrap cleanly and strip in/out types
+    val remoteTs = now + 20_000L
+    dao.deleteKv("${SarimWebSchema.COL_CATEGORIES}_dirty")
+    syncRepo.applyRemoteCategoryDoc(
+      catCol = SarimWebSchema.COL_CATEGORIES,
+      doc = mapOf(
+        SarimWebSchema.COL_CATEGORIES to listOf(
+          mapOf("color" to "#3b82f6", "name" to "Operating Expense", "id" to "operating"),
+          mapOf("color" to "#10b981", "name" to "Payment IN", "id" to "in"),
+          mapOf("color" to "#ef4444", "name" to "Payment OUT", "id" to "out"),
+          mapOf("color" to "#f59e0b", "name" to "Office Rent", "id" to "rent"),
+          "Ggg",
+        ),
+        "${SarimWebSchema.COL_CATEGORIES}_timestamp" to remoteTs,
+      ),
+      now = remoteTs,
+    )
+    val afterRemote = currentCategories()
+    assertTrue("Operating Expense should be present", "Operating Expense" in afterRemote)
+    assertTrue("Office Rent should be unwrapped from Map", "Office Rent" in afterRemote)
+    assertTrue("Plain string category Ggg should be retained", "Ggg" in afterRemote)
+    assertFalse("Payment IN must not appear in expense categories", afterRemote.any { it.equals("Payment IN", true) })
+    assertFalse("Payment OUT must not appear in expense categories", afterRemote.any { it.equals("Payment OUT", true) })
+    assertTrue("No raw {color=...} strings may remain", afterRemote.none { it.contains("{") || it.contains("color=") })
+
+    // 3. Backup restore containing JSON objects for categories/field_expense_categories/commission_categories/reps
+    val backupJson = """
+      {
+        "categories": [
+          {"id": "operating", "name": "Operating Expense", "color": "#3b82f6"},
+          {"id": "in", "name": "Payment IN", "color": "#10b981"},
+          {"id": "out", "name": "Payment OUT", "color": "#ef4444"},
+          {"id": "util", "name": "Electricity", "color": "#22c55e"}
+        ],
+        "commission_categories": [
+          {"id": "comm1", "name": "Bonus Commission"}
+        ]
+      }
+    """.trimIndent()
+    syncRepo.restoreBackupJson(backupJson, markPending = false).getOrThrow()
+    val afterBackupCats = currentCategories()
+    assertTrue("Electricity should be unwrapped from backup JSONObject", "Electricity" in afterBackupCats)
+    assertFalse("Payment IN must stay excluded after backup restore", afterBackupCats.any { it.equals("Payment IN", true) })
+    assertTrue(
+      "Bonus Commission should be unwrapped from backup JSONObject",
+      "Bonus Commission" in JsonCodecs.decodeStrings(safeReader.getKvByUserKeyOnce(SarimWebSchema.COL_COMM_CATS)?.value ?: "[]"),
+    )
+
+    // 4. Remote mappers unwrap category maps on expense/transaction/entity docs
+    val mappedExpense = SarimWebSchema.mapToExpense(
+      "exp_map_1",
+      mapOf(
+        "name" to "Shop Rent",
+        "amount" to 500.0,
+        "date" to "2026-12-01",
+        "category" to mapOf("id" to "rent", "name" to "Office Rent", "color" to "#3b82f6"),
+      ),
+    )
+    assertEquals("Office Rent", mappedExpense?.category)
+  }
+
   private suspend fun currentCategories(): List<String> =
     JsonCodecs.decodeStrings(safeReader.getKvByUserKeyOnce(SarimWebSchema.COL_CATEGORIES)?.value ?: "[]")
 

@@ -9,23 +9,29 @@ internal object OperatingCategoriesHelper {
 
   suspend fun activeNamesLower(dao: SarimDao): Set<String> {
     val active = hashSetOf(DEFAULT_CATEGORY.lowercase())
+    fun addClean(raw: Any?) {
+      val clean = JsonCodecs.extractDisplayLabel(raw).trim()
+      if (clean.isNotBlank() && !JsonCodecs.isCashFlowCategoryEntry(null, clean)) {
+        active += clean.lowercase()
+      }
+    }
     dao.getAllPaymentTransactions().forEach { tx ->
       if (!tx.isDeleted && (tx.type == "EXPENSE" || tx.isExpense)) {
-        tx.entityOrExpenseName.trim().takeIf { it.isNotBlank() }?.let { active += it.lowercase() }
-        tx.category?.trim()?.takeIf { it.isNotBlank() }?.let { active += it.lowercase() }
+        addClean(tx.entityOrExpenseName)
+        addClean(tx.category)
       }
     }
     dao.getAllPaymentEntities().forEach { ent ->
       if (!ent.isDeleted && ent.isExpenseEntity) {
-        ent.name.trim().takeIf { it.isNotBlank() }?.let { active += it.lowercase() }
-        ent.category.trim().takeIf { it.isNotBlank() }?.let { active += it.lowercase() }
+        addClean(ent.name)
+        addClean(ent.category)
       }
     }
     dao.getAllExpenses().forEach { exp ->
       if (!exp.isDeleted && !exp.category.equals("IN", ignoreCase = true) && !exp.category.equals("OUT", ignoreCase = true)) {
-        exp.name.trim().takeIf { it.isNotBlank() }?.let { active += it.lowercase() }
-        val cat = exp.category.trim()
-        if (cat.isNotBlank() && !cat.equals("operating", ignoreCase = true)) {
+        addClean(exp.name)
+        val cat = JsonCodecs.extractDisplayLabel(exp.category).trim()
+        if (cat.isNotBlank() && !cat.equals("operating", ignoreCase = true) && !JsonCodecs.isCashFlowCategoryEntry(null, cat)) {
           active += cat.lowercase()
         }
       }
@@ -40,12 +46,15 @@ internal object OperatingCategoriesHelper {
     categoryName: String,
     now: Long = System.currentTimeMillis(),
   ) {
-    val clean = categoryName.trim()
-    if (clean.isBlank()) return
+    val clean = JsonCodecs.extractNamedStrings(listOf(categoryName), excludeCashFlowTypes = true).firstOrNull() ?: return
     val existing = safeReader.getKvByUserKeyOnce(SarimWebSchema.COL_CATEGORIES)
-    val list = JsonCodecs.decodeStrings(existing?.value ?: "[]").toMutableList()
-    if (list.none { it.equals(clean, ignoreCase = true) }) {
+    val rawStrings = JsonCodecs.decodeStrings(existing?.value ?: "[]")
+    val list = JsonCodecs.decodeNamedStrings(existing?.value ?: "[]", excludeCashFlowTypes = true).toMutableList()
+    val added = list.none { it.equals(clean, ignoreCase = true) }
+    if (added) {
       list += clean
+    }
+    if (added || rawStrings != list) {
       writeCategoriesKv(dao, uuidRegistry, existing, list, now, markDirty = true)
     }
   }
@@ -58,27 +67,58 @@ internal object OperatingCategoriesHelper {
     markDirty: Boolean = true,
   ): Boolean {
     val existing = safeReader.getKvByUserKeyOnce(SarimWebSchema.COL_CATEGORIES) ?: return false
-    val currentList = JsonCodecs.decodeStrings(existing.value ?: "[]")
-    if (currentList.isEmpty()) return false
+    val rawStrings = JsonCodecs.decodeStrings(existing.value ?: "[]")
+    val currentList = JsonCodecs.decodeNamedStrings(existing.value ?: "[]", excludeCashFlowTypes = true)
+    if (rawStrings.isEmpty() && currentList.isEmpty()) return false
     val active = activeNamesLower(dao)
     val pruned = currentList
       .map { it.trim() }
-      .filter { it.isNotBlank() && it.lowercase() in active }
+      .filter { it.isNotBlank() && !JsonCodecs.isCashFlowCategoryEntry(null, it) && it.lowercase() in active }
       .distinctBy { it.lowercase() }
       .ifEmpty { listOf(DEFAULT_CATEGORY) }
-    val unchanged = pruned.size == currentList.size &&
-      pruned.zip(currentList).all { (a, b) -> a.equals(b.trim(), ignoreCase = true) }
+    val unchanged = pruned.size == rawStrings.size &&
+      pruned.zip(rawStrings).all { (a, b) -> a == b.trim() }
     if (unchanged) return false
     writeCategoriesKv(dao, uuidRegistry, existing, pruned, now, markDirty = markDirty)
     return true
   }
 
+  suspend fun sanitizeAuxLists(
+    dao: SarimDao,
+    safeReader: SafeSqliteCacheReader,
+    now: Long = System.currentTimeMillis(),
+  ) {
+    val keys = listOf(
+      SarimWebSchema.COL_FIELD_EXP_CATS to SarimWebSchema.COL_FIELD_EXP_CATS,
+      SarimWebSchema.COL_COMM_CATS to SarimWebSchema.COL_COMM_CATS,
+      "reps" to SarimWebSchema.COL_SETTINGS,
+    )
+    for ((userKey, col) in keys) {
+      val existing = safeReader.getKvByUserKeyOnce(userKey) ?: continue
+      val rawStrings = JsonCodecs.decodeStrings(existing.value ?: "[]")
+      val cleaned = JsonCodecs.decodeNamedStrings(existing.value ?: "[]", excludeCashFlowTypes = false)
+      val unchanged = cleaned.size == rawStrings.size &&
+        cleaned.zip(rawStrings).all { (a, b) -> a == b.trim() }
+      if (!unchanged) {
+        dao.upsertKv(
+          KvStoreEntity(
+            fullKey = userKey,
+            userKey = userKey,
+            collection = col,
+            rowType = "settings",
+            value = JsonCodecs.encodeStrings(cleaned),
+            ts = maxOf(existing.ts, now),
+            createdAt = existing.createdAt,
+          )
+        )
+      }
+    }
+  }
+
   suspend fun filterAgainstActive(dao: SarimDao, candidates: List<String>): List<String> {
     val active = activeNamesLower(dao)
-    return candidates
-      .map { it.trim() }
-      .filter { it.isNotBlank() && it.lowercase() in active }
-      .distinctBy { it.lowercase() }
+    return JsonCodecs.extractNamedStrings(candidates, excludeCashFlowTypes = true)
+      .filter { it.lowercase() in active }
       .ifEmpty { listOf(DEFAULT_CATEGORY) }
   }
 

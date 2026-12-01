@@ -44,7 +44,9 @@ class SarimRepository(
 
   suspend fun initDefaults() {
     SarimSeedHelper.ensureStructuralDefaults(dao)
-    OperatingCategoriesHelper.prune(dao, safeReader, uuidRegistry, now = System.currentTimeMillis(), markDirty = true)
+    val now = System.currentTimeMillis()
+    OperatingCategoriesHelper.prune(dao, safeReader, uuidRegistry, now = now, markDirty = true)
+    OperatingCategoriesHelper.sanitizeAuxLists(dao, safeReader, now = now)
   }
 
   /**
@@ -236,12 +238,16 @@ class SarimRepository(
   }
 
   private suspend fun appendCategoryToKv(userKey: String, categoryName: String, now: Long = System.currentTimeMillis()) {
-    val clean = categoryName.trim()
-    if (clean.isBlank()) return
+    val excludeCashFlow = userKey == SarimWebSchema.COL_CATEGORIES
+    val clean = JsonCodecs.extractNamedStrings(listOf(categoryName), excludeCashFlowTypes = excludeCashFlow).firstOrNull() ?: return
     val existing = safeReader.getKvByUserKeyOnce(userKey)
-    val list = JsonCodecs.decodeStrings(existing?.value ?: "[]").toMutableList()
-    if (list.none { it.equals(clean, ignoreCase = true) }) {
+    val rawStrings = JsonCodecs.decodeStrings(existing?.value ?: "[]")
+    val list = JsonCodecs.decodeNamedStrings(existing?.value ?: "[]", excludeCashFlowTypes = excludeCashFlow).toMutableList()
+    val added = list.none { it.equals(clean, ignoreCase = true) }
+    if (added) {
       list += clean
+    }
+    if (added || rawStrings != list) {
       dao.upsertKv(
         KvStoreEntity(
           fullKey = userKey,
@@ -3894,15 +3900,13 @@ class SarimRepository(
 
   suspend fun getSalesReps(): List<String> {
     val raw = safeReader.getKvByUserKeyOnce("reps")?.value ?: "[]"
-    return JsonCodecs.decodeStrings(raw)
-      .map { it.trim() }
-      .filter { it.isNotBlank() }
+    return JsonCodecs.decodeNamedStrings(raw)
       .distinctBy { it.uppercase() }
   }
 
   suspend fun saveSalesReps(reps: List<String>) {
     val now = System.currentTimeMillis()
-    val clean = reps.map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.uppercase() }
+    val clean = JsonCodecs.extractNamedStrings(reps).distinctBy { it.uppercase() }
     dao.upsertKv(
       KvStoreEntity(
         fullKey = "reps",

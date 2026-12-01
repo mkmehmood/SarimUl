@@ -42,6 +42,93 @@ object JsonCodecs {
     }.getOrDefault(emptyList())
   }
 
+  data class ExtractedNamedEntry(
+    val id: String?,
+    val name: String,
+  )
+
+  private val CASH_FLOW_CATEGORY_IDS = setOf("in", "out")
+  private val CASH_FLOW_CATEGORY_NAMES = setOf("payment in", "payment out", "in", "out")
+  private val PSEUDO_MAP_ENTRY_KEY = Regex("(?:^|,\\s*)([A-Za-z_][A-Za-z0-9_]*)=")
+
+  private fun cleanNonNullString(v: Any?): String? =
+    v?.toString()?.trim()?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+
+  private fun parseKotlinMapString(trimmed: String): Map<String, String>? {
+    if (!(trimmed.startsWith("{") && trimmed.endsWith("}"))) return null
+    val inner = trimmed.substring(1, trimmed.length - 1).trim()
+    if (inner.isEmpty()) return emptyMap()
+    val matches = PSEUDO_MAP_ENTRY_KEY.findAll(inner).toList()
+    if (matches.isEmpty()) return null
+    val out = linkedMapOf<String, String>()
+    for (i in matches.indices) {
+      val key = matches[i].groupValues[1]
+      val valStart = matches[i].range.last + 1
+      val valEnd = if (i + 1 < matches.size) matches[i + 1].range.first else inner.length
+      if (valStart <= valEnd) {
+        out[key] = inner.substring(valStart, valEnd).trim()
+      }
+    }
+    return out
+  }
+
+  fun extractNamedEntry(raw: Any?): ExtractedNamedEntry? {
+    if (raw == null) return null
+    if (raw is Map<*, *>) {
+      val id = cleanNonNullString(raw["id"])
+      val name = cleanNonNullString(raw["name"] ?: raw["title"] ?: raw["label"] ?: raw["category"])
+        ?: id
+        ?: return null
+      return ExtractedNamedEntry(id = id, name = name)
+    }
+    val trimmed = cleanNonNullString(raw) ?: return null
+    if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+      val jsonMap = runCatching { PureJsonParser(trimmed).parseValue() as? Map<*, *> }.getOrNull()
+      if (jsonMap != null) {
+        val id = cleanNonNullString(jsonMap["id"])
+        val name = cleanNonNullString(jsonMap["name"] ?: jsonMap["title"] ?: jsonMap["label"] ?: jsonMap["category"])
+          ?: id
+          ?: return null
+        return ExtractedNamedEntry(id = id, name = name)
+      }
+      val kotlinMap = parseKotlinMapString(trimmed)
+      if (kotlinMap != null) {
+        val id = cleanNonNullString(kotlinMap["id"])
+        val name = cleanNonNullString(kotlinMap["name"] ?: kotlinMap["title"] ?: kotlinMap["label"] ?: kotlinMap["category"])
+          ?: id
+          ?: return null
+        return ExtractedNamedEntry(id = id, name = name)
+      }
+    }
+    return ExtractedNamedEntry(id = null, name = trimmed)
+  }
+
+  fun extractDisplayLabel(raw: Any?, default: String = ""): String =
+    extractNamedEntry(raw)?.name ?: default
+
+  fun isCashFlowCategoryEntry(id: String?, name: String): Boolean {
+    val cleanId = id?.trim()?.lowercase()
+    if (cleanId != null && cleanId in CASH_FLOW_CATEGORY_IDS) return true
+    return name.trim().lowercase() in CASH_FLOW_CATEGORY_NAMES
+  }
+
+  fun extractNamedStrings(items: Iterable<*>?, excludeCashFlowTypes: Boolean = false): List<String> {
+    if (items == null) return emptyList()
+    return items.mapNotNull { elem ->
+      val entry = extractNamedEntry(elem) ?: return@mapNotNull null
+      if (excludeCashFlowTypes && isCashFlowCategoryEntry(entry.id, entry.name)) return@mapNotNull null
+      entry.name.trim().takeIf { it.isNotBlank() }
+    }.distinctBy { it.lowercase() }
+  }
+
+  fun decodeNamedStrings(raw: String, excludeCashFlowTypes: Boolean = false): List<String> {
+    if (raw.isBlank()) return emptyList()
+    return runCatching {
+      val parsed = PureJsonParser(raw).parseValue() as? List<*> ?: return emptyList()
+      extractNamedStrings(parsed, excludeCashFlowTypes = excludeCashFlowTypes)
+    }.getOrDefault(emptyList())
+  }
+
   fun encodeLineItems(list: List<LineItemBreakdown>): String = encodeArray(
     list.map { item ->
       linkedMapOf<String, Any?>(

@@ -624,7 +624,7 @@ class SarimSyncAndBackupRepository(
           val lastClosedDate = settingsObj.optString("lastYearClosedDate", "").takeIf { it.isNotBlank() }
           val settingsTs = dao.getKvMetaByUserKey("settings_timestamp")?.ts ?: settingsKv?.ts ?: now
           val repsKv = safeReader.getKvByUserKeyOnce("reps")
-          val repsList = JsonCodecs.decodeStrings(repsKv?.value ?: "[]")
+          val repsList = JsonCodecs.decodeNamedStrings(repsKv?.value ?: "[]")
           val repsTs = dao.getKvMetaByUserKey("reps_timestamp")?.ts ?: repsKv?.ts ?: now
           val configPayload = SarimWebSchema.settingsConfigDocPayload(
             fyCloseCount = fyCloseCount,
@@ -651,7 +651,10 @@ class SarimSyncAndBackupRepository(
           SarimWebSchema.COL_COMM_CATS,
         ).forEach { catCol ->
           if (dao.getKvMetaByUserKey("${catCol}_dirty") != null) {
-            val list = JsonCodecs.decodeStrings(safeReader.getKvByUserKeyOnce(catCol)?.value ?: "[]")
+            val list = JsonCodecs.decodeNamedStrings(
+              safeReader.getKvByUserKeyOnce(catCol)?.value ?: "[]",
+              excludeCashFlowTypes = (catCol == SarimWebSchema.COL_CATEGORIES),
+            )
             val ts = dao.getKvMetaByUserKey("${catCol}_timestamp")?.ts ?: now
             val res = syncManager.pushSingletonDoc(catCol, "list", SarimWebSchema.categoriesDocPayload(catCol, list, ts))
             if (res.isSuccess) {
@@ -1546,7 +1549,7 @@ class SarimSyncAndBackupRepository(
       }
     }
 
-    val remoteReps = (doc["reps"] as? List<*>)?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotBlank() } }
+    val remoteReps = (doc["reps"] as? List<*>)?.let { JsonCodecs.extractNamedStrings(it) }
     if (remoteReps != null) {
       val remoteRepsTs = if (doc["reps_timestamp"] != null) SarimWebSchema.parseEpoch(doc["reps_timestamp"]) else now
       val localRepsTs = dao.getKvMetaByUserKey("reps_timestamp")?.ts ?: 0L
@@ -1579,7 +1582,7 @@ class SarimSyncAndBackupRepository(
   }
 
   suspend fun applyRemoteTeamDoc(doc: Map<String, Any>, now: Long = System.currentTimeMillis()) {
-    val remoteReps = (doc["reps"] as? List<*>)?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotBlank() } } ?: return
+    val remoteReps = (doc["reps"] as? List<*>)?.let { JsonCodecs.extractNamedStrings(it) } ?: return
     val remoteTs = if (doc["updated"] != null) SarimWebSchema.parseEpoch(doc["updated"]) else now
     val localRepsTs = dao.getKvMetaByUserKey("reps_timestamp")?.ts ?: 0L
     if (dao.getKvMetaByUserKey("reps_dirty") == null && remoteTs >= localRepsTs) {
@@ -1816,14 +1819,16 @@ class SarimSyncAndBackupRepository(
   }
 
   suspend fun applyRemoteCategoryDoc(catCol: String, doc: Map<String, Any>, now: Long = System.currentTimeMillis()) {
-    val remoteList = (doc[catCol] as? List<*>)?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotBlank() } }.orEmpty()
+    val excludeCashFlow = catCol == SarimWebSchema.COL_CATEGORIES
+    val remoteList = JsonCodecs.extractNamedStrings(doc[catCol] as? List<*>, excludeCashFlowTypes = excludeCashFlow)
     val remoteTs = if (doc["${catCol}_timestamp"] != null) {
       SarimWebSchema.parseEpoch(doc["${catCol}_timestamp"], defaultEpoch = 0L)
     } else {
       0L
     }
     val localKv = safeReader.getKvByUserKeyOnce(catCol)
-    val localList = JsonCodecs.decodeStrings(localKv?.value ?: "[]")
+    val localRaw = JsonCodecs.decodeStrings(localKv?.value ?: "[]")
+    val localList = JsonCodecs.decodeNamedStrings(localKv?.value ?: "[]", excludeCashFlowTypes = excludeCashFlow)
     val isDirty = dao.getKvMetaByUserKey("${catCol}_dirty") != null
     val localTs = localKv?.ts ?: 0L
 
@@ -1833,23 +1838,27 @@ class SarimSyncAndBackupRepository(
         if (catCol == SarimWebSchema.COL_CATEGORIES) {
           val localActiveDisplayNames = buildList {
             add(OperatingCategoriesHelper.DEFAULT_CATEGORY)
+            fun addCleanDisplay(raw: Any?) {
+              val clean = JsonCodecs.extractDisplayLabel(raw).trim()
+              if (clean.isNotBlank() && !JsonCodecs.isCashFlowCategoryEntry(null, clean)) add(clean)
+            }
             dao.getAllPaymentTransactions().forEach { tx ->
               if (!tx.isDeleted && (tx.type == "EXPENSE" || tx.isExpense)) {
-                tx.entityOrExpenseName.trim().takeIf { it.isNotBlank() }?.let(::add)
-                tx.category?.trim()?.takeIf { it.isNotBlank() }?.let(::add)
+                addCleanDisplay(tx.entityOrExpenseName)
+                addCleanDisplay(tx.category)
               }
             }
             dao.getAllPaymentEntities().forEach { ent ->
               if (!ent.isDeleted && ent.isExpenseEntity) {
-                ent.name.trim().takeIf { it.isNotBlank() }?.let(::add)
-                ent.category.trim().takeIf { it.isNotBlank() }?.let(::add)
+                addCleanDisplay(ent.name)
+                addCleanDisplay(ent.category)
               }
             }
             dao.getAllExpenses().forEach { exp ->
               if (!exp.isDeleted && !exp.category.equals("IN", ignoreCase = true) && !exp.category.equals("OUT", ignoreCase = true)) {
-                exp.name.trim().takeIf { it.isNotBlank() }?.let(::add)
-                val cat = exp.category.trim()
-                if (cat.isNotBlank() && !cat.equals("operating", ignoreCase = true)) add(cat)
+                addCleanDisplay(exp.name)
+                val cat = JsonCodecs.extractDisplayLabel(exp.category).trim()
+                if (cat.isNotBlank() && !cat.equals("operating", ignoreCase = true) && !JsonCodecs.isCashFlowCategoryEntry(null, cat)) add(cat)
               }
             }
           }
@@ -1864,37 +1873,44 @@ class SarimSyncAndBackupRepository(
     val filtered = if (catCol == SarimWebSchema.COL_CATEGORIES && !isDirty) {
       val activeLower = OperatingCategoriesHelper.activeNamesLower(dao)
       val deletedOnlyLower = hashSetOf<String>()
+      fun addDeletedOnly(raw: Any?) {
+        val clean = JsonCodecs.extractDisplayLabel(raw).trim()
+        if (clean.isNotBlank() && !JsonCodecs.isCashFlowCategoryEntry(null, clean)) {
+          val lower = clean.lowercase()
+          if (lower !in activeLower) deletedOnlyLower += lower
+        }
+      }
       dao.getAllPaymentTransactions().forEach { tx ->
         if (tx.isDeleted && (tx.type == "EXPENSE" || tx.isExpense)) {
-          tx.entityOrExpenseName.trim().takeIf { it.isNotBlank() }?.lowercase()?.let { if (it !in activeLower) deletedOnlyLower += it }
-          tx.category?.trim()?.takeIf { it.isNotBlank() }?.lowercase()?.let { if (it !in activeLower) deletedOnlyLower += it }
+          addDeletedOnly(tx.entityOrExpenseName)
+          addDeletedOnly(tx.category)
         }
       }
       dao.getAllPaymentEntities().forEach { ent ->
         if (ent.isDeleted && ent.isExpenseEntity) {
-          ent.name.trim().takeIf { it.isNotBlank() }?.lowercase()?.let { if (it !in activeLower) deletedOnlyLower += it }
-          ent.category.trim().takeIf { it.isNotBlank() }?.lowercase()?.let { if (it !in activeLower) deletedOnlyLower += it }
+          addDeletedOnly(ent.name)
+          addDeletedOnly(ent.category)
         }
       }
       dao.getAllExpenses().forEach { exp ->
         if (exp.isDeleted && !exp.category.equals("IN", ignoreCase = true) && !exp.category.equals("OUT", ignoreCase = true)) {
-          exp.name.trim().takeIf { it.isNotBlank() }?.lowercase()?.let { if (it !in activeLower) deletedOnlyLower += it }
-          val cat = exp.category.trim()
-          if (cat.isNotBlank() && !cat.equals("operating", ignoreCase = true)) {
+          addDeletedOnly(exp.name)
+          val cat = JsonCodecs.extractDisplayLabel(exp.category).trim()
+          if (cat.isNotBlank() && !cat.equals("operating", ignoreCase = true) && !JsonCodecs.isCashFlowCategoryEntry(null, cat)) {
             val lower = cat.lowercase()
             if (lower !in activeLower) deletedOnlyLower += lower
           }
         }
       }
       merged
-        .filter { it.trim().lowercase() !in deletedOnlyLower }
+        .filter { !JsonCodecs.isCashFlowCategoryEntry(null, it) && it.trim().lowercase() !in deletedOnlyLower }
         .ifEmpty { listOf(OperatingCategoriesHelper.DEFAULT_CATEGORY) }
     } else {
       merged
     }
 
-    val listChanged = filtered.size != localList.size ||
-      !filtered.zip(localList).all { (a, b) -> a.equals(b.trim(), ignoreCase = true) }
+    val listChanged = filtered.size != localRaw.size ||
+      !filtered.zip(localRaw).all { (a, b) -> a == b.trim() }
     if (listChanged || !isDirty) {
       dao.upsertKv(
         KvStoreEntity(
@@ -3056,7 +3072,15 @@ class SarimSyncAndBackupRepository(
 
     // Web `collectAuxBackupFields`: category lists, rep names and the (device-local) photo maps.
     for (k in BACKUP_STRING_LISTS) {
-      root.put(k, JSONArray(JsonCodecs.decodeStrings(dao.getKvByUserKey(k)?.value ?: "[]")))
+      root.put(
+        k,
+        JSONArray(
+          JsonCodecs.decodeNamedStrings(
+            dao.getKvByUserKey(k)?.value ?: "[]",
+            excludeCashFlowTypes = (k == SarimWebSchema.COL_CATEGORIES),
+          )
+        ),
+      )
     }
     val photosObj = JSONObject()
     val photoStampsObj = JSONObject()
@@ -3075,15 +3099,24 @@ class SarimSyncAndBackupRepository(
   private val BACKUP_CATEGORY_KEYS = listOf("categories", "field_expense_categories", "commission_categories")
   private val BACKUP_STRING_LISTS = BACKUP_CATEGORY_KEYS + "reps"
 
-  private fun jsonStrings(arr: JSONArray): List<String> =
-    (0 until arr.length()).mapNotNull { arr.optString(it).trim().takeIf { s -> s.isNotBlank() } }
+  private fun jsonStrings(arr: JSONArray, excludeCashFlowTypes: Boolean = false): List<String> {
+    val rawItems = (0 until arr.length()).map { idx ->
+      when (val v = arr.opt(idx)) {
+        is JSONObject -> SarimWebSchema.jsonObjectToMap(v)
+        else -> v
+      }
+    }
+    return JsonCodecs.extractNamedStrings(rawItems, excludeCashFlowTypes = excludeCashFlowTypes)
+  }
 
   /** Union of the stored list and [incoming] (case-insensitive), flagged for sync like any local edit. */
   private suspend fun mergeKvStrings(userKey: String, incoming: List<String>) {
+    val excludeCashFlow = userKey == SarimWebSchema.COL_CATEGORIES
     val existing = dao.getKvByUserKey(userKey)
-    val local = JsonCodecs.decodeStrings(existing?.value ?: "[]")
-    val merged = (local + incoming).map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
-    if (merged == local) return
+    val localRaw = JsonCodecs.decodeStrings(existing?.value ?: "[]")
+    val local = JsonCodecs.decodeNamedStrings(existing?.value ?: "[]", excludeCashFlowTypes = excludeCashFlow)
+    val merged = JsonCodecs.extractNamedStrings(local + incoming, excludeCashFlowTypes = excludeCashFlow)
+    if (merged == localRaw) return
     val now = System.currentTimeMillis()
     dao.upsertKv(
       KvStoreEntity(
@@ -3097,8 +3130,9 @@ class SarimSyncAndBackupRepository(
 
   /** Replace stored list (case-insensitive dedup) for year-close restore parity. */
   suspend fun replaceKvStringList(userKey: String, incoming: List<String>) {
+    val excludeCashFlow = userKey == SarimWebSchema.COL_CATEGORIES
     val existing = dao.getKvByUserKey(userKey)
-    val next = incoming.map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+    val next = JsonCodecs.extractNamedStrings(incoming, excludeCashFlowTypes = excludeCashFlow)
     val now = System.currentTimeMillis()
     dao.upsertKv(
       KvStoreEntity(
@@ -3419,12 +3453,12 @@ class SarimSyncAndBackupRepository(
 
       // Category lists: union with what this device already has (web `mergeStringLists`).
       for (k in BACKUP_CATEGORY_KEYS) {
-        root.optJSONArray(k)?.let { arr -> mergeKvStrings(k, jsonStrings(arr)) }
+        root.optJSONArray(k)?.let { arr -> mergeKvStrings(k, jsonStrings(arr, excludeCashFlowTypes = (k == SarimWebSchema.COL_CATEGORIES))) }
       }
       // Rep names: only filled in when this device has none yet (web `fillEmptyRepList`).
       root.optJSONArray("reps")?.let { arr ->
         val incoming = jsonStrings(arr)
-        if (incoming.isNotEmpty() && JsonCodecs.decodeStrings(dao.getKvByUserKey("reps")?.value ?: "[]").isEmpty()) {
+        if (incoming.isNotEmpty() && JsonCodecs.decodeNamedStrings(dao.getKvByUserKey("reps")?.value ?: "[]").isEmpty()) {
           mergeKvStrings("reps", incoming)
         }
       }

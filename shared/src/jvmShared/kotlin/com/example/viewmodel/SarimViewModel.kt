@@ -481,11 +481,11 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         val storedReps = runCatching { repository.getSalesReps() }.getOrDefault(emptyList())
         val kvMap = g4.e.first.associateBy { it.userKey }
         val returnLogs = g4.e.second
-        val opCats = (DEFAULT_OPERATING_CATEGORIES + JsonCodecs.decodeStrings(kvMap["categories"]?.value ?: "[]"))
+        val opCats = (DEFAULT_OPERATING_CATEGORIES + JsonCodecs.decodeNamedStrings(kvMap["categories"]?.value ?: "[]", excludeCashFlowTypes = true))
           .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
-        val fieldCats = (DEFAULT_FIELD_EXPENSE_CATEGORIES + JsonCodecs.decodeStrings(kvMap["field_expense_categories"]?.value ?: "[]"))
+        val fieldCats = (DEFAULT_FIELD_EXPENSE_CATEGORIES + JsonCodecs.decodeNamedStrings(kvMap["field_expense_categories"]?.value ?: "[]"))
           .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
-        val commCats = (DEFAULT_COMMISSION_CATEGORIES + JsonCodecs.decodeStrings(kvMap["commission_categories"]?.value ?: "[]"))
+        val commCats = (DEFAULT_COMMISSION_CATEGORIES + JsonCodecs.decodeNamedStrings(kvMap["commission_categories"]?.value ?: "[]"))
           .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
         // One source of truth: every screen/report/metric reads debt computed from live transactions.
         val liveCustomers = SarimLinkEngine.withLiveDebt(g2.b, g2.c, g3.b)
