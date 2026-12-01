@@ -17,6 +17,7 @@ data class RecycleRestorePreview(
 class SarimRecycleRestoreEngine(
   private val dao: SarimDao,
   private val uuidRegistry: UuidSyncRegistry,
+  private val safeReader: SafeSqliteCacheReader = SafeSqliteCacheReader(dao),
 ) {
 
   private data class RestoreState(
@@ -408,30 +409,33 @@ class SarimRecycleRestoreEngine(
   ) {
     when (type) {
       "STORE" -> {
-        dao.restoreStore(id)
+        dao.restoreStore(id, now)
         touchTimestampKey("stores_timestamp", SarimWebSchema.COL_STORES, now)
       }
       "CUSTOMER" -> {
-        dao.restoreCustomer(id)
+        dao.restoreCustomer(id, now)
         dao.getAllCustomers().firstOrNull { it.id == id }?.let { c ->
           val col = if (c.isRepCustomer) SarimWebSchema.COL_CLIENTS else SarimWebSchema.COL_CUSTOMERS
           enqueueOutboxSet(col, c.id, SarimWebSchema.customerToMap(c.copy(updatedAt = now)), now)
         }
       }
       "ENTITY" -> {
-        dao.restorePaymentEntity(id)
+        dao.restorePaymentEntity(id, now)
         dao.getAllPaymentEntities().firstOrNull { it.id == id }?.let { e ->
+          if (e.isExpenseEntity) {
+            OperatingCategoriesHelper.append(dao, safeReader, uuidRegistry, e.name, now)
+          }
           enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, e.id, SarimWebSchema.entityToMap(e.copy(updatedAt = now)), now)
         }
       }
       "MATERIAL" -> {
-        dao.restoreRawMaterial(id)
+        dao.restoreRawMaterial(id, now)
         dao.getAllRawMaterials().firstOrNull { it.id == id }?.let { m ->
           enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, m.id, SarimWebSchema.materialToMap(m.copy(updatedAt = now)), now)
         }
       }
       "FORMULA" -> {
-        dao.restoreFormula(id)
+        dao.restoreFormula(id, now)
         state.touchedFormulas = true
       }
       "PURCHASE_LOT" -> restorePurchaseLotItem(id, now)
@@ -440,21 +444,25 @@ class SarimRecycleRestoreEngine(
       }
       "PRODUCTION" -> restoreProductionItem(id, now, state)
       "RETURN" -> {
-        dao.restoreReturnLog(id)
+        dao.restoreReturnLog(id, now)
         dao.getAllReturns().firstOrNull { it.id == id }?.let { ret ->
           enqueueOutboxSet(SarimWebSchema.COL_RETURNS, ret.id, SarimWebSchema.returnLogToMap(ret.copy(updatedAt = now)), now)
         }
       }
       "EXPENSE" -> {
-        dao.restoreExpense(id)
+        dao.restoreExpense(id, now)
         dao.getAllExpenses().firstOrNull { it.id == id }?.let { exp ->
+          if (!exp.category.equals("IN", ignoreCase = true) && !exp.category.equals("OUT", ignoreCase = true)) {
+            val catName = exp.category.takeIf { it.isNotBlank() && !it.equals("operating", ignoreCase = true) } ?: exp.name
+            OperatingCategoriesHelper.append(dao, safeReader, uuidRegistry, catName, now)
+          }
           enqueueOutboxSet(SarimWebSchema.COL_EXPENSES, exp.id, SarimWebSchema.expenseToMap(exp.copy(updatedAt = now)), now)
         }
       }
       "SALE" -> restoreSaleItem(id, now, state)
       "PAYMENT" -> restorePaymentItem(id, now, state)
       "LEDGER" -> {
-        dao.restoreLedgerEntry(id)
+        dao.restoreLedgerEntry(id, now)
         state.touchedLedger = true
       }
       "STOCK_TRANSFER" -> restoreStockTransferItem(id, now)
@@ -465,7 +473,7 @@ class SarimRecycleRestoreEngine(
 
   private suspend fun restorePurchaseLotItem(id: String, now: Long) {
     val lot = dao.getAllPurchases().firstOrNull { it.id == id }
-    dao.restorePurchase(id)
+    dao.restorePurchase(id, now)
     if (lot == null) return
     dao.getAllRawMaterials().firstOrNull { !it.isDeleted && it.id == lot.materialId }?.let { mat ->
       val newStock = mat.stockKg + lot.totalKg
@@ -496,7 +504,7 @@ class SarimRecycleRestoreEngine(
 
   private suspend fun restoreBatchItem(id: String, now: Long): Boolean {
     val batch = dao.getAllFactoryBatches().firstOrNull { it.id == id }
-    dao.restoreFactoryBatch(id)
+    dao.restoreFactoryBatch(id, now)
     if (batch == null) return false
     var touchedFormula = false
     val allMatsNow = dao.getAllRawMaterials().filter { !it.isDeleted }.associateBy { it.id }
@@ -522,7 +530,7 @@ class SarimRecycleRestoreEngine(
 
   private suspend fun restoreProductionItem(id: String, now: Long, state: RestoreState) {
     val prod = dao.getAllProductionEntries().firstOrNull { it.id == id }
-    dao.restoreProductionEntry(id)
+    dao.restoreProductionEntry(id, now)
     if (prod == null) return
     if (!prod.isReturn && prod.formulaUnitsUsed > 0.0 && prod.formulaId.isNotBlank()) {
       dao.getAllFormulas().firstOrNull { !it.isDeleted && it.id == prod.formulaId }?.let { f ->
@@ -545,7 +553,7 @@ class SarimRecycleRestoreEngine(
 
   private suspend fun restoreSaleItem(id: String, now: Long, state: RestoreState) {
     val sale = dao.getAllSales().firstOrNull { it.id == id }
-    dao.restoreSale(id)
+    dao.restoreSale(id, now)
     if (sale == null) return
     val saleCol = if (sale.isRepSale) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES
     var finalSale = sale.copy(isDeleted = false, deletedAt = null, syncPending = true, updatedAt = now)
@@ -662,7 +670,7 @@ class SarimRecycleRestoreEngine(
 
     finalSale.ledgerId?.takeIf { it.isNotBlank() && finalSale.addToLedger }?.let { lid ->
       if (dao.getAllDailyLedger().any { it.id == lid && it.isDeleted }) {
-        dao.restoreLedgerEntry(lid)
+        dao.restoreLedgerEntry(lid, now)
         state.touchedLedger = true
       }
     }
@@ -671,10 +679,14 @@ class SarimRecycleRestoreEngine(
 
   private suspend fun restorePaymentItem(id: String, now: Long, state: RestoreState) {
     val tx = dao.getAllPaymentTransactions().firstOrNull { it.id == id }
-    dao.restorePaymentTransaction(id)
+    dao.restorePaymentTransaction(id, now)
     if (tx == null) return
+    if (tx.type == "EXPENSE" || tx.isExpense) {
+      val catName = tx.category?.takeIf { it.isNotBlank() } ?: tx.entityOrExpenseName
+      OperatingCategoriesHelper.append(dao, safeReader, uuidRegistry, catName, now)
+    }
     tx.expenseId?.let { expId ->
-      dao.restoreExpense(expId)
+      dao.restoreExpense(expId, now)
       dao.getAllExpenses().firstOrNull { it.id == expId }?.let { exp ->
         enqueueOutboxSet(SarimWebSchema.COL_EXPENSES, exp.id, SarimWebSchema.expenseToMap(exp.copy(updatedAt = now)), now)
       }
@@ -759,7 +771,7 @@ class SarimRecycleRestoreEngine(
     }
     tx.ledgerId?.takeIf { it.isNotBlank() && tx.addToLedger }?.let { lid ->
       if (dao.getAllDailyLedger().any { it.id == lid && it.isDeleted }) {
-        dao.restoreLedgerEntry(lid)
+        dao.restoreLedgerEntry(lid, now)
         state.touchedLedger = true
       }
     }
@@ -767,7 +779,7 @@ class SarimRecycleRestoreEngine(
   }
 
   private suspend fun restoreStockTransferItem(id: String, now: Long) {
-    dao.restoreStockTransfer(id)
+    dao.restoreStockTransfer(id, now)
     dao.getAllStockTransfers().firstOrNull { it.id == id }?.let { tr ->
       removeTombstoneAndEnqueueCloudDelete(tr.outDocId, now)
       removeTombstoneAndEnqueueCloudDelete(tr.inDocId, now)
@@ -778,7 +790,7 @@ class SarimRecycleRestoreEngine(
   }
 
   private suspend fun restorePaymentTransferItem(id: String, now: Long) {
-    dao.restorePaymentTransfer(id)
+    dao.restorePaymentTransfer(id, now)
     dao.getAllPaymentTransfers().firstOrNull { it.id == id }?.let { tr ->
       removeTombstoneAndEnqueueCloudDelete(tr.outDocId, now)
       removeTombstoneAndEnqueueCloudDelete(tr.inDocId, now)
@@ -805,24 +817,24 @@ class SarimRecycleRestoreEngine(
     state: RestoreState,
   ) {
     val s = dao.getAllSettlements().firstOrNull { it.id == id }
-    dao.restoreSettlement(id)
+    dao.restoreSettlement(id, now)
     if (s == null) return
     s.returnLogId?.takeIf { it.isNotBlank() && it !in targetIdsSet }?.let { rLogId ->
-      dao.restoreReturnLog(rLogId)
+      dao.restoreReturnLog(rLogId, now)
       dao.getAllReturns().firstOrNull { it.id == rLogId }?.let { log ->
         enqueueOutboxSet(SarimWebSchema.COL_RETURNS, log.id, SarimWebSchema.returnLogToMap(log.copy(updatedAt = now)), now)
       }
       removeTombstoneAndEnqueueCloudDelete(rLogId, now)
     }
     s.returnEntryId?.takeIf { it.isNotBlank() && it !in targetIdsSet }?.let { rEntryId ->
-      dao.restoreProductionEntry(rEntryId)
+      dao.restoreProductionEntry(rEntryId, now)
       dao.getAllProductionEntries().firstOrNull { it.id == rEntryId }?.let { prod ->
         enqueueOutboxSet(SarimWebSchema.COL_PRODUCTION, prod.id, SarimWebSchema.productionToMap(prod.copy(updatedAt = now)), now)
       }
       removeTombstoneAndEnqueueCloudDelete(rEntryId, now)
     }
     s.transferSaleId?.takeIf { it.isNotBlank() && it !in targetIdsSet }?.let { tSaleId ->
-      dao.restoreSale(tSaleId)
+      dao.restoreSale(tSaleId, now)
       dao.getAllSales().firstOrNull { it.id == tSaleId }?.let { trSale ->
         enqueueOutboxSet(SarimWebSchema.COL_SALES, trSale.id, SarimWebSchema.saleToMap(trSale.copy(updatedAt = now)), now)
       }
@@ -858,7 +870,7 @@ class SarimRecycleRestoreEngine(
 
     if (s.addToLedger) {
       dao.getAllDailyLedger().filter { it.isDeleted && it.sourceType == "CALCULATOR" && it.sourceId == s.id }.forEach { l ->
-        dao.restoreLedgerEntry(l.id)
+        dao.restoreLedgerEntry(l.id, now)
         state.touchedLedger = true
       }
     }

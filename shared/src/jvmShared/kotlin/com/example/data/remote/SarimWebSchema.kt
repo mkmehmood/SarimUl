@@ -217,7 +217,11 @@ object SarimWebSchema {
   /** Lets a platform layer (Firestore) convert its own timestamp type to epoch millis. */
   @Volatile var externalEpochReader: ((Any) -> Long?)? = null
 
-  fun parseEpoch(value: Any?, fallbackDateStr: String? = null): Long {
+  fun parseEpoch(
+    value: Any?,
+    fallbackDateStr: String? = null,
+    defaultEpoch: Long = System.currentTimeMillis(),
+  ): Long {
     if (value != null) externalEpochReader?.invoke(value)?.let { return it }
     when (value) {
       is Number -> return value.toLong()
@@ -237,7 +241,7 @@ object SarimWebSchema {
         SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(fallbackDateStr)?.time
       }.getOrNull()?.let { return it }
     }
-    return System.currentTimeMillis()
+    return defaultEpoch
   }
 
   fun num(value: Any?, default: Double = 0.0): Double = when (value) {
@@ -688,8 +692,8 @@ object SarimWebSchema {
       totalReceived = num(m["totalReceived"]),
       editHistoryJson = mapEditHistoryFromWeb(m["editHistory"]),
       syncPending = false,
-      createdAt = parseEpoch(m["createdAt"] ?: m["timestamp"]),
-      updatedAt = parseEpoch(m["updatedAt"] ?: m["timestamp"]),
+      createdAt = parseEpoch(m["createdAt"] ?: m["timestamp"], defaultEpoch = 0L),
+      updatedAt = parseEpoch(m["updatedAt"] ?: m["createdAt"] ?: m["timestamp"], defaultEpoch = 0L),
     )
   }
 
@@ -738,8 +742,8 @@ object SarimWebSchema {
       notes = str(m["notes"]),
       editHistoryJson = mapEditHistoryFromWeb(m["editHistory"]),
       syncPending = false,
-      createdAt = parseEpoch(m["createdAt"]),
-      updatedAt = parseEpoch(m["updatedAt"]),
+      createdAt = parseEpoch(m["createdAt"] ?: m["updatedAt"], defaultEpoch = 0L),
+      updatedAt = parseEpoch(m["updatedAt"] ?: m["createdAt"], defaultEpoch = 0L),
     )
   }
 

@@ -63,7 +63,7 @@ fun EntityDetailsScreen(
   val palette = LocalSarimPalette.current
   var showStatementFlow by remember { mutableStateOf(false) }
   var menuExpanded by remember { mutableStateOf(false) }
-  val entity = remember(entityId, state.paymentEntities) { state.paymentEntities.firstOrNull { it.id == entityId } }
+  val entity = remember(entityId, state.paymentEntities) { state.paymentEntities.firstOrNull { !it.isDeleted && it.id == entityId } }
 
   if (entity == null) {
     SarimEmptyState("Entity not found", "Return to Payments to select a valid entity.")

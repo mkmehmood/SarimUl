@@ -122,113 +122,113 @@ class InMemorySarimDao : SarimDao {
   override fun observeStores() = flowOf(stores.values.filter { !it.isDeleted })
   override suspend fun getAllStores() = stores.values.toList()
   override suspend fun upsertStore(store: StoreEntity) { stores[store.storeKey] = store }
-  override suspend fun softDeleteStore(key: String, ts: Long) { stores[key]?.let { stores[key] = it.copy(isDeleted = true, deletedAt = ts, syncPending = true) } }
-  override suspend fun restoreStore(key: String) { stores[key]?.let { stores[key] = it.copy(isDeleted = false, deletedAt = null, syncPending = true) } }
+  override suspend fun softDeleteStore(key: String, ts: Long) { stores[key]?.let { stores[key] = it.copy(isDeleted = true, deletedAt = ts, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
+  override suspend fun restoreStore(key: String, ts: Long) { stores[key]?.let { stores[key] = it.copy(isDeleted = false, deletedAt = null, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
   override suspend fun hardDeleteStore(key: String) { stores.remove(key) }
 
   override fun observeRawMaterials() = flowOf(materials.values.filter { !it.isDeleted })
   override suspend fun getAllRawMaterials() = materials.values.toList()
   override suspend fun upsertRawMaterial(item: RawMaterialEntity) { materials[item.id] = item }
-  override suspend fun softDeleteRawMaterial(id: String, ts: Long) { materials[id]?.let { materials[id] = it.copy(isDeleted = true, deletedAt = ts, syncPending = true) } }
-  override suspend fun restoreRawMaterial(id: String) { materials[id]?.let { materials[id] = it.copy(isDeleted = false, deletedAt = null, syncPending = true) } }
+  override suspend fun softDeleteRawMaterial(id: String, ts: Long) { materials[id]?.let { materials[id] = it.copy(isDeleted = true, deletedAt = ts, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
+  override suspend fun restoreRawMaterial(id: String, ts: Long) { materials[id]?.let { materials[id] = it.copy(isDeleted = false, deletedAt = null, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
   override suspend fun hardDeleteRawMaterial(id: String) { materials.remove(id) }
 
   override fun observePurchases() = flowOf(purchases.values.filter { !it.isDeleted })
   override suspend fun getAllPurchases() = purchases.values.toList()
   override suspend fun upsertPurchase(item: RawMaterialPurchaseEntity) { purchases[item.id] = item }
-  override suspend fun softDeletePurchase(id: String, ts: Long) { purchases[id]?.let { purchases[id] = it.copy(isDeleted = true, deletedAt = ts, syncPending = true) } }
-  override suspend fun restorePurchase(id: String) { purchases[id]?.let { purchases[id] = it.copy(isDeleted = false, deletedAt = null, syncPending = true) } }
+  override suspend fun softDeletePurchase(id: String, ts: Long) { purchases[id]?.let { purchases[id] = it.copy(isDeleted = true, deletedAt = ts, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
+  override suspend fun restorePurchase(id: String, ts: Long) { purchases[id]?.let { purchases[id] = it.copy(isDeleted = false, deletedAt = null, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
   override suspend fun hardDeletePurchase(id: String) { purchases.remove(id) }
 
   override fun observeFormulas() = flowOf(formulas.values.filter { !it.isDeleted })
   override suspend fun getAllFormulas() = formulas.values.toList()
   override suspend fun upsertFormula(item: FormulaEntity) { formulas[item.id] = item }
-  override suspend fun softDeleteFormula(id: String, ts: Long) { formulas[id]?.let { formulas[id] = it.copy(isDeleted = true, deletedAt = ts, syncPending = true) } }
-  override suspend fun restoreFormula(id: String) { formulas[id]?.let { formulas[id] = it.copy(isDeleted = false, deletedAt = null, syncPending = true) } }
+  override suspend fun softDeleteFormula(id: String, ts: Long) { formulas[id]?.let { formulas[id] = it.copy(isDeleted = true, deletedAt = ts, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
+  override suspend fun restoreFormula(id: String, ts: Long) { formulas[id]?.let { formulas[id] = it.copy(isDeleted = false, deletedAt = null, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
   override suspend fun hardDeleteFormula(id: String) { formulas.remove(id) }
 
   override fun observeFactoryBatches() = flowOf(batches.values.filter { !it.isDeleted })
   override suspend fun getAllFactoryBatches() = batches.values.toList()
   override suspend fun upsertFactoryBatch(item: FactoryBatchEntity) { batches[item.id] = item }
-  override suspend fun softDeleteFactoryBatch(id: String, ts: Long) { batches[id]?.let { batches[id] = it.copy(isDeleted = true, deletedAt = ts, syncPending = true) } }
-  override suspend fun restoreFactoryBatch(id: String) { batches[id]?.let { batches[id] = it.copy(isDeleted = false, deletedAt = null, syncPending = true) } }
+  override suspend fun softDeleteFactoryBatch(id: String, ts: Long) { batches[id]?.let { batches[id] = it.copy(isDeleted = true, deletedAt = ts, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
+  override suspend fun restoreFactoryBatch(id: String, ts: Long) { batches[id]?.let { batches[id] = it.copy(isDeleted = false, deletedAt = null, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
   override suspend fun hardDeleteFactoryBatch(id: String) { batches.remove(id) }
 
   override fun observeProductionEntries() = flowOf(production.values.filter { !it.isDeleted })
   override suspend fun getAllProductionEntries() = production.values.toList()
   override suspend fun upsertProductionEntry(item: ProductionEntryEntity) { production[item.id] = item }
-  override suspend fun softDeleteProductionEntry(id: String, ts: Long) { production[id]?.let { production[id] = it.copy(isDeleted = true, deletedAt = ts, syncPending = true) } }
-  override suspend fun restoreProductionEntry(id: String) { production[id]?.let { production[id] = it.copy(isDeleted = false, deletedAt = null, syncPending = true) } }
+  override suspend fun softDeleteProductionEntry(id: String, ts: Long) { production[id]?.let { production[id] = it.copy(isDeleted = true, deletedAt = ts, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
+  override suspend fun restoreProductionEntry(id: String, ts: Long) { production[id]?.let { production[id] = it.copy(isDeleted = false, deletedAt = null, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
   override suspend fun hardDeleteProductionEntry(id: String) { production.remove(id) }
 
   override fun observeReturns() = flowOf(returns.values.filter { !it.isDeleted })
   override suspend fun getAllReturns() = returns.values.toList()
   override suspend fun upsertReturnLog(item: ReturnLogEntity) { returns[item.id] = item }
-  override suspend fun softDeleteReturnLog(id: String, ts: Long) { returns[id]?.let { returns[id] = it.copy(isDeleted = true, deletedAt = ts, syncPending = true) } }
-  override suspend fun restoreReturnLog(id: String) { returns[id]?.let { returns[id] = it.copy(isDeleted = false, deletedAt = null, syncPending = true) } }
+  override suspend fun softDeleteReturnLog(id: String, ts: Long) { returns[id]?.let { returns[id] = it.copy(isDeleted = true, deletedAt = ts, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
+  override suspend fun restoreReturnLog(id: String, ts: Long) { returns[id]?.let { returns[id] = it.copy(isDeleted = false, deletedAt = null, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
   override suspend fun hardDeleteReturnLog(id: String) { returns.remove(id) }
 
   override fun observeCustomers() = flowOf(customers.values.filter { !it.isDeleted })
   override suspend fun getAllCustomers() = customers.values.toList()
   override suspend fun upsertCustomer(item: CustomerEntity) { customers[item.id] = item }
-  override suspend fun softDeleteCustomer(id: String, ts: Long) { customers[id]?.let { customers[id] = it.copy(isDeleted = true, deletedAt = ts, syncPending = true) } }
-  override suspend fun restoreCustomer(id: String) { customers[id]?.let { customers[id] = it.copy(isDeleted = false, deletedAt = null, syncPending = true) } }
+  override suspend fun softDeleteCustomer(id: String, ts: Long) { customers[id]?.let { customers[id] = it.copy(isDeleted = true, deletedAt = ts, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
+  override suspend fun restoreCustomer(id: String, ts: Long) { customers[id]?.let { customers[id] = it.copy(isDeleted = false, deletedAt = null, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
   override suspend fun hardDeleteCustomer(id: String) { customers.remove(id) }
 
   override fun observeSales() = flowOf(sales.values.filter { !it.isDeleted })
   override suspend fun getAllSales() = sales.values.toList()
   override suspend fun upsertSale(item: SaleTransactionEntity) { sales[item.id] = item }
-  override suspend fun softDeleteSale(id: String, ts: Long) { sales[id]?.let { sales[id] = it.copy(isDeleted = true, deletedAt = ts, syncPending = true) } }
-  override suspend fun restoreSale(id: String) { sales[id]?.let { sales[id] = it.copy(isDeleted = false, deletedAt = null, syncPending = true) } }
+  override suspend fun softDeleteSale(id: String, ts: Long) { sales[id]?.let { sales[id] = it.copy(isDeleted = true, deletedAt = ts, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
+  override suspend fun restoreSale(id: String, ts: Long) { sales[id]?.let { sales[id] = it.copy(isDeleted = false, deletedAt = null, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
   override suspend fun hardDeleteSale(id: String) { sales.remove(id) }
 
   override fun observePaymentEntities() = flowOf(entities.values.filter { !it.isDeleted })
   override suspend fun getAllPaymentEntities() = entities.values.toList()
   override suspend fun upsertPaymentEntity(item: PaymentEntityRecord) { entities[item.id] = item }
-  override suspend fun softDeletePaymentEntity(id: String, ts: Long) { entities[id]?.let { entities[id] = it.copy(isDeleted = true, deletedAt = ts, syncPending = true) } }
-  override suspend fun restorePaymentEntity(id: String) { entities[id]?.let { entities[id] = it.copy(isDeleted = false, deletedAt = null, syncPending = true) } }
+  override suspend fun softDeletePaymentEntity(id: String, ts: Long) { entities[id]?.let { entities[id] = it.copy(isDeleted = true, deletedAt = ts, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
+  override suspend fun restorePaymentEntity(id: String, ts: Long) { entities[id]?.let { entities[id] = it.copy(isDeleted = false, deletedAt = null, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
   override suspend fun hardDeletePaymentEntity(id: String) { entities.remove(id) }
 
   override fun observePaymentTransactions() = flowOf(transactions.values.filter { !it.isDeleted })
   override suspend fun getAllPaymentTransactions() = transactions.values.toList()
   override suspend fun upsertPaymentTransaction(item: PaymentTransactionEntity) { transactions[item.id] = item }
-  override suspend fun softDeletePaymentTransaction(id: String, ts: Long) { transactions[id]?.let { transactions[id] = it.copy(isDeleted = true, deletedAt = ts, syncPending = true) } }
-  override suspend fun restorePaymentTransaction(id: String) { transactions[id]?.let { transactions[id] = it.copy(isDeleted = false, deletedAt = null, syncPending = true) } }
+  override suspend fun softDeletePaymentTransaction(id: String, ts: Long) { transactions[id]?.let { transactions[id] = it.copy(isDeleted = true, deletedAt = ts, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
+  override suspend fun restorePaymentTransaction(id: String, ts: Long) { transactions[id]?.let { transactions[id] = it.copy(isDeleted = false, deletedAt = null, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
   override suspend fun hardDeletePaymentTransaction(id: String) { transactions.remove(id) }
 
   override fun observeExpenses() = flowOf(expenses.values.filter { !it.isDeleted })
   override suspend fun getAllExpenses() = expenses.values.toList()
   override suspend fun upsertExpense(item: ExpenseRecordEntity) { expenses[item.id] = item }
-  override suspend fun softDeleteExpense(id: String, ts: Long) { expenses[id]?.let { expenses[id] = it.copy(isDeleted = true, deletedAt = ts, syncPending = true) } }
-  override suspend fun restoreExpense(id: String) { expenses[id]?.let { expenses[id] = it.copy(isDeleted = false, deletedAt = null, syncPending = true) } }
+  override suspend fun softDeleteExpense(id: String, ts: Long) { expenses[id]?.let { expenses[id] = it.copy(isDeleted = true, deletedAt = ts, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
+  override suspend fun restoreExpense(id: String, ts: Long) { expenses[id]?.let { expenses[id] = it.copy(isDeleted = false, deletedAt = null, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
   override suspend fun hardDeleteExpense(id: String) { expenses.remove(id) }
 
   override fun observeDailyLedger() = flowOf(ledger.values.filter { !it.isDeleted })
   override suspend fun getAllDailyLedger() = ledger.values.toList()
   override suspend fun upsertLedgerEntry(item: DailyLedgerEntity) { ledger[item.id] = item }
-  override suspend fun softDeleteLedgerEntry(id: String, ts: Long) { ledger[id]?.let { ledger[id] = it.copy(isDeleted = true, deletedAt = ts, syncPending = true) } }
-  override suspend fun restoreLedgerEntry(id: String) { ledger[id]?.let { ledger[id] = it.copy(isDeleted = false, deletedAt = null, syncPending = true) } }
+  override suspend fun softDeleteLedgerEntry(id: String, ts: Long) { ledger[id]?.let { ledger[id] = it.copy(isDeleted = true, deletedAt = ts, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
+  override suspend fun restoreLedgerEntry(id: String, ts: Long) { ledger[id]?.let { ledger[id] = it.copy(isDeleted = false, deletedAt = null, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
   override suspend fun hardDeleteLedgerEntry(id: String) { ledger.remove(id) }
 
   override fun observeSettlements() = flowOf(settlements.values.filter { !it.isDeleted })
   override suspend fun getAllSettlements() = settlements.values.toList()
   override suspend fun upsertSettlement(item: CalculatorSettlementEntity) { settlements[item.id] = item }
-  override suspend fun softDeleteSettlement(id: String, ts: Long) { settlements[id]?.let { settlements[id] = it.copy(isDeleted = true, deletedAt = ts, syncPending = true) } }
-  override suspend fun restoreSettlement(id: String) { settlements[id]?.let { settlements[id] = it.copy(isDeleted = false, deletedAt = null, syncPending = true) } }
+  override suspend fun softDeleteSettlement(id: String, ts: Long) { settlements[id]?.let { settlements[id] = it.copy(isDeleted = true, deletedAt = ts, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
+  override suspend fun restoreSettlement(id: String, ts: Long) { settlements[id]?.let { settlements[id] = it.copy(isDeleted = false, deletedAt = null, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
   override suspend fun hardDeleteSettlement(id: String) { settlements.remove(id) }
 
   override fun observeStockTransfers() = flowOf(stockTransfers.values.filter { !it.isDeleted })
   override suspend fun getAllStockTransfers() = stockTransfers.values.toList()
   override suspend fun upsertStockTransfer(item: StockTransferEntity) { stockTransfers[item.id] = item }
-  override suspend fun softDeleteStockTransfer(id: String, ts: Long) { stockTransfers[id]?.let { stockTransfers[id] = it.copy(isDeleted = true, deletedAt = ts, syncPending = true) } }
-  override suspend fun restoreStockTransfer(id: String) { stockTransfers[id]?.let { stockTransfers[id] = it.copy(isDeleted = false, deletedAt = null, syncPending = true) } }
+  override suspend fun softDeleteStockTransfer(id: String, ts: Long) { stockTransfers[id]?.let { stockTransfers[id] = it.copy(isDeleted = true, deletedAt = ts, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
+  override suspend fun restoreStockTransfer(id: String, ts: Long) { stockTransfers[id]?.let { stockTransfers[id] = it.copy(isDeleted = false, deletedAt = null, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
   override suspend fun hardDeleteStockTransfer(id: String) { stockTransfers.remove(id) }
 
   override fun observePaymentTransfers() = flowOf(paymentTransfers.values.filter { !it.isDeleted })
   override suspend fun getAllPaymentTransfers() = paymentTransfers.values.toList()
   override suspend fun upsertPaymentTransfer(item: PaymentTransferEntity) { paymentTransfers[item.id] = item }
-  override suspend fun softDeletePaymentTransfer(id: String, ts: Long) { paymentTransfers[id]?.let { paymentTransfers[id] = it.copy(isDeleted = true, deletedAt = ts, syncPending = true) } }
-  override suspend fun restorePaymentTransfer(id: String) { paymentTransfers[id]?.let { paymentTransfers[id] = it.copy(isDeleted = false, deletedAt = null, syncPending = true) } }
+  override suspend fun softDeletePaymentTransfer(id: String, ts: Long) { paymentTransfers[id]?.let { paymentTransfers[id] = it.copy(isDeleted = true, deletedAt = ts, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
+  override suspend fun restorePaymentTransfer(id: String, ts: Long) { paymentTransfers[id]?.let { paymentTransfers[id] = it.copy(isDeleted = false, deletedAt = null, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
   override suspend fun hardDeletePaymentTransfer(id: String) { paymentTransfers.remove(id) }
 
   override fun observeMixCalcs() = flowOf(mixCalcs.values.filter { !it.isDeleted })

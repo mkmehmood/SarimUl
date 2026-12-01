@@ -29,7 +29,7 @@ object SarimWebPullMappers {
       isDeleted = bool(raw["isDeleted"]),
       deletedAt = (raw["deletedAt"] as? Number)?.toLong(),
       syncPending = false,
-      updatedAt = parseEpoch(raw["updatedAt"]),
+      updatedAt = parseEpoch(raw["updatedAt"], defaultEpoch = 0L),
     )
   }
 
@@ -53,8 +53,8 @@ object SarimWebPullMappers {
       purchasesTracked = if (m.containsKey("purchasesTracked")) bool(m["purchasesTracked"], true) else true,
       isDeleted = bool(m["isDeleted"]),
       syncPending = false,
-      createdAt = parseEpoch(m["createdAt"]),
-      updatedAt = parseEpoch(m["updatedAt"] ?: m["createdAt"]),
+      createdAt = parseEpoch(m["createdAt"], defaultEpoch = 0L),
+      updatedAt = parseEpoch(m["updatedAt"] ?: m["createdAt"], defaultEpoch = 0L),
     )
   }
 

@@ -44,6 +44,7 @@ class SarimRepository(
 
   suspend fun initDefaults() {
     SarimSeedHelper.ensureStructuralDefaults(dao)
+    OperatingCategoriesHelper.prune(dao, safeReader, uuidRegistry, now = System.currentTimeMillis(), markDirty = true)
   }
 
   /**
@@ -2391,6 +2392,9 @@ class SarimRepository(
       snapshotMap = e?.let { SarimWebSchema.entityToMap(it) },
       groupId = groupId,
     )
+    if (e?.isExpenseEntity == true) {
+      OperatingCategoriesHelper.prune(dao, safeReader, uuidRegistry, now = now, markDirty = true)
+    }
   }
 
   private suspend fun revertPaymentTransactionEffects(tx: PaymentTransactionEntity, now: Long) {
@@ -2705,6 +2709,9 @@ class SarimRepository(
         touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
       }
     }
+    if (existing != null) {
+      OperatingCategoriesHelper.prune(dao, safeReader, uuidRegistry, now = now, markDirty = true)
+    }
     return txEntity
   }
 
@@ -2748,6 +2755,9 @@ class SarimRepository(
       snapshotMap = tx?.let { SarimWebSchema.transactionToMap(it) },
       groupId = groupId,
     )
+    if (tx == null || tx.type == "EXPENSE" || tx.isExpense) {
+      OperatingCategoriesHelper.prune(dao, safeReader, uuidRegistry, now = now, markDirty = true)
+    }
   }
 
   suspend fun deleteAllExpensesByName(name: String) {
@@ -4802,6 +4812,7 @@ class SarimRepository(
             amountText = "Rs ${exp.amount}",
             snapshotMap = SarimWebSchema.expenseToMap(exp),
           )
+          OperatingCategoriesHelper.prune(dao, safeReader, uuidRegistry, now = now, markDirty = true)
         }
         true
       }

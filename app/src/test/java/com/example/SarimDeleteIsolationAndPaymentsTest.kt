@@ -1,0 +1,449 @@
+package com.example
+
+import com.example.data.local.*
+import com.example.data.remote.*
+import com.example.data.repository.RecycleBinRecord
+import com.example.data.repository.SarimRepository
+import com.example.data.repository.SarimSyncAndBackupRepository
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class SarimDeleteIsolationAndPaymentsTest {
+
+  private lateinit var dao: InMemorySarimDao
+  private lateinit var safeReader: SafeSqliteCacheReader
+  private lateinit var uuidReg: UuidSyncRegistry
+  private lateinit var repo: SarimRepository
+  private lateinit var remote: FakeSyncRemote
+  private lateinit var syncRepo: SarimSyncAndBackupRepository
+
+  @Before
+  fun setUp() {
+    dao = InMemorySarimDao()
+    safeReader = SafeSqliteCacheReader(dao)
+    uuidReg = UuidSyncRegistry(InMemoryKvStorePersistence())
+    repo = SarimRepository(dao, safeReader, uuidReg)
+    remote = FakeSyncRemote()
+    val lastSync = object : LastSyncStore {
+      override suspend fun setLastSync(millis: Long) {}
+    }
+    syncRepo = SarimSyncAndBackupRepository(dao, remote, lastSync, safeReader, uuidReg)
+  }
+
+  @Test
+  fun softDeletedEntity_staysDeletedOnPullWhenTimestampMissingOrStale_andRestoresWhenNewer() = runBlocking {
+    val entId = "ent_mulvi_1"
+    val createdAt = 1_000_000L
+    val deletedAt = 2_000_000L
+
+    // Locally deleted & already synced (syncPending = false), AND suppose deletion tombstone expired/missing
+    dao.upsertPaymentEntity(
+      PaymentEntityRecord(
+        id = entId,
+        name = "MULVI ABDURAHMAN",
+        phone = "03339745703",
+        createdAt = createdAt,
+        updatedAt = deletedAt,
+        isDeleted = true,
+        deletedAt = deletedAt,
+        syncPending = false,
+      )
+    )
+
+    // 1. Remote doc returns with NO updatedAt (legacy doc missing timestamps)
+    syncRepo.applyRemoteRecordSnapshot(
+      collection = SarimWebSchema.COL_ENTITIES,
+      docs = listOf(
+        entId to mapOf(
+          "id" to entId,
+          "name" to "MULVI ABDURAHMAN",
+          "phone" to "03339745703",
+          "type" to "payee",
+        )
+      ),
+      removedIds = emptyList(),
+      isFullPull = true,
+    )
+    assertTrue(
+      "Entity deleted locally must not resurrect when cloud doc lacks updatedAt",
+      dao.getAllPaymentEntities().first { it.id == entId }.isDeleted,
+    )
+
+    // 2. Remote doc returns with older or equal updatedAt
+    syncRepo.applyRemoteRecordSnapshot(
+      collection = SarimWebSchema.COL_ENTITIES,
+      docs = listOf(
+        entId to mapOf(
+          "id" to entId,
+          "name" to "MULVI ABDURAHMAN",
+          "phone" to "03339745703",
+          "updatedAt" to deletedAt,
+        )
+      ),
+      removedIds = emptyList(),
+      isFullPull = false,
+    )
+    assertTrue(
+      "Entity deleted locally must not resurrect on equal/stale updatedAt",
+      dao.getAllPaymentEntities().first { it.id == entId }.isDeleted,
+    )
+
+    // 3. Intentional cross-device restore: newer updatedAt and no tombstone
+    val restoredAt = deletedAt + 50_000L
+    syncRepo.applyRemoteRecordSnapshot(
+      collection = SarimWebSchema.COL_ENTITIES,
+      docs = listOf(
+        entId to mapOf(
+          "id" to entId,
+          "name" to "MULVI ABDURAHMAN",
+          "phone" to "03339745703",
+          "updatedAt" to restoredAt,
+        )
+      ),
+      removedIds = emptyList(),
+      isFullPull = false,
+    )
+    val restored = dao.getAllPaymentEntities().first { it.id == entId }
+    assertFalse("Intentional newer cloud restore should restore the entity", restored.isDeleted)
+    assertEquals(restoredAt, restored.updatedAt)
+  }
+
+  @Test
+  fun deleteForeverRecycleItem_blocksResurrectionBeforeOutboxDrainAndAfterDlq() = runBlocking {
+    val entId = "ent_forever_1"
+    val now = 3_000_000L
+    dao.upsertPaymentEntity(
+      PaymentEntityRecord(
+        id = entId,
+        name = "STALE ENTITY",
+        createdAt = 1_000_000L,
+        updatedAt = now,
+        isDeleted = true,
+        deletedAt = now,
+        syncPending = false,
+      )
+    )
+    dao.upsertDeletion(
+      DeletionTombstoneEntity(
+        id = entId,
+        recordId = entId,
+        collection = SarimWebSchema.COL_ENTITIES,
+        recordType = "entity",
+        deletedAt = now,
+        expiresAt = now + SarimWebSchema.TOMBSTONE_EXPIRY_MS,
+        syncedToCloud = true,
+      )
+    )
+
+    val item = RecycleBinRecord(
+      id = entId,
+      tabCategory = "Payments Tab",
+      title = "Entity: STALE ENTITY",
+      subtitle = "payee",
+      amountText = "Rs 0",
+      deletedAt = now,
+      entityType = "ENTITY",
+    )
+    syncRepo.deleteForeverRecycleItem(item)
+
+    // Local entity & tombstone are gone, and outbox has delete for both COL_ENTITIES and COL_DELETIONS
+    assertTrue(dao.getAllPaymentEntities().none { it.id == entId })
+    assertTrue(dao.getAllDeletions().none { it.id == entId })
+    val outboxOps = dao.getOutboxAll()
+    assertTrue(outboxOps.any { it.action == "delete" && it.collection == SarimWebSchema.COL_ENTITIES && it.docId == entId })
+    assertTrue(outboxOps.any { it.action == "delete" && it.collection == SarimWebSchema.COL_DELETIONS && it.docId == entId })
+
+    // 1. Before outbox drains, a snapshot from Firestore still contains the stale entity doc
+    syncRepo.applyRemoteRecordSnapshot(
+      collection = SarimWebSchema.COL_ENTITIES,
+      docs = listOf(
+        entId to mapOf(
+          "id" to entId,
+          "name" to "STALE ENTITY",
+          "updatedAt" to now + 10_000L,
+        )
+      ),
+      removedIds = emptyList(),
+      isFullPull = true,
+    )
+    assertTrue(
+      "Hard-deleted entity must not resurrect from snapshot before outbox drains",
+      dao.getAllPaymentEntities().none { it.id == entId },
+    )
+
+    // 2. Move outbox op to FailedOpsQueue (DLQ) and clear outbox, mimicking exhausted retries
+    val entDeleteOp = dao.getOutboxAll().first { it.collection == SarimWebSchema.COL_ENTITIES && it.docId == entId }
+    syncRepo.failedOps.add(entDeleteOp, "permission-denied", now + 100L)
+    assertFalse(dao.getOutboxAll().any { it.collection == SarimWebSchema.COL_ENTITIES && it.docId == entId })
+
+    syncRepo.applyRemoteRecordSnapshot(
+      collection = SarimWebSchema.COL_ENTITIES,
+      docs = listOf(
+        entId to mapOf(
+          "id" to entId,
+          "name" to "STALE ENTITY",
+          "updatedAt" to now + 20_000L,
+        )
+      ),
+      removedIds = emptyList(),
+      isFullPull = false,
+    )
+    assertTrue(
+      "Hard-deleted entity must not resurrect when delete op is parked in FailedOpsQueue",
+      dao.getAllPaymentEntities().none { it.id == entId },
+    )
+
+    // 3. Even after DLQ dismiss (simulating outbox+DLQ empty, only persistent hard_deleted_ids guard remains)
+    syncRepo.failedOps.dismiss(entDeleteOp.id)
+    syncRepo.applyRemoteRecordSnapshot(
+      collection = SarimWebSchema.COL_ENTITIES,
+      docs = listOf(
+        entId to mapOf(
+          "id" to entId,
+          "name" to "STALE ENTITY",
+          "updatedAt" to now + 30_000L,
+        )
+      ),
+      removedIds = emptyList(),
+      isFullPull = true,
+    )
+    assertTrue(
+      "Hard-deleted entity must stay blocked by persistent hard_deleted_ids guard",
+      dao.getAllPaymentEntities().none { it.id == entId },
+    )
+  }
+
+  @Test
+  fun applyRemoteDeletionsSnapshot_preservesPendingOutboxAndUnsyncedTombstones() = runBlocking {
+    val now = 4_000_000L
+    dao.upsertDeletion(
+      DeletionTombstoneEntity(
+        id = "unsynced_del",
+        recordId = "unsynced_del",
+        collection = SarimWebSchema.COL_ENTITIES,
+        recordType = "entity",
+        deletedAt = now,
+        expiresAt = now + 86_400_000L,
+        syncedToCloud = false,
+      )
+    )
+    dao.upsertDeletion(
+      DeletionTombstoneEntity(
+        id = "pending_outbox_del",
+        recordId = "pending_outbox_del",
+        collection = SarimWebSchema.COL_ENTITIES,
+        recordType = "entity",
+        deletedAt = now,
+        expiresAt = now + 86_400_000L,
+        syncedToCloud = true,
+      )
+    )
+    dao.insertOutbox(
+      NdappOutboxEntity(
+        id = "ob_del_1",
+        action = "delete",
+        collection = SarimWebSchema.COL_ENTITIES,
+        docId = "pending_outbox_del",
+        payload = null,
+        createdAt = now,
+      )
+    )
+    dao.upsertDeletion(
+      DeletionTombstoneEntity(
+        id = "remote_removed_del",
+        recordId = "remote_removed_del",
+        collection = SarimWebSchema.COL_ENTITIES,
+        recordType = "entity",
+        deletedAt = now,
+        expiresAt = now + 86_400_000L,
+        syncedToCloud = true,
+      )
+    )
+
+    syncRepo.applyRemoteDeletionsSnapshot(
+      upserts = emptyList(),
+      removedIds = listOf("unsynced_del", "pending_outbox_del", "remote_removed_del"),
+      now = now,
+    )
+
+    val remaining = dao.getAllDeletionRefs().map { it.id }.toSet()
+    assertTrue("Unsynced tombstone must be preserved", "unsynced_del" in remaining)
+    assertTrue("Tombstone with pending outbox delete must be preserved", "pending_outbox_del" in remaining)
+    assertFalse("Synced tombstone removed remotely should be deleted", "remote_removed_del" in remaining)
+  }
+
+  @Test
+  fun deduplicateAllData_queuesOutboxDeletesWithAccurateCollections() = runBlocking {
+    dao.upsertCustomer(CustomerEntity(id = "rep_keep", name = "Same Rep", isRepCustomer = true, updatedAt = 200L))
+    dao.upsertCustomer(CustomerEntity(id = "rep_dup", name = "Same Rep", isRepCustomer = true, updatedAt = 100L))
+    dao.upsertCustomer(CustomerEntity(id = "cust_keep", name = "Same Direct", isRepCustomer = false, updatedAt = 200L))
+    dao.upsertCustomer(CustomerEntity(id = "cust_dup", name = "Same Direct", isRepCustomer = false, updatedAt = 100L))
+    dao.upsertPaymentEntity(PaymentEntityRecord(id = "ent_keep", name = "Same Entity", updatedAt = 200L))
+    dao.upsertPaymentEntity(PaymentEntityRecord(id = "ent_dup", name = "Same Entity", updatedAt = 100L))
+
+    val removed = syncRepo.deduplicateAllData()
+    assertEquals(3, removed)
+
+    val outbox = dao.getOutboxAll()
+    assertTrue(outbox.any { it.action == "delete" && it.collection == SarimWebSchema.COL_CLIENTS && it.docId == "rep_dup" })
+    assertTrue(outbox.any { it.action == "delete" && it.collection == SarimWebSchema.COL_CUSTOMERS && it.docId == "cust_dup" })
+    assertTrue(outbox.any { it.action == "delete" && it.collection == SarimWebSchema.COL_ENTITIES && it.docId == "ent_dup" })
+  }
+
+  @Test
+  fun operatingExpenseCategoryLifecycle_prunesOnDeleteAndEdit_blocksStaleCloudMerge_andRestoresFromRecycleBin() = runBlocking {
+    val today = 5_000_000L
+    // Seed cash-in-hand so restoring a deleted Rs 600 expense from Recycle Bin passes cash validation
+    dao.upsertPaymentTransaction(
+      PaymentTransactionEntity(
+        id = "cash_seed_1",
+        dateEpoch = today,
+        type = "PAYMENT_IN",
+        entityOrExpenseName = "Cash Seed",
+        amount = 2000.0,
+        isPayable = false,
+        createdAt = today,
+        updatedAt = today,
+      )
+    )
+    // Seed initial categories
+    repo.initDefaults()
+    assertEquals(listOf("Operating Expense"), currentCategories())
+
+    // Create Operating Expense for MUMTAZ AHMADANI
+    val savedTx = repo.savePaymentTransaction(
+      editingId = null,
+      dateEpoch = today,
+      type = "EXPENSE",
+      name = "MUMTAZ AHMADANI",
+      amount = 500.0,
+      description = "Fuel",
+      photoUri = "",
+      addToLedger = false,
+      category = "MUMTAZ AHMADANI",
+    )
+    assertTrue("MUMTAZ AHMADANI" in currentCategories())
+
+    // Editing it to a different expense name should prune old name and keep new name
+    val editedTx = repo.savePaymentTransaction(
+      editingId = savedTx.id,
+      dateEpoch = today,
+      type = "EXPENSE",
+      name = "NEW EXPENSE",
+      amount = 600.0,
+      description = "Fuel updated",
+      photoUri = "",
+      addToLedger = false,
+      category = "NEW EXPENSE",
+    )
+    assertFalse("Old edited-away category should be pruned", currentCategories().any { it.equals("MUMTAZ AHMADANI", true) })
+    assertTrue("New expense category should remain", currentCategories().any { it.equals("NEW EXPENSE", true) })
+
+    // Deleting the expense removes NEW EXPENSE from categories
+    repo.deletePaymentTransaction(editedTx.id)
+    assertFalse("Deleted expense category must be pruned immediately", currentCategories().any { it.equals("NEW EXPENSE", true) })
+    assertEquals(listOf("Operating Expense"), currentCategories())
+
+    // Cloud pushes newer category list without deleted name: local must NOT union-merge deleted categories back
+    val newerTs = System.currentTimeMillis() + 50_000L
+    dao.deleteKv("${SarimWebSchema.COL_CATEGORIES}_dirty")
+    dao.upsertKv(
+      KvStoreEntity(
+        fullKey = SarimWebSchema.COL_CATEGORIES,
+        userKey = SarimWebSchema.COL_CATEGORIES,
+        collection = SarimWebSchema.COL_CATEGORIES,
+        rowType = "settings",
+        value = JsonCodecs.encodeStrings(listOf("Operating Expense", "STALE OLD CAT")),
+        ts = 100L,
+        createdAt = 100L,
+      )
+    )
+    syncRepo.applyRemoteCategoryDoc(
+      catCol = SarimWebSchema.COL_CATEGORIES,
+      doc = mapOf(
+        SarimWebSchema.COL_CATEGORIES to listOf("Operating Expense"),
+        "${SarimWebSchema.COL_CATEGORIES}_timestamp" to newerTs,
+      ),
+      now = newerTs,
+    )
+    assertEquals(listOf("Operating Expense"), currentCategories())
+
+    // If cloud categories/list still carried deleted NEW EXPENSE, realtime doc application strips known deleted names
+    syncRepo.applyRemoteCategoryDoc(
+      catCol = SarimWebSchema.COL_CATEGORIES,
+      doc = mapOf(
+        SarimWebSchema.COL_CATEGORIES to listOf("Operating Expense", "NEW EXPENSE"),
+        "${SarimWebSchema.COL_CATEGORIES}_timestamp" to (newerTs + 10_000L),
+      ),
+      now = newerTs + 10_000L,
+    )
+    assertEquals(listOf("Operating Expense"), currentCategories())
+
+    // Restoring the deleted expense from Recycle Bin brings back its category
+    syncRepo.restoreRecycleItem(
+      RecycleBinRecord(
+        id = editedTx.id,
+        tabCategory = "Payments Tab",
+        title = "EXPENSE: NEW EXPENSE",
+        subtitle = "Fuel updated",
+        amountText = "Rs 600.0",
+        deletedAt = today,
+        entityType = "PAYMENT",
+      )
+    )
+    assertTrue("Restoring expense should restore its dropdown category", currentCategories().any { it.equals("NEW EXPENSE", true) })
+
+    // initDefaults prunes orphaned categories left over in kv_store
+    dao.upsertKv(
+      KvStoreEntity(
+        fullKey = SarimWebSchema.COL_CATEGORIES,
+        userKey = SarimWebSchema.COL_CATEGORIES,
+        collection = SarimWebSchema.COL_CATEGORIES,
+        rowType = "settings",
+        value = JsonCodecs.encodeStrings(listOf("Operating Expense", "NEW EXPENSE", "ORPHAN GHOST")),
+        ts = System.currentTimeMillis(),
+        createdAt = today,
+      )
+    )
+    repo.initDefaults()
+    assertFalse("initDefaults must prune orphaned categories", currentCategories().any { it.equals("ORPHAN GHOST", true) })
+    assertTrue("Active category must be retained by initDefaults", currentCategories().any { it.equals("NEW EXPENSE", true) })
+  }
+
+  private suspend fun currentCategories(): List<String> =
+    JsonCodecs.decodeStrings(safeReader.getKvByUserKeyOnce(SarimWebSchema.COL_CATEGORIES)?.value ?: "[]")
+
+  private class FakeSyncRemote : SyncRemote {
+    private val syncUser = object : SyncUser {
+      override val uid: String = "admin_1"
+      override val displayName: String = "Admin"
+      override val email: String = "admin@sarim.test"
+    }
+
+    override fun currentSyncUser(): SyncUser = syncUser
+    override suspend fun resolveWorkspaceRootUid(): String = syncUser.uid
+    override suspend fun pushCollectionBatch(collectionName: String, docs: List<Pair<String, Map<String, Any?>>>) = Result.success(docs.size)
+    override suspend fun pushSingletonDoc(collectionName: String, docId: String, data: Map<String, Any?>) = Result.success(Unit)
+    override suspend fun fetchSingletonDoc(collectionName: String, docId: String) = Result.success<Map<String, Any>?>(null)
+    override suspend fun fetchCollectionDocs(collectionName: String) = Result.success<List<Pair<String, Map<String, Any>>>>(emptyList())
+    override suspend fun fetchSingleCloudDoc(collection: String, docId: String) = Result.success<Map<String, Any>?>(null)
+    override suspend fun commitCollectionChanges(collection: String, deleteIds: List<String>, writes: List<Map<String, Any?>>) = Result.success(0)
+    override suspend fun pushDeletionTombstones(tombstones: List<DeletionTombstoneEntity>) = Result.success(tombstones.size)
+    override suspend fun purgeDeletionTombstones() = Result.success(0)
+    override suspend fun emitSyncUpdate(collections: Collection<String>) {}
+    override suspend fun submitPendingBatch(items: List<PendingSubmitItem>, whoUid: String, whoName: String, whoEmail: String) = Result.success(items.size)
+    override suspend fun loadWorkspaceAccounts(wsUid: String) = Result.success<List<AppAccountEntity>>(emptyList())
+    override suspend fun fetchOwnPendingDocs(selfUid: String) = Result.success<List<Pair<String, Map<String, Any>>>>(emptyList())
+    override suspend fun drainOutboxOp(op: NdappOutboxEntity, isGated: Boolean, whoUid: String, whoName: String, whoEmail: String, isEdit: Boolean) = Result.success(Unit)
+    override suspend fun discardApprovalsBatch(items: List<ApprovalRequestEntity>, deciderUid: String, deciderName: String) = Result.success(items.size)
+    override suspend fun commitApprovalsBatch(items: List<ApprovalRequestEntity>, deciderUid: String, deciderName: String) = Result.success(items.size)
+    override suspend fun deleteOwnPendingDoc(pendingId: String) {}
+  }
+}

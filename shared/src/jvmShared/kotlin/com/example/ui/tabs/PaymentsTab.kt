@@ -176,7 +176,7 @@ fun PaymentsTab(
   val entityNames = remember(activeEntities) {
     activeEntities.map { it.name.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
   }
-  val paymentOptions = remember(expenseNames, activeEntities) {
+  val paymentOptions = remember(expenseNames, activeEntities, editingOriginal) {
     val expOpts = expenseNames.map { SarimDropdownOption(id = "EXPENSE|$it", label = it) }
     val entOpts = activeEntities
       .filter { it.name.trim().isNotBlank() }
@@ -189,7 +189,11 @@ fun PaymentsTab(
           filterText = "$trimmed ${ent.wallet} ${ent.phone}".trim(),
         )
       }
-    expOpts + entOpts
+    if (editingOriginal != null) {
+      if (editingOriginal.type == "EXPENSE") expOpts else entOpts
+    } else {
+      expOpts + entOpts
+    }
   }
 
   fun typeLocked(t: PayTxType): Boolean = when {
@@ -684,7 +688,7 @@ fun PaymentsTab(
             IconButton(
               onClick = {
                 val spec = if (unifiedMode == UnifiedViewMode.ENTITIES) {
-                  val exportEntities = state.paymentEntities.filter {
+                  val exportEntities = liveEntities.filter {
                     q.isBlank() || it.name.lowercase().contains(q) || it.phone.contains(q) || it.wallet.lowercase().contains(q)
                   }
                   ReportSpecs.unifiedEntitiesSpec(
@@ -824,7 +828,7 @@ fun PaymentsTab(
         val typed = nameText.trim().lowercase()
         val exactPick = pickedKind != null
         val targetEntId = pickedEntityId
-        val entityById = state.paymentEntities.associateBy { it.id }
+        val entityById = state.paymentEntities.filter { !it.isDeleted }.associateBy { it.id }
         val historyTxs = state.paymentTransactions.filter { p ->
           if (p.isDeleted) return@filter false
           if (targetEntId != null && p.type != "EXPENSE") {
@@ -932,7 +936,7 @@ fun PaymentsTab(
               append("\n\n↩ Supplier payable status will be restored — material purchase reverts to pending payment.")
             }
             if (p.isPayable && p.type == "PAYMENT_IN") {
-              val matName = p.materialId?.let { id -> state.rawMaterials.firstOrNull { it.id == id }?.name } ?: "the material"
+              val matName = p.materialId?.let { id -> state.rawMaterials.firstOrNull { !it.isDeleted && it.id == id }?.name } ?: "the material"
               append("\n\n↩ Credit purchase record removed — supplier will be unlinked from $matName.")
             }
             if (p.addToLedger) {

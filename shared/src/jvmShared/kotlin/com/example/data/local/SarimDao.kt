@@ -287,11 +287,11 @@ interface SarimDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertStore(store: StoreEntity)
 
-  @Query("UPDATE stores SET isDeleted = 1, deletedAt = :ts, syncPending = 1 WHERE `key` = :key")
+  @Query("UPDATE stores SET isDeleted = 1, deletedAt = :ts, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE `key` = :key")
   suspend fun softDeleteStore(key: String, ts: Long = System.currentTimeMillis())
 
-  @Query("UPDATE stores SET isDeleted = 0, deletedAt = NULL, syncPending = 1 WHERE `key` = :key")
-  suspend fun restoreStore(key: String)
+  @Query("UPDATE stores SET isDeleted = 0, deletedAt = NULL, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE `key` = :key")
+  suspend fun restoreStore(key: String, ts: Long = System.currentTimeMillis())
 
   @Query("DELETE FROM stores WHERE `key` = :key")
   suspend fun hardDeleteStore(key: String)
@@ -309,11 +309,11 @@ interface SarimDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertRawMaterial(item: RawMaterialEntity)
 
-  @Query("UPDATE inventory SET isDeleted = 1, deletedAt = :ts, syncPending = 1 WHERE id = :id")
+  @Query("UPDATE inventory SET isDeleted = 1, deletedAt = :ts, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
   suspend fun softDeleteRawMaterial(id: String, ts: Long = System.currentTimeMillis())
 
-  @Query("UPDATE inventory SET isDeleted = 0, deletedAt = NULL, syncPending = 1 WHERE id = :id")
-  suspend fun restoreRawMaterial(id: String)
+  @Query("UPDATE inventory SET isDeleted = 0, deletedAt = NULL, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
+  suspend fun restoreRawMaterial(id: String, ts: Long = System.currentTimeMillis())
 
   @Query("DELETE FROM inventory WHERE id = :id")
   suspend fun hardDeleteRawMaterial(id: String)
@@ -327,11 +327,11 @@ interface SarimDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertPurchase(item: RawMaterialPurchaseEntity)
 
-  @Query("UPDATE raw_material_purchases SET isDeleted = 1, deletedAt = :ts, syncPending = 1 WHERE id = :id")
+  @Query("UPDATE raw_material_purchases SET isDeleted = 1, deletedAt = :ts, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
   suspend fun softDeletePurchase(id: String, ts: Long = System.currentTimeMillis())
 
-  @Query("UPDATE raw_material_purchases SET isDeleted = 0, deletedAt = NULL, syncPending = 1 WHERE id = :id")
-  suspend fun restorePurchase(id: String)
+  @Query("UPDATE raw_material_purchases SET isDeleted = 0, deletedAt = NULL, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
+  suspend fun restorePurchase(id: String, ts: Long = System.currentTimeMillis())
 
   @Query("DELETE FROM raw_material_purchases WHERE id = :id")
   suspend fun hardDeletePurchase(id: String)
@@ -349,11 +349,11 @@ interface SarimDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertFormula(item: FormulaEntity)
 
-  @Query("UPDATE formulas SET isDeleted = 1, deletedAt = :ts, syncPending = 1 WHERE id = :id")
+  @Query("UPDATE formulas SET isDeleted = 1, deletedAt = :ts, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
   suspend fun softDeleteFormula(id: String, ts: Long = System.currentTimeMillis())
 
-  @Query("UPDATE formulas SET isDeleted = 0, deletedAt = NULL, syncPending = 1 WHERE id = :id")
-  suspend fun restoreFormula(id: String)
+  @Query("UPDATE formulas SET isDeleted = 0, deletedAt = NULL, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
+  suspend fun restoreFormula(id: String, ts: Long = System.currentTimeMillis())
 
   @Query("DELETE FROM formulas WHERE id = :id")
   suspend fun hardDeleteFormula(id: String)
@@ -367,11 +367,11 @@ interface SarimDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertFactoryBatch(item: FactoryBatchEntity)
 
-  @Query("UPDATE factory SET isDeleted = 1, deletedAt = :ts, syncPending = 1 WHERE id = :id")
+  @Query("UPDATE factory SET isDeleted = 1, deletedAt = :ts, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
   suspend fun softDeleteFactoryBatch(id: String, ts: Long = System.currentTimeMillis())
 
-  @Query("UPDATE factory SET isDeleted = 0, deletedAt = NULL, syncPending = 1 WHERE id = :id")
-  suspend fun restoreFactoryBatch(id: String)
+  @Query("UPDATE factory SET isDeleted = 0, deletedAt = NULL, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
+  suspend fun restoreFactoryBatch(id: String, ts: Long = System.currentTimeMillis())
 
   @Query("DELETE FROM factory WHERE id = :id")
   suspend fun hardDeleteFactoryBatch(id: String)
@@ -389,11 +389,11 @@ interface SarimDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertProductionEntry(item: ProductionEntryEntity)
 
-  @Query("UPDATE production SET isDeleted = 1, deletedAt = :ts, syncPending = 1 WHERE id = :id")
+  @Query("UPDATE production SET isDeleted = 1, deletedAt = :ts, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
   suspend fun softDeleteProductionEntry(id: String, ts: Long = System.currentTimeMillis())
 
-  @Query("UPDATE production SET isDeleted = 0, deletedAt = NULL, syncPending = 1 WHERE id = :id")
-  suspend fun restoreProductionEntry(id: String)
+  @Query("UPDATE production SET isDeleted = 0, deletedAt = NULL, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
+  suspend fun restoreProductionEntry(id: String, ts: Long = System.currentTimeMillis())
 
   @Query("DELETE FROM production WHERE id = :id")
   suspend fun hardDeleteProductionEntry(id: String)
@@ -407,11 +407,11 @@ interface SarimDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertReturnLog(item: ReturnLogEntity)
 
-  @Query("UPDATE returns SET isDeleted = 1, deletedAt = :ts, syncPending = 1 WHERE id = :id")
+  @Query("UPDATE returns SET isDeleted = 1, deletedAt = :ts, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
   suspend fun softDeleteReturnLog(id: String, ts: Long = System.currentTimeMillis())
 
-  @Query("UPDATE returns SET isDeleted = 0, deletedAt = NULL, syncPending = 1 WHERE id = :id")
-  suspend fun restoreReturnLog(id: String)
+  @Query("UPDATE returns SET isDeleted = 0, deletedAt = NULL, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
+  suspend fun restoreReturnLog(id: String, ts: Long = System.currentTimeMillis())
 
   @Query("DELETE FROM returns WHERE id = :id")
   suspend fun hardDeleteReturnLog(id: String)
@@ -429,11 +429,11 @@ interface SarimDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertCustomer(item: CustomerEntity)
 
-  @Query("UPDATE customers SET isDeleted = 1, deletedAt = :ts, syncPending = 1 WHERE id = :id")
+  @Query("UPDATE customers SET isDeleted = 1, deletedAt = :ts, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
   suspend fun softDeleteCustomer(id: String, ts: Long = System.currentTimeMillis())
 
-  @Query("UPDATE customers SET isDeleted = 0, deletedAt = NULL, syncPending = 1 WHERE id = :id")
-  suspend fun restoreCustomer(id: String)
+  @Query("UPDATE customers SET isDeleted = 0, deletedAt = NULL, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
+  suspend fun restoreCustomer(id: String, ts: Long = System.currentTimeMillis())
 
   @Query("DELETE FROM customers WHERE id = :id")
   suspend fun hardDeleteCustomer(id: String)
@@ -447,11 +447,11 @@ interface SarimDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertSale(item: SaleTransactionEntity)
 
-  @Query("UPDATE sales SET isDeleted = 1, deletedAt = :ts, syncPending = 1 WHERE id = :id")
+  @Query("UPDATE sales SET isDeleted = 1, deletedAt = :ts, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
   suspend fun softDeleteSale(id: String, ts: Long = System.currentTimeMillis())
 
-  @Query("UPDATE sales SET isDeleted = 0, deletedAt = NULL, syncPending = 1 WHERE id = :id")
-  suspend fun restoreSale(id: String)
+  @Query("UPDATE sales SET isDeleted = 0, deletedAt = NULL, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
+  suspend fun restoreSale(id: String, ts: Long = System.currentTimeMillis())
 
   @Query("DELETE FROM sales WHERE id = :id")
   suspend fun hardDeleteSale(id: String)
@@ -469,11 +469,11 @@ interface SarimDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertPaymentEntity(item: PaymentEntityRecord)
 
-  @Query("UPDATE entities SET isDeleted = 1, deletedAt = :ts, syncPending = 1 WHERE id = :id")
+  @Query("UPDATE entities SET isDeleted = 1, deletedAt = :ts, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
   suspend fun softDeletePaymentEntity(id: String, ts: Long = System.currentTimeMillis())
 
-  @Query("UPDATE entities SET isDeleted = 0, deletedAt = NULL, syncPending = 1 WHERE id = :id")
-  suspend fun restorePaymentEntity(id: String)
+  @Query("UPDATE entities SET isDeleted = 0, deletedAt = NULL, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
+  suspend fun restorePaymentEntity(id: String, ts: Long = System.currentTimeMillis())
 
   @Query("DELETE FROM entities WHERE id = :id")
   suspend fun hardDeletePaymentEntity(id: String)
@@ -487,11 +487,11 @@ interface SarimDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertPaymentTransaction(item: PaymentTransactionEntity)
 
-  @Query("UPDATE transactions SET isDeleted = 1, deletedAt = :ts, syncPending = 1 WHERE id = :id")
+  @Query("UPDATE transactions SET isDeleted = 1, deletedAt = :ts, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
   suspend fun softDeletePaymentTransaction(id: String, ts: Long = System.currentTimeMillis())
 
-  @Query("UPDATE transactions SET isDeleted = 0, deletedAt = NULL, syncPending = 1 WHERE id = :id")
-  suspend fun restorePaymentTransaction(id: String)
+  @Query("UPDATE transactions SET isDeleted = 0, deletedAt = NULL, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
+  suspend fun restorePaymentTransaction(id: String, ts: Long = System.currentTimeMillis())
 
   @Query("DELETE FROM transactions WHERE id = :id")
   suspend fun hardDeletePaymentTransaction(id: String)
@@ -505,11 +505,11 @@ interface SarimDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertExpense(item: ExpenseRecordEntity)
 
-  @Query("UPDATE expenses SET isDeleted = 1, deletedAt = :ts, syncPending = 1 WHERE id = :id")
+  @Query("UPDATE expenses SET isDeleted = 1, deletedAt = :ts, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
   suspend fun softDeleteExpense(id: String, ts: Long = System.currentTimeMillis())
 
-  @Query("UPDATE expenses SET isDeleted = 0, deletedAt = NULL, syncPending = 1 WHERE id = :id")
-  suspend fun restoreExpense(id: String)
+  @Query("UPDATE expenses SET isDeleted = 0, deletedAt = NULL, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
+  suspend fun restoreExpense(id: String, ts: Long = System.currentTimeMillis())
 
   @Query("DELETE FROM expenses WHERE id = :id")
   suspend fun hardDeleteExpense(id: String)
@@ -527,11 +527,11 @@ interface SarimDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertLedgerEntry(item: DailyLedgerEntity)
 
-  @Query("UPDATE daily_ledger SET isDeleted = 1, deletedAt = :ts, syncPending = 1 WHERE id = :id")
+  @Query("UPDATE daily_ledger SET isDeleted = 1, deletedAt = :ts, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
   suspend fun softDeleteLedgerEntry(id: String, ts: Long = System.currentTimeMillis())
 
-  @Query("UPDATE daily_ledger SET isDeleted = 0, deletedAt = NULL, syncPending = 1 WHERE id = :id")
-  suspend fun restoreLedgerEntry(id: String)
+  @Query("UPDATE daily_ledger SET isDeleted = 0, deletedAt = NULL, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
+  suspend fun restoreLedgerEntry(id: String, ts: Long = System.currentTimeMillis())
 
   @Query("DELETE FROM daily_ledger WHERE id = :id")
   suspend fun hardDeleteLedgerEntry(id: String)
@@ -545,11 +545,11 @@ interface SarimDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertSettlement(item: CalculatorSettlementEntity)
 
-  @Query("UPDATE calculator SET isDeleted = 1, deletedAt = :ts, syncPending = 1 WHERE id = :id")
+  @Query("UPDATE calculator SET isDeleted = 1, deletedAt = :ts, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
   suspend fun softDeleteSettlement(id: String, ts: Long = System.currentTimeMillis())
 
-  @Query("UPDATE calculator SET isDeleted = 0, deletedAt = NULL, syncPending = 1 WHERE id = :id")
-  suspend fun restoreSettlement(id: String)
+  @Query("UPDATE calculator SET isDeleted = 0, deletedAt = NULL, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
+  suspend fun restoreSettlement(id: String, ts: Long = System.currentTimeMillis())
 
   @Query("DELETE FROM calculator WHERE id = :id")
   suspend fun hardDeleteSettlement(id: String)
@@ -567,11 +567,11 @@ interface SarimDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertStockTransfer(item: StockTransferEntity)
 
-  @Query("UPDATE stock_transfers SET isDeleted = 1, deletedAt = :ts, syncPending = 1 WHERE id = :id")
+  @Query("UPDATE stock_transfers SET isDeleted = 1, deletedAt = :ts, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
   suspend fun softDeleteStockTransfer(id: String, ts: Long = System.currentTimeMillis())
 
-  @Query("UPDATE stock_transfers SET isDeleted = 0, deletedAt = NULL, syncPending = 1 WHERE id = :id")
-  suspend fun restoreStockTransfer(id: String)
+  @Query("UPDATE stock_transfers SET isDeleted = 0, deletedAt = NULL, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
+  suspend fun restoreStockTransfer(id: String, ts: Long = System.currentTimeMillis())
 
   @Query("DELETE FROM stock_transfers WHERE id = :id")
   suspend fun hardDeleteStockTransfer(id: String)
@@ -585,11 +585,11 @@ interface SarimDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertPaymentTransfer(item: PaymentTransferEntity)
 
-  @Query("UPDATE payment_transfers SET isDeleted = 1, deletedAt = :ts, syncPending = 1 WHERE id = :id")
+  @Query("UPDATE payment_transfers SET isDeleted = 1, deletedAt = :ts, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
   suspend fun softDeletePaymentTransfer(id: String, ts: Long = System.currentTimeMillis())
 
-  @Query("UPDATE payment_transfers SET isDeleted = 0, deletedAt = NULL, syncPending = 1 WHERE id = :id")
-  suspend fun restorePaymentTransfer(id: String)
+  @Query("UPDATE payment_transfers SET isDeleted = 0, deletedAt = NULL, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
+  suspend fun restorePaymentTransfer(id: String, ts: Long = System.currentTimeMillis())
 
   @Query("DELETE FROM payment_transfers WHERE id = :id")
   suspend fun hardDeletePaymentTransfer(id: String)

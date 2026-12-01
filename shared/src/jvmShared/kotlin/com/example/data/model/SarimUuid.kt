@@ -25,6 +25,8 @@ data class ConflictRecordSnapshot(
   val timestamp: Long = 0L,
   val createdAt: Long = 0L,
   val syncPending: Boolean = false,
+  val isDeleted: Boolean = false,
+  val deletedAt: Long = 0L,
   // Calculator financial guard
   val totalSoldKg: Double = 0.0,
   val grossRevenue: Double = 0.0,
@@ -357,6 +359,15 @@ object SarimUuid {
   ): Boolean {
     if (local == null) return false
     if (local.syncPending) return true
+
+    // Protect soft-deleted local records from stale, equal-timestamp, or undated remote docs.
+    // Only allow a remote snapshot to restore a deleted local record if it carries an explicit
+    // version timestamp strictly newer than when this record was deleted/updated.
+    if (local.isDeleted && !remote.isDeleted) {
+      val remoteVerTime = effectiveRecordTime(remote.updatedAt, remote.timestamp, remote.createdAt)
+      val localDelTime = maxOf(local.deletedAt, local.updatedAt)
+      if (remoteVerTime <= localDelTime) return true
+    }
 
     // Calculator settlement financial protection
     if (collection == "calculator") {

@@ -42,7 +42,7 @@ fun AddEntityScreen(
 ) {
   val palette = LocalSarimPalette.current
   val editingEntity = remember(entityId, state.paymentEntities) {
-    entityId?.let { id -> state.paymentEntities.firstOrNull { it.id == id } }
+    entityId?.let { id -> state.paymentEntities.firstOrNull { !it.isDeleted && it.id == id } }
   }
 
   var hydratedEntityId by remember(entityId) { mutableStateOf<String?>(editingEntity?.id) }
