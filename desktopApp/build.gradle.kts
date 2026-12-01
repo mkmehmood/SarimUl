@@ -28,11 +28,19 @@ compose.desktop {
   application {
     mainClass = "com.example.desktop.MainKt"
     nativeDistributions {
-      targetFormats(TargetFormat.Deb, TargetFormat.Msi, TargetFormat.Dmg)
+      targetFormats(TargetFormat.Deb, TargetFormat.Exe, TargetFormat.Msi, TargetFormat.Dmg)
       packageName = "Sarim"
       // jlink would otherwise strip modules (java.sql, java.naming, jdk.unsupported...) that SQLite/JSON/Ktor-style code loads reflectively.
       includeAllModules = true
       packageVersion = "1.0.0"
+      windows {
+        // Fixed UUID so a newer .exe/.msi upgrades the installed app instead of installing side by side. Never change it.
+        upgradeUuid = "f715b8f3-193a-4983-ad10-a7fdefb065e3"
+        menuGroup = "Sarim"
+        shortcut = true
+        dirChooser = true
+        perUserInstall = true
+      }
     }
   }
 }
