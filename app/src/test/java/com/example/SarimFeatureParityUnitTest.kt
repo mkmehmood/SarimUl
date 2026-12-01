@@ -175,7 +175,8 @@ class SarimFeatureParityUnitTest {
     assertEquals(2, audit.gainingCount)
     assertEquals(500.0, audit.losingSum, 0.01)
     assertEquals(2700.0, audit.salesProfit, 0.01)
-    assertEquals(2250.0, audit.netProfit, 0.01)
+    // Web analyseProfit.net: profit of every sale row in range (expenses are not deducted).
+    assertEquals(2700.0, audit.netProfit, 0.01)
     assertEquals("sale_loss_1", audit.worstSales.first().saleId)
     assertEquals("Discount Client", audit.lossByCustomer.first().label)
     assertEquals("Zubair Store", audit.lossByStore.first().label)

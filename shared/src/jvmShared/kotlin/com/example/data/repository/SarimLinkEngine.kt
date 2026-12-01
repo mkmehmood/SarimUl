@@ -1584,6 +1584,14 @@ object SarimLinkEngine {
   private fun isWebRepLinked(s: SaleTransactionEntity): Boolean =
     s.isRepSale || (s.repName.isNotBlank() && !s.repName.equals("Direct", true) && !s.repName.equals("NONE", true))
 
+  /** Web `sale.isMerged && sale.mergedSummary` -> (cashSales, unpaidCredit), or null when not a merged sale. */
+  private fun webMergedAmounts(s: SaleTransactionEntity): Pair<Double, Double>? {
+    if (!s.isMerged || s.mergedSummaryJson.isBlank()) return null
+    val m = JsonCodecs.decodeLedgerLink(s.mergedSummaryJson) ?: return null
+    fun n(k: String) = (m[k] as? Number)?.toDouble() ?: m[k]?.toString()?.toDoubleOrNull() ?: 0.0
+    return n("cashSales") to n("unpaidCredit")
+  }
+
   /** Web `collectionPartialCash`: partial (non-full) allocations received against an unpaid credit sale. */
   private fun webCollectionPartialCash(s: SaleTransactionEntity): Double {
     if (s.creditReceived) return 0.0
@@ -1625,7 +1633,12 @@ object SarimLinkEngine {
       val v = s.totalValue
       val pt = webPaymentType(s)
       val repLinked = isWebRepLinked(s)
+      val merged = webMergedAmounts(s)
       when {
+        merged != null -> {
+          salesCashRaw += merged.first
+          soldStockValue += merged.first + merged.second
+        }
         pt == "CREDIT" && !s.creditReceived -> {
           salesCashRaw += webCollectionPartialCash(s)
           soldStockValue += v
@@ -1654,7 +1667,10 @@ object SarimLinkEngine {
     val expensesCash = round2(
       activePay.filter { it.type == "EXPENSE" && (it.category.isNullOrBlank() || it.category == "operating") }.sumOf { it.amount }
     )
-    val factoryAddCost = round2(factoryBatches.filter { !it.isDeleted && inRange(it.dateEpoch) }.sumOf { it.additionalCost })
+    // Web skips year-close merged factory rows (`entry.isMerged`) when summing additional cost.
+    val factoryAddCost = round2(
+      factoryBatches.filter { !it.isDeleted && inRange(it.dateEpoch) && !com.example.data.backup.YearCloseMerge.isMergedId(it.id) }.sumOf { it.additionalCost }
+    )
     val net = round2(
       productionValue - soldStockValue + returnedStockValue +
         salesCash + collectionsCash - moneyOutCash + calcCash + paymentInCash - paymentOutCash - expensesCash - factoryAddCost
@@ -1694,7 +1710,9 @@ object SarimLinkEngine {
     sales.filter { !it.isDeleted && inRange(it.dateEpoch) }.forEach { s ->
       val v = s.totalValue
       val pt = webPaymentType(s)
+      val merged = webMergedAmounts(s)
       when {
+        merged != null -> salesCredits += merged.second
         pt == "CREDIT" && !s.creditReceived -> salesCredits += (v - s.partialPaymentReceived).coerceAtLeast(0.0)
         isWebRepLinked(s) -> if (!s.creditReceived) salesCredits += (v - s.partialPaymentReceived).coerceAtLeast(0.0)
         (pt == "CASH" || s.creditReceived) && pt != "COLLECTION" && pt != "PARTIAL_PAYMENT" && pt != "MONEY_OUT" -> Unit

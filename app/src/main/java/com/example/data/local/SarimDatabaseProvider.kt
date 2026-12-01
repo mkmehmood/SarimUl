@@ -54,6 +54,13 @@ object SarimDatabaseProvider {
       }
     }
 
+    val MIGRATION_7_8 = object : Migration(7, 8) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        // Keep the web `mergedSummary` of year-close merged sales so cash/credit maths can use it.
+        db.execSQL("ALTER TABLE sales ADD COLUMN mergedSummaryJson TEXT NOT NULL DEFAULT ''")
+      }
+    }
+
     @Volatile private var INSTANCE: SarimDatabase? = null
 
     fun getInstance(context: Context): SarimDatabase {
@@ -63,7 +70,7 @@ object SarimDatabaseProvider {
           SarimDatabase::class.java,
           "naswar_dealers.sqlite",
         )
-          .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+          .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
           .fallbackToDestructiveMigration(true)
           .build()
           .also { INSTANCE = it }

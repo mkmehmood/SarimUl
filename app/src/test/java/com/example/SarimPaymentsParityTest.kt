@@ -51,6 +51,35 @@ class SarimPaymentsParityTest {
     assertEquals(550.0, credits.total, 0.001)
   }
 
+  @Test
+  fun collections_countOnlyLeftoverCash_andCredits_followWeb() {
+    val allocs = com.example.data.local.JsonCodecs.encodeCollectionAllocs(
+      listOf(com.example.data.local.JsonCodecs.CollectionAllocItem("c1", 400.0, false)),
+    )
+    val sales = listOf(
+      sale(base, "SALE", "CREDIT", 1000.0, partial = 400.0).copy(collectionAllocsJson = allocs),
+      // 500 collected: 400 applied to the credit sale above, 100 left over (stored as the row's totalValue)
+      sale(base, "COLLECTION", "COLLECTION", 100.0).copy(collectedAmount = 500.0),
+    )
+    val cash = SarimLinkEngine.computeCashInHandBreakdown(sales, emptyList(), emptyList())
+    assertEquals(500.0, cash.salesCash + cash.collectionsCash - cash.moneyOutCash, 0.001)
+    val credits = SarimLinkEngine.computeOutstandingCredits(sales, emptyList())
+    assertEquals(500.0, credits.salesTabCredits, 0.001)
+  }
+
+  @Test
+  fun mergedSales_useMergedSummaryLikeWeb() {
+    val merged = sale(base, "SALE", "CREDIT", 550.0).copy(
+      isMerged = true,
+      mergedSummaryJson = """{"cashSales":300,"unpaidCredit":200,"oldDebt":50}""",
+    )
+    val cash = SarimLinkEngine.computeCashInHandBreakdown(listOf(merged), emptyList(), emptyList(), productions = emptyList())
+    assertEquals(300.0, cash.salesCash, 0.001)
+    assertEquals(500.0, cash.soldStockValue, 0.001)
+    val credits = SarimLinkEngine.computeOutstandingCredits(listOf(merged), emptyList())
+    assertEquals(200.0, credits.salesTabCredits, 0.001)
+  }
+
   private fun prod(at: Long, value: Double, isReturn: Boolean = false) =
     ProductionEntryEntity(
       dateEpoch = at, storeKey = "s1", storeName = "S1", formulaId = "f1", formulaName = "F",

@@ -87,6 +87,8 @@ data class BusinessSnapshot(
   val profitAudit: ProfitAuditSummary? = null,
   val auditByCheck: List<IssueGroupCount> = emptyList(),
   val auditScannedCount: Int = 0,
+  /** Web Overview: production value in the selected months (denominator of the Net profit margin). */
+  val prodValueTotal: Double = 0.0,
 )
 
 object SarimMetricsEngine {
@@ -203,6 +205,48 @@ object SarimMetricsEngine {
   }
 
 
+  /**
+   * Port of the entity-payable section of web `calculateNetCash`: balance per non-expense entity from
+   * its payment rows only (OUT subtracts, IN adds), skipping raw-material suppliers and orphan supplier
+   * invoices; only positive balances count as payable.
+   */
+  private fun webEntityPayables(
+    entities: List<PaymentEntityRecord>,
+    materials: List<RawMaterialEntity>,
+    payments: List<PaymentTransactionEntity>,
+  ): Double {
+    fun txMaterialIds(t: PaymentTransactionEntity): Set<String> {
+      val ids = linkedSetOf<String>()
+      t.materialId?.takeIf { it.isNotBlank() }?.let { ids += it }
+      Regex("\"([^\"]+)\"").findAll(t.materialIdsJson).forEach { ids += it.groupValues[1] }
+      return ids
+    }
+    val supplierIds = hashSetOf<String>()
+    materials.forEach { m -> m.supplierId?.takeIf { it.isNotBlank() }?.let { supplierIds += it } }
+    payments.forEach { t ->
+      if (t.isPayable && t.type == "PAYMENT_IN" && t.supplierCreditAmount > 0.0) t.entityId?.let { supplierIds += it }
+    }
+    val balances = hashMapOf<String, Double>()
+    entities.forEach { e -> if (!e.isExpenseEntity) balances[e.id] = 0.0 }
+    payments.forEach { t ->
+      if (t.isExpense || t.type == "EXPENSE") return@forEach
+      val eid = t.entityId ?: return@forEach
+      if (eid in supplierIds) return@forEach
+      if (t.isPayable) {
+        val ids = txMaterialIds(t)
+        if (ids.isNotEmpty() && materials.none { m -> m.id in ids && !m.supplierId.isNullOrBlank() && m.supplierId == eid }) return@forEach
+      }
+      val cur = balances[eid] ?: return@forEach
+      balances[eid] = when (t.type) {
+        "PAYMENT_OUT" -> cur - t.amount
+        "PAYMENT_IN" -> cur + t.amount
+        else -> cur
+      }
+    }
+    return balances.entries.filter { it.key !in supplierIds && it.value > 0.0 }.sumOf { it.value }
+  }
+
+
   /** Port of the supplier-payable section of web `calculateNetCash`. */
   private fun webSupplierPayables(
     materials: List<RawMaterialEntity>,
@@ -314,40 +358,70 @@ object SarimMetricsEngine {
       .distinctBy { it.uppercase() }
       .sorted()
 
-    val rangeSales = sales.filter { it.dateEpoch >= rangeStart && it.mode == "SALE" && !it.isRepReturn }
-    val rangeProd = production.filter { it.dateEpoch >= rangeStart && !it.isReturn }
-    val rangePay = payments.filter { it.dateEpoch >= rangeStart }
-    val rangeLedger = ledger.filter { it.dateEpoch >= rangeStart }
-    val rangeBatches = factoryBatches.filter { it.dateEpoch >= rangeStart }
+    // Web Overview only counts the selected calendar months (current month is the last one); later dates are ignored.
+    val rangeEnd = Calendar.getInstance().apply {
+      timeInMillis = now
+      set(Calendar.DAY_OF_MONTH, 1)
+      add(Calendar.MONTH, 1)
+    }.timeInMillis.let { SarimFormat.startOfDay(it) }
+    val rangeSales = sales.filter { it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd && it.mode == "SALE" && !it.isRepReturn }
+    val rangeProd = production.filter { it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd && !it.isReturn }
+    val rangePay = payments.filter { it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd }
+    val rangeLedger = ledger.filter { it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd }
+    val rangeBatches = factoryBatches.filter { it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd }
 
-    val salesTotal = rangeSales.sumOf { it.totalValue }
+    // ---- Web `buildOverview` (modules/overview-data.js) card figures ----
+    fun webLedgerRow(s: SaleTransactionEntity): Boolean =
+      s.isCollection || s.isRepTransfer || s.transactionType == "OLD_DEBT" ||
+        s.mode == "COLLECTION" || s.mode == "MONEY_OUT" ||
+        s.paymentType in setOf("COLLECTION", "PARTIAL_PAYMENT", "MONEY_OUT", "REP_RETURN")
+    val webSaleRows = sales.filter { !it.isDeleted && it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd }
+    val webProdRows = production.filter { !it.isDeleted && it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd }
+    val ovProdProfit = webProdRows.filter { !it.isReturn }.sumOf { it.totalProfit }
+    val ovProdValue = webProdRows.filter { !it.isReturn }.sumOf { it.totalValue }
+    val ovReturnsKg = webProdRows.filter { it.isReturn }.sumOf { it.netWeightKg }
+    val webPayRows = payments.filter { !it.isDeleted && it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd }
+    val ovCashIn = webPayRows.filter { it.type == "PAYMENT_IN" && !it.isPayable }.sumOf { it.amount }
+    val ovCashOut = webPayRows.filter { it.type == "PAYMENT_OUT" }.sumOf { it.amount }
+    val dayMs = 24L * 60L * 60L * 1000L
+    val owedSales = sales.filter {
+      !it.isDeleted && !webLedgerRow(it) && !it.paymentType.equals("CASH", true) && !it.creditReceived && it.totalValue > 0.0
+    }
+    val ovOwedTotal: Double
+    val ovOwedCount: Int
+    if (owedSales.isNotEmpty()) {
+      ovOwedTotal = owedSales.sumOf { it.totalValue }
+      ovOwedCount = owedSales.size
+    } else {
+      val open = sales.filter { !it.isDeleted && !it.paymentType.equals("CASH", true) && !it.creditReceived }
+      ovOwedTotal = open.sumOf { it.totalValue }
+      ovOwedCount = open.size
+    }
+    fun owedAge(s: SaleTransactionEntity) = ((now - s.dateEpoch) / dayMs).coerceAtLeast(0L)
+
+    val salesTotal = webSaleRows.sumOf { it.totalValue }
     val salesProfit = rangeSales.sumOf { it.profit }
-    val expensesTotal = rangePay.filter { it.type == "EXPENSE" }.sumOf { it.amount }
-    val netProfit = salesProfit - expensesTotal
+    val expensesTotal = rangePay.filter { it.type == "EXPENSE" && !it.isDeleted }.sumOf { it.amount }
+    // Web: Net profit = production profit (sold and unsold production); sales profit is measured separately.
+    val netProfit = ovProdProfit
+    val salesNetProfit = webSaleRows.sumOf { it.profit }
     val producedKg = rangeProd.sumOf { it.netWeightKg }
-    val returnsKg = sales.filter { it.dateEpoch >= rangeStart }.sumOf { it.expiredQtyKg + it.returnedQtyKg }
+    val returnsKg = ovReturnsKg
     val totalRemaining = storeMetricsMap.values.sumOf { it.remainingKg }
 
-    val cashIn = rangeLedger.filter { it.type == "IN" }.sumOf { it.amount } +
-      rangeSales.filter { it.paymentType == "CASH" && !it.addToLedger }.sumOf { it.totalValue } +
-      sales.filter { it.dateEpoch >= rangeStart && it.mode == "COLLECTION" && !it.addToLedger }.sumOf {
-        it.amountReceived.takeIf { amt -> amt > 0.0 } ?: it.totalValue
-      } +
-      rangePay.filter { it.type == "PAYMENT_IN" && !it.addToLedger }.sumOf { it.amount }
+    val cashIn = ovCashIn
+    val cashOut = ovCashOut
 
-    val cashOut = rangeLedger.filter { it.type == "OUT" }.sumOf { it.amount } +
-      rangePay.filter { (it.type == "PAYMENT_OUT" || it.type == "EXPENSE") && !it.addToLedger }.sumOf { it.amount }
-
-    val owedToYou = customers.filter { it.currentCredit > 0.01 }.sumOf { it.currentCredit }
-    val unpaidCount = sales.count { it.mode == "SALE" && !it.isRepReturn && it.paymentType == "CREDIT" && !it.creditReceived }
+    val owedToYou = ovOwedTotal
+    val unpaidCount = ovOwedCount
 
     val totalStockVal = materials.sumOf { it.stockKg * it.avgCostPerKg }
     val outOfStockCount = materials.count { !it.name.equals("CHORA", ignoreCase = true) && it.stockKg <= 0.001 }
 
     val todayProdKg = production.filter { it.dateEpoch >= todayStart && !it.isReturn }.sumOf { it.netWeightKg }
-    val todaySalesVal = sales.filter { it.dateEpoch >= todayStart && it.mode == "SALE" }.sumOf { it.totalValue }
-    val todayIn = ledger.filter { it.dateEpoch >= todayStart && it.type == "IN" }.sumOf { it.amount }
-    val todayOut = ledger.filter { it.dateEpoch >= todayStart && it.type == "OUT" }.sumOf { it.amount }
+    val todaySalesVal = sales.filter { !it.isDeleted && it.dateEpoch >= todayStart && it.dateEpoch < todayStart + dayMs }.sumOf { it.totalValue }
+    val todayIn = payments.filter { !it.isDeleted && it.dateEpoch >= todayStart && it.dateEpoch < todayStart + dayMs && it.type == "PAYMENT_IN" && !it.isPayable }.sumOf { it.amount }
+    val todayOut = payments.filter { !it.isDeleted && it.dateEpoch >= todayStart && it.dateEpoch < todayStart + dayMs && it.type == "PAYMENT_OUT" }.sumOf { it.amount }
 
     // Aging buckets based on each customer's oldest unpaid credit sale
     var upTo30 = 0.0
@@ -376,6 +450,17 @@ object SarimMetricsEngine {
       }
     }
 
+    // Web `buildExtras`: aging buckets are per unpaid sale (full sale value), not per customer balance.
+    upTo30 = 0.0; d31To60 = 0.0; over60 = 0.0
+    owedSales.forEach { s ->
+      val age = owedAge(s)
+      when {
+        age <= 30 -> upTo30 += s.totalValue
+        age <= 60 -> d31To60 += s.totalValue
+        else -> over60 += s.totalValue
+      }
+    }
+
     // Monthly buckets & summary rows
     val monthWindows = (0 until overviewMonths).map { offset ->
       val mCal = Calendar.getInstance().apply {
@@ -389,18 +474,18 @@ object SarimMetricsEngine {
     }
 
     val monthlyRows = monthWindows.map { (label, mStart, mEnd) ->
-      val mSales = sales.filter { it.dateEpoch in mStart until mEnd && it.mode == "SALE" }
-      val mProd = production.filter { it.dateEpoch in mStart until mEnd && !it.isReturn }
-      val mExp = payments.filter { it.dateEpoch in mStart until mEnd && it.type == "EXPENSE" }.sumOf { it.amount }
-      val mIn = ledger.filter { it.dateEpoch in mStart until mEnd && it.type == "IN" }.sumOf { it.amount }
-      val mOut = ledger.filter { it.dateEpoch in mStart until mEnd && it.type == "OUT" }.sumOf { it.amount }
+      val mSales = sales.filter { !it.isDeleted && it.dateEpoch in mStart until mEnd }
+      val mProd = production.filter { !it.isDeleted && it.dateEpoch in mStart until mEnd && !it.isReturn }
+      val mExp = payments.filter { !it.isDeleted && it.dateEpoch in mStart until mEnd && it.type == "EXPENSE" }.sumOf { it.amount }
+      val mIn = payments.filter { !it.isDeleted && it.dateEpoch in mStart until mEnd && it.type == "PAYMENT_IN" && !it.isPayable }.sumOf { it.amount }
+      val mOut = payments.filter { !it.isDeleted && it.dateEpoch in mStart until mEnd && it.type == "PAYMENT_OUT" }.sumOf { it.amount }
       val sp = mSales.sumOf { it.profit }
       MonthlySummaryRow(
         monthLabel = label,
         monthStartEpoch = mStart,
         producedKg = mProd.sumOf { it.netWeightKg },
         salesValue = mSales.sumOf { it.totalValue },
-        netProfit = sp - mExp,
+        netProfit = mProd.sumOf { it.totalProfit },
         salesProfit = sp,
         cashIn = mIn,
         cashOut = mOut,
@@ -1131,7 +1216,7 @@ object SarimMetricsEngine {
 
     val profitAudit = ProfitAuditSummary(
       totalSalesCount = auditRangeSales.size,
-      netProfit = netProfit,
+      netProfit = salesNetProfit,
       salesProfit = salesProfit,
       prodValue = prodValueTotal,
       prodCost = prodCostTotal,
@@ -1159,7 +1244,7 @@ object SarimMetricsEngine {
       settlements = emptyList(),
     )
     val supPay = webSupplierPayables(materials.filter { !it.isDeleted }, payments.filter { !it.isDeleted })
-    val entPay = entities.filter { it.currentBalance > 0.0 }.sumOf { it.currentBalance }
+    val entPay = webEntityPayables(entities.filter { !it.isDeleted }, materials.filter { !it.isDeleted }, payments.filter { !it.isDeleted })
     // Web computeUnitPools: available = max(0, produced - consumed) per formula, from factory batches
     // and production rows, instead of a stored per-formula counter.
     val producedUnits = factoryBatches.filter { !it.isDeleted && it.store.isNotBlank() && it.unitsProduced > 0.0 && it.formulaId.isNotBlank() }
@@ -1178,7 +1263,7 @@ object SarimMetricsEngine {
       repsList = reps,
       netProfit = netProfit,
       salesTotal = salesTotal,
-      salesCount = rangeSales.size,
+      salesCount = webSaleRows.size,
       producedKg = producedKg,
       returnsKg = returnsKg,
       remainingKg = totalRemaining,
@@ -1219,6 +1304,7 @@ object SarimMetricsEngine {
       profitAudit = profitAudit,
       auditByCheck = auditByCheck,
       auditScannedCount = auditScannedCount,
+      prodValueTotal = ovProdValue,
     )
   }
 

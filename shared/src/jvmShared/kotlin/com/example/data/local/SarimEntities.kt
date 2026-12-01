@@ -295,6 +295,8 @@ data class SaleTransactionEntity(
   val editedAt: String? = null,
   val isMerged: Boolean = false,
   val transferFrom: String? = null,
+  /** Web `mergedSummary` (year-close merged sale): cashSales / unpaidCredit / oldDebt ... as a JSON object. */
+  val mergedSummaryJson: String = "",
 )
 
 /** Firestore: users/{uid}/entities/{id} ({ id, name, type ("payee"|"payor"), phone, wallet, ledgerPage, openingBalance, isSupplier, isExpenseEntity, editHistory }) */

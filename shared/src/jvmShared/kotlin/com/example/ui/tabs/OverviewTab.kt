@@ -134,7 +134,7 @@ fun OverviewTab(
           KpiWaveTile(
             title = "Net profit",
             value = SarimFormat.formatRs(snap.netProfit, privacyHidden = hideMoney),
-            subLine = "Margin ${pctStr(snap.netProfit, snap.salesTotal)} · ${SarimFormat.formatKg(snap.producedKg)}",
+            subLine = "${String.format(java.util.Locale.US, "%.1f%%", if (snap.prodValueTotal > 0.01) snap.netProfit / snap.prodValueTotal * 100.0 else 0.0)} margin on ${SarimFormat.formatRs(snap.prodValueTotal, false, hideMoney)}",
             wave = profitWave,
             accent = palette.green,
             highlighted = true,
@@ -165,7 +165,7 @@ fun OverviewTab(
           KpiWaveTile(
             title = "Remaining (kg)",
             value = SarimFormat.formatKg(snap.remainingKg),
-            subLine = "In ${SarimFormat.formatQty(snap.storeMetrics.values.sumOf { it.producedKg }, 1)} · Sold ${SarimFormat.formatQty(snap.storeMetrics.values.sumOf { it.soldKg }, 1)}",
+            subLine = "In ${SarimFormat.formatQty(snap.producedKg + snap.returnsKg, 1)} · Sold ${SarimFormat.formatQty(snap.storeMetrics.values.sumOf { it.soldKg }, 1)}",
             wave = prodWave,
             accent = palette.amber,
             modifier = Modifier.weight(1f),
@@ -199,7 +199,7 @@ fun OverviewTab(
           KpiWaveTile(
             title = "Owed to you",
             value = SarimFormat.formatRs(snap.owedToYou, privacyHidden = hideMoney),
-            subLine = "${snap.unpaidSalesCount} credit sales",
+            subLine = "${snap.unpaidSalesCount} unreceived",
             wave = salesWave,
             accent = palette.amber,
             modifier = Modifier.weight(1f),
