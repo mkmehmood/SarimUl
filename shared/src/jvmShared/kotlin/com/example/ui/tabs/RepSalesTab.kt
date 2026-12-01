@@ -215,7 +215,11 @@ fun RepSalesTab(
           }
         }
         if (isNewCust) {
-          SarimTextField(newCustPhone, { newCustPhone = it }, "Mobile number", placeholder = "03XX-XXXXXXX", keyboardType = KeyboardType.Phone)
+          Text(
+            "No customer named \"${customerName.trim()}\". Pick an existing customer, or add one first with Add Customer.",
+            color = palette.amber,
+            fontSize = 12.sp,
+          )
         }
         if (matchedCust != null) {
           val custBal = SarimLinkEngine.partyBalance(matchedCust.name, state.sales, true, state.settlements, editingRepTxId)
@@ -282,8 +286,8 @@ fun RepSalesTab(
               viewModel.showDialog(AppDialogRequest("Invalid Input", "Enter a valid non-future date and customer name.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
               return@SarimPrimaryButton
             }
-            if (isNewCust && newCustPhone.isNotBlank() && !SarimFormat.isValidPhone(newCustPhone)) {
-              viewModel.showDialog(AppDialogRequest("Invalid Phone", "Phone number must have 7 to 15 digits.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
+            if (isNewCust) {
+              viewModel.showDialog(AppDialogRequest("Customer Not Found", "\"${customerName.trim()}\" is not an existing customer. Add the customer first using Add Customer, then record the transaction.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
               return@SarimPrimaryButton
             }
             val amtRec = SarimFormat.parseSafeDouble(amountReceivedText) ?: 0.0

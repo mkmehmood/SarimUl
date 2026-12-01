@@ -372,13 +372,11 @@ fun SalesTab(
           }
         } else {
           if (isNewCustomer) {
-            SarimTextField(
-              value = newCustPhone,
-              onValueChange = { newCustPhone = it },
-              label = "Mobile number",
-              placeholder = "03XX-XXXXXXX",
-              keyboardType = KeyboardType.Phone,
-              testTag = "new_cust_phone",
+            Text(
+              "No customer named \"${customerName.trim()}\". Pick an existing customer, or add one first with Add Customer.",
+              color = palette.amber,
+              fontSize = 12.sp,
+              modifier = Modifier.testTag("new_cust_not_found"),
             )
           }
 
@@ -645,8 +643,8 @@ fun SalesTab(
               viewModel.showDialog(AppDialogRequest("Customer Required", "Enter a valid customer name (max 80 characters).", confirmLabel = "OK", cancelLabel = null))
               return@SarimPrimaryButton
             }
-            if (isNewCustomer && newCustPhone.isNotBlank() && !SarimFormat.isValidPhone(newCustPhone)) {
-              viewModel.showDialog(AppDialogRequest("Invalid Phone", "Phone number must have 7 to 15 digits.", confirmLabel = "OK", cancelLabel = null))
+            if (isNewCustomer) {
+              viewModel.showDialog(AppDialogRequest("Customer Not Found", "\"${customerName.trim()}\" is not an existing customer. Add the customer first using Add Customer, then record the transaction.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
               return@SarimPrimaryButton
             }
             when (mode) {

@@ -1842,17 +1842,8 @@ class SarimRepository(
       val liveCusts = dao.getAllCustomers().filter { !it.isDeleted }
       (targetCustomerId?.let { cid -> liveCusts.firstOrNull { it.id == cid && it.isRepCustomer == isRepSale } }
         ?: liveCusts.firstOrNull { it.name.equals(effectiveCustomerName, ignoreCase = true) && it.isRepCustomer == isRepSale })
-        ?: saveCustomer(
-          editingId = null,
-          name = effectiveCustomerName,
-          phone = newCustomerPhone,
-          address = "",
-          oldDebit = 0.0,
-          customSalePrice = null,
-          ledgerPage = "",
-          photoUri = "",
-          isRepCustomer = isRepSale,
-          repName = if (isRepSale) cleanRep else "",
+        ?: throw IllegalStateException(
+          "Customer \"$effectiveCustomerName\" does not exist. Add the customer first using Add Customer.",
         )
     }
 
@@ -2509,7 +2500,9 @@ class SarimRepository(
         ?: existing?.entityId?.takeIf { it.isNotBlank() && existing.entityOrExpenseName.equals(cleanName, ignoreCase = true) }
       (targetEntityId?.let { eid -> liveEntities.firstOrNull { it.id == eid } }
         ?: liveEntities.firstOrNull { it.name.equals(cleanName, ignoreCase = true) })
-        ?: savePaymentEntity(null, cleanName, "", "", "", "CREDIT", 0.0, "")
+        ?: throw IllegalStateException(
+          "Entity \"$cleanName\" does not exist. Add the entity first using Add Entity.",
+        )
     } else null
 
     if (entity != null) {

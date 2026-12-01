@@ -195,8 +195,7 @@ fun PaymentsTab(
   fun typeLocked(t: PayTxType): Boolean = when {
     editingOriginal != null -> editingOriginal.type != t.code
     pickedKind == PickedKind.ENTITY -> t == PayTxType.EXPENSE
-    // An expense-only name (category / past expense) must not block Payment IN/OUT: choosing one of those
-    // types turns the name into a real entity (created on save) so it shows up in Unified Records.
+    pickedKind == PickedKind.EXPENSE -> t != PayTxType.EXPENSE
     else -> false
   }
 
@@ -365,15 +364,7 @@ fun PaymentsTab(
                 .graphicsLayer { scaleX = scale; scaleY = scale }
                 .alpha(if (lockedOut) 0.4f else 1f)
                 .clip(shape)
-                .clickable(interactionSource = typeSource, indication = LocalIndication.current, enabled = !lockedOut) {
-                  txType = t
-                  if (t != PayTxType.EXPENSE && pickedKind == PickedKind.EXPENSE) {
-                    // Picked from the EXPENSES list but recording a payment: treat as a plain name so the
-                    // repository finds or creates the matching entity.
-                    pickedKind = null
-                    pickedEntityId = null
-                  }
-                }
+                .clickable(interactionSource = typeSource, indication = LocalIndication.current, enabled = !lockedOut) { txType = t }
                 .testTag("expense_type_${t.code.lowercase()}"),
             ) {
               Column(
@@ -425,6 +416,18 @@ fun PaymentsTab(
                 AppDialogRequest(
                   title = "Reserved Category Name",
                   body = "\"$trimmedName\" is an operating expense category, not an entity. Switch to Operating Expense mode or use a different name.",
+                  tone = DialogTone.WARNING,
+                  confirmLabel = "OK",
+                  cancelLabel = null,
+                )
+              )
+              return@SarimPrimaryButton
+            }
+            if (txType != PayTxType.EXPENSE && !knownEntity) {
+              viewModel.showDialog(
+                AppDialogRequest(
+                  title = "Entity Not Found",
+                  body = "\"$trimmedName\" is not an existing entity. Add it first using Add Entity in Unified Records, then record the payment. Operating expenses can still use any name.",
                   tone = DialogTone.WARNING,
                   confirmLabel = "OK",
                   cancelLabel = null,
