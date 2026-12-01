@@ -1,0 +1,2097 @@
+package com.example.data.repository
+
+import com.example.data.backup.YearCloseMerge
+import com.example.data.local.CalculatorSettlementEntity
+import com.example.data.local.CustomerEntity
+import com.example.data.local.DailyLedgerEntity
+import com.example.data.local.FactoryBatchEntity
+import com.example.data.local.FormulaEntity
+import com.example.data.local.JsonCodecs
+import com.example.data.local.PaymentEntityRecord
+import com.example.data.local.PaymentTransactionEntity
+import com.example.data.local.PaymentTransferEntity
+import com.example.data.local.ProductionEntryEntity
+import com.example.data.local.RawMaterialEntity
+import com.example.data.local.RawMaterialPurchaseEntity
+import com.example.data.local.ReturnLogEntity
+import com.example.data.local.SaleTransactionEntity
+import com.example.data.local.StockTransferEntity
+import com.example.data.local.StoreEntity
+import com.example.util.SarimFormat
+import kotlin.math.abs
+import kotlin.math.round
+import kotlin.math.roundToLong
+
+/**
+ * Pure deterministic transaction-link graph ported from mkmehmood/sarim web
+ * (modules/link-graph.js, modules/rep-return-link.js, modules/ledger-link.js,
+ *  modules/link-repair.js, modules/finance.js, modules/utilities-payments.js, modules/data-ops.js).
+ */
+object SarimLinkEngine {
+
+  fun round2(v: Double): Double {
+    if (!v.isFinite()) return 0.0
+    return round(v * 100.0) / 100.0
+  }
+
+  /** True when an Admin sale (`!isRepSale`) is delivered to a Rep ("Sales Representative (For Calculator Link)"). */
+  fun isRepLinkedAdminSale(s: SaleTransactionEntity): Boolean {
+    if (s.isRepSale || s.isDeleted) return false
+    val rep = s.repName.trim()
+    return rep.isNotBlank() &&
+      !rep.equals("Direct", ignoreCase = true) &&
+      !rep.equals("NONE", ignoreCase = true) &&
+      !rep.equals("ADMIN", ignoreCase = true)
+  }
+
+  fun reconciledRepReturnIds(
+    settlements: List<CalculatorSettlementEntity>,
+    excludeCalcId: String? = null,
+  ): Set<String> {
+    val ids = linkedSetOf<String>()
+    settlements.forEach { h ->
+      if (!h.isDeleted && h.id != excludeCalcId) {
+        JsonCodecs.decodeStrings(h.linkedRepReturnIdsJson).forEach { if (it.isNotBlank()) ids += it }
+      }
+    }
+    return ids
+  }
+
+  fun reconciledAdminSalesIds(
+    settlements: List<CalculatorSettlementEntity>,
+    excludeCalcId: String? = null,
+  ): Set<String> {
+    val ids = linkedSetOf<String>()
+    settlements.forEach { h ->
+      if (!h.isDeleted && h.id != excludeCalcId) {
+        JsonCodecs.decodeStrings(h.linkedSalesIdsJson).forEach { if (it.isNotBlank()) ids += it }
+      }
+    }
+    return ids
+  }
+
+  fun reconciledRepSalesIds(
+    settlements: List<CalculatorSettlementEntity>,
+    excludeCalcId: String? = null,
+  ): Set<String> {
+    val ids = linkedSetOf<String>()
+    settlements.forEach { h ->
+      if (!h.isDeleted && h.id != excludeCalcId) {
+        JsonCodecs.decodeStrings(h.linkedRepSalesIdsJson).forEach { if (it.isNotBlank()) ids += it }
+      }
+    }
+    return ids
+  }
+
+  /**
+   * Matches web `finance.js::debtDelta`.
+   * Note: When a Collection has `allocations`, only unallocated excess cash & expired goods credit remain on
+   * the collection row so allocated credit sales (`partialPaymentReceived`) are not double-subtracted.
+   */
+  fun debtDelta(sale: SaleTransactionEntity, reconciledReturnIds: Set<String> = emptySet()): Double {
+    if (sale.isDeleted) return 0.0
+    if (sale.isRepReturn || sale.paymentType == "REP_RETURN") {
+      val v = round2(sale.returnValue.coerceAtLeast(0.0))
+      if (v <= 0.0) return 0.0
+      return if (sale.id in reconciledReturnIds) 0.0 else -v
+    }
+    if (sale.mode == "OLD_DEBT" || sale.transactionType == "OLD_DEBT") {
+      return if (sale.creditReceived) 0.0 else round2((sale.totalValue - sale.partialPaymentReceived).coerceAtLeast(0.0))
+    }
+    if (sale.mode == "SALE" && sale.paymentType == "CREDIT") {
+      return if (sale.creditReceived) 0.0 else round2((sale.totalValue - sale.partialPaymentReceived).coerceAtLeast(0.0))
+    }
+    if (sale.mode == "COLLECTION" || sale.isCollection) {
+      val allocs = JsonCodecs.decodeAllocations(sale.allocationsJson)
+      val cashCollected = when {
+        sale.collectedAmount > 0.0 -> sale.collectedAmount
+        sale.amountReceived > 0.0 -> sale.amountReceived
+        else -> sale.totalValue
+      }
+      if (allocs.isNotEmpty()) {
+        val totalAlloc = allocs.sumOf { it.amount }
+        val cashPaid = minOf(cashCollected, totalAlloc)
+        val cashLeft = round2((cashCollected - cashPaid).coerceAtLeast(0.0))
+        val creditAllocated = maxOf(sale.expiredAllocated, round2((totalAlloc - cashPaid).coerceAtLeast(0.0)))
+        val expLeft = round2((sale.expiredValue - creditAllocated).coerceAtLeast(0.0))
+        return round2(-(cashLeft + expLeft))
+      }
+      val expLeft = round2((sale.expiredValue - sale.expiredAllocated).coerceAtLeast(0.0))
+      return round2(-(cashCollected.coerceAtLeast(0.0) + expLeft))
+    }
+    if (sale.mode == "MONEY_OUT" || sale.isMoneyOut) {
+      val amt = sale.totalValue.takeIf { it > 0.0 } ?: sale.amountReceived
+      return round2(amt.coerceAtLeast(0.0))
+    }
+    return 0.0
+  }
+
+  fun partyOutstanding(
+    name: String,
+    sales: List<SaleTransactionEntity>,
+    isRepProfile: Boolean = false,
+    settlements: List<CalculatorSettlementEntity> = emptyList(),
+    excludeSaleId: String? = null,
+  ): Double {
+    val clean = name.trim()
+    if (clean.isBlank()) return 0.0
+    val reconciledReturns = reconciledRepReturnIds(settlements)
+    var total = 0.0
+    sales.forEach { s ->
+      if (!s.isDeleted &&
+        s.isRepSale == isRepProfile &&
+        s.id != excludeSaleId &&
+        s.customerName.equals(clean, ignoreCase = true)
+      ) {
+        total = round2(total + debtDelta(s, reconciledReturns))
+      }
+    }
+    return total.coerceAtLeast(0.0)
+  }
+
+  /**
+   * Live "Balance after" per sale row, ported from the web customer ledger
+   * (customers.js / rep-sales.js `_runBal`): each party's rows are walked oldest → newest and the
+   * running total of [debtDelta] after each row is recorded. Negative values mean the party is in credit.
+   * Returns saleId → balance after that row.
+   */
+  /** Live debt per customer straight from their transactions, key = "isRep|name". Never floored; callers floor for display. */
+  fun liveBalances(sales: List<SaleTransactionEntity>, settlements: List<CalculatorSettlementEntity> = emptyList()): Map<String, Double> {
+    val reconciledReturns = reconciledRepReturnIds(settlements)
+    val totals = HashMap<String, Double>()
+    sales.forEach { s ->
+      if (s.isDeleted || s.customerName.isBlank()) return@forEach
+      val key = "${s.isRepSale}|${s.customerName.trim().lowercase()}"
+      totals[key] = round2((totals[key] ?: 0.0) + debtDelta(s, reconciledReturns))
+    }
+    return totals
+  }
+
+  /**
+   * Every customer with their debt taken from live transactions (never below zero), so every screen, report and
+   * metric reads the same figure. Until the first sales arrive on this device the stored values are kept.
+   */
+  fun withLiveDebt(
+    customers: List<com.example.data.local.CustomerEntity>,
+    sales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity> = emptyList(),
+  ): List<com.example.data.local.CustomerEntity> {
+    if (sales.isEmpty()) return customers
+    val live = liveBalances(sales, settlements)
+    // Quantity / sales / received per customer from the actual rows (same definitions the save path used to add up).
+    class Agg { var qty = 0.0; var sale = 0.0; var received = 0.0; var rows = 0 }
+    val agg = HashMap<String, Agg>()
+    sales.forEach { t ->
+      if (t.isDeleted || t.isMerged || t.customerName.isBlank()) return@forEach
+      val a = agg.getOrPut(liveKey(t.customerName, t.isRepSale)) { Agg() }
+      a.rows++
+      when {
+        t.mode == "SALE" -> {
+          a.qty += t.quantityKg
+          a.sale += t.totalValue
+          if (t.paymentType == "CASH") a.received += t.totalValue
+        }
+        t.mode == "COLLECTION" || t.isCollection -> a.received += if (t.collectedAmount > 0.0) t.collectedAmount else t.amountReceived
+      }
+    }
+    return customers.map { c ->
+      val key = liveKey(c.name, c.isRepCustomer)
+      var out = c
+      if (key in live || c.currentCredit < -0.01) {
+        val debt = (live[key] ?: 0.0).coerceAtLeast(0.0)
+        if (kotlin.math.abs(debt - c.currentCredit) > 0.001) out = out.copy(currentCredit = debt)
+      }
+      agg[key]?.let { a ->
+        val qty = round2(a.qty); val sale = round2(a.sale); val rec = round2(a.received)
+        if (kotlin.math.abs(qty - out.totalQuantityKg) > 0.001 || kotlin.math.abs(sale - out.totalSaleValue) > 0.001 ||
+          kotlin.math.abs(rec - out.totalReceived) > 0.001
+        ) out = out.copy(totalQuantityKg = qty, totalSaleValue = sale, totalReceived = rec)
+      }
+      out
+    }
+  }
+
+  /**
+   * (total sale, total received, money out) for a customer's rows, so Debt = Total Sale + Money Out - Received.
+   * Old debt is the customer's earlier credit purchase: it counts as a sale, and as received only if actually paid.
+   */
+  fun periodTotals(rows: List<SaleTransactionEntity>): Triple<Double, Double, Double> {
+    var sale = 0.0
+    var received = 0.0
+    var moneyOut = 0.0
+    rows.forEach { t ->
+      if (t.isDeleted || t.isMerged) return@forEach
+      if (t.mode == "MONEY_OUT" || t.isMoneyOut) {
+        // Cash paid out to the customer: it adds to what they owe but is neither a sale nor a receipt.
+        moneyOut += (t.totalValue.takeIf { it > 0.0 } ?: t.amountReceived).coerceAtLeast(0.0)
+        return@forEach
+      }
+      if (t.isRepReturn || t.paymentType == "REP_RETURN") {
+        received += t.returnValue.coerceAtLeast(0.0)
+        return@forEach
+      }
+      if (t.mode == "COLLECTION" || t.isCollection) {
+        val collected = when {
+          t.collectedAmount > 0.0 -> t.collectedAmount
+          t.amountReceived > 0.0 -> t.amountReceived
+          else -> t.totalValue
+        }
+        received += collected.coerceAtLeast(0.0) + t.expiredValue.coerceAtLeast(0.0)
+        return@forEach
+      }
+      val v = t.totalValue.coerceAtLeast(0.0)
+      sale += v
+      if (t.paymentType == "CASH") received += v
+      else if (t.paymentType == "CREDIT" && t.creditReceived && com.example.data.local.JsonCodecs.decodeAllocations(t.allocationsJson).isEmpty()) received += v
+    }
+    return Triple(round2(sale), round2(received), round2(moneyOut))
+  }
+
+  fun liveKey(name: String, isRep: Boolean): String = "$isRep|${name.trim().lowercase()}"
+
+  /** Signed party balance: > 0 debt, ~0 settled, < 0 credit. Unlike [partyOutstanding] it is never floored at zero. */
+  fun partyBalance(
+    name: String,
+    sales: List<SaleTransactionEntity>,
+    isRepProfile: Boolean = false,
+    settlements: List<CalculatorSettlementEntity> = emptyList(),
+    excludeSaleId: String? = null,
+  ): Double {
+    val clean = name.trim()
+    if (clean.isBlank()) return 0.0
+    val reconciledReturns = reconciledRepReturnIds(settlements)
+    var total = 0.0
+    sales.forEach { s ->
+      if (!s.isDeleted &&
+        s.isRepSale == isRepProfile &&
+        s.id != excludeSaleId &&
+        s.customerName.equals(clean, ignoreCase = true)
+      ) {
+        total = round2(total + debtDelta(s, reconciledReturns))
+      }
+    }
+    return total
+  }
+
+  enum class BalanceStatus { DEBT, SETTLED, CREDIT }
+
+  /** Debt (> 0), Settled (0) or Credit (< 0) with a half-paisa tolerance. */
+  fun balanceStatus(balance: Double): BalanceStatus = when {
+    balance > 0.005 -> BalanceStatus.DEBT
+    balance < -0.005 -> BalanceStatus.CREDIT
+    else -> BalanceStatus.SETTLED
+  }
+
+  /** A change that would push a party into credit, with the lowest running balance it would reach. */
+  data class CreditBlock(val party: String, val lowestBalance: Double)
+
+  private data class BalRow(val rank: Int, val day: Long, val created: Long, val idx: Int, val delta: Double)
+
+  private val balRowOrder = compareBy<BalRow>({ it.rank }, { it.day }, { it.created }, { it.idx })
+
+  private fun lowestRunning(rows: List<BalRow>): Double {
+    var run = 0.0
+    var low = Double.MAX_VALUE
+    rows.sortedWith(balRowOrder).forEach { r ->
+      run = round2(run + r.delta)
+      if (run < low) low = run
+    }
+    return if (low == Double.MAX_VALUE) 0.0 else low
+  }
+
+  /**
+   * Would saving ([newDelta] != null) or deleting ([newDelta] == null) a transaction push [partyName]
+   * from debt or zero into credit at any point of its dated running balance? Returns the lowest running
+   * balance reached, or null when the change is fine. Parties already in credit before the change are
+   * only blocked when the change makes the credit deeper.
+   */
+  private fun creditLowAfter(
+    sales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity>,
+    partyName: String,
+    isRepProfile: Boolean,
+    editingSaleId: String?,
+    newDateEpoch: Long,
+    newDelta: Double?,
+  ): Double? {
+    val clean = partyName.trim()
+    if (clean.isBlank()) return null
+    val reconciled = reconciledRepReturnIds(settlements)
+    val party = sales.withIndex().filter {
+      !it.value.isDeleted && it.value.isRepSale == isRepProfile && it.value.customerName.equals(clean, ignoreCase = true)
+    }
+    fun rowOf(iv: IndexedValue<SaleTransactionEntity>) = BalRow(
+      openingRank(iv.value),
+      com.example.util.SarimFormat.startOfDay(iv.value.dateEpoch),
+      iv.value.createdAt,
+      iv.index,
+      debtDelta(iv.value, reconciled),
+    )
+    val before = lowestRunning(party.map { rowOf(it) }).coerceAtMost(0.0)
+    val rest = party.filter { it.value.id != editingSaleId }.map { rowOf(it) }.toMutableList()
+    if (newDelta != null) {
+      val orig = party.firstOrNull { it.value.id == editingSaleId }
+      rest += BalRow(
+        2,
+        com.example.util.SarimFormat.startOfDay(newDateEpoch),
+        orig?.value?.createdAt ?: Long.MAX_VALUE,
+        orig?.index ?: Int.MAX_VALUE,
+        newDelta,
+      )
+    }
+    val after = lowestRunning(rest)
+    return if (after < -0.01 && after < before - 0.005) after else null
+  }
+
+  /**
+   * Credit guard for the Sales and Rep Sales tabs: blocks any save/edit/delete that moves a party from
+   * debt or zero into credit. [original] is the stored transaction being edited or deleted (null for a new one);
+   * [newParty] is null for a delete; [newDelta] is the signed debt change of the saved transaction
+   * (+ adds debt, - reduces it).
+   */
+  fun creditBlockForChange(
+    sales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity>,
+    original: SaleTransactionEntity?,
+    newParty: String?,
+    newIsRep: Boolean,
+    newDateEpoch: Long,
+    newDelta: Double?,
+  ): CreditBlock? {
+    if (original != null && !original.isDeleted) {
+      val moved = newParty == null ||
+        !original.customerName.trim().equals(newParty.trim(), ignoreCase = true) ||
+        original.isRepSale != newIsRep
+      if (moved) {
+        creditLowAfter(sales, settlements, original.customerName, original.isRepSale, original.id, original.dateEpoch, null)
+          ?.let { return CreditBlock(original.customerName.trim(), it) }
+      }
+    }
+    if (newParty != null && newDelta != null) {
+      creditLowAfter(sales, settlements, newParty, newIsRep, original?.id, newDateEpoch, newDelta)
+        ?.let { return CreditBlock(newParty.trim(), it) }
+    }
+    return null
+  }
+
+  fun runningBalances(
+    sales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity> = emptyList(),
+  ): Map<String, Double> {
+    val reconciledReturns = reconciledRepReturnIds(settlements)
+    // Web `_runBal`: every row moves the balance by exactly its ledger debit minus credit, so
+    // "balance after previous row" + "this row's amount" always equals "balance after this row".
+    val honor = allocHonor(sales)
+    val out = HashMap<String, Double>(sales.size * 2)
+    sales.withIndex()
+      .filter { !it.value.isDeleted && it.value.customerName.isNotBlank() }
+      .groupBy { it.value.isRepSale to it.value.customerName.trim().lowercase() }
+      .values
+      .forEach { rows ->
+        var run = 0.0
+        rows.sortedWith(
+          compareBy<IndexedValue<SaleTransactionEntity>>(
+            { openingRank(it.value) },
+            { com.example.util.SarimFormat.startOfDay(it.value.dateEpoch) },
+            { it.value.createdAt },
+            { it.index },
+          ),
+        ).forEach { (_, s) ->
+          run = round2(run + ledgerDelta(s, reconciledReturns, honor))
+          out[s.id] = run
+        }
+      }
+    return out
+  }
+
+  /** Collection rows (web `_isCol`): bulk collections and partial payments. */
+  private fun isCollectionRow(t: SaleTransactionEntity): Boolean = t.mode == "COLLECTION" || t.isCollection
+
+  /**
+   * Port of web `finance.js::allocHonor`. A collection that was allocated to credit sales stores only its
+   * unapplied cash, while each paid sale stores what it received. To show every row with its FULL amount
+   * (like a paper ledger) the allocated part is added back to the sale row and taken off the collection row.
+   * [bySale] / [byCol] always hold the same total, so they cancel out in the party's closing balance.
+   */
+  class AllocHonor(val bySale: Map<String, Double>, val byCol: Map<String, Double>) {
+    fun toSale(id: String): Double = bySale[id] ?: 0.0
+    fun fromCollection(id: String): Double = byCol[id] ?: 0.0
+  }
+
+  fun allocHonor(records: List<SaleTransactionEntity>): AllocHonor {
+    val list = records.filter { !it.isDeleted && it.id.isNotBlank() }
+    val byId = list.associateBy { it.id }
+    val perSale = LinkedHashMap<String, MutableList<Pair<String, Double>>>()
+    list.forEach { c ->
+      if (!isCollectionRow(c)) return@forEach
+      JsonCodecs.decodeAllocations(c.allocationsJson).forEach { a ->
+        val sale = byId[a.saleId] ?: return@forEach
+        val entry = JsonCodecs.decodeCollectionAllocs(sale.collectionAllocsJson).firstOrNull { it.cid == c.id }
+          ?: return@forEach
+        perSale.getOrPut(sale.id) { mutableListOf() }
+          .add(c.id to minOf(a.amount.coerceAtLeast(0.0), entry.amount.coerceAtLeast(0.0)))
+      }
+    }
+    val bySale = HashMap<String, Double>()
+    val byCol = HashMap<String, Double>()
+    perSale.forEach { (saleId, pairs) ->
+      val sale = byId[saleId] ?: return@forEach
+      val cap = if (sale.creditReceived) {
+        if (sale.totalValue > 0.0) sale.totalValue else Double.POSITIVE_INFINITY
+      } else sale.partialPaymentReceived.coerceAtLeast(0.0)
+      val sum = pairs.sumOf { it.second }
+      val factor = if (sum > cap && sum > 0.0) cap / sum else 1.0
+      pairs.forEach { (cid, amt) ->
+        val h = round2(amt * factor)
+        bySale[saleId] = round2((bySale[saleId] ?: 0.0) + h)
+        byCol[cid] = round2((byCol[cid] ?: 0.0) + h)
+      }
+    }
+    return AllocHonor(bySale, byCol)
+  }
+
+  /** Port of web `finance.js::ledgerDelta`: the row's change in what the party owes, with allocations honored. */
+  fun ledgerDelta(
+    t: SaleTransactionEntity,
+    reconciledReturnIds: Set<String> = emptySet(),
+    honor: AllocHonor? = null,
+  ): Double {
+    val d = debtDelta(t, reconciledReturnIds)
+    if (honor == null) return d
+    if (isCollectionRow(t)) return round2(d - honor.fromCollection(t.id))
+    if (t.isRepReturn || t.paymentType == "REP_RETURN" || t.isMerged) return d
+    return round2(d + honor.toSale(t.id))
+  }
+
+  class LedgerSplit(val debit: Double, val credit: Double, val delta: Double)
+
+  /**
+   * Port of web `finance.js::ledgerSplit`. A sale shows its full value as debit and the part already paid as
+   * credit; collections, returns and money-out follow their change in debt. debit - credit == delta.
+   */
+  fun ledgerSplit(
+    t: SaleTransactionEntity,
+    grossValue: Double,
+    reconciledReturnIds: Set<String> = emptySet(),
+    honor: AllocHonor? = null,
+  ): LedgerSplit {
+    val delta = ledgerDelta(t, reconciledReturnIds, honor)
+    val flowRow = t.isRepReturn || t.paymentType == "REP_RETURN" || t.mode == "MONEY_OUT" || t.isMoneyOut || isCollectionRow(t)
+    if (flowRow) return LedgerSplit(if (delta > 0.0) delta else 0.0, if (delta < 0.0) -delta else 0.0, delta)
+    val gross = grossValue.coerceAtLeast(0.0)
+    val credit = round2((gross - delta).coerceAtLeast(0.0))
+    return LedgerSplit(round2(delta + credit), credit, delta)
+  }
+
+  /**
+   * The amount a ledger row shows. A collection shows cash received plus any expired-goods credit (web `rAmt`),
+   * which is exactly how far it lowers the balance once its allocations are honored.
+   */
+  fun ledgerAmount(t: SaleTransactionEntity): Double = when {
+    t.isRepReturn || t.paymentType == "REP_RETURN" -> t.returnValue.takeIf { it > 0.0 } ?: t.totalValue
+    isCollectionRow(t) -> {
+      val pay = when {
+        t.collectedAmount > 0.0 -> t.collectedAmount
+        t.amountReceived > 0.0 -> t.amountReceived
+        else -> t.totalValue
+      }
+      round2(pay + t.expiredValue.coerceAtLeast(0.0))
+    }
+    t.mode == "MONEY_OUT" || t.isMoneyOut -> t.amountReceived.takeIf { it > 0.0 } ?: t.totalValue
+    else -> t.totalValue
+  }
+
+  /** Web `tx-date.js::txOpeningRank`: merged opening rows first, then old debt, then everything else. */
+  private fun openingRank(s: SaleTransactionEntity): Int = when {
+    s.isMerged -> 0
+    s.mode == "OLD_DEBT" || s.transactionType == "OLD_DEBT" -> 1
+    else -> 2
+  }
+
+  /** Web `runningBalanceHtml` text: credit balances show as "X CR", otherwise the (non-negative) amount. */
+  fun balanceAfterIsDebt(balance: Double): Boolean = balance > 0.005
+
+  fun goodsCreditUnitPrice(
+    name: String,
+    sales: List<SaleTransactionEntity>,
+    fallbackPrice: Double = 0.0,
+    isRepProfile: Boolean = false,
+    excludeSaleId: String? = null,
+  ): Double {
+    val clean = name.trim()
+    if (clean.isBlank()) return fallbackPrice
+    val matches = sales.filter { s ->
+      !s.isDeleted &&
+        s.isRepSale == isRepProfile &&
+        s.id != excludeSaleId &&
+        s.customerName.equals(clean, ignoreCase = true) &&
+        s.paymentType == "CREDIT" &&
+        s.mode != "OLD_DEBT" &&
+        s.transactionType != "OLD_DEBT" &&
+        !s.isRepTransfer &&
+        s.quantityKg > 0.0
+    }
+    fun weightedPrice(list: List<SaleTransactionEntity>): Double {
+      val totQty = list.sumOf { it.quantityKg }
+      val totVal = list.sumOf { it.totalValue }
+      return if (totQty > 0.0001 && totVal > 0.0) round2(totVal / totQty) else 0.0
+    }
+    val unpaid = weightedPrice(matches.filter { !it.creditReceived })
+    if (unpaid > 0.0) return unpaid
+    val latest = matches.sortedWith(
+      compareByDescending<SaleTransactionEntity> { it.dateStr.ifBlank { SarimFormat.dateInput(it.dateEpoch) } }
+        .thenByDescending { it.dateEpoch }
+    ).take(1)
+    val latestPrice = weightedPrice(latest)
+    if (latestPrice > 0.0) return latestPrice
+    return fallbackPrice
+  }
+
+  data class GoodsCreditPlan(val value: Double, val capped: Boolean)
+
+  fun planGoodsCredit(qtyKg: Double, unitPrice: Double, owed: Double): GoodsCreditPlan {
+    if (qtyKg <= 0.0 || unitPrice <= 0.0) return GoodsCreditPlan(0.0, false)
+    val raw = round2(qtyKg * unitPrice)
+    if (owed < 0.0) return GoodsCreditPlan(raw, false)
+    if (owed <= 0.001) return GoodsCreditPlan(0.0, true)
+    val cappedVal = minOf(raw, round2(owed))
+    return GoodsCreditPlan(cappedVal, raw > owed + 0.001)
+  }
+
+  fun getPendingRepDeliveries(
+    repName: String,
+    sales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity>,
+    excludeCalcId: String? = null,
+  ): List<SaleTransactionEntity> {
+    val clean = repName.trim()
+    if (clean.isBlank() || clean.equals("COMPARISON", true) || clean.equals("COMBINED", true)) return emptyList()
+    val taken = reconciledAdminSalesIds(settlements, excludeCalcId)
+    val ownIds = excludeCalcId?.let { id ->
+      settlements.firstOrNull { !it.isDeleted && it.id == id }
+        ?.let { JsonCodecs.decodeStrings(it.linkedSalesIdsJson).toSet() }
+    }.orEmpty()
+    return sales.filter { s ->
+      !s.isDeleted &&
+        !s.isRepSale &&
+        s.customerName.equals(clean, ignoreCase = true) &&
+        s.mode == "SALE" &&
+        s.transactionType != "OLD_DEBT" &&
+        (
+          (s.paymentType == "CREDIT" && !s.creditReceived && s.id !in taken &&
+            (s.usedInCalcId.isNullOrBlank() || s.usedInCalcId == excludeCalcId)) ||
+            s.id in ownIds
+          )
+    }.sortedBy { it.dateEpoch }
+  }
+
+  fun getPendingRepReturns(
+    repName: String,
+    sales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity>,
+    toDateStr: String? = null,
+    excludeCalcId: String? = null,
+  ): List<SaleTransactionEntity> {
+    val clean = repName.trim()
+    if (clean.isBlank()) return emptyList()
+    val done = reconciledRepReturnIds(settlements, excludeCalcId)
+    return sales.filter { s ->
+      !s.isDeleted &&
+        !s.isRepSale &&
+        (s.isRepReturn || s.paymentType == "REP_RETURN") &&
+        s.customerName.equals(clean, ignoreCase = true) &&
+        s.id !in done &&
+        (toDateStr.isNullOrBlank() || s.dateStr.ifBlank { SarimFormat.dateInput(s.dateEpoch) } <= toDateStr)
+    }.sortedBy { it.dateEpoch }
+  }
+
+  private fun findExactCoverSubset(
+    items: List<SaleTransactionEntity>,
+    targetR: Long,
+    targetE: Long,
+  ): List<SaleTransactionEntity>? {
+    val n = items.size
+    if (n == 0 || n > 24) return null
+    val rVals = LongArray(n) { (items[it].returnedQtyKg.coerceAtLeast(0.0) * 100.0).roundToLong() }
+    val eVals = LongArray(n) { (items[it].expiredQtyKg.coerceAtLeast(0.0) * 100.0).roundToLong() }
+    val sufR = LongArray(n + 1)
+    val sufE = LongArray(n + 1)
+    for (i in n - 1 downTo 0) {
+      sufR[i] = sufR[i + 1] + rVals[i]
+      sufE[i] = sufE[i + 1] + eVals[i]
+    }
+    if (sufR[0] < targetR || sufE[0] < targetE) return null
+
+    var steps = 0
+    val chosen = ArrayList<SaleTransactionEntity>(n)
+    fun dfs(idx: Int, curR: Long, curE: Long): Boolean {
+      if (++steps > 200_000) return false
+      if (curR == targetR && curE == targetE) return true
+      if (idx >= n) return false
+      if (curR + sufR[idx] < targetR || curE + sufE[idx] < targetE) return false
+
+      val nextR = curR + rVals[idx]
+      val nextE = curE + eVals[idx]
+      if (nextR <= targetR && nextE <= targetE) {
+        chosen.add(items[idx])
+        if (dfs(idx + 1, nextR, nextE)) return true
+        chosen.removeAt(chosen.lastIndex)
+      }
+      return dfs(idx + 1, curR, curE)
+    }
+    return if (dfs(0, 0L, 0L)) chosen.toList() else null
+  }
+
+  /**
+   * Exact port of web `modules/rep-return-link.js::pickReturnsCovered`:
+   * 1. Exact chronological subset-sum match up to 24 pending returns (200k step cap).
+   * 2. Greedy chronological fit within remaining returned/expired targets.
+   * 3. Bounded chronological remainder pass if needed.
+   */
+  fun pickReturnsCovered(
+    pending: List<SaleTransactionEntity>,
+    retTarget: Double,
+    expTarget: Double,
+  ): List<SaleTransactionEntity> {
+    val cleanR = retTarget.coerceAtLeast(0.0)
+    val cleanE = expTarget.coerceAtLeast(0.0)
+    if (cleanR <= 1e-6 && cleanE <= 1e-6) return emptyList()
+
+    val sorted = pending.filter {
+      it.returnedQtyKg.coerceAtLeast(0.0) > 0.0 || it.expiredQtyKg.coerceAtLeast(0.0) > 0.0
+    }.sortedWith(
+      compareBy<SaleTransactionEntity> { it.dateStr.ifBlank { SarimFormat.dateInput(it.dateEpoch) } }
+        .thenBy { it.dateEpoch }
+    )
+    if (sorted.isEmpty()) return emptyList()
+
+    val exact = findExactCoverSubset(
+      sorted,
+      (cleanR * 100.0).roundToLong(),
+      (cleanE * 100.0).roundToLong(),
+    )
+    if (exact != null) return exact
+
+    var remR = cleanR
+    var remE = cleanE
+    val chosen = mutableListOf<SaleTransactionEntity>()
+    val chosenIds = hashSetOf<String>()
+    for (p in sorted) {
+      val r = p.returnedQtyKg.coerceAtLeast(0.0)
+      val e = p.expiredQtyKg.coerceAtLeast(0.0)
+      if (r <= remR + 1e-6 && e <= remE + 1e-6) {
+        chosen += p
+        chosenIds += p.id
+        remR = (remR - r).coerceAtLeast(0.0)
+        remE = (remE - e).coerceAtLeast(0.0)
+      }
+    }
+    var need = remR + remE
+    for (p in sorted) {
+      if (need <= 1e-6) break
+      if (p.id in chosenIds) continue
+      val qty = p.returnedQtyKg.coerceAtLeast(0.0) + p.expiredQtyKg.coerceAtLeast(0.0)
+      if (qty <= 0.0) continue
+      chosen += p
+      chosenIds += p.id
+      need -= qty
+    }
+    return chosen
+  }
+
+  data class CalcCycleSelection(
+    val effectiveFromEpoch: Long,
+    val effectiveToEpoch: Long,
+    val selectedDeliveries: List<SaleTransactionEntity>,
+    val pendingReturns: List<SaleTransactionEntity>,
+    val coveredReturnIds: List<String>,
+    val pendingRepSales: List<SaleTransactionEntity>,
+    val totalSoldKg: Double,
+    val returnedKg: Double,
+    val expiredKg: Double,
+    val creditSalesQty: Double,
+    val recoveredCredit: Double,
+    val totalCost: Double,
+    val avgUnitPrice: Double,
+  )
+
+  fun getCalcCycleSelection(
+    repName: String,
+    sales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity>,
+    manualFromEpoch: Long?,
+    toEpoch: Long,
+    fallbackUnitPrice: Double = 400.0,
+    excludeCalcId: String? = null,
+  ): CalcCycleSelection {
+    val pendingDeliveries = getPendingRepDeliveries(repName, sales, settlements, excludeCalcId)
+    val toDateStr = SarimFormat.dateInput(toEpoch)
+    fun saleDayStr(s: SaleTransactionEntity): String = s.dateStr.ifBlank { SarimFormat.dateInput(s.dateEpoch) }
+    val earliestPending = pendingDeliveries
+      .filter { saleDayStr(it) <= toDateStr }
+      .minByOrNull { saleDayStr(it) }
+    val effectiveFrom = when {
+      manualFromEpoch != null -> minOf(SarimFormat.startOfDay(manualFromEpoch), SarimFormat.startOfDay(toEpoch))
+      earliestPending != null -> SarimFormat.startOfDay(earliestPending.dateEpoch)
+      else -> SarimFormat.startOfDay(toEpoch)
+    }
+    val fromDateStr = minOf(SarimFormat.dateInput(effectiveFrom), toDateStr)
+
+    val deliveriesInWindow = pendingDeliveries.filter { saleDayStr(it) in fromDateStr..toDateStr }
+    val pendingReturns = getPendingRepReturns(repName, sales, settlements, toDateStr, excludeCalcId)
+
+    val takenRepSales = reconciledRepSalesIds(settlements, excludeCalcId)
+    val pendingRepSales = sales.filter { s ->
+      !s.isDeleted &&
+        s.isRepSale &&
+        s.repName.equals(repName, ignoreCase = true) &&
+        s.id !in takenRepSales &&
+        (s.usedInCalcId.isNullOrBlank() || s.usedInCalcId == excludeCalcId) &&
+        ((s.mode == "SALE" && s.transactionType != "OLD_DEBT" && s.paymentType == "CREDIT") || s.mode == "COLLECTION" || s.isCollection) &&
+        saleDayStr(s) in fromDateStr..toDateStr
+    }
+
+    val totalSoldKg = round2(deliveriesInWindow.sumOf { it.quantityKg })
+    val totalDelivValue = deliveriesInWindow.sumOf { it.totalValue }
+    val totalCost = round2(deliveriesInWindow.sumOf { it.totalCost })
+    val avgPrice = if (totalSoldKg > 0.0001 && totalDelivValue > 0.0) round2(totalDelivValue / totalSoldKg) else fallbackUnitPrice
+    val returnedKg = round2(pendingReturns.sumOf { it.returnedQtyKg })
+    val expiredKg = round2(pendingReturns.sumOf { it.expiredQtyKg })
+    val creditSalesQty = round2(pendingRepSales.filter { it.mode == "SALE" && it.paymentType == "CREDIT" }.sumOf { it.quantityKg })
+    val recoveredCredit = round2(
+      pendingRepSales.filter { it.mode == "COLLECTION" || it.isCollection }
+        .sumOf { s -> s.collectedAmount.takeIf { it > 0.0 } ?: s.amountReceived.takeIf { it > 0.0 } ?: s.totalValue }
+    )
+    val coveredReturnIds = pickReturnsCovered(pendingReturns, returnedKg, expiredKg).map { it.id }
+
+    return CalcCycleSelection(
+      effectiveFromEpoch = effectiveFrom,
+      effectiveToEpoch = toEpoch,
+      selectedDeliveries = deliveriesInWindow,
+      pendingReturns = pendingReturns,
+      coveredReturnIds = coveredReturnIds,
+      pendingRepSales = pendingRepSales,
+      totalSoldKg = totalSoldKg,
+      returnedKg = returnedKg,
+      expiredKg = expiredKg,
+      creditSalesQty = creditSalesQty,
+      recoveredCredit = recoveredCredit,
+      totalCost = totalCost,
+      avgUnitPrice = avgPrice,
+    )
+  }
+
+  /** Matches `link-graph.js::planSupplierCreditConsumption`. */
+  fun planSupplierCreditConsumption(
+    neededAmount: Double,
+    entityInPayments: List<PaymentTransactionEntity>,
+  ): List<JsonCodecs.ConsumedCreditItem> {
+    var rem = round2(neededAmount.coerceAtLeast(0.0))
+    if (rem <= 0.001) return emptyList()
+    val candidates = entityInPayments
+      .filter { !it.isDeleted && it.type == "PAYMENT_IN" && it.supplierCreditAmount > 0.001 }
+      .sortedWith(compareBy<PaymentTransactionEntity> { it.dateEpoch }.thenBy { it.createdAt })
+    val consumed = mutableListOf<JsonCodecs.ConsumedCreditItem>()
+    for (p in candidates) {
+      if (rem <= 0.001) break
+      val take = round2(minOf(rem, p.supplierCreditAmount))
+      if (take > 0.001) {
+        consumed += JsonCodecs.ConsumedCreditItem(id = p.id, amount = take)
+        rem = round2(rem - take)
+      }
+    }
+    return consumed
+  }
+
+  // =====================================================================
+  // Daily Ledger <-> Sales / Payments / Calculator Bidirectional Links
+  // =====================================================================
+
+  fun isTabOwnedLedgerRow(entry: DailyLedgerEntity): Boolean {
+    val src = entry.sourceType.trim().uppercase()
+    if (src in setOf("SALE", "PAYMENT", "CALCULATOR")) return true
+    val link = JsonCodecs.decodeLedgerLink(entry.linkJson) ?: return false
+    val kind = link["kind"]?.toString()?.trim()?.lowercase().orEmpty()
+    // Tab-owned mirror links have sourceType SALE/PAYMENT/CALCULATOR; manual ledger->tab links have kind "entity"/"customer"/"expense".
+    return kind.isEmpty() && (link.containsKey("saleId") || link.containsKey("calcId") || link.containsKey("txId"))
+  }
+
+  fun tabEntryNotice(entry: DailyLedgerEntity): String {
+    val tabName = when (entry.sourceType.trim().uppercase()) {
+      "SALE" -> "Sales"
+      "PAYMENT" -> "Payments"
+      "CALCULATOR" -> "Calculator"
+      else -> {
+        val link = JsonCodecs.decodeLedgerLink(entry.linkJson).orEmpty()
+        when {
+          link.containsKey("calcId") -> "Calculator"
+          link.containsKey("txId") -> "Payments"
+          else -> "Sales"
+        }
+      }
+    }
+    return "This entry comes from the $tabName tab. Edit or delete it there and the Daily Ledger updates automatically."
+  }
+
+  sealed interface LedgerLinkTarget {
+    data object None : LedgerLinkTarget
+    data class EntityTarget(val entity: PaymentEntityRecord) : LedgerLinkTarget
+    data class CustomerTarget(val name: String, val customer: CustomerEntity?) : LedgerLinkTarget
+    data class ExpenseTarget(val name: String, val expenseEntity: PaymentEntityRecord?) : LedgerLinkTarget
+    data class AmbiguousTarget(
+      val entity: PaymentEntityRecord,
+      val customerName: String,
+      val customer: CustomerEntity?,
+    ) : LedgerLinkTarget
+  }
+
+  fun resolveLedgerTarget(
+    type: String,
+    scope: String,
+    party: String,
+    category: String,
+    entities: List<PaymentEntityRecord>,
+    customers: List<CustomerEntity>,
+    sales: List<SaleTransactionEntity>,
+    overrideChoice: String? = null, // null | "NONE" | "ENTITY" | "CUSTOMER" | "EXPENSE"
+  ): LedgerLinkTarget {
+    if (type.equals("TRANSFER", ignoreCase = true)) return LedgerLinkTarget.None
+    if (overrideChoice.equals("NONE", ignoreCase = true)) return LedgerLinkTarget.None
+
+    val cleanParty = party.trim()
+    val cleanCat = category.trim()
+    val cleanScope = scope.trim()
+    if (type.equals("OUT", ignoreCase = true) &&
+      (cleanScope.equals("Home", ignoreCase = true) || cleanScope.equals("Personal", ignoreCase = true))
+    ) {
+      return LedgerLinkTarget.None
+    }
+
+    val matchedEntity = if (cleanParty.isNotBlank()) {
+      entities.firstOrNull { !it.isDeleted && it.name.equals(cleanParty, ignoreCase = true) }
+    } else null
+
+    val matchedCustomer = if (cleanParty.isNotBlank()) {
+      customers.firstOrNull { !it.isDeleted && !it.isRepCustomer && it.name.equals(cleanParty, ignoreCase = true) }
+    } else null
+
+    val partyInDirectSales = cleanParty.isNotBlank() && sales.any {
+      !it.isDeleted && !it.isRepSale && it.customerName.equals(cleanParty, ignoreCase = true)
+    }
+    val hasCustomerMatch = matchedCustomer != null || partyInDirectSales
+    val effectiveCustName = matchedCustomer?.name ?: cleanParty
+
+    when (overrideChoice?.uppercase()) {
+      "ENTITY" -> {
+        if (matchedEntity != null) return LedgerLinkTarget.EntityTarget(matchedEntity)
+      }
+      "CUSTOMER" -> {
+        if (cleanParty.isNotBlank()) return LedgerLinkTarget.CustomerTarget(effectiveCustName, matchedCustomer)
+      }
+      "EXPENSE" -> {
+        val expName = cleanParty.ifBlank { cleanCat.ifBlank { "General Expense" } }
+        val expEnt = matchedEntity?.takeIf { it.isExpenseEntity }
+        return LedgerLinkTarget.ExpenseTarget(expName, expEnt)
+      }
+    }
+
+    if (matchedEntity != null && matchedEntity.isExpenseEntity && type.equals("OUT", ignoreCase = true)) {
+      return LedgerLinkTarget.ExpenseTarget(matchedEntity.name, matchedEntity)
+    }
+    if (matchedEntity != null && hasCustomerMatch) {
+      return LedgerLinkTarget.AmbiguousTarget(matchedEntity, effectiveCustName, matchedCustomer)
+    }
+    if (matchedEntity != null) {
+      return LedgerLinkTarget.EntityTarget(matchedEntity)
+    }
+    if (hasCustomerMatch) {
+      return LedgerLinkTarget.CustomerTarget(effectiveCustName, matchedCustomer)
+    }
+
+    if (type.equals("OUT", ignoreCase = true)) {
+      val nonExpenseCats = setOf("Transfer", "Supplier Payment", "Home / Personal")
+      if (cleanCat.isNotBlank() && nonExpenseCats.none { it.equals(cleanCat, ignoreCase = true) } &&
+        (cleanScope.equals("Business", ignoreCase = true) || cleanScope.isBlank()) &&
+        (cleanParty.isNotBlank() || !cleanCat.equals("General Expense", ignoreCase = true))
+      ) {
+        return LedgerLinkTarget.ExpenseTarget(cleanParty.ifBlank { cleanCat }, null)
+      }
+    }
+    return LedgerLinkTarget.None
+  }
+
+  // =====================================================================
+  // Reference / Delete / Edit Guards (Store, Formula, Batch, Lot, Sale)
+  // =====================================================================
+
+  data class StoreUsage(
+    val prodCount: Int = 0,
+    val batchCount: Int = 0,
+    val saleCount: Int = 0,
+    val returnCount: Int = 0,
+    val transferCount: Int = 0,
+    val settlementCount: Int = 0,
+  ) {
+    val totalCount: Int get() = prodCount + batchCount + saleCount + returnCount + transferCount + settlementCount
+    fun blockMessage(storeName: String): String? {
+      if (totalCount == 0) return null
+      fun pl(n: Int, one: String, many: String) = "$n ${if (n == 1) one else many}"
+      val parts = buildList {
+        if (prodCount > 0) add(pl(prodCount, "production entry", "production entries"))
+        if (batchCount > 0) add(pl(batchCount, "factory batch", "factory batches"))
+        if (saleCount > 0) add(pl(saleCount, "sale", "sales"))
+        if (returnCount > 0) add(pl(returnCount, "return", "returns"))
+        if (transferCount > 0) add(pl(transferCount, "stock transfer", "stock transfers"))
+        if (settlementCount > 0) add(pl(settlementCount, "calculator settlement", "calculator settlements"))
+      }
+      return "\"$storeName\" still has ${parts.joinToString(", ")}. Delete or move those records first, so no stock is left without a store."
+    }
+  }
+
+  fun storeUsage(
+    storeKey: String,
+    production: List<ProductionEntryEntity>,
+    factoryBatches: List<FactoryBatchEntity>,
+    sales: List<SaleTransactionEntity>,
+    returns: List<ReturnLogEntity>,
+    stockTransfers: List<StockTransferEntity>,
+    settlements: List<CalculatorSettlementEntity> = emptyList(),
+  ): StoreUsage {
+    val clean = storeKey.trim()
+    if (clean.isBlank()) return StoreUsage()
+    return StoreUsage(
+      prodCount = production.count { !it.isDeleted && it.storeKey.equals(clean, ignoreCase = true) },
+      batchCount = factoryBatches.count { !it.isDeleted && it.store.equals(clean, ignoreCase = true) },
+      saleCount = sales.count { !it.isDeleted && it.storeKey.equals(clean, ignoreCase = true) },
+      returnCount = returns.count { !it.isDeleted && it.store.equals(clean, ignoreCase = true) },
+      transferCount = stockTransfers.count {
+        !it.isDeleted && (it.fromStoreKey.equals(clean, ignoreCase = true) || it.toStoreKey.equals(clean, ignoreCase = true))
+      },
+      settlementCount = settlements.count { !it.isDeleted && it.returnStoreKey.equals(clean, ignoreCase = true) },
+    )
+  }
+
+  fun formulaUsers(
+    formulaId: String,
+    stores: List<StoreEntity>,
+    formulas: List<FormulaEntity>,
+  ): Pair<List<String>, List<String>> {
+    val usedByStores = stores
+      .filter { !it.isDeleted && it.formulaId == formulaId }
+      .map { it.name.ifBlank { it.storeKey } }
+    val usedByFormulas = formulas
+      .filter { f ->
+        !f.isDeleted && f.id != formulaId &&
+          JsonCodecs.decodeIngredients(f.ingredientsJson).any {
+            it.refType.equals("FORMULA", ignoreCase = true) && it.refId == formulaId
+          }
+      }
+      .map { it.name }
+    return usedByStores to usedByFormulas
+  }
+
+  fun getFormulaDeleteBlockReason(
+    formula: FormulaEntity,
+    stores: List<StoreEntity>,
+    formulas: List<FormulaEntity>,
+  ): String? {
+    val (usedByStores, usedByFormulas) = formulaUsers(formula.id, stores, formulas)
+    if (usedByStores.isNotEmpty()) {
+      return "Cannot delete formula ${formula.name}: used by store(s) ${usedByStores.joinToString(", ")}."
+    }
+    if (usedByFormulas.isNotEmpty()) {
+      return "Cannot delete formula ${formula.name}: referenced by formula(s) ${usedByFormulas.joinToString(", ")}."
+    }
+    if (formula.unitsAvailable > 0.0005) {
+      return "Cannot delete formula ${formula.name}: ${round2(formula.unitsAvailable)} produced units remain available."
+    }
+    return null
+  }
+
+  /**
+   * Matches web `link-graph.js::usedUnitsByBatch`: FIFO consumption of produced batch units by Production entries.
+   */
+  fun usedUnitsByBatch(
+    factoryBatches: List<FactoryBatchEntity>,
+    production: List<ProductionEntryEntity>,
+  ): Map<String, Double> {
+    val remainingUsedByFormula = linkedMapOf<String, Double>()
+    production.filter { !it.isDeleted && !it.isReturn && it.formulaId.isNotBlank() && it.formulaUnitsUsed > 0.0 }
+      .forEach { p ->
+        remainingUsedByFormula[p.formulaId] = (remainingUsedByFormula[p.formulaId] ?: 0.0) + p.formulaUnitsUsed
+      }
+    val map = linkedMapOf<String, Double>()
+    factoryBatches.filter { !it.isDeleted }
+      .sortedWith(compareBy<FactoryBatchEntity> { it.dateEpoch }.thenBy { it.createdAt })
+      .forEach { batch ->
+        val poolLeft = remainingUsedByFormula[batch.formulaId] ?: 0.0
+        val taken = minOf(batch.unitsProduced.coerceAtLeast(0.0), poolLeft.coerceAtLeast(0.0))
+        map[batch.id] = round2(taken)
+        remainingUsedByFormula[batch.formulaId] = (poolLeft - taken).coerceAtLeast(0.0)
+      }
+    return map
+  }
+
+  /** Web `computeUnitPools` (formula-pools.js): per-formula produced / consumed / available plus the unit cost history. */
+  data class UnitPool(
+    val produced: Double = 0.0,
+    val consumed: Double = 0.0,
+    val costHistory: List<Triple<String, Double, Double>> = emptyList(), // dateStr, costPerUnit, units
+  ) {
+    val available: Double get() = maxOf(0.0, produced - consumed)
+  }
+
+  fun computeUnitPools(
+    factoryBatches: List<FactoryBatchEntity>,
+    production: List<ProductionEntryEntity>,
+  ): Map<String, UnitPool> {
+    val pools = linkedMapOf<String, UnitPool>()
+    factoryBatches.filter { !it.isDeleted && it.unitsProduced > 0.0 && it.formulaId.isNotBlank() }.forEach { b ->
+      val cur = pools[b.formulaId] ?: UnitPool()
+      pools[b.formulaId] = cur.copy(
+        produced = cur.produced + b.unitsProduced,
+        costHistory = if (b.totalCost > 0.0) cur.costHistory + Triple(b.dateStr, b.totalCost / b.unitsProduced, b.unitsProduced) else cur.costHistory,
+      )
+    }
+    production.filter { !it.isDeleted && !it.isReturn && it.formulaId.isNotBlank() && it.formulaUnitsUsed != 0.0 }.forEach { e ->
+      val cur = pools[e.formulaId] ?: UnitPool()
+      pools[e.formulaId] = cur.copy(consumed = cur.consumed + e.formulaUnitsUsed)
+    }
+    return pools
+  }
+
+  /** Web `_usedBatchMessage`: any unit of this batch already consumed by production blocks edit / update / delete. */
+  fun getFactoryBatchUsedBlockReason(
+    batch: FactoryBatchEntity,
+    factoryBatches: List<FactoryBatchEntity>,
+    production: List<ProductionEntryEntity>,
+    action: String,
+  ): String? {
+    val used = usedUnitsByBatch(factoryBatches, production)[batch.id] ?: 0.0
+    if (used <= 0.0005) return null
+    return "Cannot $action: ${fmtNum(used)} of this batch's ${fmtNum(batch.unitsProduced)} units are already used in production entries. Delete or reduce those production entries first."
+  }
+
+  /** Web `startEditFactoryEntry`: only the used-units rule applies when starting an edit. */
+  fun getFactoryBatchEditBlockReason(
+    batch: FactoryBatchEntity,
+    factoryBatches: List<FactoryBatchEntity>,
+    production: List<ProductionEntryEntity>,
+  ): String? = getFactoryBatchUsedBlockReason(batch, factoryBatches, production, "edit")
+
+  /** Web `deleteFactoryEntry`: used-units rule first, then the formula's remaining pool must still cover the batch. */
+  fun getFactoryBatchDeleteBlockReason(
+    batch: FactoryBatchEntity,
+    formula: FormulaEntity?,
+    factoryBatches: List<FactoryBatchEntity>,
+    production: List<ProductionEntryEntity>,
+  ): String? {
+    getFactoryBatchUsedBlockReason(batch, factoryBatches, production, "delete")?.let { return it }
+    if (formula != null && formula.unitsAvailable + 1e-9 < batch.unitsProduced) {
+      val short = batch.unitsProduced - formula.unitsAvailable
+      return "Cannot delete: ${fmtNum(short)} unit${if (short == 1.0) "" else "s"} of this batch already used in manufacturing entries. Delete those first."
+    }
+    return null
+  }
+
+  /** Web factory save: one shortage gets the detailed line, several get a bulleted list. */
+  fun factoryShortageMessage(shortages: List<Triple<String, Double, Double>>): String? = when {
+    shortages.isEmpty() -> null
+    shortages.size == 1 -> shortages[0].let { (n, have, need) ->
+      "Insufficient \"$n\" in inventory! Available: ${fmtNum(have)} kg, Required: ${fmtNum(need)} kg. Shortage: ${fmtNum(need - have)} kg"
+    }
+    else -> "Insufficient inventory for ${shortages.size} materials:\n" + shortages.joinToString("\n") { (n, have, need) ->
+      " \u2022 $n: ${fmtNum(have)} kg available, ${fmtNum(need)} kg required (short ${fmtNum(need - have)} kg)"
+    }
+  }
+
+  /** Web `fmtNum`: up to 2 decimals, trailing zeros dropped. */
+  fun fmtNum(v: Double): String = java.math.BigDecimal.valueOf(round2(v)).stripTrailingZeros().toPlainString()
+
+  fun getPurchaseLotDeleteBlockReason(
+    lot: RawMaterialPurchaseEntity,
+    material: RawMaterialEntity?,
+  ): String? {
+    if (material != null && !material.isDeleted && material.stockKg + 1e-6 < lot.totalKg) {
+      val usedKg = round2((lot.totalKg - material.stockKg).coerceAtLeast(0.0))
+      return "Cannot delete purchase lot: $usedKg kg from ${material.name} has already been consumed."
+    }
+    return null
+  }
+
+  /** @param ignoreChildren true when the linked collections are being deleted together with the sale (customer delete). */
+  fun getSaleBlockReason(
+    sale: SaleTransactionEntity,
+    settlements: List<CalculatorSettlementEntity>,
+    ignoreChildren: Boolean = false,
+  ): String? {
+    if (!sale.usedInCalcId.isNullOrBlank()) {
+      return "This transaction is reconciled in a Calculator settlement (${sale.usedInCalcId}). Delete or update that settlement first."
+    }
+    if (!sale.isRepSale && sale.id in reconciledAdminSalesIds(settlements)) {
+      return "This sale is reconciled in the Calculator. Delete the Calculator settlement first."
+    }
+    if (sale.isRepSale && sale.id in reconciledRepSalesIds(settlements)) {
+      return "This Rep sale is reconciled in the Calculator. Delete the Calculator settlement first."
+    }
+    if (sale.isRepReturn && sale.id in reconciledRepReturnIds(settlements)) {
+      return "This return is already reconciled in the Calculator. Delete the Calculator settlement first."
+    }
+    val transferHolder = settlements.firstOrNull { !it.isDeleted && it.transferSaleId == sale.id }
+    if (transferHolder != null) {
+      return "This rep transfer belongs to a Calculator settlement for ${transferHolder.repName}. Delete that settlement first."
+    }
+    val isCreditOrOldDebt = sale.mode == "OLD_DEBT" || sale.transactionType == "OLD_DEBT" ||
+      (sale.mode == "SALE" && sale.paymentType == "CREDIT")
+    if (isCreditOrOldDebt && !ignoreChildren &&
+      (JsonCodecs.decodeCollectionAllocs(sale.collectionAllocsJson).isNotEmpty() || sale.partialPaymentReceived > 0.01)
+    ) {
+      return "This credit sale already has collection payments applied. Delete the linked collection entries first."
+    }
+    return null
+  }
+
+  // ---- Ports of web `link-graph.js` guards -------------------------------------------------------------
+
+  /** Web `getOldDebtEditIssue`: an opening balance cannot be set below what was already collected against it. */
+  fun getOldDebtEditIssue(newAmount: Double, collected: Double): String? =
+    if (collected > 0.0 && newAmount + 0.01 < collected) {
+      "${round2(collected)} has already been collected against this old balance, so it cannot be set below that. Delete those payment records first."
+    } else null
+
+  /** Web `getCollectionRevertIssue`: a collection cannot be deleted while a newer one was applied to the same sale(s). */
+  fun getCollectionRevertIssue(collection: SaleTransactionEntity, allSales: List<SaleTransactionEntity>): String? {
+    if (!(collection.mode == "COLLECTION" || collection.isCollection) || allSales.isEmpty()) return null
+    val byId = allSales.associateBy { it.id }
+    JsonCodecs.decodeAllocations(collection.allocationsJson).forEach { a ->
+      val parent = byId[a.saleId]?.takeIf { !it.isDeleted } ?: return@forEach
+      val allocs = JsonCodecs.decodeCollectionAllocs(parent.collectionAllocsJson)
+      val i = allocs.indexOfFirst { it.cid == collection.id }
+      if (i >= 0 && i < allocs.size - 1) {
+        return "A newer collection was applied to the same sale(s) after this one. Delete or edit the newer collection first."
+      }
+    }
+    return null
+  }
+
+  /**
+   * Web `getCollectionReapplyIssue` (+ the cap check of `planChildReattach`): a deleted collection can only be
+   * recovered while every credit sale / opening balance it paid still exists, is still unpaid, and still has room.
+   * [pendingSaleIds] are sales restored in the same batch (restored first, so they count as present).
+   */
+  fun getCollectionReapplyIssue(
+    collection: SaleTransactionEntity,
+    sales: List<SaleTransactionEntity>,
+    pendingSaleIds: Set<String> = emptySet(),
+  ): String? {
+    val byId = sales.associateBy { it.id }
+    JsonCodecs.decodeAllocations(collection.allocationsJson).forEach { a ->
+      if (a.saleId in pendingSaleIds) return@forEach
+      val parent = byId[a.saleId]?.takeIf { !it.isDeleted }
+        ?: return "A sale this collection paid is no longer in your records. Recover that sale first, then recover the collection."
+      if (parent.creditReceived) {
+        return "A sale this collection paid has since been settled another way, so the collection cannot be recovered."
+      }
+      val next = round2(parent.partialPaymentReceived + a.amount)
+      if (next > parent.totalValue + 0.01) {
+        return "Recovering this payment would put $next against a sale worth ${round2(parent.totalValue)}. The sale was changed after the payment was deleted."
+      }
+    }
+    return null
+  }
+
+  /** Web `isSettleableSale`: only credit sales and opening balances can be marked paid / unpaid. */
+  fun isSettleableSale(sale: SaleTransactionEntity): Boolean =
+    sale.mode == "OLD_DEBT" || sale.transactionType == "OLD_DEBT" || (sale.mode == "SALE" && sale.paymentType == "CREDIT")
+
+  /** Web `getPartialPaidIssue`. */
+  fun getPartialPaidIssue(childTotal: Double): String? =
+    if (childTotal > 0.0) "${round2(childTotal)} was already collected through separate payment records on this sale. Marking it paid would count that money twice. Delete those payment records first." else null
+
+  /** Web `getSettleToggleBlockReason`: why a credit sale cannot be flipped between paid and unpaid right now. */
+  fun getSettleToggleBlockReason(
+    sale: SaleTransactionEntity,
+    allSales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity>,
+  ): String? {
+    if (sale.isMerged || YearCloseMerge.isMergedId(sale.id)) return "Opening balance records cannot be toggled. Use Bulk Payment to settle."
+    if (!isSettleableSale(sale)) return "Only credit sales can be marked paid or unpaid."
+    if (JsonCodecs.decodeCollectionAllocs(sale.collectionAllocsJson).isNotEmpty()) {
+      return "This sale was paid through a bulk/partial collection. Delete or edit that collection to change it."
+    }
+    getSaleBlockReason(sale, settlements)?.let { return it }
+    if (!sale.creditReceived) {
+      val kids = allSales.filter { !it.isDeleted && it.relatedSaleId == sale.id && (it.mode == "COLLECTION" || it.isCollection) }
+      return getPartialPaidIssue(kids.sumOf { it.totalValue })
+    }
+    return null
+  }
+
+  /** Web `getStockOverdrawIssue`. */
+  fun getStockOverdrawIssue(label: String, qty: Double, availableNow: Double): String? {
+    if (qty <= 0.0) return null
+    if (availableNow - qty < -0.0001) {
+      return "Recovering this would use ${round2(qty)} kg of $label stock but only ${round2(availableNow.coerceAtLeast(0.0))} kg is available on that date. Recover or add the stock first."
+    }
+    return null
+  }
+
+  /** Web `planChildReattach` guard: a deleted part-payment can only return to a live credit sale with room for it. */
+  fun getChildReattachIssue(child: SaleTransactionEntity, parent: SaleTransactionEntity?): String? {
+    if (child.relatedSaleId.isNullOrBlank() || !(child.mode == "COLLECTION" || child.isCollection)) return null
+    if (parent == null || parent.isDeleted) {
+      return "The credit sale this payment belongs to is not in your records. Recover that sale first, then recover the payment."
+    }
+    val isCredit = parent.mode == "OLD_DEBT" || parent.transactionType == "OLD_DEBT" || (parent.mode == "SALE" && parent.paymentType == "CREDIT")
+    if (!isCredit) return "The sale this payment belongs to is no longer a credit sale."
+    val next = round2(parent.partialPaymentReceived + child.totalValue)
+    if (parent.totalValue > 0.0 && next > parent.totalValue + 0.01) {
+      return "Recovering this payment would put $next against a sale worth ${round2(parent.totalValue)}. The sale was changed after the payment was deleted."
+    }
+    return null
+  }
+
+  /** Web `getCashShortIssue`. */
+  fun getCashShortIssue(need: Double, available: Double, what: String): String? {
+    if (need <= 0.0 || available - need >= -0.0001) return null
+    return "$what would take ${round2(need)} out of cash in hand, but only ${round2(available.coerceAtLeast(0.0))} is available. Record the money in first."
+  }
+
+  /** Web `getRestoreCashNeed`: money a restored payment takes out of cash (non-payable OUT / expense, not merged). */
+  fun getRestoreCashNeed(tx: PaymentTransactionEntity): Double =
+    if (!tx.isMerged && !tx.isPayable && (tx.type == "PAYMENT_OUT" || tx.type == "EXPENSE")) tx.amount.coerceAtLeast(0.0) else 0.0
+
+  /** Web `getSupplierCreditReconsumeIssue`: the supplier credit a payment used must still be there to re-consume. */
+  fun getSupplierCreditReconsumeIssue(tx: PaymentTransactionEntity, livePayments: List<PaymentTransactionEntity>): String? {
+    val consumed = JsonCodecs.decodeConsumedCredits(tx.consumedCreditsJson)
+    if (consumed.isEmpty()) return null
+    val byId = livePayments.filter { !it.isDeleted }.associateBy { it.id }
+    val short = consumed.count { c ->
+      val src = byId[c.id] ?: return@count false
+      src.supplierCreditAmount + 0.01 < c.amount
+    }
+    return if (short > 0) {
+      "The supplier credit this payment used has since been consumed by another payment, so recovering it would count that money twice. Delete the newer payment first."
+    } else null
+  }
+
+  fun getCollectionDeleteBlockReason(
+    sale: SaleTransactionEntity,
+    rawMaterials: List<RawMaterialEntity>,
+    allSales: List<SaleTransactionEntity> = emptyList(),
+  ): String? {
+    getCollectionRevertIssue(sale, allSales)?.let { return it }
+    if ((sale.mode == "COLLECTION" || sale.isCollection) && sale.expiredQtyKg > 0.0001 && !sale.isRepReturn) {
+      val chora = rawMaterials.firstOrNull { !it.isDeleted && it.name.equals("CHORA", ignoreCase = true) }
+      val choraStock = chora?.stockKg ?: 0.0
+      if (choraStock + 1e-6 < sale.expiredQtyKg) {
+        return "Cannot delete collection: ${round2(sale.expiredQtyKg)} kg expired Chora exceeds remaining CHORA stock (${round2(choraStock)} kg)."
+      }
+    }
+    return null
+  }
+
+  fun getSaleEditLinkIssue(
+    existing: SaleTransactionEntity,
+    newMode: String,
+    newPaymentType: String,
+    newCustomerName: String,
+    newTotalValue: Double,
+    settlements: List<CalculatorSettlementEntity>,
+  ): String? {
+    if (!existing.usedInCalcId.isNullOrBlank() ||
+      existing.id in reconciledAdminSalesIds(settlements) ||
+      existing.id in reconciledRepSalesIds(settlements) ||
+      existing.id in reconciledRepReturnIds(settlements) ||
+      settlements.any { !it.isDeleted && it.transferSaleId == existing.id }
+    ) {
+      return "Reconciled Calculator transactions cannot be edited directly. Delete the Calculator settlement first."
+    }
+    val hasPartialOrAllocs = existing.partialPaymentReceived > 0.01 ||
+      JsonCodecs.decodeCollectionAllocs(existing.collectionAllocsJson).isNotEmpty()
+    val isCreditOrOldDebt = existing.mode == "OLD_DEBT" || existing.transactionType == "OLD_DEBT" ||
+      (existing.mode == "SALE" && existing.paymentType == "CREDIT")
+    if (isCreditOrOldDebt && hasPartialOrAllocs) {
+      if (!existing.customerName.equals(newCustomerName.trim(), ignoreCase = true)) {
+        return "Cannot change customer on a credit sale that already has collections applied."
+      }
+      if (newMode == "SALE" && newPaymentType.equals("CASH", ignoreCase = true)) {
+        return "Cannot convert a credit sale with collections applied to Cash."
+      }
+      if (newTotalValue + 0.01 < existing.partialPaymentReceived) {
+        return "Total sale value cannot be less than already collected amount (${round2(existing.partialPaymentReceived)})."
+      }
+    }
+    if (existing.paymentType == "PARTIAL_PAYMENT" && !existing.relatedSaleId.isNullOrBlank() &&
+      abs(newTotalValue - existing.totalValue) > 0.01
+    ) {
+      return "Partial payment amount cannot be changed directly; delete it and re-enter."
+    }
+    return null
+  }
+
+  /** Port of web `utilities-payments.js::getCalcEditBlockReason` (also enforces delete guards). */
+  fun getCalcEditBlockReason(
+    entry: CalculatorSettlementEntity,
+    settlements: List<CalculatorSettlementEntity>,
+    sales: List<SaleTransactionEntity>,
+    production: List<ProductionEntryEntity>,
+    stockTransfers: List<StockTransferEntity>,
+    rawMaterials: List<RawMaterialEntity>,
+  ): String? {
+    if (YearCloseMerge.isMergedId(entry.id) || entry.isMerged) {
+      return "Merged opening balance records cannot be modified or deleted."
+    }
+    val choraStock = rawMaterials.firstOrNull { !it.isDeleted && it.name.equals("CHORA", ignoreCase = true) }?.stockKg ?: 0.0
+    if (entry.expiredApplied && entry.expiredKg > 0.0001 && choraStock + 0.0001 < entry.expiredKg) {
+      return "Only ${SarimFormat.formatKg(choraStock)} of CHORA is left, but this settlement added ${SarimFormat.formatKg(entry.expiredKg)}. Part of it has already been used, so it cannot be changed."
+    }
+    val transferSale = entry.transferSaleId?.takeIf { it.isNotBlank() }?.let { tid ->
+      sales.firstOrNull { !it.isDeleted && it.id == tid }
+    }
+    if (transferSale != null && (
+        settlements.any { !it.isDeleted && it.id != entry.id && (it.id == transferSale.usedInCalcId || transferSale.id in reconciledAdminSalesIds(listOf(it))) } ||
+          transferSale.creditReceived ||
+          transferSale.partialPaymentReceived > 0.01 ||
+          JsonCodecs.decodeCollectionAllocs(transferSale.collectionAllocsJson).isNotEmpty()
+      )
+    ) {
+      return "${entry.returnRep ?: "The receiving rep"} already has settlements or payments recorded against this transfer. Remove those first."
+    }
+    if (entry.returnedKg > 0.0001 && !entry.returnType.equals("TRANSFER", true) && entry.returnStoreKey.isNotBlank()) {
+      val dateStr = entry.dateStr.ifBlank { SarimFormat.dateInput(entry.dateEpoch) }
+      val daySnap = SarimStockCheck.snapshot(
+        storeKey = entry.returnStoreKey,
+        dateStr = dateStr,
+        production = production,
+        sales = sales,
+        settlements = settlements,
+        transfers = stockTransfers,
+      )
+      if (daySnap.availableKg - entry.returnedKg < -0.001) {
+        return "${entry.returnStoreKey} stock on $dateStr was already sold. Changing the ${SarimFormat.formatKg(entry.returnedKg)} return would make stock negative."
+      }
+      val projected = projectedStoreStockAfterProductionDelete(
+        storeKey = entry.returnStoreKey,
+        excludingProdId = entry.returnEntryId,
+        production = production,
+        stockTransfers = stockTransfers,
+        settlements = settlements.filter { it.id != entry.id },
+        sales = sales,
+      )
+      if (projected < -0.001) {
+        return "Store stock on ${entry.returnStoreKey} was already sold. Removing the ${SarimFormat.formatKg(entry.returnedKg)} return would leave it short by ${SarimFormat.formatKg(abs(projected))}."
+      }
+    }
+    return null
+  }
+
+  fun projectedStoreStockAfterProductionDelete(
+    storeKey: String,
+    excludingProdId: String?,
+    production: List<ProductionEntryEntity>,
+    stockTransfers: List<StockTransferEntity>,
+    settlements: List<CalculatorSettlementEntity>,
+    sales: List<SaleTransactionEntity>,
+  ): Double {
+    val clean = storeKey.trim()
+    val produced = production.filter {
+      !it.isDeleted && !it.isReturn && it.storeKey.equals(clean, true) && it.id != excludingProdId
+    }.sumOf { it.netWeightKg }
+    val tIn = stockTransfers.filter { !it.isDeleted && it.toStoreKey.equals(clean, true) }.sumOf { it.quantityKg }
+    val tOut = stockTransfers.filter { !it.isDeleted && it.fromStoreKey.equals(clean, true) }.sumOf { it.quantityKg }
+    val returned = settlements.filter {
+      !it.isDeleted && !it.returnType.equals("TRANSFER", true) && it.returnStoreKey.equals(clean, true)
+    }.sumOf { it.returnedKg }
+    val sold = sales.filter {
+      !it.isDeleted && !it.isRepSale && !it.isRepReturn && !it.isRepTransfer &&
+        it.mode == "SALE" && it.storeKey.equals(clean, true)
+    }.sumOf { it.quantityKg }
+    return round2(produced + tIn + returned - sold - tOut)
+  }
+
+  fun getProductionDeleteBlockReason(
+    entry: ProductionEntryEntity,
+    production: List<ProductionEntryEntity>,
+    settlements: List<CalculatorSettlementEntity>,
+    stockTransfers: List<StockTransferEntity>,
+    sales: List<SaleTransactionEntity>,
+  ): String? {
+    if (YearCloseMerge.isMergedId(entry.id)) {
+      return "Merged opening balance records cannot be deleted."
+    }
+    if (entry.isReturn) {
+      val owner = settlements.firstOrNull { !it.isDeleted && it.returnEntryId == entry.id }
+      if (owner != null) {
+        return "This return belongs to ${owner.repName}'s Calculator settlement (${owner.dateStr}). Delete that Calculator settlement first."
+      }
+    }
+    if (!entry.isReturn || !entry.returnLogId.isNullOrBlank()) {
+      val projected = projectedStoreStockAfterProductionDelete(
+        storeKey = entry.storeKey,
+        excludingProdId = entry.id,
+        production = production,
+        stockTransfers = stockTransfers,
+        settlements = settlements,
+        sales = sales,
+      )
+      if (projected < -0.001) {
+        return "Cannot delete: removing ${SarimFormat.formatKg(entry.netWeightKg)} from ${entry.storeName} stock would leave it short by ${SarimFormat.formatKg(abs(projected))} because that stock was already sold or transferred. Delete those sales first."
+      }
+    }
+    return null
+  }
+
+  fun getEntityDeleteBlockReason(
+    entity: PaymentEntityRecord,
+    allTxs: List<PaymentTransactionEntity>,
+    sales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity>,
+    factoryBatches: List<FactoryBatchEntity>,
+    productions: List<ProductionEntryEntity>? = null,
+  ): String? {
+    val linked = allTxs.filter { !it.isDeleted && it.entityId == entity.id }
+    if (linked.any { YearCloseMerge.isMergedId(it.id) }) {
+      return "This entity has merged opening balance records and cannot be deleted."
+    }
+    val nonPayableIn = linked.filter { it.type == "PAYMENT_IN" && !it.isPayable }.sumOf { it.amount }
+    if (nonPayableIn > 0.01) {
+      val cashNow = computeCashInHandBreakdown(sales, settlements, allTxs, factoryBatches, productions = productions).netCash
+      if (cashNow >= -0.01 && (cashNow - nonPayableIn) < -0.01) {
+        return "Cannot delete entity ${entity.name}: reversing received payments (${SarimFormat.formatRs(nonPayableIn)}) would drop Cash in Hand below zero."
+      }
+    }
+    return null
+  }
+
+  fun getPaymentTxDeleteBlockReason(
+    tx: PaymentTransactionEntity,
+    allTxs: List<PaymentTransactionEntity>,
+    sales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity>,
+    factoryBatches: List<FactoryBatchEntity>,
+    productions: List<ProductionEntryEntity>? = null,
+  ): String? {
+    if (YearCloseMerge.isMergedId(tx.id)) {
+      return "Merged opening balance records cannot be deleted."
+    }
+    if (tx.type == "PAYMENT_IN") {
+      val consumedByOut = allTxs.any { other ->
+        !other.isDeleted && other.type == "PAYMENT_OUT" &&
+          JsonCodecs.decodeConsumedCredits(other.consumedCreditsJson).any { it.id == tx.id }
+      }
+      if (consumedByOut) {
+        return "This Payment IN has supplier credit already consumed by a Payment OUT. Delete that Payment OUT first."
+      }
+      if (!tx.isPayable) {
+        val cashNow = computeCashInHandBreakdown(sales, settlements, allTxs, factoryBatches, productions = productions).netCash
+        if (cashNow >= -0.01 && (cashNow - tx.amount) < -0.01) {
+          return "Deleting this payment (${SarimFormat.formatRs(tx.amount)}) would drop Cash in Hand below zero (${SarimFormat.formatRs(cashNow.coerceAtLeast(0.0))} available)."
+        }
+      }
+    }
+    return null
+  }
+
+  fun getStockTransferDeleteBlockReason(
+    transfer: StockTransferEntity,
+    production: List<ProductionEntryEntity>,
+    sales: List<SaleTransactionEntity>,
+    stockTransfers: List<StockTransferEntity>,
+    settlements: List<CalculatorSettlementEntity>,
+  ): String? {
+    val cleanTo = transfer.toStoreKey.trim()
+    val produced = production.filter { !it.isDeleted && !it.isReturn && it.storeKey.equals(cleanTo, true) }.sumOf { it.netWeightKg }
+    val tIn = stockTransfers.filter { !it.isDeleted && it.id != transfer.id && it.toStoreKey.equals(cleanTo, true) }.sumOf { it.quantityKg }
+    val tOut = stockTransfers.filter { !it.isDeleted && it.fromStoreKey.equals(cleanTo, true) }.sumOf { it.quantityKg }
+    val returned = settlements.filter {
+      !it.isDeleted && !it.returnType.equals("TRANSFER", true) && it.returnStoreKey.equals(cleanTo, true)
+    }.sumOf { it.returnedKg }
+    val sold = sales.filter {
+      !it.isDeleted && !it.isRepSale && !it.isRepReturn && !it.isRepTransfer &&
+        it.mode == "SALE" && it.storeKey.equals(cleanTo, true)
+    }.sumOf { it.quantityKg }
+    val projected = round2(produced + tIn + returned - sold - tOut)
+    if (projected < -0.001) {
+      return "Cannot delete transfer: destination store ${transfer.toStoreName} has already sold or transferred ${SarimFormat.formatKg(abs(projected))} of this stock."
+    }
+    return null
+  }
+
+  fun getPaymentTransferDeleteBlockReason(
+    transfer: PaymentTransferEntity,
+    fromEntity: PaymentEntityRecord?,
+    toEntity: PaymentEntityRecord?,
+  ): String? {
+    if (transfer.amount <= 0.0) return "Invalid transfer amount."
+    fromEntity?.sizeHintOrUnused()
+    toEntity?.sizeHintOrUnused()
+    return null
+  }
+
+  private fun PaymentEntityRecord.sizeHintOrUnused() = id
+
+  /** Returns (pendingDeliveredKg, alreadyPendingReturnKg, remainingAllowedKg). */
+  fun getRepReturnAllowance(
+    repName: String,
+    excludeId: String?,
+    sales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity>,
+  ): Triple<Double, Double, Double> {
+    val deliveredKg = round2(getPendingRepDeliveries(repName, sales, settlements).sumOf { it.quantityKg })
+    val pendingRetKg = round2(
+      getPendingRepReturns(repName, sales, settlements)
+        .filter { it.id != excludeId }
+        .sumOf { it.expiredQtyKg + it.returnedQtyKg }
+    )
+    val remaining = round2((deliveredKg - pendingRetKg).coerceAtLeast(0.0))
+    return Triple(deliveredKg, pendingRetKg, remaining)
+  }
+
+  // =====================================================================
+  // Cash-in-Hand Breakdown (Matches Payments Cash-in-Hand Tracker & Guard)
+  // =====================================================================
+
+  data class CashInHandBreakdown(
+    val salesCash: Double,
+    val collectionsCash: Double,
+    val moneyOutCash: Double,
+    val calcCash: Double,
+    val paymentInCash: Double,
+    val paymentOutCash: Double,
+    val expensesCash: Double,
+    val factoryAdditionalCost: Double,
+    val netCash: Double,
+    /** Web `totalProductionValue`: production entries (excluding returns) in the window. */
+    val productionValue: Double = 0.0,
+    /** Web `returnedStockValue`: production-return entries in the window. */
+    val returnedStockValue: Double = 0.0,
+    /** Web `soldStockValue` summed over sales rows in the window. */
+    val soldStockValue: Double = 0.0,
+  ) {
+    /** Web "Net Production Cash" / stock movement term of the cash formula. */
+    val productionStockNet: Double get() = productionValue - soldStockValue + returnedStockValue
+  }
+
+  /** Web only knows `paymentType`; Kotlin also flags cash-flow rows through `mode` / booleans. */
+  private fun webPaymentType(s: SaleTransactionEntity): String = when {
+    s.isCollection || s.mode == "COLLECTION" -> "COLLECTION"
+    s.isMoneyOut || s.mode == "MONEY_OUT" -> "MONEY_OUT"
+    else -> s.paymentType
+  }
+
+  /** Web `sale.salesRep && sale.salesRep !== 'NONE'`; Kotlin stores "Direct" for direct sales. */
+  private fun isWebRepLinked(s: SaleTransactionEntity): Boolean =
+    s.isRepSale || (s.repName.isNotBlank() && !s.repName.equals("Direct", true) && !s.repName.equals("NONE", true))
+
+  /** Web `sale.isMerged && sale.mergedSummary` -> (cashSales, unpaidCredit), or null when not a merged sale. */
+  private fun webMergedAmounts(s: SaleTransactionEntity): Pair<Double, Double>? {
+    if (!s.isMerged || s.mergedSummaryJson.isBlank()) return null
+    val m = JsonCodecs.decodeLedgerLink(s.mergedSummaryJson) ?: return null
+    fun n(k: String) = (m[k] as? Number)?.toDouble() ?: m[k]?.toString()?.toDoubleOrNull() ?: 0.0
+    return n("cashSales") to n("unpaidCredit")
+  }
+
+  /** Web `collectionPartialCash`: partial (non-full) allocations received against an unpaid credit sale. */
+  private fun webCollectionPartialCash(s: SaleTransactionEntity): Double {
+    if (s.creditReceived) return 0.0
+    return round2(JsonCodecs.decodeCollectionAllocs(s.collectionAllocsJson).filter { !it.full }.sumOf { it.amount })
+  }
+
+  fun computeCashInHandBreakdown(
+    sales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity>,
+    payments: List<PaymentTransactionEntity>,
+    factoryBatches: List<FactoryBatchEntity> = emptyList(),
+    cutoffEpoch: Long = 0L,
+    endEpoch: Long = Long.MAX_VALUE,
+    /**
+     * Web `calculateNetCash` / `getAvailableCashInHand` include production value minus the stock value
+     * sold (plus returned stock). Pass the production entries to use that formula; null keeps the
+     * cash-flow-only figure.
+     */
+    productions: List<ProductionEntryEntity>? = null,
+  ): CashInHandBreakdown {
+    fun inRange(epoch: Long) = epoch >= cutoffEpoch && epoch <= endEpoch
+    var productionValue = 0.0
+    var returnedStockValue = 0.0
+    var soldStockValue = 0.0
+    if (productions != null) {
+      productions.filter { !it.isDeleted && inRange(it.dateEpoch) }.forEach { p ->
+        if (p.isReturn) returnedStockValue += p.totalValue else productionValue += p.totalValue
+      }
+    }
+    productionValue = round2(productionValue)
+    returnedStockValue = round2(returnedStockValue)
+    // Port of web `calculateNetCash` (modules/utilities-sales.js): one pass over the sales rows that
+    // yields sold-stock value and sales cash together. Collection rows add only the cash left after
+    // allocation (their totalValue) minus expired credit; the allocated part already lives on the parent
+    // credit sale as partial cash. Using the full collected amount here double counted cash.
+    var salesCashRaw = 0.0
+    soldStockValue = 0.0
+    sales.filter { !it.isDeleted && inRange(it.dateEpoch) }.forEach { s ->
+      val v = s.totalValue
+      val pt = webPaymentType(s)
+      val repLinked = isWebRepLinked(s)
+      val merged = webMergedAmounts(s)
+      when {
+        merged != null -> {
+          salesCashRaw += merged.first
+          soldStockValue += merged.first + merged.second
+        }
+        pt == "CREDIT" && !s.creditReceived -> {
+          salesCashRaw += webCollectionPartialCash(s)
+          soldStockValue += v
+        }
+        repLinked -> soldStockValue += v
+        (pt == "CASH" || s.creditReceived) && pt != "COLLECTION" && pt != "PARTIAL_PAYMENT" && pt != "MONEY_OUT" -> {
+          salesCashRaw += v
+          soldStockValue += v
+        }
+        pt == "COLLECTION" -> salesCashRaw += v - s.expiredAllocated
+        pt == "PARTIAL_PAYMENT" -> salesCashRaw += v
+        pt == "MONEY_OUT" -> salesCashRaw -= v
+      }
+    }
+    soldStockValue = round2(soldStockValue)
+    if (productions == null) soldStockValue = 0.0
+    // Whole web "sales cash" lives in salesCash; the two legacy fields stay 0 so callers that sum
+    // salesCash + collectionsCash - moneyOutCash still get the web figure.
+    val salesCash = round2(salesCashRaw)
+    val collectionsCash = 0.0
+    val moneyOutCash = 0.0
+    val calcCash = round2(settlements.filter { !it.isDeleted && inRange(it.dateEpoch) }.sumOf { it.receivedCash })
+    val activePay = payments.filter { !it.isDeleted && inRange(it.dateEpoch) }
+    val paymentInCash = round2(activePay.filter { it.type == "PAYMENT_IN" && !it.isPayable }.sumOf { it.amount })
+    val paymentOutCash = round2(activePay.filter { it.type == "PAYMENT_OUT" }.sumOf { it.amount })
+    val expensesCash = round2(
+      activePay.filter { it.type == "EXPENSE" && (it.category.isNullOrBlank() || it.category == "operating") }.sumOf { it.amount }
+    )
+    // Web skips year-close merged factory rows (`entry.isMerged`) when summing additional cost.
+    val factoryAddCost = round2(
+      factoryBatches.filter { !it.isDeleted && inRange(it.dateEpoch) && !com.example.data.backup.YearCloseMerge.isMergedId(it.id) }.sumOf { it.additionalCost }
+    )
+    val net = round2(
+      productionValue - soldStockValue + returnedStockValue +
+        salesCash + collectionsCash - moneyOutCash + calcCash + paymentInCash - paymentOutCash - expensesCash - factoryAddCost
+    )
+    return CashInHandBreakdown(
+      salesCash = salesCash,
+      collectionsCash = collectionsCash,
+      moneyOutCash = moneyOutCash,
+      calcCash = calcCash,
+      paymentInCash = paymentInCash,
+      paymentOutCash = paymentOutCash,
+      expensesCash = expensesCash,
+      factoryAdditionalCost = factoryAddCost,
+      netCash = net,
+      productionValue = productionValue,
+      returnedStockValue = returnedStockValue,
+      soldStockValue = soldStockValue,
+    )
+  }
+
+  /** Web `calculateCashTracker` "TOTAL OUTSTANDING CREDITS" card for one date window. */
+  data class OutstandingCredits(
+    val salesTabCredits: Double,
+    val calculatorCredits: Double,
+  ) {
+    val total: Double get() = salesTabCredits + calculatorCredits
+  }
+
+  fun computeOutstandingCredits(
+    sales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity>,
+    cutoffEpoch: Long = 0L,
+    endEpoch: Long = Long.MAX_VALUE,
+  ): OutstandingCredits {
+    fun inRange(epoch: Long) = epoch >= cutoffEpoch && epoch <= endEpoch
+    var salesCredits = 0.0
+    sales.filter { !it.isDeleted && inRange(it.dateEpoch) }.forEach { s ->
+      val v = s.totalValue
+      val pt = webPaymentType(s)
+      val merged = webMergedAmounts(s)
+      when {
+        merged != null -> salesCredits += merged.second
+        pt == "CREDIT" && !s.creditReceived -> salesCredits += (v - s.partialPaymentReceived).coerceAtLeast(0.0)
+        isWebRepLinked(s) -> if (!s.creditReceived) salesCredits += (v - s.partialPaymentReceived).coerceAtLeast(0.0)
+        (pt == "CASH" || s.creditReceived) && pt != "COLLECTION" && pt != "PARTIAL_PAYMENT" && pt != "MONEY_OUT" -> Unit
+        pt == "COLLECTION" -> salesCredits -= v
+        pt == "PARTIAL_PAYMENT" -> salesCredits -= v
+        pt == "MONEY_OUT" -> salesCredits += v
+      }
+    }
+    // Web: calculatorCredit = max(0, totalIssued - totalRecovered)
+    val calc = settlements.filter { !it.isDeleted && inRange(it.dateEpoch) }
+      .sumOf { it.creditIssuedValue - it.recoveredCredit }.coerceAtLeast(0.0)
+    return OutstandingCredits(round2(salesCredits), round2(calc))
+  }
+
+  // =====================================================================
+  // Link Audit & Repair (Matches modules/link-repair.js & audit.js)
+  // =====================================================================
+
+  data class LinkIssue(
+    val id: String,
+    val kind: String, // col_unapplied, link_orphan
+    val recordId: String,
+    val title: String,
+    val detail: String,
+    val dateEpoch: Long,
+    val severity: String, // WARNING, ERROR
+  )
+
+  fun auditLinks(
+    sales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity> = emptyList(),
+  ): List<LinkIssue> {
+    val activeSales = sales.filter { !it.isDeleted }
+    val byId = activeSales.associateBy { it.id }
+    val issues = mutableListOf<LinkIssue>()
+    fun isCreditTarget(s: SaleTransactionEntity): Boolean =
+      s.mode == "OLD_DEBT" || s.transactionType == "OLD_DEBT" || (s.mode == "SALE" && s.paymentType == "CREDIT")
+
+    // 1. Check COLLECTION sales for broken or missing parent allocations or un-synced totals
+    activeSales.filter { it.mode == "COLLECTION" || it.isCollection }.forEach { col ->
+      val allocs = JsonCodecs.decodeAllocations(col.allocationsJson)
+      if (allocs.isNotEmpty()) {
+        val seenParents = hashSetOf<String>()
+        val hasDuplicateOrBad = allocs.any { alloc ->
+          !seenParents.add(alloc.saleId) || alloc.amount <= 0.0
+        }
+        val brokenLink = allocs.any { alloc ->
+          val parent = byId[alloc.saleId]
+          if (parent == null || !isCreditTarget(parent) ||
+            parent.isRepSale != col.isRepSale ||
+            !parent.customerName.equals(col.customerName, ignoreCase = true)
+          ) true
+          else {
+            val parentAllocs = JsonCodecs.decodeCollectionAllocs(parent.collectionAllocsJson)
+            parentAllocs.none { it.cid == col.id && abs(it.amount - alloc.amount) <= 0.05 }
+          }
+        }
+        val cashCollected = col.collectedAmount.takeIf { it > 0.0 } ?: col.amountReceived
+        val totalAlloc = allocs.sumOf { it.amount }
+        val cashPaid = minOf(cashCollected, totalAlloc)
+        val expectedCashLeft = round2((cashCollected - cashPaid).coerceAtLeast(0.0))
+        val cashLeftMismatch = cashCollected > 0.0 && abs(col.totalValue - expectedCashLeft) > 0.05
+        if (hasDuplicateOrBad || brokenLink || cashLeftMismatch) {
+          issues += LinkIssue(
+            id = "col_unapplied_${col.id}",
+            kind = "col_unapplied",
+            recordId = col.id,
+            title = "Collection link mismatch · ${col.customerName}",
+            detail = "One or more allocated credit sales are missing or out of sync with this collection.",
+            dateEpoch = col.dateEpoch,
+            severity = "WARNING",
+          )
+        }
+      }
+    }
+
+    // 2. Check CREDIT / OLD_DEBT sales (and stray non-credit links) for orphan collectionAllocs or mismatched partialPaymentReceived
+    val liveCollectionsByParent = linkedMapOf<String, Double>()
+    activeSales.filter { it.mode == "COLLECTION" || it.isCollection }.forEach { col ->
+      JsonCodecs.decodeAllocations(col.allocationsJson).forEach { alloc ->
+        if (alloc.saleId in byId && alloc.amount > 0.0) {
+          liveCollectionsByParent[alloc.saleId] = round2((liveCollectionsByParent[alloc.saleId] ?: 0.0) + alloc.amount)
+        }
+      }
+    }
+
+    activeSales.forEach { sale ->
+      val colAllocs = JsonCodecs.decodeCollectionAllocs(sale.collectionAllocsJson)
+      if (!isCreditTarget(sale)) {
+        if (colAllocs.isNotEmpty() && sale.mode == "SALE") {
+          issues += LinkIssue(
+            id = "link_orphan_${sale.id}",
+            kind = "link_orphan",
+            recordId = sale.id,
+            title = "Orphan payment link · ${sale.customerName}",
+            detail = "Non-credit sale still holds collection link references.",
+            dateEpoch = sale.dateEpoch,
+            severity = "ERROR",
+          )
+        }
+        return@forEach
+      }
+      val hasOrphan = colAllocs.any { ca ->
+        val c = byId[ca.cid]
+        c == null || !(c.mode == "COLLECTION" || c.isCollection)
+      }
+      val expectedPartial = if (liveCollectionsByParent.containsKey(sale.id) || colAllocs.isNotEmpty()) {
+        liveCollectionsByParent[sale.id] ?: 0.0
+      } else {
+        sale.partialPaymentReceived
+      }
+      val partialMismatch = (liveCollectionsByParent.containsKey(sale.id) || colAllocs.isNotEmpty()) &&
+        abs(expectedPartial - sale.partialPaymentReceived) > 0.05
+      val overPaid = sale.partialPaymentReceived > sale.totalValue + 0.05
+      val settledInCalcUnmarked = !sale.usedInCalcId.isNullOrBlank() && !sale.creditReceived
+      if (hasOrphan || partialMismatch || overPaid || settledInCalcUnmarked) {
+        issues += LinkIssue(
+          id = "link_orphan_${sale.id}",
+          kind = "link_orphan",
+          recordId = sale.id,
+          title = "Orphan payment link · ${sale.customerName}",
+          detail = "Credit sale references deleted collection(s) or out-of-sync partial payment total.",
+          dateEpoch = sale.dateEpoch,
+          severity = "ERROR",
+        )
+      }
+    }
+
+    // Ignore unused parameter warning while keeping extension point clean
+    settlements.size
+    return issues
+  }
+
+  data class LinkRepairResult(
+    val updatedSales: List<SaleTransactionEntity>,
+    val collectionsFixed: Int,
+    val parentsFixed: Int,
+  )
+
+  /** Cleans stale links only (deleted records dropped, partial totals rebuilt). It never applies collection cash to sales. */
+  fun planLinkRepairs(sales: List<SaleTransactionEntity>, now: Long = System.currentTimeMillis()): LinkRepairResult {
+    val active = sales.filter { !it.isDeleted }
+    val byId = active.associateBy { it.id }.toMutableMap()
+    val updatedIds = linkedSetOf<String>()
+    var collectionsFixed = 0
+    var parentsFixed = 0
+
+    fun isCreditTarget(p: SaleTransactionEntity): Boolean =
+      p.mode == "OLD_DEBT" || p.transactionType == "OLD_DEBT" || (p.mode == "SALE" && p.paymentType == "CREDIT")
+
+    val parentChildMap = linkedMapOf<String, MutableList<JsonCodecs.CollectionAllocItem>>()
+    val parentAllocatedSoFar = hashMapOf<String, Double>()
+
+    // First pass: normalize COLLECTION.allocations (remove deleted/non-credit/wrong-customer links, merge duplicates,
+    // clamp against reduced parent totalValue, and sync totalValue / collectedAmount / expiredAllocated).
+    active.filter { it.mode == "COLLECTION" || it.isCollection }
+      .sortedWith(compareBy<SaleTransactionEntity>({ it.dateStr.ifBlank { SarimFormat.dateInput(it.dateEpoch) } }, { it.createdAt }))
+      .forEach { col ->
+        val origAllocs = JsonCodecs.decodeAllocations(col.allocationsJson)
+        val mergedBySale = linkedMapOf<String, Pair<Double, Boolean>>()
+        origAllocs.forEach { a ->
+          val p = byId[a.saleId]
+          if (p != null && isCreditTarget(p) &&
+            p.isRepSale == col.isRepSale &&
+            p.customerName.equals(col.customerName, ignoreCase = true) &&
+            a.amount > 0.004
+          ) {
+            val prev = mergedBySale[a.saleId]
+            val amt = round2((prev?.first ?: 0.0) + a.amount)
+            mergedBySale[a.saleId] = amt to ((prev?.second == true) || a.full)
+          }
+        }
+        val validAllocs = mutableListOf<JsonCodecs.AllocationItem>()
+        mergedBySale.forEach { (saleId, pair) ->
+          val parent = byId[saleId] ?: return@forEach
+          val alreadyOnParent = parentAllocatedSoFar[saleId] ?: 0.0
+          val cap = (parent.totalValue - alreadyOnParent).coerceAtLeast(0.0)
+          val clampedAmt = round2(minOf(pair.first, cap))
+          if (clampedAmt > 0.004) {
+            val newTotalOnParent = round2(alreadyOnParent + clampedAmt)
+            parentAllocatedSoFar[saleId] = newTotalOnParent
+            val isFull = pair.second || newTotalOnParent >= parent.totalValue - 0.01
+            validAllocs += JsonCodecs.AllocationItem(saleId = saleId, amount = clampedAmt, full = isFull)
+            parentChildMap.getOrPut(saleId) { mutableListOf() } +=
+              JsonCodecs.CollectionAllocItem(cid = col.id, amount = clampedAmt, full = isFull)
+          }
+        }
+        val origAllocSum = origAllocs.sumOf { it.amount }
+        val cashCollected = col.collectedAmount.takeIf { it > 0.0 }
+          ?: col.amountReceived.takeIf { it > 0.0 }
+          ?: round2(col.totalValue + origAllocSum)
+        val totalAlloc = round2(validAllocs.sumOf { it.amount })
+        val cashPaid = minOf(cashCollected, totalAlloc)
+        val cashLeft = round2((cashCollected - cashPaid).coerceAtLeast(0.0))
+        val expAllocated = round2((totalAlloc - cashPaid).coerceAtLeast(0.0))
+
+        val needsColUpdate = validAllocs != origAllocs ||
+          abs(col.totalValue - cashLeft) > 0.01 ||
+          abs(col.profit - cashLeft) > 0.01 ||
+          abs(col.expiredAllocated - expAllocated) > 0.01 ||
+          abs(col.collectedAmount - cashCollected) > 0.01
+        if (needsColUpdate) {
+          val nextCol = col.copy(
+            allocationsJson = JsonCodecs.encodeAllocations(validAllocs),
+            collectedAmount = cashCollected,
+            totalValue = if (validAllocs.isNotEmpty()) cashLeft else cashCollected,
+            profit = if (validAllocs.isNotEmpty()) cashLeft else cashCollected,
+            expiredAllocated = expAllocated,
+            syncPending = true,
+            updatedAt = now,
+          )
+          byId[col.id] = nextCol
+          updatedIds += col.id
+          collectionsFixed++
+        }
+      }
+
+    // Second pass: rebuild collectionAllocs, partialPaymentReceived, and creditReceived on Credit / OLD_DEBT sales
+    // and clear stray collectionAllocs on non-credit sales.
+    active.forEach { sale ->
+      val origAllocs = JsonCodecs.decodeCollectionAllocs(sale.collectionAllocsJson)
+      if (!isCreditTarget(sale)) {
+        if (origAllocs.isNotEmpty() && sale.mode == "SALE") {
+          val cleaned = sale.copy(
+            collectionAllocsJson = "[]",
+            partialPaymentReceived = 0.0,
+            creditReceived = if (sale.paymentType.equals("CASH", true)) true else sale.creditReceived,
+            syncPending = true,
+            updatedAt = now,
+          )
+          byId[sale.id] = cleaned
+          updatedIds += sale.id
+          parentsFixed++
+        }
+        return@forEach
+      }
+      val rebuiltAllocs = parentChildMap[sale.id].orEmpty()
+      val newPartial = if (rebuiltAllocs.isNotEmpty()) {
+        round2(rebuiltAllocs.sumOf { it.amount }).coerceAtMost(sale.totalValue)
+      } else if (origAllocs.isNotEmpty()) {
+        // Had allocations before, all pointed to deleted collections -> reset partial to 0
+        0.0
+      } else {
+        sale.partialPaymentReceived.coerceAtMost(sale.totalValue)
+      }
+      val newCreditReceived = when {
+        !sale.usedInCalcId.isNullOrBlank() -> true
+        origAllocs.isNotEmpty() || rebuiltAllocs.isNotEmpty() -> newPartial >= sale.totalValue - 0.01
+        else -> sale.creditReceived
+      }
+      val needsUpdate = origAllocs != rebuiltAllocs ||
+        abs(sale.partialPaymentReceived - newPartial) > 0.01 ||
+        sale.creditReceived != newCreditReceived
+
+      if (needsUpdate) {
+        val nextSale = sale.copy(
+          collectionAllocsJson = JsonCodecs.encodeCollectionAllocs(rebuiltAllocs),
+          partialPaymentReceived = newPartial,
+          creditReceived = newCreditReceived,
+          syncPending = true,
+          updatedAt = now,
+        )
+        byId[sale.id] = nextSale
+        updatedIds += sale.id
+        parentsFixed++
+      }
+    }
+
+    return LinkRepairResult(
+      updatedSales = updatedIds.mapNotNull { byId[it] },
+      collectionsFixed = collectionsFixed,
+      parentsFixed = parentsFixed,
+    )
+  }
+
+  /** Dependency rank for Recycle Bin recovery (parents before dependents). */
+  fun restoreSortOrder(entityType: String, isCollectionSale: Boolean = false): Int = when (entityType) {
+    "STORE", "CUSTOMER", "ENTITY", "MATERIAL", "FORMULA" -> 0
+    "PURCHASE_LOT", "BATCH", "PRODUCTION", "RETURN", "EXPENSE" -> 1
+    "SALE" -> if (isCollectionSale) 3 else 2
+    "PAYMENT", "LEDGER", "STOCK_TRANSFER", "PAYMENT_TRANSFER" -> 2
+    "SETTLEMENT" -> 4
+    else -> 5
+  }
+
+  /**
+   * Port of `modules/rep-sales.js` `autoUpdateCustomerLocation`:
+   * Automatically confirms a GPS address on a rep customer when at least 3 previous rep
+   * visits with GPS lie within 150 m of the current visit, provided the customer has not
+   * already confirmed location or entered a manual non-GPS address.
+   */
+  fun evaluateAutoLocationCluster(
+    customer: CustomerEntity,
+    allSales: List<SaleTransactionEntity>,
+    currentLat: Double,
+    currentLng: Double,
+    now: Long = System.currentTimeMillis(),
+    radiusMeters: Double = com.example.util.GeoDistance.GPS_CLUSTER_RADIUS_METERS,
+  ): Pair<Double, Double>? {
+    if (customer.locationConfirmed) return null
+    val addr = customer.address.trim()
+    val isManualAddress = addr.length > 5 && !addr.startsWith("GPS:", ignoreCase = true)
+    if (isManualAddress) return null
+
+    val pastVisits = allSales
+      .filter { sale ->
+        !sale.isDeleted &&
+          sale.isRepSale &&
+          (sale.customerId == customer.id || sale.customerName.equals(customer.name, ignoreCase = true)) &&
+          sale.latitude != null &&
+          sale.longitude != null &&
+          sale.updatedAt < now - 2_000L
+      }
+      .sortedByDescending { it.updatedAt }
+
+    if (pastVisits.size < 3) return null
+
+    var clusterCount = 0
+    var clusterLat = 0.0
+    var clusterLng = 0.0
+    for (visit in pastVisits) {
+      val vLat = visit.latitude ?: continue
+      val vLng = visit.longitude ?: continue
+      if (com.example.util.GeoDistance.haversineMeters(currentLat, currentLng, vLat, vLng) <= radiusMeters) {
+        clusterCount++
+        clusterLat += vLat
+        clusterLng += vLng
+        if (clusterCount >= 3) break
+      }
+    }
+    if (clusterCount < 3) return null
+    val avgLat = (clusterLat + currentLat) / (clusterCount + 1)
+    val avgLng = (clusterLng + currentLng) / (clusterCount + 1)
+    return avgLat to avgLng
+  }
+
+  /**
+   * Port of `modules/edit-history.js` `historyDiff`:
+   * Compares `(fieldKey, label, before, after)` tuples and returns structured changes.
+   */
+  fun buildEditDiffs(
+    fields: List<QuadrupleDiff>,
+  ): List<com.example.data.model.EditHistoryChange> {
+    return fields.mapNotNull { item ->
+      val fromNorm = item.before.trim()
+      val toNorm = item.after.trim()
+      if (fromNorm == toNorm) null
+      else com.example.data.model.EditHistoryChange(
+        fieldKey = item.fieldKey,
+        label = item.label,
+        from = fromNorm.ifBlank { "—" },
+        to = toNorm.ifBlank { "—" },
+      )
+    }
+  }
+
+  data class QuadrupleDiff(
+    val fieldKey: String,
+    val label: String,
+    val before: String,
+    val after: String,
+  )
+
+  /**
+   * Port of `modules/date-rollover.js`:
+   * If the current date field is still pointing to [previousDayStartEpoch] (not manually
+   * changed by the user) and we are not editing an old record, roll it forward to [newDayEpoch].
+   */
+  fun rolloverDateIfUnedited(
+    currentFieldEpoch: Long,
+    previousDayStartEpoch: Long,
+    newDayStartEpoch: Long,
+    isEditing: Boolean,
+  ): Long {
+    if (isEditing || previousDayStartEpoch == newDayStartEpoch) return currentFieldEpoch
+    return if (SarimFormat.startOfDay(currentFieldEpoch) == previousDayStartEpoch) {
+      newDayStartEpoch
+    } else {
+      currentFieldEpoch
+    }
+  }
+}

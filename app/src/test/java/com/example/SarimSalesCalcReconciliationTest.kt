@@ -1,0 +1,361 @@
+package com.example
+
+import com.example.data.local.*
+import com.example.data.model.FormulaIngredient
+import com.example.data.model.LineItemBreakdown
+import com.example.data.model.SarimUuid
+import com.example.data.remote.InMemoryKvStorePersistence
+import com.example.data.remote.UuidSyncRegistry
+import com.example.data.repository.SarimLinkEngine
+import com.example.data.repository.SarimRepository
+import com.example.util.CostIndex
+import com.example.util.SarimFormat
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class SarimSalesCalcReconciliationTest {
+
+  private lateinit var dao: InMemorySarimDao
+  private lateinit var repo: SarimRepository
+
+  @Before
+  fun setUp() {
+    dao = InMemorySarimDao()
+    val safeReader = SafeSqliteCacheReader(dao)
+    val uuidReg = UuidSyncRegistry(InMemoryKvStorePersistence())
+    repo = SarimRepository(dao, safeReader, uuidReg)
+  }
+
+  private fun baseSettlement(
+    id: String,
+    repName: String,
+    now: Long,
+    totalSold: Double,
+    returned: Double = 0.0,
+    expired: Double = 0.0,
+    shared: Double = 0.0,
+    returnStoreKey: String = "",
+    returnType: String? = null,
+    returnRep: String? = null,
+    receivedCash: Double,
+    expectedCash: Double,
+    totalCost: Double,
+    grossRevenue: Double,
+    fieldExpenses: Double = 0.0,
+    commissionPaid: Double = 0.0,
+  ): CalculatorSettlementEntity {
+    val net = (totalSold - returned - expired - shared).coerceAtLeast(0.0)
+    val diff = SarimLinkEngine.round2(receivedCash - expectedCash)
+    val status = when {
+      kotlin.math.abs(diff) < 0.01 -> "OK"
+      diff < 0 -> "SHORT"
+      else -> "OVER"
+    }
+    return CalculatorSettlementEntity(
+      id = id,
+      repName = repName,
+      fromDateEpoch = SarimFormat.startOfDay(now),
+      toDateEpoch = now,
+      dateEpoch = now,
+      totalSoldKg = totalSold,
+      returnedKg = returned,
+      expiredKg = expired,
+      sharedDeductionKg = shared,
+      netSoldKg = net,
+      returnStoreKey = returnStoreKey,
+      returnType = returnType,
+      returnRep = returnRep,
+      creditSalesQty = 0.0,
+      commissionPerUnit = 0.0,
+      commissionPaid = commissionPaid,
+      recoveredCredit = 0.0,
+      fieldExpenses = fieldExpenses,
+      receivedCash = receivedCash,
+      expectedCash = expectedCash,
+      status = status,
+      statusDiff = diff,
+      grossCommission = 0.0,
+      commissionPayable = 0.0,
+      totalCost = totalCost,
+      grossRevenue = grossRevenue,
+      netProfit = SarimLinkEngine.round2(grossRevenue - totalCost),
+      creditIssuedValue = 0.0,
+      addToLedger = false,
+      dateStr = SarimFormat.dateInput(now),
+    )
+  }
+
+  @Test
+  fun calcCycleSelection_editOwnIdsPreservedAndCashRepSalesExcluded() = runBlocking {
+    val now = System.currentTimeMillis()
+    val store = StoreEntity("zubair", "ZUBAIR", "f1", 400.0)
+    dao.upsertStore(store)
+    repo.saveCustomer(null, "RepX", "", "", 0.0, null, "", "", false, "")
+
+    val deliv = repo.saveSaleOrCollection(
+      editingId = null,
+      dateEpoch = now,
+      mode = "SALE",
+      customerName = "RepX",
+      newCustomerPhone = "",
+      repName = "RepX",
+      store = store,
+      quantityKg = 20.0,
+      costPerKg = 250.0,
+      paymentType = "CREDIT",
+      amountReceived = 0.0,
+      expiredQtyKg = 0.0,
+      returnedQtyKg = 0.0,
+      addToLedger = false,
+      isRepSale = false,
+    )
+
+    val repCashSale = repo.saveSaleOrCollection(
+      editingId = null,
+      dateEpoch = now,
+      mode = "SALE",
+      customerName = "Retail Cash",
+      newCustomerPhone = "",
+      repName = "RepX",
+      store = store,
+      quantityKg = 5.0,
+      costPerKg = 250.0,
+      paymentType = "CASH",
+      amountReceived = 2000.0,
+      expiredQtyKg = 0.0,
+      returnedQtyKg = 0.0,
+      addToLedger = false,
+      isRepSale = true,
+    )
+
+    val repCreditSale = repo.saveSaleOrCollection(
+      editingId = null,
+      dateEpoch = now,
+      mode = "SALE",
+      customerName = "Retail Credit",
+      newCustomerPhone = "",
+      repName = "RepX",
+      store = store,
+      quantityKg = 6.0,
+      costPerKg = 250.0,
+      paymentType = "CREDIT",
+      amountReceived = 0.0,
+      expiredQtyKg = 0.0,
+      returnedQtyKg = 0.0,
+      addToLedger = false,
+      isRepSale = true,
+    )
+
+    val preCycle = SarimLinkEngine.getCalcCycleSelection("RepX", dao.getAllSales(), dao.getAllSettlements(), null, now)
+    assertEquals(20.0, preCycle.totalSoldKg, 0.01)
+    assertEquals(6.0, preCycle.creditSalesQty, 0.01)
+    assertFalse(preCycle.pendingRepSales.any { it.id == repCashSale.id })
+    assertTrue(preCycle.pendingRepSales.any { it.id == repCreditSale.id })
+
+    val calcId = SarimUuid.generateUUID(SarimUuid.PREFIX_CALC, tsMs = now)
+    repo.saveCalculatorSettlement(
+      baseSettlement(
+        id = calcId,
+        repName = "RepX",
+        now = now,
+        totalSold = 20.0,
+        receivedCash = 5600.0,
+        expectedCash = 5600.0,
+        totalCost = 5000.0,
+        grossRevenue = 8000.0,
+      ).copy(creditSalesQty = 6.0, creditIssuedValue = 2400.0)
+    )
+
+    val savedCashRep = dao.getAllSales().first { it.id == repCashSale.id }
+    val savedCreditRep = dao.getAllSales().first { it.id == repCreditSale.id }
+    assertNull(savedCashRep.usedInCalcId)
+    assertEquals(calcId, savedCreditRep.usedInCalcId)
+
+    val savedCalc = dao.getAllSettlements().first { it.id == calcId }
+    assertEquals(listOf(repCreditSale.id), JsonCodecs.decodeStrings(savedCalc.linkedRepSalesIdsJson))
+    assertEquals(listOf(deliv.id), JsonCodecs.decodeStrings(savedCalc.linkedSalesIdsJson))
+
+    // Re-editing the saved settlement must still find deliv in pending deliveries via ownIds!
+    val editDeliveries = SarimLinkEngine.getPendingRepDeliveries("RepX", dao.getAllSales(), dao.getAllSettlements(), excludeCalcId = calcId)
+    assertEquals(listOf(deliv.id), editDeliveries.map { it.id })
+    val editCycle = SarimLinkEngine.getCalcCycleSelection("RepX", dao.getAllSales(), dao.getAllSettlements(), savedCalc.fromDateEpoch, now, excludeCalcId = calcId)
+    assertEquals(20.0, editCycle.totalSoldKg, 0.01)
+  }
+
+  @Test
+  fun calcQuickAndFullEdits_preserveOrGuardLinksAndPopulateReturnValuation() = runBlocking {
+    val now = System.currentTimeMillis()
+    dao.upsertRawMaterial(RawMaterialEntity(id = "mat_chora", name = "CHORA", stockKg = 0.0, collectedKg = 0.0))
+    val store = StoreEntity("zubair", "ZUBAIR", "f1", 400.0)
+    dao.upsertStore(store)
+    dao.upsertProductionEntry(
+      ProductionEntryEntity(
+        id = "prod_1",
+        dateEpoch = now,
+        storeKey = "zubair",
+        storeName = "ZUBAIR",
+        formulaId = "f1",
+        formulaName = "STANDARD",
+        grossWeightKg = 50.0,
+        containerWeightKg = 0.0,
+        netWeightKg = 50.0,
+        formulaUnitsUsed = 1.0,
+        formulaUnitCost = 10000.0,
+        totalFormulaCost = 10000.0,
+        costPerKg = 200.0,
+        salePricePerKg = 400.0,
+        profitPerKg = 200.0,
+        totalValue = 20000.0,
+        totalProfit = 10000.0,
+        dateStr = SarimFormat.dateInput(now),
+      )
+    )
+    repo.saveSaleOrCollection(null, now, "SALE", "RepM", "", "RepM", store, 20.0, 200.0, "CREDIT", 0.0, 0.0, 0.0, false, false)
+    repo.saveRepReturn(null, now, "RepM", expiredQtyKg = 3.0, returnedQtyKg = 4.0, fallbackUnitPrice = 400.0)
+
+    val calcId = SarimUuid.generateUUID(SarimUuid.PREFIX_CALC, tsMs = now)
+    repo.saveCalculatorSettlement(
+      baseSettlement(
+        id = calcId,
+        repName = "RepM",
+        now = now,
+        totalSold = 20.0,
+        returned = 4.0,
+        expired = 3.0,
+        returnStoreKey = "zubair",
+        returnType = "RETURN",
+        receivedCash = 5200.0,
+        expectedCash = 5200.0,
+        totalCost = 2600.0,
+        grossRevenue = 5200.0,
+      )
+    )
+
+    val created = dao.getAllSettlements().first { it.id == calcId }
+    val retProd = dao.getAllProductionEntries().first { it.id == created.returnEntryId }
+    assertTrue(retProd.isReturn)
+    assertEquals(200.0, retProd.costPerKg, 0.01)
+    assertEquals(800.0, retProd.totalFormulaCost, 0.01)
+    assertEquals(1600.0, retProd.totalValue, 0.01)
+    assertEquals(800.0, retProd.totalProfit, 0.01)
+
+    val cashBreakdown = SarimLinkEngine.computeCashInHandBreakdown(
+      sales = dao.getAllSales(),
+      settlements = dao.getAllSettlements(),
+      payments = emptyList(),
+      productions = dao.getAllProductionEntries(),
+    )
+    assertEquals(1600.0, cashBreakdown.returnedStockValue, 0.01)
+
+    // Consume all CHORA stock so a full edit (changing expired/returned/date/rep) would be blocked
+    val chora = dao.getAllRawMaterials().first { it.name == "CHORA" }
+    dao.upsertRawMaterial(chora.copy(stockKg = 0.0))
+
+    // Quick edit (only changing fieldExpenses & receivedCash) MUST succeed and MUST NOT unlink returnEntryId or touch CHORA!
+    repo.saveCalculatorSettlement(
+      created.copy(
+        fieldExpenses = 200.0,
+        expenseItemsJson = JsonCodecs.encodeLineItems(listOf(LineItemBreakdown("Fuel", 200.0))),
+        receivedCash = 5000.0,
+        expectedCash = 5000.0,
+        status = "OK",
+        statusDiff = 0.0,
+      )
+    )
+    val afterQuick = dao.getAllSettlements().first { it.id == calcId }
+    assertTrue(afterQuick.isEdited)
+    assertFalse(JsonCodecs.decodeEditHistory(afterQuick.editHistoryJson).isEmpty())
+    assertEquals(created.returnEntryId, afterQuick.returnEntryId)
+    assertEquals(created.linkedSalesIdsJson, afterQuick.linkedSalesIdsJson)
+
+    // Full edit (changing returned qty) when CHORA stock is already consumed MUST throw
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking {
+        repo.saveCalculatorSettlement(
+          afterQuick.copy(returnedKg = 5.0, netSoldKg = 12.0)
+        )
+      }
+    }
+    Unit
+  }
+
+  @Test
+  fun costIndex_formulaEstimateAndSameBasisSaleEditLock() = runBlocking {
+    val now = System.currentTimeMillis()
+    val mat = RawMaterialEntity(id = "mat_sugar", name = "Sugar", avgCostPerKg = 100.0, stockKg = 100.0)
+    val formula = FormulaEntity(
+      id = "f_std",
+      name = "STANDARD",
+      additionalCostPerUnit = 200.0,
+      costAdjustmentFactor = 1.0,
+      ingredientsJson = JsonCodecs.encodeIngredients(
+        listOf(FormulaIngredient(refType = "MATERIAL", refId = mat.id, refName = mat.name, qtyKg = 10.0))
+      ),
+    )
+    val store = StoreEntity("zubair", "ZUBAIR", formula.id, salePricePerKg = 400.0)
+    dao.upsertRawMaterial(mat)
+    dao.upsertFormula(formula)
+    dao.upsertStore(store)
+
+    // No production exists yet -> formula-estimate: (10 * 100 + 200) / 10 = 120/kg
+    val idx = CostIndex.build(emptyList())
+    val detail = idx.detail("zubair", SarimFormat.dateInput(now), listOf(store), emptyList(), listOf(formula), listOf(mat))
+    assertEquals("formula-estimate", detail.source)
+    assertEquals(120.0, detail.perKg, 0.01)
+
+    // Record direct credit sale @ 400/kg, cost 120/kg
+    val sale = repo.saveSaleOrCollection(
+      editingId = null,
+      dateEpoch = now,
+      mode = "SALE",
+      customerName = "Usman",
+      newCustomerPhone = "",
+      repName = "Direct",
+      store = store,
+      quantityKg = 10.0,
+      costPerKg = detail.perKg,
+      paymentType = "CREDIT",
+      amountReceived = 0.0,
+      expiredQtyKg = 0.0,
+      returnedQtyKg = 0.0,
+      addToLedger = false,
+      isRepSale = false,
+      costSource = detail.source,
+    )
+    assertEquals(400.0, sale.pricePerKg, 0.01)
+    assertEquals(1200.0, sale.totalCost, 0.01)
+
+    // Store price increases to 480 and cost changes -> editing same customer+store locks original price (400) & cost (120/kg)!
+    val repricedStore = store.copy(salePricePerKg = 480.0)
+    dao.upsertStore(repricedStore)
+    val edited = repo.saveSaleOrCollection(
+      editingId = sale.id,
+      dateEpoch = now,
+      mode = "SALE",
+      customerName = "Usman",
+      newCustomerPhone = "",
+      repName = "Direct",
+      store = repricedStore,
+      quantityKg = 15.0,
+      costPerKg = 300.0,
+      paymentType = "CREDIT",
+      amountReceived = 0.0,
+      expiredQtyKg = 0.0,
+      returnedQtyKg = 0.0,
+      addToLedger = false,
+      isRepSale = false,
+      costSource = "production-day",
+    )
+    assertEquals(400.0, edited.pricePerKg, 0.01)
+    assertEquals(6000.0, edited.totalValue, 0.01)
+    assertEquals(1800.0, edited.totalCost, 0.01)
+    assertEquals("formula-estimate", edited.costSource)
+  }
+}

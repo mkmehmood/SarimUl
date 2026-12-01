@@ -1,0 +1,2718 @@
+package com.example.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.local.*
+import com.example.data.backup.BackupPreview
+import com.example.data.backup.CloseYearResult
+import com.example.data.backup.RestoreSummary
+import com.example.data.backup.SarimBackupService
+import com.example.data.model.*
+import com.example.data.remote.*
+import com.example.data.repository.*
+import com.example.ui.navigation.SarimNavAction
+import com.example.ui.navigation.SarimRoute
+import com.example.util.AppDialogRequest
+import com.example.util.DialogCheckbox
+import com.example.util.DialogTone
+import com.example.util.SarimFormat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+
+data class SarimUiState(
+  val showSplash: Boolean = true,
+  val isAuthenticated: Boolean = false,
+  val isOfflineSession: Boolean = false,
+  val isLockedByFingerprint: Boolean = false,
+  val currentUid: String = "",
+  val workspaceOwnerUid: String? = null,
+  val isLegacyAccount: Boolean = false,
+  val sessionStartMillis: Long = 0L,
+  val authErrorMessage: String? = null,
+  /** Set while the in-app "set a new password" dialog (opened from a reset email link) is showing. */
+  val passwordReset: PasswordResetUi? = null,
+  val signedInDisplayName: String = "GULL AND ZUBAIR",
+  val signedInEmail: String = "",
+  val activeRoles: Set<UserRole> = setOf(UserRole.ADMIN),
+  val activeTab: MainTab = MainTab.OVERVIEW,
+  val activeRoute: String = SarimRoute.Dashboard.route,
+  val activeStandalone: StandaloneScreen? = null,
+  val prefs: UserPrefs = UserPrefs(),
+  val isOnline: Boolean = true,
+  val pendingSyncCount: Int = 0,
+  /** Uploads that exhausted their retries (web "Failed Uploads"). */
+  val failedOps: List<FailedOp> = emptyList(),
+  val showFailedOps: Boolean = false,
+  val isSyncing: Boolean = false,
+  val isAccountActionBusy: Boolean = false,
+  val overviewRange: OverviewRange = OverviewRange.M6,
+  val salesReps: List<String> = emptyList(),
+  val operatingCategories: List<String> = DEFAULT_OPERATING_CATEGORIES,
+  val fieldExpenseCategories: List<String> = DEFAULT_FIELD_EXPENSE_CATEGORIES,
+  val commissionCategories: List<String> = DEFAULT_COMMISSION_CATEGORIES,
+  val snapshot: BusinessSnapshot? = null,
+  val stores: List<StoreEntity> = emptyList(),
+  val rawMaterials: List<RawMaterialEntity> = emptyList(),
+  val purchases: List<RawMaterialPurchaseEntity> = emptyList(),
+  val formulas: List<FormulaEntity> = emptyList(),
+  val factoryBatches: List<FactoryBatchEntity> = emptyList(),
+  val productionEntries: List<ProductionEntryEntity> = emptyList(),
+  val customers: List<CustomerEntity> = emptyList(),
+  val sales: List<SaleTransactionEntity> = emptyList(),
+  val paymentEntities: List<PaymentEntityRecord> = emptyList(),
+  val paymentTransactions: List<PaymentTransactionEntity> = emptyList(),
+  val dailyLedger: List<DailyLedgerEntity> = emptyList(),
+  val settlements: List<CalculatorSettlementEntity> = emptyList(),
+  val stockTransfers: List<StockTransferEntity> = emptyList(),
+  val paymentTransfers: List<PaymentTransferEntity> = emptyList(),
+  val mixCalcs: List<SavedMixCalcEntity> = emptyList(),
+  val approvals: List<ApprovalRequestEntity> = emptyList(),
+  val accounts: List<AppAccountEntity> = emptyList(),
+  val recycleBinItems: List<RecycleBinRecord> = emptyList(),
+  val dbStructure: List<CollectionStats> = emptyList(),
+  val dbStructureSnapshot: DatabaseStructureSnapshot? = null,
+  val returnLogs: List<ReturnLogEntity> = emptyList(),
+  val currentLocalDayEpoch: Long = SarimFormat.startOfDay(System.currentTimeMillis()),
+  val activeDialog: AppDialogRequest? = null,
+  val photoViewerUris: List<String> = emptyList(),
+  val photoViewerIndex: Int = 0,
+  val pendingRecordFocus: PendingRecordFocus? = null,
+  /** Payment the Payments tab should load into its edit form (Edit from the entity screen, like the web `startEdit`). */
+  val pendingPaymentEditId: String? = null,
+  /** Sale / collection / return the Sales or Rep tab should load into its edit form (Edit from the customer screen). */
+  val pendingSaleEdit: PendingSaleEdit? = null,
+  val statusMessage: String? = null,
+  val lastUpdatedMillis: Long = System.currentTimeMillis(),
+) {
+  val isAdmin: Boolean get() = UserRole.ADMIN in activeRoles
+
+  /** True when the account is a pure Rep session (mode "rep"): Rep screens stay as-is, admin view is hidden. */
+  val isRepMode: Boolean
+    get() = RolesHelper.deriveSession(RolesHelper.fromUserRoleSet(activeRoles)).mode == "rep"
+
+  /** Admin View card on the Rep tab: never shown in rep mode. */
+  val showRepAdminView: Boolean get() = isAdmin && !isRepMode
+
+  /**
+   * Locked-down account: non-admin and not a Rep. Only the entry card of the
+   * assigned tab plus Settings/personalization remain visible.
+   */
+  val isLockedAccount: Boolean get() = !isAdmin && UserRole.REP !in activeRoles
+  val isGatedSession: Boolean
+    get() = !isOfflineSession && currentUid.isNotBlank() && !isAdmin && !workspaceOwnerUid.isNullOrBlank()
+  val hideMoneyFigures: Boolean
+    get() = RolesHelper.rolesRestrictMoney(RolesHelper.fromUserRoleSet(activeRoles))
+
+  fun visibleTabs(): List<MainTab> {
+    if (isAdmin) return MainTab.entries
+    val tabs = RolesHelper.tabsForRoles(RolesHelper.fromUserRoleSet(activeRoles))
+    return tabs.ifEmpty { listOf(MainTab.OVERVIEW) }
+  }
+}
+
+/** What the "Share invoice after saving" tick box asks for (web `opts.share`). */
+data class ShareAfterSave(val kind: com.example.util.StatementKind, val name: String, val dateEpoch: Long)
+
+/** A day invoice waiting for its save to land before it is rendered and shared (web `shareInvoiceAfterSave`). */
+data class PendingInvoiceShare(val kind: com.example.util.StatementKind, val name: String, val dayKey: String, val requestedAt: Long)
+
+/** A sale-type record to open in edit mode on the Sales (admin) or Rep Sales tab. */
+data class PendingSaleEdit(val id: String, val isRep: Boolean)
+
+/** Target record to expand, scroll to, and open after tapping a notification (web `notify-open.js`). */
+data class PendingRecordFocus(
+  val targetKey: String,
+  val recordId: String,
+  val nonce: Long = System.currentTimeMillis(),
+)
+
+/** Stage of the password reset opened from an email link. */
+enum class PasswordResetStage { VERIFYING, READY, SAVING, DONE, ERROR }
+
+data class PasswordResetUi(
+  val code: String,
+  val email: String = "",
+  val stage: PasswordResetStage = PasswordResetStage.VERIFYING,
+  val message: String = "",
+)
+
+class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
+  private val dao = deps.dao
+  private var lastUnitsSig = Long.MIN_VALUE
+  private val safeReader = SafeSqliteCacheReader(dao)
+  val appPrefs: AppPrefs = deps.prefs
+  val cloud: CloudBackend = deps.cloud
+  val platform: SarimPlatform = deps.platform
+  val uuidRegistry = UuidSyncRegistry(RoomKvStorePersistence(dao, safeReader))
+  val repository = SarimRepository(dao, safeReader, uuidRegistry)
+  val syncRepo = SarimSyncAndBackupRepository(dao, cloud, appPrefs, safeReader, uuidRegistry)
+
+  private val _uiState = MutableStateFlow(SarimUiState())
+  val uiState: StateFlow<SarimUiState> = _uiState.asStateFlow()
+
+  private val _pendingInvoiceShare = MutableStateFlow<PendingInvoiceShare?>(null)
+  val pendingInvoiceShare: StateFlow<PendingInvoiceShare?> = _pendingInvoiceShare.asStateFlow()
+  fun clearPendingInvoiceShare() { _pendingInvoiceShare.value = null }
+
+  private val _navActions = MutableSharedFlow<SarimNavAction>(extraBufferCapacity = 32)
+  val navActions: SharedFlow<SarimNavAction> = _navActions.asSharedFlow()
+
+  @Volatile private var deviceId: String = ""
+  @Volatile private var lastLiveDiagnostics: LiveFirestoreDiagnostics? = null
+  private var currentFirebaseUser: SyncUser? = cloud.currentSyncUser()
+  private var lastInitialSyncedUid: String? = null
+  private var activeListenerKey: String? = null
+  @Volatile private var sessionVerifiedOnline: Boolean = false
+  @Volatile private var lastFreshPullAt: Long = 0L
+  private var pingPullJob: Job? = null
+  private var logoutPrepJob: Job? = null
+  private var onSignOutCallback: (() -> Unit)? = null
+
+  private val realtimeCallbacks = object : RealtimeSyncCallbacks {
+    override fun getSessionStartMillis(): Long = _uiState.value.sessionStartMillis
+    override fun isCurrentlyOnline(): Boolean = isNetworkConnected()
+
+    override fun onForceSignOut(reason: String) {
+      viewModelScope.launch {
+        performForcedSignOut(reason)
+      }
+    }
+
+    override fun onSessionDocChanged(info: AccountSessionInfo) {
+      viewModelScope.launch {
+        applyLiveSessionUpdate(info)
+      }
+    }
+
+    override fun onRemotePing(collections: List<String>) {
+      pingPullJob?.cancel()
+      pingPullJob = viewModelScope.launch {
+        delay(450L)
+        if (!isNetworkConnected()) return@launch
+        val st = _uiState.value
+        if (!st.isAuthenticated || st.isOfflineSession) return@launch
+        syncRepo.syncWithFirestore(isGated = st.isGatedSession, session = currentSessionInfo())
+        runCatching { repository.syncLedgerFromTabs() }
+        refreshDiagnostics()
+      }
+    }
+
+    override fun onAdminPendingSnapshot(items: List<ApprovalRequestEntity>) {
+      viewModelScope.launch {
+        runCatching {
+          syncRepo.replaceAdminPendingFromSnapshot(items)
+          refreshDiagnostics()
+        }
+      }
+    }
+
+    override fun onOwnPendingResolved(item: ApprovalRequestEntity) {
+      viewModelScope.launch {
+        runCatching {
+          syncRepo.handleOwnPendingResolved(item)
+          val verb = if (item.status == "APPROVED") "approved" else "discarded"
+          val detail = item.targetSummary.ifBlank { item.category }
+          postStatus("Admin $verb your $detail")
+          refreshDiagnostics()
+        }
+      }
+    }
+
+    override fun onSettingsConfigDoc(doc: Map<String, Any>) {
+      viewModelScope.launch {
+        runCatching {
+          syncRepo.applyRemoteSettingsConfigDoc(doc)
+          refreshDiagnostics()
+        }
+      }
+    }
+
+    override fun onTeamDoc(doc: Map<String, Any>) {
+      viewModelScope.launch {
+        runCatching {
+          syncRepo.applyRemoteTeamDoc(doc)
+          refreshDiagnostics()
+        }
+      }
+    }
+
+    override fun onYearCloseSignal(doc: Map<String, Any>) {
+      viewModelScope.launch {
+        val sigType = doc["type"]?.toString()?.trim().orEmpty()
+        if (sigType.isNotEmpty() && sigType !in setOf("close", "restore", "fyClose")) return@launch
+        val triggeredAt = if (doc["triggeredAt"] != null) SarimWebSchema.parseEpoch(doc["triggeredAt"]) else 0L
+        val triggeredBy = doc["triggeredBy"]?.toString().orEmpty()
+        val lastHandled = runCatching { appPrefs.getLastHandledYearCloseSignal() }.getOrDefault(0L)
+        if (triggeredAt > lastHandled && triggeredBy != deviceId) {
+          runCatching { appPrefs.setLastHandledYearCloseSignal(triggeredAt) }
+          val msg = if (sigType == "restore") {
+            "Backup was restored on another device. Syncing fresh cloud state..."
+          } else {
+            "Financial year was closed on another device. Syncing fresh opening balances..."
+          }
+          postStatus(msg)
+          val st = _uiState.value
+          uuidRegistry.setNewDeviceRestore(true)
+          try {
+            runCatching {
+              syncRepo.wipeAllLocalWorkspaceData()
+              deviceId = uuidRegistry.loadOrInitDeviceId(st.sessionStartMillis.takeIf { it > 0L })
+              repository.initDefaults()
+              if (isNetworkConnected() && st.isAuthenticated && !st.isOfflineSession) {
+                syncRepo.syncWithFirestore(isGated = st.isGatedSession, session = currentSessionInfo())
+                runCatching { repository.syncLedgerFromTabs() }
+              }
+              refreshDiagnostics()
+            }
+          } finally {
+            uuidRegistry.setNewDeviceRestore(false)
+          }
+        }
+      }
+    }
+
+    override fun onStoresDoc(doc: Map<String, Any>) {
+      viewModelScope.launch {
+        runCatching {
+          syncRepo.applyRemoteStoresDoc(doc)
+          refreshDiagnostics()
+        }
+      }
+    }
+
+    override fun onFormulasDoc(doc: Map<String, Any>) {
+      viewModelScope.launch {
+        runCatching {
+          syncRepo.applyRemoteFormulasDoc(doc)
+          refreshDiagnostics()
+        }
+      }
+    }
+
+    override fun onDailyLedgerDoc(doc: Map<String, Any>) {
+      viewModelScope.launch {
+        runCatching {
+          val beforeIds = syncRepo.captureActivityBaseline()
+          syncRepo.applyRemoteDailyLedgerDoc(doc)
+          syncRepo.dispatchRemoteAlerts(
+            beforeKnownIds = beforeIds,
+            afterRecords = mapOf("daily_ledger" to RemoteActivityPlanner.mapLedgerDocEntries(doc)),
+          )
+          repository.syncLedgerFromTabs()
+          refreshDiagnostics()
+        }
+      }
+    }
+
+    override fun onCategoryDoc(colKey: String, doc: Map<String, Any>) {
+      viewModelScope.launch {
+        runCatching {
+          syncRepo.applyRemoteCategoryDoc(colKey, doc)
+        }
+      }
+    }
+
+    override fun onDeletionsSnapshot(upserts: List<Pair<String, Map<String, Any>>>, removedIds: List<String>) {
+      viewModelScope.launch {
+        runCatching {
+          syncRepo.applyRemoteDeletionsSnapshot(upserts, removedIds)
+          refreshDiagnostics()
+        }
+      }
+    }
+
+    override fun onPhotosSnapshot(upserts: List<Pair<String, Map<String, Any>>>) {
+      viewModelScope.launch {
+        runCatching {
+          syncRepo.applyRemotePhotosSnapshot(upserts)
+          refreshDiagnostics()
+        }
+      }
+    }
+
+    override fun onRecordCollectionSnapshot(
+      collection: String,
+      docs: List<Pair<String, Map<String, Any>>>,
+      removedIds: List<String>,
+    ) {
+      viewModelScope.launch {
+        runCatching {
+          val beforeIds = if (collection in RemoteActivityPlanner.REMOTE_KEYS) {
+            syncRepo.captureActivityBaseline()
+          } else emptyMap()
+          syncRepo.applyRemoteRecordSnapshot(collection, docs, removedIds, isFullPull = false)
+          if (beforeIds.isNotEmpty()) {
+            syncRepo.dispatchRemoteAlerts(
+              beforeKnownIds = beforeIds,
+              afterRecords = mapOf(collection to docs.map { (id, m) -> RemoteActivityPlanner.mapRawDoc(collection, id, m) }),
+            )
+          }
+          if (collection in setOf(
+              SarimWebSchema.COL_SALES,
+              SarimWebSchema.COL_REP,
+              SarimWebSchema.COL_TRANSACTIONS,
+              SarimWebSchema.COL_CALCULATOR,
+            )
+          ) {
+            repository.syncLedgerFromTabs()
+          }
+          refreshDiagnostics()
+        }
+      }
+    }
+  }
+
+  init {
+    com.example.util.PhotoResolver.lookup = { key -> repository.photoData(key) }
+    startAutoSync()
+    cloud.onQuotaEvent = { reads, writes ->
+      viewModelScope.launch {
+        if (reads > 0) uuidRegistry.trackFirestoreRead(reads)
+        if (writes > 0) uuidRegistry.trackFirestoreWrite(writes)
+      }
+    }
+    syncRepo.onRemoteActivityAlerts = { alerts -> platform.showRemoteActivityNotifications(alerts) }
+    viewModelScope.launch {
+      try {
+        uuidRegistry.loadAll()
+        deviceId = uuidRegistry.loadOrInitDeviceId()
+        repository.initDefaults()
+        refreshDiagnostics()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        postStatus(e.localizedMessage ?: "Failed to initialize local workspace")
+      }
+    }
+    observeAllData()
+  }
+
+  override fun onCleared() {
+    super.onCleared()
+    stopAutoSync()
+    pingPullJob?.cancel()
+    cloud.stopRealtimeListeners()
+    platform.release()
+  }
+
+  fun registerSignOutHandler(handler: () -> Unit) {
+    onSignOutCallback = handler
+  }
+
+  fun clearAuthError() {
+    _uiState.update { it.copy(authErrorMessage = null) }
+  }
+
+  private fun isNetworkConnected(): Boolean = platform.isNetworkConnected()
+
+  private fun currentSessionInfo(): AccountSessionInfo? {
+    val st = _uiState.value
+    if (st.currentUid.isBlank()) return null
+    return AccountSessionInfo(
+      uid = st.currentUid,
+      email = st.signedInEmail,
+      name = st.signedInDisplayName,
+      roles = RolesHelper.fromUserRoleSet(st.activeRoles),
+      ownerUid = st.workspaceOwnerUid,
+      legacy = st.isLegacyAccount,
+      approved = true,
+      ts = st.sessionStartMillis,
+    )
+  }
+
+  private fun workspaceRootUid(): String {
+    val st = _uiState.value
+    return st.workspaceOwnerUid?.takeIf { it.isNotBlank() }
+      ?: st.currentUid.takeIf { it.isNotBlank() }
+      ?: cloud.currentSyncUser()?.uid.orEmpty()
+  }
+
+  private fun observeAllData() {
+    val group1 = combine(
+      repository.stores,
+      repository.rawMaterials,
+      repository.purchases,
+      repository.formulas,
+      repository.factoryBatches,
+    ) { stores, mats, purchases, formulas, batches ->
+      Tuple5(stores, mats, purchases, formulas, batches)
+    }
+
+    val group2 = combine(
+      repository.productionEntries,
+      repository.customers,
+      repository.sales,
+      repository.paymentEntities,
+      repository.paymentTransactions,
+    ) { prod, custs, sales, entities, payTx ->
+      Tuple5(prod, custs, sales, entities, payTx)
+    }
+
+    val group3 = combine(
+      repository.dailyLedger,
+      repository.settlements,
+      repository.stockTransfers,
+      repository.paymentTransfers,
+      repository.mixCalcs,
+    ) { ledger, settlements, stockTx, payTx, mix ->
+      Tuple5(ledger, settlements, stockTx, payTx, mix)
+    }
+
+    val group4 = combine(
+      repository.approvals,
+      repository.accounts,
+      appPrefs.prefsFlow,
+      _uiState.map { it.overviewRange }.distinctUntilChanged(),
+      combine(repository.categoryAndRepKv, repository.returns) { catKvs, rets -> catKvs to rets },
+    ) { approvals, accounts, prefs, range, catAndReturns ->
+      Tuple5(approvals, accounts, prefs, range, catAndReturns)
+    }
+
+    viewModelScope.launch {
+      combine(group1, group2, group3, group4) { g1, g2, g3, g4 ->
+        val prefs = g4.c
+        platform.updateFeedbackSettings(prefs.hapticIntensity, prefs.soundIntensity)
+        val storedReps = runCatching { repository.getSalesReps() }.getOrDefault(emptyList())
+        val kvMap = g4.e.first.associateBy { it.userKey }
+        val returnLogs = g4.e.second
+        val opCats = (DEFAULT_OPERATING_CATEGORIES + JsonCodecs.decodeStrings(kvMap["categories"]?.value ?: "[]"))
+          .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+        val fieldCats = (DEFAULT_FIELD_EXPENSE_CATEGORIES + JsonCodecs.decodeStrings(kvMap["field_expense_categories"]?.value ?: "[]"))
+          .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+        val commCats = (DEFAULT_COMMISSION_CATEGORIES + JsonCodecs.decodeStrings(kvMap["commission_categories"]?.value ?: "[]"))
+          .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+        // One source of truth: every screen/report/metric reads debt computed from live transactions.
+        val liveCustomers = SarimLinkEngine.withLiveDebt(g2.b, g2.c, g3.b)
+        val snap = SarimMetricsEngine.compute(
+          stores = g1.a,
+          materials = g1.b,
+          formulas = g1.d,
+          production = g2.a,
+          sales = g2.c,
+          customers = liveCustomers,
+          entities = g2.d,
+          payments = g2.e,
+          ledger = g3.a,
+          settlements = g3.b,
+          stockTransfers = g3.c,
+          accounts = g4.b,
+          overviewMonths = g4.d.months,
+          factoryBatches = g1.e,
+          storedReps = storedReps,
+        )
+        val pending = runCatching { syncRepo.countPendingSync() }.getOrDefault(0)
+        val failedNow = runCatching { syncRepo.failedOps.list() }.getOrDefault(emptyList())
+        val bin = runCatching { syncRepo.getRecycleBinItems() }.getOrDefault(emptyList())
+        val structSnap = runCatching { syncRepo.getDatabaseStructureSnapshot(lastLiveDiagnostics) }.getOrNull()
+        val struct = structSnap?.collections ?: runCatching { syncRepo.getDatabaseStructure(lastLiveDiagnostics) }.getOrDefault(emptyList())
+
+        ObservedDataBundle(
+          prefs = prefs,
+          isOnline = isNetworkConnected(),
+          pendingSyncCount = pending,
+          failedOps = failedNow,
+          salesReps = snap.repsList,
+          operatingCategories = opCats,
+          fieldExpenseCategories = fieldCats,
+          commissionCategories = commCats,
+          snapshot = snap,
+          stores = g1.a,
+          rawMaterials = g1.b,
+          purchases = g1.c,
+          formulas = g1.d,
+          factoryBatches = g1.e,
+          productionEntries = g2.a,
+          customers = liveCustomers,
+          sales = g2.c,
+          paymentEntities = g2.d,
+          paymentTransactions = g2.e,
+          dailyLedger = g3.a,
+          settlements = g3.b,
+          stockTransfers = g3.c,
+          paymentTransfers = g3.d,
+          mixCalcs = g3.e,
+          approvals = g4.a,
+          accounts = g4.b,
+          recycleBinItems = bin,
+          dbStructure = struct,
+          dbStructureSnapshot = structSnap,
+          returnLogs = returnLogs,
+          lastUpdatedMillis = System.currentTimeMillis(),
+        )
+      }
+        .flowOn(Dispatchers.Default)
+        .catch { err ->
+          if (err is CancellationException) throw err
+          postStatus(err.localizedMessage ?: "Error refreshing business data")
+        }
+        .collect { bundle ->
+          // Web `updateFormulaInventory`: formula units are derived from batches + production, so re-derive them
+          // whenever either list (or the stored numbers) changes. A no-op when nothing differs.
+          val unitsSig = bundle.factoryBatches.sumOf { (it.id.hashCode() + it.unitsProduced.hashCode() + (if (it.isDeleted) 7 else 0)).toLong() } +
+            bundle.productionEntries.sumOf { (it.id.hashCode() + it.formulaUnitsUsed.hashCode() + (if (it.isDeleted || it.isReturn) 11 else 0)).toLong() } +
+            bundle.formulas.sumOf { (it.id.hashCode() + it.unitsAvailable.hashCode() + it.unitsUsed.hashCode()).toLong() }
+          if (unitsSig != lastUnitsSig) {
+            lastUnitsSig = unitsSig
+            viewModelScope.launch(Dispatchers.IO) {
+              runCatching { repository.reconcileFormulaUnits() }
+            }
+          }
+          _uiState.update { current ->
+            current.copy(
+              prefs = bundle.prefs,
+              isOnline = bundle.isOnline,
+              pendingSyncCount = bundle.pendingSyncCount,
+              failedOps = bundle.failedOps,
+              showFailedOps = current.showFailedOps && bundle.failedOps.isNotEmpty(),
+              salesReps = bundle.salesReps,
+              operatingCategories = bundle.operatingCategories,
+              fieldExpenseCategories = bundle.fieldExpenseCategories,
+              commissionCategories = bundle.commissionCategories,
+              snapshot = bundle.snapshot,
+              stores = bundle.stores,
+              rawMaterials = bundle.rawMaterials,
+              purchases = bundle.purchases,
+              formulas = bundle.formulas,
+              factoryBatches = bundle.factoryBatches,
+              productionEntries = bundle.productionEntries,
+              customers = bundle.customers,
+              sales = bundle.sales,
+              paymentEntities = bundle.paymentEntities,
+              paymentTransactions = bundle.paymentTransactions,
+              dailyLedger = bundle.dailyLedger,
+              settlements = bundle.settlements,
+              stockTransfers = bundle.stockTransfers,
+              paymentTransfers = bundle.paymentTransfers,
+              mixCalcs = bundle.mixCalcs,
+              approvals = bundle.approvals,
+              accounts = bundle.accounts,
+              recycleBinItems = bundle.recycleBinItems,
+              dbStructure = bundle.dbStructure,
+              dbStructureSnapshot = bundle.dbStructureSnapshot,
+              returnLogs = bundle.returnLogs,
+              lastUpdatedMillis = bundle.lastUpdatedMillis,
+            )
+          }
+        }
+    }
+  }
+
+  fun dismissSplash() {
+    viewModelScope.launch {
+      val user = cloud.currentSyncUser()
+      val cached = appPrefs.readCachedAccountSession()
+      val hasValidCached = cached != null && cached.uid.isNotBlank() && cached.approved
+      val online = isNetworkConnected()
+      // Compulsory initial login: only allow entering without a live auth user when there is
+      // already an approved prior login session and we are offline / hit an auth problem.
+      val canEnterWorkspace = user != null || (hasValidCached && !online)
+      val prefs = _uiState.value.prefs
+      if (!canEnterWorkspace && prefs.offlineModeActive) {
+        runCatching { appPrefs.setOfflineMode(false) }
+      }
+      val lockNeeded = prefs.fingerprintLockEnabled && canEnterWorkspace
+      val cachedRoles = if (canEnterWorkspace) {
+        cached?.let { RolesHelper.toUserRoleSet(it.roles, it.legacy) } ?: setOf(UserRole.ADMIN)
+      } else {
+        setOf(UserRole.ADMIN)
+      }
+      SarimUuid.currentAppMode = SarimUuid.deriveAppMode(RolesHelper.fromUserRoleSet(cachedRoles))
+      SarimUuid.assignedManagerName = if (canEnterWorkspace) {
+        cached?.takeIf { !it.legacy }?.name?.trim()?.takeIf { it.isNotBlank() }
+      } else {
+        null
+      }
+      if (deviceId.isBlank()) {
+        deviceId = uuidRegistry.loadOrInitDeviceId(cached?.ts)
+      }
+      val display = if (canEnterWorkspace) {
+        (cached?.name?.takeIf { it.isNotBlank() }
+          ?: user?.displayName
+          ?: user?.email?.substringBefore("@")
+          ?: "GULL AND ZUBAIR").uppercase()
+      } else {
+        "GULL AND ZUBAIR"
+      }
+      _uiState.update { current ->
+        val allowedTabs = current.copy(activeRoles = cachedRoles).visibleTabs()
+        val nextTab = if (current.activeTab in allowedTabs) current.activeTab else allowedTabs.first()
+        current.copy(
+          showSplash = false,
+          isOnline = online,
+          isAuthenticated = canEnterWorkspace,
+          isOfflineSession = canEnterWorkspace && user == null,
+          isLockedByFingerprint = lockNeeded,
+          currentUid = if (canEnterWorkspace) (user?.uid ?: cached?.uid.orEmpty()) else "",
+          workspaceOwnerUid = if (canEnterWorkspace) cached?.ownerUid else null,
+          isLegacyAccount = if (canEnterWorkspace) (cached?.legacy ?: false) else false,
+          activeRoles = cachedRoles,
+          activeTab = nextTab,
+          activeRoute = if (current.activeStandalone == null) SarimRoute.routeForTab(nextTab) else current.activeRoute,
+          signedInDisplayName = display,
+          signedInEmail = if (canEnterWorkspace) (user?.email ?: cached?.email ?: prefs.savedEmail) else prefs.savedEmail,
+        )
+      }
+    }
+  }
+
+  private suspend fun handleSessionDenied(reason: String) {
+    sessionVerifiedOnline = false
+    cloud.stopRealtimeListeners()
+    cloud.clearCachedWorkspace()
+    activeListenerKey = null
+    lastInitialSyncedUid = null
+    runCatching { appPrefs.clearAccountSession() }
+    _uiState.update {
+      it.copy(
+        isAuthenticated = false,
+        isOfflineSession = false,
+        currentUid = "",
+        workspaceOwnerUid = null,
+        activeStandalone = null,
+        authErrorMessage = reason,
+      )
+    }
+    runCatching { onSignOutCallback?.invoke() }
+  }
+
+  fun onFirebaseAuthChanged(user: SyncUser?) {
+    currentFirebaseUser = user
+    platform.setBackgroundSyncEnabled(user != null)
+    if (user == null) {
+      sessionVerifiedOnline = false
+      lastInitialSyncedUid = null
+      activeListenerKey = null
+      cloud.stopRealtimeListeners()
+      cloud.clearCachedWorkspace()
+      if (!_uiState.value.isOfflineSession && _uiState.value.isAuthenticated) {
+        _uiState.update {
+          it.copy(
+            isAuthenticated = false,
+            currentUid = "",
+            workspaceOwnerUid = null,
+            activeStandalone = null,
+          )
+        }
+      }
+      return
+    }
+
+    viewModelScope.launch {
+      val result = cloud.checkUserApprovedAndLoadSession(user, isNetworkConnected())
+      when (result) {
+        is SessionCheckResult.Allowed -> {
+          applyApprovedSession(user, result.session)
+        }
+        is SessionCheckResult.Denied -> {
+          handleSessionDenied(result.reason)
+        }
+        SessionCheckResult.OfflineFallback -> {
+          restoreSessionOfflineFallback(user)
+        }
+      }
+    }
+  }
+
+  private suspend fun applyApprovedSession(user: SyncUser, info: AccountSessionInfo) {
+    sessionVerifiedOnline = true
+    val existingStart = runCatching { appPrefs.getSessionStartMillis() }.getOrDefault(0L)
+    val startMs = if (existingStart > 0L) existingStart else System.currentTimeMillis()
+    runCatching {
+      appPrefs.saveAccountSession(info)
+      appPrefs.setOfflineMode(false)
+      if (existingStart <= 0L) appPrefs.setSessionStartMillis(startMs)
+    }
+
+    val roles = RolesHelper.toUserRoleSet(info.roles, info.legacy)
+    SarimUuid.currentAppMode = SarimUuid.deriveAppMode(RolesHelper.fromUserRoleSet(roles))
+    SarimUuid.assignedManagerName = info.takeIf { !it.legacy }?.name?.trim()?.takeIf { it.isNotBlank() }
+    deviceId = uuidRegistry.loadOrInitDeviceId(startMs)
+    val display = info.name.ifBlank { user.email?.substringBefore("@") ?: "GULL AND ZUBAIR" }.uppercase()
+    _uiState.update { current ->
+      val allowedTabs = current.copy(activeRoles = roles).visibleTabs()
+      val nextTab = if (current.activeTab in allowedTabs) current.activeTab else allowedTabs.first()
+      current.copy(
+        isOnline = isNetworkConnected(),
+        isAuthenticated = true,
+        isOfflineSession = false,
+        currentUid = info.uid,
+        workspaceOwnerUid = info.ownerUid,
+        isLegacyAccount = info.legacy,
+        sessionStartMillis = startMs,
+        authErrorMessage = null,
+        signedInDisplayName = display,
+        signedInEmail = info.email.ifBlank { user.email.orEmpty() },
+        activeRoles = roles,
+        activeTab = nextTab,
+        activeRoute = if (current.activeStandalone == null) SarimRoute.routeForTab(nextTab) else current.activeRoute,
+      )
+    }
+
+    ensureRealtimeListenersForSession(info)
+    if (UserRole.ADMIN in roles && isNetworkConnected()) {
+      refreshAccounts()
+    }
+    if (lastInitialSyncedUid != user.uid && isNetworkConnected()) {
+      lastInitialSyncedUid = user.uid
+      syncDataSilently()
+    }
+  }
+
+  private suspend fun restoreSessionOfflineFallback(user: SyncUser) {
+    sessionVerifiedOnline = false
+    val email = (user.email ?: "").trim().lowercase()
+    val cached = appPrefs.readCachedAccountSession()
+    if (cached != null && !cached.approved && (cached.uid == user.uid || cached.email.equals(email, ignoreCase = true))) {
+      runCatching { appPrefs.clearAccountSession() }
+      _uiState.update {
+        it.copy(
+          isAuthenticated = false,
+          isOfflineSession = false,
+          currentUid = "",
+          authErrorMessage = "Access denied. Your account has been suspended. Contact the administrator.",
+        )
+      }
+      runCatching { onSignOutCallback?.invoke() }
+      return
+    }
+
+    val info = if (cached != null && (cached.uid == user.uid || cached.email.equals(email, ignoreCase = true))) {
+      cached
+    } else {
+      val localAcct = _uiState.value.accounts.firstOrNull {
+        it.uid == user.uid || (email.isNotBlank() && it.email.equals(email, ignoreCase = true))
+      }
+      if (localAcct != null && !localAcct.approved) {
+        _uiState.update {
+          it.copy(
+            isAuthenticated = false,
+            authErrorMessage = "Access denied. Your account has been suspended. Contact the administrator.",
+          )
+        }
+        runCatching { onSignOutCallback?.invoke() }
+        return
+      }
+      val parsedRoles = localAcct?.let { RolesHelper.parseRolesCsv(it.rolesCsv) } ?: listOf("admin")
+      AccountSessionInfo(
+        uid = user.uid,
+        email = email,
+        name = localAcct?.name ?: user.displayName ?: email.substringBefore("@").ifBlank { "GULL AND ZUBAIR" },
+        roles = parsedRoles,
+        ownerUid = localAcct?.ownerUid?.takeIf { it.isNotBlank() },
+        legacy = localAcct == null,
+        approved = true,
+      )
+    }
+
+    val roles = RolesHelper.toUserRoleSet(info.roles, info.legacy)
+    val startMs = runCatching { appPrefs.getSessionStartMillis() }.getOrDefault(0L).takeIf { it > 0L }
+      ?: System.currentTimeMillis()
+    SarimUuid.currentAppMode = SarimUuid.deriveAppMode(RolesHelper.fromUserRoleSet(roles))
+    SarimUuid.assignedManagerName = info.takeIf { !it.legacy }?.name?.trim()?.takeIf { it.isNotBlank() }
+    deviceId = uuidRegistry.loadOrInitDeviceId(startMs)
+    _uiState.update { current ->
+      val allowedTabs = current.copy(activeRoles = roles).visibleTabs()
+      val nextTab = if (current.activeTab in allowedTabs) current.activeTab else allowedTabs.first()
+      current.copy(
+        isOnline = isNetworkConnected(),
+        isAuthenticated = true,
+        isOfflineSession = false,
+        currentUid = info.uid,
+        workspaceOwnerUid = info.ownerUid,
+        isLegacyAccount = info.legacy,
+        sessionStartMillis = startMs,
+        authErrorMessage = null,
+        signedInDisplayName = info.name.uppercase(),
+        signedInEmail = email,
+        activeRoles = roles,
+        activeTab = nextTab,
+        activeRoute = if (current.activeStandalone == null) SarimRoute.routeForTab(nextTab) else current.activeRoute,
+      )
+    }
+  }
+
+  private fun ensureRealtimeListenersForSession(info: AccountSessionInfo) {
+    val wsUid = info.ownerUid?.takeIf { it.isNotBlank() } ?: info.uid
+    val derived = RolesHelper.deriveSession(if (info.legacy && info.roles.isEmpty()) listOf("admin") else info.roles)
+    val isAdmin = derived.mode == "admin"
+    val isGated = !isAdmin && !info.ownerUid.isNullOrBlank()
+    val key = "${info.uid}|$wsUid|$isAdmin|$isGated"
+    if (activeListenerKey == key) return
+    activeListenerKey = key
+    cloud.startRealtimeListeners(
+      selfUid = info.uid,
+      wsUid = wsUid,
+      selfEmail = info.email,
+      isAdmin = isAdmin,
+      isGated = isGated,
+      callbacks = realtimeCallbacks,
+    )
+  }
+
+  private suspend fun applyLiveSessionUpdate(info: AccountSessionInfo) {
+    val prev = _uiState.value
+    if (prev.currentUid != info.uid) return
+    val nextRoles = RolesHelper.toUserRoleSet(info.roles, info.legacy)
+    val rolesChanged = nextRoles != prev.activeRoles
+    SarimUuid.currentAppMode = SarimUuid.deriveAppMode(RolesHelper.fromUserRoleSet(nextRoles))
+    SarimUuid.assignedManagerName = info.takeIf { !it.legacy }?.name?.trim()?.takeIf { it.isNotBlank() }
+    runCatching { appPrefs.saveAccountSession(info) }
+    val nextDisplay = info.name.ifBlank { prev.signedInDisplayName }.uppercase()
+    _uiState.update { current ->
+      val allowedTabs = current.copy(activeRoles = nextRoles).visibleTabs()
+      val nextTab = if (current.activeTab in allowedTabs) current.activeTab else allowedTabs.first()
+      current.copy(
+        activeRoles = nextRoles,
+        workspaceOwnerUid = info.ownerUid,
+        isLegacyAccount = info.legacy,
+        signedInDisplayName = nextDisplay,
+        activeTab = nextTab,
+        activeRoute = if (current.activeStandalone == null) SarimRoute.routeForTab(nextTab) else current.activeRoute,
+      )
+    }
+    ensureRealtimeListenersForSession(info)
+    if (rolesChanged) {
+      val label = RolesHelper.roleNames(if (info.legacy && info.roles.isEmpty()) listOf("admin") else info.roles)
+      postStatus("Your roles were updated: $label")
+      if (UserRole.ADMIN in nextRoles) {
+        refreshAccounts()
+      }
+      syncDataSilently()
+    }
+  }
+
+  private suspend fun performForcedSignOut(reason: String) {
+    pingPullJob?.cancel()
+    sessionVerifiedOnline = false
+    cloud.stopRealtimeListeners()
+    cloud.clearCachedWorkspace()
+    activeListenerKey = null
+    lastInitialSyncedUid = null
+    lastLiveDiagnostics = null
+    SarimUuid.currentAppMode = SarimUuid.MODE_ADMIN
+    SarimUuid.assignedManagerName = null
+    runCatching { appPrefs.clearAccountSession() }
+    runCatching { syncRepo.wipeAllLocalWorkspaceData() }
+    runCatching { uuidRegistry.clearDeviceIdStorage() }
+    deviceId = runCatching { uuidRegistry.loadOrInitDeviceId() }.getOrDefault("")
+    runCatching { repository.initDefaults() }
+    _uiState.update {
+      SarimUiState(
+        showSplash = false,
+        isAuthenticated = false,
+        authErrorMessage = reason,
+        prefs = it.prefs.copy(offlineModeActive = false, cachedSessionJson = "", sessionStartMillis = 0L),
+      )
+    }
+    runCatching { onSignOutCallback?.invoke() }
+  }
+
+  /**
+   * Cached offline fallback is permitted ONLY when an approved prior login session already exists.
+   * Unauthenticated callers cannot bypass initial login.
+   */
+  fun enterOfflineSession(emailHint: String) {
+    viewModelScope.launch {
+      val cached = appPrefs.readCachedAccountSession()
+      val hasValidCached = cached != null && cached.uid.isNotBlank() && cached.approved
+      if (!hasValidCached) {
+        runCatching { appPrefs.setOfflineMode(false) }
+        _uiState.update {
+          it.copy(
+            isAuthenticated = false,
+            isOfflineSession = false,
+            authErrorMessage = "Initial login is required before opening the workspace.",
+          )
+        }
+        return@launch
+      }
+      val resolved = cached
+      val roles = RolesHelper.toUserRoleSet(resolved.roles, resolved.legacy)
+      SarimUuid.currentAppMode = SarimUuid.deriveAppMode(RolesHelper.fromUserRoleSet(roles))
+      SarimUuid.assignedManagerName = resolved.takeIf { !it.legacy }?.name?.trim()?.takeIf { it.isNotBlank() }
+      sessionVerifiedOnline = false
+      if (deviceId.isBlank()) {
+        deviceId = runCatching { uuidRegistry.loadOrInitDeviceId(resolved.ts) }.getOrDefault("")
+      }
+      repository.initDefaults()
+      val cleanEmail = resolved.email.ifBlank { emailHint.trim().lowercase() }
+      val display = resolved.name.ifBlank { cleanEmail.substringBefore("@").ifBlank { "GULL AND ZUBAIR" } }.uppercase()
+      _uiState.update {
+        val allowedTabs = it.copy(activeRoles = roles).visibleTabs()
+        val nextTab = if (it.activeTab in allowedTabs) it.activeTab else allowedTabs.first()
+        it.copy(
+          isOnline = isNetworkConnected(),
+          isAuthenticated = true,
+          isOfflineSession = cloud.currentSyncUser() == null,
+          isLockedByFingerprint = false,
+          currentUid = resolved.uid,
+          workspaceOwnerUid = resolved.ownerUid,
+          isLegacyAccount = resolved.legacy,
+          signedInDisplayName = display,
+          signedInEmail = cleanEmail,
+          activeRoles = roles,
+          activeTab = nextTab,
+          activeRoute = if (it.activeStandalone == null) SarimRoute.routeForTab(nextTab) else it.activeRoute,
+        )
+      }
+    }
+  }
+
+  /** Admin devices register for approval alerts once notifications are allowed (web `registerAdminPush`). */
+  fun registerPush() {
+    val st = _uiState.value
+    if (!st.isAuthenticated || !st.isAdmin || st.isOfflineSession || !isNetworkConnected()) return
+    viewModelScope.launch { runCatching { cloud.registerPushToken() } }
+  }
+
+  private var wasBackgroundedForLock: Boolean = false
+
+  /** Tap on an approval alert (web `openApprovalFromPush`). */
+  fun openApprovalsFromPush() {
+    if (_uiState.value.isAdmin) openStandalone(StandaloneScreen.Approvals)
+  }
+
+  fun consumePendingRecordFocus() {
+    _uiState.update { it.copy(pendingRecordFocus = null) }
+  }
+
+  /** Web `startEdit('payment', id)` from the entity overlay: switch to Payments and open the entry in edit mode. */
+  fun requestPaymentEdit(txId: String) {
+    selectTab(MainTab.PAYMENTS, clearSubScreens = true)
+    _uiState.update { it.copy(pendingPaymentEditId = txId) }
+  }
+
+  /** Transfers are managed on the Payment Transfer screen; close details and open it focused on this transfer. */
+  fun openTransferForEdit(transferId: String) {
+    _uiState.update { it.copy(pendingRecordFocus = PendingRecordFocus("payment_transfer", transferId)) }
+    openStandalone(StandaloneScreen.PaymentTransfer, replaceCurrent = true)
+  }
+
+  /** Customer screen "Edit": switch to the Sales / Rep tab and open the record in its edit form. */
+  fun requestSaleEdit(saleId: String, isRep: Boolean) {
+    selectTab(if (isRep) MainTab.REP_SALES else MainTab.SALES, clearSubScreens = true)
+    _uiState.update { it.copy(pendingSaleEdit = PendingSaleEdit(saleId, isRep)) }
+  }
+
+  fun consumeSaleEditRequest() {
+    _uiState.update { it.copy(pendingSaleEdit = null) }
+  }
+
+  fun consumePaymentEditRequest() {
+    _uiState.update { it.copy(pendingPaymentEditId = null) }
+  }
+
+  fun openNotificationTarget(target: com.example.data.remote.NotificationTarget) {
+    val st = _uiState.value
+    when (target.k) {
+      "view" -> when (target.id) {
+        "approvals" -> openApprovalsFromPush()
+        "recycle-bin" -> openStandalone(StandaloneScreen.RecycleBin)
+        "store-manager" -> openStandalone(StandaloneScreen.StoreManager)
+        "formula-store" -> openStandalone(StandaloneScreen.FormulaStore)
+        "daily-ledger" -> openRoute(SarimRoute.Ledger)
+        "tab:sales" -> selectTab(MainTab.SALES)
+        "tab:rep" -> selectTab(MainTab.REP_SALES)
+        "tab:prod" -> selectTab(MainTab.PRODUCTION)
+        "tab:calc" -> selectTab(MainTab.CALCULATOR)
+        "tab:factory" -> selectTab(MainTab.FACTORY)
+        "tab:payments" -> selectTab(MainTab.PAYMENTS)
+      }
+      "sales", "rep" -> {
+        val isRep = target.k == "rep"
+        val sale = st.sales.firstOrNull { !it.isDeleted && it.id == target.id }
+        if (sale != null && sale.customerId.isNotBlank()) {
+          _uiState.update { it.copy(pendingRecordFocus = PendingRecordFocus(target.k, target.id)) }
+          openStandalone(
+            if (isRep) StandaloneScreen.RepCustomerDetails(sale.customerId)
+            else StandaloneScreen.CustomerDetails(sale.customerId)
+          )
+        } else {
+          selectTab(if (isRep) MainTab.REP_SALES else MainTab.SALES)
+          if (sale == null) postStatus("That transaction is not available locally yet.")
+        }
+      }
+      "clients" -> {
+        val client = st.customers.firstOrNull { !it.isDeleted && it.isRepCustomer && it.id == target.id }
+        if (client != null) {
+          openStandalone(StandaloneScreen.RepCustomerDetails(client.id))
+        } else {
+          selectTab(MainTab.REP_SALES)
+        }
+      }
+      "transactions" -> {
+        val transfer = st.paymentTransfers.firstOrNull {
+          !it.isDeleted && (it.id == target.id || it.outDocId == target.id || it.inDocId == target.id)
+        }
+        if (transfer != null) {
+          _uiState.update { it.copy(pendingRecordFocus = PendingRecordFocus("payment_transfer", transfer.id)) }
+          openStandalone(StandaloneScreen.PaymentTransfer)
+        } else {
+          val tx = st.paymentTransactions.firstOrNull { !it.isDeleted && it.id == target.id }
+          if (tx != null && !tx.entityId.isNullOrBlank()) {
+            _uiState.update { it.copy(pendingRecordFocus = PendingRecordFocus("transactions", tx.id)) }
+            openStandalone(StandaloneScreen.EntityDetails(tx.entityId!!))
+          } else {
+            selectTab(MainTab.PAYMENTS)
+          }
+        }
+      }
+      "expenses" -> {
+        val tx = st.paymentTransactions.firstOrNull {
+          !it.isDeleted && (it.expenseId == target.id || it.id == target.id)
+        }
+        if (tx != null) {
+          if (tx.type == "EXPENSE") {
+            _uiState.update { it.copy(pendingRecordFocus = PendingRecordFocus("expenses", tx.id)) }
+            openStandalone(StandaloneScreen.ExpenseDetails(tx.entityOrExpenseName))
+          } else if (!tx.entityId.isNullOrBlank()) {
+            _uiState.update { it.copy(pendingRecordFocus = PendingRecordFocus("transactions", tx.id)) }
+            openStandalone(StandaloneScreen.EntityDetails(tx.entityId!!))
+          } else {
+            selectTab(MainTab.PAYMENTS)
+          }
+        } else {
+          selectTab(MainTab.PAYMENTS)
+        }
+      }
+      "production" -> {
+        val transfer = st.stockTransfers.firstOrNull {
+          !it.isDeleted && (it.id == target.id || it.outDocId == target.id || it.inDocId == target.id)
+        }
+        if (transfer != null) {
+          _uiState.update { it.copy(pendingRecordFocus = PendingRecordFocus("stock_transfer", transfer.id)) }
+          openStandalone(StandaloneScreen.StockTransfer)
+        } else {
+          _uiState.update { it.copy(pendingRecordFocus = PendingRecordFocus("production", target.id)) }
+          selectTab(MainTab.PRODUCTION)
+        }
+      }
+      "factory" -> {
+        _uiState.update { it.copy(pendingRecordFocus = PendingRecordFocus("factory", target.id)) }
+        selectTab(MainTab.FACTORY)
+      }
+      "calculator" -> {
+        _uiState.update { it.copy(pendingRecordFocus = PendingRecordFocus("calculator", target.id)) }
+        selectTab(MainTab.CALCULATOR)
+      }
+      "daily_ledger" -> {
+        _uiState.update { it.copy(pendingRecordFocus = PendingRecordFocus("daily_ledger", target.id)) }
+        openRoute(SarimRoute.Ledger)
+      }
+    }
+  }
+
+  fun unlockFingerprint() {
+    wasBackgroundedForLock = false
+    _uiState.update { it.copy(isLockedByFingerprint = false) }
+  }
+
+  fun onAppForegroundChanged(foreground: Boolean) {
+    platform.onForegroundChanged(foreground)
+  }
+
+  fun onAppBackgrounded(isChangingConfigurations: Boolean) {
+    if (isChangingConfigurations) return
+    // Leaving the app: upload anything still pending as soon as a connection exists (no-op when nothing is pending).
+    platform.enqueueBackgroundSync()
+    val st = _uiState.value
+    if (!st.isAuthenticated || st.showSplash) return
+    if (com.example.util.AppLockGuard.isSuppressed()) {
+      wasBackgroundedForLock = false
+      return
+    }
+    if (st.prefs.fingerprintLockEnabled) {
+      wasBackgroundedForLock = true
+    }
+  }
+
+  private var balancesRebuilt = false
+
+  fun onAppResumed() {
+    checkDateRollover()
+    val onlineNow = isNetworkConnected()
+    _uiState.update { if (it.isOnline != onlineNow) it.copy(isOnline = onlineNow) else it }
+    if (onlineNow) {
+      viewModelScope.launch { reverifyAndRefreshFromFirestore(minPullIntervalMs = 15_000L) }
+    } else {
+      autoSyncPending()
+    }
+    val st0 = _uiState.value
+    if (!balancesRebuilt && st0.isAuthenticated && !st0.showSplash) {
+      balancesRebuilt = true
+      viewModelScope.launch { runCatching { repository.rebuildCustomerBalances() } }
+    }
+    val suppressed = com.example.util.AppLockGuard.consumeIfSuppressed()
+    val st = _uiState.value
+    if (suppressed) {
+      wasBackgroundedForLock = false
+      return
+    }
+    if (wasBackgroundedForLock) {
+      wasBackgroundedForLock = false
+      if (st.prefs.fingerprintLockEnabled && st.isAuthenticated && !st.showSplash && !st.isLockedByFingerprint) {
+        _uiState.update { it.copy(isLockedByFingerprint = true) }
+      }
+    }
+  }
+
+  fun logout(onPerformFirebaseSignOut: () -> Unit) {
+    logoutPrepJob?.cancel()
+    val st = _uiState.value
+    val onlineNow = isNetworkConnected()
+    val initialPending = st.pendingSyncCount
+    val initialOffline = !st.isOfflineSession && st.isAuthenticated && !onlineNow
+
+    fun buildLogoutDialog(pending: Int, offline: Boolean): AppDialogRequest {
+      val body = when {
+        pending > 0 -> "$pending local change(s) have not been synced to the cloud yet. Signing out will clear local workspace data on this device. Sign out anyway?"
+        offline -> "You are currently offline so cloud sync could not verify pending changes. Signing out will clear local workspace data. Sign out anyway?"
+        else -> "Are you sure you want to sign out of ${st.signedInDisplayName}?"
+      }
+      return AppDialogRequest(
+        title = "Logout",
+        body = body,
+        tone = if (pending > 0 || offline) DialogTone.WARNING else DialogTone.CONFIRM,
+        confirmLabel = "Logout",
+        onConfirm = {
+          logoutPrepJob?.cancel()
+          logoutPrepJob = null
+          viewModelScope.launch {
+            withTimeoutOrNull(2_500L) { runCatching { cloud.removePushToken() } }
+            pingPullJob?.cancel()
+            sessionVerifiedOnline = false
+            cloud.stopRealtimeListeners()
+            cloud.clearCachedWorkspace()
+            activeListenerKey = null
+            lastInitialSyncedUid = null
+            lastLiveDiagnostics = null
+            SarimUuid.currentAppMode = SarimUuid.MODE_ADMIN
+            SarimUuid.assignedManagerName = null
+            runCatching { appPrefs.clearAccountSession() }
+            runCatching { syncRepo.wipeAllLocalWorkspaceData() }
+            runCatching { uuidRegistry.clearDeviceIdStorage() }
+            deviceId = runCatching { uuidRegistry.loadOrInitDeviceId() }.getOrDefault("")
+            runCatching { repository.initDefaults() }
+            runCatching { onPerformFirebaseSignOut() }
+            _uiState.update { current ->
+              SarimUiState(
+                showSplash = false,
+                isAuthenticated = false,
+                prefs = current.prefs.copy(offlineModeActive = false, cachedSessionJson = "", sessionStartMillis = 0L),
+              )
+            }
+          }
+        },
+      )
+    }
+
+    val shownDialog = buildLogoutDialog(initialPending, initialOffline)
+    showDialog(shownDialog)
+
+    logoutPrepJob = viewModelScope.launch {
+      var pending = runCatching { syncRepo.countPendingSync() }.getOrDefault(initialPending)
+      var syncIncompleteOffline = initialOffline
+      if (pending > 0 && !st.isOfflineSession && st.isAuthenticated && isNetworkConnected()) {
+        val synced = withTimeoutOrNull(8_000L) {
+          syncRepo.syncWithFirestore(isGated = st.isGatedSession, session = currentSessionInfo())
+        }
+        if (synced == null || synced.isFailure) {
+          syncIncompleteOffline = true
+        }
+        pending = runCatching { syncRepo.countPendingSync() }.getOrDefault(pending)
+      }
+      if (pending != initialPending || syncIncompleteOffline != initialOffline) {
+        val updated = buildLogoutDialog(pending, syncIncompleteOffline)
+        _uiState.update { cur ->
+          if (cur.activeDialog === shownDialog) cur.copy(activeDialog = updated) else cur
+        }
+      }
+    }
+  }
+
+  // =====================================================================
+  // App Accounts Management (mirrors app-accounts.screen.html)
+  // =====================================================================
+
+  fun refreshAccounts() {
+    val wsUid = workspaceRootUid()
+    if (wsUid.isBlank() || !_uiState.value.isAdmin || !isNetworkConnected()) return
+    viewModelScope.launch {
+      cloud.loadWorkspaceAccounts(wsUid).getOrNull()?.let { list ->
+        syncRepo.replaceAccountsFromCloud(list)
+        refreshDiagnostics()
+      }
+    }
+  }
+
+  fun submitNewAccount(
+    email: String,
+    password: String,
+    name: String,
+    roles: Set<UserRole>,
+    onClearForm: () -> Unit,
+  ) {
+    if (!_uiState.value.isAdmin) {
+      postStatus("Only admins can manage accounts")
+      return
+    }
+    if (!isNetworkConnected()) {
+      showDialog(AppDialogRequest("Offline", "Internet connection is required to add or link accounts.", tone = DialogTone.WARNING, cancelLabel = null))
+      return
+    }
+    val wsUid = workspaceRootUid()
+    if (wsUid.isBlank()) return
+    val roleKeys = RolesHelper.fromUserRoleSet(roles)
+    if (roleKeys.isEmpty()) {
+      showDialog(AppDialogRequest("Role Required", "Pick at least one role for this account.", tone = DialogTone.ERROR, cancelLabel = null))
+      return
+    }
+
+    viewModelScope.launch {
+      _uiState.update { it.copy(isAccountActionBusy = true) }
+      try {
+        val prepRes = cloud.prepareAdminAccount(email, password, name, roleKeys, wsUid)
+        prepRes.fold(
+          onSuccess = { prep ->
+            when (prep) {
+              is AdminAccountPrepareResult.Blocked -> {
+                showDialog(AppDialogRequest(prep.title, prep.message, tone = DialogTone.ERROR, cancelLabel = null))
+              }
+              is AdminAccountPrepareResult.NeedsAdoptConfirm -> {
+                showDialog(
+                  AppDialogRequest(
+                    title = "Existing Login Found",
+                    body = "The email ${prep.email} already has a login. Add it to this workspace with roles: ${RolesHelper.roleNames(prep.roles)}?",
+                    tone = DialogTone.CONFIRM,
+                    confirmLabel = "Add to Workspace",
+                    onConfirm = {
+                      viewModelScope.launch {
+                        finalizeAccountAndSync(prep.uid, prep.email, prep.name, prep.roles, wsUid, onClearForm)
+                      }
+                    },
+                  )
+                )
+              }
+              is AdminAccountPrepareResult.Ready -> {
+                finalizeAccountAndSync(prep.uid, prep.email, prep.name, prep.roles, wsUid, onClearForm)
+              }
+            }
+          },
+          onFailure = { err ->
+            showDialog(AppDialogRequest("Add Account Failed", err.message ?: "Unable to add account.", tone = DialogTone.ERROR, cancelLabel = null))
+          },
+        )
+      } finally {
+        _uiState.update { it.copy(isAccountActionBusy = false) }
+      }
+    }
+  }
+
+  private suspend fun finalizeAccountAndSync(
+    uid: String,
+    email: String,
+    name: String,
+    roles: List<String>,
+    wsUid: String,
+    onClearForm: () -> Unit,
+  ) {
+    _uiState.update { it.copy(isAccountActionBusy = true) }
+    try {
+      val res = cloud.finalizeAdminAccount(uid, email, name, roles, wsUid)
+      res.fold(
+        onSuccess = { acct ->
+          repository.upsertLocalAppAccount(acct)
+          if ("rep" in roles) {
+            repository.ensureRepInList(acct.name)
+            syncRepo.syncWithFirestore(isGated = false, session = currentSessionInfo())
+          }
+          refreshAccounts()
+          refreshDiagnostics()
+          onClearForm()
+          postStatus("Added account (${acct.email})")
+        },
+        onFailure = { err ->
+          showDialog(AppDialogRequest("Save Account Failed", err.message ?: "Unable to save account.", tone = DialogTone.ERROR, cancelLabel = null))
+        },
+      )
+    } finally {
+      _uiState.update { it.copy(isAccountActionBusy = false) }
+    }
+  }
+
+  fun toggleAccountRole(acct: AppAccountEntity, roleKey: String) {
+    if (!_uiState.value.isAdmin) return
+    if (!isNetworkConnected()) {
+      showDialog(AppDialogRequest("No Internet", "Internet connection is required to change roles.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+      return
+    }
+    val targetUid = acct.uid.ifBlank { acct.id }
+    val wsUid = workspaceRootUid()
+    val currentRoles = RolesHelper.parseRolesCsv(acct.rolesCsv)
+    val afterRoles = RolesHelper.toggleRole(currentRoles, roleKey)
+    val isSelf = targetUid == _uiState.value.currentUid
+
+    if ((isSelf || targetUid == wsUid) && "admin" !in afterRoles) {
+      showDialog(
+        AppDialogRequest(
+          title = "Admin Role Required",
+          body = if (targetUid == wsUid && !isSelf) {
+            "The workspace owner's Admin role cannot be removed."
+          } else {
+            "You cannot remove your own Admin role while signed in."
+          },
+          tone = DialogTone.WARNING,
+          cancelLabel = null,
+        )
+      )
+      return
+    }
+
+    viewModelScope.launch {
+      val removingRep = roleKey == "rep" && "rep" !in afterRoles
+      val plan = if (removingRep) {
+        val st = _uiState.value
+        repository.repRemovalPlan(
+          name = acct.name,
+          repsList = st.salesReps,
+          sales = st.sales,
+          customers = st.customers,
+          transactions = st.paymentTransactions,
+        )
+      } else null
+
+      val copy = RolesHelper.describeRoleChange(acct.name, isSelf, roleKey, afterRoles)
+      val extraNote = if (plan != null && plan.blocked) {
+        "\n\nNote: ${acct.name} has ${plan.count} existing sales/client record(s), so their name will remain in historical dropdowns."
+      } else ""
+
+      showDialog(
+        AppDialogRequest(
+          title = copy.title,
+          body = copy.message + extraNote,
+          tone = if (copy.danger) DialogTone.PERMANENT else DialogTone.CONFIRM,
+          confirmLabel = copy.confirmText,
+          onConfirm = {
+          viewModelScope.launch {
+            _uiState.update { it.copy(isAccountActionBusy = true) }
+            try {
+              val res = cloud.adminUpdateAccountRoles(acct, afterRoles, wsUid)
+              res.fold(
+                onSuccess = {
+                  val updated = acct.copy(
+                    rolesCsv = afterRoles.joinToString(",") { it.uppercase() },
+                    syncPending = false,
+                  )
+                  repository.upsertLocalAppAccount(updated)
+                  if ("rep" in afterRoles) {
+                    repository.ensureRepInList(acct.name)
+                    syncRepo.syncWithFirestore(isGated = false, session = currentSessionInfo())
+                  } else if (plan != null && plan.remove) {
+                    repository.dropRepFromList(acct.name)
+                    syncRepo.syncWithFirestore(isGated = false, session = currentSessionInfo())
+                  }
+                  if (isSelf) {
+                    val updatedSession = currentSessionInfo()?.copy(roles = afterRoles, legacy = false)
+                    if (updatedSession != null) applyLiveSessionUpdate(updatedSession)
+                  }
+                  refreshAccounts()
+                  postStatus("Updated roles for ${acct.name}")
+                },
+                onFailure = { err ->
+                  showDialog(AppDialogRequest("Role Update Failed", err.message ?: "Unable to update roles.", tone = DialogTone.ERROR, cancelLabel = null))
+                },
+              )
+            } finally {
+              _uiState.update { it.copy(isAccountActionBusy = false) }
+            }
+          }
+          },
+        )
+      )
+    }
+  }
+
+  fun toggleAccountSuspension(acct: AppAccountEntity) {
+    if (!_uiState.value.isAdmin) return
+    if (!isNetworkConnected()) {
+      showDialog(AppDialogRequest("No Internet", "Internet connection is required to change account status.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+      return
+    }
+    val wsUid = workspaceRootUid()
+    val targetUid = acct.uid.ifBlank { acct.id }
+    if (targetUid == wsUid || targetUid == _uiState.value.currentUid) {
+      showDialog(AppDialogRequest("Action Blocked", "You cannot suspend the workspace owner or your active account.", tone = DialogTone.WARNING, cancelLabel = null))
+      return
+    }
+    val nextApproved = !acct.approved
+    showDialog(
+      AppDialogRequest(
+        title = if (nextApproved) "Reinstate Account" else "Suspend Account",
+        body = if (nextApproved) {
+          "Restore sign-in access for ${acct.name} (${acct.email})?"
+        } else {
+          "Suspend ${acct.name} (${acct.email})? They will be signed out immediately and blocked until reinstated."
+        },
+        tone = if (nextApproved) DialogTone.CONFIRM else DialogTone.PERMANENT,
+        confirmLabel = if (nextApproved) "Reinstate" else "Suspend",
+        onConfirm = {
+          viewModelScope.launch {
+            _uiState.update { it.copy(isAccountActionBusy = true) }
+            try {
+              cloud.adminToggleAccountApproval(acct, nextApproved, wsUid).fold(
+                onSuccess = {
+                  repository.upsertLocalAppAccount(acct.copy(approved = nextApproved, syncPending = false))
+                  refreshAccounts()
+                  postStatus(if (nextApproved) "Reinstated ${acct.name}" else "Suspended ${acct.name}")
+                },
+                onFailure = { err ->
+                  showDialog(AppDialogRequest("Update Failed", err.message ?: "Unable to update status.", tone = DialogTone.ERROR, cancelLabel = null))
+                },
+              )
+            } finally {
+              _uiState.update { it.copy(isAccountActionBusy = false) }
+            }
+          }
+        },
+      )
+    )
+  }
+
+  fun removeAccount(acct: AppAccountEntity) {
+    if (!_uiState.value.isAdmin) return
+    if (!isNetworkConnected()) {
+      showDialog(AppDialogRequest("No Internet", "Internet connection is required to remove accounts.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+      return
+    }
+    val wsUid = workspaceRootUid()
+    val targetUid = acct.uid.ifBlank { acct.id }
+    if (targetUid == wsUid || targetUid == _uiState.value.currentUid) {
+      showDialog(AppDialogRequest("Action Blocked", "You cannot remove the workspace owner or your active account.", tone = DialogTone.WARNING, cancelLabel = null))
+      return
+    }
+    viewModelScope.launch {
+      val st = _uiState.value
+      val plan = repository.repRemovalPlan(
+        name = acct.name,
+        repsList = st.salesReps,
+        sales = st.sales,
+        customers = st.customers,
+        transactions = st.paymentTransactions,
+      )
+      val note = if (plan.blocked) {
+        "\n\nExisting historical records (${plan.count}) for ${acct.name} remain preserved."
+      } else ""
+
+      showDialog(
+        AppDialogRequest(
+          title = "Remove Account",
+          body = "Permanently remove ${acct.name} (${acct.email}) from this workspace?$note",
+          tone = DialogTone.PERMANENT,
+          confirmLabel = "Remove",
+          onConfirm = {
+          viewModelScope.launch {
+            _uiState.update { it.copy(isAccountActionBusy = true) }
+            try {
+              cloud.adminRemoveAccount(acct, wsUid).fold(
+                onSuccess = {
+                  repository.deleteLocalAppAccount(acct.id)
+                  if (plan.remove) {
+                    repository.dropRepFromList(acct.name)
+                    syncRepo.syncWithFirestore(isGated = false, session = currentSessionInfo())
+                  }
+                  refreshAccounts()
+                  postStatus("Removed ${acct.name}")
+                },
+                onFailure = { err ->
+                  showDialog(AppDialogRequest("Remove Account Failed", err.message ?: "Unable to remove account.", tone = DialogTone.ERROR, cancelLabel = null))
+                },
+              )
+            } finally {
+              _uiState.update { it.copy(isAccountActionBusy = false) }
+            }
+          }
+          },
+        )
+      )
+    }
+  }
+
+  // =====================================================================
+  // Pending Approvals & Financial Year Close Broadcast
+  // =====================================================================
+
+  suspend fun resolveApproval(req: ApprovalRequestEntity, approved: Boolean) {
+    resolveApprovals(listOf(req), approved)
+  }
+
+  suspend fun resolveApprovals(reqs: List<ApprovalRequestEntity>, approved: Boolean) {
+    if (!isNetworkConnected()) {
+      showDialog(AppDialogRequest("No Internet", "Internet is required to approve or discard actions.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+      throw IllegalStateException("Internet is required to approve or discard actions.")
+    }
+    val st = _uiState.value
+    val res = syncRepo.resolveApprovals(
+      items = reqs,
+      approved = approved,
+      deciderUid = st.currentUid,
+      deciderName = st.signedInDisplayName,
+    )
+    if (res.isFailure) {
+      throw res.exceptionOrNull() ?: IllegalStateException("Failed to resolve approval request(s).")
+    }
+    refreshDiagnostics()
+  }
+
+  val backupService = SarimBackupService(syncRepo, repository, dao, cloud)
+
+  /** (email, uid) the encrypted backups are tied to, same as the web app's `currentUser`. */
+  fun backupIdentity(): Pair<String, String> = _uiState.value.signedInEmail to _uiState.value.currentUid
+
+  private fun cloudAvailable(): Boolean = !_uiState.value.isOfflineSession && isNetworkConnected()
+
+  private suspend fun broadcastYearSignal(type: String) {
+    val now = System.currentTimeMillis()
+    val st = _uiState.value
+    val activeDevId = deviceId.ifBlank { uuidRegistry.loadOrInitDeviceId() }.also { deviceId = it }
+    val (fyCount, _, _) = repository.readYearCloseMeta()
+    runCatching { appPrefs.setLastHandledYearCloseSignal(now) }
+    cloud.pushSingletonDoc(
+      SarimWebSchema.COL_SETTINGS,
+      "yearCloseSignal",
+      SarimWebSchema.yearCloseSignalPayload(type = type, triggeredAt = now, triggeredBy = activeDevId, fyCloseCount = fyCount),
+    )
+    syncRepo.syncWithFirestore(isGated = st.isGatedSession, session = currentSessionInfo())
+  }
+
+  /** Web "Close Financial Year": encrypted backup, merge into opening balances, cloud update, broadcast. */
+  suspend fun closeFinancialYearSecure(
+    password: String,
+    onStage: (String, Float) -> Unit,
+    onBackupReady: suspend (ByteArray) -> Unit,
+  ): CloseYearResult {
+    val (email, uid) = backupIdentity()
+    val online = cloudAvailable()
+    val result = backupService.closeFinancialYear(email, password, uid, online, onStage, onBackupReady)
+    if (online) broadcastYearSignal("close")
+    refreshDiagnostics()
+    return result
+  }
+
+  suspend fun restoreMergeSecure(preview: BackupPreview): RestoreSummary {
+    val summary = backupService.applyMergeRestore(preview)
+    refreshDiagnostics()
+    return summary
+  }
+
+  suspend fun restoreYearCloseSecure(preview: BackupPreview, honourDeletions: Boolean): RestoreSummary {
+    val online = cloudAvailable()
+    val summary = backupService.applyYearCloseRestore(preview, honourDeletions, online)
+    if (online) broadcastYearSignal("restore")
+    refreshDiagnostics()
+    return summary
+  }
+
+  // =====================================================================
+  // Navigation, Preferences & Diagnostics
+  // =====================================================================
+
+  fun redactMoney(shown: String, hiddenFallback: String = "••••"): String =
+    if (_uiState.value.hideMoneyFigures) hiddenFallback else shown
+
+  fun requestCancelEdit(hasChanges: Boolean = true, onDiscard: () -> Unit) {
+    if (!hasChanges) {
+      onDiscard()
+      return
+    }
+    showDialog(
+      AppDialogRequest(
+        title = "Discard Changes?",
+        body = "You have unsaved edits. Discard your changes and exit edit mode?",
+        tone = DialogTone.WARNING,
+        confirmLabel = "Discard",
+        cancelLabel = "Keep Editing",
+        onConfirm = { _ -> onDiscard() },
+      )
+    )
+  }
+
+  /**
+   * Web-parity "Save / Update / Send for Approval" confirmation (modules/confirm-guard.js).
+   * Call after validation; [onConfirm] runs only when the person confirms.
+   */
+  fun confirmSave(
+    label: String,
+    details: List<Pair<String, String>> = emptyList(),
+    isUpdate: Boolean = false,
+    verb: String = "Save",
+    warning: String? = null,
+    shareAfterSave: ShareAfterSave? = null,
+    onConfirm: () -> Unit,
+  ) {
+    val gated = _uiState.value.isGatedSession
+    val v = if (isUpdate) "Update" else verb
+    val title = if (gated) "${if (isUpdate) "Send Update for" else "Send for"} Approval: $label?" else "$v $label?"
+    val confirmWord = when {
+      gated -> if (isUpdate) "Send Update for Approval" else "Send for Approval"
+      warning != null -> "$v Anyway"
+      else -> v
+    }
+    val lines = details.mapNotNull { (k, value) ->
+      val t = value.replace(Regex("\\s+"), " ").trim()
+      if (t.isEmpty()) null else "$k: ${if (t.length > 44) t.take(43) + "…" else t}"
+    }
+    val tail = when {
+      gated -> "The admin must approve it before it becomes part of the shared records."
+      isUpdate -> "The existing record will be replaced."
+      lines.isEmpty() -> "Please review the details before continuing."
+      else -> ""
+    }
+    val body = buildString {
+      append(lines.joinToString("\n"))
+      if (tail.isNotEmpty()) { if (isNotEmpty()) append("\n\n"); append(tail) }
+      if (warning != null) { if (isNotEmpty()) append("\n\n"); append("Warning: $warning") }
+    }
+    platform.tapFeedback()
+    showDialog(
+      AppDialogRequest(
+        title = title,
+        body = body,
+        tone = if (warning != null || isUpdate) DialogTone.WARNING else DialogTone.CONFIRM,
+        confirmLabel = confirmWord,
+        onConfirm = { onConfirm() },
+        // A gated session only sends the entry for approval, so there is nothing to invoice yet.
+        checkbox = if (shareAfterSave != null && !gated) DialogCheckbox(
+          label = "Share invoice after saving",
+          checked = platform.getFlag("shareInvoiceAfterSave", false),
+          confirmLabelWhenChecked = "$confirmWord & Share",
+          onChanged = { on ->
+            platform.setFlag("shareInvoiceAfterSave", on)
+            _pendingInvoiceShare.value = if (on) {
+              PendingInvoiceShare(shareAfterSave.kind, shareAfterSave.name.trim(), SarimFormat.dateInput(shareAfterSave.dateEpoch), System.currentTimeMillis())
+            } else null
+          },
+        ) else null,
+      )
+    )
+  }
+
+  private val _incomingBackup = MutableStateFlow<com.example.data.backup.IncomingBackup?>(null)
+  /** A `.gznd` file opened from outside the app; consumed by the Backup & Restore screen. */
+  val incomingBackup: StateFlow<com.example.data.backup.IncomingBackup?> = _incomingBackup
+
+  /** Called once the session is ready: jump to Backup & Restore and start the restore flow. */
+  fun openBackupImport(file: com.example.data.backup.IncomingBackup) {
+    if (_uiState.value.isLockedAccount) {
+      showDialog(AppDialogRequest("Restore Not Available", "Your account can't restore backups.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
+      return
+    }
+    _incomingBackup.value = file
+    openStandalone(StandaloneScreen.BackupRestore)
+  }
+
+  fun consumeIncomingBackup(): com.example.data.backup.IncomingBackup? {
+    val file = _incomingBackup.value
+    _incomingBackup.value = null
+    return file
+  }
+
+  fun selectTab(tab: MainTab, clearSubScreens: Boolean = false) {
+    platform.tapFeedback()
+    val targetRoute = SarimRoute.routeForTab(tab)
+    _uiState.update { it.copy(activeTab = tab, activeRoute = targetRoute, activeStandalone = null) }
+    _navActions.tryEmit(SarimNavAction.Navigate(targetRoute, popUpToStart = true, clearSubScreens = clearSubScreens))
+  }
+
+  fun openRoute(route: SarimRoute) {
+    if (_uiState.value.isLockedAccount && route != SarimRoute.Settings && route != SarimRoute.SoundHaptics &&
+      SarimRoute.tabForRoute(route.route) !in _uiState.value.visibleTabs()
+    ) {
+      postStatus("This section is locked for your account")
+      return
+    }
+    platform.tapFeedback()
+    val matchedTab = SarimRoute.tabForRoute(route.route)
+    _uiState.update {
+      it.copy(
+        activeTab = matchedTab ?: it.activeTab,
+        activeRoute = route.route,
+        activeStandalone = if (route == SarimRoute.Ledger) StandaloneScreen.DailyLedger else null,
+      )
+    }
+    _navActions.tryEmit(SarimNavAction.Navigate(route.route, popUpToStart = route.isPrimaryDestination))
+  }
+
+  fun openStandalone(screen: StandaloneScreen, replaceCurrent: Boolean = false) {
+    val st = _uiState.value
+    // Lock: non-admin accounts can only reach Settings (reps keep their own detail screens).
+    if (st.isLockedAccount && screen !is StandaloneScreen.Settings) {
+      postStatus("Not available for your account")
+      return
+    }
+    val missingId = when (screen) {
+      is StandaloneScreen.CustomerDetails -> screen.customerId.isBlank()
+      is StandaloneScreen.RepCustomerDetails -> screen.customerId.isBlank()
+      is StandaloneScreen.EntityDetails -> screen.entityId.isBlank()
+      is StandaloneScreen.ExpenseDetails -> screen.expenseName.isBlank()
+      else -> false
+    }
+    if (missingId) {
+      postStatus("Record details are unavailable")
+      return
+    }
+    if (_uiState.value.isLockedAccount && screen !is StandaloneScreen.Settings && screen !is StandaloneScreen.SoundHaptics) {
+      postStatus("This section is locked for your account")
+      return
+    }
+    platform.tapFeedback()
+    val targetRoute = SarimRoute.routeForStandalone(screen)
+    _uiState.update { it.copy(activeStandalone = screen, activeRoute = targetRoute) }
+    _navActions.tryEmit(SarimNavAction.Navigate(targetRoute, popUpToStart = false, clearSubScreens = replaceCurrent))
+  }
+
+  fun closeStandalone() {
+    platform.tapFeedback()
+    _uiState.update { it.copy(activeStandalone = null) }
+    _navActions.tryEmit(SarimNavAction.PopBack)
+  }
+
+  fun onNavRouteChanged(route: String?) {
+    if (route.isNullOrBlank()) return
+    val tab = SarimRoute.tabForRoute(route)
+    _uiState.update { current ->
+      current.copy(
+        activeRoute = route,
+        activeTab = tab ?: current.activeTab,
+        activeStandalone = when {
+          tab != null -> null
+          route == SarimRoute.Ledger.route -> StandaloneScreen.DailyLedger
+          else -> current.activeStandalone
+        },
+      )
+    }
+  }
+
+  fun setOverviewRange(range: OverviewRange) {
+    platform.tapFeedback()
+    _uiState.update { it.copy(overviewRange = range) }
+  }
+
+  fun setOverviewPanel(panel: OverviewPanel) {
+    platform.tapFeedback()
+    viewModelScope.launch { runCatching { appPrefs.setOverviewPanel(panel) } }
+  }
+
+  fun cycleTheme() {
+    platform.tapFeedback()
+    viewModelScope.launch { runCatching { appPrefs.cycleTheme(_uiState.value.prefs.themeMode) } }
+  }
+
+  fun toggleFingerprintLock() {
+    platform.tapFeedback()
+    val currentlyEnabled = _uiState.value.prefs.fingerprintLockEnabled
+    if (currentlyEnabled) {
+      showDialog(
+        AppDialogRequest(
+          title = "Remove Biometric Lock",
+          body = "Remove the fingerprint lock from this app?\n• Anyone with access to this device can open the app without biometric verification\n• To re-enable, tap Enable Fingerprint Lock in Settings again\nYour data will not be affected.",
+          tone = DialogTone.PERMANENT,
+          confirmLabel = "Remove Lock",
+          onConfirm = {
+            viewModelScope.launch { runCatching { appPrefs.setFingerprintLock(false) } }
+          },
+        )
+      )
+    } else {
+      viewModelScope.launch {
+        runCatching { appPrefs.setFingerprintLock(true) }
+        postStatus("Biometric Lock Enabled")
+      }
+    }
+  }
+
+  fun setHapticIntensity(intensity: HapticIntensity) {
+    viewModelScope.launch { runCatching { appPrefs.setHaptic(intensity) } }
+  }
+
+  fun setSoundIntensity(intensity: SoundIntensity) {
+    viewModelScope.launch { runCatching { appPrefs.setSound(intensity) } }
+  }
+
+  fun addSnippet(text: String) {
+    val clean = text.trim().take(500)
+    if (clean.isBlank()) return
+    viewModelScope.launch {
+      runCatching {
+        val updated = (listOf(clean) + _uiState.value.prefs.snippets).distinct().take(30)
+        appPrefs.saveSnippets(updated)
+      }
+    }
+  }
+
+  fun showDialog(req: AppDialogRequest) {
+    _uiState.update { it.copy(activeDialog = req) }
+  }
+
+  /**
+   * Closes the dialog. When [expected] is given, only that dialog is closed: a button handler that
+   * opens the next dialog (password prompt after a choice, etc.) must not have it wiped by the
+   * original dialog's own dismiss that runs right after the handler.
+   */
+  fun dismissDialog(expected: AppDialogRequest? = null) {
+    _uiState.update {
+      if (expected != null && it.activeDialog !== expected) it else it.copy(activeDialog = null)
+    }
+  }
+
+  fun openPhotoViewer(uris: List<String>, startIndex: Int = 0) {
+    if (uris.isEmpty()) return
+    _uiState.update { it.copy(photoViewerUris = uris, photoViewerIndex = startIndex.coerceIn(0, uris.lastIndex)) }
+  }
+
+  fun closePhotoViewer() {
+    _uiState.update { it.copy(photoViewerUris = emptyList(), photoViewerIndex = 0) }
+  }
+
+  fun clearStatusMessage() {
+    _uiState.update { it.copy(statusMessage = null) }
+  }
+
+  fun postStatus(msg: String) {
+    _uiState.update { it.copy(statusMessage = msg) }
+    runCatching { platform.notifyStatus(msg) }
+  }
+
+  fun launchSafely(
+    errorTitle: String = "Operation Failed",
+    successMessage: String? = null,
+    onSuccess: (() -> Unit)? = null,
+    onError: (() -> Unit)? = null,
+    block: suspend () -> Unit,
+  ) {
+    viewModelScope.launch {
+      try {
+        block()
+        if (!successMessage.isNullOrBlank()) {
+          postStatus(successMessage)
+        }
+        onSuccess?.invoke()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        onError?.invoke()
+        runCatching { platform.notifyFailure(errorTitle, e.localizedMessage.orEmpty()) }
+        showDialog(
+          AppDialogRequest(
+            title = errorTitle,
+            body = e.localizedMessage ?: "An unexpected error occurred. Your changes were not saved.",
+            confirmLabel = "OK",
+            cancelLabel = null,
+          )
+        )
+      }
+    }
+  }
+
+  private fun syncDataSilently() {
+    viewModelScope.launch {
+      _uiState.update { it.copy(isSyncing = true) }
+      try {
+        val st = _uiState.value
+        val res = syncRepo.syncWithFirestore(isGated = st.isGatedSession, session = currentSessionInfo())
+        if (res.isSuccess) {
+          lastFreshPullAt = System.currentTimeMillis()
+        }
+        runCatching { repository.syncLedgerFromTabs() }
+        refreshDiagnostics()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        // Silent initial background sync keeps local workspace active without blocking UI.
+      } finally {
+        _uiState.update { it.copy(isSyncing = false) }
+      }
+    }
+  }
+
+
+  // ---- Automatic background sync of pending local changes (silent: no dialogs) ----
+  private val autoSyncMutex = kotlinx.coroutines.sync.Mutex()
+  private var autoSyncJob: Job? = null
+  private var autoSyncNetMonitor: AutoCloseable? = null
+
+  private suspend fun reverifyAndRefreshFromFirestore(minPullIntervalMs: Long) {
+    val online = isNetworkConnected()
+    _uiState.update { if (it.isOnline != online) it.copy(isOnline = online) else it }
+    if (!online) return
+    val st = _uiState.value
+    if (!st.isAuthenticated || st.showSplash) return
+
+    val user = currentFirebaseUser ?: cloud.currentSyncUser()
+    if (user == null) {
+      // Auth token/session disappeared; now that network is online, require clean sign-in.
+      if (st.isOfflineSession) {
+        _uiState.update {
+          it.copy(
+            isAuthenticated = false,
+            isOfflineSession = false,
+            authErrorMessage = "Session expired. Please sign in to continue syncing.",
+          )
+        }
+      }
+      return
+    }
+
+    if (!sessionVerifiedOnline || st.isOfflineSession) {
+      when (val res = cloud.checkUserApprovedAndLoadSession(user, true)) {
+        is SessionCheckResult.Allowed -> applyApprovedSession(user, res.session)
+        is SessionCheckResult.Denied -> {
+          handleSessionDenied(res.reason)
+          return
+        }
+        SessionCheckResult.OfflineFallback -> return
+      }
+    } else {
+      currentSessionInfo()?.let { ensureRealtimeListenersForSession(it) }
+    }
+
+    val after = _uiState.value
+    if (after.isAuthenticated && !after.isOfflineSession && !after.isSyncing) {
+      val pending = runCatching { syncRepo.countPendingSync() }.getOrDefault(0)
+      if (pending > 0) {
+        autoSyncPending()
+      } else if (System.currentTimeMillis() - lastFreshPullAt >= minPullIntervalMs) {
+        syncDataSilently()
+      }
+    }
+  }
+
+  /** Pushes pending local changes when signed in and online. Never shows dialogs; failures retry on the next tick. */
+  private fun autoSyncPending() {
+    val st0 = _uiState.value
+    if (!st0.isAuthenticated || st0.isOfflineSession || st0.showSplash || st0.isSyncing) return
+    if (!isNetworkConnected()) return
+    if (!autoSyncMutex.tryLock()) return
+    viewModelScope.launch {
+      try {
+        val pending = runCatching { syncRepo.countPendingSync() }.getOrDefault(0)
+        if (pending <= 0) {
+          _uiState.update { if (it.pendingSyncCount != 0) it.copy(pendingSyncCount = 0) else it }
+          return@launch
+        }
+        val st = _uiState.value
+        val result = syncRepo.syncWithFirestore(isGated = st.isGatedSession, session = currentSessionInfo())
+        if (result.isSuccess) {
+          lastFreshPullAt = System.currentTimeMillis()
+          runCatching { repository.syncLedgerFromTabs() }
+        }
+        refreshDiagnostics()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        // retried automatically on the next tick / network change / resume
+      } finally {
+        autoSyncMutex.unlock()
+      }
+    }
+  }
+
+  private fun startAutoSync() {
+    autoSyncJob?.cancel()
+    autoSyncJob = viewModelScope.launch {
+      // Re-check every 20s: covers changes saved while online and retries after failures.
+      while (true) {
+        delay(20_000L)
+        val onlineNow = isNetworkConnected()
+        _uiState.update { if (it.isOnline != onlineNow) it.copy(isOnline = onlineNow) else it }
+        if (onlineNow) {
+          reverifyAndRefreshFromFirestore(minPullIntervalMs = 60_000L)
+        }
+        val st = _uiState.value
+        if (!balancesRebuilt && st.isAuthenticated && !st.showSplash && !st.isSyncing) {
+          balancesRebuilt = true
+          runCatching { repository.rebuildCustomerBalances() }
+        }
+      }
+    }
+    // Sync right away when pending changes appear or the connection returns.
+    viewModelScope.launch {
+      _uiState
+        .map { it.pendingSyncCount > 0 && it.isAuthenticated && !it.isOfflineSession }
+        .distinctUntilChanged()
+        .filter { it }
+        .collect { delay(1_500L); autoSyncPending() }
+    }
+    autoSyncNetMonitor = runCatching {
+      platform.startNetworkMonitor {
+        viewModelScope.launch {
+          delay(500L)
+          reverifyAndRefreshFromFirestore(minPullIntervalMs = 5_000L)
+        }
+      }
+    }.getOrNull()
+  }
+
+  private fun stopAutoSync() {
+    autoSyncJob?.cancel()
+    runCatching { autoSyncNetMonitor?.close(); autoSyncNetMonitor = null }
+  }
+
+  fun syncDataNow() {
+    if (!isNetworkConnected() && !_uiState.value.isOfflineSession) {
+      showDialog(
+        AppDialogRequest(
+          title = "No Internet",
+          body = "Internet connection is required to sync with cloud. Your changes remain saved locally.",
+          tone = DialogTone.WARNING,
+          confirmLabel = "OK",
+          cancelLabel = null,
+        )
+      )
+      return
+    }
+    viewModelScope.launch {
+      _uiState.update { it.copy(isSyncing = true) }
+      try {
+        val st = _uiState.value
+        val result = syncRepo.syncWithFirestore(isGated = st.isGatedSession, session = currentSessionInfo())
+        result.fold(
+          onSuccess = { count ->
+            lastFreshPullAt = System.currentTimeMillis()
+            runCatching { repository.syncLedgerFromTabs() }
+            refreshDiagnostics()
+            showDialog(
+              AppDialogRequest(
+                title = "Sync Complete",
+                body = when {
+                  st.isGatedSession && count > 0 -> "Submitted $count request(s) for admin approval and refreshed cloud data."
+                  count > 0 -> "Synced $count pending record(s) to cloud."
+                  else -> "All records are up to date."
+                },
+                confirmLabel = "Done",
+                cancelLabel = null,
+              )
+            )
+          },
+          onFailure = { err ->
+            showDialog(
+              AppDialogRequest(
+                title = "Sync Failed",
+                body = err.message ?: "Unable to sync right now. Changes remain saved locally.",
+                confirmLabel = "OK",
+                cancelLabel = null,
+              )
+            )
+          }
+        )
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        showDialog(
+          AppDialogRequest(
+            title = "Sync Failed",
+            body = e.localizedMessage ?: "Unable to sync right now.",
+            confirmLabel = "OK",
+            cancelLabel = null,
+          )
+        )
+      } finally {
+        _uiState.update { it.copy(isSyncing = false) }
+      }
+    }
+  }
+
+  fun openFailedOps() {
+    if (_uiState.value.failedOps.isNotEmpty()) _uiState.update { it.copy(showFailedOps = true) }
+  }
+
+  fun closeFailedOps() {
+    _uiState.update { it.copy(showFailedOps = false) }
+  }
+
+  private fun reloadFailedOps(message: String? = null) {
+    viewModelScope.launch {
+      val failed = runCatching { syncRepo.failedOps.list() }.getOrDefault(emptyList())
+      val pending = runCatching { syncRepo.countPendingSync() }.getOrDefault(0)
+      _uiState.update { it.copy(failedOps = failed, pendingSyncCount = pending, showFailedOps = it.showFailedOps && failed.isNotEmpty()) }
+      message?.let { postStatus(it) }
+    }
+  }
+
+  fun retryFailedOp(id: String) {
+    viewModelScope.launch {
+      val ok = runCatching { syncRepo.failedOps.retry(id) }.getOrDefault(false)
+      reloadFailedOps(if (ok) "Operation re-queued for upload" else null)
+      if (ok && isNetworkConnected() && !_uiState.value.isOfflineSession) syncDataNow()
+    }
+  }
+
+  fun dismissFailedOp(id: String) {
+    viewModelScope.launch {
+      runCatching { syncRepo.failedOps.dismiss(id) }
+      reloadFailedOps("Failed operation dismissed")
+    }
+  }
+
+  fun dismissAllFailedOps() {
+    viewModelScope.launch {
+      runCatching { syncRepo.failedOps.dismissAll() }
+      reloadFailedOps("All failed operations cleared")
+    }
+  }
+
+  /** Writes the failed operations as JSON and opens the share sheet (web "Export JSON"). */
+  fun exportFailedOps() {
+    viewModelScope.launch {
+      val json = runCatching { syncRepo.failedOps.exportJson() }.getOrNull()
+      if (json.isNullOrBlank() || json == "[]") {
+        postStatus("No failed operations to export")
+        return@launch
+      }
+      val name = "failed_operations_${SarimFormat.dateInput(System.currentTimeMillis())}.json"
+      if (!platform.shareTextFile(name, "application/json", "Failed operations", json)) {
+        postStatus("Unable to export failed operations")
+      }
+    }
+  }
+
+  fun refreshDiagnostics(includeCloudDiagnostics: Boolean = false) {
+    viewModelScope.launch {
+      try {
+        if (includeCloudDiagnostics && isNetworkConnected() && !_uiState.value.isOfflineSession) {
+          val wsUid = workspaceRootUid()
+          if (wsUid.isNotBlank()) {
+            cloud.fetchLiveDatabaseDiagnostics(wsUid).getOrNull()?.let { live ->
+              lastLiveDiagnostics = live
+            }
+          }
+        }
+        val pending = syncRepo.countPendingSync()
+        val failed = runCatching { syncRepo.failedOps.list() }.getOrDefault(emptyList())
+        val bin = syncRepo.getRecycleBinItems()
+        val structSnap = syncRepo.getDatabaseStructureSnapshot(lastLiveDiagnostics)
+        _uiState.update {
+          it.copy(
+            isOnline = isNetworkConnected(),
+            pendingSyncCount = pending,
+            failedOps = failed,
+            showFailedOps = it.showFailedOps && failed.isNotEmpty(),
+            recycleBinItems = bin,
+            dbStructure = structSnap.collections,
+            dbStructureSnapshot = structSnap,
+          )
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+      }
+    }
+  }
+
+  suspend fun resolveLedgerTarget(
+    type: String,
+    scope: String,
+    party: String,
+    category: String,
+    overrideChoice: String? = null,
+  ): SarimLinkEngine.LedgerLinkTarget = repository.resolveLedgerTargetForInput(
+    type = type,
+    scope = scope,
+    party = party,
+    category = category,
+    overrideChoice = overrideChoice,
+  )
+
+  suspend fun verifyPasswordForSensitiveAction(password: String): Result<Unit> =
+    syncRepo.run { cloud.verifyCurrentUserPassword(password) }
+
+  fun updateRegisteredAccountPassword(
+    context: Any,
+    credentialManager: Any,
+    acct: AppAccountEntity,
+    currentPassword: String,
+    newPassword: String,
+    onDismissDialog: () -> Unit = {},
+    onInlineError: (String) -> Unit = {},
+  ) {
+    if (!_uiState.value.isAdmin) return
+    if (!isNetworkConnected()) {
+      showDialog(AppDialogRequest("No Internet", "Internet connection is required to update account passwords.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+      return
+    }
+    viewModelScope.launch {
+      _uiState.update { it.copy(isAccountActionBusy = true) }
+      try {
+        when (
+          val res = cloud.adminUpdateRegisteredAccountPassword(
+            context = context,
+            credentialManager = credentialManager,
+            targetAcct = acct,
+            currentPassword = currentPassword,
+            newPassword = newPassword,
+          )
+        ) {
+          is AdminPasswordUpdateResult.Updated -> {
+            onDismissDialog()
+            showDialog(
+              AppDialogRequest(
+                title = "Password Updated",
+                body = "Login password updated for ${acct.name.ifBlank { acct.email }} (${acct.email}). Both Email & Password and Google Sign-In open this account.",
+                tone = DialogTone.SUCCESS,
+                confirmLabel = "OK",
+                cancelLabel = null,
+              )
+            )
+          }
+          is AdminPasswordUpdateResult.NeedsResetEmail -> {
+            onDismissDialog()
+            showDialog(
+              AppDialogRequest(
+                title = "Send Password Reset Email?",
+                body = res.message,
+                tone = DialogTone.WARNING,
+                confirmLabel = "Send Reset Email",
+                onConfirm = { sendAccountPasswordReset(acct) },
+              )
+            )
+          }
+          is AdminPasswordUpdateResult.Failure -> {
+            onInlineError(res.message)
+          }
+        }
+      } finally {
+        _uiState.update { it.copy(isAccountActionBusy = false) }
+      }
+    }
+  }
+
+  // ---- Password reset opened from the email link (App Link) ----
+
+  fun onPasswordResetLink(url: String) {
+    val link = com.example.util.PasswordResetLinks.parse(url) ?: return
+    _uiState.update { it.copy(passwordReset = PasswordResetUi(code = link.oobCode)) }
+    viewModelScope.launch {
+      cloud.verifyPasswordResetCode(link.oobCode).fold(
+        onSuccess = { email ->
+          _uiState.update { st ->
+            st.copy(passwordReset = st.passwordReset?.copy(email = email, stage = PasswordResetStage.READY, message = ""))
+          }
+        },
+        onFailure = { err ->
+          _uiState.update { st ->
+            st.copy(passwordReset = st.passwordReset?.copy(stage = PasswordResetStage.ERROR, message = err.message ?: "This reset link is not valid."))
+          }
+        },
+      )
+    }
+  }
+
+  fun submitPasswordReset(newPassword: String, confirmPassword: String) {
+    val cur = _uiState.value.passwordReset ?: return
+    if (cur.stage == PasswordResetStage.SAVING) return
+    val problem = when {
+      newPassword.length < 6 -> "Password must be at least 6 characters."
+      newPassword != confirmPassword -> "The two passwords do not match."
+      else -> null
+    }
+    if (problem != null) {
+      _uiState.update { it.copy(passwordReset = cur.copy(stage = PasswordResetStage.READY, message = problem)) }
+      return
+    }
+    _uiState.update { it.copy(passwordReset = cur.copy(stage = PasswordResetStage.SAVING, message = "")) }
+    viewModelScope.launch {
+      cloud.confirmPasswordReset(cur.code, newPassword).fold(
+        onSuccess = {
+          _uiState.update { st ->
+            st.copy(passwordReset = st.passwordReset?.copy(stage = PasswordResetStage.DONE, message = "Your password was updated. Sign in with your new password."))
+          }
+        },
+        onFailure = { err ->
+          val msg = err.message ?: "Could not update the password."
+          val expired = msg.contains("expired", true) || msg.contains("invalid", true)
+          _uiState.update { st ->
+            st.copy(passwordReset = st.passwordReset?.copy(stage = if (expired) PasswordResetStage.ERROR else PasswordResetStage.READY, message = msg))
+          }
+        },
+      )
+    }
+  }
+
+  fun dismissPasswordReset() {
+    _uiState.update { it.copy(passwordReset = null) }
+  }
+
+  fun sendAccountPasswordReset(
+    acct: AppAccountEntity,
+    onDismissDialog: () -> Unit = {},
+  ) {
+    if (!_uiState.value.isAdmin) return
+    if (!isNetworkConnected()) {
+      showDialog(AppDialogRequest("No Internet", "Internet connection is required to send a password reset email.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+      return
+    }
+    val email = acct.email.trim().lowercase()
+    if (email.isBlank()) {
+      showDialog(AppDialogRequest("Missing Email", "This registered account does not have an email address.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
+      return
+    }
+    viewModelScope.launch {
+      _uiState.update { it.copy(isAccountActionBusy = true) }
+      try {
+        cloud.sendPasswordReset(email).fold(
+          onSuccess = {
+            onDismissDialog()
+            showDialog(
+              AppDialogRequest(
+                title = "Reset Email Sent",
+                body = "A Firebase password reset link has been sent to $email.",
+                tone = DialogTone.SUCCESS,
+                confirmLabel = "OK",
+                cancelLabel = null,
+              )
+            )
+          },
+          onFailure = { err ->
+            showDialog(
+              AppDialogRequest(
+                title = "Reset Email Failed",
+                body = err.message ?: "Unable to send password reset email to $email.",
+                tone = DialogTone.ERROR,
+                confirmLabel = "OK",
+                cancelLabel = null,
+              )
+            )
+          },
+        )
+      } finally {
+        _uiState.update { it.copy(isAccountActionBusy = false) }
+      }
+    }
+  }
+
+  fun recordCustomerMoneyOut(
+    customer: CustomerEntity,
+    dateEpoch: Long,
+    amount: Double,
+    note: String,
+    addToLedger: Boolean,
+    onDone: () -> Unit = {},
+  ) {
+    if (amount <= 0.0) {
+      showDialog(AppDialogRequest("Invalid Amount", "Enter a positive amount.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
+      return
+    }
+    if (SarimFormat.isFutureDate(dateEpoch)) {
+      showDialog(AppDialogRequest("Invalid Date", "Future dates are refused on customer payouts.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
+      return
+    }
+    launchSafely(
+      errorTitle = "Money Out Failed",
+      successMessage = "Recorded Money Out for ${customer.name}",
+      onSuccess = onDone,
+    ) {
+      repository.saveSaleOrCollection(
+        editingId = null,
+        dateEpoch = dateEpoch,
+        mode = "MONEY_OUT",
+        customerName = customer.name,
+        newCustomerPhone = customer.phone,
+        repName = if (customer.isRepCustomer) customer.repName else "Direct",
+        store = null,
+        quantityKg = 0.0,
+        costPerKg = 0.0,
+        paymentType = "MONEY_OUT",
+        amountReceived = amount,
+        expiredQtyKg = 0.0,
+        returnedQtyKg = 0.0,
+        addToLedger = addToLedger,
+        isRepSale = customer.isRepCustomer,
+        notes = note,
+        customerId = customer.id,
+      )
+    }
+  }
+
+  fun repairSaleLinks() {
+    launchSafely(errorTitle = "Link Repair Failed") {
+      val repaired = repository.repairSaleLinks()
+      postStatus(
+        if (repaired > 0) fixSyncMessage("Repaired $repaired linked sale/collection record(s)") else "All sale/collection links are clean"
+      )
+    }
+  }
+
+  /** Moves old orphan transactions (parent deleted) to the Recycle Bin, reversing their effects. */
+  fun clearOrphanTransactions(olderThanMs: Long = 30L * 24 * 60 * 60 * 1000) {
+    launchSafely(errorTitle = "Orphan Cleanup Failed") {
+      val r = repository.clearOrphanTransactions(olderThanMs)
+      val msg = buildString {
+        append(if (r.cleared > 0) "Cleared ${r.cleared} orphan transaction(s)" else "No orphan transactions found")
+        if (r.relinked > 0) append(" · ${r.relinked} linked record(s) updated")
+        if (r.skipped.isNotEmpty()) append(" · ${r.skipped.size} could not be removed (still in use)")
+      }
+      postStatus(msg)
+    }
+  }
+
+  fun runBalanceCheck() {
+    launchSafely(errorTitle = "Balance Check Failed") {
+      val r = syncRepo.verifyBalances()
+      val lines = r.mismatches.take(8).joinToString("\n") { m ->
+        "• ${m.kind} ${m.name}: stored ${SarimFormat.formatRs(m.stored)} vs live ${SarimFormat.formatRs(m.live)}"
+      }
+      val more = if (r.mismatches.size > 8) "\n…and ${r.mismatches.size - 8} more" else ""
+      showDialog(
+        AppDialogRequest(
+          title = if (r.mismatches.isEmpty()) "Balances Match" else "${r.mismatches.size} Balance Difference(s)",
+          body = "Checked ${r.customersChecked} customers and ${r.entitiesChecked} entities (${r.entitiesSkipped} suppliers/transferred entities skipped)." +
+            if (r.mismatches.isEmpty()) "\n\nStored balances agree with the transactions." else "\n\n$lines$more\n\nScreens already show the live customer figures; customers are corrected automatically once per session.",
+          tone = if (r.mismatches.isEmpty()) DialogTone.SUCCESS else DialogTone.WARNING,
+          confirmLabel = "OK",
+          cancelLabel = null,
+        )
+      )
+    }
+  }
+
+  fun runTimestampCheck() {
+    launchSafely(errorTitle = "Timestamp Check Failed") {
+      val results = syncRepo.verifyTimestamps()
+      val total = results.sumOf { it.total }
+      val issues = results.sumOf { it.issues }
+      val lines = results.joinToString("\n") { r ->
+        if (r.issues == 0) "• ${r.collection}: ${r.total} OK"
+        else "• ${r.collection}: ${r.issues} of ${r.total} need attention (${r.missing} missing, ${r.updatedBeforeCreated} updated before created, ${r.inFuture} in the future)"
+      }
+      showDialog(
+        AppDialogRequest(
+          title = if (issues == 0) "Timestamps Look Good" else "Timestamp Issues Found",
+          body = "Checked $total records.\n\n$lines" + if (issues > 0) "\n\nSync and delta-sync use these times, so re-saving the affected records refreshes them." else "",
+          tone = if (issues == 0) DialogTone.SUCCESS else DialogTone.WARNING,
+          confirmLabel = "OK",
+          cancelLabel = null,
+        )
+      )
+    }
+  }
+
+  fun runDeduplicationCleanup() {
+    launchSafely(errorTitle = "Cleanup Failed") {
+      val removed = syncRepo.deduplicateAllData()
+      refreshDiagnostics()
+      if (removed > 0 && isNetworkConnected() && !_uiState.value.isOfflineSession) {
+        runCatching { syncRepo.syncWithFirestore(isGated = _uiState.value.isGatedSession, session = currentSessionInfo()) }
+      }
+      showDialog(
+        AppDialogRequest(
+          title = "Cleanup Complete",
+          body = if (removed > 0) "Done! $removed duplicate record(s) removed and synced." else "No duplicate records found. All collections are clean.",
+          tone = DialogTone.SUCCESS,
+          confirmLabel = "Done",
+          cancelLabel = null,
+        )
+      )
+    }
+  }
+
+  fun checkDateRollover() {
+    val today = SarimFormat.startOfDay(System.currentTimeMillis())
+    if (_uiState.value.currentLocalDayEpoch != today) {
+      _uiState.update { it.copy(currentLocalDayEpoch = today) }
+    }
+  }
+
+  fun attachGpsAndConfirmCustomerAsync(saleId: String) {
+    viewModelScope.launch(Dispatchers.IO) {
+      val loc = platform.currentLocationOrNull() ?: return@launch
+      val msg = runCatching {
+        repository.patchSaleGpsAndConfirmCustomer(saleId, loc.first, loc.second)
+      }.getOrNull()
+      if (!msg.isNullOrBlank()) {
+        postStatus(msg)
+      }
+    }
+  }
+
+  fun deleteCustomerEditHistoryEntry(customerId: String, index: Int, expected: EditHistoryEntry? = null) {
+    launchSafely(errorTitle = "Delete History Entry Failed", successMessage = "Edit history entry removed") {
+      repository.deleteCustomerEditHistoryEntry(customerId, index, expected)
+    }
+  }
+
+  fun deletePaymentEntityEditHistoryEntry(entityId: String, index: Int, expected: EditHistoryEntry? = null) {
+    launchSafely(errorTitle = "Delete History Entry Failed", successMessage = "Edit history entry removed") {
+      repository.deletePaymentEntityEditHistoryEntry(entityId, index, expected)
+    }
+  }
+
+  /**
+   * Port of the web `syncOutcome` / `syncMessage`: after an Overview fix, say whether it already
+   * reached the person's other devices, is queued for when they are back online, or stays on this device.
+   */
+  private suspend fun fixSyncMessage(base: String): String {
+    val st = _uiState.value
+    if (!st.isAuthenticated || st.isOfflineSession) return "$base on this device"
+    var pending = runCatching { syncRepo.countPendingSync() }.getOrDefault(0)
+    if (isNetworkConnected() && pending > 0) {
+      autoSyncMutex.withLock {
+        runCatching { syncRepo.syncWithFirestore(isGated = st.isGatedSession, session = currentSessionInfo()) }
+      }
+      pending = runCatching { syncRepo.countPendingSync() }.getOrDefault(pending)
+    }
+    return if (!isNetworkConnected() || pending > 0) {
+      "$base. It will sync to your other devices when you are back online"
+    } else {
+      "$base and synced to your other devices"
+    }
+  }
+
+  fun applyAuditFix(
+    finding: AuditFinding,
+    newValueRaw: String,
+    onComplete: (Boolean) -> Unit = {},
+  ) {
+    if (finding.recordType == "LINK_REPAIR" || finding.fixKind == AuditFixKind.LINK_REPAIR) {
+      launchSafely(
+        errorTitle = "Link Repair Failed",
+        onSuccess = { onComplete(true) },
+        onError = { onComplete(false) },
+      ) {
+        repository.applyAuditFix("LINK_REPAIR", finding.recordId, finding.fieldKey, "")
+        postStatus(fixSyncMessage("Repaired sale & collection links"))
+      }
+      return
+    }
+    when (finding.fixKind) {
+      AuditFixKind.NUMBER -> {
+        val valNum = SarimFormat.parseSafeDouble(newValueRaw)
+        val allowNegative = finding.fieldKey == "profit" || finding.fieldKey == "totalProfit"
+        if (valNum == null || (!allowNegative && valNum < 0.0)) {
+          showDialog(
+            AppDialogRequest(
+              "Invalid Value",
+              if (allowNegative) "Enter a valid number." else "Enter a valid non-negative number.",
+              tone = DialogTone.ERROR,
+              confirmLabel = "OK",
+              cancelLabel = null,
+            )
+          )
+          onComplete(false)
+          return
+        }
+        launchSafely(
+          errorTitle = "Audit Fix Failed",
+          onSuccess = { onComplete(true) },
+          onError = { onComplete(false) },
+        ) {
+          val ok = repository.applyAuditFix(finding.recordType, finding.recordId, finding.fieldKey, valNum.toString())
+          if (!ok) throw IllegalStateException("Record could not be updated.")
+          postStatus(fixSyncMessage("Saved"))
+        }
+      }
+      AuditFixKind.DATE -> {
+        val epoch = newValueRaw.toLongOrNull()
+        if (epoch == null || epoch <= 0L) {
+          showDialog(AppDialogRequest("Invalid Date", "Select a valid date.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
+          onComplete(false)
+          return
+        }
+        launchSafely(
+          errorTitle = "Audit Fix Failed",
+          onSuccess = { onComplete(true) },
+          onError = { onComplete(false) },
+        ) {
+          val ok = repository.applyAuditFix(finding.recordType, finding.recordId, finding.fieldKey.ifBlank { "dateEpoch" }, epoch.toString())
+          if (!ok) throw IllegalStateException("Record could not be updated.")
+          postStatus(fixSyncMessage("Saved"))
+        }
+      }
+      AuditFixKind.BOOLEAN,
+      AuditFixKind.SELECT_FORMULA,
+      AuditFixKind.SELECT_ENTITY,
+      AuditFixKind.SELECT_PAY_TYPE,
+      AuditFixKind.NEW_ID -> {
+        if (newValueRaw.isBlank() && finding.fixKind != AuditFixKind.NEW_ID) {
+          showDialog(AppDialogRequest("Selection Required", "Please select a valid value to apply this fix.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
+          onComplete(false)
+          return
+        }
+        launchSafely(
+          errorTitle = "Audit Fix Failed",
+          onSuccess = { onComplete(true) },
+          onError = { onComplete(false) },
+        ) {
+          val ok = repository.applyAuditFix(finding.recordType, finding.recordId, finding.fieldKey, newValueRaw)
+          if (!ok) throw IllegalStateException("Record could not be updated.")
+          postStatus(fixSyncMessage("Saved"))
+        }
+      }
+      AuditFixKind.DELETE_ONLY -> deleteAuditFindingRecord(finding, onComplete = onComplete)
+      AuditFixKind.LINK_REPAIR -> onComplete(false)
+    }
+  }
+
+  fun deleteAuditFindingRecord(
+    finding: AuditFinding,
+    onComplete: (Boolean) -> Unit = {},
+  ) {
+    if (!finding.deletable) {
+      postStatus("This record cannot be deleted directly from audit")
+      onComplete(false)
+      return
+    }
+    launchSafely(
+      errorTitle = "Delete Record Failed",
+      onSuccess = { onComplete(true) },
+      onError = { onComplete(false) },
+    ) {
+      repository.deleteAuditRecord(finding.recordType, finding.recordId)
+      postStatus(fixSyncMessage("Deleted (moved to the Recycle Bin)"))
+    }
+  }
+}
+
+private data class ObservedDataBundle(
+  val prefs: UserPrefs,
+  val isOnline: Boolean,
+  val pendingSyncCount: Int,
+  val failedOps: List<FailedOp>,
+  val salesReps: List<String>,
+  val operatingCategories: List<String>,
+  val fieldExpenseCategories: List<String>,
+  val commissionCategories: List<String>,
+  val snapshot: BusinessSnapshot,
+  val stores: List<StoreEntity>,
+  val rawMaterials: List<RawMaterialEntity>,
+  val purchases: List<RawMaterialPurchaseEntity>,
+  val formulas: List<FormulaEntity>,
+  val factoryBatches: List<FactoryBatchEntity>,
+  val productionEntries: List<ProductionEntryEntity>,
+  val customers: List<CustomerEntity>,
+  val sales: List<SaleTransactionEntity>,
+  val paymentEntities: List<PaymentEntityRecord>,
+  val paymentTransactions: List<PaymentTransactionEntity>,
+  val dailyLedger: List<DailyLedgerEntity>,
+  val settlements: List<CalculatorSettlementEntity>,
+  val stockTransfers: List<StockTransferEntity>,
+  val paymentTransfers: List<PaymentTransferEntity>,
+  val mixCalcs: List<SavedMixCalcEntity>,
+  val approvals: List<ApprovalRequestEntity>,
+  val accounts: List<AppAccountEntity>,
+  val recycleBinItems: List<RecycleBinRecord>,
+  val dbStructure: List<CollectionStats>,
+  val dbStructureSnapshot: DatabaseStructureSnapshot?,
+  val returnLogs: List<ReturnLogEntity>,
+  val lastUpdatedMillis: Long,
+)
+
+private data class Tuple5<A, B, C, D, E>(val a: A, val b: B, val c: C, val d: D, val e: E)
+
+private val DEFAULT_OPERATING_CATEGORIES = listOf("Operating Expense")
+private val DEFAULT_FIELD_EXPENSE_CATEGORIES = listOf("Fuel", "Food", "Toll", "Repair", "Loading")
+private val DEFAULT_COMMISSION_CATEGORIES = listOf("Standard Commission")

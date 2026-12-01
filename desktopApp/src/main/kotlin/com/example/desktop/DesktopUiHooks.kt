@@ -1,0 +1,347 @@
+package com.example.desktop
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.local.JsonCodecs
+import com.example.data.local.ProductionEntryEntity
+import com.example.ui.components.SarimPhotoAttachments
+import com.example.ui.components.SarimPlatformUiHooks
+import com.example.ui.theme.LocalSarimPalette
+import com.example.util.SarimFormat
+import com.example.util.SarimProductionCaptions
+import com.example.util.SarimProductionPhotoShare
+import com.example.util.ShareOutcome
+import java.awt.Color as AwtColor
+import java.awt.Desktop
+import java.awt.FileDialog
+import java.awt.Font as AwtFont
+import java.awt.Frame
+import java.awt.Graphics2D
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.net.URI
+import java.util.Base64
+import javax.imageio.ImageIO
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Installs desktop file dialogs, OSM route map, photo picker, production photo export, and backup persistence. */
+fun installDesktopPlatformUiHooks(home: File = File(System.getProperty("user.home"), ".sarim")) {
+  SarimPhotoAttachments.bar = { photoUris, onAddUris, onClearAll, onViewPhotos, modifier, onError ->
+    DesktopPhotoAttachmentBar(photoUris, onAddUris, onClearAll, onViewPhotos, modifier, onError)
+  }
+
+  SarimProductionPhotoShare.handler = { entries, privacyHidden, resolve ->
+    shareDesktopCaptionedPhotos(home, entries, privacyHidden, resolve)
+  }
+
+  SarimPlatformUiHooks.repMapCard = { mappedPins, dayPinsCount, selectedDateEpoch, selectedPinId, hideMoney, onSelectPin ->
+    DesktopOsmMapCard(
+      mappedPins = mappedPins,
+      dayPinsCount = dayPinsCount,
+      selectedDateEpoch = selectedDateEpoch,
+      selectedPinId = selectedPinId,
+      hideMoney = hideMoney,
+      onSelectPin = onSelectPin,
+    )
+  }
+
+  SarimPlatformUiHooks.rememberLocationSaveRunner = { { after -> after() } }
+  SarimPlatformUiHooks.rememberAddressLocator = { onResult ->
+    { onResult(null, "GPS address lookup is available on mobile devices; enter address manually.") }
+  }
+
+  SarimPlatformUiHooks.rememberBackupFilePicker = { onPicked, onError ->
+    val scope = rememberCoroutineScope()
+    remember {
+      {
+        scope.launch {
+          val picked = withContext(Dispatchers.IO) {
+            runCatching {
+              val dialog = FileDialog(null as Frame?, "Select Encrypted Backup (.gznd)", FileDialog.LOAD).apply {
+                file = "*.gznd;*.gnzd"
+                isVisible = true
+              }
+              val dir = dialog.directory
+              val name = dialog.file
+              if (dir != null && name != null) File(dir, name) else null
+            }
+          }
+          picked.fold(
+            onSuccess = { f ->
+              if (f != null && f.exists()) {
+                val bytes = withContext(Dispatchers.IO) { f.readBytes() }
+                onPicked(f.name, bytes)
+              }
+            },
+            onFailure = { err ->
+              onError(err.message ?: "Unable to open desktop file dialog.")
+            },
+          )
+        }
+      }
+    }
+  }
+
+  SarimPlatformUiHooks.rememberBackupSaver = { preferDownloads, onSaved, onError ->
+    val scope = rememberCoroutineScope()
+    remember(preferDownloads) {
+      { name, bytes ->
+        scope.launch {
+          val result = withContext(Dispatchers.IO) {
+            runCatching {
+              val targetFile = if (preferDownloads) {
+                File(home, "backups").apply { mkdirs() }.let { File(it, name) }
+              } else {
+                val dialog = FileDialog(null as Frame?, "Save Backup File", FileDialog.SAVE).apply {
+                  file = name
+                  isVisible = true
+                }
+                val dir = dialog.directory
+                val pickedName = dialog.file
+                if (dir != null && pickedName != null) {
+                  File(dir, pickedName)
+                } else {
+                  return@runCatching null
+                }
+              }
+              targetFile.writeBytes(bytes)
+              targetFile.absolutePath
+            }
+          }
+          result.fold(
+            onSuccess = { path -> if (path != null) onSaved(path) },
+            onFailure = { err -> onError(err.message ?: "Unable to save backup file.") },
+          )
+        }
+      }
+    }
+  }
+
+  SarimPlatformUiHooks.shareBackupBytes = { fileName, bytes, _ ->
+    runCatching {
+      val dir = File(home, "exports").apply { mkdirs() }
+      val file = File(dir, fileName).apply { writeBytes(bytes) }
+      runCatching {
+        if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
+          Desktop.getDesktop().open(dir)
+        }
+      }
+      "Exported to ${file.absolutePath}"
+    }
+  }
+
+  SarimPlatformUiHooks.persistYearCloseBackup = { fileName, bytes ->
+    withContext(Dispatchers.IO) {
+      runCatching {
+        val dir = File(home, "year_close_backups").apply { mkdirs() }
+        val file = File(dir, fileName).apply { writeBytes(bytes) }
+        file.absolutePath
+      }
+    }
+  }
+
+  SarimPlatformUiHooks.updateAccountPassword = { viewModel, acct, currentPassword, newPassword, onDismissDialog, onInlineError ->
+    viewModel.updateRegisteredAccountPassword(
+      context = Unit,
+      credentialManager = Unit,
+      acct = acct,
+      currentPassword = currentPassword,
+      newPassword = newPassword,
+      onDismissDialog = onDismissDialog,
+      onInlineError = onInlineError,
+    )
+  }
+}
+
+private suspend fun shareDesktopCaptionedPhotos(
+  home: File,
+  entries: List<ProductionEntryEntity>,
+  privacyHidden: Boolean,
+  resolve: (suspend (String) -> String?)?,
+): Result<Pair<Int, ShareOutcome>> = withContext(Dispatchers.IO) {
+  runCatching {
+    val exportDir = File(home, "exports").apply { mkdirs() }
+    val outFiles = mutableListOf<File>()
+    var counter = 0
+    for (entry in entries) {
+      val uris = JsonCodecs.decodeStrings(entry.photoUrisJson)
+      if (uris.isEmpty()) continue
+      val captionLines = listOf("GULL AND ZUBAIR NASWAR DEALERS") + SarimProductionCaptions.buildCaptionLines(entry, privacyHidden)
+      val safeStore = entry.storeName.ifBlank { entry.storeKey }.replace(Regex("\\W+"), "")
+      val safeDate = entry.dateStr.ifBlank { SarimFormat.dateInput(entry.dateEpoch) }
+      for ((idx, uriStr) in uris.withIndex()) {
+        var src = decodeDesktopImage(uriStr)
+        if (src == null && resolve != null) {
+          for (key in listOf(uriStr, "prod:${entry.id}:$idx")) {
+            val resolved = resolve(key) ?: continue
+            src = decodeDesktopImage(resolved)
+            if (src != null) break
+          }
+        }
+        if (src == null) continue
+        val captioned = renderDesktopCaptionedImage(src, captionLines)
+        counter++
+        val outFile = File(exportDir, "production-${safeDate}-${safeStore}-$counter.jpg")
+        ImageIO.write(captioned, "jpg", outFile)
+        outFiles.add(outFile)
+      }
+    }
+    require(outFiles.isNotEmpty()) {
+      "The saved photo(s) could not be read on this computer. Re-attach the photo and try again."
+    }
+    runCatching {
+      if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
+        Desktop.getDesktop().open(if (outFiles.size == 1) outFiles.first() else exportDir)
+      }
+    }
+    outFiles.size to ShareOutcome.SHARED_CHOOSER
+  }
+}
+
+private fun decodeDesktopImage(uriOrData: String): BufferedImage? = runCatching {
+  val raw = uriOrData.trim()
+  if (raw.isEmpty()) return null
+  when {
+    raw.startsWith("data:", ignoreCase = true) -> {
+      val comma = raw.indexOf(',')
+      if (comma <= 0) return null
+      val bytes = Base64.getDecoder().decode(raw.substring(comma + 1).replace("\\s+".toRegex(), ""))
+      ImageIO.read(ByteArrayInputStream(bytes))
+    }
+    raw.startsWith("file:", ignoreCase = true) -> ImageIO.read(File(URI(raw)))
+    raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true) ->
+      ImageIO.read(URI(raw).toURL())
+    else -> File(raw).takeIf { it.exists() }?.let { ImageIO.read(it) }
+  }
+}.getOrNull()
+
+private fun renderDesktopCaptionedImage(src: BufferedImage, captionLines: List<String>): BufferedImage {
+  val targetW = src.width.coerceAtMost(1280).coerceAtLeast(480)
+  val scale = targetW.toFloat() / src.width.toFloat().coerceAtLeast(1f)
+  val targetH = (src.height * scale).roundToInt().coerceAtLeast(240)
+  val pad = (targetW * 0.032f).roundToInt().coerceAtLeast(16)
+  val fontSize = (targetW * 0.031f).coerceIn(20f, 38f).roundToInt()
+
+  val titleFont = AwtFont(AwtFont.SANS_SERIF, AwtFont.BOLD, fontSize)
+  val subFont = AwtFont(AwtFont.SANS_SERIF, AwtFont.PLAIN, (fontSize * 0.88f).roundToInt())
+  val lineHeight = (fontSize * 1.35f).roundToInt()
+  val bandH = pad * 2 + captionLines.size * lineHeight
+
+  val out = BufferedImage(targetW, targetH + bandH, BufferedImage.TYPE_INT_RGB)
+  val g: Graphics2D = out.createGraphics()
+  try {
+    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+    g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+    g.drawImage(src, 0, 0, targetW, targetH, null)
+
+    g.color = AwtColor(40, 167, 69)
+    g.fillRect(0, targetH, targetW, bandH)
+    g.color = AwtColor(30, 126, 52)
+    g.fillRect(0, targetH, targetW, 4)
+
+    g.color = AwtColor.WHITE
+    var y = targetH + pad + fontSize
+    captionLines.forEachIndexed { idx, line ->
+      g.font = if (idx == 0) titleFont else subFont
+      g.drawString(line, pad, y)
+      y += lineHeight
+    }
+  } finally {
+    g.dispose()
+  }
+  return out
+}
+
+@Composable
+private fun DesktopPhotoAttachmentBar(
+  photoUris: List<String>,
+  onAddUris: (List<String>) -> Unit,
+  onClearAll: () -> Unit,
+  onViewPhotos: (Int) -> Unit,
+  modifier: Modifier = Modifier,
+  onError: ((String) -> Unit)? = null,
+) {
+  val palette = LocalSarimPalette.current
+  val scope = rememberCoroutineScope()
+  val scheme = MaterialTheme.colorScheme
+  Row(
+    modifier = modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Surface(
+      shape = RoundedCornerShape(20.dp),
+      color = if (photoUris.isNotEmpty()) lerp(scheme.surfaceContainerHigh, palette.green, 0.16f) else scheme.surfaceContainerHigh,
+      modifier = Modifier
+        .defaultMinSize(minHeight = 48.dp)
+        .clip(RoundedCornerShape(20.dp))
+        .testTag("photo_camera_btn")
+        .clickable {
+          scope.launch {
+            val encoded = withContext(Dispatchers.IO) {
+              runCatching {
+                val dialog = FileDialog(null as Frame?, "Choose Photo", FileDialog.LOAD).apply {
+                  file = "*.jpg;*.jpeg;*.png;*.webp"
+                  isVisible = true
+                }
+                val dir = dialog.directory ?: return@runCatching null
+                val name = dialog.file ?: return@runCatching null
+                val f = File(dir, name)
+                val ext = f.extension.lowercase().let { if (it == "png" || it == "webp") it else "jpeg" }
+                val b64 = Base64.getEncoder().encodeToString(f.readBytes())
+                "data:image/$ext;base64,$b64"
+              }
+            }
+            encoded.fold(
+              onSuccess = { url -> if (!url.isNullOrBlank()) onAddUris(listOf(url)) },
+              onFailure = { err -> onError?.invoke(err.message ?: "Unable to open file chooser") },
+            )
+          }
+        },
+    ) {
+      Row(
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        Icon(Icons.Rounded.PhotoLibrary, contentDescription = "Choose photo", tint = palette.textPrimary, modifier = Modifier.size(20.dp))
+        Text(
+          if (photoUris.isEmpty()) "Choose Photo" else "${photoUris.size} Photo(s)",
+          color = palette.textPrimary,
+          fontSize = 12.5.sp,
+          fontWeight = FontWeight.Medium,
+        )
+      }
+    }
+    if (photoUris.isNotEmpty()) {
+      TextButton(
+        onClick = { onViewPhotos(0) },
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("photo_view_btn"),
+      ) {
+        Text("View", color = palette.green, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+      }
+      IconButton(onClick = onClearAll, modifier = Modifier.size(48.dp).testTag("photo_clear_btn")) {
+        Icon(Icons.Rounded.Close, contentDescription = "Remove attached photos", tint = palette.red, modifier = Modifier.size(18.dp))
+      }
+    }
+  }
+}
