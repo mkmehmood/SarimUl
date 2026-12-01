@@ -67,7 +67,7 @@ class SarimStatementSplitTest {
     val part = credit("s2", 3200.0).copy(partialPaymentReceived = 750.0, dateEpoch = 1_700_000_100_000L)
     val open = credit("s3", 1000.0).copy(dateEpoch = 1_700_000_200_000L)
     val sales = listOf(paid, part, open)
-    val spec = StatementData.salesStatement(StatementKind.CUSTOMER, cust, sales, 0L, Long.MAX_VALUE, false)
+    val spec = StatementData.salesStatement(StatementKind.CUSTOMER, cust, sales, 1_699_000_000_000L, 1_800_000_000_000L, false)
     spec.lines.forEach { l ->
       val text = l.type + " " + l.details
       assertFalse(text, text.contains("PAID") || text.contains("PARTIAL") || text.contains("Settled by") || text.contains("Paid:"))
