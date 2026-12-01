@@ -163,63 +163,51 @@ fun <T> SarimToggleGroup(
   } else {
     PaddingValues(horizontal = 10.dp, vertical = 8.dp)
   }
-  ButtonGroup(
-    overflowIndicator = { menuState ->
-      ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
-    },
+  // Built from stable Material3 pieces (Surface + Text). The expressive ToggleButton / ButtonGroup colour factory is
+  // binary-incompatible between the Material3 builds the shared module compiles against and the one the app
+  // resolves, which crashed the Overview tab with NoSuchMethodError: toggleButtonColors.
+  val outer = 16.dp
+  val inner = 6.dp
+  Row(
     modifier = modifier.fillMaxWidth(),
-    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    horizontalArrangement = Arrangement.spacedBy(2.dp),
   ) {
     options.forEachIndexed { index, opt ->
       val isSelected = opt == selected
       val accent = colorOf?.invoke(opt)
       val checkedContainer = if (accent != null) lerp(scheme.surfaceContainerHigh, accent, 0.26f) else scheme.primaryContainer
       val checkedContent = accent ?: scheme.onPrimaryContainer
-      customItem(
-        buttonGroupContent = {
-          val shapes = when {
-            options.size == 1 -> ToggleButtonDefaults.shapes()
-            index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-            index == options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-          }
-          val colors = ToggleButtonDefaults.toggleButtonColors(
-            containerColor = scheme.surfaceContainerHigh,
-            contentColor = scheme.onSurfaceVariant,
-            checkedContainerColor = checkedContainer,
-            checkedContentColor = checkedContent,
+      val shape = when {
+        options.size == 1 -> RoundedCornerShape(outer)
+        index == 0 -> RoundedCornerShape(topStart = outer, bottomStart = outer, topEnd = inner, bottomEnd = inner)
+        index == options.lastIndex -> RoundedCornerShape(topStart = inner, bottomStart = inner, topEnd = outer, bottomEnd = outer)
+        else -> RoundedCornerShape(inner)
+      }
+      Surface(
+        checked = isSelected,
+        onCheckedChange = { onSelect(opt) },
+        shape = shape,
+        color = if (isSelected) checkedContainer else scheme.surfaceContainerHigh,
+        contentColor = if (isSelected) checkedContent else scheme.onSurfaceVariant,
+        modifier = Modifier
+          .weight(1f)
+          .defaultMinSize(minHeight = 48.dp)
+          .testTag("${testTagPrefix}_${labelOf(opt).lowercase().replace(" ", "_")}"),
+      ) {
+        Box(
+          modifier = Modifier.padding(compactPadding),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = labelOf(opt),
+            fontSize = if (options.size >= 5) 11.5.sp else 12.sp,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
           )
-          ToggleButton(
-            checked = isSelected,
-            onCheckedChange = { onSelect(opt) },
-            shapes = shapes,
-            colors = colors,
-            contentPadding = compactPadding,
-            modifier = Modifier
-              .weight(1f)
-              .defaultMinSize(minHeight = 48.dp)
-              .testTag("${testTagPrefix}_${labelOf(opt).lowercase().replace(" ", "_")}"),
-          ) {
-            Text(
-              text = labelOf(opt),
-              fontSize = if (options.size >= 5) 11.5.sp else 12.sp,
-              fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              textAlign = TextAlign.Center,
-            )
-          }
-        },
-        menuContent = { state ->
-          DropdownMenuItem(
-            text = { Text(labelOf(opt)) },
-            onClick = {
-              onSelect(opt)
-              state.dismiss()
-            },
-          )
-        },
-      )
+        }
+      }
     }
   }
 }

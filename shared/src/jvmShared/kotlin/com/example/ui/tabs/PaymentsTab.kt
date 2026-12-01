@@ -343,14 +343,9 @@ fun PaymentsTab(
 
         SarimFieldLabel(if (editingTxId != null) "Transaction Type (Locked while editing)" else "Transaction Type")
         val scheme = MaterialTheme.colorScheme
-        @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-        ButtonGroup(
-          overflowIndicator = { menuState ->
-            ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
-          },
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-        ) {
+        // Stable Surface-based toggles: the expressive ToggleButton colour factory crashes (NoSuchMethodError) when the
+        // app resolves a different Material3 build than the shared module was compiled against.
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
           val types = PayTxType.entries
           types.forEachIndexed { index, t ->
             val sel = t == txType
@@ -360,65 +355,46 @@ fun PaymentsTab(
               PayTxType.PAYMENT_IN -> palette.green
               PayTxType.PAYMENT_OUT -> palette.amber
             }
-            customItem(
-              buttonGroupContent = {
-                val shapes = when (index) {
-                  0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                  types.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                  else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                }
-                val colors = ToggleButtonDefaults.toggleButtonColors(
-                  containerColor = scheme.surfaceContainerHigh,
-                  contentColor = palette.textMuted,
-                  checkedContainerColor = lerp(scheme.surfaceContainerHigh, c, 0.24f),
-                  checkedContentColor = c,
+            val shape = when (index) {
+              0 -> RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp, topEnd = 6.dp, bottomEnd = 6.dp)
+              types.lastIndex -> RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 16.dp, bottomEnd = 16.dp)
+              else -> RoundedCornerShape(6.dp)
+            }
+            Surface(
+              checked = sel,
+              onCheckedChange = { txType = t },
+              enabled = !lockedOut,
+              shape = shape,
+              color = if (sel) lerp(scheme.surfaceContainerHigh, c, 0.24f) else scheme.surfaceContainerHigh,
+              contentColor = if (sel) c else palette.textMuted,
+              modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 56.dp)
+                .testTag("expense_type_${t.code.lowercase()}"),
+            ) {
+              Column(
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+              ) {
+                Text(
+                  t.title,
+                  fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                  fontSize = 12.sp,
+                  textAlign = TextAlign.Center,
+                  lineHeight = 14.sp,
+                  maxLines = 1,
                 )
-                ToggleButton(
-                  checked = sel,
-                  onCheckedChange = { txType = t },
-                  enabled = !lockedOut,
-                  shapes = shapes,
-                  colors = colors,
-                  contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
-                  modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 56.dp)
-                    .testTag("expense_type_${t.code.lowercase()}"),
-                ) {
-                  Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                  ) {
-                    Text(
-                      t.title,
-                      fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                      fontSize = 12.sp,
-                      textAlign = TextAlign.Center,
-                      lineHeight = 14.sp,
-                      maxLines = 1,
-                    )
-                    if (t.sub.isNotBlank()) {
-                      Text(
-                        "(${t.sub})",
-                        fontSize = 10.sp,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                      )
-                    }
-                  }
+                if (t.sub.isNotBlank()) {
+                  Text(
+                    "(${t.sub})",
+                    fontSize = 10.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                  )
                 }
-              },
-              menuContent = { menuState ->
-                DropdownMenuItem(
-                  text = { Text(if (t.sub.isNotBlank()) "${t.title} (${t.sub})" else t.title) },
-                  enabled = !lockedOut,
-                  onClick = {
-                    txType = t
-                    menuState.dismiss()
-                  },
-                )
-              },
-            )
+              }
+            }
           }
         }
 
