@@ -1728,11 +1728,12 @@ class SarimSyncAndBackupRepository(
             }
           }
         }
-        val toRemove = if (isFullPull) localLots.values.filter { !it.syncPending && !it.isDeleted && it.id !in remoteIds }.map { it.id } else removedIds
-        toRemove.forEach { id ->
+        val toRemoveLots = if (isFullPull) localLots.values.filter { !it.syncPending && !it.isDeleted && it.id !in remoteIds }.map { it.id } else removedIds
+        toRemoveLots.forEach { id ->
           localLots[id]?.let { if (!it.syncPending && !it.isDeleted) dao.hardDeletePurchase(id) }
         }
-        removedIds.forEach { id ->
+        val toRemoveMats = if (isFullPull) localMats.values.filter { !it.syncPending && !it.isDeleted && it.id !in remoteIds }.map { it.id } else removedIds
+        toRemoveMats.forEach { id ->
           localMats[id]?.let { if (!it.syncPending && !it.isDeleted) dao.hardDeleteRawMaterial(id) }
         }
       }
@@ -1838,7 +1839,8 @@ class SarimSyncAndBackupRepository(
             }
           }
         }
-        removedIds.forEach { id ->
+        val toRemove = if (isFullPull) localMap.values.filter { !it.syncPending && !it.isDeleted && it.id !in remoteIds }.map { it.id } else removedIds
+        toRemove.forEach { id ->
           localMap[id]?.let { if (!it.syncPending && !it.isDeleted) dao.hardDeleteCustomer(id) }
         }
       }
@@ -1884,7 +1886,8 @@ class SarimSyncAndBackupRepository(
             }
           }
         }
-        removedIds.forEach { id -> localMap[id]?.let { if (!it.syncPending && !it.isDeleted) dao.hardDeletePaymentEntity(id) } }
+        val toRemove = if (isFullPull) localMap.values.filter { !it.syncPending && !it.isDeleted && it.id !in remoteIds }.map { it.id } else removedIds
+        toRemove.forEach { id -> localMap[id]?.let { if (!it.syncPending && !it.isDeleted) dao.hardDeletePaymentEntity(id) } }
       }
 
       SarimWebSchema.COL_TRANSACTIONS -> {

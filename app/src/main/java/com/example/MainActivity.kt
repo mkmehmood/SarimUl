@@ -221,7 +221,6 @@ class MainActivity : ComponentActivity() {
               authErrorMessage = state.authErrorMessage,
               onClearAuthError = { viewModel.clearAuthError() },
               onGoogleAuthSuccess = { viewModel.onFirebaseAuthChanged(viewModel.syncManager.currentSyncUser()) },
-              onEnterOfflineMode = { emailHint -> viewModel.enterOfflineSession(emailHint) },
             )
           }
           else -> {

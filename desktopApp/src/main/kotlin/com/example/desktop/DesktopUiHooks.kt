@@ -140,8 +140,16 @@ fun installDesktopPlatformUiHooks(home: File = File(System.getProperty("user.hom
     }
   }
 
-  SarimPlatformUiHooks.updateAccountPassword = { _, _, _, _, _, onInlineError ->
-    onInlineError("Account password changes sync through Firebase Sign-In on Android.")
+  SarimPlatformUiHooks.updateAccountPassword = { viewModel, acct, currentPassword, newPassword, onDismissDialog, onInlineError ->
+    viewModel.updateRegisteredAccountPassword(
+      context = Unit,
+      credentialManager = Unit,
+      acct = acct,
+      currentPassword = currentPassword,
+      newPassword = newPassword,
+      onDismissDialog = onDismissDialog,
+      onInlineError = onInlineError,
+    )
   }
 }
 

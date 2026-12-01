@@ -40,8 +40,11 @@ import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.MemoryCacheSettings
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -140,7 +143,15 @@ class FirebaseSyncManager(
 
   private val _db: FirebaseFirestore? = db ?: runCatching {
     if (appContext == null || FirebaseApp.getApps(appContext).isNotEmpty()) {
-      FirebaseFirestore.getInstance()
+      FirebaseFirestore.getInstance().apply {
+        // Keep Room as the single offline database layer: disable Firestore's persistent disk cache
+        // so server pulls never serve stale Firestore SDK cache across restarts.
+        runCatching {
+          firestoreSettings = FirebaseFirestoreSettings.Builder()
+            .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build())
+            .build()
+        }
+      }
     } else {
       null
     }
@@ -255,7 +266,7 @@ class FirebaseSyncManager(
       if (forUid == uid) return ownerUid
     }
     val resolved = try {
-      val userDoc = db.collection("users").document(uid).get().await()
+      val userDoc = db.collection("users").document(uid).get(Source.SERVER).await()
       val owner = userDoc.getString("ownerUid")?.trim()
       if (!owner.isNullOrBlank() && owner != uid) owner else uid
     } catch (_: Exception) {
@@ -280,7 +291,7 @@ class FirebaseSyncManager(
     }
     return try {
       val snap = withTimeoutOrNull(8_000L) {
-        db.collection("users").document(uid).get().await()
+        db.collection("users").document(uid).get(Source.SERVER).await()
       } ?: return SessionCheckResult.OfflineFallback
 
       if (!snap.exists()) {
@@ -412,7 +423,7 @@ class FirebaseSyncManager(
     val email = signedUser.email?.trim()?.lowercase().orEmpty()
     if (email.isBlank() || hintPassword.length < 6) return signedUser
     val existingSnap = runCatching {
-      withTimeoutOrNull(6_000L) { db.collection("users").document(signedUser.uid).get().await() }
+      withTimeoutOrNull(6_000L) { db.collection("users").document(signedUser.uid).get(Source.SERVER).await() }
     }.getOrNull() ?: return signedUser
     if (existingSnap.exists()) return signedUser
 
@@ -426,7 +437,7 @@ class FirebaseSyncManager(
         signedUser
       } else {
         val canonicalSnap = runCatching {
-          withTimeoutOrNull(6_000L) { db.collection("users").document(canonicalUid).get().await() }
+          withTimeoutOrNull(6_000L) { db.collection("users").document(canonicalUid).get(Source.SERVER).await() }
         }.getOrNull()
         if (canonicalSnap != null && canonicalSnap.exists()) {
           // Only delete the empty Auth shell after verifying it has no Firestore user profile and canonical exists.
@@ -549,7 +560,7 @@ class FirebaseSyncManager(
     hintPassword: String = "",
   ) {
     if (!isFirebaseConfigured) {
-      onAuthError("Firebase is not configured. Add app/google-services.json or continue in Offline Mode.")
+      onAuthError("Firebase is not configured. Check app/google-services.json.")
       return
     }
     scope.launch {
@@ -623,7 +634,7 @@ class FirebaseSyncManager(
     password: String,
   ): UnifiedAuthOutcome {
     if (!isFirebaseConfigured) {
-      return UnifiedAuthOutcome.Failure("Firebase is not configured. Add app/google-services.json or continue in Offline Mode.")
+      return UnifiedAuthOutcome.Failure("Firebase is not configured. Check app/google-services.json.")
     }
     if (LoginRateLimiter.isLockedOut()) {
       return UnifiedAuthOutcome.Failure(LoginRateLimiter.lockoutMessage())
@@ -691,7 +702,7 @@ class FirebaseSyncManager(
 
   suspend fun signInWithEmailPassword(email: String, password: String): Result<FirebaseUser> {
     if (!isFirebaseConfigured) {
-      return Result.failure(IllegalStateException("Firebase is not configured. Add app/google-services.json or continue in Offline Mode."))
+      return Result.failure(IllegalStateException("Firebase is not configured. Check app/google-services.json."))
     }
     if (LoginRateLimiter.isLockedOut()) {
       return Result.failure(IllegalStateException(LoginRateLimiter.lockoutMessage()))
@@ -908,7 +919,7 @@ class FirebaseSyncManager(
     password: String,
   ): Result<FirebaseUser> {
     if (!isFirebaseConfigured) {
-      return Result.failure(IllegalStateException("Firebase is not configured. Use Offline Mode or add google-services.json."))
+      return Result.failure(IllegalStateException("Firebase is not configured. Check app/google-services.json."))
     }
     return try {
       val res = auth.createUserWithEmailAndPassword(email.trim(), password).await()
@@ -1043,7 +1054,7 @@ class FirebaseSyncManager(
     return try {
       val snap = db.collection("users").document(wsUid)
         .collection(SarimWebSchema.COL_SETTINGS).document("accounts")
-        .get().await()
+        .get(Source.SERVER).await()
       val raw = snap.data?.get("accounts") as? List<*> ?: return mutableListOf()
       raw.mapNotNull { item ->
         @Suppress("UNCHECKED_CAST")
@@ -1079,10 +1090,10 @@ class FirebaseSyncManager(
     return try {
       val selfUid = requireUserId()
       val usersCol = db.collection("users")
-      val ownerSnap = runCatching { usersCol.document(wsUid).get().await() }.getOrNull()
-      val meSnap = runCatching { usersCol.document(selfUid).get().await() }.getOrNull()
+      val ownerSnap = runCatching { usersCol.document(wsUid).get(Source.SERVER).await() }.getOrNull()
+      val meSnap = runCatching { usersCol.document(selfUid).get(Source.SERVER).await() }.getOrNull()
       val indexed = readAccountsIndex(wsUid)
-      val ownedSnap = runCatching { usersCol.whereEqualTo("ownerUid", wsUid).get().await() }.getOrNull()
+      val ownedSnap = runCatching { usersCol.whereEqualTo("ownerUid", wsUid).get(Source.SERVER).await() }.getOrNull()
 
       val byUid = linkedMapOf<String, AppAccountEntity>()
       indexed.forEach { a ->
@@ -1105,7 +1116,7 @@ class FirebaseSyncManager(
 
       val staleUids = byUid.keys.filter { it !in live }
       staleUids.forEach { staleUid ->
-        val snap = runCatching { usersCol.document(staleUid).get().await() }.getOrNull()
+        val snap = runCatching { usersCol.document(staleUid).get(Source.SERVER).await() }.getOrNull()
         if (snap != null) {
           if (snap.exists()) {
             byUid[staleUid] = SarimWebPullMappers.mapToAppAccount(staleUid, snap.data ?: emptyMap())
@@ -1180,7 +1191,7 @@ class FirebaseSyncManager(
 
     if (adopted) {
       val existing = runCatching {
-        db.collection("users").document(uid).get().await().let { if (it.exists()) it.data else null }
+        db.collection("users").document(uid).get(Source.SERVER).await().let { if (it.exists()) it.data else null }
       }.getOrNull()
       val knownUids = readAccountsIndex(wsUid).mapNotNull { it["uid"]?.toString() }.toSet()
       val (canAdopt, _) = RolesHelper.canAdoptAccount(existing, uid, wsUid, knownUids)
@@ -1502,7 +1513,7 @@ class FirebaseSyncManager(
       val rootUid = resolveWorkspaceRootUid()
       path = "users/$rootUid/${SarimWebSchema.COL_DELETIONS}"
       val col = db.collection("users").document(rootUid).collection(SarimWebSchema.COL_DELETIONS)
-      val docs = col.get().await().documents
+      val docs = col.get(Source.SERVER).await().documents
       docs.chunked(400).forEach { chunk ->
         val batch = db.batch()
         chunk.forEach { batch.delete(it.reference) }
@@ -1694,7 +1705,7 @@ class FirebaseSyncManager(
       path = "users/$rootUid/$collection/$docId"
       val snap = db.collection("users").document(rootUid)
         .collection(collection).document(docId)
-        .get().await()
+        .get(Source.SERVER).await()
       recordQuota(reads = 1)
       Result.success(if (snap.exists()) snap.data else null)
     } catch (e: CancellationException) {
@@ -1781,7 +1792,7 @@ class FirebaseSyncManager(
       path = "users/$rootUid/$collectionName/$docId"
       val snap = db.collection("users").document(rootUid)
         .collection(collectionName).document(docId)
-        .get()
+        .get(Source.SERVER)
         .await()
       recordQuota(reads = 1)
       Result.success(if (snap.exists()) snap.data else null)
@@ -1800,7 +1811,7 @@ class FirebaseSyncManager(
       path = "users/$rootUid/$collectionName"
       val snap = db.collection("users").document(rootUid)
         .collection(collectionName)
-        .get()
+        .get(Source.SERVER)
         .await()
       val items = snap.documents.mapNotNull { doc ->
         doc.data?.let { data ->
@@ -1825,7 +1836,7 @@ class FirebaseSyncManager(
       val snap = db.collection("users").document(rootUid)
         .collection(SarimWebSchema.COL_PENDING)
         .whereEqualTo("submittedBy.uid", selfUid)
-        .get()
+        .get(Source.SERVER)
         .await()
       val items = snap.documents.mapNotNull { doc -> doc.data?.let { doc.id to it } }
       recordQuota(reads = snap.size().coerceAtLeast(1))
@@ -1980,7 +1991,7 @@ class FirebaseSyncManager(
       val cols = SarimWebSchema.RECORD_COLLECTIONS + listOf(SarimWebSchema.COL_DELETIONS, SarimWebSchema.COL_PHOTOS)
       var totalReads = 0
       cols.forEach { colName ->
-        val snap = runCatching { userRef.collection(colName).get().await() }.getOrNull()
+        val snap = runCatching { userRef.collection(colName).get(Source.SERVER).await() }.getOrNull()
         if (snap != null) {
           val count = snap.documents.count { doc -> !SarimWebSchema.bool(doc.data?.get("_placeholder")) }
           colCounts[colName] = count
@@ -2000,7 +2011,7 @@ class FirebaseSyncManager(
       val cfgStates = linkedMapOf<String, LiveConfigDocCloudState>()
       configPaths.forEach { p ->
         val parts = p.split("/")
-        val snap = runCatching { userRef.collection(parts[0]).document(parts[1]).get().await() }.getOrNull()
+        val snap = runCatching { userRef.collection(parts[0]).document(parts[1]).get(Source.SERVER).await() }.getOrNull()
         totalReads += 1
         if (snap != null && snap.exists()) {
           val data = snap.data ?: emptyMap()

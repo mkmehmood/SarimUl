@@ -50,6 +50,7 @@ class AndroidSarimPlatform(private val app: Application) : SarimPlatform {
     val cm = connectivity()
     val cb = object : ConnectivityManager.NetworkCallback() {
       override fun onAvailable(network: Network) { callback() }
+      override fun onLost(network: Network) { callback() }
     }
     runCatching { cm?.registerDefaultNetworkCallback(cb) }
     return AutoCloseable { runCatching { cm?.unregisterNetworkCallback(cb) } }

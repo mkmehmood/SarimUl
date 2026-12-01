@@ -25,13 +25,16 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Factory
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material.icons.rounded.PrecisionManufacturing
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -44,7 +47,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -61,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,10 +77,12 @@ import com.example.data.local.DesktopDatabase
 import com.example.data.model.MainTab
 import com.example.data.model.StandaloneScreen
 import com.example.ui.components.FailedOpsDialog
+import com.example.ui.components.ForgotPasswordDialog
 import com.example.ui.components.FullScreenPhotoViewer
 import com.example.ui.components.GlassAlertDialog
 import com.example.ui.components.InvoiceShareHost
 import com.example.ui.components.PasswordResetDialog
+import com.example.ui.components.SarimCallout
 import com.example.ui.components.SarimPrimaryButton
 import com.example.ui.components.SarimSecondaryButton
 import com.example.ui.components.SarimTextField
@@ -85,6 +93,8 @@ import com.example.ui.shell.SarimNavigationDrawerContent
 import com.example.ui.shell.SarimRouteContent
 import com.example.ui.shell.SarimSnackbarHost
 import com.example.ui.shell.SarimSyncStatusStrip
+import java.awt.event.WindowEvent
+import java.awt.event.WindowFocusListener
 import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.SarimTheme
@@ -102,13 +112,20 @@ import kotlinx.coroutines.launch
 fun main() {
   installDesktopPlatformUiHooks()
   application {
+    val platform = remember { DesktopPlatform() }
+    val cloud = remember(platform) {
+      DesktopFirebaseCloudBackend(
+        config = DesktopFirebaseConfig.load(),
+        onNetworkObserved = platform::reportNetworkState,
+      )
+    }
     val viewModel = remember {
       SarimViewModel(
         SarimDependencies(
           dao = DesktopDatabase.getInstance().dao(),
           prefs = DesktopPrefs(),
-          cloud = LocalOnlyCloud(),
-          platform = DesktopPlatform(),
+          cloud = cloud,
+          platform = platform,
         ),
       )
     }
@@ -122,16 +139,16 @@ fun main() {
     }
 
     val state by viewModel.uiState.collectAsState()
+    val authUser by cloud.authStateFlow.collectAsState()
     val snackbar = remember { SnackbarHostState() }
-    var autoEnteredOnce by remember { mutableStateOf(false) }
 
-    LaunchedEffect(viewModel) { viewModel.dismissSplash() }
-    LaunchedEffect(state.showSplash, state.isAuthenticated) {
-      if (!state.showSplash && !state.isAuthenticated && !autoEnteredOnce) {
-        autoEnteredOnce = true
-        viewModel.enterOfflineSession(state.prefs.savedEmail)
-      }
+    LaunchedEffect(cloud) {
+      viewModel.registerSignOutHandler { cloud.signOut() }
     }
+    LaunchedEffect(authUser?.uid) {
+      viewModel.onFirebaseAuthChanged(authUser)
+    }
+    LaunchedEffect(viewModel) { viewModel.dismissSplash() }
     LaunchedEffect(Unit) {
       while (true) {
         delay(60_000L)
@@ -151,24 +168,45 @@ fun main() {
       title = "Sarim — Gull & Zubair",
       state = rememberWindowState(width = 1280.dp, height = 840.dp),
     ) {
+      DisposableEffect(window, viewModel) {
+        val listener = object : WindowFocusListener {
+          override fun windowGainedFocus(e: WindowEvent?) {
+            viewModel.onAppResumed()
+          }
+          override fun windowLostFocus(e: WindowEvent?) = Unit
+        }
+        window.addWindowFocusListener(listener)
+        onDispose { window.removeWindowFocusListener(listener) }
+      }
+
       SarimTheme(
         themeMode = state.prefs.themeMode,
         photoRenderer = SkikoPhotoRenderer,
       ) {
         Box(modifier = Modifier.fillMaxSize()) {
-          if (!state.isAuthenticated) {
-            DesktopWorkspaceEntryScreen(
-              savedEmail = state.prefs.savedEmail,
-              onEnterWorkspace = { email -> viewModel.enterOfflineSession(email) },
-              onExit = ::exitApplication,
-            )
-          } else {
-            DesktopShell(
-              state = state,
-              viewModel = viewModel,
-              ledgerViewModel = ledgerViewModel,
-              snackbarHostState = snackbar,
-            )
+          when {
+            state.showSplash -> {
+              Box(modifier = Modifier.fillMaxSize().background(LocalSarimPalette.current.background))
+            }
+            !state.isAuthenticated -> {
+              DesktopWorkspaceEntryScreen(
+                savedEmail = state.prefs.savedEmail,
+                authErrorMessage = state.authErrorMessage,
+                cloud = cloud,
+                onClearAuthError = { viewModel.clearAuthError() },
+                onAuthSuccess = { user -> viewModel.onFirebaseAuthChanged(user) },
+                onExit = ::exitApplication,
+              )
+            }
+            else -> {
+              DesktopShell(
+                state = state,
+                viewModel = viewModel,
+                cloud = cloud,
+                ledgerViewModel = ledgerViewModel,
+                snackbarHostState = snackbar,
+              )
+            }
           }
 
           InvoiceShareHost(state = state, viewModel = viewModel)
@@ -206,6 +244,7 @@ fun main() {
 private fun DesktopShell(
   state: SarimUiState,
   viewModel: SarimViewModel,
+  cloud: DesktopFirebaseCloudBackend,
   ledgerViewModel: com.example.viewmodel.BaseLedgerViewModel,
   snackbarHostState: SnackbarHostState,
 ) {
@@ -275,7 +314,7 @@ private fun DesktopShell(
         },
         onLogout = {
           scope.launch { drawerState.close() }
-          viewModel.logout(onPerformFirebaseSignOut = {})
+          viewModel.logout(onPerformFirebaseSignOut = { cloud.signOut() })
         },
       )
     },
@@ -452,15 +491,33 @@ private fun DesktopNavigationRail(
   }
 }
 
+private val DESKTOP_EMAIL_REGEX = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
+
 @Composable
 private fun DesktopWorkspaceEntryScreen(
   savedEmail: String,
-  onEnterWorkspace: (String) -> Unit,
+  authErrorMessage: String?,
+  cloud: DesktopFirebaseCloudBackend,
+  onClearAuthError: () -> Unit,
+  onAuthSuccess: (com.example.data.remote.SyncUser) -> Unit,
   onExit: () -> Unit,
 ) {
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
+  val scope = rememberCoroutineScope()
   var emailInput by remember(savedEmail) { mutableStateOf(savedEmail) }
+  var passwordInput by remember { mutableStateOf("") }
+  var passwordVisible by remember { mutableStateOf(false) }
+  var isLoading by remember { mutableStateOf(false) }
+  var errorMessage by remember { mutableStateOf(authErrorMessage.orEmpty()) }
+  var infoMessage by remember { mutableStateOf("") }
+  var showForgotPasswordDialog by remember { mutableStateOf(false) }
+
+  LaunchedEffect(authErrorMessage) {
+    if (!authErrorMessage.isNullOrBlank()) {
+      errorMessage = authErrorMessage
+    }
+  }
 
   Box(
     modifier = Modifier
@@ -489,25 +546,69 @@ private fun DesktopWorkspaceEntryScreen(
           letterSpacing = 1.6.sp,
         )
         Text(
-          text = "Desktop Local Workspace",
+          text = "Sign in to your workspace",
           color = palette.textPrimary,
           fontSize = 18.sp,
           fontWeight = FontWeight.Bold,
         )
         Text(
-          text = "Your desktop workspace stores records locally with backup/restore (.gznd) and HTML/WhatsApp export support.",
+          text = "Sign in with your approved account to sync records across Desktop and Android.",
           color = palette.textMuted,
           fontSize = 13.sp,
           lineHeight = 19.sp,
         )
         SarimTextField(
           value = emailInput,
-          onValueChange = { emailInput = it },
-          label = "Operator name or email (optional)",
-          placeholder = "e.g. admin@sarim.local",
-          leadingIcon = Icons.Rounded.Person,
+          onValueChange = { emailInput = it; onClearAuthError() },
+          label = "Email address",
+          placeholder = "name@example.com",
+          leadingIcon = Icons.Rounded.Email,
+          keyboardType = KeyboardType.Email,
           testTag = "desktop_entry_email",
         )
+        SarimTextField(
+          value = passwordInput,
+          onValueChange = { passwordInput = it; onClearAuthError() },
+          label = "Password",
+          placeholder = "Enter your password",
+          leadingIcon = Icons.Rounded.Lock,
+          keyboardType = KeyboardType.Password,
+          isPassword = true,
+          passwordVisible = passwordVisible,
+          trailingContent = {
+            IconButton(
+              onClick = { passwordVisible = !passwordVisible },
+              modifier = Modifier.minimumInteractiveComponentSize().testTag("desktop_toggle_password"),
+            ) {
+              Icon(
+                imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                tint = palette.textMuted,
+              )
+            }
+          },
+          testTag = "desktop_entry_password",
+        )
+        TextButton(
+          onClick = {
+            errorMessage = ""
+            infoMessage = ""
+            onClearAuthError()
+            showForgotPasswordDialog = true
+          },
+          enabled = !isLoading,
+          modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .testTag("desktop_forgot_password"),
+        ) {
+          Text("Forgot password?", color = palette.cyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+        if (errorMessage.isNotBlank()) {
+          SarimCallout(text = errorMessage, toneColor = palette.red)
+        }
+        if (infoMessage.isNotBlank()) {
+          SarimCallout(text = infoMessage, toneColor = palette.green)
+        }
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -519,14 +620,55 @@ private fun DesktopWorkspaceEntryScreen(
             testTag = "desktop_entry_exit",
           )
           SarimPrimaryButton(
-            text = "Open Workspace",
-            onClick = { onEnterWorkspace(emailInput.trim()) },
+            text = if (isLoading) "Signing in..." else "Sign in",
+            enabled = !isLoading,
+            onClick = {
+              errorMessage = ""
+              infoMessage = ""
+              onClearAuthError()
+              val cleanEmail = emailInput.trim()
+              if (cleanEmail.isEmpty() || !DESKTOP_EMAIL_REGEX.matches(cleanEmail)) {
+                errorMessage = "Enter a valid email address."
+                return@SarimPrimaryButton
+              }
+              if (passwordInput.length < 6) {
+                errorMessage = "Password must be at least 6 characters."
+                return@SarimPrimaryButton
+              }
+              isLoading = true
+              scope.launch {
+                cloud.signInWithEmailPassword(cleanEmail, passwordInput).fold(
+                  onSuccess = { user ->
+                    isLoading = false
+                    onAuthSuccess(user)
+                  },
+                  onFailure = { err ->
+                    isLoading = false
+                    errorMessage = err.message ?: "Sign-in failed."
+                  },
+                )
+              }
+            },
             modifier = Modifier.weight(2f),
             testTag = "desktop_entry_open",
           )
         }
       }
     }
+  }
+
+  if (showForgotPasswordDialog) {
+    ForgotPasswordDialog(
+      initialEmail = emailInput,
+      onSendReset = { targetEmail -> cloud.sendPasswordReset(targetEmail) },
+      onDismiss = { showForgotPasswordDialog = false },
+      onSent = { sentEmail ->
+        showForgotPasswordDialog = false
+        emailInput = sentEmail
+        errorMessage = ""
+        infoMessage = "Password reset email sent to $sentEmail."
+      },
+    )
   }
 }
 

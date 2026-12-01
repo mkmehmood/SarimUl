@@ -13,20 +13,76 @@ import com.example.viewmodel.SarimPlatform
 import java.awt.Desktop
 import java.awt.Toolkit
 import java.io.File
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.net.URI
 import java.net.URLEncoder
 import java.util.Locale
 import java.util.Properties
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
-/** Desktop implementation of [SarimPlatform]: file/HTML exports, browser/WhatsApp links, flags in ~/.sarim. */
+/** Desktop implementation of [SarimPlatform]: file/HTML exports, browser/WhatsApp links, connectivity monitoring, flags in ~/.sarim. */
 class DesktopPlatform(private val home: File = File(System.getProperty("user.home"), ".sarim")) : SarimPlatform {
   private val flagsFile = File(home, "flags.properties")
   private val flags = Properties().also { p ->
     runCatching { if (flagsFile.exists()) flagsFile.inputStream().use { p.load(it) } }
   }
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  private val networkCallbacks = CopyOnWriteArrayList<() -> Unit>()
+  @Volatile private var cachedOnline: Boolean = true
 
-  override fun isNetworkConnected(): Boolean = false
-  override fun startNetworkMonitor(callback: () -> Unit): AutoCloseable = AutoCloseable { }
+  init {
+    scope.launch {
+      reportNetworkState(probeNetwork())
+    }
+  }
+
+  fun reportNetworkState(online: Boolean) {
+    val changed = cachedOnline != online
+    cachedOnline = online
+    if (changed) {
+      networkCallbacks.forEach { cb -> runCatching { cb() } }
+    }
+  }
+
+  private fun probeNetwork(): Boolean {
+    val hosts = listOf("firestore.googleapis.com" to 443, "1.1.1.1" to 443)
+    for ((host, port) in hosts) {
+      val reachable = runCatching {
+        Socket().use { socket ->
+          socket.connect(InetSocketAddress(host, port), 1500)
+          true
+        }
+      }.getOrDefault(false)
+      if (reachable) return true
+    }
+    return false
+  }
+
+  override fun isNetworkConnected(): Boolean = cachedOnline
+
+  override fun startNetworkMonitor(callback: () -> Unit): AutoCloseable {
+    networkCallbacks += callback
+    val monitorJob = scope.launch {
+      reportNetworkState(probeNetwork())
+      while (isActive) {
+        delay(4_000L)
+        reportNetworkState(probeNetwork())
+      }
+    }
+    return AutoCloseable {
+      monitorJob.cancel()
+      networkCallbacks -= callback
+    }
+  }
+
   override fun setBackgroundSyncEnabled(enabled: Boolean) {}
   override fun showRemoteActivityNotifications(alerts: List<RemoteActivityAlert>) {}
   override fun notifyStatus(message: String) {}
@@ -36,7 +92,10 @@ class DesktopPlatform(private val home: File = File(System.getProperty("user.hom
   override suspend fun currentLocationOrNull(): Pair<Double, Double>? = null
   override fun tapFeedback() {}
   override fun updateFeedbackSettings(haptic: HapticIntensity, sound: SoundIntensity) {}
-  override fun release() {}
+  override fun release() {
+    networkCallbacks.clear()
+    scope.cancel()
+  }
 
   override fun getFlag(key: String, default: Boolean): Boolean =
     flags.getProperty(key)?.toBooleanStrictOrNull() ?: default

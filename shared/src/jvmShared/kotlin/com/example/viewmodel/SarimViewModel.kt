@@ -168,6 +168,8 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   private var currentFirebaseUser: SyncUser? = cloud.currentSyncUser()
   private var lastInitialSyncedUid: String? = null
   private var activeListenerKey: String? = null
+  @Volatile private var sessionVerifiedOnline: Boolean = false
+  @Volatile private var lastFreshPullAt: Long = 0L
   private var pingPullJob: Job? = null
   private var onSignOutCallback: (() -> Unit)? = null
 
@@ -604,43 +606,85 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     viewModelScope.launch {
       val user = cloud.currentSyncUser()
       val cached = appPrefs.readCachedAccountSession()
+      val hasValidCached = cached != null && cached.uid.isNotBlank() && cached.approved
+      val online = isNetworkConnected()
+      // Compulsory initial login: only allow entering without a live auth user when there is
+      // already an approved prior login session and we are offline / hit an auth problem.
+      val canEnterWorkspace = user != null || (hasValidCached && !online)
       val prefs = _uiState.value.prefs
-      val lockNeeded = prefs.fingerprintLockEnabled && (user != null || prefs.offlineModeActive)
-      val cachedRoles = cached?.let { RolesHelper.toUserRoleSet(it.roles, it.legacy) } ?: setOf(UserRole.ADMIN)
+      if (!canEnterWorkspace && prefs.offlineModeActive) {
+        runCatching { appPrefs.setOfflineMode(false) }
+      }
+      val lockNeeded = prefs.fingerprintLockEnabled && canEnterWorkspace
+      val cachedRoles = if (canEnterWorkspace) {
+        cached?.let { RolesHelper.toUserRoleSet(it.roles, it.legacy) } ?: setOf(UserRole.ADMIN)
+      } else {
+        setOf(UserRole.ADMIN)
+      }
       SarimUuid.currentAppMode = SarimUuid.deriveAppMode(RolesHelper.fromUserRoleSet(cachedRoles))
-      SarimUuid.assignedManagerName = cached?.takeIf { !it.legacy }?.name?.trim()?.takeIf { it.isNotBlank() }
+      SarimUuid.assignedManagerName = if (canEnterWorkspace) {
+        cached?.takeIf { !it.legacy }?.name?.trim()?.takeIf { it.isNotBlank() }
+      } else {
+        null
+      }
       if (deviceId.isBlank()) {
         deviceId = uuidRegistry.loadOrInitDeviceId(cached?.ts)
       }
-      val display = (cached?.name?.takeIf { it.isNotBlank() }
-        ?: user?.displayName
-        ?: user?.email?.substringBefore("@")
-        ?: "GULL AND ZUBAIR").uppercase()
+      val display = if (canEnterWorkspace) {
+        (cached?.name?.takeIf { it.isNotBlank() }
+          ?: user?.displayName
+          ?: user?.email?.substringBefore("@")
+          ?: "GULL AND ZUBAIR").uppercase()
+      } else {
+        "GULL AND ZUBAIR"
+      }
       _uiState.update { current ->
         val allowedTabs = current.copy(activeRoles = cachedRoles).visibleTabs()
         val nextTab = if (current.activeTab in allowedTabs) current.activeTab else allowedTabs.first()
         current.copy(
           showSplash = false,
-          isAuthenticated = user != null || prefs.offlineModeActive,
-          isOfflineSession = user == null && prefs.offlineModeActive,
+          isOnline = online,
+          isAuthenticated = canEnterWorkspace,
+          isOfflineSession = canEnterWorkspace && user == null,
           isLockedByFingerprint = lockNeeded,
-          currentUid = user?.uid ?: cached?.uid.orEmpty(),
-          workspaceOwnerUid = cached?.ownerUid,
-          isLegacyAccount = cached?.legacy ?: false,
+          currentUid = if (canEnterWorkspace) (user?.uid ?: cached?.uid.orEmpty()) else "",
+          workspaceOwnerUid = if (canEnterWorkspace) cached?.ownerUid else null,
+          isLegacyAccount = if (canEnterWorkspace) (cached?.legacy ?: false) else false,
           activeRoles = cachedRoles,
           activeTab = nextTab,
           activeRoute = if (current.activeStandalone == null) SarimRoute.routeForTab(nextTab) else current.activeRoute,
           signedInDisplayName = display,
-          signedInEmail = user?.email ?: cached?.email ?: prefs.savedEmail,
+          signedInEmail = if (canEnterWorkspace) (user?.email ?: cached?.email ?: prefs.savedEmail) else prefs.savedEmail,
         )
       }
     }
+  }
+
+  private suspend fun handleSessionDenied(reason: String) {
+    sessionVerifiedOnline = false
+    cloud.stopRealtimeListeners()
+    cloud.clearCachedWorkspace()
+    activeListenerKey = null
+    lastInitialSyncedUid = null
+    runCatching { appPrefs.clearAccountSession() }
+    _uiState.update {
+      it.copy(
+        isAuthenticated = false,
+        isOfflineSession = false,
+        currentUid = "",
+        workspaceOwnerUid = null,
+        activeStandalone = null,
+        authErrorMessage = reason,
+      )
+    }
+    runCatching { onSignOutCallback?.invoke() }
   }
 
   fun onFirebaseAuthChanged(user: SyncUser?) {
     currentFirebaseUser = user
     platform.setBackgroundSyncEnabled(user != null)
     if (user == null) {
+      sessionVerifiedOnline = false
       lastInitialSyncedUid = null
       activeListenerKey = null
       cloud.stopRealtimeListeners()
@@ -665,22 +709,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           applyApprovedSession(user, result.session)
         }
         is SessionCheckResult.Denied -> {
-          cloud.stopRealtimeListeners()
-          cloud.clearCachedWorkspace()
-          activeListenerKey = null
-          lastInitialSyncedUid = null
-          runCatching { appPrefs.clearAccountSession() }
-          _uiState.update {
-            it.copy(
-              isAuthenticated = false,
-              isOfflineSession = false,
-              currentUid = "",
-              workspaceOwnerUid = null,
-              activeStandalone = null,
-              authErrorMessage = result.reason,
-            )
-          }
-          runCatching { onSignOutCallback?.invoke() }
+          handleSessionDenied(result.reason)
         }
         SessionCheckResult.OfflineFallback -> {
           restoreSessionOfflineFallback(user)
@@ -690,6 +719,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   }
 
   private suspend fun applyApprovedSession(user: SyncUser, info: AccountSessionInfo) {
+    sessionVerifiedOnline = true
     val existingStart = runCatching { appPrefs.getSessionStartMillis() }.getOrDefault(0L)
     val startMs = if (existingStart > 0L) existingStart else System.currentTimeMillis()
     runCatching {
@@ -700,12 +730,14 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
 
     val roles = RolesHelper.toUserRoleSet(info.roles, info.legacy)
     SarimUuid.currentAppMode = SarimUuid.deriveAppMode(RolesHelper.fromUserRoleSet(roles))
+    SarimUuid.assignedManagerName = info.takeIf { !it.legacy }?.name?.trim()?.takeIf { it.isNotBlank() }
     deviceId = uuidRegistry.loadOrInitDeviceId(startMs)
     val display = info.name.ifBlank { user.email?.substringBefore("@") ?: "GULL AND ZUBAIR" }.uppercase()
     _uiState.update { current ->
       val allowedTabs = current.copy(activeRoles = roles).visibleTabs()
       val nextTab = if (current.activeTab in allowedTabs) current.activeTab else allowedTabs.first()
       current.copy(
+        isOnline = isNetworkConnected(),
         isAuthenticated = true,
         isOfflineSession = false,
         currentUid = info.uid,
@@ -732,6 +764,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   }
 
   private suspend fun restoreSessionOfflineFallback(user: SyncUser) {
+    sessionVerifiedOnline = false
     val email = (user.email ?: "").trim().lowercase()
     val cached = appPrefs.readCachedAccountSession()
     if (cached != null && !cached.approved && (cached.uid == user.uid || cached.email.equals(email, ignoreCase = true))) {
@@ -786,6 +819,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
       val allowedTabs = current.copy(activeRoles = roles).visibleTabs()
       val nextTab = if (current.activeTab in allowedTabs) current.activeTab else allowedTabs.first()
       current.copy(
+        isOnline = isNetworkConnected(),
         isAuthenticated = true,
         isOfflineSession = false,
         currentUid = info.uid,
@@ -854,6 +888,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
 
   private suspend fun performForcedSignOut(reason: String) {
     pingPullJob?.cancel()
+    sessionVerifiedOnline = false
     cloud.stopRealtimeListeners()
     cloud.clearCachedWorkspace()
     activeListenerKey = null
@@ -877,38 +912,54 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     runCatching { onSignOutCallback?.invoke() }
   }
 
+  /**
+   * Cached offline fallback is permitted ONLY when an approved prior login session already exists.
+   * Unauthenticated callers cannot bypass initial login.
+   */
   fun enterOfflineSession(emailHint: String) {
-    val matchedAccount = _uiState.value.accounts.firstOrNull { it.email.equals(emailHint.trim(), ignoreCase = true) }
-    val roles = matchedAccount?.rolesCsv?.split(",")
-      ?.mapNotNull { r -> enumValues<UserRole>().firstOrNull { it.name.equals(r.trim(), ignoreCase = true) } }
-      ?.toSet()
-      ?.takeIf { it.isNotEmpty() } ?: setOf(UserRole.ADMIN)
-    SarimUuid.currentAppMode = SarimUuid.deriveAppMode(RolesHelper.fromUserRoleSet(roles))
-    SarimUuid.assignedManagerName = matchedAccount?.name?.trim()?.takeIf { it.isNotBlank() && roles.none { r -> r == UserRole.ADMIN } }
     viewModelScope.launch {
-      runCatching {
-        appPrefs.setOfflineMode(true)
-        if (emailHint.isNotBlank()) appPrefs.setSavedEmail(emailHint.trim())
+      val cached = appPrefs.readCachedAccountSession()
+      val hasValidCached = cached != null && cached.uid.isNotBlank() && cached.approved
+      if (!hasValidCached) {
+        runCatching { appPrefs.setOfflineMode(false) }
+        _uiState.update {
+          it.copy(
+            isAuthenticated = false,
+            isOfflineSession = false,
+            authErrorMessage = "Initial login is required before opening the workspace.",
+          )
+        }
+        return@launch
       }
+      val resolved = cached
+      val roles = RolesHelper.toUserRoleSet(resolved.roles, resolved.legacy)
+      SarimUuid.currentAppMode = SarimUuid.deriveAppMode(RolesHelper.fromUserRoleSet(roles))
+      SarimUuid.assignedManagerName = resolved.takeIf { !it.legacy }?.name?.trim()?.takeIf { it.isNotBlank() }
+      sessionVerifiedOnline = false
       if (deviceId.isBlank()) {
-        deviceId = runCatching { uuidRegistry.loadOrInitDeviceId() }.getOrDefault("")
+        deviceId = runCatching { uuidRegistry.loadOrInitDeviceId(resolved.ts) }.getOrDefault("")
       }
       repository.initDefaults()
-    }
-    val display = (matchedAccount?.name ?: emailHint.trim().substringBefore("@").ifBlank { "GULL AND ZUBAIR" }).uppercase()
-    _uiState.update {
-      val allowedTabs = it.copy(activeRoles = roles).visibleTabs()
-      val nextTab = if (it.activeTab in allowedTabs) it.activeTab else allowedTabs.first()
-      it.copy(
-        isAuthenticated = true,
-        isOfflineSession = true,
-        isLockedByFingerprint = false,
-        signedInDisplayName = display,
-        signedInEmail = emailHint.trim(),
-        activeRoles = roles,
-        activeTab = nextTab,
-        activeRoute = if (it.activeStandalone == null) SarimRoute.routeForTab(nextTab) else it.activeRoute,
-      )
+      val cleanEmail = resolved.email.ifBlank { emailHint.trim().lowercase() }
+      val display = resolved.name.ifBlank { cleanEmail.substringBefore("@").ifBlank { "GULL AND ZUBAIR" } }.uppercase()
+      _uiState.update {
+        val allowedTabs = it.copy(activeRoles = roles).visibleTabs()
+        val nextTab = if (it.activeTab in allowedTabs) it.activeTab else allowedTabs.first()
+        it.copy(
+          isOnline = isNetworkConnected(),
+          isAuthenticated = true,
+          isOfflineSession = cloud.currentSyncUser() == null,
+          isLockedByFingerprint = false,
+          currentUid = resolved.uid,
+          workspaceOwnerUid = resolved.ownerUid,
+          isLegacyAccount = resolved.legacy,
+          signedInDisplayName = display,
+          signedInEmail = cleanEmail,
+          activeRoles = roles,
+          activeTab = nextTab,
+          activeRoute = if (it.activeStandalone == null) SarimRoute.routeForTab(nextTab) else it.activeRoute,
+        )
+      }
     }
   }
 
@@ -1078,7 +1129,13 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
 
   fun onAppResumed() {
     checkDateRollover()
-    autoSyncPending()
+    val onlineNow = isNetworkConnected()
+    _uiState.update { if (it.isOnline != onlineNow) it.copy(isOnline = onlineNow) else it }
+    if (onlineNow) {
+      viewModelScope.launch { reverifyAndRefreshFromFirestore(minPullIntervalMs = 15_000L) }
+    } else {
+      autoSyncPending()
+    }
     val st0 = _uiState.value
     if (!balancesRebuilt && st0.isAuthenticated && !st0.showSplash) {
       balancesRebuilt = true
@@ -1130,13 +1187,14 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
             viewModelScope.launch {
               withTimeoutOrNull(2_500L) { runCatching { cloud.removePushToken() } }
               pingPullJob?.cancel()
+              sessionVerifiedOnline = false
               cloud.stopRealtimeListeners()
               cloud.clearCachedWorkspace()
               activeListenerKey = null
               lastInitialSyncedUid = null
               lastLiveDiagnostics = null
               SarimUuid.currentAppMode = SarimUuid.MODE_ADMIN
-    SarimUuid.assignedManagerName = null
+              SarimUuid.assignedManagerName = null
               runCatching { appPrefs.clearAccountSession() }
               runCatching { syncRepo.wipeAllLocalWorkspaceData() }
               runCatching { uuidRegistry.clearDeviceIdStorage() }
@@ -1849,7 +1907,10 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
       _uiState.update { it.copy(isSyncing = true) }
       try {
         val st = _uiState.value
-        syncRepo.syncWithFirestore(isGated = st.isGatedSession, session = currentSessionInfo())
+        val res = syncRepo.syncWithFirestore(isGated = st.isGatedSession, session = currentSessionInfo())
+        if (res.isSuccess) {
+          lastFreshPullAt = System.currentTimeMillis()
+        }
         runCatching { repository.syncLedgerFromTabs() }
         refreshDiagnostics()
       } catch (e: CancellationException) {
@@ -1868,6 +1929,52 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   private var autoSyncJob: Job? = null
   private var autoSyncNetMonitor: AutoCloseable? = null
 
+  private suspend fun reverifyAndRefreshFromFirestore(minPullIntervalMs: Long) {
+    val online = isNetworkConnected()
+    _uiState.update { if (it.isOnline != online) it.copy(isOnline = online) else it }
+    if (!online) return
+    val st = _uiState.value
+    if (!st.isAuthenticated || st.showSplash) return
+
+    val user = currentFirebaseUser ?: cloud.currentSyncUser()
+    if (user == null) {
+      // Auth token/session disappeared; now that network is online, require clean sign-in.
+      if (st.isOfflineSession) {
+        _uiState.update {
+          it.copy(
+            isAuthenticated = false,
+            isOfflineSession = false,
+            authErrorMessage = "Session expired. Please sign in to continue syncing.",
+          )
+        }
+      }
+      return
+    }
+
+    if (!sessionVerifiedOnline || st.isOfflineSession) {
+      when (val res = cloud.checkUserApprovedAndLoadSession(user, true)) {
+        is SessionCheckResult.Allowed -> applyApprovedSession(user, res.session)
+        is SessionCheckResult.Denied -> {
+          handleSessionDenied(res.reason)
+          return
+        }
+        SessionCheckResult.OfflineFallback -> return
+      }
+    } else {
+      currentSessionInfo()?.let { ensureRealtimeListenersForSession(it) }
+    }
+
+    val after = _uiState.value
+    if (after.isAuthenticated && !after.isOfflineSession && !after.isSyncing) {
+      val pending = runCatching { syncRepo.countPendingSync() }.getOrDefault(0)
+      if (pending > 0) {
+        autoSyncPending()
+      } else if (System.currentTimeMillis() - lastFreshPullAt >= minPullIntervalMs) {
+        syncDataSilently()
+      }
+    }
+  }
+
   /** Pushes pending local changes when signed in and online. Never shows dialogs; failures retry on the next tick. */
   private fun autoSyncPending() {
     val st0 = _uiState.value
@@ -1884,6 +1991,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         val st = _uiState.value
         val result = syncRepo.syncWithFirestore(isGated = st.isGatedSession, session = currentSessionInfo())
         if (result.isSuccess) {
+          lastFreshPullAt = System.currentTimeMillis()
           runCatching { repository.syncLedgerFromTabs() }
         }
         refreshDiagnostics()
@@ -1903,7 +2011,11 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
       // Re-check every 20s: covers changes saved while online and retries after failures.
       while (true) {
         delay(20_000L)
-        if (_uiState.value.pendingSyncCount > 0) autoSyncPending()
+        val onlineNow = isNetworkConnected()
+        _uiState.update { if (it.isOnline != onlineNow) it.copy(isOnline = onlineNow) else it }
+        if (onlineNow) {
+          reverifyAndRefreshFromFirestore(minPullIntervalMs = 60_000L)
+        }
         val st = _uiState.value
         if (!balancesRebuilt && st.isAuthenticated && !st.showSplash && !st.isSyncing) {
           balancesRebuilt = true
@@ -1920,7 +2032,12 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         .collect { delay(1_500L); autoSyncPending() }
     }
     autoSyncNetMonitor = runCatching {
-      platform.startNetworkMonitor { viewModelScope.launch { delay(1_500L); autoSyncPending() } }
+      platform.startNetworkMonitor {
+        viewModelScope.launch {
+          delay(500L)
+          reverifyAndRefreshFromFirestore(minPullIntervalMs = 5_000L)
+        }
+      }
     }.getOrNull()
   }
 
@@ -1949,6 +2066,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         val result = syncRepo.syncWithFirestore(isGated = st.isGatedSession, session = currentSessionInfo())
         result.fold(
           onSuccess = { count ->
+            lastFreshPullAt = System.currentTimeMillis()
             runCatching { repository.syncLedgerFromTabs() }
             refreshDiagnostics()
             showDialog(

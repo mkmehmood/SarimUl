@@ -12,6 +12,16 @@ dependencies {
   implementation(project(":shared"))
   implementation(compose.desktop.currentOs)
   implementation(libs.kotlinx.coroutines.swing)
+  implementation(libs.org.json)
+}
+
+tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") {
+  val gsFile = file("../app/google-services.json")
+  if (gsFile.exists()) {
+    from(gsFile.parentFile) {
+      include("google-services.json")
+    }
+  }
 }
 
 compose.desktop {
