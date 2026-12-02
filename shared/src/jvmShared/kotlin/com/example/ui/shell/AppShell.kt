@@ -321,7 +321,7 @@ fun AppShell(
           .padding(bodyPadding)
           .consumeWindowInsets(innerPadding),
       ) {
-        val showSideRail = maxWidth >= 880.dp
+        val showSideRail = showDesktopHeaderActions && maxWidth >= 880.dp
         Row(modifier = Modifier.fillMaxSize()) {
           if (showSideRail) {
             SarimNavigationRail(

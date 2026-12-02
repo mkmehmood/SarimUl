@@ -10,6 +10,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -27,6 +29,7 @@ import com.example.ui.theme.SarimTheme
 import com.example.viewmodel.SarimDependencies
 import com.example.viewmodel.SarimViewModel
 import java.awt.event.WindowEvent
+import javax.imageio.ImageIO
 import java.awt.event.WindowFocusListener
 import kotlinx.coroutines.delay
 
@@ -80,7 +83,9 @@ fun main() {
     Window(
       onCloseRequest = ::exitApplication,
       title = "Sarim — Gull & Zubair",
-      state = rememberWindowState(width = 1280.dp, height = 840.dp),
+      icon = remember { appIconPainter() },
+      // Phone-shaped window by default so the desktop app opens looking exactly like the Android app.
+      state = rememberWindowState(width = 460.dp, height = 900.dp),
     ) {
       DisposableEffect(window, viewModel) {
         val listener = object : WindowFocusListener {
@@ -123,7 +128,7 @@ fun main() {
                   onLogout = {
                     viewModel.logout(onPerformFirebaseSignOut = { cloud.signOut() })
                   },
-                  showDesktopHeaderActions = true,
+                  showDesktopHeaderActions = false,
                 )
               }
             }
@@ -159,3 +164,9 @@ fun main() {
     }
   }
 }
+
+
+/** The same artwork as the Android launcher icon (bundled in resources); null-safe so a missing file never blocks startup. */
+private fun appIconPainter(): BitmapPainter? = runCatching {
+  Thread.currentThread().contextClassLoader.getResourceAsStream("icon.png")!!.use { BitmapPainter(ImageIO.read(it).toComposeImageBitmap()) }
+}.getOrNull()

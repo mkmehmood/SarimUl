@@ -33,7 +33,11 @@ compose.desktop {
       // jlink would otherwise strip modules (java.sql, java.naming, jdk.unsupported...) that SQLite/JSON/Ktor-style code loads reflectively.
       includeAllModules = true
       packageVersion = "1.0.0"
+      // Same artwork as the Android launcher icon, so every app in the release carries the app icon.
+      linux { iconFile.set(project.file("icons/icon.png")) }
+      macOS { iconFile.set(project.file("icons/icon.icns")) }
       windows {
+        iconFile.set(project.file("icons/icon.ico"))
         // Fixed UUID so a newer .exe/.msi upgrades the installed app instead of installing side by side. Never change it.
         upgradeUuid = "f715b8f3-193a-4983-ad10-a7fdefb065e3"
         menuGroup = "Sarim"
