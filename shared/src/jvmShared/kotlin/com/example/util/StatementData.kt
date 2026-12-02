@@ -213,7 +213,7 @@ object StatementData {
     }
     val finalBal = inside.lastOrNull()?.let { live[it.id] } ?: opening
     val showOpening = hasPrior && abs(opening) >= 0.01
-    val pre = if (kind == StatementKind.REP) "Rs " else ""
+    val pre = ""
     val closingColor = when {
       abs(finalBal) < 0.01 -> GRAY
       finalBal > 0 -> RED

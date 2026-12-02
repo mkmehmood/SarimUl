@@ -813,7 +813,7 @@ fun OverviewTab(
                 snap.recentActivity.forEachIndexed { idx, act ->
                   if (idx > 0) HorizontalDivider(color = divColor)
                   val tone = Color(act.toneHex)
-                  val displayAmount = if (hideMoney && act.amountText.contains("Rs")) "Rs •••" else act.amountText
+                  val displayAmount = if (hideMoney && act.amountText.any { it.isDigit() }) "•••" else act.amountText
                   Row(
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).padding(vertical = 8.dp, horizontal = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,

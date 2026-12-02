@@ -2898,7 +2898,7 @@ class SarimSyncAndBackupRepository(
         tabCategory = if (it.isRepSale) "Rep Tab" else "Sales Tab",
         title = "${it.mode}: ${it.customerName}",
         subtitle = "${it.quantityKg} kg · ${it.paymentType}",
-        amountText = "Rs ${it.totalValue}",
+        amountText = "${it.totalValue}",
         deletedAt = it.deletedAt ?: it.updatedAt,
         entityType = "SALE",
       )
@@ -2909,7 +2909,7 @@ class SarimSyncAndBackupRepository(
         tabCategory = "Manufacturing Tab",
         title = "Production: ${it.storeName}",
         subtitle = "${it.netWeightKg} kg · ${it.formulaName}",
-        amountText = "Rs ${it.totalValue}",
+        amountText = "${it.totalValue}",
         deletedAt = it.deletedAt ?: it.updatedAt,
         entityType = "PRODUCTION",
       )
@@ -2920,7 +2920,7 @@ class SarimSyncAndBackupRepository(
         tabCategory = "Calculator Tab",
         title = "Settlement: ${it.repName}",
         subtitle = "${it.status} · ${it.netSoldKg} kg",
-        amountText = "Rs ${it.receivedCash}",
+        amountText = "${it.receivedCash}",
         deletedAt = it.deletedAt ?: it.updatedAt,
         entityType = "SETTLEMENT",
       )
@@ -2931,7 +2931,7 @@ class SarimSyncAndBackupRepository(
         tabCategory = "Factory Tab",
         title = "Factory Batch: ${it.formulaName}",
         subtitle = "${it.unitsProduced} units",
-        amountText = "Rs ${it.totalCost}",
+        amountText = "${it.totalCost}",
         deletedAt = it.deletedAt ?: it.updatedAt,
         entityType = "BATCH",
       )
@@ -2943,7 +2943,7 @@ class SarimSyncAndBackupRepository(
         tabCategory = "Payments Tab",
         title = "${it.type}: ${it.entityOrExpenseName}",
         subtitle = it.description.ifBlank { "Payment entry" },
-        amountText = "Rs ${it.amount}",
+        amountText = "${it.amount}",
         deletedAt = it.deletedAt ?: it.updatedAt,
         entityType = "PAYMENT",
       )
@@ -2956,7 +2956,7 @@ class SarimSyncAndBackupRepository(
           tabCategory = "Payments Tab",
           title = "Expense: ${exp.name}",
           subtitle = exp.description.ifBlank { exp.category },
-          amountText = "Rs ${exp.amount}",
+          amountText = "${exp.amount}",
           deletedAt = exp.deletedAt ?: exp.updatedAt,
           entityType = "EXPENSE",
         )
@@ -2979,7 +2979,7 @@ class SarimSyncAndBackupRepository(
         tabCategory = "Daily Ledger",
         title = "Ledger ${it.type}: ${it.mode}",
         subtitle = it.party.ifBlank { it.note },
-        amountText = "Rs ${it.amount}",
+        amountText = "${it.amount}",
         deletedAt = it.deletedAt ?: it.updatedAt,
         entityType = "LEDGER",
       )
@@ -2990,7 +2990,7 @@ class SarimSyncAndBackupRepository(
         tabCategory = "Formula Store",
         title = "Formula: ${it.name}",
         subtitle = "${it.unitsAvailable} units",
-        amountText = "Rs ${it.additionalCostPerUnit}",
+        amountText = "${it.additionalCostPerUnit}",
         deletedAt = it.deletedAt ?: it.updatedAt,
         entityType = "FORMULA",
       )
@@ -3012,7 +3012,7 @@ class SarimSyncAndBackupRepository(
         tabCategory = "Settings / Stores",
         title = "Store: ${it.name}",
         subtitle = it.storeKey,
-        amountText = "Rs ${it.salePricePerKg}/kg",
+        amountText = "${it.salePricePerKg}/kg",
         deletedAt = it.deletedAt ?: it.updatedAt,
         entityType = "STORE",
       )
@@ -3023,7 +3023,7 @@ class SarimSyncAndBackupRepository(
         tabCategory = "Factory Tab",
         title = "Material: ${m.name}",
         subtitle = "${m.stockKg} kg",
-        amountText = "Rs ${m.avgCostPerKg}/kg",
+        amountText = "${m.avgCostPerKg}/kg",
         deletedAt = m.deletedAt ?: m.updatedAt,
         entityType = "MATERIAL",
       )
@@ -3034,7 +3034,7 @@ class SarimSyncAndBackupRepository(
         tabCategory = "Factory Tab",
         title = "Purchase: ${p.materialName}",
         subtitle = "${p.unitsBought} ${p.unitName} · ${p.totalKg} kg",
-        amountText = "Rs ${p.totalAmount}",
+        amountText = "${p.totalAmount}",
         deletedAt = p.deletedAt ?: p.updatedAt,
         entityType = "PURCHASE_LOT",
       )
@@ -3044,8 +3044,8 @@ class SarimSyncAndBackupRepository(
         id = c.id,
         tabCategory = if (c.isRepCustomer) "Rep Tab" else "Sales Tab",
         title = "Customer: ${c.name}",
-        subtitle = c.phone.ifBlank { "Credit: Rs ${c.currentCredit}" },
-        amountText = "Rs ${c.currentCredit}",
+        subtitle = c.phone.ifBlank { "Credit: ${c.currentCredit}" },
+        amountText = "${c.currentCredit}",
         deletedAt = c.deletedAt ?: c.updatedAt,
         entityType = "CUSTOMER",
       )
@@ -3056,7 +3056,7 @@ class SarimSyncAndBackupRepository(
         tabCategory = "Payments Tab",
         title = "Entity: ${e.name}",
         subtitle = e.phone.ifBlank { e.type },
-        amountText = "Rs ${e.currentBalance}",
+        amountText = "${e.currentBalance}",
         deletedAt = e.deletedAt ?: e.updatedAt,
         entityType = "ENTITY",
       )
@@ -3078,7 +3078,7 @@ class SarimSyncAndBackupRepository(
         tabCategory = "Payments Tab",
         title = "Payment Transfer: ${t.fromEntityName} -> ${t.toEntityName}",
         subtitle = t.note.ifBlank { "Balance transfer" },
-        amountText = "Rs ${t.amount}",
+        amountText = "${t.amount}",
         deletedAt = t.deletedAt ?: t.updatedAt,
         entityType = "PAYMENT_TRANSFER",
       )

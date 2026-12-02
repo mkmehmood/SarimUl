@@ -140,18 +140,18 @@ object SarimFormat {
   }
 
   /**
-   * Money text. The "Rs" prefix is applied everywhere (web `fmtAmt`); [showSymbol] is kept only so existing call
-   * sites still compile and no longer drops the currency.
+   * Money text. No "Rs" prefix or +/- sign is added; [showSymbol] is kept only so existing call
+   * sites still compile.
    */
   @Suppress("UNUSED_PARAMETER")
   fun formatRs(value: Double, showSymbol: Boolean = true, privacyHidden: Boolean = false): String {
-    if (privacyHidden) return "Rs ••••"
-    return "Rs ${formatSouthAsian(value, decimals = 2, trimTrailingZero = true)}"
+    if (privacyHidden) return "••••"
+    return formatSouthAsian(value, decimals = 2, trimTrailingZero = true)
   }
 
   /**
    * Money text for entries that move money. Signs were removed on request: direction is shown by colour and
-   * the In/Out label, so this is "Rs 3,00,000" (Pakistani digit grouping, e.g. 1,50,399) for either direction.
+   * the In/Out label, so this is "3,00,000" (Pakistani digit grouping, e.g. 1,50,399) for either direction.
    * The [isPlus] argument is kept only so existing call sites keep compiling.
    */
   @Suppress("UNUSED_PARAMETER")

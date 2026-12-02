@@ -45,7 +45,7 @@ object CustomerListPdf {
   }
 
   private fun amt(v: Double) = SarimFormat.formatSouthAsian(v, 2, true)
-  private fun rs(v: Double) = "Rs " + amt(v)
+  private fun rs(v: Double) = amt(v)
 
   /** Customer list as a [ReportSpec] (statement look, all five share formats). */
   fun spec(

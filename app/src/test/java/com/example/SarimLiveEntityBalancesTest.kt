@@ -51,9 +51,9 @@ class SarimLiveEntityBalancesTest {
 
   @Test
   fun rupeeFormatHasNoSignsAndUsesPakistaniGrouping() {
-    assertEquals("Rs 3,00,000", SarimFormat.formatSignedRs(300_000.0, true))
-    assertEquals("Rs 50,000", SarimFormat.formatSignedRs(50_000.0, false))
-    assertEquals("Rs 1,50,399", SarimFormat.formatRs(150_399.0))
-    assertEquals("Rs 1,50,000", SarimFormat.formatRs(150_000.0, showSymbol = false))
+    assertEquals("3,00,000", SarimFormat.formatSignedRs(300_000.0, true))
+    assertEquals("50,000", SarimFormat.formatSignedRs(50_000.0, false))
+    assertEquals("1,50,399", SarimFormat.formatRs(150_399.0))
+    assertEquals("1,50,000", SarimFormat.formatRs(150_000.0, showSymbol = false))
   }
 }
