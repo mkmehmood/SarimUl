@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -760,37 +761,53 @@ viewModel.launchSafely(
         "Total Value" to SarimFormat.formatRs(p.totalValue, false, hideMoney),
         "Total Profit" to SarimFormat.formatRs(p.totalProfit, false, hideMoney),
       ),
+      // View + Share sit together in one combined row; the footer dock keeps the standard Delete / Edit pair.
       extraContent = if (photos.isNotEmpty()) {
         {
-          SarimSecondaryButton(
-            text = "Share ${photos.size} Captioned Photo(s)",
-            icon = Icons.Rounded.Share,
-            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
-            testTag = "prod_share_captioned_btn",
-            onClick = {
-              sheetEntry = null
-              scope.launch {
-                viewModel.postStatus("Preparing captioned photos…")
-                SarimProductionPhotoShare.share(listOf(p), hideMoney) { viewModel.repository.photoData(it) }.fold(
-                  onSuccess = { (count, outcome) ->
-                    if (outcome == ShareOutcome.FAILED) {
-                      viewModel.postStatus("Unable to open the share sheet")
-                    } else {
-                      viewModel.postStatus("Shared $count captioned photo(s) — summary copied to clipboard")
-                    }
-                  },
-                  onFailure = { err ->
-                    viewModel.postStatus(err.localizedMessage ?: "Failed to prepare captioned photos")
-                  },
-                )
-              }
-            },
-          )
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            HistorySheetButton(
+              text = "View ${photos.size}",
+              kind = SheetButtonKind.SECONDARY,
+              icon = Icons.Rounded.Visibility,
+              modifier = Modifier.weight(1f),
+              testTag = "prod_view_photos_btn",
+              onClick = {
+                sheetEntry = null
+                viewModel.openPhotoViewer(photos, 0)
+              },
+            )
+            HistorySheetButton(
+              text = "Share ${photos.size}",
+              kind = SheetButtonKind.SECONDARY,
+              icon = Icons.Rounded.Share,
+              modifier = Modifier.weight(1f),
+              testTag = "prod_share_captioned_btn",
+              onClick = {
+                sheetEntry = null
+                scope.launch {
+                  viewModel.postStatus("Preparing captioned photos…")
+                  SarimProductionPhotoShare.share(listOf(p), hideMoney) { viewModel.repository.photoData(it) }.fold(
+                    onSuccess = { (count, outcome) ->
+                      if (outcome == ShareOutcome.FAILED) {
+                        viewModel.postStatus("Unable to open the share sheet")
+                      } else {
+                        viewModel.postStatus("Shared $count captioned photo(s) — summary copied to clipboard")
+                      }
+                    },
+                    onFailure = { err ->
+                      viewModel.postStatus(err.localizedMessage ?: "Failed to prepare captioned photos")
+                    },
+                  )
+                }
+              },
+            )
+          }
         }
       } else null,
       onDismiss = { sheetEntry = null },
-      extraActionLabel = if (photos.isNotEmpty()) "View ${photos.size} Photo(s)" else null,
-      onExtraAction = if (photos.isNotEmpty()) { { viewModel.openPhotoViewer(photos, 0) } } else null,
       onEdit = {
         if (YearCloseMerge.isMergedId(p.id)) {
           viewModel.showDialog(AppDialogRequest("Action Not Allowed", "Merged opening balance records cannot be edited directly.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))

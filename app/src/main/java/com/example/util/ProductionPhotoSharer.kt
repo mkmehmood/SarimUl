@@ -23,12 +23,15 @@ import kotlinx.coroutines.withContext
 
 /**
  * Port of web `modules/prod-photos.js`: renders a statement-green metadata caption footer onto each
- * production photo (Date, Store, Gross/Container/Net weight, and Value unless redacted; never cost or profit),
+ * production photo (Date, Gross/Container/Net weight, and Value unless redacted; never store, cost or profit),
  * saves JPEG files into cache, copies summary text to the clipboard, and shares multi-file intents.
  */
 object ProductionPhotoSharer {
   fun buildCaptionLines(entry: ProductionEntryEntity, privacyHidden: Boolean): List<String> =
     SarimProductionCaptions.buildCaptionLines(entry, privacyHidden)
+
+  fun buildCaptionRows(entry: ProductionEntryEntity, privacyHidden: Boolean): List<SarimProductionCaptions.CaptionRow> =
+    SarimProductionCaptions.buildCaptionRows(entry, privacyHidden)
 
   /** Statement-style (Urdu, RTL) message shared with the photos: same builder as statements / SMS. */
   fun formatSummaryText(entries: List<ProductionEntryEntity>, privacyHidden: Boolean): String =
@@ -73,7 +76,7 @@ object ProductionPhotoSharer {
     for (entry in entries) {
       val uris = JsonCodecs.decodeStrings(entry.photoUrisJson)
       if (uris.isEmpty()) continue
-      val captionLines = listOf("GULL AND ZUBAIR NASWAR DEALERS") + buildCaptionLines(entry, privacyHidden)
+      val captionRows = buildCaptionRows(entry, privacyHidden)
       val safeStore = entry.storeName.ifBlank { entry.storeKey }.replace(Regex("\\W+"), "")
       val safeDate = entry.dateStr.ifBlank { SarimFormat.dateInput(entry.dateEpoch) }
       for ((idx, uriStr) in uris.withIndex()) {
@@ -88,7 +91,7 @@ object ProductionPhotoSharer {
           }
         }
         if (src == null) continue
-        val captioned = renderCaptionedBitmap(src, captionLines)
+        val captioned = renderCaptionedBitmap(src, captionRows)
         if (captioned !== src) src.recycle()
         counter++
         val outFile = File(dir, "production-${safeDate}-${safeStore}-$counter.jpg")
@@ -190,49 +193,69 @@ object ProductionPhotoSharer {
     return rotated
   }
 
-  private fun renderCaptionedBitmap(src: Bitmap, captionLines: List<String>): Bitmap {
+  /**
+   * Dark slate caption band with a green accent bar: letter-spaced business title, hairline divider, then
+   * label / value rows (muted label left, bold value right-aligned). Net and Value are emphasised in mint.
+   * The store name is never drawn.
+   */
+  private fun renderCaptionedBitmap(src: Bitmap, rows: List<SarimProductionCaptions.CaptionRow>): Bitmap {
     val targetW = src.width.coerceAtMost(1280).coerceAtLeast(480)
     val scale = targetW.toFloat() / src.width.toFloat().coerceAtLeast(1f)
     val targetH = (src.height * scale).roundToInt().coerceAtLeast(240)
-    val pad = (targetW * 0.032f).roundToInt().coerceAtLeast(16)
-    val fontSize = (targetW * 0.031f).coerceIn(20f, 38f)
+    val pad = (targetW * 0.04f).roundToInt().coerceAtLeast(20)
+    val fontSize = (targetW * 0.03f).coerceIn(20f, 36f)
 
     val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = Color.WHITE
+      textSize = fontSize * 0.9f
+      isFakeBoldText = true
+      letterSpacing = 0.08f
+    }
+    val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = Color.argb(185, 226, 232, 240)
+      textSize = fontSize * 0.88f
+    }
+    val valuePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
       color = Color.WHITE
       textSize = fontSize
       isFakeBoldText = true
     }
-    val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = Color.WHITE
-      textSize = fontSize * 0.88f
+    val emphasisPaint = TextPaint(valuePaint).apply {
+      color = Color.rgb(134, 239, 172)
+      textSize = fontSize * 1.12f
     }
 
-    val maxTextW = (targetW - pad * 2).toFloat()
-    val renderedLines = mutableListOf<Pair<String, Boolean>>()
-    captionLines.forEachIndexed { idx, line ->
-      val p = if (idx == 0) titlePaint else subPaint
-      wrapWords(line, p, maxTextW).forEach { wrapped ->
-        renderedLines.add(wrapped to (idx == 0))
-      }
-    }
+    val titleLines = wrapWords(SarimProductionCaptions.BUSINESS_TITLE, titlePaint, (targetW - pad * 2).toFloat())
+    val titleLineH = (titlePaint.textSize * 1.3f).roundToInt()
+    val rowH = (fontSize * 1.65f).roundToInt()
+    val dividerGap = (pad * 0.55f).roundToInt()
+    val accentH = (fontSize * 0.2f).roundToInt().coerceAtLeast(5)
+    val bandH = accentH + pad + titleLines.size * titleLineH + dividerGap * 2 + rows.size * rowH + pad / 2
 
-    val lineHeight = (fontSize * 1.35f).roundToInt()
-    val bandH = pad * 2 + renderedLines.size * lineHeight
     val out = Bitmap.createBitmap(targetW, targetH + bandH, Bitmap.Config.ARGB_8888)
     val c = Canvas(out)
-    val imgRect = android.graphics.Rect(0, 0, targetW, targetH)
-    c.drawBitmap(src, null, imgRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+    c.drawBitmap(src, null, android.graphics.Rect(0, 0, targetW, targetH), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
 
-    val bandPaint = Paint().apply { color = Color.rgb(40, 167, 69) } // statement banner green
-    c.drawRect(0f, targetH.toFloat(), targetW.toFloat(), (targetH + bandH).toFloat(), bandPaint)
+    c.drawRect(0f, targetH.toFloat(), targetW.toFloat(), (targetH + bandH).toFloat(), Paint().apply { color = Color.rgb(15, 23, 42) })
+    c.drawRect(0f, targetH.toFloat(), targetW.toFloat(), (targetH + accentH).toFloat(), Paint().apply { color = Color.rgb(40, 167, 69) })
 
-    val accentPaint = Paint().apply { color = Color.rgb(30, 126, 52) }
-    c.drawRect(0f, targetH.toFloat(), targetW.toFloat(), targetH + 4f, accentPaint)
+    var y = targetH + accentH + pad + titlePaint.textSize
+    titleLines.forEach { line ->
+      c.drawText(line, pad.toFloat(), y, titlePaint)
+      y += titleLineH
+    }
+    y += dividerGap - titlePaint.textSize * 0.35f
+    c.drawRect(
+      pad.toFloat(), y, (targetW - pad).toFloat(), y + 2f,
+      Paint().apply { color = Color.argb(70, 148, 163, 184) },
+    )
+    y += dividerGap + fontSize * 0.7f
 
-    var y = targetH + pad + fontSize
-    renderedLines.forEach { (txt, isTitle) ->
-      c.drawText(txt, pad.toFloat(), y, if (isTitle) titlePaint else subPaint)
-      y += lineHeight
+    rows.forEach { row ->
+      val vp = if (row.emphasized) emphasisPaint else valuePaint
+      c.drawText(row.label, pad.toFloat(), y, labelPaint)
+      c.drawText(row.value, targetW - pad - vp.measureText(row.value), y, vp)
+      y += rowH
     }
     return out
   }

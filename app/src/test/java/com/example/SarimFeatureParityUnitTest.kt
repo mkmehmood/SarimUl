@@ -13,6 +13,7 @@ import com.example.util.AppLockGuard
 import com.example.util.OwnActionNotifier
 import com.example.util.ProductionPhotoSharer
 import com.example.util.SarimFormat
+import com.example.util.SarimProductionCaptions
 import com.example.viewmodel.SarimMetricsEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -218,15 +219,54 @@ class SarimFeatureParityUnitTest {
     )
 
     val visibleCaptions = ProductionPhotoSharer.buildCaptionLines(entry, privacyHidden = false)
-    assertEquals(3, visibleCaptions.size)
-    assertTrue(visibleCaptions[0].contains("Zubair Store"))
-    assertTrue(visibleCaptions[1].contains("50"))
-    assertTrue(visibleCaptions[2].contains("Value"))
-    assertFalse(visibleCaptions.joinToString("\n").let { it.contains("Profit") || it.contains("Cost") })
+    assertEquals(5, visibleCaptions.size)
+    assertEquals("Date: 2025-06-15", visibleCaptions[0])
+    assertTrue(visibleCaptions[1].startsWith("Gross:") && visibleCaptions[1].contains("52.5"))
+    assertTrue(visibleCaptions[2].startsWith("Container:") && visibleCaptions[2].contains("2.5"))
+    assertTrue(visibleCaptions[3].startsWith("Net:") && visibleCaptions[3].contains("50"))
+    assertTrue(visibleCaptions[4].startsWith("Value:"))
+    val visibleText = visibleCaptions.joinToString("\n")
+    assertFalse(visibleText.contains("Zubair Store"))
+    assertFalse(visibleText.contains("Profit") || visibleText.contains("Cost"))
 
     val hiddenCaptions = ProductionPhotoSharer.buildCaptionLines(entry, privacyHidden = true)
-    assertEquals(2, hiddenCaptions.size)
-    assertFalse(hiddenCaptions.joinToString("\n").contains("Profit"))
+    assertEquals(4, hiddenCaptions.size)
+    assertFalse(hiddenCaptions.any { it.startsWith("Value:") })
+    assertFalse(hiddenCaptions.joinToString("\n").let { it.contains("Profit") || it.contains("Zubair Store") })
+  }
+
+  @Test
+  fun productionCaptionRows_omitStoreNameAndEmphasiseNetAndValue() {
+    val entry = ProductionEntryEntity(
+      id = "prod_2",
+      dateEpoch = 1_750_000_000_000L,
+      storeKey = "zubair",
+      storeName = "Zubair Store",
+      formulaId = "f1",
+      formulaName = "Standard",
+      grossWeightKg = 52.5,
+      containerWeightKg = 2.5,
+      netWeightKg = 50.0,
+      formulaUnitsUsed = 1.0,
+      formulaUnitCost = 10000.0,
+      totalFormulaCost = 10000.0,
+      costPerKg = 200.0,
+      salePricePerKg = 400.0,
+      profitPerKg = 200.0,
+      totalValue = 20000.0,
+      totalProfit = 10000.0,
+      photoUrisJson = "[\"content://media/1\"]",
+      dateStr = "2025-06-15",
+    )
+
+    val rows = SarimProductionCaptions.buildCaptionRows(entry, privacyHidden = false)
+    assertEquals(listOf("Date", "Gross", "Container", "Net", "Value"), rows.map { it.label })
+    assertEquals(listOf("Net", "Value"), rows.filter { it.emphasized }.map { it.label })
+    assertFalse(rows.any { it.label.contains("Store") || it.value.contains("Zubair") })
+    assertEquals("GULL AND ZUBAIR NASWAR DEALERS", SarimProductionCaptions.BUSINESS_TITLE)
+
+    val hiddenRows = SarimProductionCaptions.buildCaptionRows(entry, privacyHidden = true)
+    assertEquals(listOf("Date", "Gross", "Container", "Net"), hiddenRows.map { it.label })
   }
 
   @Test

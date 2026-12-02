@@ -251,6 +251,7 @@ fun HistorySheetButton(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   icon: ImageVector? = null,
+  testTag: String? = null,
 ) {
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
@@ -263,7 +264,7 @@ fun HistorySheetButton(
     SheetButtonKind.SECONDARY -> Modifier.background(scheme.secondaryContainer, shape)
   }
   val fg = if (kind == SheetButtonKind.SECONDARY) scheme.onSecondaryContainer else Color(0xFF04160B)
-  val tag = when (kind) {
+  val tag = testTag ?: when (kind) {
     SheetButtonKind.PRIMARY -> "primary_button"
     SheetButtonKind.DANGER -> "danger_button"
     SheetButtonKind.SECONDARY -> "secondary_button"

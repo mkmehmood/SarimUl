@@ -185,7 +185,7 @@ private suspend fun shareDesktopCaptionedPhotos(
     for (entry in entries) {
       val uris = JsonCodecs.decodeStrings(entry.photoUrisJson)
       if (uris.isEmpty()) continue
-      val captionLines = listOf("GULL AND ZUBAIR NASWAR DEALERS") + SarimProductionCaptions.buildCaptionLines(entry, privacyHidden)
+      val captionRows = SarimProductionCaptions.buildCaptionRows(entry, privacyHidden)
       val safeStore = entry.storeName.ifBlank { entry.storeKey }.replace(Regex("\\W+"), "")
       val safeDate = entry.dateStr.ifBlank { SarimFormat.dateInput(entry.dateEpoch) }
       for ((idx, uriStr) in uris.withIndex()) {
@@ -198,7 +198,7 @@ private suspend fun shareDesktopCaptionedPhotos(
           }
         }
         if (src == null) continue
-        val captioned = renderDesktopCaptionedImage(src, captionLines)
+        val captioned = renderDesktopCaptionedImage(src, captionRows)
         counter++
         val outFile = File(exportDir, "production-${safeDate}-${safeStore}-$counter.jpg")
         ImageIO.write(captioned, "jpg", outFile)
@@ -234,41 +234,78 @@ private fun decodeDesktopImage(uriOrData: String): BufferedImage? = runCatching 
   }
 }.getOrNull()
 
-private fun renderDesktopCaptionedImage(src: BufferedImage, captionLines: List<String>): BufferedImage {
+private fun renderDesktopCaptionedImage(src: BufferedImage, rows: List<SarimProductionCaptions.CaptionRow>): BufferedImage {
   val targetW = src.width.coerceAtMost(1280).coerceAtLeast(480)
   val scale = targetW.toFloat() / src.width.toFloat().coerceAtLeast(1f)
   val targetH = (src.height * scale).roundToInt().coerceAtLeast(240)
-  val pad = (targetW * 0.032f).roundToInt().coerceAtLeast(16)
-  val fontSize = (targetW * 0.031f).coerceIn(20f, 38f).roundToInt()
+  val pad = (targetW * 0.04f).roundToInt().coerceAtLeast(20)
+  val fontSize = (targetW * 0.03f).coerceIn(20f, 36f).roundToInt()
 
-  val titleFont = AwtFont(AwtFont.SANS_SERIF, AwtFont.BOLD, fontSize)
-  val subFont = AwtFont(AwtFont.SANS_SERIF, AwtFont.PLAIN, (fontSize * 0.88f).roundToInt())
-  val lineHeight = (fontSize * 1.35f).roundToInt()
-  val bandH = pad * 2 + captionLines.size * lineHeight
+  val titleFont = AwtFont(AwtFont.SANS_SERIF, AwtFont.BOLD, (fontSize * 0.9f).roundToInt())
+    .deriveFont(mapOf(java.awt.font.TextAttribute.TRACKING to 0.08f))
+  val labelFont = AwtFont(AwtFont.SANS_SERIF, AwtFont.PLAIN, (fontSize * 0.88f).roundToInt())
+  val valueFont = AwtFont(AwtFont.SANS_SERIF, AwtFont.BOLD, fontSize)
+  val emphasisFont = AwtFont(AwtFont.SANS_SERIF, AwtFont.BOLD, (fontSize * 1.12f).roundToInt())
 
-  val out = BufferedImage(targetW, targetH + bandH, BufferedImage.TYPE_INT_RGB)
-  val g: Graphics2D = out.createGraphics()
+  val titleLineH = (titleFont.size * 1.3f).roundToInt()
+  val rowH = (fontSize * 1.65f).roundToInt()
+  val dividerGap = (pad * 0.55f).roundToInt()
+  val accentH = (fontSize * 0.2f).roundToInt().coerceAtLeast(5)
+
+  // Title wrapping needs font metrics, so measure on a scratch graphics first.
+  val scratch = BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics()
+  val titleLines = try {
+    val fm = scratch.getFontMetrics(titleFont)
+    val lines = mutableListOf<String>()
+    var cur = ""
+    for (w in SarimProductionCaptions.BUSINESS_TITLE.split(" ")) {
+      val next = if (cur.isEmpty()) w else "$cur $w"
+      if (fm.stringWidth(next) > targetW - pad * 2 && cur.isNotEmpty()) { lines += cur; cur = w } else cur = next
+    }
+    if (cur.isNotEmpty()) lines += cur
+    lines
+  } finally {
+    scratch.dispose()
+  }
+  val bandH = accentH + pad + titleLines.size * titleLineH + dividerGap * 2 + rows.size * rowH + pad / 2
+
+  val canvas = BufferedImage(targetW, targetH + bandH, BufferedImage.TYPE_INT_RGB)
+  val g: Graphics2D = canvas.createGraphics()
   try {
     g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
     g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
     g.drawImage(src, 0, 0, targetW, targetH, null)
 
-    g.color = AwtColor(40, 167, 69)
+    g.color = AwtColor(15, 23, 42)
     g.fillRect(0, targetH, targetW, bandH)
-    g.color = AwtColor(30, 126, 52)
-    g.fillRect(0, targetH, targetW, 4)
+    g.color = AwtColor(40, 167, 69)
+    g.fillRect(0, targetH, targetW, accentH)
 
     g.color = AwtColor.WHITE
-    var y = targetH + pad + fontSize
-    captionLines.forEachIndexed { idx, line ->
-      g.font = if (idx == 0) titleFont else subFont
+    g.font = titleFont
+    var y = targetH + accentH + pad + titleFont.size
+    titleLines.forEach { line ->
       g.drawString(line, pad, y)
-      y += lineHeight
+      y += titleLineH
+    }
+    y += dividerGap - (titleFont.size * 0.35f).roundToInt()
+    g.color = AwtColor(148, 163, 184, 70)
+    g.fillRect(pad, y, targetW - pad * 2, 2)
+    y += dividerGap + (fontSize * 0.7f).roundToInt()
+
+    rows.forEach { row ->
+      g.font = labelFont
+      g.color = AwtColor(226, 232, 240, 185)
+      g.drawString(row.label, pad, y)
+      g.font = if (row.emphasized) emphasisFont else valueFont
+      g.color = if (row.emphasized) AwtColor(134, 239, 172) else AwtColor.WHITE
+      g.drawString(row.value, targetW - pad - g.fontMetrics.stringWidth(row.value), y)
+      y += rowH
     }
   } finally {
     g.dispose()
   }
-  return out
+  return canvas
 }
 
 @Composable

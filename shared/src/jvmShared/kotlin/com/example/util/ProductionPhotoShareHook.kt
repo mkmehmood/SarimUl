@@ -4,19 +4,29 @@ import com.example.data.local.ProductionEntryEntity
 
 /** Shared caption/summary helper for captioned production photo sharing on Android & Desktop. */
 object SarimProductionCaptions {
-  fun buildCaptionLines(entry: ProductionEntryEntity, privacyHidden: Boolean): List<String> {
+  /** Business name printed as the caption header. The store name is intentionally never part of a caption. */
+  const val BUSINESS_TITLE = "GULL AND ZUBAIR NASWAR DEALERS"
+
+  /** One caption row: a muted [label] on the left and a bold [value] on the right. */
+  data class CaptionRow(val label: String, val value: String, val emphasized: Boolean = false)
+
+  /** Structured caption rows (Date, Gross, Container, Net and, unless redacted, Value). Never cost or profit. */
+  fun buildCaptionRows(entry: ProductionEntryEntity, privacyHidden: Boolean): List<CaptionRow> {
     val dateLabel = entry.dateStr.ifBlank { SarimFormat.dateInput(entry.dateEpoch) }
-    val storeLabel = entry.storeName.ifBlank { entry.storeKey }
     return buildList {
-      add("$storeLabel · $dateLabel")
-      add(
-        "Gross: ${SarimFormat.formatKg(entry.grossWeightKg)} | Container: ${SarimFormat.formatKg(entry.containerWeightKg)} | Net: ${SarimFormat.formatKg(entry.netWeightKg)}",
-      )
+      add(CaptionRow("Date", dateLabel))
+      add(CaptionRow("Gross", SarimFormat.formatKg(entry.grossWeightKg)))
+      add(CaptionRow("Container", SarimFormat.formatKg(entry.containerWeightKg)))
+      add(CaptionRow("Net", SarimFormat.formatKg(entry.netWeightKg), emphasized = true))
       if (!privacyHidden) {
-        add("Value: ${SarimFormat.formatRs(entry.totalValue, false, false)}")
+        add(CaptionRow("Value", SarimFormat.formatRs(entry.totalValue, false, false), emphasized = true))
       }
     }
   }
+
+  /** Plain-text form of [buildCaptionRows] ("Label: value"), without the business title or store name. */
+  fun buildCaptionLines(entry: ProductionEntryEntity, privacyHidden: Boolean): List<String> =
+    buildCaptionRows(entry, privacyHidden).map { "${it.label}: ${it.value}" }
 }
 
 /** Platform hook for sharing captioned production photos. Android and Desktop install their handlers. */
