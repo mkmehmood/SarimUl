@@ -1,6 +1,22 @@
 package com.example.ui.tabs
 
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -76,7 +92,6 @@ fun ProductionTab(
   var attachedPhotos by remember { mutableStateOf<List<String>>(emptyList()) }
   var editingEntryId by remember { mutableStateOf<String?>(null) }
   var sheetEntry by remember { mutableStateOf<ProductionEntryEntity?>(null) }
-  var photoSelectMode by remember { mutableStateOf(false) }
   var pickGroup by remember { mutableStateOf<ProdDayGroup?>(null) }
   var selectedPhotoIds by remember { mutableStateOf<Set<String>>(emptySet()) }
   var prevDayRef by remember { mutableLongStateOf(state.currentLocalDayEpoch) }
@@ -553,7 +568,6 @@ viewModel.launchSafely(
                 viewModel.postStatus("Unable to open the share sheet")
               } else {
                 selectedPhotoIds = emptySet()
-                photoSelectMode = false
                 viewModel.postStatus("Shared $count captioned photo(s) — summary copied to clipboard")
               }
             },
@@ -563,52 +577,38 @@ viewModel.launchSafely(
           )
         }
       }
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text("Production History", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        if (entriesWithPhotos.isNotEmpty()) {
+      Text("Production History", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+      // Web share bar: appears once entries are marked; Clear / Share.
+      if (selectedPhotoIds.isNotEmpty()) {
+        Spacer(Modifier.height(6.dp))
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            "${selectedPhotoIds.size} entr${if (selectedPhotoIds.size == 1) "y" else "ies"} selected",
+            color = palette.textPrimary,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp,
+            modifier = Modifier.weight(1f),
+          )
           SarimSecondaryButton(
-            text = if (photoSelectMode) "Done Selecting" else "Select Photos (${entriesWithPhotos.size})",
+            text = "Clear",
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-            testTag = "prod_photo_select_mode_btn",
-            onClick = {
-              photoSelectMode = !photoSelectMode
-              if (!photoSelectMode) selectedPhotoIds = emptySet()
-            },
+            testTag = "prod_clear_selected_photos_btn",
+            onClick = { selectedPhotoIds = emptySet() },
+          )
+          SarimPrimaryButton(
+            text = "Share",
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            testTag = "prod_share_selected_photos_btn",
+            onClick = { triggerMultiPhotoShare(entriesWithPhotos.filter { it.id in selectedPhotoIds }) },
           )
         }
       }
-      if (photoSelectMode) {
-        if (selectedPhotoIds.isNotEmpty()) {
-          Spacer(Modifier.height(6.dp))
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            SarimPrimaryButton(
-              text = "Share ${selectedPhotoIds.size} Captioned",
-              modifier = Modifier.weight(1f),
-              testTag = "prod_share_selected_photos_btn",
-              onClick = {
-                val chosen = entriesWithPhotos.filter { it.id in selectedPhotoIds }
-                triggerMultiPhotoShare(chosen)
-              },
-            )
-            SarimSecondaryButton(
-              text = "Clear",
-              modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-              testTag = "prod_clear_selected_photos_btn",
-              onClick = { selectedPhotoIds = emptySet() },
-            )
-          }
-        }
-      }
       Spacer(Modifier.height(6.dp))
-      val sourceEntries = if (photoSelectMode) entriesWithPhotos else state.productionEntries
+      val sourceEntries = state.productionEntries
       // One row per store per day: entries of the same store on the same date are combined.
       val groups = remember(sourceEntries) {
         sourceEntries
@@ -620,18 +620,10 @@ viewModel.launchSafely(
         val pCostPerKg = if (g.netWeightKg > 0.0001) g.totalFormulaCost / g.netWeightKg else 0.0
         val pSalePerKg = if (g.netWeightKg > 0.0001) g.totalValue / g.netWeightKg else 0.0
         val photoCount = g.entries.sumOf { JsonCodecs.decodeStrings(it.photoUrisJson).size }
+        val groupPhotos = g.entries.flatMap { JsonCodecs.decodeStrings(it.photoUrisJson) }
         val allSelected = g.entries.all { it.id in selectedPhotoIds }
-        val chipLabel = when {
-          photoSelectMode && allSelected -> "SELECTED · $photoCount PHOTO(S)"
-          photoSelectMode -> "TAP TO SELECT · $photoCount PHOTO(S)"
-          else -> SarimFormat.formatRs(g.totalProfit, false, hideMoney)
-        }
-        val chipClr = when {
-          photoSelectMode && allSelected -> palette.green
-          photoSelectMode -> palette.cyan
-          g.totalProfit >= 0 -> palette.green
-          else -> palette.red
-        }
+        val chipLabel = SarimFormat.formatRs(g.totalProfit, false, hideMoney)
+        val chipClr = if (g.totalProfit >= 0) palette.green else palette.red
         val first = g.entries.first()
         HistoryRecordDisplay(
           item = g,
@@ -644,6 +636,22 @@ viewModel.launchSafely(
           amountColor = storeColorForKey(first.storeKey, palette.isDark),
           chipText = chipLabel,
           chipColor = chipClr,
+          footer = if (groupPhotos.isNotEmpty() && !first.isReturn) {
+            {
+              ProdPhotoActions(
+                photoCount = groupPhotos.size,
+                marked = allSelected,
+                onView = { viewModel.openPhotoViewer(groupPhotos, 0) },
+                onToggle = {
+                  val ids = g.entries.filter { JsonCodecs.decodeStrings(it.photoUrisJson).isNotEmpty() }.map { it.id }.toSet()
+                  selectedPhotoIds = if (allSelected) selectedPhotoIds - ids else selectedPhotoIds + ids
+                },
+                onHoldShare = {
+                  triggerMultiPhotoShare(g.entries.filter { JsonCodecs.decodeStrings(it.photoUrisJson).isNotEmpty() })
+                },
+              )
+            }
+          } else null,
           detailMetrics = listOf(
             "Entries" to "${g.entries.size}",
             "Gross Weight" to SarimFormat.formatKg(g.grossWeightKg),
@@ -670,10 +678,7 @@ viewModel.launchSafely(
         onFocusConsumed = { viewModel.consumePendingRecordFocus() },
         onItemClick = { rec ->
           val g = rec.item
-          if (photoSelectMode) {
-            val ids = g.entries.map { it.id }
-            selectedPhotoIds = if (ids.all { it in selectedPhotoIds }) selectedPhotoIds - ids.toSet() else selectedPhotoIds + ids
-          } else if (g.entries.size == 1) {
+          if (g.entries.size == 1) {
             sheetEntry = g.entries.first()
           } else {
             pickGroup = g
@@ -1037,4 +1042,117 @@ private data class ProdDayGroup(val id: String, val entries: List<ProductionEntr
   val totalFormulaCost: Double get() = entries.sumOf { it.totalFormulaCost }
   val totalValue: Double get() = entries.sumOf { it.totalValue }
   val totalProfit: Double get() = entries.sumOf { it.totalProfit }
+}
+
+/**
+ * Port of web `prodPhotoStripHtml`: a "Photo ×N" badge (opens the viewer) and a mark box — tap to mark the
+ * entry for sharing, hold 3 seconds to share it straight away.
+ */
+@Composable
+private fun ProdPhotoActions(
+  photoCount: Int,
+  marked: Boolean,
+  onView: () -> Unit,
+  onToggle: () -> Unit,
+  onHoldShare: () -> Unit,
+) {
+  val palette = LocalSarimPalette.current
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Surface(
+      shape = RoundedCornerShape(50),
+      color = palette.cyan.copy(alpha = 0.16f),
+      modifier = Modifier
+        .defaultMinSize(minHeight = 40.dp)
+        .clip(RoundedCornerShape(50))
+        .testTag("prod_row_photo_badge")
+        .clickable(onClick = onView),
+    ) {
+      Row(
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        Icon(Icons.Rounded.Visibility, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(16.dp))
+        Text(
+          if (photoCount > 1) "Photo ×$photoCount" else "Photo",
+          color = palette.cyan,
+          fontSize = 12.5.sp,
+          fontWeight = FontWeight.Bold,
+        )
+      }
+    }
+    ProdPhotoMarkBox(marked = marked, onToggle = onToggle, onHoldShare = onHoldShare)
+  }
+}
+
+private const val PROD_PHOTO_HOLD_MS = 3000L
+
+@Composable
+private fun ProdPhotoMarkBox(marked: Boolean, onToggle: () -> Unit, onHoldShare: () -> Unit) {
+  val palette = LocalSarimPalette.current
+  val haptic = LocalHapticFeedback.current
+  val scope = rememberCoroutineScope()
+  val progress = remember { Animatable(0f) }
+  val currentToggle by rememberUpdatedState(onToggle)
+  val currentHold by rememberUpdatedState(onHoldShare)
+  val ring = palette.green
+  val track = palette.textMuted.copy(alpha = 0.5f)
+  Box(
+    modifier = Modifier
+      .size(40.dp)
+      .testTag("prod_photo_mark_box")
+      .pointerInput(Unit) {
+        awaitEachGesture {
+          val down = awaitFirstDown()
+          down.consume()
+          val anim = scope.launch {
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(PROD_PHOTO_HOLD_MS.toInt(), easing = LinearEasing))
+          }
+          var timedOut = true
+          val up = withTimeoutOrNull(PROD_PHOTO_HOLD_MS) {
+            val r = waitForUpOrCancellation()
+            timedOut = false
+            r
+          }
+          anim.cancel()
+          scope.launch { progress.snapTo(0f) }
+          when {
+            timedOut -> {
+              haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+              currentHold()
+              waitForUpOrCancellation()
+            }
+            up != null -> {
+              up.consume()
+              currentToggle()
+            }
+          }
+        }
+      },
+    contentAlignment = Alignment.Center,
+  ) {
+    Canvas(Modifier.fillMaxSize()) {
+      val inset = 4.dp.toPx()
+      val boxSize = Size(size.width - inset * 2, size.height - inset * 2)
+      val corner = CornerRadius(8.dp.toPx())
+      if (marked) {
+        drawRoundRect(ring, Offset(inset, inset), boxSize, corner)
+      } else {
+        drawRoundRect(track, Offset(inset, inset), boxSize, corner, style = Stroke(2.dp.toPx()))
+      }
+      if (progress.value > 0f) {
+        drawArc(
+          color = ring,
+          startAngle = -90f,
+          sweepAngle = 360f * progress.value,
+          useCenter = false,
+          topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
+          size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()),
+          style = Stroke(3.dp.toPx()),
+        )
+      }
+    }
+    if (marked) Text("✓", color = Color(0xFF04160B), fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+  }
 }

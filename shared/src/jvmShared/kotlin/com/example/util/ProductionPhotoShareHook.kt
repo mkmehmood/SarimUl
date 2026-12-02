@@ -49,6 +49,21 @@ object SarimProductionCaptions {
   fun buildCaptionRows(entry: ProductionEntryEntity, privacyHidden: Boolean): List<CaptionRow> =
     buildCaptionRows(groupByDayAndStore(listOf(entry)).first(), privacyHidden)
 
+  /**
+   * Text copied alongside the shared photos (port of web `shareProdPhotos` details): one block per store/day
+   * with Date, Gross Weight, Container, Net Weight and, unless redacted, Total Value. Never the store name.
+   */
+  fun buildSummaryText(entries: List<ProductionEntryEntity>, privacyHidden: Boolean): String =
+    groupByDayAndStore(entries).joinToString("\n\n") { g ->
+      buildList {
+        add("Date: ${g.dateLabel}")
+        add("Gross Weight: ${SarimFormat.formatKg(g.grossWeightKg)}")
+        add("Container: ${SarimFormat.formatKg(g.containerWeightKg)}")
+        add("Net Weight: ${SarimFormat.formatKg(g.netWeightKg)}")
+        if (!privacyHidden) add("Total Value: ${SarimFormat.formatRs(g.totalValue, true, false)}")
+      }.joinToString("\n")
+    }
+
   /** Plain-text form of [buildCaptionRows] ("Label: value"), without the business title or store name. */
   fun buildCaptionLines(entry: ProductionEntryEntity, privacyHidden: Boolean): List<String> =
     buildCaptionRows(entry, privacyHidden).map { "${it.label}: ${it.value}" }

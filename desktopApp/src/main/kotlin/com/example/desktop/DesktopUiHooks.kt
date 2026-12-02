@@ -184,7 +184,6 @@ private suspend fun shareDesktopCaptionedPhotos(
     var counter = 0
     for (group in SarimProductionCaptions.groupByDayAndStore(entries)) {
       val captionRows = SarimProductionCaptions.buildCaptionRows(group, privacyHidden)
-      val safeStore = group.storeName.replace(Regex("\\W+"), "")
       for (entry in group.entries) {
         val uris = JsonCodecs.decodeStrings(entry.photoUrisJson)
         for ((idx, uriStr) in uris.withIndex()) {
@@ -199,7 +198,7 @@ private suspend fun shareDesktopCaptionedPhotos(
           if (src == null) continue
           val captioned = renderDesktopCaptionedImage(src, captionRows)
           counter++
-          val outFile = File(exportDir, "production-${group.dateLabel}-${safeStore}-$counter.jpg")
+          val outFile = File(exportDir, "production-${group.dateLabel}-$counter.jpg")
           ImageIO.write(captioned, "jpg", outFile)
           outFiles.add(outFile)
         }

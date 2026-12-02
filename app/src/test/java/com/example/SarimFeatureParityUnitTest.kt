@@ -320,6 +320,44 @@ class SarimFeatureParityUnitTest {
   }
 
   @Test
+  fun productionPhotoShare_summaryMatchesWebDetailsAndNeverNamesTheStore() {
+    fun entry(id: String, net: Double, created: Long) = ProductionEntryEntity(
+      id = id,
+      dateEpoch = 1_750_000_000_000L,
+      storeKey = "zubair",
+      storeName = "Zubair Store",
+      formulaId = "f1",
+      formulaName = "Standard",
+      grossWeightKg = net + 2.0,
+      containerWeightKg = 2.0,
+      netWeightKg = net,
+      formulaUnitsUsed = 1.0,
+      formulaUnitCost = 10000.0,
+      totalFormulaCost = 10000.0,
+      costPerKg = 200.0,
+      salePricePerKg = 400.0,
+      profitPerKg = 200.0,
+      totalValue = net * 400.0,
+      totalProfit = net * 200.0,
+      photoUrisJson = "[\"content://media/$id\"]",
+      dateStr = "2025-06-15",
+      createdAt = created,
+    )
+    val entries = listOf(entry("p1", 20.0, 1L), entry("p2", 30.0, 2L))
+
+    val text = ProductionPhotoSharer.formatSummaryText(entries, privacyHidden = false)
+    assertEquals(
+      "Date: 2025-06-15\nGross Weight: 54 kg\nContainer: 4 kg\nNet Weight: 50 kg\nTotal Value: Rs 20,000",
+      text,
+    )
+    assertFalse(text.contains("Zubair"))
+
+    val hidden = ProductionPhotoSharer.formatSummaryText(entries, privacyHidden = true)
+    assertFalse(hidden.contains("Total Value"))
+    assertFalse(hidden.contains("Zubair"))
+  }
+
+  @Test
   fun appLockGuard_suppressesAndConsumesWindow() {
     val t0 = 10_000L
     AppLockGuard.consumeIfSuppressed(t0 + 1_000_000L) // reset prior state

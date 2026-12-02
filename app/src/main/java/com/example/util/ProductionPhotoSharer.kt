@@ -33,34 +33,9 @@ object ProductionPhotoSharer {
   fun buildCaptionRows(entry: ProductionEntryEntity, privacyHidden: Boolean): List<SarimProductionCaptions.CaptionRow> =
     SarimProductionCaptions.buildCaptionRows(entry, privacyHidden)
 
-  /** Statement-style (Urdu, RTL) message shared with the photos: one block per store per day. */
+  /** Details shared with the photos (web `shareProdPhotos` text): one block per store per day, no store name. */
   fun formatSummaryText(entries: List<ProductionEntryEntity>, privacyHidden: Boolean): String =
-    SarimProductionCaptions.groupByDayAndStore(entries).joinToString("\n\n") { group ->
-      val columns = listOf(
-        PdfColumn("Item", 100f),
-        PdfColumn("Value", 100f, right = true),
-      )
-      val rows = buildList {
-        add(listOf("Gross Weight", SarimFormat.formatKg(group.grossWeightKg)))
-        add(listOf("Container", SarimFormat.formatKg(group.containerWeightKg)))
-        add(listOf("Net Weight", SarimFormat.formatKg(group.netWeightKg)))
-        if (!privacyHidden) {
-          add(listOf("Total Value", SarimFormat.formatRs(group.totalValue, false, false)))
-        }
-      }
-      StatementShare.buildReportText(
-        title = "Production Record",
-        name = group.storeName,
-        phone = "",
-        dateLabel = group.dateLabel,
-        rangeLabel = group.dateLabel,
-        columns = columns,
-        rows = rows,
-        summary = emptyList(),
-        closingLabel = "",
-        closingValue = "",
-      )
-    }
+    SarimProductionCaptions.buildSummaryText(entries, privacyHidden)
 
   /** Renders every photo of each store/day group with that group's combined caption. */
   suspend fun createCaptionedFiles(
@@ -74,7 +49,6 @@ object ProductionPhotoSharer {
     var counter = 0
     for (group in SarimProductionCaptions.groupByDayAndStore(entries)) {
       val captionRows = SarimProductionCaptions.buildCaptionRows(group, privacyHidden)
-      val safeStore = group.storeName.replace(Regex("\\W+"), "")
       for (entry in group.entries) {
         val uris = JsonCodecs.decodeStrings(entry.photoUrisJson)
         for ((idx, uriStr) in uris.withIndex()) {
@@ -92,7 +66,7 @@ object ProductionPhotoSharer {
           val captioned = renderCaptionedBitmap(src, captionRows)
           if (captioned !== src) src.recycle()
           counter++
-          val outFile = File(dir, "production-${group.dateLabel}-${safeStore}-$counter.jpg")
+          val outFile = File(dir, "production-${group.dateLabel}-$counter.jpg")
           runCatching {
             FileOutputStream(outFile).use { fos ->
               captioned.compress(Bitmap.CompressFormat.JPEG, 90, fos)

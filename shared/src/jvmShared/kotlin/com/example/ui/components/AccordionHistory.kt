@@ -81,6 +81,8 @@ data class HistoryRecordDisplay<T>(
   val balanceAfterText: String = "",
   val balanceAfterTone: BalanceAfterTone = BalanceAfterTone.CLEAR,
   val balanceAfterLabel: String = "Balance after",
+  /** Optional full-width action strip under the row (e.g. production Photo badge + share mark box). */
+  val footer: (@Composable () -> Unit)? = null,
 )
 
 /** Web `runningBalanceHtml` text: a negative running balance is shown as "X CR" (party in credit). */
@@ -1143,6 +1145,9 @@ fun <T> LedgerRow(rec: HistoryRecordDisplay<T>, index: Int, onClick: () -> Unit)
       rec.balanceAfterLabel,
       Modifier.padding(start = 13.5.dp, top = 4.dp),
     )
+  }
+  rec.footer?.let { f ->
+    Box(Modifier.padding(start = 13.5.dp, top = 6.dp)) { f() }
   }
   }
 }
