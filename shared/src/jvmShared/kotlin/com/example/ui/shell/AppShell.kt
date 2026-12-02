@@ -1,6 +1,11 @@
 package com.example.ui.shell
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -12,7 +17,6 @@ import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Factory
-import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material.icons.rounded.PrecisionManufacturing
@@ -24,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -143,7 +149,14 @@ fun AppShell(
       contentWindowInsets = WindowInsets.safeDrawing,
       snackbarHost = { SarimSnackbarHost(snackbarHostState) },
       topBar = {
-        Column(modifier = Modifier.fillMaxWidth().background(palette.background)) {
+        val topBarShape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .shadow(6.dp, topBarShape, clip = false, ambientColor = palette.green.copy(alpha = 0.12f), spotColor = palette.green.copy(alpha = 0.12f))
+            .clip(topBarShape)
+            .background(palette.background.copy(alpha = 0.55f)),
+        ) {
           if (showDesktopHeaderActions) {
             Row(
               modifier = Modifier
@@ -157,7 +170,7 @@ fun AppShell(
                 onClick = { scope.launch { drawerState.open() } },
                 modifier = Modifier.size(48.dp).testTag("hamburger_btn"),
               ) {
-                Icon(Icons.Rounded.Menu, contentDescription = "Open navigation menu", tint = palette.textPrimary)
+                SarimHamburgerIcon(tint = palette.green)
               }
 
               if (canNavigateBack) {
@@ -238,7 +251,7 @@ fun AppShell(
                   .size(48.dp)
                   .testTag("hamburger_btn"),
               ) {
-                Icon(Icons.Rounded.Menu, contentDescription = "Open navigation menu", tint = palette.textPrimary)
+                SarimHamburgerIcon(tint = palette.green)
               }
 
               ShimmerHeading(
@@ -392,4 +405,26 @@ private fun MainTab.railIcon(): ImageVector = when (this) {
   MainTab.FACTORY -> Icons.Rounded.Factory
   MainTab.PAYMENTS -> Icons.Rounded.AccountBalanceWallet
   MainTab.REP_SALES -> Icons.Rounded.Badge
+}
+
+
+/** Three rounded gradient bars (long, shorter, shortest) that fade from solid to soft, replacing the stock Menu icon. */
+@Composable
+fun SarimHamburgerIcon(tint: Color, modifier: Modifier = Modifier) {
+  val brush = Brush.horizontalGradient(listOf(tint, tint.copy(alpha = 0.35f)))
+  Column(
+    modifier = modifier.semantics { contentDescription = "Open navigation menu" },
+    verticalArrangement = Arrangement.spacedBy(5.dp),
+  ) {
+    listOf(26.dp, 22.dp, 18.dp).forEachIndexed { i, w ->
+      Box(
+        Modifier
+          .padding(start = (i * 2).dp)
+          .width(w)
+          .height(3.dp)
+          .clip(RoundedCornerShape(2.dp))
+          .background(brush),
+      )
+    }
+  }
 }
