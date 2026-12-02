@@ -305,7 +305,7 @@ fun EntityDetailsScreen(
               dateEpoch = tx.dateEpoch,
               title = r.label,
               subtitle = r.sub,
-              amountText = (if (r.isIn) "+ " else "") + SarimFormat.formatRs(tx.amount, false, hide),
+              amountText = SarimFormat.formatRs(tx.amount, false, hide),
               amountColor = if (r.isIn) palette.green else palette.red,
               chipText = if (r.isTransfer) "TRANSFER" else "",
               chipColor = if (r.isTransfer) palette.amber else null,

@@ -334,23 +334,28 @@ fun PaymentsTab(
             keyboardType = KeyboardType.Decimal,
             modifier = Modifier.weight(1f),
             testTag = "expense_amount",
+            groupDigits = true,
           )
           SarimTextField(
             value = descriptionText,
             onValueChange = { descriptionText = it },
             label = "Description (Optional)",
             placeholder = "Add details...",
-            modifier = Modifier.weight(1.4f),
+            modifier = Modifier.weight(1.2f),
             testTag = "expense_description",
           )
+          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SarimFieldLabel(" ")
+            PhotoAttachmentBar(
+              photoUris = photoUris,
+              onAddUris = { if (it.isNotEmpty()) photoUris = listOf(it.last()) },
+              onClearAll = { photoUris = emptyList() },
+              onViewPhotos = { idx -> viewModel.openPhotoViewer(photoUris, idx) },
+              onError = { msg -> viewModel.showDialog(AppDialogRequest("Photo Error", msg, tone = DialogTone.ERROR, cancelLabel = null)) },
+              compact = true,
+            )
+          }
         }
-        PhotoAttachmentBar(
-          photoUris = photoUris,
-          onAddUris = { if (it.isNotEmpty()) photoUris = listOf(it.last()) },
-          onClearAll = { photoUris = emptyList() },
-          onViewPhotos = { idx -> viewModel.openPhotoViewer(photoUris, idx) },
-          onError = { msg -> viewModel.showDialog(AppDialogRequest("Photo Error", msg, tone = DialogTone.ERROR, cancelLabel = null)) },
-        )
 
         SarimFieldLabel(if (editingTxId != null) "Transaction Type (Locked while editing)" else "Transaction Type")
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -936,7 +941,7 @@ fun PaymentsTab(
     SarimRecordBottomSheet(
       title = p.entityOrExpenseName,
       subtitle = "${SarimFormat.formatDate(p.dateEpoch)}${if (p.timeStr.isNotBlank()) " · ${p.timeStr}" else ""}",
-      amountText = "${if (isIn) "+" else "−"} ${SarimFormat.formatRs(p.amount, false, hideMoney)}",
+      amountText = SarimFormat.formatRs(p.amount, false, hideMoney),
       amountColor = if (isIn) palette.green else palette.red,
       badgeText = p.type.replace("_", " "),
       badgeColor = if (isIn) palette.green else palette.red,

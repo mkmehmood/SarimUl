@@ -15,7 +15,8 @@ object SarimPhotoAttachments {
     onViewPhotos: (Int) -> Unit,
     modifier: Modifier,
     onError: ((String) -> Unit)?,
-  ) -> Unit = { _, _, _, _, _, _ -> }
+    compact: Boolean,
+  ) -> Unit = { _, _, _, _, _, _, _ -> }
 }
 
 @Composable
@@ -26,4 +27,6 @@ fun PhotoAttachmentBar(
   onViewPhotos: (Int) -> Unit,
   modifier: Modifier = Modifier,
   onError: ((String) -> Unit)? = null,
-) = SarimPhotoAttachments.bar(photoUris, onAddUris, onClearAll, onViewPhotos, modifier, onError)
+  /** Camera icon only (48dp), for sitting in a row beside form fields. */
+  compact: Boolean = false,
+) = SarimPhotoAttachments.bar(photoUris, onAddUris, onClearAll, onViewPhotos, modifier, onError, compact)

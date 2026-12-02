@@ -45,6 +45,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -242,6 +245,43 @@ fun SarimFieldLabel(text: String, modifier: Modifier = Modifier) {
  * One size for every input control (text, number, date, dropdown, search).
  * The calendar/date field is the reference; all other fields use these same values.
  */
+/** Displays 150399 as 1,50,399 (and 150399.5 as 1,50,399.5); the underlying text is untouched. */
+object SouthAsianDigitsTransformation : VisualTransformation {
+  override fun filter(text: AnnotatedString): TransformedText {
+    val raw = text.text
+    val dot = raw.indexOf('.').let { if (it < 0) raw.length else it }
+    val intPart = raw.substring(0, dot)
+    if (intPart.length <= 3 || !intPart.all { it.isDigit() }) {
+      return TransformedText(text, OffsetMapping.Identity)
+    }
+    val last3 = intPart.takeLast(3)
+    val rest = intPart.dropLast(3)
+    val groupedRest = rest.reversed().chunked(2).joinToString(",").reversed()
+    val groupedInt = "$groupedRest,$last3"
+    val out = groupedInt + raw.substring(dot)
+    // commas inserted before original index i (for i in 0..intPart.length)
+    fun commasBefore(i: Int): Int {
+      if (i >= intPart.length) return groupedInt.count { it == ',' }
+      var n = 0
+      var pos = intPart.length - 3
+      // separators sit after (len-3), (len-5), (len-7), ... digits from the left
+      while (pos > 0) { if (i >= pos) n++; pos -= 2 }
+      return n
+    }
+    val mapping = object : OffsetMapping {
+      override fun originalToTransformed(offset: Int): Int =
+        if (offset <= intPart.length) offset + commasBefore(offset) else offset + groupedInt.length - intPart.length
+      override fun transformedToOriginal(offset: Int): Int {
+        if (offset > groupedInt.length) return (offset - (groupedInt.length - intPart.length)).coerceAtMost(raw.length)
+        var seen = 0
+        for (k in 0 until offset) if (groupedInt[k] != ',') seen++
+        return seen
+      }
+    }
+    return TransformedText(AnnotatedString(out), mapping)
+  }
+}
+
 object SarimFieldDefaults {
   val MinHeight = 48.dp
   val HorizontalPadding = 14.dp
@@ -272,6 +312,8 @@ fun SarimTextField(
   testTag: String = "field",
   textFieldModifier: Modifier = Modifier,
   onClickIfReadOnly: (() -> Unit)? = null,
+  /** Shows digits in Pakistani grouping (1,50,399) while the stored text stays plain digits. */
+  groupDigits: Boolean = false,
 ) {
   val palette = LocalSarimPalette.current
   val interaction = remember { MutableInteractionSource() }
@@ -297,7 +339,11 @@ fun SarimTextField(
       singleLine = true,
       interactionSource = interaction,
       cursorBrush = SolidColor(palette.green),
-      visualTransformation = if (isPassword && !passwordVisible) PasswordVisualTransformation() else VisualTransformation.None,
+      visualTransformation = when {
+        isPassword && !passwordVisible -> PasswordVisualTransformation()
+        groupDigits -> SouthAsianDigitsTransformation
+        else -> VisualTransformation.None
+      },
       keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
       keyboardActions = KeyboardActions.Default,
       textStyle = TextStyle(

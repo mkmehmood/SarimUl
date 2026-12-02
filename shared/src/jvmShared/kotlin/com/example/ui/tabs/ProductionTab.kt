@@ -301,8 +301,8 @@ fun ProductionTab(
             )
           }
 
-          // 8-9. Formula Units Used & Sale Price
-          Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
+          // 8-10. Formula Units Used, Sale Price and Photo in a single row
+          Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
             SarimTextField(
               value = formulaUnits,
               onValueChange = { formulaUnits = it },
@@ -311,27 +311,30 @@ fun ProductionTab(
               modifier = Modifier.weight(1f),
               testTag = "formula_units",
             )
-            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
               SarimFieldLabel("Sale Price (per kg)")
-              Spacer(Modifier.height(8.dp))
-              Text(
-                "${SarimFormat.formatSouthAsian(salePricePerKg, 0)}/kg",
-                color = palette.green,
-                style = TabularNumberStyle.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
+              Box(modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp), contentAlignment = Alignment.CenterStart) {
+                Text(
+                  "${SarimFormat.formatSouthAsian(salePricePerKg, 0)}/kg",
+                  color = palette.green,
+                  style = TabularNumberStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                  maxLines = 1,
+                )
+              }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              SarimFieldLabel(" ")
+              PhotoAttachmentBar(
+                photoUris = attachedPhotos,
+                onAddUris = { attachedPhotos = attachedPhotos + it },
+                onClearAll = { attachedPhotos = emptyList() },
+                onViewPhotos = { idx -> viewModel.openPhotoViewer(attachedPhotos, idx) },
+                onError = { msg -> viewModel.showDialog(AppDialogRequest("Photo Error", msg, tone = com.example.util.DialogTone.ERROR, cancelLabel = null)) },
+                compact = true,
               )
-              Spacer(Modifier.height(6.dp))
             }
           }
           Text("Units of factory mixture consumed", color = palette.textMuted, fontSize = 11.sp)
-
-          // 10. Photo
-          PhotoAttachmentBar(
-            photoUris = attachedPhotos,
-            onAddUris = { attachedPhotos = attachedPhotos + it },
-            onClearAll = { attachedPhotos = emptyList() },
-            onViewPhotos = { idx -> viewModel.openPhotoViewer(attachedPhotos, idx) },
-            onError = { msg -> viewModel.showDialog(AppDialogRequest("Photo Error", msg, tone = com.example.util.DialogTone.ERROR, cancelLabel = null)) },
-          )
 
           // Formula cost panel (web: prod-formula-cost-block)
           val scheme = MaterialTheme.colorScheme

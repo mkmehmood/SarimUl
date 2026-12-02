@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +58,7 @@ fun AndroidPhotoAttachmentBar(
   onViewPhotos: (Int) -> Unit,
   modifier: Modifier = Modifier,
   onError: ((String) -> Unit)? = null,
+  compact: Boolean = false,
 ) {
   val context = LocalContext.current
   val palette = LocalSarimPalette.current
@@ -107,7 +110,46 @@ fun AndroidPhotoAttachmentBar(
 
   launchGalleryRef.value = launchGallery
   val scheme = MaterialTheme.colorScheme
-  Row(
+  val openCamera: () -> Unit = {
+    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    if (granted) showInAppCamera = true else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+  }
+  if (compact) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+      Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (photoUris.isNotEmpty()) lerp(scheme.surfaceContainerHigh, palette.green, 0.16f) else scheme.surfaceContainerHigh,
+        modifier = Modifier
+          .size(48.dp)
+          .clip(RoundedCornerShape(16.dp))
+          .testTag("photo_camera_btn")
+          .clickable { if (photoUris.isEmpty()) openCamera() else menuOpen = true },
+      ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+          Icon(Icons.Rounded.PhotoCamera, contentDescription = "Take photo", tint = palette.textPrimary, modifier = Modifier.size(22.dp))
+          if (photoUris.isNotEmpty()) {
+            Box(
+              Modifier
+                .align(Alignment.TopEnd)
+                .padding(5.dp)
+                .defaultMinSize(minWidth = 15.dp, minHeight = 15.dp)
+                .clip(CircleShape)
+                .background(palette.green),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text("${photoUris.size}", color = scheme.surface, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            }
+          }
+        }
+      }
+      DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+        DropdownMenuItem(text = { Text("Take photo") }, onClick = { menuOpen = false; openCamera() })
+        DropdownMenuItem(text = { Text("View photos") }, onClick = { menuOpen = false; onViewPhotos(0) }, modifier = Modifier.testTag("photo_view_btn"))
+        DropdownMenuItem(text = { Text("Remove all", color = palette.red) }, onClick = { menuOpen = false; onClearAll() }, modifier = Modifier.testTag("photo_clear_btn"))
+      }
+    }
+  } else Row(
     modifier = modifier.fillMaxWidth(),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -185,7 +227,7 @@ fun AndroidPhotoAttachmentBar(
 
 /** Wires the Android photo picker / camera into the shared [PhotoAttachmentBar]. */
 fun installSarimPhotoAttachments() {
-  SarimPhotoAttachments.bar = { uris, onAdd, onClear, onView, modifier, onError ->
-    AndroidPhotoAttachmentBar(uris, onAdd, onClear, onView, modifier, onError)
+  SarimPhotoAttachments.bar = { uris, onAdd, onClear, onView, modifier, onError, compact ->
+    AndroidPhotoAttachmentBar(uris, onAdd, onClear, onView, modifier, onError, compact)
   }
 }
