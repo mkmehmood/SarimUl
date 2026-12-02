@@ -509,6 +509,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           overviewMonths = g4.d.months,
           factoryBatches = g1.e,
           storedReps = storedReps,
+          expenses = expenses,
         )
         val pending = runCatching { syncRepo.countPendingSync() }.getOrDefault(0)
         val failedNow = runCatching { syncRepo.failedOps.list() }.getOrDefault(emptyList())

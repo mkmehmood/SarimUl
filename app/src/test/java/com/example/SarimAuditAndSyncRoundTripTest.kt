@@ -440,6 +440,42 @@ class SarimAuditAndSyncRoundTripTest {
     assertTrue("No audit findings expected after delete + tie sync: ${finalSnap.auditFindings}", finalSnap.auditFindings.isEmpty())
   }
 
+  @Test
+  fun standaloneExpenseAuditFixes_repairAmountDateAndNewIdCleanly() = runBlocking {
+    val yesterday = SarimFormat.startOfDay(System.currentTimeMillis()) - 86_400_000L
+    val futureEpoch = yesterday + 10L * 86_400_000L
+    val badExp = ExpenseRecordEntity(
+      id = "exp_bad_standalone",
+      name = "Generator Repair",
+      amount = 0.0,
+      date = SarimFormat.dateInput(futureEpoch),
+      dateEpoch = futureEpoch,
+      category = "Maintenance",
+    )
+    dao.upsertExpense(badExp)
+
+    val beforeSnap = computeAuditSnapshot()
+    assertTrue(beforeSnap.auditFindings.any { it.recordType == "EXPENSE" && it.recordId == "exp_bad_standalone" && it.code == "exp_bad_amount" })
+    assertTrue(beforeSnap.auditFindings.any { it.recordType == "EXPENSE" && it.recordId == "exp_bad_standalone" && it.code == "future_date" })
+
+    assertTrue(repo.applyAuditFix("EXPENSE", "exp_bad_standalone", "amount", "750.0"))
+    assertTrue(repo.applyAuditFix("EXPENSE", "exp_bad_standalone", "dateEpoch", yesterday.toString()))
+
+    val fixed = dao.getAllExpenses().first { it.id == "exp_bad_standalone" && !it.isDeleted }
+    assertEquals(750.0, fixed.amount, 0.01)
+    assertEquals(SarimFormat.dateInput(yesterday), fixed.date)
+    assertEquals(yesterday, fixed.dateEpoch)
+
+    assertTrue(repo.applyAuditFix("EXPENSE", "exp_bad_standalone", "newId", ""))
+    assertTrue(dao.getAllExpenses().first { it.id == "exp_bad_standalone" }.isDeleted)
+    val reId = dao.getAllExpenses().first { !it.isDeleted && it.name == "Generator Repair" }
+    assertTrue(reId.id != "exp_bad_standalone")
+    assertEquals(750.0, reId.amount, 0.01)
+
+    val afterSnap = computeAuditSnapshot()
+    assertTrue("Expected no remaining audit findings: ${afterSnap.auditFindings}", afterSnap.auditFindings.isEmpty())
+  }
+
   private suspend fun computeAuditSnapshot() = SarimMetricsEngine.compute(
     stores = dao.getAllStores(),
     materials = dao.getAllRawMaterials(),
@@ -453,6 +489,7 @@ class SarimAuditAndSyncRoundTripTest {
     settlements = dao.getAllSettlements(),
     stockTransfers = dao.getAllStockTransfers(),
     accounts = dao.getAllAccounts(),
+    expenses = dao.getAllExpenses(),
   )
 
   /**

@@ -144,6 +144,7 @@ data class AuditFinding(
   val fieldKey: String = "",
   val deletable: Boolean = false,
   val code: String = "",
+  val impact: Double = 0.0,
 )
 
 data class IssueGroupCount(

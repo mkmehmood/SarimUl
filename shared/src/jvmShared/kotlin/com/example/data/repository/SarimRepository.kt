@@ -4806,23 +4806,71 @@ class SarimRepository(
       "EXPENSE" -> {
         val exp = dao.getAllExpenses().firstOrNull { it.id == recordId && !it.isDeleted } ?: return false
         val linkedTx = dao.getAllPaymentTransactions().firstOrNull { !it.isDeleted && it.expenseId == exp.id }
-        val amt = auditNumber(numVal ?: return false, "Amount", min = 0.01)
-        if (linkedTx != null) {
-          savePaymentTransaction(
-            editingId = linkedTx.id,
-            dateEpoch = linkedTx.dateEpoch,
-            type = linkedTx.type,
-            name = linkedTx.entityOrExpenseName,
-            amount = amt,
-            description = linkedTx.description,
-            photoUri = linkedTx.photoUri,
-            addToLedger = linkedTx.addToLedger,
-            category = linkedTx.category,
+        if (fieldKey == "newId") {
+          assertNoOtherReferences("EXPENSE", exp.id)
+          val newId = SarimUuid.generateUUID(SarimUuid.PREFIX_EXP, tsMs = now)
+          val cloned = exp.copy(id = newId, syncPending = true, updatedAt = now)
+          dao.upsertExpense(cloned)
+          repointLedgerSource("EXPENSE", exp.id, newId, now)
+          if (linkedTx != null) {
+            val updatedTx = linkedTx.copy(expenseId = newId, syncPending = true, updatedAt = now)
+            dao.upsertPaymentTransaction(updatedTx)
+            enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, updatedTx.id, SarimWebSchema.transactionToMap(updatedTx))
+          }
+          enqueueOutboxSet(SarimWebSchema.COL_EXPENSES, cloned.id, SarimWebSchema.expenseToMap(cloned))
+          dao.softDeleteExpense(exp.id, now)
+          enqueueOutboxDelete(
+            collection = SarimWebSchema.COL_EXPENSES,
+            docId = exp.id,
+            title = "Replaced Duplicate ID: ${exp.name}",
+            subtitle = exp.id,
+            amountText = "Rs ${exp.amount}",
+            snapshotMap = SarimWebSchema.expenseToMap(exp),
           )
-        } else {
-          val updated = exp.copy(amount = amt, syncPending = true, updatedAt = now)
-          dao.upsertExpense(updated)
-          enqueueOutboxSet(SarimWebSchema.COL_EXPENSES, updated.id, SarimWebSchema.expenseToMap(updated))
+          return true
+        }
+        when (fieldKey) {
+          "dateEpoch" -> {
+            val epoch = auditDate(newValue.toLongOrNull() ?: return false)
+            val ds = SarimFormat.dateInput(epoch)
+            if (linkedTx != null) {
+              savePaymentTransaction(
+                editingId = linkedTx.id,
+                dateEpoch = epoch,
+                type = linkedTx.type,
+                name = linkedTx.entityOrExpenseName,
+                amount = linkedTx.amount,
+                description = linkedTx.description,
+                photoUri = linkedTx.photoUri,
+                addToLedger = linkedTx.addToLedger,
+                category = linkedTx.category,
+              )
+            } else {
+              val updated = exp.copy(dateEpoch = epoch, date = ds, syncPending = true, updatedAt = now)
+              dao.upsertExpense(updated)
+              enqueueOutboxSet(SarimWebSchema.COL_EXPENSES, updated.id, SarimWebSchema.expenseToMap(updated))
+            }
+          }
+          else -> {
+            val amt = auditNumber(numVal ?: return false, "Amount", min = 0.01)
+            if (linkedTx != null) {
+              savePaymentTransaction(
+                editingId = linkedTx.id,
+                dateEpoch = linkedTx.dateEpoch,
+                type = linkedTx.type,
+                name = linkedTx.entityOrExpenseName,
+                amount = amt,
+                description = linkedTx.description,
+                photoUri = linkedTx.photoUri,
+                addToLedger = linkedTx.addToLedger,
+                category = linkedTx.category,
+              )
+            } else {
+              val updated = exp.copy(amount = amt, syncPending = true, updatedAt = now)
+              dao.upsertExpense(updated)
+              enqueueOutboxSet(SarimWebSchema.COL_EXPENSES, updated.id, SarimWebSchema.expenseToMap(updated))
+            }
+          }
         }
         true
       }

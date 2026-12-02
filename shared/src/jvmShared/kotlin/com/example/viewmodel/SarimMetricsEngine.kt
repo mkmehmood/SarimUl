@@ -89,6 +89,22 @@ data class BusinessSnapshot(
   val auditScannedCount: Int = 0,
   /** Web Overview: production value in the selected months (denominator of the Net profit margin). */
   val prodValueTotal: Double = 0.0,
+  /** Web Overview additions for full parity. */
+  val prodCostTotal: Double = 0.0,
+  val rangeInKg: Double = 0.0,
+  val rangeSoldKg: Double = 0.0,
+  val stockItemsCount: Int = 0,
+  val owedOldestDays: Int = 0,
+  val owedCustomers: List<RankedBarItem> = emptyList(),
+  val topCustomers: List<RankedBarItem> = emptyList(),
+  val soldByCustomerKg: List<RankedBarItem> = emptyList(),
+  val rangeCashSalesTotal: Double = 0.0,
+  val rangeCreditSalesTotal: Double = 0.0,
+  val prodByStore: List<RankedBarItem> = emptyList(),
+  val prodFormulaMoves: List<RankedBarItem> = emptyList(),
+  val prodStoreMoves: List<RankedBarItem> = emptyList(),
+  val expensesByCategory: List<RankedBarItem> = emptyList(),
+  val stockByValue: List<RankedBarItem> = emptyList(),
 )
 
 object SarimMetricsEngine {
@@ -98,6 +114,7 @@ object SarimMetricsEngine {
     0xFFF59E0BL,
     0xFFA78BFAL,
     0xFFF87171L,
+    0xFF2DD4BFL,
   )
 
   fun periodStart(period: TimePeriod, now: Long = System.currentTimeMillis()): Long {
@@ -294,6 +311,7 @@ object SarimMetricsEngine {
     overviewMonths: Int = 6,
     factoryBatches: List<FactoryBatchEntity> = emptyList(),
     storedReps: List<String> = emptyList(),
+    expenses: List<ExpenseRecordEntity> = emptyList(),
   ): BusinessSnapshot {
     val now = System.currentTimeMillis()
     val cal = Calendar.getInstance().apply {
@@ -364,50 +382,93 @@ object SarimMetricsEngine {
       set(Calendar.DAY_OF_MONTH, 1)
       add(Calendar.MONTH, 1)
     }.timeInMillis.let { SarimFormat.startOfDay(it) }
-    val rangeSales = sales.filter { it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd && it.mode == "SALE" && !it.isRepReturn }
-    val rangeProd = production.filter { it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd && !it.isReturn }
-    val rangePay = payments.filter { it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd }
-    val rangeLedger = ledger.filter { it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd }
-    val rangeBatches = factoryBatches.filter { it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd }
+    val liveSales = sales.filter { !it.isDeleted }
+    val liveProd = production.filter { !it.isDeleted }
+    val livePay = payments.filter { !it.isDeleted }
+    val liveMats = materials.filter { !it.isDeleted }
+    val liveBatches = factoryBatches.filter { !it.isDeleted }
+
+    val linkedExpenseIds = livePay
+      .filter { it.type == "EXPENSE" && !it.expenseId.isNullOrBlank() }
+      .mapNotNull { it.expenseId }
+      .toSet()
+    val livePayIds = livePay.map { it.id }.toSet()
+    val standaloneExpenses = expenses.filter {
+      !it.isDeleted &&
+        it.id !in linkedExpenseIds &&
+        it.id !in livePayIds &&
+        !it.category.equals("IN", ignoreCase = true) &&
+        !it.category.equals("OUT", ignoreCase = true)
+    }
+
+    val rangeSales = liveSales.filter { it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd && it.mode == "SALE" && !it.isRepReturn }
+    val rangeProd = liveProd.filter { it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd && !it.isReturn }
+    val rangePay = livePay.filter { it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd }
+    val rangeStandaloneExp = standaloneExpenses.filter { it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd }
+    val rangeLedger = ledger.filter { !it.isDeleted && it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd }
+    val rangeBatches = liveBatches.filter { it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd }
 
     // ---- Web `buildOverview` (modules/overview-data.js) card figures ----
     fun webLedgerRow(s: SaleTransactionEntity): Boolean =
-      s.isCollection || s.isRepTransfer || s.transactionType == "OLD_DEBT" ||
-        s.mode == "COLLECTION" || s.mode == "MONEY_OUT" ||
+      s.isCollection || s.isRepTransfer || s.isRepReturn || s.transactionType == "OLD_DEBT" ||
+        s.mode in setOf("COLLECTION", "MONEY_OUT", "OLD_DEBT", "REP_RETURN") ||
         s.paymentType in setOf("COLLECTION", "PARTIAL_PAYMENT", "MONEY_OUT", "REP_RETURN")
-    val webSaleRows = sales.filter { !it.isDeleted && it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd }
-    val webProdRows = production.filter { !it.isDeleted && it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd }
+    fun effectiveSupplyEpoch(s: SaleTransactionEntity): Long {
+      val raw = s.supplyDate.trim()
+      if (raw.length >= 10) {
+        SarimFormat.parseDateInput(raw.take(10))?.let { return it }
+      }
+      return s.dateEpoch
+    }
+    fun paymentExpenseCat(t: PaymentTransactionEntity): String =
+      t.category?.takeIf { it.isNotBlank() && !it.equals("operating", ignoreCase = true) }
+        ?: t.entityOrExpenseName.ifBlank { "Other" }
+    fun recordExpenseCat(e: ExpenseRecordEntity): String =
+      e.category.takeIf { it.isNotBlank() && !it.equals("operating", ignoreCase = true) }
+        ?: e.name.ifBlank { "Other" }
+
+    val webSaleRows = liveSales.filter { it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd }
+    val webNonLedgerRangeSales = liveSales.filter { !webLedgerRow(it) && it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd }
+    val webSupplyRangeSales = liveSales.filter {
+      !webLedgerRow(it) && effectiveSupplyEpoch(it).let { se -> se >= rangeStart && se < rangeEnd }
+    }
+    val webProdRows = liveProd.filter { it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd }
     val ovProdProfit = webProdRows.filter { !it.isReturn }.sumOf { it.totalProfit }
     val ovProdValue = webProdRows.filter { !it.isReturn }.sumOf { it.totalValue }
+    val ovProdCost = webProdRows.filter { !it.isReturn }.sumOf { it.totalFormulaCost }
     val ovReturnsKg = webProdRows.filter { it.isReturn }.sumOf { it.netWeightKg }
-    val webPayRows = payments.filter { !it.isDeleted && it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd }
-    val ovCashIn = webPayRows.filter { it.type == "PAYMENT_IN" && !it.isPayable }.sumOf { it.amount }
-    val ovCashOut = webPayRows.filter { it.type == "PAYMENT_OUT" }.sumOf { it.amount }
+    val ovCashIn = rangePay.filter { it.type == "PAYMENT_IN" && !it.isPayable }.sumOf { it.amount }
+    val ovCashOut = rangePay.filter { it.type == "PAYMENT_OUT" }.sumOf { it.amount }
     val dayMs = 24L * 60L * 60L * 1000L
-    val owedSales = sales.filter {
-      !it.isDeleted && !webLedgerRow(it) && !it.paymentType.equals("CASH", true) && !it.creditReceived && it.totalValue > 0.0
+    val owedSales = liveSales.filter {
+      !webLedgerRow(it) && !it.paymentType.equals("CASH", true) && !it.creditReceived && it.totalValue > 0.0
     }
+    val effectiveOwedRows: List<SaleTransactionEntity>
     val ovOwedTotal: Double
     val ovOwedCount: Int
     if (owedSales.isNotEmpty()) {
+      effectiveOwedRows = owedSales
       ovOwedTotal = owedSales.sumOf { it.totalValue }
       ovOwedCount = owedSales.size
     } else {
-      val open = sales.filter { !it.isDeleted && !it.paymentType.equals("CASH", true) && !it.creditReceived }
+      val open = liveSales.filter { !it.paymentType.equals("CASH", true) && !it.creditReceived }
+      effectiveOwedRows = open
       ovOwedTotal = open.sumOf { it.totalValue }
       ovOwedCount = open.size
     }
     fun owedAge(s: SaleTransactionEntity) = ((now - s.dateEpoch) / dayMs).coerceAtLeast(0L)
 
     val salesTotal = webSaleRows.sumOf { it.totalValue }
-    val salesProfit = rangeSales.sumOf { it.profit }
-    val expensesTotal = rangePay.filter { it.type == "EXPENSE" && !it.isDeleted }.sumOf { it.amount }
+    val salesProfit = webSaleRows.sumOf { it.profit }
+    val expensesTotal = rangePay.filter { it.type == "EXPENSE" }.sumOf { it.amount } + rangeStandaloneExp.sumOf { it.amount }
     // Web: Net profit = production profit (sold and unsold production); sales profit is measured separately.
     val netProfit = ovProdProfit
-    val salesNetProfit = webSaleRows.sumOf { it.profit }
+    val salesNetProfit = salesProfit
     val producedKg = rangeProd.sumOf { it.netWeightKg }
     val returnsKg = ovReturnsKg
-    val totalRemaining = storeMetricsMap.values.sumOf { it.remainingKg }
+    val rangeInKg = producedKg + returnsKg
+    val rangeSoldKg = webSupplyRangeSales.sumOf { it.quantityKg }
+    val totalRemaining = rangeInKg - rangeSoldKg
 
     val cashIn = ovCashIn
     val cashOut = ovCashOut
@@ -415,21 +476,23 @@ object SarimMetricsEngine {
     val owedToYou = ovOwedTotal
     val unpaidCount = ovOwedCount
 
-    val totalStockVal = materials.sumOf { it.stockKg * it.avgCostPerKg }
-    val outOfStockCount = materials.count { !it.name.equals("CHORA", ignoreCase = true) && it.stockKg <= 0.001 }
+    val positiveStockMats = liveMats.filter { it.stockKg > 0.001 }
+    val stockItemsCount = positiveStockMats.size
+    val totalStockVal = positiveStockMats.sumOf { it.stockKg * it.avgCostPerKg }
+    val outOfStockCount = liveMats.count { !it.name.equals("CHORA", ignoreCase = true) && it.stockKg <= 0.001 }
 
-    val todayProdKg = production.filter { it.dateEpoch >= todayStart && !it.isReturn }.sumOf { it.netWeightKg }
-    val todaySalesVal = sales.filter { !it.isDeleted && it.dateEpoch >= todayStart && it.dateEpoch < todayStart + dayMs }.sumOf { it.totalValue }
-    val todayIn = payments.filter { !it.isDeleted && it.dateEpoch >= todayStart && it.dateEpoch < todayStart + dayMs && it.type == "PAYMENT_IN" && !it.isPayable }.sumOf { it.amount }
-    val todayOut = payments.filter { !it.isDeleted && it.dateEpoch >= todayStart && it.dateEpoch < todayStart + dayMs && it.type == "PAYMENT_OUT" }.sumOf { it.amount }
+    val todayProdKg = liveProd.filter { it.dateEpoch >= todayStart && it.dateEpoch < todayStart + dayMs && !it.isReturn }.sumOf { it.netWeightKg }
+    val todaySalesVal = liveSales.filter { it.dateEpoch >= todayStart && it.dateEpoch < todayStart + dayMs }.sumOf { it.totalValue }
+    val todayIn = livePay.filter { it.dateEpoch >= todayStart && it.dateEpoch < todayStart + dayMs && it.type == "PAYMENT_IN" && !it.isPayable }.sumOf { it.amount }
+    val todayOut = livePay.filter { it.dateEpoch >= todayStart && it.dateEpoch < todayStart + dayMs && it.type == "PAYMENT_OUT" }.sumOf { it.amount }
 
-    // Aging buckets based on each customer's oldest unpaid credit sale
-    var upTo30 = 0.0
-    var d31To60 = 0.0
-    var over60 = 0.0
+    val customerIdByName = customers
+      .filter { !it.isDeleted && it.name.isNotBlank() }
+      .associateBy { it.name.trim().lowercase() }
+
     val oldestDaysMap = mutableMapOf<String, Int>()
-    customers.filter { it.currentCredit > 0.01 }.forEach { cust ->
-      val custSales = sales.filter {
+    customers.filter { !it.isDeleted && it.currentCredit > 0.01 }.forEach { cust ->
+      val custSales = liveSales.filter {
         (it.customerId == cust.id || it.customerName.equals(cust.name, ignoreCase = true)) &&
           it.isRepSale == cust.isRepCustomer &&
           !SarimLinkEngine.isRepLinkedAdminSale(it) &&
@@ -441,25 +504,39 @@ object SarimMetricsEngine {
         .minByOrNull { it.dateEpoch }?.dateEpoch
         ?: custSales.minByOrNull { it.dateEpoch }?.dateEpoch
         ?: cust.updatedAt
-      val ageDays = ((now - oldest) / (24L * 60L * 60L * 1000L)).coerceAtLeast(0L).toInt()
+      val ageDays = ((now - oldest) / dayMs).coerceAtLeast(0L).toInt()
       oldestDaysMap[cust.id] = ageDays
-      when {
-        ageDays <= 30 -> upTo30 += cust.currentCredit
-        ageDays <= 60 -> d31To60 += cust.currentCredit
-        else -> over60 += cust.currentCredit
-      }
     }
 
-    // Web `buildExtras`: aging buckets are per unpaid sale (full sale value), not per customer balance.
-    upTo30 = 0.0; d31To60 = 0.0; over60 = 0.0
+    // Web `buildExtras`: aging buckets and customer debtor list come directly from unpaid sales.
+    var upTo30 = 0.0
+    var d31To60 = 0.0
+    var over60 = 0.0
+    var owedOldestDays = 0
     owedSales.forEach { s ->
-      val age = owedAge(s)
+      val age = owedAge(s).toInt()
+      if (age > owedOldestDays) owedOldestDays = age
       when {
         age <= 30 -> upTo30 += s.totalValue
         age <= 60 -> d31To60 += s.totalValue
         else -> over60 += s.totalValue
       }
     }
+    val owedCustomers = owedSales
+      .groupBy { it.customerName.ifBlank { "Walk-in" } }
+      .map { (cName, list) ->
+        val key = cName.trim().lowercase()
+        val sumVal = list.sumOf { it.totalValue }
+        val maxAge = list.maxOf { owedAge(it).toInt() }
+        val cid = list.firstOrNull { it.customerId.isNotBlank() }?.customerId ?: customerIdByName[key]?.id.orEmpty()
+        RankedBarItem(
+          label = if (maxAge > 0) "$cName (${maxAge}d)" else cName,
+          value = sumVal,
+          secondaryText = SarimFormat.formatRs(sumVal),
+          id = cid,
+        )
+      }
+      .sortedByDescending { it.value }
 
     // Monthly buckets & summary rows
     val monthWindows = (0 until overviewMonths).map { offset ->
@@ -474,11 +551,12 @@ object SarimMetricsEngine {
     }
 
     val monthlyRows = monthWindows.map { (label, mStart, mEnd) ->
-      val mSales = sales.filter { !it.isDeleted && it.dateEpoch in mStart until mEnd }
-      val mProd = production.filter { !it.isDeleted && it.dateEpoch in mStart until mEnd && !it.isReturn }
-      val mExp = payments.filter { !it.isDeleted && it.dateEpoch in mStart until mEnd && it.type == "EXPENSE" }.sumOf { it.amount }
-      val mIn = payments.filter { !it.isDeleted && it.dateEpoch in mStart until mEnd && it.type == "PAYMENT_IN" && !it.isPayable }.sumOf { it.amount }
-      val mOut = payments.filter { !it.isDeleted && it.dateEpoch in mStart until mEnd && it.type == "PAYMENT_OUT" }.sumOf { it.amount }
+      val mSales = webSaleRows.filter { it.dateEpoch in mStart until mEnd }
+      val mProd = rangeProd.filter { it.dateEpoch in mStart until mEnd }
+      val mExp = rangePay.filter { it.dateEpoch in mStart until mEnd && it.type == "EXPENSE" }.sumOf { it.amount } +
+        rangeStandaloneExp.filter { it.dateEpoch in mStart until mEnd }.sumOf { it.amount }
+      val mIn = rangePay.filter { it.dateEpoch in mStart until mEnd && it.type == "PAYMENT_IN" && !it.isPayable }.sumOf { it.amount }
+      val mOut = rangePay.filter { it.dateEpoch in mStart until mEnd && it.type == "PAYMENT_OUT" }.sumOf { it.amount }
       val sp = mSales.sumOf { it.profit }
       MonthlySummaryRow(
         monthLabel = label,
@@ -495,8 +573,8 @@ object SarimMetricsEngine {
 
     val monthLabels = monthWindows.map { it.first.take(3) }
 
-    val salesByStore = rangeSales
-      .groupBy { it.storeName.ifBlank { it.storeKey } }
+    val salesByStore = webNonLedgerRangeSales
+      .groupBy { it.storeName.ifBlank { it.storeKey }.ifBlank { "Unassigned" } }
       .map { (name, list) ->
         RankedBarItem(
           label = name,
@@ -506,30 +584,77 @@ object SarimMetricsEngine {
       }
       .sortedByDescending { it.value }
 
-    val topCustomerKeys = rangeSales
-      .groupBy { it.customerName.ifBlank { it.customerId } }
-      .mapValues { (_, list) -> list.sumOf { it.totalValue } }
+    val topCustomers = webSaleRows
+      .groupBy { it.customerName.ifBlank { "Walk-in" } }
+      .map { (cName, list) ->
+        val valSum = list.sumOf { it.totalValue }
+        val qtySum = list.sumOf { it.quantityKg }
+        val cid = list.firstOrNull { it.customerId.isNotBlank() }?.customerId
+          ?: customerIdByName[cName.trim().lowercase()]?.id.orEmpty()
+        RankedBarItem(
+          label = cName,
+          value = valSum,
+          secondaryText = if (qtySum > 0.01) "${SarimFormat.formatKg(qtySum)} · ${SarimFormat.formatRs(valSum)}" else SarimFormat.formatRs(valSum),
+          id = cid,
+        )
+      }
+      .sortedByDescending { it.value }
+      .take(6)
+
+    val soldByCustomerKg = webSupplyRangeSales
+      .filter { it.quantityKg > 0.001 }
+      .groupBy { it.customerName.ifBlank { "Unknown" } }
+      .map { (cName, list) ->
+        val qtySum = list.sumOf { it.quantityKg }
+        val valSum = list.sumOf { it.totalValue }
+        val cid = list.firstOrNull { it.customerId.isNotBlank() }?.customerId
+          ?: customerIdByName[cName.trim().lowercase()]?.id.orEmpty()
+        RankedBarItem(
+          label = cName,
+          value = qtySum,
+          secondaryText = "${SarimFormat.formatKg(qtySum)} · ${SarimFormat.formatRs(valSum)}",
+          id = cid,
+        )
+      }
+      .sortedByDescending { it.value }
+
+    val rangeCashSalesTotal = webNonLedgerRangeSales
+      .filter { it.paymentType.equals("CASH", ignoreCase = true) }
+      .sumOf { it.totalValue }
+    val rangeCreditSalesTotal = webNonLedgerRangeSales
+      .filter { !it.paymentType.equals("CASH", ignoreCase = true) }
+      .sumOf { it.totalValue }
+
+    val topCustomerKeys = webSaleRows
+      .groupBy { it.customerName.ifBlank { "Walk-in" } }
+      .mapValues { (_, list) -> list.sumOf { abs(it.totalValue) } }
       .toList()
       .sortedByDescending { it.second }
-      .take(5)
+      .take(6)
       .map { it.first }
     val salesByCustomerTrend = monthLabels to topCustomerKeys.mapIndexed { idx, custName ->
       ChartSeries(
         label = custName,
         values = monthWindows.map { (_, mStart, mEnd) ->
-          rangeSales.filter { it.dateEpoch in mStart until mEnd && it.customerName.ifBlank { it.customerId } == custName }
+          webSaleRows.filter { it.dateEpoch in mStart until mEnd && it.customerName.ifBlank { "Walk-in" } == custName }
             .sumOf { it.totalValue }
         },
         colorHex = trendPaletteHex[idx % trendPaletteHex.size],
       )
     }
 
-    val topSalesStoreKeys = salesByStore.take(5).map { it.label }
+    val topSalesStoreKeys = webSaleRows
+      .groupBy { it.storeName.ifBlank { it.storeKey }.ifBlank { "Unassigned" } }
+      .mapValues { (_, list) -> list.sumOf { abs(it.totalValue) } }
+      .toList()
+      .sortedByDescending { it.second }
+      .take(6)
+      .map { it.first }
     val salesByStoreTrend = monthLabels to topSalesStoreKeys.mapIndexed { idx, storeLabel ->
       ChartSeries(
         label = storeLabel,
         values = monthWindows.map { (_, mStart, mEnd) ->
-          rangeSales.filter { it.dateEpoch in mStart until mEnd && it.storeName.ifBlank { it.storeKey } == storeLabel }
+          webSaleRows.filter { it.dateEpoch in mStart until mEnd && it.storeName.ifBlank { it.storeKey }.ifBlank { "Unassigned" } == storeLabel }
             .sumOf { it.totalValue }
         },
         colorHex = trendPaletteHex[idx % trendPaletteHex.size],
@@ -537,7 +662,7 @@ object SarimMetricsEngine {
     }
 
     val prodByFormula = rangeProd
-      .groupBy { it.formulaName.ifBlank { it.formulaId.ifBlank { "Formula" } } }
+      .groupBy { it.formulaName.ifBlank { it.formulaId.ifBlank { "No formula" } } }
       .map { (name, list) ->
         RankedBarItem(
           label = name,
@@ -546,15 +671,55 @@ object SarimMetricsEngine {
         )
       }
       .sortedByDescending { it.value }
+      .take(6)
 
-    val topProdFormulas = prodByFormula.take(5).map { it.label }
+    val rangeReturnProd = webProdRows.filter { it.isReturn }
+    val prodFormulaMoves = if (rangeReturnProd.isNotEmpty()) {
+      listOf(
+        RankedBarItem(
+          label = "Returns",
+          value = rangeReturnProd.sumOf { kotlin.math.abs(it.netWeightKg) },
+          secondaryText = SarimFormat.formatKg(rangeReturnProd.sumOf { kotlin.math.abs(it.netWeightKg) }),
+          badge = "Move",
+        )
+      )
+    } else emptyList()
+
+    val prodByStore = rangeProd
+      .groupBy { it.storeName.ifBlank { it.storeKey }.ifBlank { "Unassigned" } }
+      .map { (name, list) ->
+        val kg = list.sumOf { it.netWeightKg }
+        RankedBarItem(
+          label = name,
+          value = kg,
+          secondaryText = SarimFormat.formatKg(kg),
+        )
+      }
+      .sortedByDescending { it.value }
+      .take(5)
+
+    val prodStoreMoves = rangeReturnProd
+      .groupBy { "${it.storeName.ifBlank { it.storeKey }.ifBlank { "Unassigned" }} – Returns" }
+      .map { (name, list) ->
+        val kg = list.sumOf { kotlin.math.abs(it.netWeightKg) }
+        RankedBarItem(
+          label = name,
+          value = kg,
+          secondaryText = SarimFormat.formatKg(kg),
+          badge = "Move",
+        )
+      }
+      .sortedByDescending { it.value }
+      .take(6)
+
+    val topProdFormulas = prodByFormula.take(6).map { it.label }
     val prodByFormulaTrend = monthLabels to topProdFormulas.mapIndexed { idx, fName ->
       ChartSeries(
         label = fName,
         values = monthWindows.map { (_, mStart, mEnd) ->
           rangeProd.filter {
             it.dateEpoch in mStart until mEnd &&
-              it.formulaName.ifBlank { it.formulaId.ifBlank { "Formula" } } == fName
+              it.formulaName.ifBlank { it.formulaId.ifBlank { "No formula" } } == fName
           }.sumOf { it.netWeightKg }
         },
         colorHex = trendPaletteHex[idx % trendPaletteHex.size],
@@ -562,11 +727,11 @@ object SarimMetricsEngine {
     }
 
     val topProdStores = rangeProd
-      .groupBy { it.storeName.ifBlank { it.storeKey } }
+      .groupBy { it.storeName.ifBlank { it.storeKey }.ifBlank { "Unassigned" } }
       .mapValues { (_, list) -> list.sumOf { it.netWeightKg } }
       .toList()
       .sortedByDescending { it.second }
-      .take(5)
+      .take(6)
       .map { it.first }
     val prodByStoreTrend = monthLabels to topProdStores.mapIndexed { idx, sName ->
       ChartSeries(
@@ -574,7 +739,7 @@ object SarimMetricsEngine {
         values = monthWindows.map { (_, mStart, mEnd) ->
           rangeProd.filter {
             it.dateEpoch in mStart until mEnd &&
-              it.storeName.ifBlank { it.storeKey } == sName
+              it.storeName.ifBlank { it.storeKey }.ifBlank { "Unassigned" } == sName
           }.sumOf { it.netWeightKg }
         },
         colorHex = trendPaletteHex[idx % trendPaletteHex.size],
@@ -582,7 +747,7 @@ object SarimMetricsEngine {
     }
 
     val factoryOutputByMonth = monthWindows.map { (_, mStart, mEnd) ->
-      factoryBatches.filter { it.dateEpoch in mStart until mEnd }.sumOf { it.unitsProduced }
+      liveBatches.filter { it.dateEpoch in mStart until mEnd }.sumOf { it.unitsProduced }
     }
     val factoryOutputByFormula = rangeBatches
       .groupBy { it.formulaName.ifBlank { it.formulaId.ifBlank { "Formula" } } }
@@ -595,70 +760,128 @@ object SarimMetricsEngine {
       }
       .sortedByDescending { it.value }
 
+    val expCatTotals = linkedMapOf<String, Double>()
+    rangePay.filter { it.type == "EXPENSE" }.forEach { t ->
+      val cat = paymentExpenseCat(t)
+      expCatTotals[cat] = (expCatTotals[cat] ?: 0.0) + t.amount
+    }
+    rangeStandaloneExp.forEach { e ->
+      val cat = recordExpenseCat(e)
+      expCatTotals[cat] = (expCatTotals[cat] ?: 0.0) + e.amount
+    }
+    val expensesByCategory = expCatTotals.entries
+      .filter { it.value > 0.001 }
+      .map { (cat, sumAmt) ->
+        RankedBarItem(label = cat, value = sumAmt, secondaryText = SarimFormat.formatRs(sumAmt))
+      }
+      .sortedByDescending { it.value }
+      .take(5)
+
+    val stockByValue = positiveStockMats
+      .map { m ->
+        RankedBarItem(
+          label = m.name,
+          value = m.stockKg * m.avgCostPerKg,
+          secondaryText = "${SarimFormat.formatKg(m.stockKg)} · ${SarimFormat.formatRs(m.stockKg * m.avgCostPerKg)}",
+        )
+      }
+      .sortedByDescending { it.value }
+      .take(6)
+
+    data class TimedActivity(val sortTs: Long, val item: RecentActivityItem)
     val recentActivity = buildList {
-      rangeSales.forEach { s ->
+      liveSales.forEach { s ->
         add(
-          RecentActivityItem(
-            id = "sale_${s.id}",
-            title = s.customerName.ifBlank { "Sale" },
-            subtitle = "Sale · ${s.storeName} · ${SarimFormat.formatKg(s.quantityKg)}",
-            amountText = SarimFormat.formatRs(s.totalValue),
-            toneHex = 0xFF34D399L,
-            dateEpoch = s.dateEpoch,
+          TimedActivity(
+            sortTs = maxOf(s.createdAt, s.dateEpoch),
+            item = RecentActivityItem(
+              id = "sale_${s.id}",
+              title = s.customerName.ifBlank { "Sale" },
+              subtitle = "Sale · ${s.storeName.ifBlank { s.storeKey }} · ${SarimFormat.formatKg(s.quantityKg)}",
+              amountText = SarimFormat.formatRs(s.totalValue),
+              toneHex = 0xFF34D399L,
+              dateEpoch = s.dateEpoch,
+            ),
           )
         )
       }
-      rangeProd.forEach { p ->
+      liveProd.forEach { p ->
         add(
-          RecentActivityItem(
-            id = "prod_${p.id}",
-            title = p.storeName,
-            subtitle = "Production · ${p.formulaName}",
-            amountText = SarimFormat.formatKg(p.netWeightKg),
-            toneHex = 0xFF38BDF8L,
-            dateEpoch = p.dateEpoch,
+          TimedActivity(
+            sortTs = maxOf(p.createdAt, p.dateEpoch),
+            item = RecentActivityItem(
+              id = "prod_${p.id}",
+              title = p.storeName.ifBlank { p.storeKey },
+              subtitle = "${if (p.isReturn) "Return" else "Production"} · ${p.formulaName}",
+              amountText = SarimFormat.formatKg(p.netWeightKg),
+              toneHex = 0xFF38BDF8L,
+              dateEpoch = p.dateEpoch,
+            ),
           )
         )
       }
-      rangePay.forEach { p ->
+      livePay.forEach { p ->
         val isExp = p.type == "EXPENSE"
         val isIn = p.type == "PAYMENT_IN"
+        val isCreditPurchase = isIn && p.isPayable
         add(
-          RecentActivityItem(
-            id = "pay_${p.id}",
-            title = p.entityOrExpenseName,
-            subtitle = when {
-              isExp -> "Expense"
-              isIn -> "Payment In"
-              else -> "Payment Out"
-            } + if (p.description.isNotBlank()) " · ${p.description}" else "",
-            amountText = (if (isIn) "+" else "-") + SarimFormat.formatRs(p.amount),
-            toneHex = when {
-              isIn -> 0xFF34D399L
-              isExp -> 0xFFF59E0BL
-              else -> 0xFFF87171L
-            },
-            dateEpoch = p.dateEpoch,
+          TimedActivity(
+            sortTs = maxOf(p.createdAt, p.dateEpoch),
+            item = RecentActivityItem(
+              id = "pay_${p.id}",
+              title = p.entityOrExpenseName.ifBlank { "Payment" },
+              subtitle = when {
+                isExp -> "Expense"
+                isCreditPurchase -> "Credit purchase"
+                isIn -> "Cash in"
+                else -> "Cash out"
+              } + if (p.description.isNotBlank()) " · ${p.description}" else "",
+              amountText = (if (isIn && !isCreditPurchase) "+" else "-") + SarimFormat.formatRs(p.amount),
+              toneHex = when {
+                isIn -> 0xFF34D399L
+                isExp -> 0xFFF59E0BL
+                else -> 0xFFF87171L
+              },
+              dateEpoch = p.dateEpoch,
+            ),
           )
         )
       }
-      rangeLedger.filter { it.sourceType == "MANUAL" }.forEach { l ->
+      standaloneExpenses.forEach { e ->
         add(
-          RecentActivityItem(
-            id = "led_${l.id}",
-            title = l.party.ifBlank { l.category.ifBlank { l.mode } },
-            subtitle = "Ledger ${l.type} · ${l.mode}",
-            amountText = SarimFormat.formatRs(l.amount),
-            toneHex = when (l.type) {
-              "IN" -> 0xFF34D399L
-              "OUT" -> 0xFFF87171L
-              else -> 0xFFA78BFAL
-            },
-            dateEpoch = l.dateEpoch,
+          TimedActivity(
+            sortTs = maxOf(e.createdAt, e.dateEpoch),
+            item = RecentActivityItem(
+              id = "exp_${e.id}",
+              title = e.name.ifBlank { e.category.ifBlank { "Expense" } },
+              subtitle = "Expense" + if (e.category.isNotBlank() && !e.category.equals("operating", true)) " · ${e.category}" else "",
+              amountText = "-" + SarimFormat.formatRs(e.amount),
+              toneHex = 0xFFF59E0BL,
+              dateEpoch = e.dateEpoch,
+            ),
           )
         )
       }
-    }.sortedByDescending { it.dateEpoch }.take(8)
+      ledger.filter { !it.isDeleted && it.sourceType == "MANUAL" }.forEach { l ->
+        add(
+          TimedActivity(
+            sortTs = maxOf(l.createdAt, l.dateEpoch),
+            item = RecentActivityItem(
+              id = "led_${l.id}",
+              title = l.party.ifBlank { l.category.ifBlank { l.mode } },
+              subtitle = "Ledger ${l.type} · ${l.mode}",
+              amountText = SarimFormat.formatRs(l.amount),
+              toneHex = when (l.type) {
+                "IN" -> 0xFF34D399L
+                "OUT" -> 0xFFF87171L
+                else -> 0xFFA78BFAL
+              },
+              dateEpoch = l.dateEpoch,
+            ),
+          )
+        )
+      }
+    }.sortedByDescending { it.sortTs }.take(8).map { it.item }
 
     // Audit Findings for Overview -> Checks panel (port of modules/overview-audit.js)
     val findings = mutableListOf<AuditFinding>()
@@ -678,6 +901,7 @@ object SarimMetricsEngine {
       "SALE" to activeSales.groupBy { it.id }.filterValues { it.size > 1 },
       "PRODUCTION" to activeProd.groupBy { it.id }.filterValues { it.size > 1 },
       "PAYMENT" to activePay.groupBy { it.id }.filterValues { it.size > 1 },
+      "EXPENSE" to standaloneExpenses.groupBy { it.id }.filterValues { it.size > 1 },
     ).forEach { (rType, dupMap) ->
       dupMap.forEach { (dupId, group) ->
         val first = group.first()
@@ -685,6 +909,7 @@ object SarimMetricsEngine {
           is SaleTransactionEntity -> first.dateEpoch
           is ProductionEntryEntity -> first.dateEpoch
           is PaymentTransactionEntity -> first.dateEpoch
+          is ExpenseRecordEntity -> first.dateEpoch
           else -> now
         }
         findings += AuditFinding(
@@ -734,6 +959,7 @@ object SarimMetricsEngine {
             fieldKey = "duplicate",
             deletable = true,
             code = "duplicate_record",
+            impact = dup.totalValue,
           )
         }
       }
@@ -790,6 +1016,92 @@ object SarimMetricsEngine {
         code = "future_date",
       )
     }
+    standaloneExpenses.filter { SarimFormat.isFutureDate(it.dateEpoch) }.forEach { exp ->
+      findings += AuditFinding(
+        id = "future_exp_${exp.id}",
+        severity = "WARNING",
+        recordType = "EXPENSE",
+        recordId = exp.id,
+        dateEpoch = exp.dateEpoch,
+        title = "Future dated expense · ${exp.name.ifBlank { exp.category }}",
+        reasons = listOf("Dated in the future (${SarimFormat.dateInput(exp.dateEpoch)})"),
+        note = "Reset record date to today or an earlier valid date.",
+        suggestedFieldLabel = "Date",
+        currentFieldValue = SarimFormat.startOfDay(now).toString(),
+        fixKind = AuditFixKind.DATE,
+        fieldKey = "dateEpoch",
+        code = "future_date",
+      )
+    }
+    // Missing or invalid dates (matches web auditData `bad_date`)
+    activeSales.filter { it.dateEpoch <= 0L }.forEach { s ->
+      findings += AuditFinding(
+        id = "bad_date_sale_${s.id}",
+        severity = "ERROR",
+        recordType = "SALE",
+        recordId = s.id,
+        dateEpoch = now,
+        title = "Missing or invalid sale date · ${s.customerName}",
+        reasons = listOf("Sale date is missing or invalid"),
+        note = "Pick a valid date.",
+        suggestedFieldLabel = "Date",
+        currentFieldValue = SarimFormat.startOfDay(now).toString(),
+        fixKind = AuditFixKind.DATE,
+        fieldKey = "dateEpoch",
+        code = "bad_date",
+      )
+    }
+    activeProd.filter { it.dateEpoch <= 0L }.forEach { p ->
+      findings += AuditFinding(
+        id = "bad_date_prod_${p.id}",
+        severity = "ERROR",
+        recordType = "PRODUCTION",
+        recordId = p.id,
+        dateEpoch = now,
+        title = "Missing or invalid production date · ${p.storeName}",
+        reasons = listOf("Production date is missing or invalid"),
+        note = "Pick a valid date.",
+        suggestedFieldLabel = "Date",
+        currentFieldValue = SarimFormat.startOfDay(now).toString(),
+        fixKind = AuditFixKind.DATE,
+        fieldKey = "dateEpoch",
+        code = "bad_date",
+      )
+    }
+    activePay.filter { it.dateEpoch <= 0L }.forEach { tx ->
+      findings += AuditFinding(
+        id = "bad_date_pay_${tx.id}",
+        severity = "ERROR",
+        recordType = "PAYMENT",
+        recordId = tx.id,
+        dateEpoch = now,
+        title = "Missing or invalid payment date · ${tx.entityOrExpenseName}",
+        reasons = listOf("Payment date is missing or invalid"),
+        note = "Pick a valid date.",
+        suggestedFieldLabel = "Date",
+        currentFieldValue = SarimFormat.startOfDay(now).toString(),
+        fixKind = AuditFixKind.DATE,
+        fieldKey = "dateEpoch",
+        code = "bad_date",
+      )
+    }
+    standaloneExpenses.filter { it.dateEpoch <= 0L }.forEach { exp ->
+      findings += AuditFinding(
+        id = "bad_date_exp_${exp.id}",
+        severity = "ERROR",
+        recordType = "EXPENSE",
+        recordId = exp.id,
+        dateEpoch = now,
+        title = "Missing or invalid expense date · ${exp.name.ifBlank { exp.category }}",
+        reasons = listOf("Expense date is missing or invalid"),
+        note = "Pick a valid date.",
+        suggestedFieldLabel = "Date",
+        currentFieldValue = SarimFormat.startOfDay(now).toString(),
+        fixKind = AuditFixKind.DATE,
+        fieldKey = "dateEpoch",
+        code = "bad_date",
+      )
+    }
 
     // 4. Sales checks (excluding ledger / collection / transfer rows)
     val auditCostIndex = CostIndex.build(activeProd)
@@ -826,6 +1138,7 @@ object SarimMetricsEngine {
           fixKind = AuditFixKind.NUMBER,
           fieldKey = "pricePerKg",
           code = "sale_negative_value",
+          impact = s.totalValue,
         )
       } else {
         val expectedVal = com.example.data.repository.SarimLinkEngine.round2(s.quantityKg * s.pricePerKg)
@@ -854,6 +1167,7 @@ object SarimMetricsEngine {
             fixKind = AuditFixKind.NUMBER,
             fieldKey = "pricePerKg",
             code = "sale_total_mismatch",
+            impact = expectedVal - s.totalValue,
           )
         } else if (abs(s.profit - expectedProfit) > 1.0) {
           findings += AuditFinding(
@@ -870,6 +1184,7 @@ object SarimMetricsEngine {
             fixKind = AuditFixKind.NUMBER,
             fieldKey = "profit",
             code = "sale_profit_mismatch",
+            impact = s.profit - expectedProfit,
           )
         }
       }
@@ -895,6 +1210,7 @@ object SarimMetricsEngine {
           fixKind = AuditFixKind.NUMBER,
           fieldKey = "totalCost",
           code = "sale_no_cost",
+          impact = s.totalValue,
         )
       }
       if (s.profit < -0.01) {
@@ -917,6 +1233,7 @@ object SarimMetricsEngine {
           fixKind = AuditFixKind.NUMBER,
           fieldKey = "pricePerKg",
           code = "sale_loss",
+          impact = s.profit,
         )
       }
       if (s.paymentType.equals("CASH", ignoreCase = true) && !s.creditReceived) {
@@ -993,6 +1310,7 @@ object SarimMetricsEngine {
           fieldKey = "amount",
           deletable = true,
           code = "exp_bad_amount",
+          impact = tx.amount,
         )
       } else if (tx.amount < 0.0) {
         findings += AuditFinding(
@@ -1009,6 +1327,7 @@ object SarimMetricsEngine {
           fixKind = AuditFixKind.NUMBER,
           fieldKey = "amount",
           code = "txn_bad_amount",
+          impact = tx.amount,
         )
       }
       if (tx.type != "EXPENSE" && !tx.entityId.isNullOrBlank() && tx.entityId !in activeEntityIds) {
@@ -1026,6 +1345,28 @@ object SarimMetricsEngine {
           fixKind = AuditFixKind.SELECT_ENTITY,
           fieldKey = "entityId",
           code = "txn_missing_entity",
+          impact = tx.amount,
+        )
+      }
+    }
+    standaloneExpenses.forEach { exp ->
+      if (exp.amount <= 0.0) {
+        findings += AuditFinding(
+          id = "exp_bad_amount_exp_${exp.id}",
+          severity = "ERROR",
+          recordType = "EXPENSE",
+          recordId = exp.id,
+          dateEpoch = exp.dateEpoch,
+          title = "Expense with zero or negative amount · ${exp.name.ifBlank { exp.category }}",
+          reasons = listOf("Amount is ${SarimFormat.formatRs(exp.amount)}"),
+          note = "Enter a positive expense amount or delete this record.",
+          suggestedFieldLabel = "Amount (Rs)",
+          currentFieldValue = exp.amount.coerceAtLeast(1.0).toString(),
+          fixKind = AuditFixKind.NUMBER,
+          fieldKey = "amount",
+          deletable = true,
+          code = "exp_bad_amount",
+          impact = exp.amount,
         )
       }
     }
@@ -1065,6 +1406,7 @@ object SarimMetricsEngine {
           fixKind = AuditFixKind.SELECT_FORMULA,
           fieldKey = "formulaId",
           code = "prod_no_formula",
+          impact = p.totalProfit,
         )
       }
       val expectedProdProfit = com.example.data.repository.SarimLinkEngine.round2(p.totalValue - p.totalFormulaCost)
@@ -1083,6 +1425,7 @@ object SarimMetricsEngine {
           fixKind = AuditFixKind.NUMBER,
           fieldKey = "totalProfit",
           code = "prod_profit_mismatch",
+          impact = p.totalProfit - expectedProdProfit,
         )
       }
     }
@@ -1104,6 +1447,7 @@ object SarimMetricsEngine {
           fixKind = AuditFixKind.NUMBER,
           fieldKey = "stockKg",
           code = "inv_negative_qty",
+          impact = m.stockKg * m.avgCostPerKg,
         )
       } else if (m.stockKg <= 0.001) {
         findings += AuditFinding(
@@ -1141,7 +1485,11 @@ object SarimMetricsEngine {
       }
     }
 
-    findings.sortWith(compareBy<AuditFinding> { if (it.severity == "ERROR") 0 else 1 }.thenByDescending { it.dateEpoch })
+    findings.sortWith(
+      compareBy<AuditFinding> { if (it.severity == "ERROR") 0 else 1 }
+        .thenByDescending { abs(it.impact) }
+        .thenByDescending { it.dateEpoch }
+    )
 
     val auditByCheck = findings
       .filter { it.code.isNotBlank() }
@@ -1156,7 +1504,7 @@ object SarimMetricsEngine {
       }
       .sortedWith(compareBy<IssueGroupCount> { if (it.severity == "ERROR") 0 else 1 }.thenByDescending { it.count })
 
-    val auditScannedCount = activeSales.size + activeProd.size + activePay.size + activeMats.size
+    val auditScannedCount = activeSales.size + activeProd.size + activePay.size + standaloneExpenses.size + activeMats.size
 
     // Profit / Loss breakdown for Checks panel (port of modules/overview-data.js & profitCheckHtml)
     val auditRangeSales = rangeSales.filter { !isLedgerSaleRow(it) }
@@ -1230,28 +1578,28 @@ object SarimMetricsEngine {
       avgPricePerKg = auditAvgPricePerKg,
       avgCostPerKg = auditAvgCostPerKg,
       monthlyLabels = monthLabels,
-      monthlyProfits = monthlyRows.map { it.netProfit },
+      monthlyProfits = monthlyRows.map { it.salesProfit },
       lossByCustomer = lossByCustomer,
       lossByStore = lossByStore,
       worstSales = worstSales,
     )
 
-    val ledgerInAll = ledger.filter { it.type == "IN" }.sumOf { it.amount }
-    val ledgerOutAll = ledger.filter { it.type == "OUT" }.sumOf { it.amount }
+    val ledgerInAll = ledger.filter { !it.isDeleted && it.type == "IN" }.sumOf { it.amount }
+    val ledgerOutAll = ledger.filter { !it.isDeleted && it.type == "OUT" }.sumOf { it.amount }
     // Receivables come from the sales ledger (web calculateNetCash), not stored customer balances.
     val webCredits = com.example.data.repository.SarimLinkEngine.computeOutstandingCredits(
       sales = sales,
       settlements = emptyList(),
     )
-    val supPay = webSupplierPayables(materials.filter { !it.isDeleted }, payments.filter { !it.isDeleted })
-    val entPay = webEntityPayables(entities.filter { !it.isDeleted }, materials.filter { !it.isDeleted }, payments.filter { !it.isDeleted })
+    val supPay = webSupplierPayables(liveMats, livePay)
+    val entPay = webEntityPayables(entities.filter { !it.isDeleted }, liveMats, livePay)
     // Web computeUnitPools: available = max(0, produced - consumed) per formula, from factory batches
     // and production rows, instead of a stored per-formula counter.
-    val producedUnits = factoryBatches.filter { !it.isDeleted && it.store.isNotBlank() && it.unitsProduced > 0.0 && it.formulaId.isNotBlank() }
+    val producedUnits = liveBatches.filter { it.store.isNotBlank() && it.unitsProduced > 0.0 && it.formulaId.isNotBlank() }
       .groupBy { it.formulaId }.mapValues { (_, l) -> l.sumOf { it.unitsProduced } }
-    val consumedUnits = production.filter { !it.isDeleted && !it.isReturn && it.formulaId.isNotBlank() && it.formulaUnitsUsed > 0.0 }
+    val consumedUnits = liveProd.filter { !it.isReturn && it.formulaId.isNotBlank() && it.formulaUnitsUsed > 0.0 }
       .groupBy { it.formulaId }.mapValues { (_, l) -> l.sumOf { it.formulaUnitsUsed } }
-    val formulaUnitInv = formulas.sumOf { f ->
+    val formulaUnitInv = formulas.filter { !it.isDeleted }.sumOf { f ->
       val unitCost = formulaSummaries[f.id]?.totalCostPerUnit ?: 0.0
       val available = ((producedUnits[f.id] ?: 0.0) - (consumedUnits[f.id] ?: 0.0)).coerceAtLeast(0.0)
       available * unitCost
@@ -1305,12 +1653,28 @@ object SarimMetricsEngine {
       auditByCheck = auditByCheck,
       auditScannedCount = auditScannedCount,
       prodValueTotal = ovProdValue,
+      prodCostTotal = ovProdCost,
+      rangeInKg = rangeInKg,
+      rangeSoldKg = rangeSoldKg,
+      stockItemsCount = stockItemsCount,
+      owedOldestDays = owedOldestDays,
+      owedCustomers = owedCustomers,
+      topCustomers = topCustomers,
+      soldByCustomerKg = soldByCustomerKg,
+      rangeCashSalesTotal = rangeCashSalesTotal,
+      rangeCreditSalesTotal = rangeCreditSalesTotal,
+      prodByStore = prodByStore,
+      prodFormulaMoves = prodFormulaMoves,
+      prodStoreMoves = prodStoreMoves,
+      expensesByCategory = expensesByCategory,
+      stockByValue = stockByValue,
     )
   }
 
   private fun issueCodeLabel(code: String): String = when (code) {
     "duplicate_id" -> "Same record ID used twice"
     "duplicate_record" -> "Identical sales entered twice"
+    "bad_date" -> "Missing or invalid date"
     "future_date" -> "Dated in the future"
     "sale_bad_qty" -> "Sale with <= 0 kg"
     "sale_negative_value" -> "Sale with negative value"

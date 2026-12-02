@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.data.local.ExpenseRecordEntity
 import com.example.data.local.PaymentTransactionEntity
 import com.example.data.local.ProductionEntryEntity
 import com.example.data.local.RawMaterialEntity
@@ -11,6 +12,7 @@ import com.example.data.remote.SarimPush
 import com.example.util.AppLockGuard
 import com.example.util.OwnActionNotifier
 import com.example.util.ProductionPhotoSharer
+import com.example.util.SarimFormat
 import com.example.viewmodel.SarimMetricsEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -279,5 +281,288 @@ class SarimFeatureParityUnitTest {
     assertEquals("Direct Sale Recorded", remoteSale!!.title)
     assertEquals("Sales", remoteSale.category)
     assertTrue(remoteSale.body.contains("Bilal recorded a sale to Afridi Store for Rs 1500"))
+  }
+
+  @Test
+  fun metricsEngine_alignsOverviewMetricsBreakdownsExpensesAndImpactSortingWithWeb() {
+    val now = System.currentTimeMillis()
+    val today = SarimFormat.startOfDay(now)
+    val todayStr = SarimFormat.dateInput(today)
+    val twoDaysAgo = today - 2 * 86_400_000L
+    val twoDaysAgoStr = SarimFormat.dateInput(twoDaysAgo)
+    val oldBeyond3M = today - 180L * 86_400_000L
+
+    val storeA = StoreEntity(storeKey = "alpha", name = "Alpha Store", formulaId = "f1", salePricePerKg = 500.0)
+    val prod = listOf(
+      ProductionEntryEntity(
+        id = "p_range",
+        dateEpoch = twoDaysAgo,
+        storeKey = "alpha",
+        storeName = "Alpha Store",
+        formulaId = "f1",
+        formulaName = "Mix A",
+        grossWeightKg = 105.0,
+        containerWeightKg = 5.0,
+        netWeightKg = 100.0,
+        formulaUnitsUsed = 2.0,
+        formulaUnitCost = 10_000.0,
+        totalFormulaCost = 20_000.0,
+        costPerKg = 200.0,
+        salePricePerKg = 500.0,
+        profitPerKg = 300.0,
+        totalValue = 50_000.0,
+        totalProfit = 30_000.0,
+        dateStr = twoDaysAgoStr,
+      ),
+      ProductionEntryEntity(
+        id = "p_return",
+        dateEpoch = today,
+        storeKey = "alpha",
+        storeName = "Alpha Store",
+        formulaId = "f1",
+        formulaName = "Mix A",
+        grossWeightKg = 10.0,
+        containerWeightKg = 0.0,
+        netWeightKg = 10.0,
+        formulaUnitsUsed = 0.0,
+        formulaUnitCost = 0.0,
+        totalFormulaCost = 0.0,
+        costPerKg = 0.0,
+        salePricePerKg = 0.0,
+        profitPerKg = 0.0,
+        totalValue = 0.0,
+        totalProfit = 0.0,
+        isReturn = true,
+        dateStr = todayStr,
+        createdAt = twoDaysAgo,
+      ),
+      // Outside 3M range -> must not inflate Overview range KPIs
+      ProductionEntryEntity(
+        id = "p_old",
+        dateEpoch = oldBeyond3M,
+        storeKey = "alpha",
+        storeName = "Alpha Store",
+        formulaId = "f1",
+        formulaName = "Mix A",
+        grossWeightKg = 50.0,
+        containerWeightKg = 0.0,
+        netWeightKg = 50.0,
+        formulaUnitsUsed = 1.0,
+        formulaUnitCost = 10_000.0,
+        totalFormulaCost = 10_000.0,
+        costPerKg = 200.0,
+        salePricePerKg = 500.0,
+        profitPerKg = 300.0,
+        totalValue = 25_000.0,
+        totalProfit = 15_000.0,
+        dateStr = SarimFormat.dateInput(oldBeyond3M),
+        createdAt = oldBeyond3M,
+      ),
+    )
+
+    val sales = listOf(
+      SaleTransactionEntity(
+        id = "s_cash",
+        dateEpoch = twoDaysAgo,
+        supplyDate = twoDaysAgoStr,
+        mode = "SALE",
+        customerId = "c1",
+        customerName = "Ali",
+        storeKey = "alpha",
+        storeName = "Alpha Store",
+        quantityKg = 30.0,
+        pricePerKg = 500.0,
+        totalValue = 15_000.0,
+        totalCost = 6_000.0,
+        profit = 9_000.0,
+        paymentType = "CASH",
+        creditReceived = true,
+        amountReceived = 15_000.0,
+        dateStr = twoDaysAgoStr,
+        createdAt = twoDaysAgo,
+      ),
+      // Credit sale whose date is old (>3M) & unpaid -> still counts in all-time "Owed to you",
+      // while supplyDate inside range excludes or includes rangeSoldKg per supplyDate.
+      SaleTransactionEntity(
+        id = "s_credit_unpaid",
+        dateEpoch = twoDaysAgo,
+        supplyDate = twoDaysAgoStr,
+        mode = "SALE",
+        customerId = "c2",
+        customerName = "Bilal",
+        storeKey = "alpha",
+        storeName = "Alpha Store",
+        quantityKg = 20.0,
+        pricePerKg = 300.0,
+        totalValue = 6_000.0,
+        totalCost = 8_000.0,
+        profit = -2_000.0,
+        paymentType = "CREDIT",
+        creditReceived = false,
+        dateStr = twoDaysAgoStr,
+        createdAt = twoDaysAgo,
+      ),
+      // Collection ledger row -> included in range sales totalValue/profit if webSaleRows, excluded from rangeSoldKg and Cash/Credit split
+      SaleTransactionEntity(
+        id = "col_1",
+        dateEpoch = twoDaysAgo,
+        mode = "COLLECTION",
+        isCollection = true,
+        customerId = "c2",
+        customerName = "Bilal",
+        totalValue = 500.0,
+        profit = 0.0,
+        paymentType = "COLLECTION",
+        dateStr = twoDaysAgoStr,
+        createdAt = twoDaysAgo,
+      ),
+    )
+
+    val payments = listOf(
+      PaymentTransactionEntity(
+        id = "pay_exp_mirrored",
+        dateEpoch = twoDaysAgo,
+        type = "EXPENSE",
+        entityOrExpenseName = "Fuel",
+        category = "Transport",
+        amount = 1_200.0,
+        isExpense = true,
+        expenseId = "exp_mirrored",
+        dateStr = twoDaysAgoStr,
+        createdAt = twoDaysAgo,
+      ),
+      PaymentTransactionEntity(
+        id = "pay_in",
+        dateEpoch = today,
+        type = "PAYMENT_IN",
+        entityOrExpenseName = "Client",
+        amount = 4_000.0,
+        dateStr = todayStr,
+        createdAt = today,
+      ),
+      PaymentTransactionEntity(
+        id = "pay_out",
+        dateEpoch = today,
+        type = "PAYMENT_OUT",
+        entityOrExpenseName = "Supplier",
+        amount = 5_000.0,
+        dateStr = todayStr,
+        createdAt = today,
+      ),
+    )
+
+    val expenseRecords = listOf(
+      // Mirrored -> must NOT double count with pay_exp_mirrored
+      ExpenseRecordEntity(
+        id = "exp_mirrored",
+        name = "Fuel",
+        amount = 1_200.0,
+        date = twoDaysAgoStr,
+        dateEpoch = twoDaysAgo,
+        category = "Transport",
+        createdAt = twoDaysAgo,
+      ),
+      // Standalone web/merged expense -> MUST count
+      ExpenseRecordEntity(
+        id = "exp_merged_1",
+        name = "Electricity",
+        amount = 800.0,
+        date = twoDaysAgoStr,
+        dateEpoch = twoDaysAgo,
+        category = "Utilities",
+        createdAt = today,
+      ),
+      // Non-operating IN/OUT marker -> must be ignored in expensesTotal
+      ExpenseRecordEntity(
+        id = "exp_marker_in",
+        name = "Cash In",
+        amount = 999.0,
+        date = twoDaysAgoStr,
+        dateEpoch = twoDaysAgo,
+        category = "IN",
+        createdAt = twoDaysAgo,
+      ),
+      // Zero-amount standalone expense -> should raise exp_bad_amount audit error
+      ExpenseRecordEntity(
+        id = "exp_bad_0",
+        name = "Broken Expense",
+        amount = 0.0,
+        date = twoDaysAgoStr,
+        dateEpoch = twoDaysAgo,
+        category = "Misc",
+        createdAt = twoDaysAgo,
+      ),
+    )
+
+    val materials = listOf(
+      RawMaterialEntity(id = "m_pos", name = "Leaf", stockKg = 10.0, avgCostPerKg = 250.0),
+      RawMaterialEntity(id = "m_neg", name = "Spice", stockKg = -4.0, avgCostPerKg = 100.0),
+      RawMaterialEntity(id = "m_oos", name = "Paper", stockKg = 0.0, avgCostPerKg = 50.0),
+    )
+
+    val snap = SarimMetricsEngine.compute(
+      stores = listOf(storeA),
+      materials = materials,
+      formulas = emptyList(),
+      production = prod,
+      sales = sales,
+      customers = emptyList(),
+      entities = emptyList(),
+      payments = payments,
+      ledger = emptyList(),
+      settlements = emptyList(),
+      stockTransfers = emptyList(),
+      accounts = emptyList(),
+      overviewMonths = 3,
+      expenses = expenseRecords,
+    )
+
+    // Production KPIs (range-only)
+    assertEquals(100.0, snap.producedKg, 0.01)
+    assertEquals(10.0, snap.returnsKg, 0.01)
+    assertEquals(110.0, snap.rangeInKg, 0.01)
+    assertEquals(50.0, snap.rangeSoldKg, 0.01)
+    assertEquals(60.0, snap.remainingKg, 0.01) // rangeInKg - rangeSoldKg = 110 - 50
+    assertEquals(20_000.0, snap.prodCostTotal, 0.01)
+    assertEquals(50_000.0, snap.prodValueTotal, 0.01)
+    assertEquals(30_000.0, snap.netProfit, 0.01)
+
+    // Expenses: 1200 mirrored payment + 800 standalone expense = 2000 (no double count, no IN marker)
+    assertEquals(2_000.0, snap.expensesTotal, 0.01)
+    assertEquals(2, snap.expensesByCategory.size)
+    assertEquals("Transport", snap.expensesByCategory.first().label)
+    assertEquals(1_200.0, snap.expensesByCategory.first().value, 0.01)
+
+    // Positive-stock KPI counts only Leaf (10 kg * 250 = 2500), excluding Spice (-4 kg)
+    assertEquals(1, snap.stockItemsCount)
+    assertEquals(2_500.0, snap.totalStockValue, 0.01)
+    assertEquals(1, snap.stockByValue.size)
+
+    // Cash & Credit split excludes collection row
+    assertEquals(15_000.0, snap.rangeCashSalesTotal, 0.01)
+    assertEquals(6_000.0, snap.rangeCreditSalesTotal, 0.01)
+
+    // Owed customers from unpaid sales
+    assertEquals(6_000.0, snap.owedToYou, 0.01)
+    assertEquals(1, snap.unpaidSalesCount)
+    assertEquals(1, snap.owedCustomers.size)
+    assertTrue(snap.owedCustomers.first().label.startsWith("Bilal"))
+
+    // Range-scoped production by store + return move
+    assertEquals("Alpha Store", snap.prodByStore.first().label)
+    assertEquals(100.0, snap.prodByStore.first().value, 0.01)
+    assertEquals(1, snap.prodStoreMoves.size)
+    assertEquals(10.0, snap.prodStoreMoves.first().value, 0.01)
+
+    // Recent activity includes standalone Electricity expense
+    assertTrue(snap.recentActivity.any { it.id == "exp_exp_merged_1" })
+
+    // Audit checks: ERRORS sorted before WARNINGS, and standalone exp_bad_amount caught
+    assertTrue(snap.auditFindings.any { it.recordType == "EXPENSE" && it.recordId == "exp_bad_0" && it.code == "exp_bad_amount" })
+    val firstWarnIdx = snap.auditFindings.indexOfFirst { it.severity != "ERROR" }
+    val lastErrIdx = snap.auditFindings.indexOfLast { it.severity == "ERROR" }
+    if (firstWarnIdx >= 0 && lastErrIdx >= 0) {
+      assertTrue("All ERROR findings must sort before WARNING findings", lastErrIdx < firstWarnIdx)
+    }
   }
 }
