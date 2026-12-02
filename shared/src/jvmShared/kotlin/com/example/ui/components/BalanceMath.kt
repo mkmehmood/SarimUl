@@ -27,7 +27,7 @@ import com.example.util.AppDialogRequest
 import com.example.util.DialogTone
 import com.example.util.SarimFormat
 
-/** "Rs 1,200 Debt", "Settled" or "Rs 300 Credit" for a signed party balance (> 0 debt, < 0 credit). */
+/** "1,200 Debt", "Settled" or "300 Credit" for a signed party balance (> 0 debt, < 0 credit). */
 fun balanceStatusText(balance: Double, hideMoney: Boolean = false, showSymbol: Boolean = true): String =
   when (SarimLinkEngine.balanceStatus(balance)) {
     BalanceStatus.DEBT -> "${SarimFormat.formatRs(balance, showSymbol, hideMoney)} Debt"

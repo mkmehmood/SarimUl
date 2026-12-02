@@ -168,6 +168,107 @@ object SarimLinkEngine {
     return totals
   }
 
+  /** True for a sales-side row that sends value out (money out, returns), so it shows "−"; everything else "+". */
+  fun isOutgoingSaleRow(s: SaleTransactionEntity): Boolean =
+    s.mode == "MONEY_OUT" || s.mode == "RETURN" || s.isRepReturn
+
+  // =====================================================================
+  // Live entity balances (web `calculateEntityBalances` / `link-graph.js`)
+  // =====================================================================
+
+  /** One web `inventory` document: a material or a purchase lot. Only the fields the payable maths needs. */
+  data class InventoryDoc(
+    val id: String,
+    val supplierId: String?,
+    val paymentStatus: String,
+    val totalPayable: Double,
+    val isLot: Boolean,
+    val purchasesTracked: Boolean,
+  )
+
+  /** The web keeps materials and purchase lots in the same `inventory` collection; so do the payable rules. */
+  fun inventoryDocs(materials: List<RawMaterialEntity>, lots: List<RawMaterialPurchaseEntity>): List<InventoryDoc> =
+    materials.filter { !it.isDeleted }.map {
+      InventoryDoc(it.id, it.supplierId, it.paymentStatus, it.pendingSupplierAmount, isLot = false, purchasesTracked = it.purchasesTracked)
+    } + lots.filter { !it.isDeleted }.map {
+      InventoryDoc(it.id, it.supplierId, it.paymentStatus, it.totalPayable, isLot = true, purchasesTracked = true)
+    }
+
+  /** Web `txMaterialIds`. */
+  fun txMaterialIds(t: PaymentTransactionEntity): Set<String> {
+    val ids = linkedSetOf<String>()
+    t.materialId?.takeIf { it.isNotBlank() }?.let { ids += it }
+    runCatching { JsonCodecs.decodeStrings(t.materialIdsJson) }.getOrDefault(emptyList()).forEach { if (it.isNotBlank()) ids += it }
+    return ids
+  }
+
+  /** Web `isOrphanSupplierTx`: a payable row whose material/lot no longer belongs to that supplier. */
+  fun isOrphanSupplierTx(t: PaymentTransactionEntity, docs: List<InventoryDoc>): Boolean {
+    if (!t.isPayable) return false
+    val ids = txMaterialIds(t)
+    if (ids.isEmpty()) return false
+    return docs.none { d -> d.id in ids && !d.supplierId.isNullOrBlank() && d.supplierId == t.entityId }
+  }
+
+  /** Web `hasLiveSupplierInvoice`: a payable PAYMENT_IN of that supplier still points at the material/lot. */
+  fun hasLiveSupplierInvoice(d: InventoryDoc, payments: List<PaymentTransactionEntity>): Boolean {
+    val sid = d.supplierId?.takeIf { it.isNotBlank() } ?: return false
+    return payments.any { t -> !t.isDeleted && t.isPayable && t.type == "PAYMENT_IN" && t.entityId == sid && d.id in txMaterialIds(t) }
+  }
+
+  /** Signed opening balance as the web stores it: positive = payable (credit), negative = receivable (debit). */
+  fun signedOpening(e: PaymentEntityRecord): Double =
+    if (e.openingType == "DEBIT") -abs(e.openingAmount) else abs(e.openingAmount)
+
+  /**
+   * Port of web `calculateEntityBalances`. The web never stores an entity balance; it derives it on every render:
+   * opening + pending supplier invoices + supplier credit for raw-material suppliers (their payment rows are
+   * skipped), and opening + IN - OUT for everyone else (orphan supplier rows skipped). Positive = Payable,
+   * negative = Receivable. Returned entities carry that live figure in `currentBalance`, so every screen reads
+   * the same number as the web app instead of a stale stored one.
+   */
+  fun withLiveEntityBalances(
+    entities: List<PaymentEntityRecord>,
+    materials: List<RawMaterialEntity>,
+    lots: List<RawMaterialPurchaseEntity>,
+    payments: List<PaymentTransactionEntity>,
+  ): List<PaymentEntityRecord> {
+    if (entities.isEmpty()) return entities
+    val docs = inventoryDocs(materials, lots)
+    val live = payments.filter { !it.isDeleted }
+    val supplierIds = hashSetOf<String>()
+    docs.forEach { d -> d.supplierId?.takeIf { it.isNotBlank() }?.let { supplierIds += it } }
+    live.forEach { t ->
+      if (t.isPayable && t.type == "PAYMENT_IN" && t.supplierCreditAmount > 0.0) t.entityId?.let { supplierIds += it }
+    }
+    val balances = HashMap<String, Double>()
+    entities.forEach { e -> if (!e.isDeleted && !e.isExpenseEntity) balances[e.id] = signedOpening(e) }
+    docs.forEach { d ->
+      val sid = d.supplierId?.takeIf { it.isNotBlank() } ?: return@forEach
+      if (d.paymentStatus == "pending" && d.totalPayable > 0.0 && hasLiveSupplierInvoice(d, live)) {
+        balances[sid]?.let { balances[sid] = it + d.totalPayable }
+      }
+    }
+    live.forEach { t ->
+      if (t.isExpense || t.type == "EXPENSE") return@forEach
+      val eid = t.entityId ?: return@forEach
+      if (eid in supplierIds) return@forEach
+      if (isOrphanSupplierTx(t, docs)) return@forEach
+      val cur = balances[eid] ?: return@forEach
+      balances[eid] = when (t.type) {
+        "PAYMENT_OUT" -> cur - t.amount
+        "PAYMENT_IN" -> cur + t.amount
+        else -> cur
+      }
+    }
+    live.forEach { t ->
+      if (!t.isPayable || t.type != "PAYMENT_IN" || t.supplierCreditAmount <= 0.0) return@forEach
+      val eid = t.entityId ?: return@forEach
+      balances[eid]?.let { balances[eid] = it + t.supplierCreditAmount }
+    }
+    return entities.map { e -> balances[e.id]?.let { e.copy(currentBalance = round2(it)) } ?: e }
+  }
+
   /**
    * Every customer with their debt taken from live transactions (never below zero), so every screen, report and
    * metric reads the same figure. Until the first sales arrive on this device the stored values are kept.

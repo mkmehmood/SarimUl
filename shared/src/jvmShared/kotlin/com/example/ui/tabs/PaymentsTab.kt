@@ -496,7 +496,7 @@ fun PaymentsTab(
             val saveToLedger = txType != PayTxType.EXPENSE && addToLedger
             viewModel.confirmSave(
               if (txType == PayTxType.EXPENSE) "Expense" else "Transaction",
-              listOf("Name" to nameText, "Amount" to SarimFormat.formatRs(amt, false, hideMoney), "Date" to SarimFormat.formatDate(dateEpoch), "Note" to descriptionText),
+              listOf("Name" to nameText, "Amount" to SarimFormat.formatSignedRs(amt, txType == PayTxType.PAYMENT_IN, hideMoney), "Date" to SarimFormat.formatDate(dateEpoch), "Note" to descriptionText),
               isUpdate = currentEditId != null,
               shareAfterSave = if (txType == PayTxType.EXPENSE) null else ShareAfterSave(StatementKind.ENTITY, nameText, dateEpoch),
             ) {
@@ -604,9 +604,9 @@ fun PaymentsTab(
           HealthLine("Net Sales Cash (Direct Customers):", SarimFormat.formatRs(directSalesCash), palette.textPrimary)
           HealthLine("Net Production Cash:", SarimFormat.formatRs(windowedCash.productionValue), palette.textPrimary)
           HealthLine("Representative Collections:", SarimFormat.formatRs(windowedCash.calcCash), palette.textPrimary)
-          HealthLine("External Payments Received:", SarimFormat.formatRs(windowedCash.paymentInCash), palette.textPrimary)
-          HealthLine("External Payments Made:", SarimFormat.formatRs(windowedCash.paymentOutCash), palette.red)
-          HealthLine("Operating Expenses:", SarimFormat.formatRs(operatingExpenses), palette.red)
+          HealthLine("External Payments Received:", SarimFormat.formatSignedRs(windowedCash.paymentInCash, true), palette.textPrimary)
+          HealthLine("External Payments Made:", SarimFormat.formatSignedRs(windowedCash.paymentOutCash, false), palette.red)
+          HealthLine("Operating Expenses:", SarimFormat.formatSignedRs(operatingExpenses, false), palette.red)
           HealthLine("NET CASH IN HAND:", SarimFormat.formatRs(cashInHand), palette.green, bold = true)
 
           HealthSection("CURRENT ASSETS & RECEIVABLES", palette.green)
@@ -647,9 +647,9 @@ fun PaymentsTab(
           HealthLine("Production Value:", SarimFormat.formatRs(windowedCash.productionValue), palette.cyan)
           HealthLine("Sales Tab Cash:", SarimFormat.formatRs(salesTabCash), palette.green)
           HealthLine("Calculator Cash:", SarimFormat.formatRs(windowedCash.calcCash), palette.green)
-          HealthLine("Payments In:", SarimFormat.formatRs(windowedCash.paymentInCash), palette.green)
-          HealthLine("Payments Out:", SarimFormat.formatRs(windowedCash.paymentOutCash), palette.red)
-          HealthLine("Expenses:", SarimFormat.formatRs(operatingExpenses), palette.red)
+          HealthLine("Payments In:", SarimFormat.formatSignedRs(windowedCash.paymentInCash, true), palette.green)
+          HealthLine("Payments Out:", SarimFormat.formatSignedRs(windowedCash.paymentOutCash, false), palette.red)
+          HealthLine("Expenses:", SarimFormat.formatSignedRs(operatingExpenses, false), palette.red)
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
           val netTone = if (windowedCash.netCash >= 0) palette.green else palette.red
           HealthLine("NET CASH:", SarimFormat.formatRs(windowedCash.netCash), netTone, bold = true)
@@ -811,7 +811,7 @@ fun PaymentsTab(
                     ent.wallet.isNotBlank() -> listOf(RecordDetail(ent.wallet))
                     else -> listOf(RecordDetail("No contact"))
                   },
-                  amount = SarimFormat.formatRs(kotlin.math.abs(bal), true, hideMoney),
+                  amount = if (kotlin.math.abs(bal) < 0.01) SarimFormat.formatRs(0.0, true, hideMoney) else SarimFormat.formatSignedRs(kotlin.math.abs(bal), bal > 0.0, hideMoney),
                   amountColor = if (bal > 0.01) palette.red else palette.emerald,
                   tag = when {
                     bal > 0.01 -> "PAYABLE"
@@ -822,7 +822,7 @@ fun PaymentsTab(
                 )
               },
               stats = listOf(
-                RecordStat("Net Balance", SarimFormat.formatRs(kotlin.math.abs(net), true, hideMoney), if (net >= 0) palette.emerald else palette.red),
+                RecordStat("Net Balance", SarimFormat.formatSignedRs(kotlin.math.abs(net), net >= 0, hideMoney), if (net >= 0) palette.emerald else palette.red),
               ),
               emptyTitle = if (q.isBlank()) "No entities yet" else "No entities match your search",
               emptyHint = if (q.isBlank()) "Add an entity using + Add Entity first." else "Try a different name.",
@@ -836,7 +836,7 @@ fun PaymentsTab(
                   name = expName.uppercase(),
                   showAvatar = false,
                   details = listOf(RecordDetail(if (list.size > 1) "Operating · ${list.size} transactions" else "Operating")),
-                  amount = SarimFormat.formatRs(list.sumOf { it.amount }, true, hideMoney),
+                  amount = SarimFormat.formatSignedRs(list.sumOf { it.amount }, false, hideMoney),
                   amountColor = palette.amber,
                   onClick = { viewModel.openStandalone(StandaloneScreen.ExpenseDetails(expName)) },
                 )
@@ -894,14 +894,14 @@ fun PaymentsTab(
             dateEpoch = p.dateEpoch,
             title = ent?.name ?: p.entityOrExpenseName,
             subtitle = p.description.ifBlank { "No description" },
-            amountText = SarimFormat.formatRs(p.amount, false, hideMoney),
+            amountText = SarimFormat.formatSignedRs(p.amount, isIn, hideMoney),
             amountColor = if (isIn) palette.green else palette.red,
             chipText = if (isIn) "In" else "Out",
             chipColor = if (isIn) palette.green else palette.red,
             detailMetrics = buildList {
               if (entityType.isNotBlank()) add("Type" to entityType)
               add("Date" to SarimFormat.dateInput(p.dateEpoch) + if (p.timeStr.isNotBlank()) " ${p.timeStr}" else "")
-              add("Amount" to SarimFormat.formatRs(p.amount, true, hideMoney))
+              add("Amount" to SarimFormat.formatSignedRs(p.amount, isIn, hideMoney))
               add("Description" to p.description.ifBlank { "No description" })
               add("Daily Ledger" to if (p.addToLedger) "Linked" else "Not linked")
             },
@@ -913,12 +913,12 @@ fun PaymentsTab(
           monthSummary = { items ->
             val inTot = items.filter { it.item.type == "PAYMENT_IN" }.sumOf { it.item.amount }
             val outTot = items.filter { it.item.type != "PAYMENT_IN" }.sumOf { it.item.amount }
-            "In ${SarimFormat.formatRs(inTot, false, hideMoney)} · Out ${SarimFormat.formatRs(outTot, false, hideMoney)}"
+            "In ${SarimFormat.formatSignedRs(inTot, true, hideMoney)} · Out ${SarimFormat.formatSignedRs(outTot, false, hideMoney)}"
           },
           daySummary = { items ->
             val inTot = items.filter { it.item.type == "PAYMENT_IN" }.sumOf { it.item.amount }
             val outTot = items.filter { it.item.type != "PAYMENT_IN" }.sumOf { it.item.amount }
-            "In ${SarimFormat.formatRs(inTot, false, hideMoney)} · Out ${SarimFormat.formatRs(outTot, false, hideMoney)}"
+            "In ${SarimFormat.formatSignedRs(inTot, true, hideMoney)} · Out ${SarimFormat.formatSignedRs(outTot, false, hideMoney)}"
           },
           itemKey = { it.id },
           emptyTitle = if (typed.isEmpty()) "No payment transactions found." else "No matching payments",
@@ -944,14 +944,14 @@ fun PaymentsTab(
     SarimRecordBottomSheet(
       title = p.entityOrExpenseName,
       subtitle = "${SarimFormat.formatDate(p.dateEpoch)}${if (p.timeStr.isNotBlank()) " · ${p.timeStr}" else ""}",
-      amountText = SarimFormat.formatRs(p.amount, false, hideMoney),
+      amountText = SarimFormat.formatSignedRs(p.amount, isIn, hideMoney),
       amountColor = if (isIn) palette.green else palette.red,
       badgeText = p.type.replace("_", " "),
       badgeColor = if (isIn) palette.green else palette.red,
       metrics = buildList {
         add("Type" to p.type.replace("_", " "))
         add("Date" to SarimFormat.dateInput(p.dateEpoch))
-        add("Amount" to SarimFormat.formatRs(p.amount, true, hideMoney))
+        add("Amount" to SarimFormat.formatSignedRs(p.amount, isIn, hideMoney))
         if (p.description.isNotBlank()) add("Description" to p.description)
         add("Daily Ledger" to if (p.addToLedger) "Linked" else "Not linked")
       },
@@ -988,7 +988,7 @@ fun PaymentsTab(
               title = deleteTitle,
               body = "Delete this $deleteTypeDesc?\nEntity: ${p.entityOrExpenseName}\nDate: ${SarimFormat.dateInput(p.dateEpoch)}$impactNotes\n\nThis cannot be undone.",
               tone = DialogTone.PERMANENT,
-              highlight = DialogHighlight("Amount", SarimFormat.formatRs(p.amount, false, hideMoney)),
+              highlight = DialogHighlight("Amount", SarimFormat.formatSignedRs(p.amount, isIn, hideMoney)),
               confirmLabel = "Delete",
               onConfirm = {
                 viewModel.launchSafely(errorTitle = "Delete Payment Failed", successMessage = "Moved to Recycle Bin") {

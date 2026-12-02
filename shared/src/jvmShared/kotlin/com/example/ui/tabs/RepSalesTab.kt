@@ -647,7 +647,7 @@ fun RepSalesTab(
           dateEpoch = s.dateEpoch,
           title = s.customerName,
           subtitle = "${s.mode} · ${SarimFormat.formatKg(s.quantityKg)}",
-          amountText = SarimFormat.formatRs(dispAmt, false, hideMoney),
+          amountText = SarimFormat.formatSignedRs(dispAmt, !SarimLinkEngine.isOutgoingSaleRow(s), hideMoney),
           amountColor = if (isCash) palette.green else palette.amber,
           chipText = if (s.mode == "SALE") (if (s.paymentType == "CASH") "PAID" else "PENDING") else s.mode,
           chipColor = if (isCash || s.creditReceived) palette.green else palette.amber,
@@ -719,7 +719,7 @@ fun RepSalesTab(
     SarimRecordBottomSheet(
       title = s.customerName,
       subtitle = "${SarimFormat.formatDate(s.dateEpoch)}${if (s.timeStr.isNotBlank()) " · ${s.timeStr}" else ""}",
-      amountText = SarimFormat.formatRs(sheetDispAmt, false, hideMoney),
+      amountText = SarimFormat.formatSignedRs(sheetDispAmt, !SarimLinkEngine.isOutgoingSaleRow(s), hideMoney),
       amountColor = if (isCash) palette.green else palette.amber,
       badgeText = if (s.mode == "SALE") (if (s.paymentType == "CASH") "PAID" else if (s.creditReceived) "SETTLED" else "PENDING") else s.mode,
       badgeColor = if (isCash || s.creditReceived) palette.green else palette.amber,

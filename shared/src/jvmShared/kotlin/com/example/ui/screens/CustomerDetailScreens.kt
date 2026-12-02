@@ -322,7 +322,7 @@ fun CustomerDetailsScreen(
           dateEpoch = if (tx.isMerged || tx.transactionType == "OLD_DEBT" || tx.mode == "OLD_DEBT") minOf(tx.dateEpoch, earliestDay) else tx.dateEpoch,
           title = typeLabel,
           subtitle = sub,
-          amountText = SarimFormat.formatRs(rowAmount, privacyHidden = hide),
+          amountText = SarimFormat.formatSignedRs(rowAmount, !SarimLinkEngine.isOutgoingSaleRow(tx), hide),
           amountColor = toneColor,
           chipText = if (tx.mode == "SALE") tx.paymentType else tx.mode,
           chipColor = toneColor,

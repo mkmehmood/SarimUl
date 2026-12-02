@@ -1064,7 +1064,7 @@ fun SalesTab(
           dateEpoch = s.dateEpoch,
           title = s.customerName,
           subtitle = subtitle,
-          amountText = SarimFormat.formatRs(dispAmt, true, hideMoney),
+          amountText = SarimFormat.formatSignedRs(dispAmt, !SarimLinkEngine.isOutgoingSaleRow(s), hideMoney),
           amountColor = if (isCash || s.creditReceived || s.isRepReturn) palette.green else palette.amber,
           chipText = chipLabel,
           chipColor = chipColor,
@@ -1149,7 +1149,7 @@ fun SalesTab(
     SarimRecordBottomSheet(
       title = s.customerName,
       subtitle = "${SarimFormat.formatDate(s.dateEpoch)}${if (s.timeStr.isNotBlank()) " · ${s.timeStr}" else ""}",
-      amountText = SarimFormat.formatRs(dispAmt, true, hideMoney),
+      amountText = SarimFormat.formatSignedRs(dispAmt, !SarimLinkEngine.isOutgoingSaleRow(s), hideMoney),
       amountColor = if (isCash || s.isRepReturn) palette.green else palette.amber,
       badgeText = when {
         s.isRepReturn -> if (isReconciledRet) "RECONCILED" else "REP RETURN"

@@ -101,7 +101,7 @@ class SarimRepository(
           docId = ent.id,
           title = ent.name,
           subtitle = "Expense Entity",
-          amountText = "Rs 0",
+          amountText = "0",
           snapshotMap = SarimWebSchema.entityToMap(ent),
           groupId = groupId,
         )
@@ -152,7 +152,7 @@ class SarimRepository(
           docId = exp.id,
           title = exp.name,
           subtitle = "Expense",
-          amountText = "Rs ${exp.amount}",
+          amountText = "${exp.amount}",
           snapshotMap = SarimWebSchema.expenseToMap(exp),
         )
       }
@@ -170,7 +170,7 @@ class SarimRepository(
           docId = ent.id,
           title = ent.name,
           subtitle = "Expense Entity",
-          amountText = "Rs 0",
+          amountText = "0",
           snapshotMap = SarimWebSchema.entityToMap(ent),
         )
       }
@@ -492,7 +492,7 @@ class SarimRepository(
       docId = key,
       title = s?.name ?: key,
       subtitle = "Formula ${s?.formulaId ?: ""}",
-      amountText = "Rs ${s?.salePricePerKg ?: 0.0}/kg",
+      amountText = "${s?.salePricePerKg ?: 0.0}/kg",
       snapshotMap = snapshot,
     )
   }
@@ -865,7 +865,7 @@ class SarimRepository(
       docId = id,
       title = "Production: ${item?.storeName ?: id}",
       subtitle = "${item?.netWeightKg ?: 0.0} kg",
-      amountText = "Rs ${item?.totalValue ?: 0.0}",
+      amountText = "${item?.totalValue ?: 0.0}",
       snapshotMap = item?.let { SarimWebSchema.productionToMap(it) },
       groupId = groupId,
     )
@@ -1118,7 +1118,7 @@ class SarimRepository(
       docId = lotId,
       title = "Purchase: ${lot.materialName}",
       subtitle = "${lot.unitsBought} ${lot.unitName} · ${lot.totalKg} kg",
-      amountText = "Rs ${lot.totalAmount}",
+      amountText = "${lot.totalAmount}",
       snapshotMap = SarimWebSchema.purchaseLotToMap(lot),
       recordType = "purchase_lot",
     )
@@ -1151,7 +1151,7 @@ class SarimRepository(
         docId = lot.id,
         title = "Purchase: ${lot.materialName}",
         subtitle = "${lot.totalKg} kg",
-        amountText = "Rs ${lot.totalAmount}",
+        amountText = "${lot.totalAmount}",
         snapshotMap = SarimWebSchema.purchaseLotToMap(lot),
         groupId = groupId,
         recordType = "purchase_lot",
@@ -1164,7 +1164,7 @@ class SarimRepository(
       docId = id,
       title = "Material: ${mat?.name ?: id}",
       subtitle = "${mat?.stockKg ?: 0.0} kg",
-      amountText = "Rs ${mat?.avgCostPerKg ?: 0.0}/kg",
+      amountText = "${mat?.avgCostPerKg ?: 0.0}/kg",
       snapshotMap = mat?.let { SarimWebSchema.materialToMap(it) },
       groupId = groupId,
     )
@@ -1206,7 +1206,7 @@ class SarimRepository(
           docId = tx.id,
           title = "${tx.type}: ${tx.entityOrExpenseName}",
           subtitle = tx.description,
-          amountText = "Rs ${tx.amount}",
+          amountText = "${tx.amount}",
           snapshotMap = SarimWebSchema.transactionToMap(tx),
           groupId = groupId,
         )
@@ -1356,7 +1356,7 @@ class SarimRepository(
       docId = id,
       title = f?.name ?: "Formula",
       subtitle = "${f?.unitsAvailable ?: 0.0} units",
-      amountText = "Rs ${f?.additionalCostPerUnit ?: 0.0}",
+      amountText = "${f?.additionalCostPerUnit ?: 0.0}",
       snapshotMap = snapshot,
       groupId = groupId,
     )
@@ -1606,7 +1606,7 @@ class SarimRepository(
       docId = id,
       title = "Factory Batch: ${batch.formulaName}",
       subtitle = "${batch.unitsProduced} units · ${batch.outputKg} kg",
-      amountText = "Rs ${batch.totalCost}",
+      amountText = "${batch.totalCost}",
       snapshotMap = SarimWebSchema.factoryBatchToMap(batch),
     )
   }
@@ -1661,7 +1661,7 @@ class SarimRepository(
         docId = existingOld.id,
         title = "Old Debt: ${cust.name}",
         subtitle = "Previous balance cleared",
-        amountText = "Rs ${existingOld.totalValue}",
+        amountText = "${existingOld.totalValue}",
         snapshotMap = SarimWebSchema.saleToMap(existingOld),
       )
     }
@@ -1842,7 +1842,7 @@ class SarimRepository(
           docId = s.id,
           title = "${s.mode}: ${s.customerName}",
           subtitle = "${s.quantityKg} kg",
-          amountText = "Rs ${s.totalValue}",
+          amountText = "${s.totalValue}",
           snapshotMap = SarimWebSchema.saleToMap(s),
           groupId = groupId,
         )
@@ -2361,7 +2361,7 @@ class SarimRepository(
       docId = id,
       title = "${sale?.mode ?: "SALE"}: ${sale?.customerName ?: id}",
       subtitle = if (sale?.isRepReturn == true) "${sale.expiredQtyKg} exp / ${sale.returnedQtyKg} ret kg" else "${sale?.quantityKg ?: 0.0} kg",
-      amountText = "Rs $dispAmt",
+      amountText = "$dispAmt",
       snapshotMap = sale?.let { SarimWebSchema.saleToMap(it) },
     )
     sale?.let { refreshStoredCredit(it.customerName, it.isRepSale, now, customerId = it.customerId) }
@@ -2548,7 +2548,7 @@ class SarimRepository(
           docId = expId,
           title = tx.entityOrExpenseName,
           subtitle = "Expense",
-          amountText = "Rs ${tx.amount}",
+          amountText = "${tx.amount}",
           snapshotMap = exp?.let { SarimWebSchema.expenseToMap(it) },
           groupId = groupId,
         )
@@ -2559,7 +2559,7 @@ class SarimRepository(
         docId = tx.id,
         title = "${tx.type}: ${tx.entityOrExpenseName}",
         subtitle = tx.description,
-        amountText = "Rs ${tx.amount}",
+        amountText = "${tx.amount}",
         snapshotMap = SarimWebSchema.transactionToMap(tx),
         groupId = groupId,
       )
@@ -2578,7 +2578,7 @@ class SarimRepository(
       docId = id,
       title = e?.name ?: "Entity",
       subtitle = e?.phone ?: "",
-      amountText = "Rs ${e?.currentBalance ?: 0.0}",
+      amountText = "${e?.currentBalance ?: 0.0}",
       snapshotMap = e?.let { SarimWebSchema.entityToMap(it) },
       groupId = groupId,
     )
@@ -2943,7 +2943,7 @@ class SarimRepository(
         docId = exp.id,
         title = tx?.entityOrExpenseName ?: exp.name,
         subtitle = "Expense",
-        amountText = "Rs ${tx?.amount ?: exp.amount}",
+        amountText = "${tx?.amount ?: exp.amount}",
         snapshotMap = SarimWebSchema.expenseToMap(exp),
         groupId = groupId,
       )
@@ -2955,7 +2955,7 @@ class SarimRepository(
       docId = id,
       title = "${tx?.type ?: "PAYMENT"}: ${tx?.entityOrExpenseName ?: id}",
       subtitle = tx?.description ?: "",
-      amountText = "Rs ${tx?.amount ?: 0.0}",
+      amountText = "${tx?.amount ?: 0.0}",
       snapshotMap = tx?.let { SarimWebSchema.transactionToMap(it) },
       groupId = groupId,
     )
@@ -2996,7 +2996,7 @@ class SarimRepository(
           docId = exp.id,
           title = exp.name,
           subtitle = "Expense",
-          amountText = "Rs ${exp.amount}",
+          amountText = "${exp.amount}",
           snapshotMap = SarimWebSchema.expenseToMap(exp),
         )
       }
@@ -3043,7 +3043,7 @@ class SarimRepository(
                 docId = expId,
                 title = tx.entityOrExpenseName,
                 subtitle = "Expense",
-                amountText = "Rs ${tx.amount}",
+                amountText = "${tx.amount}",
                 snapshotMap = exp?.let { SarimWebSchema.expenseToMap(it) },
                 groupId = groupId,
               )
@@ -3054,7 +3054,7 @@ class SarimRepository(
               docId = tx.id,
               title = "${tx.type}: ${tx.entityOrExpenseName}",
               subtitle = tx.description,
-              amountText = "Rs ${tx.amount}",
+              amountText = "${tx.amount}",
               snapshotMap = SarimWebSchema.transactionToMap(tx),
               groupId = groupId,
             )
@@ -3075,7 +3075,7 @@ class SarimRepository(
                 docId = expId,
                 title = exp.name,
                 subtitle = "Expense",
-                amountText = "Rs ${exp.amount}",
+                amountText = "${exp.amount}",
                 snapshotMap = SarimWebSchema.expenseToMap(exp),
                 groupId = groupId,
               )
@@ -3099,7 +3099,7 @@ class SarimRepository(
               docId = sale.id,
               title = "${sale.mode}: ${sale.customerName}",
               subtitle = "${sale.quantityKg} kg",
-              amountText = "Rs ${sale.amountReceived.takeIf { it > 0.0 } ?: sale.totalValue}",
+              amountText = "${sale.amountReceived.takeIf { it > 0.0 } ?: sale.totalValue}",
               snapshotMap = SarimWebSchema.saleToMap(sale),
               groupId = groupId,
             )
@@ -3277,7 +3277,7 @@ class SarimRepository(
       docId = id,
       title = l?.party?.ifBlank { l.mode } ?: "Ledger Entry",
       subtitle = l?.category ?: l?.type ?: "",
-      amountText = "Rs ${l?.amount ?: 0.0}",
+      amountText = "${l?.amount ?: 0.0}",
       snapshotMap = l?.let { SarimWebSchema.dailyLedgerEntryToMap(it) },
       groupId = groupId,
     )
@@ -3419,7 +3419,7 @@ class SarimRepository(
           docId = tId,
           title = "Rep Transfer: ${s.repName} to ${transferSale.customerName}",
           subtitle = "${transferSale.quantityKg} kg",
-          amountText = "Rs ${transferSale.totalValue}",
+          amountText = "${transferSale.totalValue}",
           snapshotMap = SarimWebSchema.saleToMap(transferSale),
           groupId = groupId,
         )
@@ -3908,7 +3908,7 @@ class SarimRepository(
       docId = id,
       title = "Settlement: ${s.repName}",
       subtitle = "${s.status} · ${s.netSoldKg} kg",
-      amountText = "Rs ${s.receivedCash}",
+      amountText = "${s.receivedCash}",
       snapshotMap = SarimWebSchema.settlementToMap(s),
       groupId = groupId,
     )
@@ -4123,7 +4123,7 @@ class SarimRepository(
       docId = outPair.first,
       title = "Transfer OUT: ${tr.fromEntityName} -> ${tr.toEntityName}",
       subtitle = tr.note,
-      amountText = "Rs ${tr.amount}",
+      amountText = "${tr.amount}",
       snapshotMap = outPair.second,
       groupId = groupId,
       recordType = "payment_transfer",
@@ -4133,7 +4133,7 @@ class SarimRepository(
       docId = inPair.first,
       title = "Transfer IN: ${tr.fromEntityName} -> ${tr.toEntityName}",
       subtitle = tr.note,
-      amountText = "Rs ${tr.amount}",
+      amountText = "${tr.amount}",
       snapshotMap = inPair.second,
       groupId = groupId,
       recordType = "payment_transfer",
@@ -4559,7 +4559,7 @@ class SarimRepository(
             dao.softDeleteLedgerEntry(l.id, now)
             recordSingletonDeletion(
               collection = SarimWebSchema.COL_DAILY_LEDGER, docId = l.id,
-              title = l.party.ifBlank { l.mode }, subtitle = l.category, amountText = "Rs ${l.amount}",
+              title = l.party.ifBlank { l.mode }, subtitle = l.category, amountText = "${l.amount}",
               snapshotMap = SarimWebSchema.dailyLedgerEntryToMap(l),
             )
           }
@@ -4569,7 +4569,7 @@ class SarimRepository(
             dao.softDeleteSale(s.id, now)
             enqueueOutboxDelete(
               collection = if (s.isRepSale) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES,
-              docId = s.id, title = o.label, subtitle = "${s.quantityKg} kg", amountText = "Rs ${s.totalValue}",
+              docId = s.id, title = o.label, subtitle = "${s.quantityKg} kg", amountText = "${s.totalValue}",
               snapshotMap = SarimWebSchema.saleToMap(s),
             )
           }
@@ -4580,7 +4580,7 @@ class SarimRepository(
             dao.softDeletePaymentTransaction(t.id, now)
             enqueueOutboxDelete(
               collection = SarimWebSchema.COL_TRANSACTIONS, docId = t.id, title = o.label,
-              subtitle = t.description, amountText = "Rs ${t.amount}", snapshotMap = SarimWebSchema.transactionToMap(t),
+              subtitle = t.description, amountText = "${t.amount}", snapshotMap = SarimWebSchema.transactionToMap(t),
             )
           }
           "PAYMENT_TRANSFER" -> deletePaymentTransfer(o.id)
@@ -4760,7 +4760,7 @@ class SarimRepository(
             docId = sale.id,
             title = "Replaced Duplicate ID: ${sale.customerName}",
             subtitle = sale.id,
-            amountText = "Rs ${sale.totalValue}",
+            amountText = "${sale.totalValue}",
             snapshotMap = SarimWebSchema.saleToMap(sale),
           )
           return true
@@ -4981,7 +4981,7 @@ class SarimRepository(
             docId = tx.id,
             title = "Replaced Duplicate ID: ${tx.entityOrExpenseName}",
             subtitle = tx.id,
-            amountText = "Rs ${tx.amount}",
+            amountText = "${tx.amount}",
             snapshotMap = SarimWebSchema.transactionToMap(tx),
           )
           return true
@@ -5072,7 +5072,7 @@ class SarimRepository(
             docId = exp.id,
             title = "Replaced Duplicate ID: ${exp.name}",
             subtitle = exp.id,
-            amountText = "Rs ${exp.amount}",
+            amountText = "${exp.amount}",
             snapshotMap = SarimWebSchema.expenseToMap(exp),
           )
           return true
@@ -5154,7 +5154,7 @@ class SarimRepository(
             docId = exp.id,
             title = exp.name,
             subtitle = "Expense",
-            amountText = "Rs ${exp.amount}",
+            amountText = "${exp.amount}",
             snapshotMap = SarimWebSchema.expenseToMap(exp),
           )
           cleanupOrphanedExpenseEntitiesForNames(listOf(exp.name, exp.category), now)

@@ -52,6 +52,6 @@ object RecycleBinScope {
     val trimmed = amountText.trim()
     if (trimmed.isEmpty()) return ""
     if (!hideMoneyFigures) return trimmed
-    return if (QUANTITY_REGEX.matches(trimmed)) trimmed else "Rs ••••"
+    return if (QUANTITY_REGEX.matches(trimmed)) trimmed else "••••"
   }
 }

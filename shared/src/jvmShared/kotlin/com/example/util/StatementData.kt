@@ -213,7 +213,7 @@ object StatementData {
     }
     val finalBal = inside.lastOrNull()?.let { live[it.id] } ?: opening
     val showOpening = hasPrior && abs(opening) >= 0.01
-    val pre = if (kind == StatementKind.REP) "Rs " else ""
+    val pre = ""
     val closingColor = when {
       abs(finalBal) < 0.01 -> GRAY
       finalBal > 0 -> RED
@@ -221,7 +221,7 @@ object StatementData {
     }
     val totals = StatementTotals(
       fill = if (kind == StatementKind.REP) rgbInt(240, 235, 255) else rgbInt(245, 255, 245),
-      top = if (showOpening) SummaryText("Opening Balance: ${if (opening > 0) "+" else "-"}$pre${amt(abs(opening), hide)}", BLUE) else null,
+      top = if (showOpening) SummaryText("Opening Balance: $pre${amt(abs(opening), hide)}", BLUE) else null,
       left = SummaryText((if (showOpening) "Period Debit: " else "Total Debit (Sales): ") + pre + amt(totDebit, hide), RED),
       right = SummaryText((if (showOpening) "Period Credit: " else "Total Credit (Rcvd): ") + pre + amt(totCredit, hide), GREEN),
       closing = SummaryText(dueWords(finalBal, hide, pre), closingColor),
@@ -325,7 +325,7 @@ object StatementData {
     val isPayee = entity.type.equals("payee", true)
     val totals = StatementTotals(
       fill = rgbInt(245, 245, 245),
-      top = if (showOpening) SummaryText("Opening Bal: ${if (opening > 0) "+" else "-"}${amt(abs(opening), hide)}", BLUE) else null,
+      top = if (showOpening) SummaryText("Opening Bal: ${amt(abs(opening), hide)}", BLUE) else null,
       left = SummaryText((if (showOpening) "Period OUT: " else "Total OUT: ") + amt(totOut, hide), RED),
       right = SummaryText((if (showOpening) "Period IN: " else "Cash IN: ") + amt(totIn, hide), GREEN),
       closing = SummaryText(

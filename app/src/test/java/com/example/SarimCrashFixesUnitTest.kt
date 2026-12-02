@@ -22,7 +22,7 @@ class SarimCrashFixesUnitTest {
     assertEquals("0", SarimFormat.formatSouthAsian(Double.NaN))
     assertEquals("0", SarimFormat.formatSouthAsian(Double.POSITIVE_INFINITY))
     assertEquals("0", SarimFormat.formatSouthAsian(Double.NEGATIVE_INFINITY))
-    assertEquals("Rs 0", SarimFormat.formatRs(Double.NaN))
+    assertEquals("0", SarimFormat.formatRs(Double.NaN))
     assertEquals("0 kg", SarimFormat.formatKg(Double.POSITIVE_INFINITY))
   }
 

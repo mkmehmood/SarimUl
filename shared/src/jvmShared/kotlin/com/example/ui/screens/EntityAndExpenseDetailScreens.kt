@@ -74,7 +74,7 @@ fun EntityDetailsScreen(
   val txs = remember(state.paymentTransactions, entity) {
     state.paymentTransactions.filter {
       !it.isDeleted && (it.entityId == entity.id || it.entityOrExpenseName.equals(entity.name, ignoreCase = true))
-    }.sortedByDescending { it.dateEpoch }
+    }.sortedWith(compareByDescending<PaymentTransactionEntity> { SarimFormat.startOfDay(it.dateEpoch) }.thenByDescending { it.createdAt })
   }
 
   var searchQuery by remember { mutableStateOf("") }
@@ -244,14 +244,14 @@ fun EntityDetailsScreen(
 
       Text(balLabel, color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
       Text(
-        if (settled) "Settled" else SarimFormat.formatRs(kotlin.math.abs(bal), privacyHidden = hide),
+        if (settled) "Settled" else SarimFormat.formatSignedRs(kotlin.math.abs(bal), bal > 0.0, hide),
         color = balTone,
         style = TabularNumberStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold),
       )
       if (txs.isNotEmpty()) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          SarimStatTile("TOTAL IN", SarimFormat.formatRs(totalIn, privacyHidden = hide), modifier = Modifier.weight(1f), accentColor = palette.green)
-          SarimStatTile("TOTAL OUT", SarimFormat.formatRs(totalOut, privacyHidden = hide), modifier = Modifier.weight(1f), accentColor = palette.red)
+          SarimStatTile("TOTAL IN", SarimFormat.formatSignedRs(totalIn, true, hide), modifier = Modifier.weight(1f), accentColor = palette.green)
+          SarimStatTile("TOTAL OUT", SarimFormat.formatSignedRs(totalOut, false, hide), modifier = Modifier.weight(1f), accentColor = palette.red)
         }
       }
     }
@@ -305,7 +305,7 @@ fun EntityDetailsScreen(
               dateEpoch = tx.dateEpoch,
               title = r.label,
               subtitle = r.sub,
-              amountText = SarimFormat.formatRs(tx.amount, false, hide),
+              amountText = SarimFormat.formatSignedRs(tx.amount, r.isIn, hide),
               amountColor = if (r.isIn) palette.green else palette.red,
               chipText = if (r.isTransfer) "TRANSFER" else "",
               chipColor = if (r.isTransfer) palette.amber else null,
@@ -315,7 +315,7 @@ fun EntityDetailsScreen(
               detailMetrics = buildList {
                 add("Type" to r.label)
                 add("Date" to SarimFormat.dateInput(tx.dateEpoch) + if (tx.timeStr.isNotBlank()) " ${tx.timeStr}" else "")
-                add("Amount" to SarimFormat.formatRs(tx.amount, privacyHidden = hide))
+                add("Amount" to SarimFormat.formatSignedRs(tx.amount, r.isIn, hide))
                 add("Daily Ledger" to if (tx.addToLedger) "Linked" else "Not linked")
               },
               detailNote = if (tx.description.isNotBlank()) "Note: ${tx.description}" else "",
@@ -325,7 +325,7 @@ fun EntityDetailsScreen(
           monthSummary = { items ->
             val out = items.filter { it.item.type == "PAYMENT_OUT" }.sumOf { it.item.amount }
             val got = items.filter { it.item.type == "PAYMENT_IN" }.sumOf { it.item.amount }
-            "$outLabel ${SarimFormat.formatRs(out, false, hide)} · $inLabel ${SarimFormat.formatRs(got, false, hide)}"
+            "$outLabel ${SarimFormat.formatSignedRs(out, false, hide)} · $inLabel ${SarimFormat.formatSignedRs(got, true, hide)}"
           },
           daySummary = { "" },
           emptyTitle = "No matching history",
@@ -764,21 +764,21 @@ fun ExpenseDetailsScreen(
           dateEpoch = tx.dateEpoch,
           title = tx.description.ifBlank { "No description" },
           subtitle = SarimFormat.formatDate(tx.dateEpoch) + if (tx.timeStr.isNotBlank()) " · ${tx.timeStr}" else "",
-          amountText = SarimFormat.formatRs(tx.amount, privacyHidden = state.hideMoneyFigures),
+          amountText = SarimFormat.formatSignedRs(tx.amount, false, state.hideMoneyFigures),
           amountColor = palette.amber,
           chipText = "Expense",
           chipColor = palette.amber,
           detailMetrics = listOf(
             "Category" to expenseName,
             "Date" to SarimFormat.dateInput(tx.dateEpoch),
-            "Amount" to SarimFormat.formatRs(tx.amount, privacyHidden = state.hideMoneyFigures),
+            "Amount" to SarimFormat.formatSignedRs(tx.amount, false, state.hideMoneyFigures),
             "Daily Ledger" to if (tx.addToLedger) "Linked" else "Not linked",
           ),
           detailNote = if (tx.description.isNotBlank()) "Note: ${tx.description}" else "",
         )
       },
       yearSummary = { "" },
-      monthSummary = { items -> SarimFormat.formatRs(items.sumOf { it.item.amount }, privacyHidden = state.hideMoneyFigures) },
+      monthSummary = { items -> SarimFormat.formatSignedRs(items.sumOf { it.item.amount }, false, state.hideMoneyFigures) },
       daySummary = { "" },
       emptyTitle = "No expense records",
       emptySubtitle = "No expense records found for selected period",

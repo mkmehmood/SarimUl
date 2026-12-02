@@ -225,21 +225,15 @@ object SarimMetricsEngine {
   /**
    * Port of the entity-payable section of web `calculateNetCash`: balance per non-expense entity from
    * its payment rows only (OUT subtracts, IN adds), skipping raw-material suppliers and orphan supplier
-   * invoices; only positive balances count as payable.
+   * invoices; only positive balances count as payable. Materials and purchase lots are both inventory docs.
    */
   private fun webEntityPayables(
     entities: List<PaymentEntityRecord>,
-    materials: List<RawMaterialEntity>,
+    docs: List<SarimLinkEngine.InventoryDoc>,
     payments: List<PaymentTransactionEntity>,
   ): Double {
-    fun txMaterialIds(t: PaymentTransactionEntity): Set<String> {
-      val ids = linkedSetOf<String>()
-      t.materialId?.takeIf { it.isNotBlank() }?.let { ids += it }
-      Regex("\"([^\"]+)\"").findAll(t.materialIdsJson).forEach { ids += it.groupValues[1] }
-      return ids
-    }
     val supplierIds = hashSetOf<String>()
-    materials.forEach { m -> m.supplierId?.takeIf { it.isNotBlank() }?.let { supplierIds += it } }
+    docs.forEach { d -> d.supplierId?.takeIf { it.isNotBlank() }?.let { supplierIds += it } }
     payments.forEach { t ->
       if (t.isPayable && t.type == "PAYMENT_IN" && t.supplierCreditAmount > 0.0) t.entityId?.let { supplierIds += it }
     }
@@ -249,10 +243,7 @@ object SarimMetricsEngine {
       if (t.isExpense || t.type == "EXPENSE") return@forEach
       val eid = t.entityId ?: return@forEach
       if (eid in supplierIds) return@forEach
-      if (t.isPayable) {
-        val ids = txMaterialIds(t)
-        if (ids.isNotEmpty() && materials.none { m -> m.id in ids && !m.supplierId.isNullOrBlank() && m.supplierId == eid }) return@forEach
-      }
+      if (SarimLinkEngine.isOrphanSupplierTx(t, docs)) return@forEach
       val cur = balances[eid] ?: return@forEach
       balances[eid] = when (t.type) {
         "PAYMENT_OUT" -> cur - t.amount
@@ -264,29 +255,19 @@ object SarimMetricsEngine {
   }
 
 
-  /** Port of the supplier-payable section of web `calculateNetCash`. */
+  /** Port of the supplier-payable section of web `calculateNetCash` (inventory = materials AND purchase lots). */
   private fun webSupplierPayables(
-    materials: List<RawMaterialEntity>,
+    docs: List<SarimLinkEngine.InventoryDoc>,
     payments: List<PaymentTransactionEntity>,
   ): Double {
-    fun txMaterialIds(t: PaymentTransactionEntity): Set<String> {
-      val ids = linkedSetOf<String>()
-      t.materialId?.takeIf { it.isNotBlank() }?.let { ids += it }
-      Regex("\"([^\"]+)\"").findAll(t.materialIdsJson).forEach { ids += it.groupValues[1] }
-      return ids
-    }
-    fun hasLiveInvoice(m: RawMaterialEntity): Boolean {
-      val sid = m.supplierId ?: return false
-      return payments.any { t -> t.isPayable && t.type == "PAYMENT_IN" && t.entityId == sid && m.id in txMaterialIds(t) }
-    }
     var total = 0.0
-    materials.forEach { m ->
-      val pending = m.paymentStatus == "pending" || m.paymentStatus.isBlank()
+    docs.forEach { d ->
+      val pending = d.paymentStatus == "pending" || d.paymentStatus.isBlank()
       if (!pending) return@forEach
-      if (!m.supplierId.isNullOrBlank()) {
-        if (m.pendingSupplierAmount > 0.0 && hasLiveInvoice(m)) total += m.pendingSupplierAmount
-      } else if (!m.purchasesTracked && m.pendingSupplierAmount > 0.0) {
-        total += m.pendingSupplierAmount
+      if (!d.supplierId.isNullOrBlank()) {
+        if (d.totalPayable > 0.0 && SarimLinkEngine.hasLiveSupplierInvoice(d, payments)) total += d.totalPayable
+      } else if (!d.isLot && !d.purchasesTracked && d.totalPayable > 0.0) {
+        total += d.totalPayable
       }
     }
     payments.forEach { t ->
@@ -312,6 +293,7 @@ object SarimMetricsEngine {
     factoryBatches: List<FactoryBatchEntity> = emptyList(),
     storedReps: List<String> = emptyList(),
     expenses: List<ExpenseRecordEntity> = emptyList(),
+    purchases: List<RawMaterialPurchaseEntity> = emptyList(),
   ): BusinessSnapshot {
     val now = System.currentTimeMillis()
     val cal = Calendar.getInstance().apply {
@@ -1599,8 +1581,9 @@ object SarimMetricsEngine {
       sales = liveSales,
       settlements = emptyList(),
     )
-    val supPay = webSupplierPayables(liveMaterials, livePayments)
-    val entPay = webEntityPayables(liveEntities, liveMaterials, livePayments)
+    val inventoryDocs = SarimLinkEngine.inventoryDocs(liveMaterials, purchases)
+    val supPay = webSupplierPayables(inventoryDocs, livePayments)
+    val entPay = webEntityPayables(liveEntities, inventoryDocs, livePayments)
     // Web computeUnitPools: available = max(0, produced - consumed) per formula, from factory batches
     // and production rows, instead of a stored per-formula counter.
     val producedUnits = liveBatches.filter { it.store.isNotBlank() && it.unitsProduced > 0.0 && it.formulaId.isNotBlank() }
