@@ -692,6 +692,35 @@ viewModel.launchSafely(
       subtitle = "${SarimFormat.formatDate(g.dateEpoch)} · ${g.entries.size} records",
       onDismiss = { pickGroup = null },
       footerContent = {
+        val withPhotos = g.entries.filter { JsonCodecs.decodeStrings(it.photoUrisJson).isNotEmpty() }
+        val totalPhotos = withPhotos.sumOf { JsonCodecs.decodeStrings(it.photoUrisJson).size }
+        if (totalPhotos > 0) {
+          SarimGlassDialogButton(
+            text = "Share all $totalPhotos photo(s)",
+            solid = true,
+            tone = DialogTone.CONFIRM,
+            onClick = {
+              pickGroup = null
+              scope.launch {
+                viewModel.postStatus("Preparing captioned photos…")
+                SarimProductionPhotoShare.share(withPhotos, hideMoney) { viewModel.repository.photoData(it) }.fold(
+                  onSuccess = { (count, outcome) ->
+                    if (outcome == ShareOutcome.FAILED) {
+                      viewModel.postStatus("Unable to open the share sheet")
+                    } else {
+                      viewModel.postStatus("Shared $count captioned photo(s) — summary copied to clipboard")
+                    }
+                  },
+                  onFailure = { err ->
+                    viewModel.postStatus(err.localizedMessage ?: "Failed to prepare captioned photos")
+                  },
+                )
+              }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            testTag = "prod_share_group_photos_btn",
+          )
+        }
         SarimGlassDialogButton(
           text = "Close",
           solid = false,
@@ -726,7 +755,8 @@ viewModel.launchSafely(
                   fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                  "${e.timeStr.ifBlank { "—" }} · ${SarimFormat.formatKg(e.netWeightKg)}",
+                  "${e.timeStr.ifBlank { "—" }} · ${SarimFormat.formatKg(e.netWeightKg)}" +
+                    JsonCodecs.decodeStrings(e.photoUrisJson).size.let { n -> if (n > 0) " · $n photo(s)" else "" },
                   color = palette.textMuted,
                   fontSize = 12.sp,
                 )
