@@ -168,10 +168,19 @@ fun PaymentsTab(
   val activeEntities = remember(state.paymentEntities) {
     state.paymentEntities.filter { !it.isDeleted && !it.isExpenseEntity }
   }
-  val expenseNames = remember(state.operatingCategories, state.paymentEntities, state.paymentTransactions) {
-    (state.operatingCategories +
-      state.paymentTransactions.filter { !it.isDeleted && it.type == "EXPENSE" }.map { it.entityOrExpenseName } +
-      state.paymentEntities.filter { !it.isDeleted && it.isExpenseEntity }.map { it.name })
+  val expenseNames = remember(state.operatingCategories, state.paymentEntities, state.paymentTransactions, state.expenses) {
+    val liveNames = state.paymentTransactions.filter { !it.isDeleted && it.type == "EXPENSE" }.map { it.entityOrExpenseName } +
+      state.paymentEntities.filter { !it.isDeleted && it.isExpenseEntity }.map { it.name } +
+      state.expenses.filter { !it.isDeleted && it.category.equals("operating", true) }.map { it.name }
+    val liveLower = liveNames.map { it.trim().lowercase() }.toHashSet()
+    // Saved categories can outlive their expenses (stale local/cloud copy). Only keep the default
+    // category and categories still backed by a live (non-deleted) record, so deleted expenses
+    // never reappear in the Name/Entity dropdown.
+    val liveCategories = state.operatingCategories.filter {
+      val t = it.trim()
+      t.equals("Operating Expense", ignoreCase = true) || t.lowercase() in liveLower
+    }
+    (liveCategories + liveNames)
       .let { com.example.data.local.JsonCodecs.extractNamedStrings(it, excludeCashFlowTypes = true) }
   }
   val entityNames = remember(activeEntities) {
@@ -423,7 +432,7 @@ fun PaymentsTab(
                 ?: activeEntities.firstOrNull { it.name.equals(trimmedName, ignoreCase = true) }
             }
             val knownEntity = matchedEntity != null || entityNames.any { it.equals(trimmedName, ignoreCase = true) }
-            if (txType != PayTxType.EXPENSE && !knownEntity && state.operatingCategories.any { it.equals(trimmedName, ignoreCase = true) }) {
+            if (txType != PayTxType.EXPENSE && !knownEntity && expenseNames.any { it.equals(trimmedName, ignoreCase = true) }) {
               viewModel.showDialog(
                 AppDialogRequest(
                   title = "Reserved Category Name",
