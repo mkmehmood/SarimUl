@@ -104,14 +104,26 @@ private fun MathRow(label: String, value: String, valueColor: Color, bold: Boole
   }
 }
 
-/** Dialog shown when a save/edit/delete would move a party from debt or zero into credit. */
-fun creditBlockDialog(block: SarimLinkEngine.CreditBlock, hideMoney: Boolean): AppDialogRequest =
-  AppDialogRequest(
+/**
+ * Dialog shown when a save/edit/delete would move a party from debt or zero into credit. When [asOfEpoch] is given
+ * the credit is only reached on that date (the running balance dips below zero before later entries are counted),
+ * so the message says so instead of implying the current balance goes negative.
+ */
+fun creditBlockDialog(block: SarimLinkEngine.CreditBlock, hideMoney: Boolean, asOfEpoch: Long? = null): AppDialogRequest {
+  val credit = SarimFormat.formatRs(-block.lowestBalance, true, hideMoney)
+  val body = if (asOfEpoch != null) {
+    "On ${SarimFormat.formatDate(asOfEpoch)} ${block.party}'s balance would be $credit Credit, because the entries " +
+      "dated before it add up to less than this amount (later entries are not counted). " +
+      "Choose a later date or reduce the amount so the balance stays Debt or Settled on every date."
+  } else {
+    "This would move ${block.party} from Debt/Settled into Credit ($credit Credit). " +
+      "Reduce the amount so the balance stays Debt or Settled."
+  }
+  return AppDialogRequest(
     title = "Credit Balance Not Allowed",
-    body = "This would move ${block.party} from Debt/Settled into Credit " +
-      "(${SarimFormat.formatRs(-block.lowestBalance, true, hideMoney)} Credit). " +
-      "Reduce the amount so the balance stays Debt or Settled.",
+    body = body,
     tone = DialogTone.ERROR,
     confirmLabel = "OK",
     cancelLabel = null,
   )
+}

@@ -594,6 +594,18 @@ fun SalesTab(
             )
             if (afterDebt < -0.01) {
               SarimCallout("Exceeds the balance by ${SarimFormat.formatRs(-afterDebt, true, hideMoney)}. A collection can't move Debt or Settled into Credit.", palette.red)
+            } else if (amtRec > 0.0 && customerName.isNotBlank()) {
+              // Same dated check the Save button runs, so the preview never promises a save that gets blocked.
+              val datedBlock = SarimLinkEngine.creditBlockForChange(
+                state.sales, state.settlements, editingSaleId?.let { id -> state.sales.firstOrNull { it.id == id } },
+                customerName.trim(), false, dateEpoch, -(amtRec + expPlan.value),
+              )
+              if (datedBlock != null) {
+                SarimCallout(
+                  "On ${SarimFormat.formatDate(dateEpoch)} the balance would be ${SarimFormat.formatRs(-datedBlock.lowestBalance, true, hideMoney)} Credit (earlier entries are smaller than this amount). Pick a later date or reduce the amount.",
+                  palette.red,
+                )
+              }
             }
           }
 
@@ -774,7 +786,7 @@ fun SalesTab(
                   SarimLinkEngine.creditBlockForChange(state.sales, state.settlements, origColl, customerName.trim(), false, dateEpoch, -(amtRec + expPlan.value))
                 }
                 if (collBlock != null) {
-                  viewModel.showDialog(creditBlockDialog(collBlock, hideMoney))
+                  viewModel.showDialog(creditBlockDialog(collBlock, hideMoney, asOfEpoch = if (amtRec > currentDebt + 0.01) null else dateEpoch))
                   return@SarimPrimaryButton
                 }
                 val collNotes = buildList {
