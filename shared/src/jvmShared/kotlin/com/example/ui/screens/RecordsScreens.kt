@@ -81,10 +81,10 @@ fun AddEntityScreen(
     modifier = Modifier
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
-      .padding(horizontal = 16.dp, vertical = 12.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+      .padding(SarimLayout.ScreenPadding),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
-    // Identity card
+    // Consolidated Identity + Contact & payment + Account card
     SarimCard {
       SarimFieldLabel("Identity")
       Row(
@@ -135,10 +135,9 @@ fun AddEntityScreen(
         maxLength = 80,
         testTag = "entityName",
       )
-    }
 
-    // Contact & payment details
-    SarimCard {
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
       SarimFieldLabel("Contact and payment details")
       SarimTextField(
         value = phone,
@@ -165,10 +164,9 @@ fun AddEntityScreen(
         testTag = "entityLedgerPage",
       )
       Text("Shown as a small badge on the entity's photo.", color = palette.textMuted, fontSize = 11.5.sp)
-    }
 
-    // Account card
-    SarimCard {
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
       SarimFieldLabel("Account")
       SarimPopoverSelector(
         label = "Old balance (already credit or debit)",
@@ -409,7 +407,7 @@ fun AddRawMaterialScreen(
           modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = SarimLayout.ScreenHorizontal, vertical = 10.dp),
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           if (editingLot != null) {
@@ -600,10 +598,10 @@ fun AddRawMaterialScreen(
         .fillMaxSize()
         .padding(pad)
         .verticalScroll(scrollState)
-        .padding(horizontal = 16.dp, vertical = 12.dp),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
+        .padding(SarimLayout.ScreenPadding),
+      verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
     ) {
-      // Material Card
+      // Card 1: Material + New purchase + Supplier consolidated
       SarimCard {
         SarimFieldLabel("Material")
         // Web .pf-inline-row: material search grows, date sits beside it
@@ -652,10 +650,9 @@ fun AddRawMaterialScreen(
           SarimStatTile("In stock", SarimFormat.formatKg(matchedMaterial?.stockKg ?: 0.0), modifier = Modifier.weight(1f), accentColor = palette.green)
           SarimStatTile("Pending suppliers", SarimFormat.formatRs(matchedMaterial?.pendingSupplierAmount ?: 0.0, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f), accentColor = palette.amber)
         }
-      }
 
-      // New purchase card
-      SarimCard {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
         SarimFieldLabel("New purchase")
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           SarimTextField(
@@ -704,10 +701,9 @@ fun AddRawMaterialScreen(
           SarimStatTile("Cost per kg", SarimFormat.formatRs(costPerKg, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f))
           SarimStatTile("Total amount", SarimFormat.formatRs(totalAmt, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f), accentColor = palette.green)
         }
-      }
 
-      // Supplier card
-      SarimCard {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
         SarimFieldLabel("Supplier")
         SarimToggleGroup(
           options = listOf("NONE", "EXISTING", "NEW"),
@@ -782,11 +778,15 @@ fun AddRawMaterialScreen(
             !it.isDeleted && it.materialId == matchedMaterial.id && it.supplierId == linkedSupId
           }
           HorizontalDivider(color = palette.border)
-          Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.amber, 0.12f),
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(10.dp))
+              .background(androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.amber, 0.10f))
+              .height(IntrinsicSize.Min),
           ) {
-            Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.amber))
+            Column(modifier = Modifier.weight(1f).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

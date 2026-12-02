@@ -1,5 +1,6 @@
 package com.example.ui.tabs
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -185,8 +186,8 @@ fun ProductionTab(
   LazyColumn(
     state = listState,
     modifier = Modifier.fillMaxSize(),
-    contentPadding = PaddingValues(16.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+    contentPadding = SarimLayout.ScreenPadding,
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
     // Header
     item {
@@ -334,8 +335,15 @@ fun ProductionTab(
 
           // Formula cost panel (web: prod-formula-cost-block)
           val scheme = MaterialTheme.colorScheme
-          Surface(shape = MaterialTheme.shapes.large, color = lerp(scheme.surfaceContainerHigh, palette.red, 0.10f)) {
-            Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(10.dp))
+              .background(lerp(scheme.surfaceContainerHigh, palette.red, 0.08f))
+              .height(IntrinsicSize.Min),
+          ) {
+            Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.red))
+            Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
               Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Formula Unit Cost:", color = palette.textMuted, fontSize = 12.sp)
                 Text(SarimFormat.formatRs(unitCost, true, hideMoney) + "/unit", color = palette.red, style = TabularNumberStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold))
@@ -352,18 +360,27 @@ fun ProductionTab(
           }
 
           // Result box (web: prod-profit-block)
-          SarimCard(containerColor = lerp(scheme.surfaceContainerHigh, palette.emerald, 0.09f)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-              Text("Dynamic Cost Price:", color = palette.textMuted, fontSize = 12.5.sp)
-              Text(SarimFormat.formatRs(costPerKg, true, hideMoney) + "/kg", color = palette.red, style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold))
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-              Text("Sale Price:", color = palette.textMuted, fontSize = 12.5.sp)
-              Text(SarimFormat.formatRs(salePricePerKg, true, hideMoney) + "/kg", color = palette.green, style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.ExtraBold))
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-              Text("Profit (per kg):", color = palette.textMuted, fontSize = 12.5.sp)
-              Text(SarimFormat.formatRs(if (netKg > 0.0) profitPerKg else 0.0, true, hideMoney), color = palette.emerald, style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.ExtraBold))
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(10.dp))
+              .background(lerp(scheme.surfaceContainerHigh, palette.emerald, 0.08f))
+              .height(IntrinsicSize.Min),
+          ) {
+            Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.emerald))
+            Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Dynamic Cost Price:", color = palette.textMuted, fontSize = 12.5.sp)
+                Text(SarimFormat.formatRs(costPerKg, true, hideMoney) + "/kg", color = palette.red, style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold))
+              }
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Sale Price:", color = palette.textMuted, fontSize = 12.5.sp)
+                Text(SarimFormat.formatRs(salePricePerKg, true, hideMoney) + "/kg", color = palette.green, style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.ExtraBold))
+              }
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Profit (per kg):", color = palette.textMuted, fontSize = 12.5.sp)
+                Text(SarimFormat.formatRs(if (netKg > 0.0) profitPerKg else 0.0, true, hideMoney), color = palette.emerald, style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.ExtraBold))
+              }
             }
           }
 
@@ -479,39 +496,39 @@ viewModel.launchSafely(
         }
       }
     } else {
-      // Combined View
+      // Combined View (2 consolidated wide cards: All Stores Overview + Store Comparison & Analytics)
       item {
         SarimCard {
           Text("All Stores Overview", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
           Text("Date: ${SarimFormat.formatDate(selectedDate)} (change it in Store Entry)", color = palette.textMuted, fontSize = 12.sp)
           SarimToggleGroup(SarimStoreSummary.Period.entries, combinedPeriod, { it.label }, { combinedPeriod = it })
-        }
-      }
-      overview?.stores?.forEach { sum ->
-        item(key = "store_${sum.storeKey}") {
-          StoreSummaryCard(
-            summary = sum,
-            accent = storeColorForKey(sum.storeKey, palette.isDark),
-            periodLabel = combinedPeriod.label,
-            hideMoney = hideMoney,
-            onCustomerClick = { id -> viewModel.openStandalone(StandaloneScreen.CustomerDetails(id)) },
-          )
-        }
-      }
-      overview?.combined?.let { total ->
-        item(key = "store_total") {
-          StoreSummaryCard(
-            summary = total,
-            accent = palette.cyan,
-            periodLabel = combinedPeriod.label,
-            hideMoney = hideMoney,
-            isTotal = true,
-            onCustomerClick = { id -> viewModel.openStandalone(StandaloneScreen.CustomerDetails(id)) },
-          )
+          overview?.stores?.forEach { sum ->
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            StoreSummarySection(
+              summary = sum,
+              accent = storeColorForKey(sum.storeKey, palette.isDark),
+              periodLabel = combinedPeriod.label,
+              hideMoney = hideMoney,
+              onCustomerClick = { id -> viewModel.openStandalone(StandaloneScreen.CustomerDetails(id)) },
+            )
+          }
+          overview?.combined?.let { total ->
+            HorizontalDivider(color = palette.cyan.copy(alpha = 0.45f), thickness = 1.5.dp)
+            StoreSummarySection(
+              summary = total,
+              accent = palette.cyan,
+              periodLabel = combinedPeriod.label,
+              hideMoney = hideMoney,
+              isTotal = true,
+              onCustomerClick = { id -> viewModel.openStandalone(StandaloneScreen.CustomerDetails(id)) },
+            )
+          }
         }
       }
       item {
         val filteredProd = state.productionEntries.filter { !it.isDeleted && SarimStoreSummary.inPeriod(it.dateEpoch, combinedPeriod, selectedDate) }
+        val cutoff = SarimMetricsEngine.periodStart(analyticsPeriod)
+        val filteredAnalytics = state.productionEntries.filter { !it.isDeleted && it.dateEpoch >= cutoff }
         SarimCard {
           Text("Compare Stores By", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
           SarimToggleGroup(CompareMetric.entries, compareMetric, { it.label }, { compareMetric = it })
@@ -527,16 +544,9 @@ viewModel.launchSafely(
           }
           val colors = activeStores.map { storeColorForKey(it.storeKey, palette.isDark) }
           ColumnBarChart(labels, vals, colors)
-        }
-      }
-    }
 
-    // Analytics card (combined view only)
-    if (state.isAdmin && topView == ProdTopView.COMBINED) {
-      item {
-        val cutoff = SarimMetricsEngine.periodStart(analyticsPeriod)
-        val filtered = state.productionEntries.filter { !it.isDeleted && it.dateEpoch >= cutoff }
-        SarimCard {
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
           Text("Analytics", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
           SarimToggleGroup(
             listOf(TimePeriod.WEEKLY, TimePeriod.MONTHLY, TimePeriod.YEARLY, TimePeriod.ALL_TIME),
@@ -544,13 +554,11 @@ viewModel.launchSafely(
             { it.label },
             { analyticsPeriod = it },
           )
-          val labels = activeStores.map { it.name }
-          val vals = activeStores.map { s -> filtered.filter { it.storeKey == s.storeKey }.sumOf { it.netWeightKg } }
-          val colors = activeStores.map { storeColorForKey(it.storeKey, palette.isDark) }
-          ColumnBarChart(labels, vals, colors)
+          val analyticsVals = activeStores.map { s -> filteredAnalytics.filter { it.storeKey == s.storeKey }.sumOf { it.netWeightKg } }
+          ColumnBarChart(labels, analyticsVals, colors)
           DonutShareChart(
-            slices = activeStores.mapIndexed { idx, s -> Triple(s.name, vals[idx], colors[idx]) },
-            centerLabel = "${SarimFormat.formatQty(vals.sum(), 1)} kg",
+            slices = activeStores.mapIndexed { idx, s -> Triple(s.name, analyticsVals[idx], colors[idx]) },
+            centerLabel = "${SarimFormat.formatQty(analyticsVals.sum(), 1)} kg",
           )
         }
       }
@@ -980,9 +988,9 @@ private fun SoldByCustomerBreakdown(
   }
 }
 
-/** Web per-store card / "Total combined" card from `updateAllStoresOverview`. */
+/** Flat per-store / "Total combined" section inside All Stores Overview wide card. */
 @Composable
-private fun StoreSummaryCard(
+private fun StoreSummarySection(
   summary: SarimStoreSummary.StoreSummary,
   accent: androidx.compose.ui.graphics.Color,
   periodLabel: String,
@@ -992,9 +1000,12 @@ private fun StoreSummaryCard(
 ) {
   val palette = LocalSarimPalette.current
   val money = { v: Double -> SarimFormat.formatRs(v, false, hideMoney) }
-  SarimCard(borderColor = if (isTotal) accent.copy(alpha = 0.5f) else null) {
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-      Text(summary.name, color = accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(modifier = Modifier.width(4.dp).height(18.dp).clip(RoundedCornerShape(2.dp)).background(accent))
+        Text(summary.name, color = accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+      }
       SarimChip(periodLabel, palette.textMuted)
     }
     if (isTotal) {
@@ -1009,7 +1020,6 @@ private fun StoreSummaryCard(
         SarimStatTile("Total value", money(summary.value), Modifier.weight(1f), palette.green)
         SarimStatTile("Total cost", money(summary.cost), Modifier.weight(1f), palette.red)
       }
-      HorizontalDivider(color = palette.border)
     }
     Text(if (isTotal) "Total remaining" else "Remaining stock", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
@@ -1028,7 +1038,6 @@ private fun StoreSummaryCard(
       SarimStatTile(if (isTotal) "Total sold" else "Sold (Sales tab)", SarimFormat.formatKg(summary.sold), Modifier.weight(1f), palette.red)
     }
     SoldByCustomerBreakdown(summary.soldByCustomer, onCustomerClick)
-    HorizontalDivider(color = palette.border)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       SarimStatTile("Formula units", SarimFormat.formatQty(summary.formulaUnits, 2), Modifier.weight(1f), palette.amber)
       SarimStatTile("Formula cost", money(summary.formulaCost), Modifier.weight(1f), palette.red)

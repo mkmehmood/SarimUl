@@ -253,10 +253,12 @@ fun PaymentsTab(
   LazyColumn(
     state = listState,
     modifier = Modifier.fillMaxSize(),
-    contentPadding = PaddingValues(16.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+    contentPadding = SarimLayout.ScreenPadding,
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
-    item { ShimmerHeading("Payments", fontSizeSp = 26) }
+    item {
+      ShimmerHeading("Payments", fontSizeSp = 24, modifier = Modifier.padding(horizontal = 4.dp))
+    }
 
     // 1. Transaction Manager
     item {
@@ -362,7 +364,7 @@ fun PaymentsTab(
               PayTxType.PAYMENT_OUT -> palette.amber
             }
             val typeSource = remember { MutableInteractionSource() }
-            val (scale, corner) = rememberExpressivePress(typeSource, restCorner = 18.dp, pressedCorner = 12.dp, pressedScale = 0.97f)
+            val (scale, corner) = rememberExpressivePress(typeSource, restCorner = 12.dp, pressedCorner = 8.dp, pressedScale = 0.97f)
             val shape = RoundedCornerShape(corner)
             Surface(
               shape = shape,
@@ -546,11 +548,10 @@ fun PaymentsTab(
         endEpoch = trackerTo,
       )
 
-      // 2. ECONOMIC HEALTH DASHBOARD (web `calculateNetCash` / `updateEconomicDashboard`)
+      // 2. Combined Economic Health & Cash in Hand Tracker Card (flat divider-separated sections)
       item {
         val directSalesCash = windowedCash.salesCash + windowedCash.collectionsCash - windowedCash.moneyOutCash
         val operatingExpenses = windowedCash.expensesCash + windowedCash.factoryAdditionalCost
-        // Web: operating cash flow = (production − sold + returned stock) + sales cash + calculator cash.
         val operatingCashFlow = windowedCash.productionStockNet + directSalesCash + windowedCash.calcCash
         val cashInHand = windowedCash.netCash
         val directReceivables = windowedCredits.salesTabCredits
@@ -581,14 +582,25 @@ fun PaymentsTab(
           netWorkingCapital < 50_000 -> palette.amber
           else -> palette.green
         }
+        val salesTabCash = windowedCash.salesCash + windowedCash.collectionsCash - windowedCash.moneyOutCash
 
         SarimCard(tonalAccent = palette.green) {
-          Text("ECONOMIC HEALTH DASHBOARD", color = palette.green, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp)
-          Text(SarimFormat.formatRs(cashInHand), color = cashTone, style = TabularNumberStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.Bold))
-          Surface(shape = RoundedCornerShape(14.dp), color = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.green, 0.10f)) {
-            Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-              HealthLine("Operating Cash Flow:", SarimFormat.formatRs(operatingCashFlow), palette.green, bold = true)
-            }
+          Text("ECONOMIC HEALTH & CASH TRACKER", color = palette.green, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp)
+          SarimToggleGroup(
+            TimePeriod.entries,
+            trackerPeriod,
+            { if (it == TimePeriod.ALL_TIME) "All Times" else it.label },
+            { trackerPeriod = it },
+            testTagPrefix = "cash_tracker",
+          )
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(SarimFormat.formatRs(cashInHand), color = cashTone, style = TabularNumberStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold))
+            SarimChip("Op Flow ${SarimFormat.formatRs(operatingCashFlow)}", palette.green)
           }
 
           HealthSection("CASH IN HAND DETAILS", palette.cyan)
@@ -600,84 +612,44 @@ fun PaymentsTab(
           HealthLine("Operating Expenses:", SarimFormat.formatRs(operatingExpenses), palette.red)
           HealthLine("NET CASH IN HAND:", SarimFormat.formatRs(cashInHand), palette.green, bold = true)
 
-          HealthSection("CURRENT ASSETS", palette.green)
+          HealthSection("CURRENT ASSETS & RECEIVABLES", palette.green)
           HealthLine("Cash in Hand (Above):", SarimFormat.formatRs(cashInHand), palette.textPrimary)
           HealthLine("Raw Materials Inventory:", SarimFormat.formatRs(snap.rawInventoryValue), palette.cyan)
           HealthLine("Formula Units Inventory:", SarimFormat.formatRs(snap.formulaUnitsInventoryValue), palette.purple)
-
-          HealthSection("ACCOUNTS RECEIVABLE", palette.amber)
           HealthLine("Direct Customer Credits:", SarimFormat.formatRs(directReceivables), palette.textPrimary)
           HealthLine("Representative Credits:", SarimFormat.formatRs(repReceivables), palette.textPrimary)
           HealthLine("TOTAL RECEIVABLES:", SarimFormat.formatRs(totalReceivables), palette.amber, bold = true)
           HealthLine("TOTAL CURRENT ASSETS:", SarimFormat.formatRs(currentAssets), palette.green, bold = true)
 
           HealthSection("CURRENT LIABILITIES", palette.red)
-          HealthLine("ACCOUNTS PAYABLE:", "", palette.textPrimary, bold = true)
-          HealthLine("   Supplier Payables (Raw Material Invoices):", SarimFormat.formatRs(snap.supplierPayables), palette.red)
-          HealthLine("   Entity Payables (Payment Entities):", SarimFormat.formatRs(snap.entityPayables), palette.red)
-          HealthLine("TOTAL ACCOUNTS PAYABLE:", SarimFormat.formatRs(currentLiabilities), palette.red, bold = true)
+          HealthLine("Supplier Payables (Raw Material Invoices):", SarimFormat.formatRs(snap.supplierPayables), palette.red)
+          HealthLine("Entity Payables (Payment Entities):", SarimFormat.formatRs(snap.entityPayables), palette.red)
           HealthLine("TOTAL CURRENT LIABILITIES:", SarimFormat.formatRs(currentLiabilities), palette.red, bold = true)
 
-          Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-          ) {
-            Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-              Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                HealthLine("Net Working Capital:", SarimFormat.formatRs(netWorkingCapital), wcTone, bold = true)
-                HealthLine("Total Enterprise Value:", SarimFormat.formatRs(netWorkingCapital), palette.textPrimary, bold = true)
-              }
-            }
-          }
-          HealthSection("FINANCIAL RATIOS", palette.purple)
+          HealthSection("ENTERPRISE & RATIOS", palette.purple)
+          HealthLine("Net Working Capital:", SarimFormat.formatRs(netWorkingCapital), wcTone, bold = true)
+          HealthLine("Total Enterprise Value:", SarimFormat.formatRs(netWorkingCapital), palette.textPrimary, bold = true)
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SarimStatTile("Current Ratio", currentRatio, Modifier.weight(1f), currentRatioColor)
             SarimStatTile("Quick Ratio", quickRatio, Modifier.weight(1f), palette.purple)
             SarimStatTile("Cash Ratio", cashRatio, Modifier.weight(1f), palette.green)
           }
-        }
-      }
 
-      // 3. CASH IN HAND TRACKER (web `calculateCashTracker`, anchored on the form date)
-      item {
-        val salesTabCash = windowedCash.salesCash + windowedCash.collectionsCash - windowedCash.moneyOutCash
-        val expenses = windowedCash.expensesCash + windowedCash.factoryAdditionalCost
+          HealthSection("NET CASH FLOW (${trackerPeriod.label.uppercase()})", palette.cyan)
+          HealthLine("Production Value:", SarimFormat.formatRs(windowedCash.productionValue), palette.cyan)
+          HealthLine("Sales Tab Cash:", SarimFormat.formatRs(salesTabCash), palette.green)
+          HealthLine("Calculator Cash:", SarimFormat.formatRs(windowedCash.calcCash), palette.green)
+          HealthLine("Payments In:", SarimFormat.formatRs(windowedCash.paymentInCash), palette.green)
+          HealthLine("Payments Out:", SarimFormat.formatRs(windowedCash.paymentOutCash), palette.red)
+          HealthLine("Expenses:", SarimFormat.formatRs(operatingExpenses), palette.red)
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+          val netTone = if (windowedCash.netCash >= 0) palette.green else palette.red
+          HealthLine("NET CASH:", SarimFormat.formatRs(windowedCash.netCash), netTone, bold = true)
 
-        SarimCard(tonalAccent = palette.cyan) {
-          Text("CASH IN HAND TRACKER", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 0.8.sp)
-          SarimToggleGroup(
-            TimePeriod.entries,
-            trackerPeriod,
-            { if (it == TimePeriod.ALL_TIME) "All Times" else it.label },
-            { trackerPeriod = it },
-            testTagPrefix = "cash_tracker",
-          )
-
-          Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-            Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              Text("Net Cash Flow", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-              HealthLine("Production Value:", SarimFormat.formatRs(windowedCash.productionValue), palette.cyan)
-              HealthLine("Sales Tab Cash:", SarimFormat.formatRs(salesTabCash), palette.green)
-              HealthLine("Calculator Cash:", SarimFormat.formatRs(windowedCash.calcCash), palette.green)
-              HealthLine("Payments In:", SarimFormat.formatRs(windowedCash.paymentInCash), palette.green)
-              HealthLine("Payments Out:", SarimFormat.formatRs(windowedCash.paymentOutCash), palette.red)
-              HealthLine("Expenses:", SarimFormat.formatRs(expenses), palette.red)
-              HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-              val netTone = if (windowedCash.netCash >= 0) palette.green else palette.red
-              HealthLine("NET CASH:", SarimFormat.formatRs(windowedCash.netCash), netTone, bold = true)
-            }
-          }
-
-          Surface(shape = RoundedCornerShape(18.dp), color = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.amber, 0.12f)) {
-            Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              Text("TOTAL OUTSTANDING CREDITS", color = palette.amber, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-              HealthLine("Sales Tab Credits:", SarimFormat.formatRs(windowedCredits.salesTabCredits), palette.textPrimary)
-              HealthLine("Calculator Credits:", SarimFormat.formatRs(windowedCredits.calculatorCredits), palette.textPrimary)
-              HorizontalDivider(color = palette.amber.copy(alpha = 0.35f))
-              HealthLine("TOTAL CREDITS:", SarimFormat.formatRs(windowedCredits.total), palette.red, bold = true)
-              Text("Credits awaiting collection", color = palette.textMuted, fontSize = 11.sp)
-            }
-          }
+          HealthSection("TOTAL OUTSTANDING CREDITS", palette.amber)
+          HealthLine("Sales Tab Credits:", SarimFormat.formatRs(windowedCredits.salesTabCredits), palette.textPrimary)
+          HealthLine("Calculator Credits:", SarimFormat.formatRs(windowedCredits.calculatorCredits), palette.textPrimary)
+          HealthLine("TOTAL CREDITS:", SarimFormat.formatRs(windowedCredits.total), palette.red, bold = true)
         }
       }
 

@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -64,81 +65,105 @@ fun FormulaStoreScreen(
       modifier = Modifier
         .fillMaxSize()
         .verticalScroll(rememberScrollState())
-        .padding(horizontal = 16.dp, vertical = 12.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+        .padding(SarimLayout.ScreenPadding),
+      verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
     ) {
       if (formulas.isEmpty()) {
         SarimEmptyState("No formulas saved", "Tap + to create a manufacturing formula.")
       } else {
-        formulas.forEach { formula ->
-          val desc = remember(formula, engFormulas, engMaterials) {
-            SarimFormulaEngine.describe(engFormulas.getValue(formula.id), engFormulas, engMaterials)
-          }
-          val ingredients = remember(formula.ingredientsJson) { JsonCodecs.decodeIngredients(formula.ingredientsJson) }
-          val usedByStores = remember(stores, formula.id) { stores.filter { it.formulaId == formula.id }.map { it.name } }
-          val linkedInFormulas = remember(engFormulas, formula.id) {
-            SarimFormulaEngine.formulaUsers(engFormulas.values, formula.id).map { it.name.ifBlank { "Untitled" } }
-          }
-          fun rs(v: Double) = SarimFormat.formatRs(v, privacyHidden = state.hideMoneyFigures)
-
-          SarimHistoryCard(
-            title = "${formula.name.ifBlank { "Untitled" }} (1 Unit)",
-            avatarName = formula.name.ifBlank { "Untitled" },
-            tagText = "${SarimFormat.formatQty(formula.unitsAvailable, 1)} avail",
-            tone = if (desc.problems.isNotEmpty()) HistoryTone.BAD else HistoryTone.GOOD,
-            collapsible = false,
-            onClick = { viewModel.openStandalone(StandaloneScreen.FormulaEdit(formula.id)) },
-          ) {
-            if (ingredients.isEmpty()) {
-              Text("No ingredients.", color = palette.textMuted, fontSize = 12.5.sp)
+        SarimCard {
+          formulas.forEachIndexed { idx, formula ->
+            if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            val desc = remember(formula, engFormulas, engMaterials) {
+              SarimFormulaEngine.describe(engFormulas.getValue(formula.id), engFormulas, engMaterials)
             }
-            ingredients.forEach { ing ->
-              if (ing.refType.equals("FORMULA", ignoreCase = true)) {
-                val sub = engFormulas[ing.refId]
-                if (sub == null) {
-                  CardLine("${ing.refName} · sub formula (removed)", "—", palette.red, valueColor = palette.red)
-                } else {
-                  val sd = SarimFormulaEngine.describe(sub, engFormulas, engMaterials)
-                  val q = ing.qtyKg
-                  val scale = if (sd.weight > 0.0) q / sd.weight else 0.0
-                  CardLine("${sub.name.ifBlank { "Untitled" }} · sub formula (${SarimFormat.formatKg(q)})", rs(scale * sd.perUnit), palette.textPrimary, bold = true)
-                  sd.items.forEach { m ->
-                    CardLine("${m.name} (${SarimFormat.formatKg(m.quantity * scale)})", rs(m.costPerKg * m.quantity * scale), palette.textMuted, small = true, indented = true)
-                  }
-                  if (sd.additionalCost > 0.0) {
-                    CardLine("Additional cost", rs(sd.additionalCost * scale), palette.textMuted, small = true, indented = true)
+            val ingredients = remember(formula.ingredientsJson) { JsonCodecs.decodeIngredients(formula.ingredientsJson) }
+            val usedByStores = remember(stores, formula.id) { stores.filter { it.formulaId == formula.id }.map { it.name } }
+            val linkedInFormulas = remember(engFormulas, formula.id) {
+              SarimFormulaEngine.formulaUsers(engFormulas.values, formula.id).map { it.name.ifBlank { "Untitled" } }
+            }
+            fun rs(v: Double) = SarimFormat.formatRs(v, privacyHidden = state.hideMoneyFigures)
+            val toneColor = if (desc.problems.isNotEmpty()) palette.red else palette.green
+
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .clickable { viewModel.openStandalone(StandaloneScreen.FormulaEdit(formula.id)) }
+                .height(IntrinsicSize.Min)
+                .padding(vertical = 4.dp),
+            ) {
+              Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(toneColor))
+              Spacer(Modifier.width(10.dp))
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                  InitialsAvatar(formula.name.ifBlank { "Untitled" }, toneColor, sizeDp = 36.dp)
+                  Text(
+                    text = "${formula.name.ifBlank { "Untitled" }} (1 Unit)",
+                    color = palette.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.5.sp,
+                    modifier = Modifier.weight(1f),
+                  )
+                  SarimChip("${SarimFormat.formatQty(formula.unitsAvailable, 1)} avail", toneColor)
+                }
+
+                if (ingredients.isEmpty()) {
+                  Text("No ingredients.", color = palette.textMuted, fontSize = 12.5.sp)
+                }
+                ingredients.forEach { ing ->
+                  if (ing.refType.equals("FORMULA", ignoreCase = true)) {
+                    val sub = engFormulas[ing.refId]
+                    if (sub == null) {
+                      CardLine("${ing.refName} · sub formula (removed)", "—", palette.red, valueColor = palette.red)
+                    } else {
+                      val sd = SarimFormulaEngine.describe(sub, engFormulas, engMaterials)
+                      val q = ing.qtyKg
+                      val scale = if (sd.weight > 0.0) q / sd.weight else 0.0
+                      CardLine("${sub.name.ifBlank { "Untitled" }} · sub formula (${SarimFormat.formatKg(q)})", rs(scale * sd.perUnit), palette.textPrimary, bold = true)
+                      sd.items.forEach { m ->
+                        CardLine("${m.name} (${SarimFormat.formatKg(m.quantity * scale)})", rs(m.costPerKg * m.quantity * scale), palette.textMuted, small = true, indented = true)
+                      }
+                      if (sd.additionalCost > 0.0) {
+                        CardLine("Additional cost", rs(sd.additionalCost * scale), palette.textMuted, small = true, indented = true)
+                      }
+                    }
+                  } else {
+                    val mat = engMaterials[ing.refId]
+                      ?: engMaterials.values.firstOrNull { ing.refName.isNotBlank() && it.name.trim().equals(ing.refName.trim(), ignoreCase = true) }
+                    val label = (mat?.name ?: ing.refName).ifBlank { "Untitled" }
+                    CardLine("$label (${SarimFormat.formatKg(ing.qtyKg)})", rs((mat?.costPerKg ?: 0.0) * ing.qtyKg), palette.textMuted)
                   }
                 }
-              } else {
-                val mat = engMaterials[ing.refId]
-                  ?: engMaterials.values.firstOrNull { ing.refName.isNotBlank() && it.name.trim().equals(ing.refName.trim(), ignoreCase = true) }
-                val label = (mat?.name ?: ing.refName).ifBlank { "Untitled" }
-                CardLine("$label (${SarimFormat.formatKg(ing.qtyKg)})", rs((mat?.costPerKg ?: 0.0) * ing.qtyKg), palette.textMuted)
+
+                if (desc.ownAdditionalCost > 0.0) {
+                  CardLine("Additional Cost (${rs(desc.ownAdditionalCost)} per unit)", rs(desc.ownAdditionalCost), palette.red, valueColor = palette.red)
+                }
+                if (desc.problems.isNotEmpty()) {
+                  val names = desc.problems.map { "${it.name} (${if (it.type == "cycle") "circular" else "removed"})" }.distinct().joinToString(", ")
+                  Text("Check linked formulas: $names", color = palette.red, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                SummaryLine("Unit Weight", SarimFormat.formatKg(desc.weight))
+                SummaryLine("Raw Material Cost per Unit", rs(desc.raw))
+                if (desc.extraCost > 0.0) SummaryLine("Additional cost from linked formulas", rs(desc.extraCost))
+                SummaryLine("Total Cost per Unit", rs(desc.perUnit), bold = true, valueColor = palette.green)
+                SummaryLine("Cost per kg (Sales/Calc)", rs(desc.perKg))
+
+                val footerParts = buildList {
+                  if (usedByStores.isNotEmpty()) add("Used by ${usedByStores.joinToString(", ")}")
+                  if (linkedInFormulas.isNotEmpty()) add("Linked in ${linkedInFormulas.joinToString(", ")}")
+                  add("Tap to edit")
+                }
+                Text(footerParts.joinToString(" · "), color = palette.textMuted, fontSize = 11.sp)
               }
             }
-
-            if (desc.ownAdditionalCost > 0.0) {
-              CardLine("Additional Cost (${rs(desc.ownAdditionalCost)} per unit)", rs(desc.ownAdditionalCost), palette.red, valueColor = palette.red)
-            }
-            if (desc.problems.isNotEmpty()) {
-              val names = desc.problems.map { "${it.name} (${if (it.type == "cycle") "circular" else "removed"})" }.distinct().joinToString(", ")
-              Text("Check linked formulas: $names", color = palette.red, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-            SummaryLine("Unit Weight", SarimFormat.formatKg(desc.weight))
-            SummaryLine("Raw Material Cost per Unit", rs(desc.raw))
-            if (desc.extraCost > 0.0) SummaryLine("Additional cost from linked formulas", rs(desc.extraCost))
-            SummaryLine("Total Cost per Unit", rs(desc.perUnit), bold = true, valueColor = palette.green)
-            SummaryLine("Cost per kg (Sales/Calc)", rs(desc.perKg))
-
-            val footerParts = buildList {
-              if (usedByStores.isNotEmpty()) add("Used by ${usedByStores.joinToString(", ")}")
-              if (linkedInFormulas.isNotEmpty()) add("Linked in ${linkedInFormulas.joinToString(", ")}")
-              add("Tap to edit")
-            }
-            Text(footerParts.joinToString(" · "), color = palette.textMuted, fontSize = 11.sp)
           }
         }
       }
@@ -335,9 +360,10 @@ fun FormulaEditScreen(
     modifier = Modifier
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
-      .padding(horizontal = 16.dp, vertical = 12.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+      .padding(SarimLayout.ScreenPadding),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
+    // Consolidated Formula Name/Costs + Ingredients + Live Cost Summary card
     SarimCard {
       SarimTextField(
         value = name,
@@ -368,9 +394,9 @@ fun FormulaEditScreen(
           testTag = "fs_cost_factor",
         )
       }
-    }
 
-    SarimCard {
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text("Material", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.4f))
         Text("Cost/kg", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.7f))
@@ -485,9 +511,9 @@ fun FormulaEditScreen(
         color = palette.textMuted,
         fontSize = 11.5.sp,
       )
-    }
 
-    SarimCard(tonalAccent = palette.green) {
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
       SummaryLine("Unit Weight", SarimFormat.formatKg(liveSummary.unitWeightKg))
       SummaryLine("Raw Material Cost per Unit", SarimFormat.formatRs(liveSummary.rawMaterialCostPerUnit, privacyHidden = state.hideMoneyFigures))
       if (liveSummary.linkedAdditionalCost > 0.0) {

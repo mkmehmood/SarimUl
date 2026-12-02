@@ -67,8 +67,8 @@ fun AppAccountsScreen(
     modifier = Modifier
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
-      .padding(horizontal = 16.dp, vertical = 12.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+      .padding(SarimLayout.ScreenPadding),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
     SarimCard {
       SarimFieldLabel("Add Account")
@@ -181,102 +181,97 @@ fun AppAccountsScreen(
       }
 
       if (state.accounts.isEmpty()) {
-        SarimEmptyState("No accounts configured", "Add an account above to assign role permissions.")
+        Text("No accounts configured. Add an account above to assign role permissions.", color = palette.textMuted, fontSize = 12.5.sp)
       } else {
-        state.accounts.forEach { acct ->
+        state.accounts.forEachIndexed { idx, acct ->
+          if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
           val targetUid = acct.uid.ifBlank { acct.id }
           val isOwner = targetUid == wsRootUid
           val isSelf = targetUid == state.currentUid
           val acctRoles = RolesHelper.parseRolesCsv(acct.rolesCsv)
-          Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            Column(
-              modifier = Modifier.fillMaxWidth().padding(14.dp),
-              verticalArrangement = Arrangement.spacedBy(8.dp),
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  Text(acct.name.ifBlank { acct.email }, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+                  if (isOwner) SarimChip("Owner", palette.green)
+                  if (isSelf) SarimChip("You", palette.cyan)
+                  if (!acct.approved) SarimChip("Suspended", palette.red)
+                }
+                Text(acct.email, color = palette.textMuted, fontSize = 12.sp)
+                Text(
+                  text = "Roles: ${RolesHelper.roleNames(acctRoles)}",
+                  color = palette.cyan,
+                  fontSize = 11.5.sp,
+                  fontWeight = FontWeight.Medium,
+                )
+              }
+              IconButton(
+                enabled = !state.isAccountActionBusy,
+                onClick = { passwordTarget = acct },
+                modifier = Modifier
+                  .minimumInteractiveComponentSize()
+                  .testTag("acct_pwd_$targetUid"),
               ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                  Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                  ) {
-                    Text(acct.name.ifBlank { acct.email }, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
-                    if (isOwner) SarimChip("Owner", palette.green)
-                    if (isSelf) SarimChip("You", palette.cyan)
-                    if (!acct.approved) SarimChip("Suspended", palette.red)
-                  }
-                  Text(acct.email, color = palette.textMuted, fontSize = 12.sp)
-                  Text(
-                    text = "Roles: ${RolesHelper.roleNames(acctRoles)}",
-                    color = palette.cyan,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
+                Icon(
+                  imageVector = Icons.Rounded.VpnKey,
+                  contentDescription = "Update password",
+                  tint = palette.cyan,
+                )
+              }
+              if (!isOwner && !isSelf) {
+                IconButton(
+                  enabled = !state.isAccountActionBusy,
+                  onClick = { viewModel.toggleAccountSuspension(acct) },
+                  modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("acct_suspend_$targetUid"),
+                ) {
+                  Icon(
+                    imageVector = if (acct.approved) Icons.Rounded.Block else Icons.Rounded.CheckCircle,
+                    contentDescription = if (acct.approved) "Suspend account" else "Reinstate account",
+                    tint = if (acct.approved) palette.amber else palette.green,
                   )
                 }
                 IconButton(
                   enabled = !state.isAccountActionBusy,
-                  onClick = { passwordTarget = acct },
+                  onClick = { viewModel.removeAccount(acct) },
                   modifier = Modifier
                     .minimumInteractiveComponentSize()
-                    .testTag("acct_pwd_$targetUid"),
+                    .testTag("acct_remove_$targetUid"),
                 ) {
-                  Icon(
-                    imageVector = Icons.Rounded.VpnKey,
-                    contentDescription = "Update password",
-                    tint = palette.cyan,
-                  )
-                }
-                if (!isOwner && !isSelf) {
-                  IconButton(
-                    enabled = !state.isAccountActionBusy,
-                    onClick = { viewModel.toggleAccountSuspension(acct) },
-                    modifier = Modifier
-                      .minimumInteractiveComponentSize()
-                      .testTag("acct_suspend_$targetUid"),
-                  ) {
-                    Icon(
-                      imageVector = if (acct.approved) Icons.Rounded.Block else Icons.Rounded.CheckCircle,
-                      contentDescription = if (acct.approved) "Suspend account" else "Reinstate account",
-                      tint = if (acct.approved) palette.amber else palette.green,
-                    )
-                  }
-                  IconButton(
-                    enabled = !state.isAccountActionBusy,
-                    onClick = { viewModel.removeAccount(acct) },
-                    modifier = Modifier
-                      .minimumInteractiveComponentSize()
-                      .testTag("acct_remove_$targetUid"),
-                  ) {
-                    Icon(Icons.Rounded.Delete, contentDescription = "Remove account", tint = palette.red)
-                  }
+                  Icon(Icons.Rounded.Delete, contentDescription = "Remove account", tint = palette.red)
                 }
               }
+            }
 
-              @OptIn(ExperimentalLayoutApi::class)
-              FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-              ) {
-                RolesHelper.ROLE_KEYS.forEach { roleKey ->
-                  val active = roleKey in acctRoles
-                  FilterChip(
-                    selected = active,
-                    enabled = !state.isAccountActionBusy,
-                    onClick = { viewModel.toggleAccountRole(acct, roleKey) },
-                    label = { Text(RolesHelper.ROLE_LABELS[roleKey] ?: roleKey, fontSize = 11.5.sp) },
-                    modifier = Modifier
-                      .minimumInteractiveComponentSize()
-                      .testTag("acct_chip_${targetUid}_$roleKey"),
-                  )
-                }
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              RolesHelper.ROLE_KEYS.forEach { roleKey ->
+                val active = roleKey in acctRoles
+                FilterChip(
+                  selected = active,
+                  enabled = !state.isAccountActionBusy,
+                  onClick = { viewModel.toggleAccountRole(acct, roleKey) },
+                  label = { Text(RolesHelper.ROLE_LABELS[roleKey] ?: roleKey, fontSize = 11.5.sp) },
+                  modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("acct_chip_${targetUid}_$roleKey"),
+                )
               }
             }
           }
@@ -492,8 +487,8 @@ fun StoreManagerScreen(
     modifier = Modifier
       .fillMaxSize()
       .verticalScroll(scrollState)
-      .padding(horizontal = 16.dp, vertical = 12.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+      .padding(SarimLayout.ScreenPadding),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
     SarimCard {
       Text(
@@ -631,7 +626,8 @@ fun StoreManagerScreen(
 
     SarimCard {
       Text("Existing Stores (${stores.size})", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-      stores.forEach { st ->
+      stores.forEachIndexed { idx, st ->
+        if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
         val linkedFormula = formulas.firstOrNull { it.id == st.formulaId }
         val formulaHasMaterials = linkedFormula != null && JsonCodecs.decodeIngredients(linkedFormula.ingredientsJson).isNotEmpty()
         val formulaStatus = when {
@@ -639,73 +635,67 @@ fun StoreManagerScreen(
           !formulaHasMaterials -> "${linkedFormula.name} (No materials)"
           else -> linkedFormula.name
         }
-        Surface(
-          modifier = Modifier.fillMaxWidth(),
-          shape = RoundedCornerShape(20.dp),
-          color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+          verticalAlignment = Alignment.CenterVertically,
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+          Column(modifier = Modifier.weight(1f)) {
+            val hasRecords = SarimLinkEngine.storeUsage(
+              storeKey = st.storeKey, production = state.productionEntries, factoryBatches = state.factoryBatches,
+              sales = state.sales, returns = state.returnLogs, stockTransfers = state.stockTransfers, settlements = state.settlements,
+            ).totalCount > 0
+            Text(st.name, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(
+              "Key: ${st.storeKey} · $formulaStatus" + if (hasRecords) " · Has records" else "",
+              color = if (linkedFormula == null || !formulaHasMaterials) palette.amber else palette.textMuted,
+              fontSize = 12.sp,
+            )
+            Text("Sale Price: ${if (st.salePricePerKg > 0.0) SarimFormat.formatQty(st.salePricePerKg, 2) else "0"}/kg", color = palette.textMuted, fontSize = 12.sp)
+          }
+          IconButton(
+            modifier = Modifier.minimumInteractiveComponentSize(),
+            onClick = {
+              editingStoreKey = st.storeKey
+              storeName = st.name
+              selectedFormulaId = formulas.firstOrNull { it.id == st.formulaId }?.id.orEmpty()
+              salePriceText = if (st.salePricePerKg <= 0.0) "" else if (st.salePricePerKg % 1.0 == 0.0) st.salePricePerKg.toLong().toString() else st.salePricePerKg.toString()
+              scope.launch { scrollState.animateScrollTo(0) }
+            },
           ) {
-            Column(modifier = Modifier.weight(1f)) {
-              val hasRecords = SarimLinkEngine.storeUsage(
-                storeKey = st.storeKey, production = state.productionEntries, factoryBatches = state.factoryBatches,
-                sales = state.sales, returns = state.returnLogs, stockTransfers = state.stockTransfers, settlements = state.settlements,
-              ).totalCount > 0
-              Text(st.name, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-              Text(
-                "Key: ${st.storeKey} · $formulaStatus" + if (hasRecords) " · Has records" else "",
-                color = if (linkedFormula == null || !formulaHasMaterials) palette.amber else palette.textMuted,
-                fontSize = 12.sp,
-              )
-              Text("Sale Price: ${if (st.salePricePerKg > 0.0) SarimFormat.formatQty(st.salePricePerKg, 2) else "0"}/kg", color = palette.textMuted, fontSize = 12.sp)
-            }
-            IconButton(
-              modifier = Modifier.minimumInteractiveComponentSize(),
-              onClick = {
-                editingStoreKey = st.storeKey
-                storeName = st.name
-                selectedFormulaId = formulas.firstOrNull { it.id == st.formulaId }?.id.orEmpty()
-                salePriceText = if (st.salePricePerKg <= 0.0) "" else if (st.salePricePerKg % 1.0 == 0.0) st.salePricePerKg.toLong().toString() else st.salePricePerKg.toString()
-                scope.launch { scrollState.animateScrollTo(0) }
-              },
-            ) {
-              Icon(Icons.Rounded.Edit, contentDescription = "Edit store", tint = palette.cyan)
-            }
-            if (!SarimSeedHelper.isBuiltinStoreKey(st.storeKey)) IconButton(
-              modifier = Modifier.minimumInteractiveComponentSize(),
-              onClick = {
-                val blockMsg = SarimLinkEngine.storeUsage(
-                  storeKey = st.storeKey,
-                  production = state.productionEntries,
-                  factoryBatches = state.factoryBatches,
-                  sales = state.sales,
-                  returns = state.returnLogs,
-                  stockTransfers = state.stockTransfers,
-                  settlements = state.settlements,
-                ).blockMessage(st.name)
-                if (blockMsg != null) {
-                  viewModel.showDialog(AppDialogRequest("Cannot Delete Store", blockMsg, tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-                } else {
-                  viewModel.showDialog(
-                    AppDialogRequest(
-                      title = "Delete Store",
-                      body = "Delete store ${st.name}? It will no longer appear in Production or Sales.",
-                      tone = DialogTone.PERMANENT,
-                      confirmLabel = "Delete",
-                      onConfirm = {
-                        viewModel.launchSafely(errorTitle = "Delete Store Failed", successMessage = "Deleted store ${st.name}") {
-                          viewModel.repository.deleteStore(st.storeKey)
-                        }
-                      },
-                    )
+            Icon(Icons.Rounded.Edit, contentDescription = "Edit store", tint = palette.cyan)
+          }
+          if (!SarimSeedHelper.isBuiltinStoreKey(st.storeKey)) IconButton(
+            modifier = Modifier.minimumInteractiveComponentSize(),
+            onClick = {
+              val blockMsg = SarimLinkEngine.storeUsage(
+                storeKey = st.storeKey,
+                production = state.productionEntries,
+                factoryBatches = state.factoryBatches,
+                sales = state.sales,
+                returns = state.returnLogs,
+                stockTransfers = state.stockTransfers,
+                settlements = state.settlements,
+              ).blockMessage(st.name)
+              if (blockMsg != null) {
+                viewModel.showDialog(AppDialogRequest("Cannot Delete Store", blockMsg, tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+              } else {
+                viewModel.showDialog(
+                  AppDialogRequest(
+                    title = "Delete Store",
+                    body = "Delete store ${st.name}? It will no longer appear in Production or Sales.",
+                    tone = DialogTone.PERMANENT,
+                    confirmLabel = "Delete",
+                    onConfirm = {
+                      viewModel.launchSafely(errorTitle = "Delete Store Failed", successMessage = "Deleted store ${st.name}") {
+                        viewModel.repository.deleteStore(st.storeKey)
+                      }
+                    },
                   )
-                }
-              },
-            ) {
-              Icon(Icons.Rounded.Delete, contentDescription = "Delete store", tint = palette.red)
-            }
+                )
+              }
+            },
+          ) {
+            Icon(Icons.Rounded.Delete, contentDescription = "Delete store", tint = palette.red)
           }
         }
       }
@@ -746,10 +736,10 @@ fun CloseFinancialYearScreen(
     modifier = Modifier
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
-      .padding(horizontal = 16.dp, vertical = 12.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+      .padding(SarimLayout.ScreenPadding),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
-    SarimCard(tonalAccent = palette.red) {
+    SarimCard(tonalAccent = if (isComplete) palette.green else palette.red) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(Icons.Rounded.Warning, contentDescription = null, tint = palette.red, modifier = Modifier.size(28.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -760,19 +750,19 @@ fun CloseFinancialYearScreen(
           Text("Merge all records into opening balances", color = palette.textMuted, fontSize = 12.5.sp)
         }
       }
-    }
 
-    SarimCard {
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
       SarimFieldLabel("Compaction Preview")
       PreviewRow("Sales & Rep Records", "${state.sales.count { !it.isDeleted }} entries")
       PreviewRow("Production Entries", "${state.productionEntries.count { !it.isDeleted }} entries")
       PreviewRow("Daily Ledger Entries", "${state.dailyLedger.count { !it.isDeleted }} entries")
       PreviewRow("Payment Transactions", "${state.paymentTransactions.count { !it.isDeleted }} entries")
       PreviewRow("Customer Debt Rolled Forward", SarimFormat.formatRs(state.customers.filter { !it.isDeleted }.sumOf { it.currentCredit }))
-    }
 
-    if (!isProcessing && !isComplete) {
-      SarimCard {
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+      if (!isProcessing && !isComplete) {
         SarimTextField(
           value = password,
           onValueChange = { password = it },
@@ -859,10 +849,8 @@ fun CloseFinancialYearScreen(
           )
         }
       }
-    }
 
-    if (isProcessing) {
-      SarimCard {
+      if (isProcessing) {
         Text("Processing: $stageText (${(progress * 100).toInt()}%)", color = palette.amber, fontWeight = FontWeight.Bold)
         LinearProgressIndicator(
           progress = { progress },
@@ -871,10 +859,8 @@ fun CloseFinancialYearScreen(
           trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
       }
-    }
 
-    if (isComplete) {
-      SarimCard(tonalAccent = palette.green) {
+      if (isComplete) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = palette.green, modifier = Modifier.size(28.dp))
           Column {

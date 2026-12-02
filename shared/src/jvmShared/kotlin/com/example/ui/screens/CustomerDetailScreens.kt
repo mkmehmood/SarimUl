@@ -120,15 +120,16 @@ fun CustomerDetailsScreen(
   val stmtKind = if (customer.isRepCustomer) StatementKind.REP else StatementKind.CUSTOMER
   var showStatementFlow by remember { mutableStateOf(false) }
 
+  val debtColor = if (debtNow > 0.005) palette.amber else palette.emerald
   Column(
     modifier = Modifier
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
-      .padding(horizontal = 16.dp, vertical = 12.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+      .padding(SarimLayout.ScreenPadding),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
-    // Customer Profile Header
-    SarimCard {
+    // Customer Profile Header + Balance Card
+    SarimCard(tonalAccent = debtColor) {
       Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         InitialsAvatar(customer.name, palette.amber, sizeDp = 50.dp, badgeText = customer.ledgerPage, photoUri = customer.photoUri, onPhotoClick = { viewModel.openPhotoViewer(listOf(customer.photoUri), 0) })
         Column(modifier = Modifier.weight(1f)) {
@@ -201,11 +202,9 @@ fun CustomerDetailsScreen(
           }
         }
       }
-    }
 
-    // Balance card
-    val debtColor = if (debtNow > 0.005) palette.amber else palette.emerald
-    SarimCard(tonalAccent = debtColor) {
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
       Text("CURRENT DEBT", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
       Text(
         SarimFormat.formatRs(debtNow, privacyHidden = state.hideMoneyFigures),
@@ -601,10 +600,10 @@ fun CustomerEditScreen(
     modifier = Modifier
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
-      .padding(horizontal = 16.dp, vertical = 12.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+      .padding(SarimLayout.ScreenPadding),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
-    // Identity
+    // Customer Form (Identity + Contact + Account consolidated into 1 wide card)
     SarimCard {
       SarimFieldLabel("Identity")
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -650,10 +649,9 @@ fun CustomerEditScreen(
         maxLength = 80,
         testTag = "edit_cust_name",
       )
-    }
 
-    // Contact
-    SarimCard {
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
       SarimFieldLabel("Contact")
       SarimTextField(
         value = phone,
@@ -682,10 +680,9 @@ fun CustomerEditScreen(
       if (locationStatus.isNotBlank()) {
         Text(locationStatus, color = palette.cyan, fontSize = 12.sp, modifier = Modifier.testTag("location_status"))
       }
-    }
 
-    // Account
-    SarimCard {
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
       SarimFieldLabel("Account")
       SarimTextField(
         value = oldDebitText,

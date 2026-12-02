@@ -2,6 +2,7 @@ package com.example.ui.tabs
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -222,8 +223,8 @@ fun SalesTab(
   LazyColumn(
     state = listState,
     modifier = Modifier.fillMaxSize(),
-    contentPadding = PaddingValues(16.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+    contentPadding = SarimLayout.ScreenPadding,
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
     item { ShimmerHeading("Sales", fontSizeSp = 26) }
 
@@ -329,7 +330,7 @@ fun SalesTab(
           repOptions.forEach { rep ->
             val sel = rep.equals(selectedRep, ignoreCase = true)
             val chipSource = remember { MutableInteractionSource() }
-            val (scale, corner) = rememberExpressivePress(chipSource, restCorner = 24.dp, pressedCorner = 14.dp)
+            val (scale, corner) = rememberExpressivePress(chipSource, restCorner = 12.dp, pressedCorner = 8.dp)
             val chipShape = RoundedCornerShape(corner)
             Surface(
               shape = chipShape,
@@ -355,11 +356,15 @@ fun SalesTab(
         }
 
         if (isRepSelected) {
-          Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.cyan, 0.12f),
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(10.dp))
+              .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.cyan, 0.08f))
+              .height(IntrinsicSize.Min),
           ) {
-            Row(modifier = Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.cyan))
+            Row(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
               Column {
                 Text("Rep Balance", color = palette.textMuted, fontSize = 11.sp)
                 Text(balanceStatusText(repBalance, hideMoney), color = balanceStatusColor(repBalance), style = TabularNumberStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold))
@@ -381,11 +386,15 @@ fun SalesTab(
           }
 
           if (matchedCustomer != null) {
-            Surface(
-              shape = RoundedCornerShape(20.dp),
-              color = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.amber, 0.12f),
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.amber, 0.08f))
+                .height(IntrinsicSize.Min),
             ) {
-              Row(modifier = Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+              Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.amber))
+              Row(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column {
                   val custBal = SarimLinkEngine.partyBalance(matchedCustomer.name, state.sales, false, state.settlements, editingSaleId)
                   Text("Current Balance", color = palette.textMuted, fontSize = 11.sp)
@@ -450,18 +459,27 @@ fun SalesTab(
               }
             }
 
-            SarimCard(containerColor = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.emerald, 0.08f)) {
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Total Cost:", color = palette.textMuted, fontSize = 12.5.sp)
-                Text(SarimFormat.formatRs(totalCost, true, hideMoney), color = palette.red, style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold))
-              }
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Total Value:", color = palette.textMuted, fontSize = 12.5.sp)
-                Text(SarimFormat.formatRs(totalValue, true, hideMoney), color = palette.green, style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.ExtraBold))
-              }
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Profit:", color = palette.textMuted, fontSize = 12.5.sp)
-                Text(SarimFormat.formatRs(profit, true, hideMoney), color = palette.emerald, style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.ExtraBold))
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.emerald, 0.08f))
+                .height(IntrinsicSize.Min),
+            ) {
+              Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.emerald))
+              Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                  Text("Total Cost:", color = palette.textMuted, fontSize = 12.5.sp)
+                  Text(SarimFormat.formatRs(totalCost, true, hideMoney), color = palette.red, style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold))
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                  Text("Total Value:", color = palette.textMuted, fontSize = 12.5.sp)
+                  Text(SarimFormat.formatRs(totalValue, true, hideMoney), color = palette.green, style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.ExtraBold))
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                  Text("Profit:", color = palette.textMuted, fontSize = 12.5.sp)
+                  Text(SarimFormat.formatRs(profit, true, hideMoney), color = palette.emerald, style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.ExtraBold))
+                }
               }
             }
 
@@ -472,18 +490,19 @@ fun SalesTab(
               StockTone.OK -> palette.green
             }
             val stockSource = remember { MutableInteractionSource() }
-            val (stockScale, stockCorner) = rememberExpressivePress(stockSource, restCorner = 20.dp, pressedCorner = 14.dp, pressedScale = 0.98f)
+            val (stockScale, stockCorner) = rememberExpressivePress(stockSource, restCorner = 10.dp, pressedCorner = 8.dp, pressedScale = 0.99f)
             val stockShape = RoundedCornerShape(stockCorner)
-            Surface(
-              shape = stockShape,
-              color = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, stockTone, 0.13f),
+            Row(
               modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer { scaleX = stockScale; scaleY = stockScale }
                 .clip(stockShape)
+                .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, stockTone, 0.10f))
+                .height(IntrinsicSize.Min)
                 .clickable(interactionSource = stockSource, indication = LocalIndication.current) { showStockDetails = !showStockDetails },
             ) {
-              Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(stockTone))
+              Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                   Text("In Stock: ${SarimFormat.formatKg(inStockKg.coerceAtLeast(0.0))}", color = stockTone, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                   SarimChip(SarimStockCheck.note(inStockKg, qtyNum), stockTone)
@@ -963,39 +982,19 @@ fun SalesTab(
       }
     }
 
-    // 3. Direct Analytics & Period Summary (excludes Rep-linked deliveries & Rep returns)
-    if (state.isAdmin) {
-      item {
-        val cutoff = SarimMetricsEngine.periodStart(analyticsPeriod)
-        val periodSales = state.sales.filter {
-          !it.isRepSale && !it.isRepReturn && !it.isRepTransfer &&
-            !SarimLinkEngine.isRepLinkedAdminSale(it) && it.mode == "SALE" && it.dateEpoch >= cutoff
-        }
-        SarimCard {
-          Text("Direct Sales Analytics", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-          SarimToggleGroup(
-            listOf(TimePeriod.WEEKLY, TimePeriod.MONTHLY, TimePeriod.YEARLY, TimePeriod.ALL_TIME),
-            analyticsPeriod,
-            { it.label },
-            { analyticsPeriod = it },
-          )
-          val cashVal = periodSales.filter { it.paymentType == "CASH" }.sumOf { it.totalValue }
-          val credVal = periodSales.filter { it.paymentType == "CREDIT" }.sumOf { it.totalValue }
-          DonutShareChart(
-            slices = listOf(Triple("Cash", cashVal, palette.green), Triple("Credit", credVal, palette.amber)),
-            centerLabel = "Split",
-          )
-        }
-      }
-    }
-
+    // 3. Direct Analytics & Period Summary (merged wide card, excludes Rep-linked deliveries & Rep returns)
     item {
-      val cutoff = SarimMetricsEngine.periodStart(summaryPeriod)
+      val analyticsCutoff = SarimMetricsEngine.periodStart(analyticsPeriod)
+      val analyticsSales = state.sales.filter {
+        !it.isRepSale && !it.isRepReturn && !it.isRepTransfer &&
+          !SarimLinkEngine.isRepLinkedAdminSale(it) && it.mode == "SALE" && it.dateEpoch >= analyticsCutoff
+      }
+      val summaryCutoff = SarimMetricsEngine.periodStart(summaryPeriod)
       val periodSales = state.sales.filter {
         !it.isRepSale && !it.isRepReturn && !it.isRepTransfer &&
-          !SarimLinkEngine.isRepLinkedAdminSale(it) && it.mode == "SALE" && it.dateEpoch >= cutoff
+          !SarimLinkEngine.isRepLinkedAdminSale(it) && it.mode == "SALE" && it.dateEpoch >= summaryCutoff
       }
-      val periodColls = state.sales.filter { !it.isRepSale && it.mode == "COLLECTION" && it.dateEpoch >= cutoff }
+      val periodColls = state.sales.filter { !it.isRepSale && it.mode == "COLLECTION" && it.dateEpoch >= summaryCutoff }
       val totalVal = periodSales.sumOf { it.totalValue }
       val totalProfit = periodSales.sumOf { it.profit }
       val collTotal = periodColls.sumOf { it.amountReceived.takeIf { a -> a > 0.0 } ?: it.totalValue }
@@ -1003,6 +1002,20 @@ fun SalesTab(
       val pendingCredits = periodSales.filter { it.paymentType == "CREDIT" }.sumOf { it.totalValue }
 
       SarimCard {
+        Text("Direct Sales Analytics", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        SarimToggleGroup(
+          listOf(TimePeriod.WEEKLY, TimePeriod.MONTHLY, TimePeriod.YEARLY, TimePeriod.ALL_TIME),
+          analyticsPeriod,
+          { it.label },
+          { analyticsPeriod = it },
+        )
+        val cashVal = analyticsSales.filter { it.paymentType == "CASH" }.sumOf { it.totalValue }
+        val credVal = analyticsSales.filter { it.paymentType == "CREDIT" }.sumOf { it.totalValue }
+        DonutShareChart(
+          slices = listOf(Triple("Cash", cashVal, palette.green), Triple("Credit", credVal, palette.amber)),
+          centerLabel = "Split",
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
         SarimToggleGroup(TimePeriod.entries, summaryPeriod, { it.label }, { summaryPeriod = it })
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
           Text("${summaryPeriod.label} Direct Sales", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)

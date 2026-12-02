@@ -137,10 +137,10 @@ fun DailyLedgerScreen(
         modifier = Modifier
           .fillMaxSize()
           .verticalScroll(scrollState)
-          .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+          .padding(SarimLayout.ScreenPadding),
+        verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
       ) {
-        // Hero card: Cash In Hand + Sync + PDF Export
+        // Card 1: Cash In Hand Hero + Flow Summary + Payment Channels + Category Summary
         SarimCard(tonalAccent = palette.green) {
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -168,7 +168,7 @@ fun DailyLedgerScreen(
               Box(
                 modifier = Modifier
                   .size(44.dp)
-                  .clip(RoundedCornerShape(16.dp))
+                  .clip(RoundedCornerShape(12.dp))
                   .background(Brush.linearGradient(listOf(palette.gradientStart, palette.gradientEnd)))
                   .testTag("dl_pdf_btn")
                   .clickable {
@@ -210,424 +210,412 @@ fun DailyLedgerScreen(
             }
           }
 
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SarimStatTile(
-          label = "Cash",
-          value = SarimFormat.formatRs(cashGroup, privacyHidden = state.hideMoneyFigures),
-          modifier = Modifier.weight(1f),
-          accentColor = palette.green,
-        )
-        SarimStatTile(
-          label = "Bank",
-          value = SarimFormat.formatRs(bankGroup, privacyHidden = state.hideMoneyFigures),
-          modifier = Modifier.weight(1f),
-          accentColor = palette.cyan,
-        )
-        SarimStatTile(
-          label = "Others",
-          value = SarimFormat.formatRs(othersGroup, privacyHidden = state.hideMoneyFigures),
-          modifier = Modifier.weight(1f),
-          accentColor = palette.purple,
-        )
-      }
-    }
-
-    // Summary Tiles
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      SarimStatTile(
-        label = "Total Cash In",
-        value = SarimFormat.formatRs(totalIn, privacyHidden = state.hideMoneyFigures),
-        subText = "${ledgerState.inCount} entries",
-        accentColor = palette.green,
-        modifier = Modifier.weight(1f),
-      )
-      SarimStatTile(
-        label = "Total Cash Out",
-        value = SarimFormat.formatRs(totalOut, privacyHidden = state.hideMoneyFigures),
-        subText = "${ledgerState.outCount} entries",
-        accentColor = palette.red,
-        modifier = Modifier.weight(1f),
-      )
-      SarimStatTile(
-        label = "Net Balance",
-        value = SarimFormat.formatRs(netBalance, privacyHidden = state.hideMoneyFigures),
-        subText = if (netBalance >= 0) "Surplus" else "Deficit",
-        accentColor = if (netBalance >= 0) palette.green else palette.red,
-        modifier = Modifier.weight(1f),
-      )
-    }
-
-    // Entry Form Card
-    SarimCard(modifier = Modifier.onGloballyPositioned { formTopPx = it.positionInParent().y.toInt() }) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text = when {
-            editingId != null -> "Edit Entry"
-            entryType == "TRANSFER" -> "Transfer Between Channels"
-            else -> "Add Entry"
-          },
-          color = palette.textPrimary,
-          fontWeight = FontWeight.Bold,
-          fontSize = 15.5.sp,
-        )
-        if (editingId != null) {
-          SarimChip("Editing", palette.amber)
-        }
-      }
-
-      // Three wide buttons: + In (green), − Out (red), Transfer (blue/cyan)
-      SarimToggleGroup(
-        options = listOf("IN", "OUT", "TRANSFER"),
-        selected = entryType,
-        labelOf = {
-          when (it) {
-            "IN" -> "+ In"
-            "OUT" -> "− Out"
-            else -> "Transfer"
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SarimStatTile(
+              label = "Cash",
+              value = SarimFormat.formatRs(cashGroup, privacyHidden = state.hideMoneyFigures),
+              modifier = Modifier.weight(1f),
+              accentColor = palette.green,
+            )
+            SarimStatTile(
+              label = "Bank",
+              value = SarimFormat.formatRs(bankGroup, privacyHidden = state.hideMoneyFigures),
+              modifier = Modifier.weight(1f),
+              accentColor = palette.cyan,
+            )
+            SarimStatTile(
+              label = "Others",
+              value = SarimFormat.formatRs(othersGroup, privacyHidden = state.hideMoneyFigures),
+              modifier = Modifier.weight(1f),
+              accentColor = palette.purple,
+            )
           }
-        },
-        colorOf = {
-          when (it) {
-            "IN" -> palette.green
-            "OUT" -> palette.red
-            else -> palette.cyan
+
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SarimStatTile(
+              label = "Total Cash In",
+              value = SarimFormat.formatRs(totalIn, privacyHidden = state.hideMoneyFigures),
+              subText = "${ledgerState.inCount} entries",
+              accentColor = palette.green,
+              modifier = Modifier.weight(1f),
+            )
+            SarimStatTile(
+              label = "Total Cash Out",
+              value = SarimFormat.formatRs(totalOut, privacyHidden = state.hideMoneyFigures),
+              subText = "${ledgerState.outCount} entries",
+              accentColor = palette.red,
+              modifier = Modifier.weight(1f),
+            )
+            SarimStatTile(
+              label = "Net Balance",
+              value = SarimFormat.formatRs(netBalance, privacyHidden = state.hideMoneyFigures),
+              subText = if (netBalance >= 0) "Surplus" else "Deficit",
+              accentColor = if (netBalance >= 0) palette.green else palette.red,
+              modifier = Modifier.weight(1f),
+            )
           }
-        },
-        onSelect = { entryType = it },
-        testTagPrefix = "dl_type",
-      )
 
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-        SarimDatePickerField(
-          label = "Date",
-          dateEpoch = dateEpoch,
-          onDateSelected = { dateEpoch = it },
-          modifier = Modifier.weight(1f),
-          testTag = "dl_date",
-        )
-        SarimTextField(
-          value = amountText,
-          onValueChange = { amountText = it },
-          label = "Amount",
-          placeholder = "0.00",
-          prefixText = "Rs",
-          keyboardType = KeyboardType.Decimal,
-          modifier = Modifier.weight(1f),
-          testTag = "dl_amount",
-        )
-      }
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-      SarimSearchFieldWithDropdown(
-        value = modeText,
-        onValueChange = { modeText = it },
-        label = if (entryType == "TRANSFER") "From Channel (Source)" else "Payment Channel / Mode",
-        placeholder = "e.g. Cash, Bank Transfer, Easypaisa...",
-        suggestions = knownChannels,
-        onSuggestionSelected = { modeText = it },
-        testTag = "dl_mode",
-      )
+          Text("Payment Channels", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+          if (channelBalances.isEmpty()) {
+            Text("No channel movements yet.", color = palette.textMuted, fontSize = 12.5.sp)
+          } else {
+            Column {
+              channelBalances.entries.forEachIndexed { idx, (channel, bal) ->
+                val balTone = if (bal >= 0) palette.green else palette.red
+                if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                Row(
+                  modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Text(channel, color = palette.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                  Text(
+                    text = "${if (bal >= 0) "+" else "−"} ${SarimFormat.formatRs(kotlin.math.abs(bal), showSymbol = false, privacyHidden = state.hideMoneyFigures)}",
+                    color = balTone,
+                    style = TabularNumberStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold),
+                  )
+                }
+              }
+            }
+          }
 
-      if (entryType == "TRANSFER") {
-        SarimSearchFieldWithDropdown(
-          value = toModeText,
-          onValueChange = { toModeText = it },
-          label = "To Channel (Destination)",
-          placeholder = "e.g. Bank Transfer, Easypaisa...",
-          suggestions = knownChannels,
-          onSuggestionSelected = { toModeText = it },
-          testTag = "dl_to_mode",
-        )
-      } else {
-        SarimTextField(
-          value = partyText,
-          onValueChange = { partyText = it },
-          label = "Party / Customer / Vendor (optional)",
-          placeholder = "e.g. Ali Store",
-          maxLength = 80,
-          testTag = "dl_party",
-        )
-        val cleanTypedParty = partyText.trim()
-        val typedPartyMatches = remember(cleanTypedParty, activeEntries) {
-          if (cleanTypedParty.isEmpty()) 0
-          else activeEntries.count {
-            it.sourceType == "MANUAL" && it.type != "TRANSFER" && it.party.equals(cleanTypedParty, ignoreCase = true)
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+          Text("Category Summary", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+          if (categorySummary.isEmpty()) {
+            Text("No expense categories recorded yet.", color = palette.textMuted, fontSize = 12.5.sp)
+          } else {
+            Column {
+              categorySummary.forEachIndexed { idx, (cat, sum) ->
+                if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                Row(
+                  modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Text(cat, color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                  Text(
+                    SarimFormat.formatRs(sum, privacyHidden = state.hideMoneyFigures),
+                    color = palette.amber,
+                    style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                  )
+                }
+              }
+            }
           }
         }
-        if (typedPartyMatches > 0) {
+
+        // Card 2: Entry Form + Cashbook Log & History
+        SarimCard(modifier = Modifier.onGloballyPositioned { formTopPx = it.positionInParent().y.toInt() }) {
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Text(
-              "$typedPartyMatches manual cashbook entr${if (typedPartyMatches == 1) "y" else "ies"} use \"$cleanTypedParty\"",
-              color = palette.textMuted,
-              fontSize = 11.5.sp,
-              modifier = Modifier.weight(1f),
-            )
-            TextButton(
-              onClick = {
-                viewModel.showDialog(
-                  AppDialogRequest(
-                    title = "Forget Party?",
-                    body = "Clear \"$cleanTypedParty\" from $typedPartyMatches manual cashbook entr${if (typedPartyMatches == 1) "y" else "ies"}? Amounts and notes stay untouched.",
-                    tone = DialogTone.WARNING,
-                    confirmLabel = "Forget Party",
-                    onConfirm = {
-                      ledgerViewModel.forgetParty(cleanTypedParty) {
-                        partyText = ""
-                      }
-                    },
-                  )
-                )
+              text = when {
+                editingId != null -> "Edit Entry"
+                entryType == "TRANSFER" -> "Transfer Between Channels"
+                else -> "Add Entry"
               },
-              modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("dl_forget_typed_party_btn"),
-            ) {
-              Text("Forget Party", color = palette.red, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+              color = palette.textPrimary,
+              fontWeight = FontWeight.Bold,
+              fontSize = 15.5.sp,
+            )
+            if (editingId != null) {
+              SarimChip("Editing", palette.amber)
             }
           }
-        }
-      }
 
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SarimTextField(
-          value = refText,
-          onValueChange = { refText = it },
-          label = "Bill / Ref #",
-          placeholder = "Optional",
-          maxLength = 40,
-          modifier = Modifier.weight(1f),
-          testTag = "dl_ref",
-        )
-        SarimTextField(
-          value = noteText,
-          onValueChange = { noteText = it },
-          label = "Remarks / Note",
-          placeholder = "Optional",
-          maxLength = 120,
-          modifier = Modifier.weight(1.4f),
-          testTag = "dl_note",
-        )
-      }
-
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (editingId != null) {
-          val origEntry = activeEntries.firstOrNull { it.id == editingId }
-          val hasEdits = origEntry == null ||
-            (SarimFormat.parseSafeDouble(amountText) ?: 0.0) != origEntry.amount ||
-            modeText.trim() != origEntry.mode ||
-            partyText.trim() != origEntry.party ||
-            noteText.trim() != origEntry.note
-          SarimSecondaryButton(
-            text = "Cancel Edit",
-            onClick = { viewModel.requestCancelEdit(hasEdits) { resetForm() } },
-            modifier = Modifier.weight(1f),
-            testTag = "dl_cancel_edit",
-          )
-        }
-        SarimPrimaryButton(
-          text = when (entryType) {
-            "IN" -> "Add Cash In"
-            "OUT" -> "Add Cash Out"
-            else -> "Record Transfer"
-          },
-          modifier = Modifier.weight(1f),
-          testTag = "dl_save_btn",
-          onClick = {
-            if (SarimFormat.isFutureDate(dateEpoch)) {
-              viewModel.showDialog(AppDialogRequest("Invalid Date", "Future dates are refused on ledger entries.", tone = DialogTone.ERROR, cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            val amt = SarimFormat.parseSafeDouble(amountText)
-            if (amt == null || amt <= 0.0 || amt > 10_000_000_000.0) {
-              viewModel.showDialog(AppDialogRequest("Invalid Amount", "Enter a plain positive amount up to 10,000,000,000.", tone = DialogTone.ERROR, cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            if (modeText.trim().isEmpty()) {
-              viewModel.showDialog(AppDialogRequest("Channel Required", "Please specify a payment channel.", tone = DialogTone.ERROR, cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            if (entryType == "TRANSFER" && (toModeText.trim().isEmpty() || toModeText.trim().equals(modeText.trim(), ignoreCase = true))) {
-              viewModel.showDialog(AppDialogRequest("Invalid Destination", "Choose a different destination channel for transfer.", tone = DialogTone.ERROR, cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            if (entryType == "TRANSFER") {
-              var chBal = 0.0
-              channelBalances.forEach { (ch, b) -> if (ch.equals(modeText.trim(), ignoreCase = true)) chBal = b.toDouble() }
-              val after = chBal - amt
-              val insufficient = after < 0.0
-              val fromCh = modeText.trim().take(40)
-              val toCh = toModeText.trim().take(40)
-              val bodyText = buildString {
-                append("Transfer ${SarimFormat.formatRs(amt)} from $fromCh to $toCh?\n\nThis only moves money between channels. Cash in hand does not change.")
-                if (insufficient) append("\n\nWarning: $fromCh balance is ${if (chBal < 0) "-" else ""}${SarimFormat.formatRs(kotlin.math.abs(chBal))}. This transfer will leave it at -${SarimFormat.formatRs(kotlin.math.abs(after))}.")
+          // Three wide buttons: + In (green), − Out (red), Transfer (blue/cyan)
+          SarimToggleGroup(
+            options = listOf("IN", "OUT", "TRANSFER"),
+            selected = entryType,
+            labelOf = {
+              when (it) {
+                "IN" -> "+ In"
+                "OUT" -> "− Out"
+                else -> "Transfer"
               }
-              viewModel.showDialog(
-                AppDialogRequest(
-                  title = if (insufficient) "Insufficient Channel Balance" else "Confirm Transfer",
-                  body = bodyText,
-                  tone = DialogTone.WARNING,
-                  confirmLabel = if (editingId != null) "Update Transfer" else "Transfer",
-                  onConfirm = {
-                    ledgerViewModel.saveEntry(
-                      editingId = editingId,
-                      dateEpoch = dateEpoch,
-                      type = entryType,
-                      amount = amt,
-                      mode = modeText.trim().take(40),
-                      toMode = toModeText.trim().take(40),
-                      party = partyText.trim().take(80),
-                      refNo = refText.trim().take(40),
-                      note = noteText.trim().take(120),
-                      onSaved = { resetForm() },
+            },
+            colorOf = {
+              when (it) {
+                "IN" -> palette.green
+                "OUT" -> palette.red
+                else -> palette.cyan
+              }
+            },
+            onSelect = { entryType = it },
+            testTagPrefix = "dl_type",
+          )
+
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+            SarimDatePickerField(
+              label = "Date",
+              dateEpoch = dateEpoch,
+              onDateSelected = { dateEpoch = it },
+              modifier = Modifier.weight(1f),
+              testTag = "dl_date",
+            )
+            SarimTextField(
+              value = amountText,
+              onValueChange = { amountText = it },
+              label = "Amount",
+              placeholder = "0.00",
+              prefixText = "Rs",
+              keyboardType = KeyboardType.Decimal,
+              modifier = Modifier.weight(1f),
+              testTag = "dl_amount",
+            )
+          }
+
+          SarimSearchFieldWithDropdown(
+            value = modeText,
+            onValueChange = { modeText = it },
+            label = if (entryType == "TRANSFER") "From Channel (Source)" else "Payment Channel / Mode",
+            placeholder = "e.g. Cash, Bank Transfer, Easypaisa...",
+            suggestions = knownChannels,
+            onSuggestionSelected = { modeText = it },
+            testTag = "dl_mode",
+          )
+
+          if (entryType == "TRANSFER") {
+            SarimSearchFieldWithDropdown(
+              value = toModeText,
+              onValueChange = { toModeText = it },
+              label = "To Channel (Destination)",
+              placeholder = "e.g. Bank Transfer, Easypaisa...",
+              suggestions = knownChannels,
+              onSuggestionSelected = { toModeText = it },
+              testTag = "dl_to_mode",
+            )
+          } else {
+            SarimTextField(
+              value = partyText,
+              onValueChange = { partyText = it },
+              label = "Party / Customer / Vendor (optional)",
+              placeholder = "e.g. Ali Store",
+              maxLength = 80,
+              testTag = "dl_party",
+            )
+            val cleanTypedParty = partyText.trim()
+            val typedPartyMatches = remember(cleanTypedParty, activeEntries) {
+              if (cleanTypedParty.isEmpty()) 0
+              else activeEntries.count {
+                it.sourceType == "MANUAL" && it.type != "TRANSFER" && it.party.equals(cleanTypedParty, ignoreCase = true)
+              }
+            }
+            if (typedPartyMatches > 0) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  "$typedPartyMatches manual cashbook entr${if (typedPartyMatches == 1) "y" else "ies"} use \"$cleanTypedParty\"",
+                  color = palette.textMuted,
+                  fontSize = 11.5.sp,
+                  modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                  onClick = {
+                    viewModel.showDialog(
+                      AppDialogRequest(
+                        title = "Forget Party?",
+                        body = "Clear \"$cleanTypedParty\" from $typedPartyMatches manual cashbook entr${if (typedPartyMatches == 1) "y" else "ies"}? Amounts and notes stay untouched.",
+                        tone = DialogTone.WARNING,
+                        confirmLabel = "Forget Party",
+                        onConfirm = {
+                          ledgerViewModel.forgetParty(cleanTypedParty) {
+                            partyText = ""
+                          }
+                        },
+                      )
                     )
                   },
-                )
+                  modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("dl_forget_typed_party_btn"),
+                ) {
+                  Text("Forget Party", color = palette.red, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                }
+              }
+            }
+          }
+
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SarimTextField(
+              value = refText,
+              onValueChange = { refText = it },
+              label = "Bill / Ref #",
+              placeholder = "Optional",
+              maxLength = 40,
+              modifier = Modifier.weight(1f),
+              testTag = "dl_ref",
+            )
+            SarimTextField(
+              value = noteText,
+              onValueChange = { noteText = it },
+              label = "Remarks / Note",
+              placeholder = "Optional",
+              maxLength = 120,
+              modifier = Modifier.weight(1.4f),
+              testTag = "dl_note",
+            )
+          }
+
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (editingId != null) {
+              val origEntry = activeEntries.firstOrNull { it.id == editingId }
+              val hasEdits = origEntry == null ||
+                (SarimFormat.parseSafeDouble(amountText) ?: 0.0) != origEntry.amount ||
+                modeText.trim() != origEntry.mode ||
+                partyText.trim() != origEntry.party ||
+                noteText.trim() != origEntry.note
+              SarimSecondaryButton(
+                text = "Cancel Edit",
+                onClick = { viewModel.requestCancelEdit(hasEdits) { resetForm() } },
+                modifier = Modifier.weight(1f),
+                testTag = "dl_cancel_edit",
               )
-            } else {
-              pendingAmount = amt
-              if (selectedCategory.isBlank()) {
-                selectedCategory = if (entryType == "IN") "General Income" else "General Expense"
-              }
-              showCategoryDialog = true
             }
-          },
-        )
-      }
-    }
-
-    // Payment Channels Card
-    SarimCard {
-      Text("Payment Channels", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-      if (channelBalances.isEmpty()) {
-        Text("No channel movements yet.", color = palette.textMuted, fontSize = 12.5.sp)
-      } else {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          channelBalances.forEach { (channel, bal) ->
-            val balTone = if (bal >= 0) palette.green else palette.red
-            Surface(
-              shape = RoundedCornerShape(18.dp),
-              color = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, balTone, 0.06f),
-            ) {
-              Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                Text(channel, color = palette.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                  text = "${if (bal >= 0) "+" else "−"} ${SarimFormat.formatRs(kotlin.math.abs(bal), showSymbol = false, privacyHidden = state.hideMoneyFigures)}",
-                  color = balTone,
-                  style = TabularNumberStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold),
-                )
-              }
-            }
+            SarimPrimaryButton(
+              text = when (entryType) {
+                "IN" -> "Add Cash In"
+                "OUT" -> "Add Cash Out"
+                else -> "Record Transfer"
+              },
+              modifier = Modifier.weight(1f),
+              testTag = "dl_save_btn",
+              onClick = {
+                if (SarimFormat.isFutureDate(dateEpoch)) {
+                  viewModel.showDialog(AppDialogRequest("Invalid Date", "Future dates are refused on ledger entries.", tone = DialogTone.ERROR, cancelLabel = null))
+                  return@SarimPrimaryButton
+                }
+                val amt = SarimFormat.parseSafeDouble(amountText)
+                if (amt == null || amt <= 0.0 || amt > 10_000_000_000.0) {
+                  viewModel.showDialog(AppDialogRequest("Invalid Amount", "Enter a plain positive amount up to 10,000,000,000.", tone = DialogTone.ERROR, cancelLabel = null))
+                  return@SarimPrimaryButton
+                }
+                if (modeText.trim().isEmpty()) {
+                  viewModel.showDialog(AppDialogRequest("Channel Required", "Please specify a payment channel.", tone = DialogTone.ERROR, cancelLabel = null))
+                  return@SarimPrimaryButton
+                }
+                if (entryType == "TRANSFER" && (toModeText.trim().isEmpty() || toModeText.trim().equals(modeText.trim(), ignoreCase = true))) {
+                  viewModel.showDialog(AppDialogRequest("Invalid Destination", "Choose a different destination channel for transfer.", tone = DialogTone.ERROR, cancelLabel = null))
+                  return@SarimPrimaryButton
+                }
+                if (entryType == "TRANSFER") {
+                  var chBal = 0.0
+                  channelBalances.forEach { (ch, b) -> if (ch.equals(modeText.trim(), ignoreCase = true)) chBal = b.toDouble() }
+                  val after = chBal - amt
+                  val insufficient = after < 0.0
+                  val fromCh = modeText.trim().take(40)
+                  val toCh = toModeText.trim().take(40)
+                  val bodyText = buildString {
+                    append("Transfer ${SarimFormat.formatRs(amt)} from $fromCh to $toCh?\n\nThis only moves money between channels. Cash in hand does not change.")
+                    if (insufficient) append("\n\nWarning: $fromCh balance is ${if (chBal < 0) "-" else ""}${SarimFormat.formatRs(kotlin.math.abs(chBal))}. This transfer will leave it at -${SarimFormat.formatRs(kotlin.math.abs(after))}.")
+                  }
+                  viewModel.showDialog(
+                    AppDialogRequest(
+                      title = if (insufficient) "Insufficient Channel Balance" else "Confirm Transfer",
+                      body = bodyText,
+                      tone = DialogTone.WARNING,
+                      confirmLabel = if (editingId != null) "Update Transfer" else "Transfer",
+                      onConfirm = {
+                        ledgerViewModel.saveEntry(
+                          editingId = editingId,
+                          dateEpoch = dateEpoch,
+                          type = entryType,
+                          amount = amt,
+                          mode = modeText.trim().take(40),
+                          toMode = toModeText.trim().take(40),
+                          party = partyText.trim().take(80),
+                          refNo = refText.trim().take(40),
+                          note = noteText.trim().take(120),
+                          onSaved = { resetForm() },
+                        )
+                      },
+                    )
+                  )
+                } else {
+                  pendingAmount = amt
+                  if (selectedCategory.isBlank()) {
+                    selectedCategory = if (entryType == "IN") "General Income" else "General Expense"
+                  }
+                  showCategoryDialog = true
+                }
+              },
+            )
           }
-        }
-      }
-    }
 
-    // Category Summary Card
-    SarimCard {
-      Text("Category Summary", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-      if (categorySummary.isEmpty()) {
-        Text("No expense categories recorded yet.", color = palette.textMuted, fontSize = 12.5.sp)
-      } else {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          categorySummary.forEach { (cat, sum) ->
-            Surface(
-              shape = RoundedCornerShape(18.dp),
-              color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ) {
-              Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                Text(cat, color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                Text(
-                  SarimFormat.formatRs(sum, privacyHidden = state.hideMoneyFigures),
-                  color = palette.amber,
-                  style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
-                )
-              }
-            }
-          }
-        }
-      }
-    }
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-    // Cashbook Log & History
-    SarimCard {
-      Text("Cashbook Log & History", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-      SarimToggleGroup(
-        options = listOf("ALL", "IN", "OUT", "TRANSFER"),
-        selected = ledgerState.typeFilter,
-        labelOf = { it },
-        onSelect = { ledgerViewModel.setTypeFilter(it) },
-        testTagPrefix = "dl_filter",
-      )
-      SarimTextField(
-        value = ledgerState.searchQuery,
-        onValueChange = { ledgerViewModel.setSearchQuery(it) },
-        label = "",
-        placeholder = "Search by party, category, mode, amount...",
-        leadingIcon = Icons.Rounded.Search,
-        testTag = "dl_search",
-      )
-
-      val filtered = ledgerState.filteredEntries
-
-      AccordionHistoryList(
-        records = filtered.map { e ->
-          val c = when (e.type) {
-            "IN" -> palette.green
-            "OUT" -> palette.red
-            else -> palette.cyan
-          }
-          HistoryRecordDisplay(
-            item = e,
-            dateEpoch = e.dateEpoch,
-            title = if (e.type == "TRANSFER") "${e.mode} to ${e.toMode}" else e.party.ifBlank { e.category },
-            subtitle = "${e.mode}${if (e.note.isNotBlank()) " · ${e.note}" else ""}",
-            amountText = SarimFormat.formatRs(e.amount, privacyHidden = state.hideMoneyFigures),
-            amountColor = c,
-            chipText = e.type,
-            chipColor = c,
-            showDots = e.type == "TRANSFER",
-            detailMetrics = buildList {
-              add("Channel" to e.mode)
-              if (e.type == "TRANSFER" && e.toMode.isNotBlank()) add("To Channel" to e.toMode)
-              if (e.category.isNotBlank()) add("Category" to e.category)
-              if (e.party.isNotBlank()) add("Party" to e.party)
-              if (e.scope.isNotBlank()) add("Scope" to e.scope)
-              if (e.refNo.isNotBlank()) add("Ref #" to e.refNo)
-            },
-            detailNote = if (e.note.isNotBlank()) "Note: ${e.note}" else "",
+          Text("Cashbook Log & History", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+          SarimToggleGroup(
+            options = listOf("ALL", "IN", "OUT", "TRANSFER"),
+            selected = ledgerState.typeFilter,
+            labelOf = { it },
+            onSelect = { ledgerViewModel.setTypeFilter(it) },
+            testTagPrefix = "dl_filter",
           )
-        },
-        yearSummary = { "" },
-        monthSummary = { items ->
-          val mIn = items.filter { it.item.type == "IN" }.sumOf { it.item.amount }
-          val mOut = items.filter { it.item.type == "OUT" }.sumOf { it.item.amount }
-          "In ${SarimFormat.formatRs(mIn, privacyHidden = state.hideMoneyFigures)} · Out ${SarimFormat.formatRs(mOut, privacyHidden = state.hideMoneyFigures)}"
-        },
-        daySummary = { items ->
-          val dIn = items.filter { it.item.type == "IN" }.sumOf { it.item.amount }
-          val dOut = items.filter { it.item.type == "OUT" }.sumOf { it.item.amount }
-          "In ${SarimFormat.formatRs(dIn, privacyHidden = state.hideMoneyFigures)} · Out ${SarimFormat.formatRs(dOut, privacyHidden = state.hideMoneyFigures)}"
-        },
-        emptySubtitle = "No cashbook entries match your search.",
-        itemKey = { it.id },
-        focusRecordKey = focusLedgerId,
-        onFocusConsumed = { viewModel.consumePendingRecordFocus() },
-        onItemClick = { rec -> sheetEntry = rec.item },
-      )
-    }
+          SarimTextField(
+            value = ledgerState.searchQuery,
+            onValueChange = { ledgerViewModel.setSearchQuery(it) },
+            label = "",
+            placeholder = "Search by party, category, mode, amount...",
+            leadingIcon = Icons.Rounded.Search,
+            testTag = "dl_search",
+          )
+
+          val filtered = ledgerState.filteredEntries
+
+          AccordionHistoryList(
+            records = filtered.map { e ->
+              val c = when (e.type) {
+                "IN" -> palette.green
+                "OUT" -> palette.red
+                else -> palette.cyan
+              }
+              HistoryRecordDisplay(
+                item = e,
+                dateEpoch = e.dateEpoch,
+                title = if (e.type == "TRANSFER") "${e.mode} to ${e.toMode}" else e.party.ifBlank { e.category },
+                subtitle = "${e.mode}${if (e.note.isNotBlank()) " · ${e.note}" else ""}",
+                amountText = SarimFormat.formatRs(e.amount, privacyHidden = state.hideMoneyFigures),
+                amountColor = c,
+                chipText = e.type,
+                chipColor = c,
+                showDots = e.type == "TRANSFER",
+                detailMetrics = buildList {
+                  add("Channel" to e.mode)
+                  if (e.type == "TRANSFER" && e.toMode.isNotBlank()) add("To Channel" to e.toMode)
+                  if (e.category.isNotBlank()) add("Category" to e.category)
+                  if (e.party.isNotBlank()) add("Party" to e.party)
+                  if (e.scope.isNotBlank()) add("Scope" to e.scope)
+                  if (e.refNo.isNotBlank()) add("Ref #" to e.refNo)
+                },
+                detailNote = if (e.note.isNotBlank()) "Note: ${e.note}" else "",
+              )
+            },
+            yearSummary = { "" },
+            monthSummary = { items ->
+              val mIn = items.filter { it.item.type == "IN" }.sumOf { it.item.amount }
+              val mOut = items.filter { it.item.type == "OUT" }.sumOf { it.item.amount }
+              "In ${SarimFormat.formatRs(mIn, privacyHidden = state.hideMoneyFigures)} · Out ${SarimFormat.formatRs(mOut, privacyHidden = state.hideMoneyFigures)}"
+            },
+            daySummary = { items ->
+              val dIn = items.filter { it.item.type == "IN" }.sumOf { it.item.amount }
+              val dOut = items.filter { it.item.type == "OUT" }.sumOf { it.item.amount }
+              "In ${SarimFormat.formatRs(dIn, privacyHidden = state.hideMoneyFigures)} · Out ${SarimFormat.formatRs(dOut, privacyHidden = state.hideMoneyFigures)}"
+            },
+            emptySubtitle = "No cashbook entries match your search.",
+            itemKey = { it.id },
+            focusRecordKey = focusLedgerId,
+            onFocusConsumed = { viewModel.consumePendingRecordFocus() },
+            onItemClick = { rec -> sheetEntry = rec.item },
+          )
+        }
         Spacer(Modifier.height(24.dp))
       }
     }

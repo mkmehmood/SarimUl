@@ -141,15 +141,24 @@ fun EntityDetailsScreen(
   fun balanceText(b: Double): String =
     if (b < -0.005) "${SarimFormat.formatRs(-b, false, hide)} REC" else SarimFormat.formatRs(b.coerceAtLeast(0.0), false, hide)
 
+  val bal = entity.currentBalance
+  val settled = kotlin.math.abs(bal) < 0.005
+  val balLabel = when {
+    bal > 0.005 -> "PAYABLE"
+    bal < -0.005 -> "RECEIVABLE"
+    else -> "BALANCE"
+  }
+  val balTone = if (bal > 0.005) palette.red else palette.green
+
   Column(
     modifier = Modifier
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
-      .padding(horizontal = 16.dp, vertical = 12.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+      .padding(SarimLayout.ScreenPadding),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
-    // Header: avatar + ledger page badge, name, ⋮ menu, phone · wallet (web `#manageEntityTitle`)
-    SarimCard {
+    // Consolidated Header + Payable/Receivable Summary Card
+    SarimCard(tonalAccent = balTone) {
       Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         InitialsAvatar(entity.name, avatarColorForName(entity.name), sizeDp = 50.dp, badgeText = entity.ledgerPage, photoUri = entity.photoUri, onPhotoClick = { viewModel.openPhotoViewer(listOf(entity.photoUri), 0) })
         Column(modifier = Modifier.weight(1f)) {
@@ -230,30 +239,19 @@ fun EntityDetailsScreen(
           }
         }
       }
-    }
 
-    // Summary (web `entitySummaryHtml`): Payable / Receivable / Balance, then Total In · Total Out.
-    run {
-      val bal = entity.currentBalance
-      val settled = kotlin.math.abs(bal) < 0.005
-      val label = when {
-        bal > 0.005 -> "PAYABLE"
-        bal < -0.005 -> "RECEIVABLE"
-        else -> "BALANCE"
-      }
-      val tone = if (bal > 0.005) palette.red else palette.green
-      SarimCard(tonalAccent = tone) {
-        Text(label, color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Text(
-          if (settled) "Settled" else SarimFormat.formatRs(kotlin.math.abs(bal), privacyHidden = hide),
-          color = tone,
-          style = TabularNumberStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold),
-        )
-        if (txs.isNotEmpty()) {
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SarimStatTile("TOTAL IN", SarimFormat.formatRs(totalIn, privacyHidden = hide), modifier = Modifier.weight(1f), accentColor = palette.green)
-            SarimStatTile("TOTAL OUT", SarimFormat.formatRs(totalOut, privacyHidden = hide), modifier = Modifier.weight(1f), accentColor = palette.red)
-          }
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+      Text(balLabel, color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+      Text(
+        if (settled) "Settled" else SarimFormat.formatRs(kotlin.math.abs(bal), privacyHidden = hide),
+        color = balTone,
+        style = TabularNumberStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold),
+      )
+      if (txs.isNotEmpty()) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          SarimStatTile("TOTAL IN", SarimFormat.formatRs(totalIn, privacyHidden = hide), modifier = Modifier.weight(1f), accentColor = palette.green)
+          SarimStatTile("TOTAL OUT", SarimFormat.formatRs(totalOut, privacyHidden = hide), modifier = Modifier.weight(1f), accentColor = palette.red)
         }
       }
     }
@@ -580,11 +578,11 @@ fun ExpenseDetailsScreen(
     modifier = Modifier
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
-      .padding(horizontal = 16.dp, vertical = 12.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+      .padding(SarimLayout.ScreenPadding),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
-    // Profile header (same layout as CustomerDetailsScreen / EntityDetailsScreen)
-    SarimCard {
+    // Consolidated Profile header + Total Expenses Summary + Quick Add Expense
+    SarimCard(tonalAccent = palette.red) {
       Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         InitialsAvatar(expenseName, avatarColorForName(expenseName), sizeDp = 50.dp)
         Column(modifier = Modifier.weight(1f)) {
@@ -639,10 +637,9 @@ fun ExpenseDetailsScreen(
           }
         }
       }
-    }
 
-    // Summary card (same typography as the customer balance card): total, record count, all-time total
-    SarimCard(tonalAccent = palette.red) {
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
       Text("TOTAL EXPENSES", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
       Text(
         SarimFormat.formatRs(total, privacyHidden = hide),
@@ -653,27 +650,9 @@ fun ExpenseDetailsScreen(
         SarimStatTile("RECORDS", "${txs.size}", modifier = Modifier.weight(1f), accentColor = palette.amber)
         SarimStatTile("ALL-TIME", SarimFormat.formatRs(allTimeTotal, privacyHidden = hide), modifier = Modifier.weight(1f), accentColor = palette.red)
       }
-    }
 
-    SarimTextField(
-      value = searchQuery,
-      onValueChange = { searchQuery = it },
-      label = "",
-      placeholder = "Search history...",
-      leadingIcon = Icons.Rounded.Search,
-      testTag = "expense_history_search",
-    )
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-    SarimToggleGroup(
-      options = periodRanges.map { it.first },
-      selected = selectedPeriod,
-      labelOf = { p -> periodRanges.firstOrNull { it.first == p }?.second?.replace("This ", "") ?: p.label },
-      onSelect = { selectedPeriod = it },
-      testTagPrefix = "expense_range",
-    )
-
-    // Quick Add Expense
-    SarimCard {
       Text("Quick Add Expense", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
         SarimTextField(
@@ -759,6 +738,23 @@ fun ExpenseDetailsScreen(
       )
       Text("* Adds a new expense record under \"$expenseName\" for today's date.", color = palette.textMuted, fontSize = 11.5.sp)
     }
+
+    SarimTextField(
+      value = searchQuery,
+      onValueChange = { searchQuery = it },
+      label = "",
+      placeholder = "Search history...",
+      leadingIcon = Icons.Rounded.Search,
+      testTag = "expense_history_search",
+    )
+
+    SarimToggleGroup(
+      options = periodRanges.map { it.first },
+      selected = selectedPeriod,
+      labelOf = { p -> periodRanges.firstOrNull { it.first == p }?.second?.replace("This ", "") ?: p.label },
+      onSelect = { selectedPeriod = it },
+      testTagPrefix = "expense_range",
+    )
 
     AccordionHistoryList(
       records = txs.map { tx ->

@@ -360,7 +360,7 @@ fun SarimCollapsibleDropdownSection(
     label = "collapsibleBg",
   )
   val source = remember { MutableInteractionSource() }
-  val (pressScale, corner) = rememberExpressivePress(source, restCorner = if (expanded) 28.dp else 22.dp, pressedCorner = 14.dp, pressedScale = 0.985f)
+  val (pressScale, corner) = rememberExpressivePress(source, restCorner = 12.dp, pressedCorner = 8.dp, pressedScale = 0.985f)
   val shape = RoundedCornerShape(corner)
   Surface(
     shape = shape,
@@ -371,7 +371,7 @@ fun SarimCollapsibleDropdownSection(
       .clip(shape)
       .clickable(interactionSource = source, indication = LocalIndication.current) { expanded = !expanded },
   ) {
-    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
       Row(
         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 28.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -439,14 +439,14 @@ private fun LedgerGroupHeader(name: String, count: String, sum: String, open: Bo
     label = "ledgerGroupBg",
   )
   val source = remember { MutableInteractionSource() }
-  val (scale, corner) = rememberExpressivePress(source, restCorner = if (open) 28.dp else 20.dp, pressedCorner = 12.dp, pressedScale = 0.985f)
+  val (scale, corner) = rememberExpressivePress(source, restCorner = 12.dp, pressedCorner = 8.dp, pressedScale = 0.985f)
   val shape = RoundedCornerShape(corner)
   Surface(
     shape = shape,
     color = headerBg,
     modifier = Modifier
       .fillMaxWidth()
-      .defaultMinSize(minHeight = 56.dp)
+      .defaultMinSize(minHeight = 52.dp)
       .graphicsLayer { scaleX = scale; scaleY = scale }
       .clip(shape)
       .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onToggle),
@@ -454,7 +454,7 @@ private fun LedgerGroupHeader(name: String, count: String, sum: String, open: Bo
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 14.dp, vertical = 10.dp),
+        .padding(horizontal = 12.dp, vertical = 8.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -549,7 +549,7 @@ fun <T> AccordionHistoryList(
         onToggle = { openState[yKey] = !yOpen },
       )
       AnimatedVisibility(visible = yOpen) {
-        Column(modifier = Modifier.padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
           y.months.forEach { m ->
             val mKey = "m:${m.key}"
             key(mKey) {
@@ -562,7 +562,7 @@ fun <T> AccordionHistoryList(
               onToggle = { openState[mKey] = !mOpen },
             )
             AnimatedVisibility(visible = mOpen) {
-              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 m.days.forEach { d ->
                   val dKey = "d:${d.key}"
                   key(dKey) {
@@ -570,7 +570,7 @@ fun <T> AccordionHistoryList(
                   val firstEpoch = d.items.first().dateEpoch
                   val scheme = MaterialTheme.colorScheme
                   val daySource = remember { MutableInteractionSource() }
-                  val (dayScale, dayCorner) = rememberExpressivePress(daySource, restCorner = if (dOpen) 28.dp else 22.dp, pressedCorner = 14.dp, pressedScale = 0.985f)
+                  val (dayScale, dayCorner) = rememberExpressivePress(daySource, restCorner = 12.dp, pressedCorner = 8.dp, pressedScale = 0.985f)
                   val daySurfaceColor by animateColorAsState(
                     if (dOpen) scheme.surfaceContainer else scheme.surfaceContainerLow,
                     label = "daySurface",
@@ -585,16 +585,16 @@ fun <T> AccordionHistoryList(
                       Row(
                         modifier = Modifier
                           .fillMaxWidth()
-                          .defaultMinSize(minHeight = 56.dp)
+                          .defaultMinSize(minHeight = 52.dp)
                           .clickable(interactionSource = daySource, indication = LocalIndication.current) { openState[dKey] = !dOpen }
-                          .padding(horizontal = 12.dp, vertical = 10.dp),
+                          .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                       ) {
                         Surface(
-                          shape = RoundedCornerShape(16.dp),
+                          shape = RoundedCornerShape(12.dp),
                           color = if (isToday) lerp(scheme.surfaceContainerHighest, palette.green, 0.24f) else scheme.surfaceContainerHighest,
-                          modifier = Modifier.width(44.dp).defaultMinSize(minHeight = 46.dp),
+                          modifier = Modifier.width(42.dp).defaultMinSize(minHeight = 44.dp),
                         ) {
                           Column(
                             modifier = Modifier.padding(vertical = 4.dp),
@@ -629,11 +629,13 @@ fun <T> AccordionHistoryList(
                         Column {
                           HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.4f))
                           Column(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
                           ) {
                             val seenRowKeys = HashSet<Any>(d.items.size)
                             d.items.forEachIndexed { idx, rec ->
+                              if (idx > 0) {
+                                HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.35f))
+                              }
                               val rawKey = itemKey?.invoke(rec.item)?.takeIf { it.isNotBlank() }
                               val rowKey: Any = if (rawKey != null && seenRowKeys.add(rawKey)) rawKey else "${rawKey ?: "row"}#$idx"
                               key(rowKey) {
@@ -743,7 +745,7 @@ fun SarimHistoryCard(
   var open by remember(title) { mutableStateOf(initiallyOpen) }
   val showBody = !collapsible || open
   val cardSource = remember { MutableInteractionSource() }
-  val (pressScale, pressCorner) = rememberExpressivePress(cardSource, restCorner = 26.dp, pressedCorner = 16.dp, pressedScale = 0.98f)
+  val (pressScale, pressCorner) = rememberExpressivePress(cardSource, restCorner = 14.dp, pressedCorner = 10.dp, pressedScale = 0.985f)
   val cardShape = RoundedCornerShape(pressCorner)
   val cardContainer by animateColorAsState(
     targetValue = lerp(scheme.surfaceContainerHigh, toneColor, if (showBody && collapsible) 0.11f else 0.05f),
@@ -769,12 +771,12 @@ fun SarimHistoryCard(
         .drawBehind {
           drawRoundRect(
             color = toneColor.copy(alpha = 0.85f),
-            topLeft = Offset(0f, 16.dp.toPx()),
-            size = Size(3.5.dp.toPx(), (size.height - 32.dp.toPx()).coerceAtLeast(0f)),
+            topLeft = Offset(0f, 12.dp.toPx()),
+            size = Size(3.5.dp.toPx(), (size.height - 24.dp.toPx()).coerceAtLeast(0f)),
             cornerRadius = CornerRadius(4.dp.toPx()),
           )
         }
-        .padding(horizontal = 14.dp, vertical = 12.dp),
+        .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
       Row(
         modifier = Modifier
@@ -1092,20 +1094,13 @@ fun SarimRecordBottomSheet(
 @Composable
 fun <T> LedgerRow(rec: HistoryRecordDisplay<T>, index: Int, onClick: () -> Unit) {
   val palette = LocalSarimPalette.current
-  val scheme = MaterialTheme.colorScheme
   val tone = historyToneOf(rec.amountColor, rec.tone)
   val toneColor = historyToneColor(tone, palette)
   val source = remember { MutableInteractionSource() }
-  val (scale, corner) = rememberExpressivePress(source, restCorner = 20.dp, pressedCorner = 12.dp, pressedScale = 0.975f)
-  val shape = RoundedCornerShape(corner)
-  val baseContainer = lerp(scheme.surfaceContainerHigh, toneColor, 0.09f)
   Column(
     modifier = Modifier
       .fillMaxWidth()
-      .defaultMinSize(minHeight = 56.dp)
-      .graphicsLayer { scaleX = scale; scaleY = scale }
-      .clip(shape)
-      .background(baseContainer)
+      .defaultMinSize(minHeight = 52.dp)
       .historyToneBackground(
         tone = tone,
         color = toneColor,
@@ -1115,23 +1110,23 @@ fun <T> LedgerRow(rec: HistoryRecordDisplay<T>, index: Int, onClick: () -> Unit)
       )
       .testTag("history_row_$index")
       .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick)
-      .padding(horizontal = 12.dp, vertical = 12.dp),
+      .padding(horizontal = 10.dp, vertical = 10.dp),
   ) {
   Row(
     modifier = Modifier.fillMaxWidth(),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(10.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     Box(
       modifier = Modifier
-        .width(3.5.dp)
-        .height(28.dp)
+        .width(3.dp)
+        .height(26.dp)
         .clip(RoundedCornerShape(50))
         .background(toneColor.copy(alpha = 0.85f)),
     )
-    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(7.5.dp).clip(CircleShape).background(rec.amountColor))
+        Box(Modifier.size(7.dp).clip(CircleShape).background(rec.amountColor))
         Text(
           rec.title,
           color = palette.textPrimary,
@@ -1155,17 +1150,16 @@ fun <T> LedgerRow(rec: HistoryRecordDisplay<T>, index: Int, onClick: () -> Unit)
       maxLines = 1,
     )
   }
-  // Full-width strip under the row: its digits right-align in the same column as the amount above.
   if (rec.balanceAfterText.isNotBlank()) {
     BalanceAfterStrip(
       rec.balanceAfterText,
       rec.balanceAfterTone,
       rec.balanceAfterLabel,
-      Modifier.padding(start = 13.5.dp, top = 4.dp),
+      Modifier.padding(start = 11.dp, top = 4.dp),
     )
   }
   rec.footer?.let { f ->
-    Box(Modifier.padding(start = 13.5.dp, top = 6.dp)) { f() }
+    Box(Modifier.padding(start = 11.dp, top = 6.dp)) { f() }
   }
   }
 }

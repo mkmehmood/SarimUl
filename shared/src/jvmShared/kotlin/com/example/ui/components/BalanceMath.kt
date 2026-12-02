@@ -7,12 +7,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,11 +64,22 @@ fun BalanceMathCard(
 ) {
   val palette = LocalSarimPalette.current
   val tone = balanceStatusColor(after)
-  SarimCard(
-    modifier = modifier,
-    containerColor = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, tone, 0.08f),
+  Row(
+    modifier = modifier
+      .fillMaxWidth()
+      .clip(RoundedCornerShape(10.dp))
+      .background(tone.copy(alpha = 0.08f))
+      .padding(horizontal = 10.dp, vertical = 8.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Box(
+      modifier = Modifier
+        .width(3.dp)
+        .height(40.dp)
+        .clip(RoundedCornerShape(50))
+        .background(tone),
+    )
+    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       MathRow(currentLabel, balanceStatusText(current, hideMoney), balanceStatusColor(current), bold = false)
       steps.filter { kotlin.math.abs(it.amount) > 0.004 }.forEach { st ->
         val sign = if (st.amount >= 0) "+" else "−"

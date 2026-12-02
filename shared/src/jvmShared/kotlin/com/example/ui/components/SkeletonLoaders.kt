@@ -110,16 +110,16 @@ fun LedgerSkeletonContent(
     modifier = modifier
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
-      .padding(horizontal = 16.dp, vertical = 12.dp)
+      .padding(SarimLayout.ScreenPadding)
       .testTag("ledger_skeleton_loader"),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
     SyncingSkeletonBanner(
       message = "Syncing daily ledger with Firestore...",
       isSyncing = isSyncing,
     )
 
-    // Hero Cash In Hand Card Skeleton
+    // Wide Summary Card Skeleton (combines hero + summary tiles without nested cards)
     SarimCard(tonalAccent = palette.green) {
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -130,39 +130,24 @@ fun LedgerSkeletonContent(
           ShimmerPlaceholder(Modifier.width(105.dp).height(12.dp))
           ShimmerPlaceholder(Modifier.width(185.dp).height(28.dp))
         }
-        ShimmerPlaceholder(Modifier.size(44.dp), shape = RoundedCornerShape(16.dp))
+        ShimmerPlaceholder(Modifier.size(44.dp), shape = RoundedCornerShape(12.dp))
       }
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val scheme = androidx.compose.material3.MaterialTheme.colorScheme
         repeat(3) {
-          Surface(
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(22.dp),
-            color = scheme.surfaceContainerHigh,
+          Column(
+            modifier = Modifier.weight(1f).padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            Column(
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-              verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-              ShimmerPlaceholder(Modifier.width(46.dp).height(10.dp))
-              ShimmerPlaceholder(Modifier.fillMaxWidth(0.85f).height(16.dp))
-            }
+            ShimmerPlaceholder(Modifier.width(46.dp).height(10.dp))
+            ShimmerPlaceholder(Modifier.fillMaxWidth(0.85f).height(16.dp))
           }
         }
       }
-    }
-
-    // Summary Tiles Row Skeleton
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      val scheme = androidx.compose.material3.MaterialTheme.colorScheme
-      repeat(3) {
-        Surface(
-          modifier = Modifier.weight(1f),
-          shape = RoundedCornerShape(24.dp),
-          color = scheme.surfaceContainerHigh,
-        ) {
+      HorizontalDivider(color = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        repeat(3) {
           Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+            modifier = Modifier.weight(1f).padding(vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
           ) {
             ShimmerPlaceholder(Modifier.width(64.dp).height(10.dp))
@@ -173,7 +158,7 @@ fun LedgerSkeletonContent(
       }
     }
 
-    // Entry Form Card Skeleton
+    // Wide Entry & Records Card Skeleton
     SarimCard {
       ShimmerPlaceholder(Modifier.width(110.dp).height(18.dp))
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -181,28 +166,16 @@ fun LedgerSkeletonContent(
           ShimmerPlaceholder(Modifier.weight(1f).height(44.dp), shape = RoundedCornerShape(50))
         }
       }
-      ShimmerPlaceholder(Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(16.dp))
-      ShimmerPlaceholder(Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(16.dp))
-      ShimmerPlaceholder(Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(16.dp))
+      ShimmerPlaceholder(Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp))
+      ShimmerPlaceholder(Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp))
       ShimmerPlaceholder(Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(50))
-    }
-
-    // Payment Channels Card Skeleton
-    SarimCard {
+      HorizontalDivider(color = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
       ShimmerPlaceholder(Modifier.width(142.dp).height(17.dp))
       repeat(3) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
           ShimmerPlaceholder(Modifier.width(110.dp).height(14.dp))
           ShimmerPlaceholder(Modifier.width(86.dp).height(14.dp))
         }
-      }
-    }
-
-    // Cashbook History Card Skeleton
-    SarimCard {
-      ShimmerPlaceholder(Modifier.width(168.dp).height(17.dp))
-      repeat(3) {
-        ShimmerPlaceholder(Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(16.dp))
       }
     }
 

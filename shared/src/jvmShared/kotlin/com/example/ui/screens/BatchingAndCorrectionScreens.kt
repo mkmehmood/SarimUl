@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -104,19 +105,23 @@ private fun Modifier.savedCalcPattern(color: Color, stripes: Boolean): Modifier 
 @Composable
 private fun SavedCalcTile(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
   val palette = LocalSarimPalette.current
-  Surface(modifier = modifier, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      Text(label.uppercase(), color = palette.textPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-      Text(value, color = color, style = TabularNumberStyle.copy(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold), maxLines = 1)
-    }
+  Column(
+    modifier = modifier
+      .clip(RoundedCornerShape(8.dp))
+      .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f))
+      .padding(horizontal = 10.dp, vertical = 8.dp),
+    verticalArrangement = Arrangement.spacedBy(2.dp),
+  ) {
+    Text(label.uppercase(), color = palette.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    Text(value, color = color, style = TabularNumberStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold), maxLines = 1)
   }
 }
 
 @Composable
 private fun SavedCalcTileGrid(tiles: List<Triple<String, String, Color>>) {
-  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     tiles.chunked(2).forEach { pair ->
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
         pair.forEach { (l, v, c) -> SavedCalcTile(l, v, c, Modifier.weight(1f)) }
         if (pair.size == 1) Spacer(Modifier.weight(1f))
       }
@@ -137,12 +142,13 @@ private fun SavedCalcCard(
   onDeleted: (String) -> Unit,
 ) {
   val palette = LocalSarimPalette.current
-  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+  SarimCard {
     Text("${title.uppercase()} ${if (calcs.isEmpty()) "" else "(${calcs.size})"}".trim(), color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp)
     if (calcs.isEmpty()) {
       Text(emptyText, color = palette.textMuted, fontSize = 12.5.sp)
     }
-    calcs.forEach { calc ->
+    calcs.forEachIndexed { idx, calc ->
+      if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
       val d = SarimMixCalcRecords.details(calc)
       val isFix = calc.kind == SarimMixCalcRecords.KIND_FIX
       val tone = if (isFix) palette.amber else palette.cyan
@@ -162,74 +168,81 @@ private fun SavedCalcCard(
           Triple("Total batch weight", amt(d["totalWeight"] ?: calc.inputValue), palette.green),
         )
       }
-      val shape = RoundedCornerShape(28.dp)
-      Surface(
-        modifier = Modifier.fillMaxWidth().clip(shape),
-        shape = shape,
-        color = lerp(MaterialTheme.colorScheme.surfaceContainer, tone, 0.08f),
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .clip(RoundedCornerShape(10.dp))
+          .savedCalcPattern(tone, stripes = isFix)
+          .padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        Column(
-          modifier = Modifier.savedCalcPattern(tone, stripes = isFix).padding(16.dp),
-          verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Surface(shape = RoundedCornerShape(18.dp), color = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, tone, 0.16f)) {
-              Icon(Icons.Rounded.Calculate, contentDescription = null, tint = tone, modifier = Modifier.padding(12.dp).size(26.dp))
-            }
-            Column(modifier = Modifier.weight(1f)) {
-              Text(calc.name, color = palette.textPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, maxLines = 2)
-              Text(savedWhen(calc.updatedAt), color = palette.textMuted, fontSize = 12.sp)
-            }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-              Text(headAmount, color = tone, style = TabularNumberStyle.copy(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold), maxLines = 1)
-              Surface(shape = RoundedCornerShape(50), color = tone.copy(alpha = 0.18f)) {
-                Text(if (isFix) "CORRECTION" else "BATCH", color = tone, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          Box(
+            modifier = Modifier
+              .size(40.dp)
+              .clip(RoundedCornerShape(10.dp))
+              .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, tone, 0.16f)),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(Icons.Rounded.Calculate, contentDescription = null, tint = tone, modifier = Modifier.size(22.dp))
+          }
+          Column(modifier = Modifier.weight(1f)) {
+            Text(calc.name, color = palette.textPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 15.5.sp, maxLines = 2)
+            Text(savedWhen(calc.updatedAt), color = palette.textMuted, fontSize = 11.5.sp)
+          }
+          Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(headAmount, color = tone, style = TabularNumberStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold), maxLines = 1)
+            SarimChip(if (isFix) "CORRECTION" else "BATCH", tone)
+          }
+        }
+        Box(
+          Modifier.fillMaxWidth().height(1.dp).drawBehind {
+            drawLine(tone.copy(alpha = 0.55f), Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f)))
+          },
+        )
+        if (d.isEmpty()) {
+          if (calc.summaryText.isNotBlank()) Text(calc.summaryText, color = palette.textMuted, fontSize = 12.5.sp)
+        } else {
+          SavedCalcTileGrid(tiles)
+          if (rows.isNotEmpty()) {
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.green, 0.08f))
+                .height(IntrinsicSize.Min),
+            ) {
+              Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.green))
+              Column(modifier = Modifier.weight(1f).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (isFix) "INGREDIENTS TO ADD" else "REQUIRED INGREDIENTS", color = palette.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                SavedCalcTileGrid(rows.map { (n, v, fix) -> Triple(n, "${if (fix && v > 0.0) "+" else ""}${fmtAmt(v, unit)} $unit", palette.cyan) })
               }
             }
           }
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-          Box(
-            Modifier.fillMaxWidth().height(1.dp).drawBehind {
-              drawLine(tone.copy(alpha = 0.55f), Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f)))
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          SarimSecondaryButton(text = "Edit", onClick = { onOpen(calc) }, modifier = Modifier.weight(1f), testTag = "saved_calc_edit")
+          SarimDangerButton(
+            text = "Delete",
+            modifier = Modifier.weight(1f),
+            testTag = "saved_calc_delete",
+            onClick = {
+              viewModel.showDialog(
+                AppDialogRequest(
+                  title = deleteTitle,
+                  body = "$deleteBody (${calc.name})?",
+                  tone = DialogTone.PERMANENT,
+                  confirmLabel = "Delete",
+                  onConfirm = {
+                    viewModel.launchSafely(errorTitle = "Delete Failed", successMessage = deletedMessage) {
+                      viewModel.repository.deleteMixCalc(calc.id)
+                      onDeleted(calc.id)
+                    }
+                  },
+                )
+              )
             },
           )
-          if (d.isEmpty()) {
-            if (calc.summaryText.isNotBlank()) Text(calc.summaryText, color = palette.textMuted, fontSize = 12.5.sp)
-          } else {
-            SavedCalcTileGrid(tiles)
-            if (rows.isNotEmpty()) {
-              Surface(shape = RoundedCornerShape(22.dp), color = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.green, 0.10f)) {
-                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                  Text(if (isFix) "INGREDIENTS TO ADD" else "REQUIRED INGREDIENTS", color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
-                  SavedCalcTileGrid(rows.map { (n, v, fix) -> Triple(n, "${if (fix && v > 0.0) "+" else ""}${fmtAmt(v, unit)} $unit", palette.cyan) })
-                }
-              }
-            }
-          }
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SarimSecondaryButton(text = "Edit", onClick = { onOpen(calc) }, modifier = Modifier.weight(1f), testTag = "saved_calc_edit")
-            SarimDangerButton(
-              text = "Delete",
-              modifier = Modifier.weight(1f),
-              testTag = "saved_calc_delete",
-              onClick = {
-                viewModel.showDialog(
-                  AppDialogRequest(
-                    title = deleteTitle,
-                    body = "$deleteBody (${calc.name})?",
-                    tone = DialogTone.PERMANENT,
-                    confirmLabel = "Delete",
-                    onConfirm = {
-                      viewModel.launchSafely(errorTitle = "Delete Failed", successMessage = deletedMessage) {
-                        viewModel.repository.deleteMixCalc(calc.id)
-                        onDeleted(calc.id)
-                      }
-                    },
-                  )
-                )
-              },
-            )
-          }
         }
       }
     }
@@ -299,9 +312,10 @@ fun BatchingScreen(
     modifier = Modifier
       .fillMaxSize()
       .verticalScroll(scrollState)
-      .padding(horizontal = 16.dp, vertical = 12.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+      .padding(SarimLayout.ScreenPadding),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
+    // Card 1: Formula Selection + Weigh Amounts + Save Calculation
     SarimCard {
       val fOpts = formulaOptions
       SarimPopoverSelector(
@@ -366,19 +380,19 @@ fun BatchingScreen(
         keyboardType = KeyboardType.Decimal,
         testTag = "bm_value",
       )
-    }
 
-    if (selectedFormula == null) {
-      SarimEmptyState("Select a formula", "Choose a formula above to calculate exact ingredient weights.")
-    } else if (plan.units <= 0.0) {
-      SarimEmptyState("Enter a value", "Enter a value to build the batch.")
-    } else {
-      SarimCard(tonalAccent = palette.green) {
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+      if (selectedFormula == null) {
+        Text("Choose a formula above to calculate exact ingredient weights.", color = palette.textMuted, fontSize = 12.5.sp)
+      } else if (plan.units <= 0.0) {
+        Text("Enter a value above to build the batch.", color = palette.textMuted, fontSize = 12.5.sp)
+      } else {
         Text("Weigh Amounts", color = palette.green, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         BatchLine("Units", String.format(java.util.Locale.US, "%.3f", plan.units), palette.textPrimary)
         BatchLine("Weight per Unit", "${fmtAmt(plan.unitWeight * mult, unit)} $unit", palette.textPrimary)
         BatchLine("Total Batch Weight", "${fmtAmt(plan.totalWeight * mult, unit)} $unit", palette.green, bold = true)
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
         plan.rows.forEach { r ->
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column(modifier = Modifier.weight(1f)) {
@@ -393,9 +407,9 @@ fun BatchingScreen(
           }
         }
       }
-    }
 
-    SarimCard {
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
       SarimTextField(
         value = saveName,
         onValueChange = { saveName = it },
@@ -598,9 +612,10 @@ fun BatchCorrectionScreen(
     modifier = Modifier
       .fillMaxSize()
       .verticalScroll(scrollState)
-      .padding(horizontal = 16.dp, vertical = 12.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+      .padding(SarimLayout.ScreenPadding),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
+    // Card 1: Formula + Batch Correction Inputs + Required Additions + Save Correction
     SarimCard {
       val fOpts = formulaOptions
       SarimPopoverSelector(
@@ -690,24 +705,25 @@ fun BatchCorrectionScreen(
           }
         }
       }
-    }
 
-    if (selectedFormula == null) {
-      SarimEmptyState("Select a formula", "Choose a formula above to compute batch additions.")
-    } else if (!plan.ok) {
-      SarimEmptyState(
-        if (plan.error == "nothing-left") "Nothing left" else "Enter the original batch",
-        if (plan.error == "nothing-left") "Used / Lost must be less than the Original Batch." else "Enter the original batch weight.",
-      )
-    } else {
-      SarimCard(tonalAccent = palette.amber) {
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+      if (selectedFormula == null) {
+        Text("Choose a formula above to compute batch additions.", color = palette.textMuted, fontSize = 12.5.sp)
+      } else if (!plan.ok) {
+        Text(
+          if (plan.error == "nothing-left") "Used / Lost must be less than the Original Batch." else "Enter the original batch weight above.",
+          color = if (plan.error == "nothing-left") palette.red else palette.textMuted,
+          fontSize = 12.5.sp,
+        )
+      } else {
         Text("Required Additions", color = palette.amber, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
           "Type a new amount in any Add box or in Total to Add – all other ingredients update automatically.",
           color = palette.textMuted,
           fontSize = 11.5.sp,
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
 
         plan.rows.forEach { r ->
           val typingHere = manualMode == "add" && manualId == r.id
@@ -738,7 +754,7 @@ fun BatchCorrectionScreen(
           }
         }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
         SarimTextField(
           value = if (manualMode == "total") manualText else fmtAmt(plan.addTotal, unit),
           onValueChange = { v ->
@@ -751,9 +767,9 @@ fun BatchCorrectionScreen(
         BatchLine("Total in Remaining", "${fmtAmt(plan.remaining, unit)} $unit", palette.textPrimary)
         BatchLine("Total Required", "${fmtAmt(plan.requiredTotal, unit)} $unit", palette.green, bold = true)
       }
-    }
 
-    SarimCard {
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
       SarimTextField(
         value = saveName,
         onValueChange = { saveName = it },

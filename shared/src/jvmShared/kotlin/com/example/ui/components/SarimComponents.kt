@@ -95,29 +95,36 @@ fun ShimmerHeading(
 fun sarimTonalSurface(base: Color, accent: Color?, tintAmount: Float = 0.10f): Color =
   if (accent != null) lerp(base, accent, tintAmount) else base
 
+object SarimLayout {
+  val ScreenHorizontal = 6.dp
+  val ScreenVertical = 8.dp
+  val ScreenPadding = PaddingValues(horizontal = ScreenHorizontal, vertical = ScreenVertical)
+  val SectionGap = 10.dp
+  val CardCorner = 14.dp
+  val CardHorizontalPadding = 12.dp
+}
+
 @Composable
 fun SarimCard(
   modifier: Modifier = Modifier,
   borderColor: Color? = null,
   containerColor: Color? = null,
   tonalAccent: Color? = null,
-  contentPadding: Dp = 16.dp,
+  contentPadding: Dp = 12.dp,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val scheme = MaterialTheme.colorScheme
   val resolvedColor = containerColor ?: sarimTonalSurface(scheme.surfaceContainer, tonalAccent, 0.10f)
-  // Expressive cards are tonal, large-radius surfaces; an outline appears only when a caller
-  // explicitly asks for one (e.g. to flag an alert state).
   Surface(
     modifier = modifier.fillMaxWidth(),
-    shape = MaterialTheme.shapes.largeIncreased,
+    shape = RoundedCornerShape(SarimLayout.CardCorner),
     color = resolvedColor,
     border = borderColor?.let { BorderStroke(1.5.dp, it) },
     tonalElevation = 0.dp,
   ) {
     Column(
-      modifier = Modifier.padding(contentPadding),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+      modifier = Modifier.padding(horizontal = contentPadding, vertical = contentPadding),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
       content = content,
     )
   }
@@ -765,30 +772,37 @@ fun SarimStatTile(
   subText: String? = null,
 ) {
   val palette = LocalSarimPalette.current
-  val scheme = MaterialTheme.colorScheme
-  val container = sarimTonalSurface(scheme.surfaceContainerHigh, accentColor, 0.14f)
-  Surface(
-    modifier = modifier,
-    shape = MaterialTheme.shapes.large,
-    color = container,
+  val barColor = accentColor ?: palette.border
+  Row(
+    modifier = modifier
+      .padding(vertical = 4.dp, horizontal = 2.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalAlignment = Alignment.CenterVertically,
   ) {
+    Box(
+      modifier = Modifier
+        .width(3.dp)
+        .height(if (subText.isNullOrBlank()) 34.dp else 46.dp)
+        .clip(RoundedCornerShape(50))
+        .background(barColor.copy(alpha = 0.8f)),
+    )
     Column(
-      modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
+      modifier = Modifier.weight(1f),
+      verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
       Text(
         text = label.uppercase(),
         color = palette.textMuted,
-        fontSize = 10.5.sp,
+        fontSize = 10.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.8.sp,
+        letterSpacing = 0.7.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
       Text(
         text = value,
         color = accentColor ?: palette.textPrimary,
-        style = TabularNumberStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold),
+        style = TabularNumberStyle.copy(fontSize = 16.5.sp, fontWeight = FontWeight.ExtraBold),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
@@ -796,7 +810,7 @@ fun SarimStatTile(
         Text(
           text = subText,
           color = palette.textMuted,
-          fontSize = 11.sp,
+          fontSize = 10.5.sp,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
@@ -822,7 +836,7 @@ fun SarimChip(
       color = color,
       fontSize = 11.sp,
       fontWeight = FontWeight.Bold,
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+      modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
       maxLines = 1,
     )
   }
@@ -835,22 +849,26 @@ fun SarimCallout(
   modifier: Modifier = Modifier,
   icon: ImageVector? = Icons.Rounded.Warning,
 ) {
-  val scheme = MaterialTheme.colorScheme
-  Surface(
-    modifier = modifier.fillMaxWidth(),
-    shape = MaterialTheme.shapes.large,
-    color = lerp(scheme.surfaceContainerHigh, toneColor, 0.14f),
+  Row(
+    modifier = modifier
+      .fillMaxWidth()
+      .clip(RoundedCornerShape(8.dp))
+      .background(toneColor.copy(alpha = 0.08f))
+      .padding(horizontal = 10.dp, vertical = 8.dp),
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+    verticalAlignment = Alignment.CenterVertically,
   ) {
-    Row(
-      modifier = Modifier.padding(16.dp),
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      if (icon != null) {
-        Icon(icon, contentDescription = null, tint = toneColor, modifier = Modifier.size(20.dp))
-      }
-      Text(text, color = toneColor, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
+    Box(
+      modifier = Modifier
+        .width(3.dp)
+        .height(22.dp)
+        .clip(RoundedCornerShape(50))
+        .background(toneColor),
+    )
+    if (icon != null) {
+      Icon(icon, contentDescription = null, tint = toneColor, modifier = Modifier.size(18.dp))
     }
+    Text(text, color = toneColor, fontSize = 12.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
   }
 }
 
@@ -897,35 +915,29 @@ fun SarimEmptyState(
 ) {
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
-  Surface(
-    modifier = modifier.fillMaxWidth(),
-    shape = MaterialTheme.shapes.largeIncreased,
-    color = scheme.surfaceContainerLow,
+  Column(
+    modifier = modifier
+      .fillMaxWidth()
+      .padding(vertical = 18.dp, horizontal = 12.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
-    Column(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(vertical = 26.dp, horizontal = 20.dp),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(8.dp),
+    Surface(
+      shape = CircleShape,
+      color = scheme.surfaceContainerHigh,
+      modifier = Modifier.size(38.dp),
     ) {
-      Surface(
-        shape = CircleShape,
-        color = scheme.surfaceContainerHigh,
-        modifier = Modifier.size(44.dp),
-      ) {
-        Box(contentAlignment = Alignment.Center) {
-          Icon(
-            imageVector = Icons.Rounded.Inbox,
-            contentDescription = null,
-            tint = palette.textMuted,
-            modifier = Modifier.size(20.dp),
-          )
-        }
+      Box(contentAlignment = Alignment.Center) {
+        Icon(
+          imageVector = Icons.Rounded.Inbox,
+          contentDescription = null,
+          tint = palette.textMuted,
+          modifier = Modifier.size(18.dp),
+        )
       }
-      Text(title, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp, textAlign = TextAlign.Center)
-      Text(subtitle, color = palette.textMuted, fontSize = 12.5.sp, textAlign = TextAlign.Center)
     }
+    Text(title, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp, textAlign = TextAlign.Center)
+    Text(subtitle, color = palette.textMuted, fontSize = 12.sp, textAlign = TextAlign.Center)
   }
 }
 

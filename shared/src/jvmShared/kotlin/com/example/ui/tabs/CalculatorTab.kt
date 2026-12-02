@@ -1,6 +1,7 @@
 package com.example.ui.tabs
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -178,53 +179,53 @@ fun CalculatorTab(
   LazyColumn(
     state = listState,
     modifier = Modifier.fillMaxSize(),
-    contentPadding = PaddingValues(16.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+    contentPadding = SarimLayout.ScreenPadding,
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
     item { ShimmerHeading("Calculator", fontSizeSp = 26) }
 
-    // Top controls (always visible)
-    item {
-      SarimCard {
-        SarimPopoverSelector(
-          label = "Sales Representative",
-          selectedText = selectedRepOption,
-          options = selectorOptions,
-          onSelect = { _, opt -> selectedRepOption = opt },
-          testTag = "seller_select_btn",
+    val renderTopControls: @Composable () -> Unit = {
+      SarimPopoverSelector(
+        label = "Sales Representative",
+        selectedText = selectedRepOption,
+        options = selectorOptions,
+        onSelect = { _, opt -> selectedRepOption = opt },
+        testTag = "seller_select_btn",
+      )
+      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SarimDatePickerField(
+          "From",
+          fromDate,
+          onDateSelected = {
+            fromDate = it
+            manualFromOverride = true
+          },
+          modifier = Modifier.weight(1f),
+          testTag = "calc_from_date",
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          SarimDatePickerField(
-            "From",
-            fromDate,
-            onDateSelected = {
-              fromDate = it
-              manualFromOverride = true
-            },
-            modifier = Modifier.weight(1f),
-            testTag = "calc_from_date",
-          )
-          SarimDatePickerField("To", toDate, onDateSelected = { toDate = it }, modifier = Modifier.weight(1f), testTag = "calc_to_date")
-        }
-        if (!isComparison && manualFromOverride && editingSettlementId == null) {
-          TextButton(
-            onClick = { manualFromOverride = false },
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("btn_calc_auto_cycle"),
-          ) {
-            Text("Reset to unsettled cycle start", color = palette.cyan, fontSize = 12.sp)
-          }
+        SarimDatePickerField("To", toDate, onDateSelected = { toDate = it }, modifier = Modifier.weight(1f), testTag = "calc_to_date")
+      }
+      if (!isComparison && manualFromOverride && editingSettlementId == null) {
+        TextButton(
+          onClick = { manualFromOverride = false },
+          modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("btn_calc_auto_cycle"),
+        ) {
+          Text("Reset to unsettled cycle start", color = palette.cyan, fontSize = 12.sp)
         }
       }
     }
 
     if (isComparison) {
-      // Comparison Mode (Section 9.2)
+      // Comparison Mode (Section 9.2 — single wide card)
       val cutoff = SarimMetricsEngine.periodStart(compPeriod)
       val periodSettlements = state.settlements.filter { !it.isDeleted && it.dateEpoch >= cutoff }
       val compReps = (reps + periodSettlements.map { it.repName }).distinct()
 
       item {
         SarimCard {
+          renderTopControls()
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
           Text("Comparison", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
           SarimToggleGroup(
             listOf(TimePeriod.WEEKLY, TimePeriod.MONTHLY, TimePeriod.YEARLY, TimePeriod.ALL_TIME),
@@ -238,11 +239,9 @@ fun CalculatorTab(
             options = CompChartMetric.entries.map { it.label },
             onSelect = { idx, _ -> compMetric = CompChartMetric.entries[idx] },
           )
-        }
-      }
 
-      item {
-        SarimCard {
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
           Text("COMPETITION", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
           if (compReps.isEmpty()) {
             SarimEmptyState("No data yet", "Add a Sales Representative account or save a settlement to compare.")
@@ -257,11 +256,9 @@ fun CalculatorTab(
             }
             ColumnBarChart(compReps, vals, compReps.map { palette.green })
           }
-        }
-      }
 
-      item {
-        SarimCard {
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
           Text("MARKET COMPOSITION", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
           if (compReps.isEmpty() || periodSettlements.isEmpty()) {
             SarimEmptyState("No composition", "Nothing recorded in this period")
@@ -274,12 +271,9 @@ fun CalculatorTab(
               centerLabel = "Share",
             )
           }
-        }
-      }
 
-      if (compReps.isNotEmpty()) {
-        item {
-          SarimCard {
+          if (compReps.isNotEmpty()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             Text("Representative Metrics", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
               Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -395,6 +389,8 @@ fun CalculatorTab(
 
       item {
         SarimCard {
+          renderTopControls()
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(if (editingSettlementId == null) "Product Quantities" else "Edit Settlement", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             if (editingSettlementId != null) {
@@ -510,12 +506,16 @@ fun CalculatorTab(
           }
           SarimTextField(receivedCashText, { receivedCashText = it }, "Physical Cash Received from Rep", prefixText = "Rs", keyboardType = KeyboardType.Decimal, testTag = "calc_received_cash")
 
-          // Result box (web: #calc-result-card) — one labelled line per value.
-          Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, statusColor, 0.12f),
+          // Result box (web: #calc-result-card) — flat left-accented inline summary.
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(10.dp))
+              .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, statusColor, 0.08f))
+              .height(IntrinsicSize.Min),
           ) {
-            Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(statusColor))
+            Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
               CalcResultLine("Expected Cash:", SarimFormat.formatRs(expectedCash, true, hideMoney), palette.cyan)
               CalcResultLine("Status:", statusText, statusColor)
               CalcResultLine("Gross Commission Earned:", SarimFormat.formatRs(grossCommission, false, hideMoney), palette.cyan)
@@ -666,7 +666,7 @@ fun CalculatorTab(
         }
       }
 
-      // Performance Overview & Market Debt Tracker
+      // Performance Overview + Performance Chart + Market Debt Tracker (merged wide card)
       val repSettlements = state.settlements.filter { it.repName == selectedRepOption }
       val periodFiltered = repSettlements.filter { it.dateEpoch >= SarimMetricsEngine.periodStart(overviewPeriod) }
       item {
@@ -701,15 +701,20 @@ fun CalculatorTab(
           }
           AnimatedVisibility(visible = showExpensesBreakdown) {
             val allExp = periodFiltered.flatMap { JsonCodecs.decodeLineItems(it.expenseItemsJson) }
-            Surface(
-              shape = RoundedCornerShape(18.dp),
-              color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f))
+                .height(IntrinsicSize.Min),
             ) {
-              Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                allExp.forEach {
+              Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.cyan))
+              Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                allExp.forEachIndexed { idx, row ->
+                  if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                   Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(it.category, color = palette.textMuted, fontSize = 12.sp)
-                    Text(SarimFormat.formatRs(it.amount, true, hideMoney), color = palette.textPrimary, style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
+                    Text(row.category, color = palette.textMuted, fontSize = 12.sp)
+                    Text(SarimFormat.formatRs(row.amount, true, hideMoney), color = palette.textPrimary, style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
                   }
                 }
               }
@@ -723,34 +728,36 @@ fun CalculatorTab(
           }
           AnimatedVisibility(visible = showCommissionBreakdown) {
             val allComm = periodFiltered.flatMap { JsonCodecs.decodeLineItems(it.commissionItemsJson) }
-            Surface(
-              shape = RoundedCornerShape(18.dp),
-              color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f))
+                .height(IntrinsicSize.Min),
             ) {
-              Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                allComm.forEach {
+              Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.green))
+              Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                allComm.forEachIndexed { idx, row ->
+                  if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                   Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(it.category, color = palette.textMuted, fontSize = 12.sp)
-                    Text(SarimFormat.formatRs(it.amount, true, hideMoney), color = palette.textPrimary, style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
+                    Text(row.category, color = palette.textMuted, fontSize = 12.sp)
+                    Text(SarimFormat.formatRs(row.amount, true, hideMoney), color = palette.textPrimary, style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
                   }
                 }
               }
             }
           }
-        }
-      }
 
-      if (!hideMoney) {
-        item {
-          val (indLabels, indValues) = remember(repSettlements, indChartPeriod, indChartMetric, state.currentLocalDayEpoch) {
-            SarimMetricsEngine.computeCalcIndChartData(
-              repSettlements = repSettlements,
-              period = indChartPeriod,
-              metric = indChartMetric,
-              referenceDateEpoch = System.currentTimeMillis(),
-            )
-          }
-          SarimCard {
+          if (!hideMoney) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            val (indLabels, indValues) = remember(repSettlements, indChartPeriod, indChartMetric, state.currentLocalDayEpoch) {
+              SarimMetricsEngine.computeCalcIndChartData(
+                repSettlements = repSettlements,
+                period = indChartPeriod,
+                metric = indChartMetric,
+                referenceDateEpoch = System.currentTimeMillis(),
+              )
+            }
             Text("Performance Chart ($selectedRepOption)", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             SarimToggleGroup(
               options = listOf(TimePeriod.WEEKLY, TimePeriod.MONTHLY, TimePeriod.YEARLY, TimePeriod.ALL_TIME),
@@ -781,14 +788,11 @@ fun CalculatorTab(
               )
             }
           }
-        }
-      }
 
-      item {
-        val totalIssued = repSettlements.sumOf { it.creditIssuedValue }
-        val totalRec = repSettlements.sumOf { it.recoveredCredit }
-        val debt = (totalIssued - totalRec).coerceAtLeast(0.0)
-        SarimCard {
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+          val totalIssued = repSettlements.sumOf { it.creditIssuedValue }
+          val totalRec = repSettlements.sumOf { it.recoveredCredit }
+          val debt = (totalIssued - totalRec).coerceAtLeast(0.0)
           Text("Market debt tracker", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
           Text(SarimFormat.formatRs(debt, true, hideMoney), color = palette.red, style = TabularNumberStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold))
           SplitRatioBar("Recovered", totalRec, palette.green, "Outstanding", debt, palette.red, privacyHidden = hideMoney)

@@ -32,6 +32,7 @@ import com.example.data.remote.SyncUser
 import com.example.ui.components.AuthSignInOutcome
 import com.example.ui.components.ForgotPasswordDialog
 import com.example.ui.components.SarimCallout
+import com.example.ui.components.SarimLayout
 import com.example.ui.components.SarimPlatformUiHooks
 import com.example.ui.components.SarimPrimaryButton
 import com.example.ui.components.SarimSecondaryButton
@@ -133,7 +134,7 @@ fun AuthScreen(
         .fillMaxSize()
         .systemBarsPadding()
         .verticalScroll(rememberScrollState())
-        .padding(horizontal = 22.dp, vertical = 28.dp),
+        .padding(horizontal = 10.dp, vertical = 20.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.Center,
     ) {
@@ -191,11 +192,11 @@ fun AuthScreen(
 
       Surface(
         modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
-        shape = RoundedCornerShape(32.dp),
+        shape = RoundedCornerShape(SarimLayout.CardCorner + 4.dp),
         color = scheme.surfaceContainerLow.copy(alpha = 0.96f),
       ) {
         Column(
-          modifier = Modifier.padding(22.dp),
+          modifier = Modifier.padding(16.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {

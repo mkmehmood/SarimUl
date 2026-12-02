@@ -1,5 +1,6 @@
 package com.example.ui.tabs
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -143,8 +145,8 @@ fun RepSalesTab(
   LazyColumn(
     state = listState,
     modifier = Modifier.fillMaxSize(),
-    contentPadding = PaddingValues(16.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+    contentPadding = SarimLayout.ScreenPadding,
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
     item { ShimmerHeading("Rep Sales", fontSizeSp = 26) }
 
@@ -483,12 +485,16 @@ fun RepSalesTab(
             val lat = selectedPin.latitude ?: 0.0
             val lng = selectedPin.longitude ?: 0.0
             val dispVal = if (selectedPin.mode == "COLLECTION") (selectedPin.amountReceived.takeIf { it > 0.0 } ?: selectedPin.totalValue) else selectedPin.totalValue
-            Surface(
-              shape = RoundedCornerShape(20.dp),
-              color = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.cyan, 0.12f),
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.cyan, 0.08f))
+                .height(IntrinsicSize.Min),
             ) {
+              Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.cyan))
               Row(
-                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
               ) {
@@ -515,21 +521,18 @@ fun RepSalesTab(
               }
             }
           }
-        }
-      }
 
-      if (!hideMoney) {
-        item {
-          val cutoff = SarimMetricsEngine.periodStart(analyticsPeriod)
-          val repTxPeriod = state.sales.filter {
-            it.isRepSale && it.dateEpoch >= cutoff && (activeAdminFilterRep == null || it.repName.equals(activeAdminFilterRep, ignoreCase = true))
-          }
-          val cashSales = repTxPeriod.filter { it.mode == "SALE" && it.paymentType == "CASH" }.sumOf { it.totalValue }
-          val credSales = repTxPeriod.filter { it.mode == "SALE" && it.paymentType == "CREDIT" }.sumOf { it.totalValue }
-          val colls = repTxPeriod.filter { it.mode == "COLLECTION" }.sumOf { it.amountReceived.takeIf { a -> a > 0.0 } ?: it.totalValue }
-          val moneyIn = cashSales + colls
+          if (!hideMoney) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            val cutoff = SarimMetricsEngine.periodStart(analyticsPeriod)
+            val repTxPeriod = state.sales.filter {
+              it.isRepSale && it.dateEpoch >= cutoff && (activeAdminFilterRep == null || it.repName.equals(activeAdminFilterRep, ignoreCase = true))
+            }
+            val cashSales = repTxPeriod.filter { it.mode == "SALE" && it.paymentType == "CASH" }.sumOf { it.totalValue }
+            val credSales = repTxPeriod.filter { it.mode == "SALE" && it.paymentType == "CREDIT" }.sumOf { it.totalValue }
+            val colls = repTxPeriod.filter { it.mode == "COLLECTION" }.sumOf { it.amountReceived.takeIf { a -> a > 0.0 } ?: it.totalValue }
+            val moneyIn = cashSales + colls
 
-          SarimCard {
             Text(
               if (activeAdminFilterRep != null) "Analytics ($activeAdminFilterRep)" else "Analytics",
               color = palette.textPrimary,

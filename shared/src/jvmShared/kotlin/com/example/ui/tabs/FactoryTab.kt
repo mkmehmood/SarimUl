@@ -1,6 +1,7 @@
 package com.example.ui.tabs
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -164,8 +165,8 @@ fun FactoryTab(
   LazyColumn(
     state = listState,
     modifier = Modifier.fillMaxSize(),
-    contentPadding = PaddingValues(16.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+    contentPadding = SarimLayout.ScreenPadding,
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
     item { ShimmerHeading("Factory", fontSizeSp = 26) }
 
@@ -212,11 +213,16 @@ fun FactoryTab(
         }
 
         // Formula preview (flattened through sub-formulas, live cost + stock check, like the web tab)
-        Surface(
-          shape = MaterialTheme.shapes.large,
-          color = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.green, if (selectedFormula != null) 0.08f else 0f),
+        val previewAccent = if (selectedFormula != null) palette.green else palette.textMuted
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, previewAccent, if (selectedFormula != null) 0.08f else 0.03f))
+            .height(IntrinsicSize.Min),
         ) {
-          Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(previewAccent))
+          Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (selectedFormula == null) {
               Text(
                 "No formula selected. Choose a formula for a store in Store Manager first.",
@@ -345,49 +351,12 @@ fun FactoryTab(
       }
     }
 
-    // 2. Units Available Card (admin)
+    // 2. Units Available + Raw Material Inventory + Performance Summary (consolidated wide admin card)
     if (state.isAdmin) {
       item {
         val availFormula = availFormulas.firstOrNull { it.id == availFormulaId }
           ?: availFormulas.firstOrNull { JsonCodecs.decodeIngredients(it.ingredientsJson).isNotEmpty() }
           ?: availFormulas.firstOrNull()
-        if (availFormula == null) {
-          SarimCard {
-            Text("Units Available", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            FormulaChoice(emptyList(), null, testTagPrefix = "factory_avail_formula") {}
-          }
-          return@item
-        }
-        val fSum = snap?.formulaSummaries?.get(availFormula.id)
-        val unitWeight = fSum?.unitWeightKg ?: 0.0
-        val costPerUnit = fSum?.totalCostPerUnit ?: 0.0
-        val linkedStore = state.stores.firstOrNull { it.formulaId == availFormula.id }
-        val salePrice = linkedStore?.salePricePerKg ?: 400.0
-        val estProfitTotal = (availFormula.unitsAvailable * unitWeight * salePrice) - (availFormula.unitsAvailable * costPerUnit)
-
-        SarimCard {
-          Text("Units Available", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-          FormulaChoice(availFormulas, availFormula, testTagPrefix = "factory_avail_formula") { availFormulaId = it.id }
-          SarimFieldLabel("UNITS")
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SarimStatTile("Available", SarimFormat.formatQty(availFormula.unitsAvailable, 2), Modifier.weight(1f), palette.green)
-            SarimStatTile("Used", SarimFormat.formatQty(availFormula.unitsUsed, 2), Modifier.weight(1f), palette.amber)
-          }
-          SarimFieldLabel("OUTPUT")
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SarimStatTile("Quantity (kg)", SarimFormat.formatKg(availFormula.unitsAvailable * unitWeight), Modifier.weight(1f), palette.cyan)
-            SarimStatTile("Raw Used (kg)", SarimFormat.formatKg(availFormula.unitsUsed * unitWeight), Modifier.weight(1f), palette.purple)
-          }
-          SarimFieldLabel("COST & PROFIT")
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SarimStatTile("Per Unit", SarimFormat.formatRs(costPerUnit, false, hideMoney), Modifier.weight(1f), palette.red)
-            SarimStatTile("Est. Profit", SarimFormat.formatRs(estProfitTotal, false, hideMoney), Modifier.weight(1f), palette.emerald)
-          }
-        }
-      }
-
-      // 3. Raw Material Inventory
-      item {
         val sortedMats = remember(state.rawMaterials, invSort, invAsc) {
           val base = state.rawMaterials
           when (invSort) {
@@ -395,7 +364,41 @@ fun FactoryTab(
             InventorySort.TOTAL_VALUE -> if (invAsc) base.sortedBy { it.stockKg * it.avgCostPerKg } else base.sortedByDescending { it.stockKg * it.avgCostPerKg }
           }
         }
+        val cutoff = SarimMetricsEngine.periodStart(summaryPeriod)
+        val batches = state.factoryBatches.filter { it.dateEpoch >= cutoff }
+
         SarimCard {
+          Text("Units Available", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+          if (availFormula == null) {
+            FormulaChoice(emptyList(), null, testTagPrefix = "factory_avail_formula") {}
+          } else {
+            val fSum = snap?.formulaSummaries?.get(availFormula.id)
+            val unitWeight = fSum?.unitWeightKg ?: 0.0
+            val costPerUnit = fSum?.totalCostPerUnit ?: 0.0
+            val linkedStore = state.stores.firstOrNull { it.formulaId == availFormula.id }
+            val salePrice = linkedStore?.salePricePerKg ?: 400.0
+            val estProfitTotal = (availFormula.unitsAvailable * unitWeight * salePrice) - (availFormula.unitsAvailable * costPerUnit)
+
+            FormulaChoice(availFormulas, availFormula, testTagPrefix = "factory_avail_formula") { availFormulaId = it.id }
+            SarimFieldLabel("UNITS")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              SarimStatTile("Available", SarimFormat.formatQty(availFormula.unitsAvailable, 2), Modifier.weight(1f), palette.green)
+              SarimStatTile("Used", SarimFormat.formatQty(availFormula.unitsUsed, 2), Modifier.weight(1f), palette.amber)
+            }
+            SarimFieldLabel("OUTPUT")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              SarimStatTile("Quantity (kg)", SarimFormat.formatKg(availFormula.unitsAvailable * unitWeight), Modifier.weight(1f), palette.cyan)
+              SarimStatTile("Raw Used (kg)", SarimFormat.formatKg(availFormula.unitsUsed * unitWeight), Modifier.weight(1f), palette.purple)
+            }
+            SarimFieldLabel("COST & PROFIT")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              SarimStatTile("Per Unit", SarimFormat.formatRs(costPerUnit, false, hideMoney), Modifier.weight(1f), palette.red)
+              SarimStatTile("Est. Profit", SarimFormat.formatRs(estProfitTotal, false, hideMoney), Modifier.weight(1f), palette.emerald)
+            }
+          }
+
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
           Text("Raw Material Inventory", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
           SarimToggleGroup(
             options = InventorySort.entries,
@@ -438,14 +441,9 @@ fun FactoryTab(
             emptyTitle = "No raw materials yet",
             emptyHint = "Add a material from the menu to start tracking stock.",
           )
-        }
-      }
 
-      // 4. Performance Summary
-      item {
-        val cutoff = SarimMetricsEngine.periodStart(summaryPeriod)
-        val batches = state.factoryBatches.filter { it.dateEpoch >= cutoff }
-        SarimCard(tonalAccent = palette.cyan) {
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
           Text("Performance Summary", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
           SarimToggleGroup(TimePeriod.entries, summaryPeriod, { it.label }, { summaryPeriod = it })
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -463,12 +461,17 @@ fun FactoryTab(
             Text("MATERIALS BREAKDOWN (${state.rawMaterials.size})", color = palette.cyan, fontWeight = FontWeight.Bold)
           }
           AnimatedVisibility(visible = showMaterialsBreakdown) {
-            Surface(
-              shape = RoundedCornerShape(18.dp),
-              color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f))
+                .height(IntrinsicSize.Min),
             ) {
-              Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                state.rawMaterials.forEach { m ->
+              Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.cyan))
+              Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                state.rawMaterials.forEachIndexed { idx, m ->
+                  if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                   Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(m.name, color = palette.textMuted, fontSize = 12.sp)
                     Text("${SarimFormat.formatKg(m.stockKg)} in stock", color = palette.textPrimary, style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold))

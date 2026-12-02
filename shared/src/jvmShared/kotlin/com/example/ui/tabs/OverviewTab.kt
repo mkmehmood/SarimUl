@@ -92,25 +92,25 @@ fun OverviewTab(
 
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
-    contentPadding = PaddingValues(16.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+    contentPadding = SarimLayout.ScreenPadding,
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
     // 1. Header row + 3M / 6M / 12M
     item {
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
         Column {
-          ShimmerHeading("Overview", fontSizeSp = 26)
+          ShimmerHeading("Overview", fontSizeSp = 24)
           Text(
             "Updated ${SarimFormat.formatTime(state.lastUpdatedMillis)}",
             color = palette.textMuted,
             fontSize = 11.5.sp,
           )
         }
-        Box(modifier = Modifier.width(168.dp)) {
+        Box(modifier = Modifier.width(164.dp)) {
           SarimToggleGroup(
             options = OverviewRange.entries,
             selected = state.overviewRange,
@@ -122,8 +122,10 @@ fun OverviewTab(
       }
     }
 
-    // 2. KPI Grid (8 tiles in 2 columns, aligned with web overview-data.js; overview tiles do not navigate away)
+    // 2. Single Wide Card combining 8 KPI metrics + Right Now strip (no nested child cards)
     item {
+      val scheme = MaterialTheme.colorScheme
+      val dividerColor = scheme.outlineVariant.copy(alpha = 0.35f)
       val monthly = snap.monthlyRows
       val profitWave = monthly.map { it.netProfit }
       val salesWave = monthly.map { it.salesValue }
@@ -131,32 +133,32 @@ fun OverviewTab(
       val netCash = snap.cashIn - snap.cashOut
       val netCashWave = monthly.map { it.cashIn - it.cashOut }
 
-      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      SarimCard(tonalAccent = palette.green) {
+        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
           KpiWaveTile(
             title = "Net profit",
             value = SarimFormat.formatRs(snap.netProfit, privacyHidden = hideMoney),
             subLine = if (snap.prodValueTotal > 0.01) {
               "${String.format(Locale.US, "%.1f%%", snap.netProfit / snap.prodValueTotal * 100.0)} margin on ${SarimFormat.formatRs(snap.prodValueTotal, false, hideMoney)}"
-            } else {
-              ""
-            },
+            } else "",
             wave = profitWave,
             accent = if (snap.netProfit < 0.0) palette.red else palette.green,
             highlighted = true,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).padding(end = 6.dp),
           )
+          Box(Modifier.fillMaxHeight().width(1.dp).background(dividerColor))
           KpiWaveTile(
             title = "Sales",
             value = SarimFormat.formatRs(snap.salesTotal, privacyHidden = hideMoney),
             subLine = "${snap.salesCount} sale${if (snap.salesCount == 1) "" else "s"}",
             wave = salesWave,
             accent = palette.cyan,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).padding(start = 8.dp),
             testTag = "kpi_sales_tile",
           )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        HorizontalDivider(color = dividerColor)
+        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
           KpiWaveTile(
             title = "Produced (kg)",
             value = SarimFormat.formatKg(snap.producedKg),
@@ -167,70 +169,73 @@ fun OverviewTab(
             },
             wave = prodWave,
             accent = palette.purple,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).padding(end = 6.dp),
             testTag = "kpi_production_tile",
           )
+          Box(Modifier.fillMaxHeight().width(1.dp).background(dividerColor))
           KpiWaveTile(
             title = "Remaining (kg)",
             value = SarimFormat.formatKg(snap.remainingKg),
             subLine = "${SarimFormat.formatQty(snap.rangeInKg, 1)} in · ${SarimFormat.formatQty(snap.rangeSoldKg, 1)} sold",
             wave = emptyList(),
             accent = if (snap.remainingKg < 0.0) palette.red else palette.amber,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).padding(start = 8.dp),
             testTag = "kpi_remaining_tile",
           )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        HorizontalDivider(color = dividerColor)
+        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
           KpiWaveTile(
             title = "Net cash",
             value = SarimFormat.formatRs(netCash, privacyHidden = hideMoney),
             subLine = "In ${SarimFormat.formatRs(snap.cashIn, false, hideMoney)} · Out ${SarimFormat.formatRs(snap.cashOut, false, hideMoney)}",
             wave = netCashWave,
             accent = if (netCash < 0.0) palette.red else palette.green,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).padding(end = 6.dp),
             testTag = "kpi_ledger_tile",
           )
+          Box(Modifier.fillMaxHeight().width(1.dp).background(dividerColor))
           KpiWaveTile(
             title = "Expenses",
             value = SarimFormat.formatRs(snap.expensesTotal, privacyHidden = hideMoney),
             subLine = "",
             wave = monthly.map { it.expenses },
             accent = palette.amber,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).padding(start = 8.dp),
             testTag = "kpi_expenses_tile",
           )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        HorizontalDivider(color = dividerColor)
+        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
           KpiWaveTile(
             title = "Owed to you",
             value = SarimFormat.formatRs(snap.owedToYou, privacyHidden = hideMoney),
             subLine = "${snap.unpaidSalesCount} unreceived",
             wave = emptyList(),
             accent = palette.amber,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).padding(end = 6.dp),
             testTag = "kpi_owed_tile",
           )
+          Box(Modifier.fillMaxHeight().width(1.dp).background(dividerColor))
           KpiWaveTile(
             title = "Stock",
             value = SarimFormat.formatRs(snap.totalStockValue, privacyHidden = hideMoney),
             subLine = "${snap.stockItemsCount} material${if (snap.stockItemsCount == 1) "" else "s"}${if (snap.outOfStockCount > 0) " · ${snap.outOfStockCount} out" else ""}",
             wave = emptyList(),
             accent = palette.purple,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).padding(start = 8.dp),
             testTag = "kpi_inventory_tile",
           )
         }
-      }
-    }
-
-    // 3. "Right now" strip
-    item {
-      SarimCard(contentPadding = 12.dp) {
-        Text("RIGHT NOW", color = palette.textMuted, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        HorizontalDivider(color = dividerColor)
+        Text("RIGHT NOW", color = palette.textMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
           RightNowPill("Production", SarimFormat.formatKg(snap.todayProducedKg), palette.purple, Modifier.weight(1f))
+          Box(Modifier.fillMaxHeight().width(1.dp).background(dividerColor))
           RightNowPill("Sales", SarimFormat.formatRs(snap.todaySalesValue, false, hideMoney), palette.cyan, Modifier.weight(1f))
+          Box(Modifier.fillMaxHeight().width(1.dp).background(dividerColor))
           RightNowPill("In", SarimFormat.formatRs(snap.todayCashIn, false, hideMoney), palette.green, Modifier.weight(1f))
+          Box(Modifier.fillMaxHeight().width(1.dp).background(dividerColor))
           RightNowPill("Out", SarimFormat.formatRs(snap.todayCashOut, false, hideMoney), palette.red, Modifier.weight(1f))
         }
       }
@@ -279,12 +284,14 @@ fun OverviewTab(
       }
     }
 
-    // 5. Panel Content
-    when (state.prefs.activeOverviewPanel) {
-      OverviewPanel.SALES -> {
-        item {
-          val labels = snap.monthlyRows.map { it.monthLabel.take(3) }
-          SarimCard {
+    // 5. Panel Content consolidated into a single wide card per panel
+    item {
+      val scheme = MaterialTheme.colorScheme
+      val divColor = scheme.outlineVariant.copy(alpha = 0.35f)
+      SarimCard {
+        when (state.prefs.activeOverviewPanel) {
+          OverviewPanel.SALES -> {
+            val labels = snap.monthlyRows.map { it.monthLabel.take(3) }
             Text("Money trends", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             MultiLineTrendChart(
               labels = labels,
@@ -298,11 +305,9 @@ fun OverviewTab(
               ),
               privacyHidden = hideMoney,
             )
-          }
-        }
-        if (snap.monthlyRows.any { abs(it.netProfit) > 0.01 }) {
-          item {
-            SarimCard {
+
+            if (snap.monthlyRows.any { abs(it.netProfit) > 0.01 }) {
+              HorizontalDivider(color = divColor)
               Text("Net profit by month", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
               ColumnBarChart(
                 labels = snap.monthlyRows.map { it.monthLabel.take(3) },
@@ -310,10 +315,8 @@ fun OverviewTab(
                 colors = snap.monthlyRows.map { if (it.netProfit >= 0.0) palette.green else palette.red },
               )
             }
-          }
-        }
-        item {
-          SarimCard {
+
+            HorizontalDivider(color = divColor)
             Text("Sales by customer over time", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             val (cLabels, cSeries) = snap.salesByCustomerTrend
             if (cSeries.none { s -> s.values.any { abs(it) > 0.001 } }) {
@@ -321,10 +324,8 @@ fun OverviewTab(
             } else {
               MultiLineTrendChart(labels = cLabels, seriesList = cSeries, privacyHidden = hideMoney)
             }
-          }
-        }
-        item {
-          SarimCard {
+
+            HorizontalDivider(color = divColor)
             Text("Sales by store over time", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             val (sLabels, sSeries) = snap.salesByStoreTrend
             if (sSeries.none { s -> s.values.any { abs(it) > 0.001 } }) {
@@ -332,39 +333,25 @@ fun OverviewTab(
             } else {
               MultiLineTrendChart(labels = sLabels, seriesList = sSeries, privacyHidden = hideMoney)
             }
-          }
-        }
-        item {
-          SarimCard {
+
+            HorizontalDivider(color = divColor)
             Text("Stock movement (kg)", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             val movementBars = listOf(
               RankedBarItem("Sold", snap.rangeSoldKg, SarimFormat.formatKg(snap.rangeSoldKg)),
               RankedBarItem("Remaining", snap.remainingKg.coerceAtLeast(0.0), SarimFormat.formatKg(snap.remainingKg.coerceAtLeast(0.0))),
               RankedBarItem("Production + returns in", snap.rangeInKg, SarimFormat.formatKg(snap.rangeInKg)),
             ).filter { it.value > 0.001 }.sortedByDescending { it.value }
-            RankedHorizontalBars(
-              items = movementBars,
-              barColor = palette.amber,
-              emptyMessage = "No stock movement recorded in this range.",
-            )
-          }
-        }
-        item {
-          SarimCard {
+            RankedHorizontalBars(items = movementBars, barColor = palette.amber, emptyMessage = "No stock movement recorded in this range.")
+
+            HorizontalDivider(color = divColor)
             Text("Sold by customer (kg)", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             val custKgBars = remember(snap.soldByCustomerKg, hideMoney) {
               if (!hideMoney) snap.soldByCustomerKg
               else snap.soldByCustomerKg.map { it.copy(secondaryText = "${SarimFormat.formatKg(it.value)} · ${SarimFormat.formatRs(0.0, false, true)}") }
             }
-            RankedHorizontalBars(
-              items = custKgBars,
-              barColor = palette.amber,
-              emptyMessage = "No customer quantities recorded in this range.",
-            )
-          }
-        }
-        item {
-          SarimCard {
+            RankedHorizontalBars(items = custKgBars, barColor = palette.amber, emptyMessage = "No customer quantities recorded in this range.")
+
+            HorizontalDivider(color = divColor)
             Text("Who owes you", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             val owedSub = if (snap.unpaidSalesCount > 0) {
               "${snap.unpaidSalesCount} sale${if (snap.unpaidSalesCount == 1) "" else "s"}" +
@@ -385,35 +372,21 @@ fun OverviewTab(
               if (!hideMoney) snap.owedCustomers
               else snap.owedCustomers.map { it.copy(secondaryText = SarimFormat.formatRs(it.value, true, true)) }
             }
-            RankedHorizontalBars(
-              items = debtorBars,
-              barColor = palette.amber,
-              emptyMessage = "No outstanding customer balances.",
-            )
-          }
-        }
-        item {
-          SarimCard {
+            RankedHorizontalBars(items = debtorBars, barColor = palette.amber, emptyMessage = "No outstanding customer balances.")
+
+            HorizontalDivider(color = divColor)
             Text("Top customers", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             val topCustBars = remember(snap.topCustomers, hideMoney) {
               if (!hideMoney) snap.topCustomers
               else snap.topCustomers.map { it.copy(secondaryText = SarimFormat.formatRs(it.value, false, true)) }
             }
-            RankedHorizontalBars(
-              items = topCustBars,
-              barColor = palette.green,
-              emptyMessage = "No customer sales recorded in this range.",
-            )
-          }
-        }
-        item {
-          SarimCard {
+            RankedHorizontalBars(items = topCustBars, barColor = palette.green, emptyMessage = "No customer sales recorded in this range.")
+
+            HorizontalDivider(color = divColor)
             Text("Sales by store", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             RankedHorizontalBars(snap.salesByStore, palette.green, emptyMessage = "No store sales recorded in this range.")
-          }
-        }
-        item {
-          SarimCard {
+
+            HorizontalDivider(color = divColor)
             Text("Cash and credit sales", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             DonutShareChart(
               slices = listOf(
@@ -423,22 +396,16 @@ fun OverviewTab(
               centerLabel = "Split",
             )
           }
-        }
-      }
 
-      OverviewPanel.PRODUCTION -> {
-        item {
-          SarimCard {
+          OverviewPanel.PRODUCTION -> {
             Text("Production (kg)", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             ColumnBarChart(
               labels = snap.monthlyRows.map { it.monthLabel.take(3) },
               values = snap.monthlyRows.map { it.producedKg },
               colors = snap.monthlyRows.map { palette.purple },
             )
-          }
-        }
-        item {
-          SarimCard {
+
+            HorizontalDivider(color = divColor)
             Text("Production by formula over time", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             val (pfLabels, pfSeries) = snap.prodByFormulaTrend
             if (pfSeries.none { s -> s.values.any { abs(it) > 0.001 } }) {
@@ -446,10 +413,8 @@ fun OverviewTab(
             } else {
               MultiLineTrendChart(labels = pfLabels, seriesList = pfSeries, privacyHidden = false)
             }
-          }
-        }
-        item {
-          SarimCard {
+
+            HorizontalDivider(color = divColor)
             Text("Production by store over time", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             val (psLabels, psSeries) = snap.prodByStoreTrend
             if (psSeries.none { s -> s.values.any { abs(it) > 0.001 } }) {
@@ -457,10 +422,8 @@ fun OverviewTab(
             } else {
               MultiLineTrendChart(labels = psLabels, seriesList = psSeries, privacyHidden = false)
             }
-          }
-        }
-        item {
-          SarimCard {
+
+            HorizontalDivider(color = divColor)
             Text("Factory output (units)", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             if (snap.factoryOutputByMonth.any { it > 0.0 }) {
               ColumnBarChart(
@@ -471,28 +434,20 @@ fun OverviewTab(
             } else {
               Text("No factory batches recorded in this range.", color = palette.textMuted, fontSize = 12.5.sp)
             }
-          }
-        }
-        item {
-          SarimCard {
+
+            HorizontalDivider(color = divColor)
             Text("Production by formula", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             RankedHorizontalBars(snap.prodByFormula + snap.prodFormulaMoves, palette.cyan, emptyMessage = "No formula production recorded.")
-          }
-        }
-        item {
-          SarimCard {
+
+            HorizontalDivider(color = divColor)
             Text("Production by store", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             RankedHorizontalBars(snap.prodByStore + snap.prodStoreMoves, palette.cyan, emptyMessage = "No store production recorded in this range.")
-          }
-        }
-        item {
-          SarimCard {
+
+            HorizontalDivider(color = divColor)
             Text("Factory output by formula", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             RankedHorizontalBars(snap.factoryOutputByFormula, palette.purple, emptyMessage = "No factory output recorded.")
-          }
-        }
-        item {
-          SarimCard {
+
+            HorizontalDivider(color = divColor)
             Text("Formula cost per kg", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             val fBars = state.formulas
               .filter { !it.isDeleted }
@@ -507,12 +462,8 @@ fun OverviewTab(
               .sortedByDescending { it.value }
             RankedHorizontalBars(fBars, palette.purple, emptyMessage = "No formula costs calculated yet.")
           }
-        }
-      }
 
-      OverviewPanel.MONEY -> {
-        item {
-          SarimCard {
+          OverviewPanel.MONEY -> {
             Text("Cash in and out", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             MultiLineTrendChart(
               labels = snap.monthlyRows.map { it.monthLabel.take(3) },
@@ -523,10 +474,8 @@ fun OverviewTab(
               ),
               privacyHidden = hideMoney,
             )
-          }
-        }
-        item {
-          SarimCard {
+
+            HorizontalDivider(color = divColor)
             Text("Expenses by category", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             val expBars = remember(snap.expensesByCategory, hideMoney) {
               if (!hideMoney) snap.expensesByCategory
@@ -534,23 +483,17 @@ fun OverviewTab(
             }
             RankedHorizontalBars(expBars, palette.amber, emptyMessage = "No expenses recorded in this range.")
           }
-        }
-      }
 
-      OverviewPanel.STOCK -> {
-        item {
-          SarimCard {
+          OverviewPanel.STOCK -> {
             Text("Stock by value", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             val stockBars = remember(snap.stockByValue, hideMoney) {
               if (!hideMoney) snap.stockByValue
               else snap.stockByValue.map { it.copy(secondaryText = SarimFormat.formatRs(it.value, false, true)) }
             }
             RankedHorizontalBars(stockBars, palette.purple, emptyMessage = "No raw material stock on hand.")
-          }
-        }
-        item {
-          val oos = state.rawMaterials.filter { !it.isDeleted && !it.name.equals("CHORA", ignoreCase = true) && it.stockKg <= 0.001 }
-          SarimCard {
+
+            HorizontalDivider(color = divColor)
+            val oos = state.rawMaterials.filter { !it.isDeleted && !it.name.equals("CHORA", ignoreCase = true) && it.stockKg <= 0.001 }
             Text("Out of stock", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             if (oos.isEmpty()) {
               Text("All active raw materials have stock.", color = palette.green, fontSize = 13.sp)
@@ -560,14 +503,10 @@ fun OverviewTab(
               }
             }
           }
-        }
-      }
 
-      OverviewPanel.CHECKS -> {
-        val pa = snap.profitAudit
-        if (pa != null) {
-          item {
-            SarimCard {
+          OverviewPanel.CHECKS -> {
+            val pa = snap.profitAudit
+            if (pa != null) {
               val isLoss = pa.netProfit < 0.0
               Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Profit check", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -613,58 +552,36 @@ fun OverviewTab(
                   fontSize = 11.5.sp,
                 )
               }
-            }
-          }
 
-          item {
-            SarimCard {
+              HorizontalDivider(color = divColor)
               Text("Profit by month", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
               ColumnBarChart(
                 labels = pa.monthlyLabels,
                 values = pa.monthlyProfits,
                 colors = pa.monthlyProfits.map { if (it >= 0.0) palette.green else palette.red },
               )
-            }
-          }
 
-          if (pa.lossByCustomer.isNotEmpty() || pa.lossByStore.isNotEmpty()) {
-            item {
-              SarimCard {
+              if (pa.lossByCustomer.isNotEmpty() || pa.lossByStore.isNotEmpty()) {
+                HorizontalDivider(color = divColor)
                 Text("Loss by customer", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                RankedHorizontalBars(
-                  items = pa.lossByCustomer,
-                  barColor = palette.red,
-                  emptyMessage = "No customer losses in this period.",
-                )
-              }
-            }
-            item {
-              SarimCard {
+                RankedHorizontalBars(items = pa.lossByCustomer, barColor = palette.red, emptyMessage = "No customer losses in this period.")
+                HorizontalDivider(color = divColor)
                 Text("Loss by store", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                RankedHorizontalBars(
-                  items = pa.lossByStore,
-                  barColor = palette.amber,
-                  emptyMessage = "No store losses in this period.",
-                )
+                RankedHorizontalBars(items = pa.lossByStore, barColor = palette.amber, emptyMessage = "No store losses in this period.")
               }
-            }
-          }
 
-          if (pa.worstSales.isNotEmpty()) {
-            item {
-              SarimCard {
+              if (pa.worstSales.isNotEmpty()) {
+                HorizontalDivider(color = divColor)
                 Text("Biggest losses", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Text("Tap a losing sale to adjust its unit price.", color = palette.textMuted, fontSize = 11.5.sp)
-                val scheme = MaterialTheme.colorScheme
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                   pa.worstSales.forEachIndexed { idx, w ->
-                    Surface(
-                      shape = RoundedCornerShape(18.dp),
-                      color = lerp(scheme.surfaceContainerHigh, palette.red, 0.10f),
+                    if (idx > 0) HorizontalDivider(color = divColor)
+                    Row(
                       modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 52.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .testTag("overview_worst_loss_$idx")
                         .clickable {
                           val existing = snap.auditFindings.firstOrNull {
@@ -687,58 +604,53 @@ fun OverviewTab(
                             code = "sale_loss",
                           )
                           startSingleFix(targetFinding)
-                        },
+                        }
+                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                      horizontalArrangement = Arrangement.spacedBy(8.dp),
+                      verticalAlignment = Alignment.CenterVertically,
                     ) {
-                      Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                      ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                          Text(w.customerName, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                          Text(
-                            "${w.storeName} · ${SarimFormat.formatKg(w.quantityKg)} · ${SarimFormat.formatDate(w.dateEpoch)}",
-                            color = palette.textMuted,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                          )
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                          Text(
-                            "-${SarimFormat.formatRs(w.lossAmount, false, hideMoney)}",
-                            color = palette.red,
-                            style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
-                          )
-                          Text(
-                            "${SarimFormat.formatRs(w.pricePerKg, false, hideMoney)} vs ${SarimFormat.formatRs(w.costPerKg, false, hideMoney)}",
-                            color = palette.textMuted,
-                            fontSize = 10.5.sp,
-                          )
-                        }
+                      Box(Modifier.width(3.dp).height(28.dp).clip(RoundedCornerShape(50)).background(palette.red))
+                      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(w.customerName, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                          "${w.storeName} · ${SarimFormat.formatKg(w.quantityKg)} · ${SarimFormat.formatDate(w.dateEpoch)}",
+                          color = palette.textMuted,
+                          fontSize = 11.sp,
+                          maxLines = 1,
+                          overflow = TextOverflow.Ellipsis,
+                        )
+                      }
+                      Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                          "-${SarimFormat.formatRs(w.lossAmount, false, hideMoney)}",
+                          color = palette.red,
+                          style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                        )
+                        Text(
+                          "${SarimFormat.formatRs(w.pricePerKg, false, hideMoney)} vs ${SarimFormat.formatRs(w.costPerKg, false, hideMoney)}",
+                          color = palette.textMuted,
+                          fontSize = 10.5.sp,
+                        )
                       }
                     }
                   }
                 }
               }
+              HorizontalDivider(color = divColor)
             }
-          }
-        }
 
-        item {
-          val errs = snap.auditFindings.count { it.severity == "ERROR" }
-          val warns = snap.auditFindings.count { it.severity == "WARNING" }
-          val chipText = when {
-            errs > 0 -> "$errs errors"
-            warns > 0 -> "$warns warnings"
-            else -> "Clean"
-          }
-          val chipColor = when {
-            errs > 0 -> palette.red
-            warns > 0 -> palette.amber
-            else -> palette.green
-          }
-          SarimCard {
+            val errs = snap.auditFindings.count { it.severity == "ERROR" }
+            val warns = snap.auditFindings.count { it.severity == "WARNING" }
+            val chipText = when {
+              errs > 0 -> "$errs errors"
+              warns > 0 -> "$warns warnings"
+              else -> "Clean"
+            }
+            val chipColor = when {
+              errs > 0 -> palette.red
+              warns > 0 -> palette.amber
+              else -> palette.green
+            }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
               Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Data check", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -764,7 +676,6 @@ fun OverviewTab(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
               ) {
-                val scheme = MaterialTheme.colorScheme
                 snap.auditByCheck.forEach { group ->
                   val gColor = if (group.severity == "ERROR") palette.red else palette.amber
                   val isLinkGroup = group.code == "col_unapplied" || group.code == "link_orphan"
@@ -850,22 +761,24 @@ fun OverviewTab(
             if (snap.auditFindings.isEmpty()) {
               SarimCallout("No negative-margin sales, zero-weight batches, or stock anomalies detected.", palette.green)
             } else {
-              Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val scheme = MaterialTheme.colorScheme
-                snap.auditFindings.forEach { finding ->
+              Column(modifier = Modifier.fillMaxWidth()) {
+                snap.auditFindings.forEachIndexed { idx, finding ->
+                  if (idx > 0) HorizontalDivider(color = divColor)
                   key(finding.id) {
                     val sevColor = if (finding.severity == "ERROR") palette.red else palette.amber
-                    Surface(
-                      shape = RoundedCornerShape(22.dp),
-                      color = lerp(scheme.surfaceContainerHigh, sevColor, 0.12f),
+                    Row(
                       modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 56.dp)
-                        .clip(RoundedCornerShape(22.dp))
+                        .defaultMinSize(minHeight = 52.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .testTag("overview_finding_${finding.id}")
-                        .clickable { startSingleFix(finding) },
+                        .clickable { startSingleFix(finding) }
+                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                      horizontalArrangement = Arrangement.spacedBy(8.dp),
+                      verticalAlignment = Alignment.Top,
                     ) {
-                      Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                      Box(Modifier.padding(top = 3.dp).width(3.dp).height(30.dp).clip(RoundedCornerShape(50)).background(sevColor))
+                      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                           Text(finding.title, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, modifier = Modifier.weight(1f))
                           Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -890,60 +803,51 @@ fun OverviewTab(
               }
             }
           }
-        }
-      }
 
-      OverviewPanel.ACTIVITY -> {
-        item {
-          SarimCard {
+          OverviewPanel.ACTIVITY -> {
             Text("Recent activity", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             if (snap.recentActivity.isEmpty()) {
               Text("No activity recorded in this period.", color = palette.textMuted, fontSize = 12.5.sp)
             } else {
-              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val scheme = MaterialTheme.colorScheme
-                snap.recentActivity.forEach { act ->
+              Column(modifier = Modifier.fillMaxWidth()) {
+                snap.recentActivity.forEachIndexed { idx, act ->
+                  if (idx > 0) HorizontalDivider(color = divColor)
                   val tone = Color(act.toneHex)
                   val displayAmount = if (hideMoney && act.amountText.contains("Rs")) "Rs •••" else act.amountText
-                  Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = lerp(scheme.surfaceContainerHigh, tone, 0.09f),
+                  Row(
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).padding(vertical = 8.dp, horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                   ) {
-                    Row(
-                      modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp).padding(12.dp),
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                      Box(Modifier.width(3.5.dp).height(26.dp).clip(RoundedCornerShape(50)).background(tone.copy(alpha = 0.85f)))
-                      Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(tone))
-                      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(act.title, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${act.subtitle} · ${SarimFormat.formatDate(act.dateEpoch)}", color = palette.textMuted, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                      }
-                      Text(
-                        displayAmount,
-                        color = tone,
-                        style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
-                      )
+                    Box(Modifier.width(3.dp).height(24.dp).clip(RoundedCornerShape(50)).background(tone.copy(alpha = 0.85f)))
+                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(tone))
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                      Text(act.title, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                      Text("${act.subtitle} · ${SarimFormat.formatDate(act.dateEpoch)}", color = palette.textMuted, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                    Text(
+                      displayAmount,
+                      color = tone,
+                      style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                    )
                   }
                 }
               }
             }
-          }
-        }
-        item {
-          SarimCard {
+
+            HorizontalDivider(color = divColor)
             Text("Monthly summary", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              val scheme = MaterialTheme.colorScheme
-              snap.monthlyRows.reversed().forEach { row ->
+            Column(modifier = Modifier.fillMaxWidth()) {
+              snap.monthlyRows.reversed().forEachIndexed { idx, row ->
+                if (idx > 0) HorizontalDivider(color = divColor)
                 val netTone = if (row.netProfit >= 0) palette.green else palette.red
-                Surface(
-                  shape = RoundedCornerShape(20.dp),
-                  color = lerp(scheme.surfaceContainerHigh, netTone, 0.07f),
+                Row(
+                  modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 2.dp),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  verticalAlignment = Alignment.Top,
                 ) {
-                  Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                  Box(Modifier.padding(top = 3.dp).width(3.dp).height(34.dp).clip(RoundedCornerShape(50)).background(netTone))
+                  Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                       Text(row.monthLabel, color = palette.green, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                       SarimChip("Net ${SarimFormat.formatRs(row.netProfit, false, hideMoney)}", netTone)
@@ -1188,7 +1092,6 @@ private fun KpiWaveTile(
   onClick: (() -> Unit)? = null,
 ) {
   val palette = LocalSarimPalette.current
-  val scheme = MaterialTheme.colorScheme
   val deltaPct = if (wave.size >= 2 && abs(wave[wave.size - 2]) > 0.01) {
     val prev = wave[wave.size - 2]
     val curr = wave.last()
@@ -1196,62 +1099,57 @@ private fun KpiWaveTile(
   } else 0.0
 
   val source = remember { MutableInteractionSource() }
-  val (pressScale, pressCorner) = rememberExpressivePress(source, restCorner = 28.dp, pressedCorner = 18.dp, pressedScale = 0.97f)
-  val tileShape = RoundedCornerShape(pressCorner)
-  val tileColor = lerp(scheme.surfaceContainer, accent, if (highlighted) 0.16f else 0.07f)
-
-  Surface(
+  Column(
     modifier = modifier
-      .then(if (onClick != null) Modifier.graphicsLayer { scaleX = pressScale; scaleY = pressScale } else Modifier)
-      .clip(tileShape)
+      .padding(vertical = 4.dp)
       .let { m -> if (testTag != null) m.testTag(testTag) else m }
       .let { m -> if (onClick != null) m.clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick) else m },
-    shape = tileShape,
-    color = tileColor,
+    verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
-    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(title, color = palette.textMuted, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (deltaPct != 0.0) {
-          val up = deltaPct >= 0
-          val deltaColor = if (up) palette.green else palette.red
-          Surface(
-            shape = RoundedCornerShape(50),
-            color = deltaColor.copy(alpha = 0.16f),
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+      Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(Modifier.width(3.dp).height(11.dp).clip(RoundedCornerShape(50)).background(accent))
+        Text(title, color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
+      if (deltaPct != 0.0) {
+        val up = deltaPct >= 0
+        val deltaColor = if (up) palette.green else palette.red
+        Surface(
+          shape = RoundedCornerShape(50),
+          color = deltaColor.copy(alpha = 0.16f),
+        ) {
+          Row(
+            modifier = Modifier.padding(start = 2.dp, end = 5.dp, top = 1.dp, bottom = 1.dp),
+            verticalAlignment = Alignment.CenterVertically,
           ) {
-            Row(
-              modifier = Modifier.padding(start = 3.dp, end = 6.dp, top = 1.dp, bottom = 1.dp),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Icon(
-                imageVector = if (up) Icons.Rounded.ArrowDropUp else Icons.Rounded.ArrowDropDown,
-                contentDescription = if (up) "Up" else "Down",
-                tint = deltaColor,
-                modifier = Modifier.size(14.dp),
-              )
-              Text(
-                "${abs(deltaPct).toInt()}%",
-                color = deltaColor,
-                fontSize = 9.5.sp,
-                fontWeight = FontWeight.Bold,
-              )
-            }
+            Icon(
+              imageVector = if (up) Icons.Rounded.ArrowDropUp else Icons.Rounded.ArrowDropDown,
+              contentDescription = if (up) "Up" else "Down",
+              tint = deltaColor,
+              modifier = Modifier.size(13.dp),
+            )
+            Text(
+              "${abs(deltaPct).toInt()}%",
+              color = deltaColor,
+              fontSize = 9.5.sp,
+              fontWeight = FontWeight.Bold,
+            )
           }
         }
       }
-      Text(
-        value,
-        color = palette.textPrimary,
-        style = TabularNumberStyle.copy(fontSize = 17.5.sp, fontWeight = FontWeight.ExtraBold),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-      if (wave.size >= 2) {
-        SparklineWave(wave, accent)
-      }
-      if (subLine.isNotBlank()) {
-        Text(subLine, color = palette.textMuted, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      }
+    }
+    Text(
+      value,
+      color = if (highlighted) accent else palette.textPrimary,
+      style = TabularNumberStyle.copy(fontSize = 16.5.sp, fontWeight = FontWeight.ExtraBold),
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+    if (wave.size >= 2) {
+      SparklineWave(wave, accent)
+    }
+    if (subLine.isNotBlank()) {
+      Text(subLine, color = palette.textMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
   }
 }
@@ -1259,15 +1157,12 @@ private fun KpiWaveTile(
 @Composable
 private fun RightNowPill(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
   val palette = LocalSarimPalette.current
-  val scheme = MaterialTheme.colorScheme
-  Surface(
-    modifier = modifier,
-    shape = RoundedCornerShape(20.dp),
-    color = lerp(scheme.surfaceContainerHigh, color, 0.12f),
+  Column(
+    modifier = modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(2.dp),
   ) {
-    Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      Text(label, color = palette.textMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      Text(value, color = color, style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
+    Text(label, color = palette.textMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(value, color = color, style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }
