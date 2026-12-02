@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.MainTab
 import com.example.data.model.StandaloneScreen
+import com.example.ui.components.LocalTopBarInset
 import com.example.ui.components.SarimPlatformUiHooks
 import com.example.ui.components.ShimmerHeading
 import com.example.ui.navigation.SarimNavAction
@@ -308,10 +309,16 @@ fun AppShell(
         }
       },
     ) { innerPadding ->
+      // On the phone's primary tabs the translucent bar floats over the content (list rows scroll beneath it).
+      val overlayTopBar = !showDesktopHeaderActions && isPrimaryHeader && currentRoute != SarimRoute.Ledger.route
+      val bodyPadding = if (overlayTopBar) {
+        PaddingValues(bottom = innerPadding.calculateBottomPadding())
+      } else innerPadding
+      CompositionLocalProvider(LocalTopBarInset provides if (overlayTopBar) innerPadding.calculateTopPadding() else 0.dp) {
       BoxWithConstraints(
         modifier = Modifier
           .fillMaxSize()
-          .padding(innerPadding)
+          .padding(bodyPadding)
           .consumeWindowInsets(innerPadding),
       ) {
         val showSideRail = maxWidth >= 880.dp
@@ -346,6 +353,7 @@ fun AppShell(
             }
           }
         }
+      }
       }
     }
   }

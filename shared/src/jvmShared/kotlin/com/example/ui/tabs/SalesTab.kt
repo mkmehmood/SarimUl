@@ -222,7 +222,7 @@ fun SalesTab(
   LazyColumn(
     state = listState,
     modifier = Modifier.fillMaxSize(),
-    contentPadding = SarimLayout.ScreenPadding,
+    contentPadding = sarimTabContentPadding(),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
     item { ShimmerHeading("Sales", fontSizeSp = 26) }

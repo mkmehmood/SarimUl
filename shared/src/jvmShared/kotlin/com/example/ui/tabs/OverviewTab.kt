@@ -92,7 +92,7 @@ fun OverviewTab(
 
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
-    contentPadding = SarimLayout.ScreenPadding,
+    contentPadding = sarimTabContentPadding(),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
     // 1. Header row + 3M / 6M / 12M

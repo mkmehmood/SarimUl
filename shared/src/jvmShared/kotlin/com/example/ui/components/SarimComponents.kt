@@ -107,6 +107,18 @@ object SarimLayout {
   val CardHorizontalPadding = 12.dp
 }
 
+/** Height of the translucent top bar that content scrolls underneath; 0.dp when the bar is not an overlay. */
+val LocalTopBarInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
+/** Tab list padding: same as [SarimLayout.ScreenPadding] plus room for the overlay top bar, so rows start below it and scroll beneath it. */
+@androidx.compose.runtime.Composable
+fun sarimTabContentPadding(): PaddingValues = PaddingValues(
+  start = SarimLayout.ScreenHorizontal,
+  end = SarimLayout.ScreenHorizontal,
+  top = SarimLayout.ScreenVertical + LocalTopBarInset.current,
+  bottom = SarimLayout.ScreenVertical,
+)
+
 @Composable
 fun SarimCard(
   modifier: Modifier = Modifier,
