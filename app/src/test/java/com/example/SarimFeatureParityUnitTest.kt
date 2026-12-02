@@ -347,14 +347,51 @@ class SarimFeatureParityUnitTest {
 
     val text = ProductionPhotoSharer.formatSummaryText(entries, privacyHidden = false)
     assertEquals(
-      "Date: 2025-06-15\nGross Weight: 54 kg\nContainer: 4 kg\nNet Weight: 50 kg\nTotal Value: Rs 20,000",
+      "*GULL AND ZUBAIR NASWAR DEALERS*\n\n" +
+        "📅 2025-06-15\n⚖️ Gross: 54 kg\n📦 Container: 4 kg\n✅ Net: *50 kg*\n💰 Value: *Rs 20,000*",
       text,
     )
     assertFalse(text.contains("Zubair"))
 
     val hidden = ProductionPhotoSharer.formatSummaryText(entries, privacyHidden = true)
-    assertFalse(hidden.contains("Total Value"))
+    assertFalse(hidden.contains("Value"))
     assertFalse(hidden.contains("Zubair"))
+  }
+
+  @Test
+  fun productionCaptionCard_hasTilesAndTotalStripWithoutStoreName() {
+    val entry = ProductionEntryEntity(
+      id = "prod_card",
+      dateEpoch = 1_750_000_000_000L,
+      storeKey = "zubair",
+      storeName = "Zubair Store",
+      formulaId = "f1",
+      formulaName = "Standard",
+      grossWeightKg = 52.5,
+      containerWeightKg = 2.5,
+      netWeightKg = 50.0,
+      formulaUnitsUsed = 1.0,
+      formulaUnitCost = 10000.0,
+      totalFormulaCost = 10000.0,
+      costPerKg = 200.0,
+      salePricePerKg = 400.0,
+      profitPerKg = 200.0,
+      totalValue = 20000.0,
+      totalProfit = 10000.0,
+      photoUrisJson = "[\"content://media/1\"]",
+      dateStr = "2025-06-15",
+    )
+    val group = SarimProductionCaptions.groupByDayAndStore(listOf(entry)).first()
+
+    val card = SarimProductionCaptions.buildCaptionCard(group, privacyHidden = false)
+    assertEquals("GULL AND ZUBAIR NASWAR DEALERS", card.title)
+    assertEquals("2025-06-15", card.date)
+    assertEquals(listOf("Gross", "Container", "Net"), card.stats.map { it.label })
+    assertEquals(listOf("Net"), card.stats.filter { it.emphasized }.map { it.label })
+    assertEquals("Rs 20,000", card.total?.value)
+    assertFalse(card.stats.any { it.value.contains("Zubair") })
+
+    assertEquals(null, SarimProductionCaptions.buildCaptionCard(group, privacyHidden = true).total)
   }
 
   @Test

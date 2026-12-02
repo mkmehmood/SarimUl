@@ -10,6 +10,27 @@ object SarimProductionCaptions {
   /** One caption row: a muted [label] on the left and a bold [value] on the right. */
   data class CaptionRow(val label: String, val value: String, val emphasized: Boolean = false)
 
+  /**
+   * Redesigned photo caption: business [title] and [date] on top, a tile per weight stat ([stats]: Gross,
+   * Container, Net — Net emphasised) and, unless redacted, a full-width [total] value strip. No store name.
+   */
+  data class CaptionCard(
+    val title: String,
+    val date: String,
+    val stats: List<CaptionRow>,
+    val total: CaptionRow?,
+  )
+
+  fun buildCaptionCard(group: DayStoreGroup, privacyHidden: Boolean): CaptionCard {
+    val rows = buildCaptionRows(group, privacyHidden)
+    return CaptionCard(
+      title = BUSINESS_TITLE,
+      date = group.dateLabel,
+      stats = rows.filter { it.label == "Gross" || it.label == "Container" || it.label == "Net" },
+      total = rows.firstOrNull { it.label == "Value" },
+    )
+  }
+
   /** All entries of one store on one day (returns are kept apart), shared as a single captioned unit. */
   data class DayStoreGroup(
     val dateLabel: String,
@@ -41,7 +62,7 @@ object SarimProductionCaptions {
       add(CaptionRow("Container", SarimFormat.formatKg(group.containerWeightKg)))
       add(CaptionRow("Net", SarimFormat.formatKg(group.netWeightKg), emphasized = true))
       if (!privacyHidden) {
-        add(CaptionRow("Value", SarimFormat.formatRs(group.totalValue, false, false), emphasized = true))
+        add(CaptionRow("Value", SarimFormat.formatRs(group.totalValue, true, false), emphasized = true))
       }
     }
 
@@ -50,19 +71,32 @@ object SarimProductionCaptions {
     buildCaptionRows(groupByDayAndStore(listOf(entry)).first(), privacyHidden)
 
   /**
-   * Text copied alongside the shared photos (port of web `shareProdPhotos` details): one block per store/day
-   * with Date, Gross Weight, Container, Net Weight and, unless redacted, Total Value. Never the store name.
+   * Message shared with the photos (WhatsApp-friendly): bold business header, then one block per store/day with
+   * Date, Gross, Container, Net and (unless redacted) Value, and a grand total when several days are shared.
+   * Never the store name.
    */
-  fun buildSummaryText(entries: List<ProductionEntryEntity>, privacyHidden: Boolean): String =
-    groupByDayAndStore(entries).joinToString("\n\n") { g ->
+  fun buildSummaryText(entries: List<ProductionEntryEntity>, privacyHidden: Boolean): String {
+    val groups = groupByDayAndStore(entries)
+    if (groups.isEmpty()) return ""
+    val blocks = groups.map { g ->
       buildList {
-        add("Date: ${g.dateLabel}")
-        add("Gross Weight: ${SarimFormat.formatKg(g.grossWeightKg)}")
-        add("Container: ${SarimFormat.formatKg(g.containerWeightKg)}")
-        add("Net Weight: ${SarimFormat.formatKg(g.netWeightKg)}")
-        if (!privacyHidden) add("Total Value: ${SarimFormat.formatRs(g.totalValue, true, false)}")
+        add("📅 ${g.dateLabel}")
+        add("⚖️ Gross: ${SarimFormat.formatKg(g.grossWeightKg)}")
+        add("📦 Container: ${SarimFormat.formatKg(g.containerWeightKg)}")
+        add("✅ Net: *${SarimFormat.formatKg(g.netWeightKg)}*")
+        if (!privacyHidden) add("💰 Value: *${SarimFormat.formatRs(g.totalValue, true, false)}*")
       }.joinToString("\n")
     }
+    return buildList {
+      add("*$BUSINESS_TITLE*")
+      add("")
+      add(blocks.joinToString("\n──────────\n"))
+      if (groups.size > 1) {
+        add("")
+        add("Σ ${groups.size} days · Net *${SarimFormat.formatKg(groups.sumOf { it.netWeightKg })}*")
+      }
+    }.joinToString("\n")
+  }
 
   /** Plain-text form of [buildCaptionRows] ("Label: value"), without the business title or store name. */
   fun buildCaptionLines(entry: ProductionEntryEntity, privacyHidden: Boolean): List<String> =
