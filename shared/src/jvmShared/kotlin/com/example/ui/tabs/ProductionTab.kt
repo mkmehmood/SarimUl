@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Scale
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -682,82 +683,56 @@ viewModel.launchSafely(
     }
   }
 
-  // One sheet per store per day: a day with several entries opens a combined sheet (totals, one View + one
-  // Share row covering every photo of the day), with the individual entries listed for edit / delete.
   pickGroup?.let { g ->
-    val withPhotos = g.entries.filter { JsonCodecs.decodeStrings(it.photoUrisJson).isNotEmpty() }
-    val groupPhotos = withPhotos.flatMap { JsonCodecs.decodeStrings(it.photoUrisJson) }
-    val first = g.entries.first()
-    val gNet = g.netWeightKg
-    val gCostPerKg = if (gNet > 0.0001) g.totalFormulaCost / gNet else 0.0
-    val gSalePerKg = if (gNet > 0.0001) g.totalValue / gNet else 0.0
-    SarimRecordBottomSheet(
-      title = first.storeName,
-      subtitle = "${SarimFormat.formatDate(g.dateEpoch)} · ${g.entries.size} entries",
-      amountText = SarimFormat.formatKg(gNet),
-      amountColor = storeColorForKey(first.storeKey, palette.isDark),
-      badgeText = SarimFormat.formatRs(g.totalProfit, false, hideMoney),
-      badgeColor = if (g.totalProfit >= 0) palette.green else palette.red,
-      metrics = listOf(
-        "Entries" to "${g.entries.size}",
-        "Gross Weight" to SarimFormat.formatKg(g.grossWeightKg),
-        "Container Weight" to SarimFormat.formatKg(g.containerWeightKg),
-        "Net Weight" to SarimFormat.formatKg(gNet),
-        "Formula Units Used" to SarimFormat.formatQty(g.formulaUnitsUsed, 2),
-        "Cost / kg" to SarimFormat.formatRs(gCostPerKg, true, hideMoney),
-        "Sale / kg" to SarimFormat.formatRs(gSalePerKg, true, hideMoney),
-        "Total Cost" to SarimFormat.formatRs(g.totalFormulaCost, false, hideMoney),
-        "Total Value" to SarimFormat.formatRs(g.totalValue, false, hideMoney),
-        "Total Profit" to SarimFormat.formatRs(g.totalProfit, false, hideMoney),
-      ),
-      extraContent = {
-        if (groupPhotos.isNotEmpty()) {
-          Row(
+    SarimGlassDialogShell(
+      tone = DialogTone.CONFIRM,
+      icon = Icons.Rounded.Scale,
+      title = g.entries.first().storeName,
+      chipLabel = "Entries",
+      subtitle = "${SarimFormat.formatDate(g.dateEpoch)} · ${g.entries.size} records",
+      onDismiss = { pickGroup = null },
+      footerContent = {
+        val withPhotos = g.entries.filter { JsonCodecs.decodeStrings(it.photoUrisJson).isNotEmpty() }
+        val totalPhotos = withPhotos.sumOf { JsonCodecs.decodeStrings(it.photoUrisJson).size }
+        if (totalPhotos > 0) {
+          SarimGlassDialogButton(
+            text = "Share all $totalPhotos photo(s)",
+            solid = true,
+            tone = DialogTone.CONFIRM,
+            onClick = {
+              pickGroup = null
+              scope.launch {
+                viewModel.postStatus("Preparing captioned photos…")
+                SarimProductionPhotoShare.share(withPhotos, hideMoney) { viewModel.repository.photoData(it) }.fold(
+                  onSuccess = { (count, outcome) ->
+                    if (outcome == ShareOutcome.FAILED) {
+                      viewModel.postStatus("Unable to open the share sheet")
+                    } else {
+                      viewModel.postStatus("Shared $count captioned photo(s) — summary copied to clipboard")
+                    }
+                  },
+                  onFailure = { err ->
+                    viewModel.postStatus(err.localizedMessage ?: "Failed to prepare captioned photos")
+                  },
+                )
+              }
+            },
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            HistorySheetButton(
-              text = "View ${groupPhotos.size}",
-              kind = SheetButtonKind.SECONDARY,
-              icon = Icons.Rounded.Visibility,
-              modifier = Modifier.weight(1f),
-              testTag = "prod_view_photos_btn",
-              onClick = {
-                pickGroup = null
-                viewModel.openPhotoViewer(groupPhotos, 0)
-              },
-            )
-            HistorySheetButton(
-              text = "Share ${groupPhotos.size}",
-              kind = SheetButtonKind.SECONDARY,
-              icon = Icons.Rounded.Share,
-              modifier = Modifier.weight(1f),
-              testTag = "prod_share_group_photos_btn",
-              onClick = {
-                pickGroup = null
-                scope.launch {
-                  viewModel.postStatus("Preparing captioned photos…")
-                  SarimProductionPhotoShare.share(withPhotos, hideMoney) { viewModel.repository.photoData(it) }.fold(
-                    onSuccess = { (count, outcome) ->
-                      if (outcome == ShareOutcome.FAILED) {
-                        viewModel.postStatus("Unable to open the share sheet")
-                      } else {
-                        viewModel.postStatus("Shared $count captioned photo(s) — summary copied to clipboard")
-                      }
-                    },
-                    onFailure = { err ->
-                      viewModel.postStatus(err.localizedMessage ?: "Failed to prepare captioned photos")
-                    },
-                  )
-                }
-              },
-            )
-          }
+            testTag = "prod_share_group_photos_btn",
+          )
         }
-        Text("Entries — tap one to edit or delete", color = palette.textMuted, fontSize = 12.sp)
+        SarimGlassDialogButton(
+          text = "Close",
+          solid = false,
+          tone = DialogTone.CONFIRM,
+          onClick = { pickGroup = null },
+          modifier = Modifier.fillMaxWidth(),
+        )
+      },
+    ) {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val scheme = MaterialTheme.colorScheme
         g.entries.forEachIndexed { i, e ->
-          val n = JsonCodecs.decodeStrings(e.photoUrisJson).size
           Surface(
             modifier = Modifier
               .fillMaxWidth()
@@ -781,7 +756,7 @@ viewModel.launchSafely(
                 )
                 Text(
                   "${e.timeStr.ifBlank { "—" }} · ${SarimFormat.formatKg(e.netWeightKg)}" +
-                    if (n > 0) " · $n photo(s)" else "",
+                    JsonCodecs.decodeStrings(e.photoUrisJson).size.let { n -> if (n > 0) " · $n photo(s)" else "" },
                   color = palette.textMuted,
                   fontSize = 12.sp,
                 )
@@ -790,9 +765,8 @@ viewModel.launchSafely(
             }
           }
         }
-      },
-      onDismiss = { pickGroup = null },
-    )
+      }
+    }
   }
 
   sheetEntry?.let { p ->
