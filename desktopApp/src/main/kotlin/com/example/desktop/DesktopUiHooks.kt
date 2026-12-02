@@ -1,27 +1,46 @@
 package com.example.desktop
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.JsonCodecs
 import com.example.data.local.ProductionEntryEntity
+import com.example.ui.components.AuthSignInOutcome
+import com.example.ui.components.SarimAuthController
+import com.example.ui.components.SarimCallout
+import com.example.ui.components.SarimGlassDialogShell
 import com.example.ui.components.SarimPhotoAttachments
 import com.example.ui.components.SarimPlatformUiHooks
+import com.example.ui.components.SarimPrimaryButton
+import com.example.ui.components.SarimSecondaryButton
+import com.example.ui.components.SarimTextField
 import com.example.ui.theme.LocalSarimPalette
-import com.example.util.SarimFormat
+import com.example.util.AppLockGuard
+import com.example.util.DialogTone
 import com.example.util.SarimProductionCaptions
 import com.example.util.SarimProductionPhotoShare
 import com.example.util.ShareOutcome
@@ -34,17 +53,218 @@ import java.awt.Graphics2D
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.URI
 import java.util.Base64
+import javax.imageio.IIOImage
 import javax.imageio.ImageIO
+import javax.imageio.ImageWriteParam
+import javax.imageio.stream.MemoryCacheImageOutputStream
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Installs desktop file dialogs, OSM route map, photo picker, production photo export, and backup persistence. */
-fun installDesktopPlatformUiHooks(home: File = File(System.getProperty("user.home"), ".sarim")) {
+private class DesktopBackEntry(var enabled: Boolean, var onBack: () -> Unit)
+private val desktopBackStack = mutableListOf<DesktopBackEntry>()
+
+/** Dispatches Esc / desktop navigation back to the innermost active composable handler. */
+fun dispatchDesktopBack(): Boolean {
+  val target = desktopBackStack.lastOrNull { it.enabled } ?: return false
+  target.onBack()
+  return true
+}
+
+/**
+ * Installs desktop file dialogs, OSM route map, multi-photo picker & 1280px JPEG compressor,
+ * production photo export, LIFO back stack, splash lock verification, brand artwork, and backup persistence.
+ */
+fun installDesktopPlatformUiHooks(
+  home: File = File(System.getProperty("user.home"), ".sarim"),
+  prefs: DesktopPrefs? = null,
+  cloud: DesktopFirebaseCloudBackend? = null,
+) {
+  SarimPlatformUiHooks.showHeaderBackButton = true
+
+  SarimPlatformUiHooks.platformBackHandler = { enabled, onBack ->
+    val entry = remember { DesktopBackEntry(enabled, onBack) }
+    entry.enabled = enabled
+    entry.onBack = onBack
+    DisposableEffect(entry) {
+      desktopBackStack.add(entry)
+      onDispose { desktopBackStack.remove(entry) }
+    }
+  }
+
+  val cachedLogo = runCatching {
+    DesktopFonts::class.java.getResourceAsStream("/brand_logo.jpg")
+      ?.use { ImageIO.read(it)?.toComposeImageBitmap() }
+      ?: Thread.currentThread().contextClassLoader.getResourceAsStream("brand_logo.jpg")
+        ?.use { ImageIO.read(it)?.toComposeImageBitmap() }
+  }.getOrNull()
+
+  SarimPlatformUiHooks.brandLogo = cachedLogo?.let { img ->
+    { modifier ->
+      val painter = remember(img) { BitmapPainter(img) }
+      Image(
+        painter = painter,
+        contentDescription = "Gull And Zubair Naswar Dealers",
+        contentScale = ContentScale.Fit,
+        modifier = modifier,
+      )
+    }
+  }
+
+  SarimPlatformUiHooks.rememberAuthController = { backend, onAuthSuccess ->
+    val currentOnAuthSuccess by rememberUpdatedState(onAuthSuccess)
+    remember(backend, prefs) {
+      SarimAuthController(
+        supportsGoogleSignIn = false,
+        attemptAutoSignIn = {},
+        signInWithEmailPassword = { email, password ->
+          backend.signInWithCredentials(email.trim(), password).fold(
+            onSuccess = { user ->
+              prefs?.saveLockSecret(user.uid, password)
+              currentOnAuthSuccess(user)
+              AuthSignInOutcome.Success
+            },
+            onFailure = { err ->
+              AuthSignInOutcome.Failure(err.message ?: "Sign-in failed.")
+            },
+          )
+        },
+        signInWithGoogle = null,
+        sendPasswordReset = { targetEmail -> backend.sendPasswordReset(targetEmail) },
+      )
+    }
+  }
+
+  SarimPlatformUiHooks.rememberSplashUnlockController = { locked, onUnlocked ->
+    var promptVisible by remember(locked) { mutableStateOf(locked) }
+    var password by remember(locked) { mutableStateOf("") }
+    var passwordVisible by remember(locked) { mutableStateOf(false) }
+    var errorMsg by remember(locked) { mutableStateOf("") }
+    var busy by remember(locked) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val currentOnUnlocked by rememberUpdatedState(onUnlocked)
+    val palette = LocalSarimPalette.current
+
+    if (locked && promptVisible) {
+      val activeUser = cloud?.currentSyncUser()
+      val uid = activeUser?.uid.orEmpty()
+      val emailLabel = activeUser?.email?.takeIf { it.isNotBlank() } ?: "signed-in account"
+
+      val submitUnlock: () -> Unit = {
+        if (!busy) {
+          errorMsg = ""
+          when {
+            password.isEmpty() -> {
+              errorMsg = "Enter your account password to unlock."
+            }
+            prefs != null && prefs.hasLockSecret(uid) -> {
+              if (prefs.verifyLockSecret(uid, password)) {
+                promptVisible = false
+                password = ""
+                currentOnUnlocked()
+              } else {
+                errorMsg = "Incorrect password."
+              }
+            }
+            cloud != null -> {
+              busy = true
+              scope.launch {
+                val res = cloud.verifyCurrentUserPassword(password)
+                busy = false
+                res.fold(
+                  onSuccess = {
+                    if (uid.isNotBlank()) prefs?.saveLockSecret(uid, password)
+                    promptVisible = false
+                    password = ""
+                    currentOnUnlocked()
+                  },
+                  onFailure = { err ->
+                    errorMsg = err.message ?: "Unable to verify password while offline."
+                  },
+                )
+              }
+            }
+            else -> {
+              promptVisible = false
+              currentOnUnlocked()
+            }
+          }
+        }
+      }
+
+      SarimGlassDialogShell(
+        tone = DialogTone.CONFIRM,
+        icon = Icons.Rounded.Lock,
+        title = "App Locked",
+        chipLabel = "SECURITY",
+        subtitle = "Verify $emailLabel to resume your workspace",
+        dismissOnClickOutside = false,
+        containerTestTag = "desktop_unlock_dialog",
+        onDismiss = { promptVisible = false },
+        footerContent = {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            SarimSecondaryButton(
+              text = "Hide",
+              onClick = { promptVisible = false },
+              modifier = Modifier.weight(1f),
+              testTag = "desktop_unlock_hide",
+            )
+            SarimPrimaryButton(
+              text = if (busy) "Verifying..." else "Unlock",
+              enabled = !busy,
+              onClick = submitUnlock,
+              modifier = Modifier.weight(1.6f),
+              testTag = "desktop_unlock_submit",
+            )
+          }
+        },
+        bodyContent = {
+          SarimTextField(
+            value = password,
+            onValueChange = { password = it; errorMsg = "" },
+            label = "Account Password",
+            placeholder = "Enter your password",
+            leadingIcon = Icons.Rounded.Lock,
+            keyboardType = KeyboardType.Password,
+            isPassword = true,
+            passwordVisible = passwordVisible,
+            trailingContent = {
+              IconButton(
+                onClick = { passwordVisible = !passwordVisible },
+                modifier = Modifier.minimumInteractiveComponentSize(),
+              ) {
+                Icon(
+                  imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                  contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                  tint = palette.textMuted,
+                )
+              }
+            },
+            testTag = "desktop_unlock_password",
+          )
+          if (errorMsg.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            SarimCallout(text = errorMsg, toneColor = palette.red)
+          }
+        },
+      )
+    }
+
+    remember(locked) {
+      {
+        if (locked) promptVisible = true
+      }
+    }
+  }
+
   SarimPhotoAttachments.bar = { photoUris, onAddUris, onClearAll, onViewPhotos, modifier, onError, compact ->
     DesktopPhotoAttachmentBar(photoUris, onAddUris, onClearAll, onViewPhotos, modifier, onError, compact)
   }
@@ -76,6 +296,7 @@ fun installDesktopPlatformUiHooks(home: File = File(System.getProperty("user.hom
         scope.launch {
           val picked = withContext(Dispatchers.IO) {
             runCatching {
+              AppLockGuard.suppressFor()
               val dialog = FileDialog(null as Frame?, "Select Encrypted Backup (.gznd)", FileDialog.LOAD).apply {
                 file = "*.gznd;*.gnzd"
                 isVisible = true
@@ -111,6 +332,7 @@ fun installDesktopPlatformUiHooks(home: File = File(System.getProperty("user.hom
               val targetFile = if (preferDownloads) {
                 File(home, "backups").apply { mkdirs() }.let { File(it, name) }
               } else {
+                AppLockGuard.suppressFor()
                 val dialog = FileDialog(null as Frame?, "Save Backup File", FileDialog.SAVE).apply {
                   file = name
                   isVisible = true
@@ -138,6 +360,7 @@ fun installDesktopPlatformUiHooks(home: File = File(System.getProperty("user.hom
 
   SarimPlatformUiHooks.shareBackupBytes = { fileName, bytes, _ ->
     runCatching {
+      AppLockGuard.suppressFor()
       val dir = File(home, "exports").apply { mkdirs() }
       val file = File(dir, fileName).apply { writeBytes(bytes) }
       runCatching {
@@ -208,6 +431,7 @@ private suspend fun shareDesktopCaptionedPhotos(
       "The saved photo(s) could not be read on this computer. Re-attach the photo and try again."
     }
     runCatching {
+      AppLockGuard.suppressFor()
       if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
         Desktop.getDesktop().open(if (outFiles.size == 1) outFiles.first() else exportDir)
       }
@@ -233,6 +457,45 @@ private fun decodeDesktopImage(uriOrData: String): BufferedImage? = runCatching 
   }
 }.getOrNull()
 
+/** Matches Android [PhotoStore.toDataUrl] (max 1280px, JPEG 75% quality) so photos stay compact in Room & Firestore. */
+private fun compressPhotoToDataUrl(file: File): String? = runCatching {
+  val src = ImageIO.read(file) ?: return@runCatching null
+  val maxDim = 1280
+  val longest = maxOf(src.width, src.height).coerceAtLeast(1)
+  val scale = if (longest > maxDim) maxDim.toDouble() / longest else 1.0
+  val w = (src.width * scale).roundToInt().coerceAtLeast(1)
+  val h = (src.height * scale).roundToInt().coerceAtLeast(1)
+  val rgb = BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
+  val g = rgb.createGraphics()
+  try {
+    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+    g.color = AwtColor.WHITE
+    g.fillRect(0, 0, w, h)
+    g.drawImage(src, 0, 0, w, h, null)
+  } finally {
+    g.dispose()
+  }
+  val baos = ByteArrayOutputStream()
+  val writer = ImageIO.getImageWritersByFormatName("jpeg").asSequence().firstOrNull()
+  if (writer != null) {
+    try {
+      val param = writer.defaultWriteParam.apply {
+        compressionMode = ImageWriteParam.MODE_EXPLICIT
+        compressionQuality = 0.75f
+      }
+      MemoryCacheImageOutputStream(baos).use { mcios ->
+        writer.output = mcios
+        writer.write(null, IIOImage(rgb, null, null), param)
+      }
+    } finally {
+      writer.dispose()
+    }
+  } else {
+    ImageIO.write(rgb, "jpg", baos)
+  }
+  "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(baos.toByteArray())
+}.getOrNull()
+
 private fun renderDesktopCaptionedImage(src: BufferedImage, card: SarimProductionCaptions.CaptionCard): BufferedImage {
   val targetW = src.width.coerceAtMost(1280).coerceAtLeast(480)
   val scale = targetW.toFloat() / src.width.toFloat().coerceAtLeast(1f)
@@ -242,14 +505,12 @@ private fun renderDesktopCaptionedImage(src: BufferedImage, card: SarimProductio
   val contentW = targetW - pad * 2
 
   fun font(size: Float, bold: Boolean = false, tracking: Float = 0f): AwtFont =
-    AwtFont(AwtFont.SANS_SERIF, if (bold) AwtFont.BOLD else AwtFont.PLAIN, size.roundToInt())
-      .let { if (tracking != 0f) it.deriveFont(mapOf(java.awt.font.TextAttribute.TRACKING to tracking)) else it }
+    DesktopFonts.plusJakarta(size, bold = bold, tracking = tracking)
 
   val titleFont = font(fs * 0.85f, bold = true, tracking = 0.08f)
   val dateFont = font(fs * 0.9f)
   val labelFont = font(fs * 0.6f, bold = true, tracking = 0.12f)
 
-  // Wrap the business title (needs font metrics, so measure on a scratch graphics).
   val scratch = BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics()
   val titleLines = try {
     val fm = scratch.getFontMetrics(titleFont)
@@ -361,64 +622,117 @@ private fun DesktopPhotoAttachmentBar(
   val palette = LocalSarimPalette.current
   val scope = rememberCoroutineScope()
   val scheme = MaterialTheme.colorScheme
-  Row(
-    modifier = if (compact) modifier else modifier.fillMaxWidth(),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    Surface(
-      shape = RoundedCornerShape(20.dp),
-      color = if (photoUris.isNotEmpty()) lerp(scheme.surfaceContainerHigh, palette.green, 0.16f) else scheme.surfaceContainerHigh,
-      modifier = Modifier
-        .defaultMinSize(minHeight = 48.dp)
-        .clip(RoundedCornerShape(20.dp))
-        .testTag("photo_camera_btn")
-        .clickable {
-          scope.launch {
-            val encoded = withContext(Dispatchers.IO) {
-              runCatching {
-                val dialog = FileDialog(null as Frame?, "Choose Photo", FileDialog.LOAD).apply {
-                  file = "*.jpg;*.jpeg;*.png;*.webp"
-                  isVisible = true
-                }
-                val dir = dialog.directory ?: return@runCatching null
-                val name = dialog.file ?: return@runCatching null
-                val f = File(dir, name)
-                val ext = f.extension.lowercase().let { if (it == "png" || it == "webp") it else "jpeg" }
-                val b64 = Base64.getEncoder().encodeToString(f.readBytes())
-                "data:image/$ext;base64,$b64"
-              }
-            }
-            encoded.fold(
-              onSuccess = { url -> if (!url.isNullOrBlank()) onAddUris(listOf(url)) },
-              onFailure = { err -> onError?.invoke(err.message ?: "Unable to open file chooser") },
-            )
+
+  val pickPhotos: () -> Unit = {
+    scope.launch {
+      val picked = withContext(Dispatchers.IO) {
+        runCatching {
+          AppLockGuard.suppressFor()
+          val dialog = FileDialog(null as Frame?, "Choose Photos (up to 6)", FileDialog.LOAD).apply {
+            isMultipleMode = true
+            file = "*.jpg;*.jpeg;*.png;*.webp"
+            isVisible = true
           }
-        },
-    ) {
-      Row(
-        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+          val files = dialog.files?.toList().orEmpty().ifEmpty {
+            val d = dialog.directory
+            val n = dialog.file
+            if (d != null && n != null) listOf(File(d, n)) else emptyList()
+          }
+          files.take(6).mapNotNull { compressPhotoToDataUrl(it) }
+        }
+      }
+      picked.fold(
+        onSuccess = { urls -> if (urls.isNotEmpty()) onAddUris(urls) },
+        onFailure = { err -> onError?.invoke(err.message ?: "Unable to open file chooser") },
+      )
+    }
+  }
+
+  if (compact) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+      Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (photoUris.isNotEmpty()) lerp(scheme.surfaceContainerHigh, palette.green, 0.16f) else scheme.surfaceContainerHigh,
+        modifier = Modifier
+          .size(48.dp)
+          .clip(RoundedCornerShape(16.dp))
+          .testTag("photo_camera_btn")
+          .clickable { if (photoUris.isEmpty()) pickPhotos() else menuOpen = true },
       ) {
-        Icon(Icons.Rounded.PhotoLibrary, contentDescription = "Choose photo", tint = palette.textPrimary, modifier = Modifier.size(20.dp))
-        Text(
-          if (photoUris.isEmpty()) (if (compact) "" else "Choose Photo") else if (compact) "${photoUris.size}" else "${photoUris.size} Photo(s)",
-          color = palette.textPrimary,
-          fontSize = 12.5.sp,
-          fontWeight = FontWeight.Medium,
-        )
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+          Icon(Icons.Rounded.PhotoLibrary, contentDescription = "Choose photos", tint = palette.textPrimary, modifier = Modifier.size(22.dp))
+          if (photoUris.isNotEmpty()) {
+            Box(
+              Modifier
+                .align(Alignment.TopEnd)
+                .padding(5.dp)
+                .defaultMinSize(minWidth = 15.dp, minHeight = 15.dp)
+                .clip(CircleShape)
+                .background(palette.green),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text("${photoUris.size}", color = scheme.surface, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            }
+          }
+        }
+      }
+      DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+        DropdownMenuItem(text = { Text("Add photos...") }, onClick = { menuOpen = false; pickPhotos() })
+        DropdownMenuItem(text = { Text("View photos") }, onClick = { menuOpen = false; onViewPhotos(0) }, modifier = Modifier.testTag("photo_view_btn"))
+        DropdownMenuItem(text = { Text("Remove all", color = palette.red) }, onClick = { menuOpen = false; onClearAll() }, modifier = Modifier.testTag("photo_clear_btn"))
       }
     }
-    if (photoUris.isNotEmpty()) {
-      TextButton(
-        onClick = { onViewPhotos(0) },
-        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("photo_view_btn"),
+  } else {
+    Row(
+      modifier = modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = if (photoUris.isNotEmpty()) lerp(scheme.surfaceContainerHigh, palette.green, 0.16f) else scheme.surfaceContainerHigh,
+        modifier = Modifier
+          .defaultMinSize(minHeight = 48.dp)
+          .clip(RoundedCornerShape(20.dp))
+          .testTag("photo_camera_btn")
+          .clickable { pickPhotos() },
       ) {
-        Text("View", color = palette.green, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+        Row(
+          modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Box {
+            Icon(Icons.Rounded.PhotoLibrary, contentDescription = "Choose photos", tint = palette.textPrimary, modifier = Modifier.size(20.dp))
+            if (photoUris.isNotEmpty()) {
+              Box(
+                Modifier
+                  .size(8.dp)
+                  .align(Alignment.TopEnd)
+                  .clip(CircleShape)
+                  .background(palette.green),
+              )
+            }
+          }
+          Text(
+            if (photoUris.isEmpty()) "Choose Photos" else "${photoUris.size} Photo(s)",
+            color = palette.textPrimary,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Medium,
+          )
+        }
       }
-      IconButton(onClick = onClearAll, modifier = Modifier.size(48.dp).testTag("photo_clear_btn")) {
-        Icon(Icons.Rounded.Close, contentDescription = "Remove attached photos", tint = palette.red, modifier = Modifier.size(18.dp))
+      if (photoUris.isNotEmpty()) {
+        TextButton(
+          onClick = { onViewPhotos(0) },
+          modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("photo_view_btn"),
+        ) {
+          Text("View", color = palette.green, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+        }
+        IconButton(onClick = onClearAll, modifier = Modifier.size(48.dp).testTag("photo_clear_btn")) {
+          Icon(Icons.Rounded.Close, contentDescription = "Remove attached photos", tint = palette.red, modifier = Modifier.size(18.dp))
+        }
       }
     }
   }

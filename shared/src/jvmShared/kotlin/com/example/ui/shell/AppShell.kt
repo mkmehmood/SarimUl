@@ -278,13 +278,26 @@ fun AppShell(
           } else if (SarimRoute.hidesHeaderTitle(currentRoute)) {
             Spacer(Modifier.fillMaxWidth().statusBarsPadding().height(8.dp))
           } else if (currentRoute != SarimRoute.CloseFinancialYear.route) {
-            Box(
+            Row(
               modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .height(52.dp)
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = if (SarimPlatformUiHooks.showHeaderBackButton && canNavigateBack) 6.dp else 16.dp),
+              verticalAlignment = Alignment.CenterVertically,
             ) {
+              if (SarimPlatformUiHooks.showHeaderBackButton && canNavigateBack) {
+                IconButton(
+                  onClick = { viewModel.closeStandalone() },
+                  modifier = Modifier.size(48.dp).testTag("header_back_btn"),
+                ) {
+                  Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Navigate back",
+                    tint = palette.textPrimary,
+                  )
+                }
+              }
               Text(
                 text = subScreenTitle ?: "DAILY LEDGER",
                 color = palette.textPrimary,
@@ -294,7 +307,6 @@ fun AppShell(
                 letterSpacing = 1.4.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.CenterStart),
               )
             }
           }
@@ -321,7 +333,7 @@ fun AppShell(
           .padding(bodyPadding)
           .consumeWindowInsets(innerPadding),
       ) {
-        val showSideRail = showDesktopHeaderActions && maxWidth >= 880.dp
+        val showSideRail = (showDesktopHeaderActions || SarimPlatformUiHooks.showHeaderBackButton) && maxWidth >= 880.dp
         Row(modifier = Modifier.fillMaxSize()) {
           if (showSideRail) {
             SarimNavigationRail(

@@ -22,6 +22,8 @@ data class PasswordResetLink(
  */
 object PasswordResetLinks {
   val ALLOWED_WEB_HOSTS = setOf(
+    "gull-and-zubair-3207d.firebaseapp.com",
+    "gull-and-zubair-3207d.web.app",
     "calculator-fabd3.firebaseapp.com",
     "calculator-fabd3.web.app",
   )

@@ -62,6 +62,12 @@ object SarimPlatformUiHooks {
     remember { {} }
   }
 
+  /** Shows an explicit top-bar back button on platforms without a hardware Back button (e.g., Desktop). */
+  var showHeaderBackButton: Boolean = false
+
+  /** Optional handler to parse/open a pasted password reset email link (used on Desktop where OS App Links don't exist). */
+  var onPasteResetLink: ((String) -> Unit)? = null
+
   /** Optional brand logo artwork rendered inside the shared [com.example.ui.shell.AuthScreen]. */
   var brandLogo: (@Composable (Modifier) -> Unit)? = null
 

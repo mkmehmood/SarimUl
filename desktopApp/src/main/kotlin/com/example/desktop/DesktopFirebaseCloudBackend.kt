@@ -510,8 +510,12 @@ class DesktopFirebaseCloudBackend(
 
     runCatching {
       val fullName = "${docRoot()}/users/${enc(uid)}"
+      val existingProviders = (data["authProviders"] as? List<*>)
+        ?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotBlank() } }
+        .orEmpty()
+      val mergedProviders = (existingProviders + "password").distinct()
       val patch = mapOf(
-        "authProviders" to listOf("password"),
+        "authProviders" to mergedProviders,
         "lastLoginAt" to System.currentTimeMillis(),
       )
       commitWrites(listOf(FirestoreValueCodec.buildCommitWrite(fullName, patch, merge = true)))
@@ -1585,7 +1589,21 @@ class DesktopFirebaseCloudBackend(
     var lastSessionSig = ""
     var lastAdminPendingSig = ""
     val seenResolvedPending = hashSetOf<String>()
+    val singletonSigs = hashMapOf<String, String>()
+    var prevDeletionSigs: Map<String, String>? = null
+    var prevPhotoSigs: Map<String, String>? = null
+    val prevRecordSigs = hashMapOf<String, Map<String, String>>()
     var tickCount = 0
+
+    fun docSignature(doc: Map<String, Any?>): String =
+      doc.entries.sortedBy { it.key }.joinToString("|") { (k, v) -> "$k=${v?.toString()?.hashCode() ?: 0}" }
+
+    fun mapSignatures(docs: List<Pair<String, Map<String, Any>>>): Map<String, String> =
+      docs.associate { (id, data) ->
+        val ts = data["updatedAt"] ?: data["tombstoned_at"] ?: data["createdAt"]
+        val sig = if (ts != null) "${ts.toString()}:${data.size}" else docSignature(data)
+        id to sig
+      }
 
     fun handlePing(data: Map<String, Any?>) {
       val lw = data["lastWrite"] as? Map<*, *> ?: return
@@ -1680,11 +1698,71 @@ class DesktopFirebaseCloudBackend(
             }
           }
 
-          // 4. YearCloseSignal check every 3rd tick (~12s)
+          // 4. Settings, Team, Stores, Formulas, Daily Ledger, Categories, YearCloseSignal every 3rd tick (~12s)
           if (tickCount % 3 == 0) {
+            val singletonSpecs: List<Pair<String, (Map<String, Any>) -> Unit>> = listOf(
+              "${SarimWebSchema.COL_SETTINGS}/config" to callbacks::onSettingsConfigDoc,
+              "${SarimWebSchema.COL_SETTINGS}/team" to callbacks::onTeamDoc,
+              "${SarimWebSchema.COL_SETTINGS}/yearCloseSignal" to callbacks::onYearCloseSignal,
+              "${SarimWebSchema.COL_STORES}/list" to callbacks::onStoresDoc,
+              "${SarimWebSchema.COL_FORMULAS}/config" to callbacks::onFormulasDoc,
+              "${SarimWebSchema.COL_DAILY_LEDGER}/entries" to callbacks::onDailyLedgerDoc,
+              "${SarimWebSchema.COL_CATEGORIES}/list" to { d -> callbacks.onCategoryDoc(SarimWebSchema.COL_CATEGORIES, d) },
+              "${SarimWebSchema.COL_FIELD_EXP_CATS}/list" to { d -> callbacks.onCategoryDoc(SarimWebSchema.COL_FIELD_EXP_CATS, d) },
+              "${SarimWebSchema.COL_COMM_CATS}/list" to { d -> callbacks.onCategoryDoc(SarimWebSchema.COL_COMM_CATS, d) },
+            )
+            singletonSpecs.forEach { (relPath, deliver) ->
+              if (!callbacks.isCurrentlyOnline() || authSession == null) return@forEach
+              runCatching {
+                getDocumentOrNull("users/$wsUid/$relPath")?.let { doc ->
+                  val sig = docSignature(doc)
+                  if (singletonSigs[relPath] != sig) {
+                    singletonSigs[relPath] = sig
+                    deliver(doc)
+                  }
+                }
+              }
+            }
+          }
+
+          // 5. Deletions, Photos, and Record Collections diff check every 6th tick (~24s)
+          if (tickCount % 6 == 0) {
             runCatching {
-              getDocumentOrNull("users/$wsUid/${SarimWebSchema.COL_SETTINGS}/yearCloseSignal")?.let { doc ->
-                callbacks.onYearCloseSignal(doc)
+              fetchCollectionDocs(SarimWebSchema.COL_DELETIONS).getOrNull()?.let { docs ->
+                val cur = mapSignatures(docs)
+                val prev = prevDeletionSigs
+                val upserts = if (prev == null) docs else docs.filter { (id, _) -> prev[id] != cur[id] }
+                val removed = if (prev == null) emptyList() else prev.keys.filter { it !in cur }
+                prevDeletionSigs = cur
+                if (upserts.isNotEmpty() || removed.isNotEmpty()) {
+                  callbacks.onDeletionsSnapshot(upserts, removed)
+                }
+              }
+            }
+            runCatching {
+              fetchCollectionDocs(SarimWebSchema.COL_PHOTOS).getOrNull()?.let { docs ->
+                val cur = mapSignatures(docs)
+                val prev = prevPhotoSigs
+                val upserts = if (prev == null) docs else docs.filter { (id, _) -> prev[id] != cur[id] }
+                prevPhotoSigs = cur
+                if (upserts.isNotEmpty()) {
+                  callbacks.onPhotosSnapshot(upserts)
+                }
+              }
+            }
+            SarimWebSchema.RECORD_COLLECTIONS.forEach { col ->
+              if (!callbacks.isCurrentlyOnline() || authSession == null) return@forEach
+              runCatching {
+                fetchCollectionDocs(col).getOrNull()?.let { docs ->
+                  val cur = mapSignatures(docs)
+                  val prev = prevRecordSigs[col]
+                  val removed = if (prev == null) emptyList() else prev.keys.filter { it !in cur }
+                  val changed = prev == null || removed.isNotEmpty() || cur.size != prev.size || cur.any { (id, s) -> prev[id] != s }
+                  prevRecordSigs[col] = cur
+                  if (changed) {
+                    callbacks.onRecordCollectionSnapshot(col, docs, removed)
+                  }
+                }
               }
             }
           }

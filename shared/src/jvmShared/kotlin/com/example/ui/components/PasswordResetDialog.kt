@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,6 +13,7 @@ import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.Visibility
@@ -21,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalSarimPalette
 import com.example.util.DialogTone
+import com.example.util.PasswordResetLinks
 import com.example.viewmodel.PasswordResetStage
 import com.example.viewmodel.PasswordResetUi
 import kotlinx.coroutines.launch
@@ -270,6 +274,9 @@ fun ForgotPasswordDialog(
   var email by remember(initialEmail) { mutableStateOf(initialEmail.trim()) }
   var isSending by remember { mutableStateOf(false) }
   var inlineError by remember { mutableStateOf("") }
+  var showPasteLink by remember { mutableStateOf(false) }
+  var pastedLink by remember { mutableStateOf("") }
+  val onPasteReset = SarimPlatformUiHooks.onPasteResetLink
 
   SarimGlassDialogShell(
     tone = DialogTone.CONFIRM,
@@ -346,6 +353,53 @@ fun ForgotPasswordDialog(
 
     if (inlineError.isNotBlank()) {
       SarimCallout(text = inlineError, toneColor = palette.red)
+    }
+
+    if (onPasteReset != null) {
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        TextButton(
+          onClick = { showPasteLink = !showPasteLink; inlineError = "" },
+          modifier = Modifier.testTag("forgot_pwd_paste_toggle"),
+        ) {
+          Text(
+            text = if (showPasteLink) "Hide reset link field" else "Already have a reset link from email? Paste link",
+            color = palette.green,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+          )
+        }
+        if (showPasteLink) {
+          SarimTextField(
+            value = pastedLink,
+            onValueChange = { pastedLink = it; inlineError = "" },
+            label = "Paste password reset URL",
+            placeholder = "https://.../resetPassword?oobCode=...",
+            leadingIcon = Icons.Rounded.Link,
+            keyboardType = KeyboardType.Uri,
+            testTag = "forgot_pwd_paste_input",
+          )
+          SarimGlassDialogButton(
+            text = "Open Reset Link",
+            solid = false,
+            tone = DialogTone.CONFIRM,
+            enabled = pastedLink.isNotBlank() && !isSending,
+            onClick = {
+              val parsed = PasswordResetLinks.parse(pastedLink.trim())
+              if (parsed == null) {
+                inlineError = "That does not look like a valid Firebase password reset link."
+              } else {
+                onDismiss()
+                onPasteReset(pastedLink.trim())
+              }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            testTag = "forgot_pwd_paste_open_btn",
+          )
+        }
+      }
     }
   }
 }

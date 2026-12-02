@@ -13,13 +13,23 @@ dependencies {
   implementation(compose.desktop.currentOs)
   implementation(libs.kotlinx.coroutines.swing)
   implementation(libs.org.json)
+  testImplementation(kotlin("test"))
+  testImplementation(libs.kotlinx.coroutines.test)
 }
 
 tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") {
+  duplicatesStrategy = DuplicatesStrategy.INCLUDE
   val gsFile = file("../app/google-services.json")
   if (gsFile.exists()) {
     from(gsFile.parentFile) {
       include("google-services.json")
+    }
+  }
+  val fontDir = file("../app/src/main/res/font")
+  if (fontDir.exists()) {
+    from(fontDir) {
+      include("*.ttf")
+      into("fonts")
     }
   }
 }

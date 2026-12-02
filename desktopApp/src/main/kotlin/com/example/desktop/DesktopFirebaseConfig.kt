@@ -40,7 +40,8 @@ data class DesktopFirebaseConfig(
       val candidates = listOf(
         File("app/google-services.json"),
         File("../app/google-services.json"),
-        File("public/assets/aistudio/google-services_4049bf84.json"),
+        File("public/assets/aistudio/google-services_66dc835d.json"),
+        File("../public/assets/aistudio/google-services_66dc835d.json"),
       )
       for (file in candidates) {
         if (file.exists()) {

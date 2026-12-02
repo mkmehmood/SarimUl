@@ -11,6 +11,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
 import java.util.Properties
 
 /** [AppPrefs] persisted to ~/.sarim/prefs.properties. */
@@ -29,7 +32,7 @@ class DesktopPrefs(home: File = File(System.getProperty("user.home"), ".sarim"))
     themeMode = enumOf("themeMode", AppThemeMode.DARK),
     hapticIntensity = enumOf("haptic", HapticIntensity.MEDIUM),
     soundIntensity = enumOf("sound", SoundIntensity.STANDARD),
-    fingerprintLockEnabled = false,
+    fingerprintLockEnabled = props.getProperty("fingerprintLock")?.toBooleanStrictOrNull() ?: false,
     savedEmail = props.getProperty("savedEmail").orEmpty(),
     activeOverviewPanel = enumOf("overviewPanel", OverviewPanel.SALES),
     lastSyncMillis = props.getProperty("lastSync")?.toLongOrNull() ?: 0L,
@@ -40,12 +43,16 @@ class DesktopPrefs(home: File = File(System.getProperty("user.home"), ".sarim"))
     lastHandledYearCloseSignal = props.getProperty("yearClose")?.toLongOrNull() ?: 0L,
   )
 
-  private fun put(key: String, value: String, update: (UserPrefs) -> UserPrefs) {
-    props.setProperty(key, value)
+  private fun persistProps() {
     runCatching {
       file.parentFile?.mkdirs()
       file.outputStream().use { props.store(it, "Sarim desktop preferences") }
     }
+  }
+
+  private fun put(key: String, value: String, update: (UserPrefs) -> UserPrefs) {
+    props.setProperty(key, value)
+    persistProps()
     state.value = update(state.value)
   }
 
@@ -59,19 +66,52 @@ class DesktopPrefs(home: File = File(System.getProperty("user.home"), ".sarim"))
 
   override suspend fun setHaptic(intensity: HapticIntensity) = put("haptic", intensity.name) { it.copy(hapticIntensity = intensity) }
   override suspend fun setSound(intensity: SoundIntensity) = put("sound", intensity.name) { it.copy(soundIntensity = intensity) }
-  override suspend fun setFingerprintLock(enabled: Boolean) = Unit
+  override suspend fun setFingerprintLock(enabled: Boolean) = put("fingerprintLock", enabled.toString()) { it.copy(fingerprintLockEnabled = enabled) }
   override suspend fun setSavedEmail(email: String) = put("savedEmail", email) { it.copy(savedEmail = email) }
   override suspend fun setOverviewPanel(panel: OverviewPanel) = put("overviewPanel", panel.name) { it.copy(activeOverviewPanel = panel) }
   override suspend fun setOfflineMode(active: Boolean) = put("offline", active.toString()) { it.copy(offlineModeActive = active) }
   override suspend fun saveSnippets(list: List<String>) = put("snippets", list.joinToString("\u001F")) { it.copy(snippets = list) }
 
+  /** Stores a salted SHA-256 hash of [password] bound to [uid] for offline & instant desktop App Lock unlock. */
+  fun saveLockSecret(uid: String, password: String) {
+    if (uid.isBlank() || password.isEmpty()) return
+    val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+    val digest = hashSecret(salt, uid, password)
+    val enc = Base64.getEncoder()
+    props.setProperty("lockSecretUid", uid)
+    props.setProperty("lockSecretSalt", enc.encodeToString(salt))
+    props.setProperty("lockSecretHash", enc.encodeToString(digest))
+    persistProps()
+  }
+
+  fun hasLockSecret(uid: String): Boolean =
+    uid.isNotBlank() &&
+      props.getProperty("lockSecretUid") == uid &&
+      !props.getProperty("lockSecretSalt").isNullOrBlank() &&
+      !props.getProperty("lockSecretHash").isNullOrBlank()
+
+  fun verifyLockSecret(uid: String, entered: String): Boolean {
+    if (!hasLockSecret(uid) || entered.isEmpty()) return false
+    val dec = Base64.getDecoder()
+    val salt = runCatching { dec.decode(props.getProperty("lockSecretSalt")) }.getOrNull() ?: return false
+    val expected = runCatching { dec.decode(props.getProperty("lockSecretHash")) }.getOrNull() ?: return false
+    val actual = hashSecret(salt, uid, entered)
+    return MessageDigest.isEqual(expected, actual)
+  }
+
+  private fun hashSecret(salt: ByteArray, uid: String, secret: String): ByteArray {
+    val md = MessageDigest.getInstance("SHA-256")
+    md.update(salt)
+    md.update(uid.toByteArray(Charsets.UTF_8))
+    md.update(0)
+    md.update(secret.toByteArray(Charsets.UTF_8))
+    return md.digest()
+  }
+
   override suspend fun saveAccountSession(info: AccountSessionInfo) {
     props.setProperty("sessionJson", info.toJson())
     if (info.email.isNotBlank()) props.setProperty("savedEmail", info.email)
-    runCatching {
-      file.parentFile?.mkdirs()
-      file.outputStream().use { props.store(it, "Sarim desktop preferences") }
-    }
+    persistProps()
     state.value = state.value.copy(
       cachedSessionJson = info.toJson(),
       savedEmail = info.email.ifBlank { state.value.savedEmail },
@@ -84,11 +124,11 @@ class DesktopPrefs(home: File = File(System.getProperty("user.home"), ".sarim"))
   override suspend fun clearAccountSession() {
     props.remove("sessionJson")
     props.remove("sessionStart")
+    props.remove("lockSecretUid")
+    props.remove("lockSecretSalt")
+    props.remove("lockSecretHash")
     props.setProperty("offline", "false")
-    runCatching {
-      file.parentFile?.mkdirs()
-      file.outputStream().use { props.store(it, "Sarim desktop preferences") }
-    }
+    persistProps()
     state.value = state.value.copy(cachedSessionJson = "", sessionStartMillis = 0L, offlineModeActive = false)
   }
 

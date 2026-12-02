@@ -1,6 +1,5 @@
 package com.example.desktop
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.DisposableEffect
@@ -12,6 +11,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -22,25 +25,28 @@ import com.example.ui.components.FullScreenPhotoViewer
 import com.example.ui.components.GlassAlertDialog
 import com.example.ui.components.InvoiceShareHost
 import com.example.ui.components.PasswordResetDialog
+import com.example.ui.components.SarimPlatformUiHooks
 import com.example.ui.shell.AppShell
 import com.example.ui.shell.AuthScreen
-import com.example.ui.theme.LocalSarimPalette
+import com.example.ui.shell.SplashScreen
 import com.example.ui.theme.SarimTheme
 import com.example.viewmodel.SarimDependencies
 import com.example.viewmodel.SarimViewModel
 import java.awt.event.WindowEvent
-import javax.imageio.ImageIO
 import java.awt.event.WindowFocusListener
+import javax.imageio.ImageIO
 import kotlinx.coroutines.delay
 
 /**
- * Desktop entry point: hosts the shared Compose Multiplatform [AuthScreen] and [AppShell],
- * powered by [SarimViewModel], Skiko photo rendering, and native AWT file dialogs.
+ * Desktop entry point: hosts the shared Compose Multiplatform [SplashScreen], [AuthScreen],
+ * and [AppShell], powered by [SarimViewModel], bundled TTF typography, Skiko photo rendering,
+ * Esc/back navigation, app lock, and native AWT dialogs.
  */
 fun main() {
-  installDesktopPlatformUiHooks()
+  DesktopFonts.install()
   application {
     val platform = remember { DesktopPlatform() }
+    val prefs = remember { DesktopPrefs() }
     val cloud = remember(platform) {
       DesktopFirebaseCloudBackend(
         config = DesktopFirebaseConfig.load(),
@@ -48,17 +54,23 @@ fun main() {
       )
     }
     val viewModel = remember {
+      installDesktopPlatformUiHooks(prefs = prefs, cloud = cloud)
+      SarimPlatformUiHooks.onPasteResetLink = { link ->
+        // Initialized below once viewModel is constructed.
+      }
       SarimViewModel(
         SarimDependencies(
           dao = DesktopDatabase.getInstance().dao(),
-          prefs = DesktopPrefs(),
+          prefs = prefs,
           cloud = cloud,
           platform = platform,
         ),
       )
     }
     DisposableEffect(viewModel) {
+      SarimPlatformUiHooks.onPasteResetLink = { link -> viewModel.onPasswordResetLink(link) }
       onDispose {
+        SarimPlatformUiHooks.onPasteResetLink = null
         viewModel.platform.release()
       }
     }
@@ -72,7 +84,6 @@ fun main() {
     LaunchedEffect(authUser?.uid) {
       viewModel.onFirebaseAuthChanged(authUser)
     }
-    LaunchedEffect(viewModel) { viewModel.dismissSplash() }
     LaunchedEffect(Unit) {
       while (true) {
         delay(60_000L)
@@ -84,8 +95,33 @@ fun main() {
       onCloseRequest = ::exitApplication,
       title = "Sarim — Gull & Zubair",
       icon = remember { appIconPainter() },
-      // Phone-shaped window by default so the desktop app opens looking exactly like the Android app.
+      // Phone-shaped window by default so the desktop app opens looking cleanly proportioned like mobile.
       state = rememberWindowState(width = 460.dp, height = 900.dp),
+      onPreviewKeyEvent = { event ->
+        if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+          when {
+            state.photoViewerUris.isNotEmpty() -> {
+              viewModel.closePhotoViewer()
+              true
+            }
+            state.activeDialog != null -> {
+              viewModel.dismissDialog(state.activeDialog)
+              true
+            }
+            state.showFailedOps && state.failedOps.isNotEmpty() -> {
+              viewModel.closeFailedOps()
+              true
+            }
+            state.passwordReset != null -> {
+              viewModel.dismissPasswordReset()
+              true
+            }
+            else -> dispatchDesktopBack()
+          }
+        } else {
+          false
+        }
+      },
     ) {
       DisposableEffect(window, viewModel) {
         val listener = object : WindowFocusListener {
@@ -93,8 +129,13 @@ fun main() {
             viewModel.onAppForegroundChanged(true)
             viewModel.onAppResumed()
           }
+
           override fun windowLostFocus(e: WindowEvent?) {
-            viewModel.onAppForegroundChanged(false)
+            // Only treat losing focus outside all application windows (ignores Compose DropdownMenu/Dialog popups).
+            if (e?.oppositeWindow == null) {
+              viewModel.onAppForegroundChanged(false)
+              viewModel.onAppBackgrounded(false)
+            }
           }
         }
         window.addWindowFocusListener(listener)
@@ -107,8 +148,12 @@ fun main() {
       ) {
         Box(modifier = Modifier.fillMaxSize()) {
           when {
-            state.showSplash -> {
-              Box(modifier = Modifier.fillMaxSize().background(LocalSarimPalette.current.background))
+            state.showSplash || (state.isLockedByFingerprint && state.isAuthenticated) -> {
+              SplashScreen(
+                onFinished = { viewModel.dismissSplash() },
+                locked = state.isLockedByFingerprint && !state.showSplash,
+                onUnlocked = { viewModel.unlockFingerprint() },
+              )
             }
             !state.isAuthenticated -> {
               AuthScreen(
@@ -164,7 +209,6 @@ fun main() {
     }
   }
 }
-
 
 /** The same artwork as the Android launcher icon (bundled in resources); null-safe so a missing file never blocks startup. */
 private fun appIconPainter(): BitmapPainter? = runCatching {

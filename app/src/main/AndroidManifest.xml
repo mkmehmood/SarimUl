@@ -47,6 +47,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
+                <data android:host="gull-and-zubair-3207d.firebaseapp.com" />
+                <data android:host="gull-and-zubair-3207d.web.app" />
                 <data android:host="calculator-fabd3.firebaseapp.com" />
                 <data android:host="calculator-fabd3.web.app" />
                 <data android:pathPrefix="/__/auth/action" />

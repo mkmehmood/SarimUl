@@ -35,6 +35,14 @@ class PasswordResetLinksTest {
     val custom = PasswordResetLinks.parse("sarim://reset-password?oobCode=CustomScheme999")
     assertNotNull(custom)
     assertEquals("CustomScheme999", custom!!.oobCode)
+
+    val projectFirebaseApp = PasswordResetLinks.parse("https://gull-and-zubair-3207d.firebaseapp.com/__/auth/action?mode=resetPassword&oobCode=GzOobCode123")
+    assertNotNull(projectFirebaseApp)
+    assertEquals("GzOobCode123", projectFirebaseApp!!.oobCode)
+
+    val projectWebApp = PasswordResetLinks.parse("https://gull-and-zubair-3207d.web.app/reset-password?oobCode=GzWebCode456")
+    assertNotNull(projectWebApp)
+    assertEquals("GzWebCode456", projectWebApp!!.oobCode)
   }
 
   @Test
