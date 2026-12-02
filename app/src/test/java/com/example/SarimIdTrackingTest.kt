@@ -196,4 +196,44 @@ class SarimIdTrackingTest {
     assertEquals("Target Vendor", repaired.entityOrExpenseName)
     assertEquals(-400.0, dao.getAllPaymentEntities().first { it.id == ent.id }.currentBalance, 0.01)
   }
+
+  @Test
+  fun savePaymentTransaction_blocksEntityAutoCreation_andSavePaymentTransfer_supportsEdits() = runBlocking {
+    val today = SarimFormat.startOfDay(System.currentTimeMillis())
+
+    // Auto-creation blocking: non-existent entity must fail and must NOT create an entity
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking {
+        repo.savePaymentTransaction(null, today, "PAYMENT_IN", "Unknown Party", 500.0, "", "", false)
+      }
+    }
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking {
+        repo.savePaymentTransaction(null, today, "PAYMENT_OUT", "Unknown Party", 500.0, "", "", false)
+      }
+    }
+    assertTrue(dao.getAllPaymentEntities().isEmpty())
+
+    // Create two entities and transfer between them, then edit the transfer
+    val entA = repo.savePaymentEntity(null, "Sender Co", "", "Cash", "", "CREDIT", 1000.0, "")
+    val entB = repo.savePaymentEntity(null, "Receiver Co", "", "Cash", "", "CREDIT", 200.0, "")
+    val entC = repo.savePaymentEntity(null, "Third Co", "", "Cash", "", "CREDIT", 100.0, "")
+
+    repo.savePaymentTransfer(entA, entB, today, 600.0, "Initial", "")
+    val tr = dao.getAllPaymentTransfers().first { !it.isDeleted }
+    assertEquals(400.0, dao.getAllPaymentEntities().first { it.id == entA.id }.currentBalance, 0.01)
+    assertEquals(800.0, dao.getAllPaymentEntities().first { it.id == entB.id }.currentBalance, 0.01)
+
+    // Edit transfer: use full reverted balance on entA (400 + 600 = 1000 available) to send 700 to entC
+    val latestA = dao.getAllPaymentEntities().first { it.id == entA.id }
+    val latestC = dao.getAllPaymentEntities().first { it.id == entC.id }
+    repo.savePaymentTransfer(latestA, latestC, today, 700.0, "Updated target", "", editingId = tr.id)
+
+    val editedTr = dao.getAllPaymentTransfers().first { it.id == tr.id }
+    assertEquals(700.0, editedTr.amount, 0.01)
+    assertEquals(entC.id, editedTr.toEntityId)
+    assertEquals(300.0, dao.getAllPaymentEntities().first { it.id == entA.id }.currentBalance, 0.01)
+    assertEquals(200.0, dao.getAllPaymentEntities().first { it.id == entB.id }.currentBalance, 0.01)
+    assertEquals(800.0, dao.getAllPaymentEntities().first { it.id == entC.id }.currentBalance, 0.01)
+  }
 }

@@ -67,6 +67,7 @@ data class SarimUiState(
   val sales: List<SaleTransactionEntity> = emptyList(),
   val paymentEntities: List<PaymentEntityRecord> = emptyList(),
   val paymentTransactions: List<PaymentTransactionEntity> = emptyList(),
+  val expenses: List<ExpenseRecordEntity> = emptyList(),
   val dailyLedger: List<DailyLedgerEntity> = emptyList(),
   val settlements: List<CalculatorSettlementEntity> = emptyList(),
   val stockTransfers: List<StockTransferEntity> = emptyList(),
@@ -85,6 +86,8 @@ data class SarimUiState(
   val pendingRecordFocus: PendingRecordFocus? = null,
   /** Payment the Payments tab should load into its edit form (Edit from the entity screen, like the web `startEdit`). */
   val pendingPaymentEditId: String? = null,
+  /** Transfer the Payment Transfer screen should load into its edit form (web `startEditPaymentTransfer`). */
+  val pendingTransferEditId: String? = null,
   /** Sale / collection / return the Sales or Rep tab should load into its edit form (Edit from the customer screen). */
   val pendingSaleEdit: PendingSaleEdit? = null,
   val statusMessage: String? = null,
@@ -469,9 +472,9 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
       repository.accounts,
       appPrefs.prefsFlow,
       _uiState.map { it.overviewRange }.distinctUntilChanged(),
-      combine(repository.categoryAndRepKv, repository.returns) { catKvs, rets -> catKvs to rets },
-    ) { approvals, accounts, prefs, range, catAndReturns ->
-      Tuple5(approvals, accounts, prefs, range, catAndReturns)
+      combine(repository.categoryAndRepKv, repository.returns, repository.expenses) { catKvs, rets, exps -> Triple(catKvs, rets, exps) },
+    ) { approvals, accounts, prefs, range, catReturnsExpenses ->
+      Tuple5(approvals, accounts, prefs, range, catReturnsExpenses)
     }
 
     viewModelScope.launch {
@@ -481,6 +484,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         val storedReps = runCatching { repository.getSalesReps() }.getOrDefault(emptyList())
         val kvMap = g4.e.first.associateBy { it.userKey }
         val returnLogs = g4.e.second
+        val expenses = g4.e.third
         val opCats = (DEFAULT_OPERATING_CATEGORIES + JsonCodecs.decodeNamedStrings(kvMap["categories"]?.value ?: "[]", excludeCashFlowTypes = true))
           .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
         val fieldCats = (DEFAULT_FIELD_EXPENSE_CATEGORIES + JsonCodecs.decodeNamedStrings(kvMap["field_expense_categories"]?.value ?: "[]"))
@@ -532,6 +536,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           sales = g2.c,
           paymentEntities = g2.d,
           paymentTransactions = g2.e,
+          expenses = expenses,
           dailyLedger = g3.a,
           settlements = g3.b,
           stockTransfers = g3.c,
@@ -585,6 +590,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
               sales = bundle.sales,
               paymentEntities = bundle.paymentEntities,
               paymentTransactions = bundle.paymentTransactions,
+              expenses = bundle.expenses,
               dailyLedger = bundle.dailyLedger,
               settlements = bundle.settlements,
               stockTransfers = bundle.stockTransfers,
@@ -988,10 +994,19 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     _uiState.update { it.copy(pendingPaymentEditId = txId) }
   }
 
-  /** Transfers are managed on the Payment Transfer screen; close details and open it focused on this transfer. */
+  /** Web `startEditPaymentTransfer`: open Payment Transfer focused on this transfer and loaded into edit mode. */
   fun openTransferForEdit(transferId: String) {
-    _uiState.update { it.copy(pendingRecordFocus = PendingRecordFocus("payment_transfer", transferId)) }
+    _uiState.update {
+      it.copy(
+        pendingRecordFocus = PendingRecordFocus("payment_transfer", transferId),
+        pendingTransferEditId = transferId,
+      )
+    }
     openStandalone(StandaloneScreen.PaymentTransfer, replaceCurrent = true)
+  }
+
+  fun consumeTransferEditRequest() {
+    _uiState.update { it.copy(pendingTransferEditId = null) }
   }
 
   /** Customer screen "Edit": switch to the Sales / Rep tab and open the record in its edit form. */
@@ -2697,6 +2712,7 @@ private data class ObservedDataBundle(
   val sales: List<SaleTransactionEntity>,
   val paymentEntities: List<PaymentEntityRecord>,
   val paymentTransactions: List<PaymentTransactionEntity>,
+  val expenses: List<ExpenseRecordEntity>,
   val dailyLedger: List<DailyLedgerEntity>,
   val settlements: List<CalculatorSettlementEntity>,
   val stockTransfers: List<StockTransferEntity>,

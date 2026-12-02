@@ -260,22 +260,72 @@ fun PaymentTransferScreen(
   val entities = remember(state.paymentEntities) { state.paymentEntities.filter { !it.isDeleted && !it.isExpenseEntity } }
   val entityOptions = remember(entities) { entities.map { SarimDropdownOption(id = it.id, label = it.name) } }
 
+  var editingTransferId by remember { mutableStateOf<String?>(null) }
   var fromQuery by remember { mutableStateOf("") }
   var fromEntityId by remember { mutableStateOf<String?>(null) }
   var toQuery by remember { mutableStateOf("") }
   var toEntityId by remember { mutableStateOf<String?>(null) }
   var dateEpoch by remember { mutableLongStateOf(System.currentTimeMillis()) }
   var prevDayRef by remember { mutableLongStateOf(state.currentLocalDayEpoch) }
-  LaunchedEffect(state.currentLocalDayEpoch) {
-    val newDay = state.currentLocalDayEpoch
-    if (newDay != prevDayRef) {
-      dateEpoch = SarimLinkEngine.rolloverDateIfUnedited(dateEpoch, prevDayRef, newDay, false)
-      prevDayRef = newDay
-    }
-  }
   var amountText by remember { mutableStateOf("") }
   var noteText by remember { mutableStateOf("") }
   var photoUris by remember { mutableStateOf<List<String>>(emptyList()) }
+  val scrollState = rememberScrollState()
+
+  val editingOriginal = editingTransferId?.let { id ->
+    state.paymentTransfers.firstOrNull { !it.isDeleted && it.id == id }
+  }
+
+  LaunchedEffect(state.currentLocalDayEpoch) {
+    val newDay = state.currentLocalDayEpoch
+    if (newDay != prevDayRef) {
+      dateEpoch = SarimLinkEngine.rolloverDateIfUnedited(dateEpoch, prevDayRef, newDay, editingTransferId != null)
+      prevDayRef = newDay
+    }
+  }
+
+  fun resetForm() {
+    editingTransferId = null
+    fromQuery = ""
+    fromEntityId = null
+    toQuery = ""
+    toEntityId = null
+    dateEpoch = System.currentTimeMillis()
+    amountText = ""
+    noteText = ""
+    photoUris = emptyList()
+  }
+
+  fun startEditTransfer(t: com.example.data.local.PaymentTransferEntity) {
+    if (com.example.data.backup.YearCloseMerge.isMergedId(t.id) ||
+      com.example.data.backup.YearCloseMerge.isMergedId(t.outDocId) ||
+      com.example.data.backup.YearCloseMerge.isMergedId(t.inDocId)
+    ) {
+      viewModel.showDialog(AppDialogRequest("Action Not Allowed", "This transfer cannot be edited.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+      return
+    }
+    editingTransferId = t.id
+    fromEntityId = t.fromEntityId
+    fromQuery = t.fromEntityName
+    toEntityId = t.toEntityId
+    toQuery = t.toEntityName
+    dateEpoch = t.dateEpoch
+    amountText = t.amount.toString()
+    noteText = t.note
+    photoUris = if (t.photoUri.isNotBlank()) listOf(t.photoUri) else emptyList()
+  }
+
+  LaunchedEffect(state.pendingTransferEditId) {
+    val targetId = state.pendingTransferEditId ?: return@LaunchedEffect
+    viewModel.consumeTransferEditRequest()
+    val tr = state.paymentTransfers.firstOrNull { !it.isDeleted && it.id == targetId }
+    if (tr == null) {
+      viewModel.postStatus("This transfer cannot be edited.")
+    } else {
+      startEditTransfer(tr)
+      scrollState.animateScrollTo(0)
+    }
+  }
 
   val fromEntity = remember(fromEntityId, fromQuery, entities) {
     fromEntityId?.let { id -> entities.firstOrNull { it.id == id } }
@@ -285,15 +335,41 @@ fun PaymentTransferScreen(
     toEntityId?.let { id -> entities.firstOrNull { it.id == id } }
       ?: entities.firstOrNull { it.name.equals(toQuery.trim(), ignoreCase = true) }
   }
+  val effectiveFromBalance = fromEntity?.let { ent ->
+    ent.currentBalance +
+      (if (editingOriginal != null && ent.id == editingOriginal.fromEntityId) editingOriginal.amount else 0.0) -
+      (if (editingOriginal != null && ent.id == editingOriginal.toEntityId) editingOriginal.amount else 0.0)
+  } ?: 0.0
 
   Column(
     modifier = Modifier
       .fillMaxSize()
-      .verticalScroll(rememberScrollState())
+      .verticalScroll(scrollState)
       .padding(horizontal = 16.dp, vertical = 12.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
-    SarimFieldLabel("Move Balance Between Entities")
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+      SarimFieldLabel(if (editingTransferId == null) "Move Balance Between Entities" else "Edit Balance Transfer")
+      TextButton(
+        onClick = {
+          if (editingTransferId != null) {
+            val hasEdits = editingOriginal == null ||
+              fromEntity?.id != editingOriginal.fromEntityId ||
+              toEntity?.id != editingOriginal.toEntityId ||
+              (SarimFormat.parseSafeDouble(amountText) ?: 0.0) != editingOriginal.amount ||
+              noteText.trim() != editingOriginal.note ||
+              SarimFormat.dateInput(dateEpoch) != SarimFormat.dateInput(editingOriginal.dateEpoch) ||
+              (photoUris.firstOrNull() ?: "") != editingOriginal.photoUri
+            viewModel.requestCancelEdit(hasEdits) { resetForm() }
+          } else {
+            resetForm()
+          }
+        },
+        modifier = Modifier.testTag("payment_transfer_clear_cancel_btn"),
+      ) {
+        Text(if (editingTransferId == null) "Clear" else "Cancel Edit", color = if (editingTransferId == null) palette.cyan else palette.amber)
+      }
+    }
     SarimCard {
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -318,8 +394,8 @@ fun PaymentTransferScreen(
           )
           if (fromEntity != null) {
             Text(
-              "Balance: ${SarimFormat.formatRs(fromEntity.currentBalance, privacyHidden = state.hideMoneyFigures)}",
-              color = if (fromEntity.currentBalance > 0) palette.green else palette.amber,
+              "Balance: ${SarimFormat.formatRs(effectiveFromBalance, privacyHidden = state.hideMoneyFigures)}",
+              color = if (effectiveFromBalance > 0) palette.green else palette.amber,
               fontSize = 12.sp,
               fontWeight = FontWeight.Medium,
             )
@@ -379,14 +455,14 @@ fun PaymentTransferScreen(
 
       PhotoAttachmentBar(
         photoUris = photoUris,
-        onAddUris = { photoUris = (photoUris + it).take(4) },
+        onAddUris = { if (it.isNotEmpty()) photoUris = listOf(it.last()) },
         onClearAll = { photoUris = emptyList() },
         onViewPhotos = { idx -> viewModel.openPhotoViewer(photoUris, idx) },
         onError = { msg -> viewModel.postStatus(msg) },
       )
 
       SarimPrimaryButton(
-        text = "Transfer Payment",
+        text = if (editingTransferId == null) "Transfer Payment" else "Update Transfer",
         testTag = "payment_transfer_save_btn",
         onClick = {
           if (fromEntity == null || toEntity == null) {
@@ -406,40 +482,79 @@ fun PaymentTransferScreen(
             viewModel.showDialog(AppDialogRequest("Invalid Amount", "Enter a positive transfer amount.", tone = DialogTone.ERROR, cancelLabel = null))
             return@SarimPrimaryButton
           }
-          if (fromEntity.currentBalance + 0.01 < amt) {
+          if (effectiveFromBalance + 0.004 < amt) {
             viewModel.showDialog(
               AppDialogRequest(
                 title = "Insufficient Entity Balance",
-                body = "${fromEntity.name} has ${SarimFormat.formatRs(fromEntity.currentBalance)}, which is less than ${SarimFormat.formatRs(amt)}.",
+                body = "${fromEntity.name} has ${SarimFormat.formatRs(effectiveFromBalance.coerceAtLeast(0.0), privacyHidden = state.hideMoneyFigures)}, which is less than ${SarimFormat.formatRs(amt, privacyHidden = state.hideMoneyFigures)}.",
                 tone = DialogTone.ERROR,
                 cancelLabel = null,
               )
             )
             return@SarimPrimaryButton
           }
-          viewModel.confirmSave(
-"Transfer",
-listOf("From" to fromEntity.name, "To" to toEntity.name, "Amount" to SarimFormat.formatRs(amt), "Date" to SarimFormat.formatDate(dateEpoch), "Note" to noteText),
-) {
-viewModel.launchSafely(
-            errorTitle = "Transfer Failed",
-            successMessage = "Transferred ${SarimFormat.formatRs(amt)} to ${toEntity.name}",
-            onSuccess = {
-              amountText = ""
-              noteText = ""
-              photoUris = emptyList()
-            },
-          ) {
-            viewModel.repository.savePaymentTransfer(
-              from = fromEntity,
-              to = toEntity,
-              dateEpoch = dateEpoch,
-              amount = amt,
-              note = noteText,
-              photoUri = photoUris.firstOrNull().orEmpty(),
-            )
+          val currentEditId = editingTransferId
+          if (currentEditId != null) {
+            val availCash = SarimLinkEngine.computeCashInHandBreakdown(
+              sales = state.sales,
+              settlements = state.settlements,
+              payments = state.paymentTransactions,
+              factoryBatches = state.factoryBatches,
+              productions = state.productionEntries,
+              expenses = state.expenses,
+            ).netCash
+            if (availCash < -0.01) {
+              viewModel.showDialog(
+                AppDialogRequest(
+                  title = "Cash Position Negative",
+                  body = "Cash position is negative; fix that before editing transfers.",
+                  tone = DialogTone.WARNING,
+                  confirmLabel = "OK",
+                  cancelLabel = null,
+                )
+              )
+              return@SarimPrimaryButton
+            }
           }
-}
+          viewModel.confirmSave(
+            "Transfer",
+            listOf(
+              "From" to fromEntity.name,
+              "To" to toEntity.name,
+              "Amount" to SarimFormat.formatRs(amt, privacyHidden = state.hideMoneyFigures),
+              "Date" to SarimFormat.formatDate(dateEpoch),
+              "Note" to noteText,
+            ),
+            isUpdate = currentEditId != null,
+          ) {
+            viewModel.launchSafely(
+              errorTitle = "Transfer Failed",
+              successMessage = if (currentEditId != null) {
+                "Updated transfer: ${fromEntity.name} → ${toEntity.name}"
+              } else {
+                "Transferred ${SarimFormat.formatRs(amt)} to ${toEntity.name}"
+              },
+              onSuccess = {
+                if (currentEditId != null) {
+                  resetForm()
+                } else {
+                  amountText = ""
+                  noteText = ""
+                  photoUris = emptyList()
+                }
+              },
+            ) {
+              viewModel.repository.savePaymentTransfer(
+                from = fromEntity,
+                to = toEntity,
+                dateEpoch = dateEpoch,
+                amount = amt,
+                note = noteText,
+                photoUri = photoUris.firstOrNull().orEmpty(),
+                editingId = currentEditId,
+              )
+            }
+          }
         },
       )
     }
@@ -475,6 +590,10 @@ viewModel.launchSafely(
         focusRecordKey = state.pendingRecordFocus?.takeIf { it.targetKey == "payment_transfer" }?.recordId,
         onFocusConsumed = { viewModel.consumePendingRecordFocus() },
         actions = HistoryRecordActions<com.example.data.local.PaymentTransferEntity>(
+          editLabel = "Edit Transfer",
+          onEdit = { t ->
+            startEditTransfer(t)
+          },
           deleteLabel = "Delete Transfer",
           onDelete = { t ->
             val blockMsg = SarimLinkEngine.getPaymentTransferDeleteBlockReason(
@@ -497,6 +616,7 @@ viewModel.launchSafely(
                       successMessage = "Deleted payment transfer",
                     ) {
                       viewModel.repository.deletePaymentTransfer(t.id)
+                      if (editingTransferId == t.id) resetForm()
                     }
                   },
                 )

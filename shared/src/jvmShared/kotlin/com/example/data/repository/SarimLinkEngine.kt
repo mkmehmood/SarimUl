@@ -4,6 +4,7 @@ import com.example.data.backup.YearCloseMerge
 import com.example.data.local.CalculatorSettlementEntity
 import com.example.data.local.CustomerEntity
 import com.example.data.local.DailyLedgerEntity
+import com.example.data.local.ExpenseRecordEntity
 import com.example.data.local.FactoryBatchEntity
 import com.example.data.local.FormulaEntity
 import com.example.data.local.JsonCodecs
@@ -1612,6 +1613,12 @@ object SarimLinkEngine {
      * cash-flow-only figure.
      */
     productions: List<ProductionEntryEntity>? = null,
+    /**
+     * Year-close merged operating expenses live in `expenses` (`isMerged = true, category = "operating"`),
+     * while live operating expenses live in `payments` (`type = "EXPENSE"`). Pass `expenses` so merged
+     * operating expenses are counted once without double-counting live transactions.
+     */
+    expenses: List<ExpenseRecordEntity> = emptyList(),
   ): CashInHandBreakdown {
     fun inRange(epoch: Long) = epoch >= cutoffEpoch && epoch <= endEpoch
     var productionValue = 0.0
@@ -1667,9 +1674,25 @@ object SarimLinkEngine {
     val paymentOutCash = round2(activePay.filter { it.type == "PAYMENT_OUT" }.sumOf { it.amount })
     // Operating expenses only: a payment row's `category` is its expense label (Rent, Equipment, ...),
     // so only the IN/OUT cash-flow categories are excluded, never named operating categories.
-    val expensesCash = round2(
-      activePay.filter { it.type == "EXPENSE" && !it.category.equals("IN", true) && !it.category.equals("OUT", true) }.sumOf { it.amount }
-    )
+    // Non-merged expenses come from `payments`; year-close merged operating totals come from `expenses`.
+    val txExpensesCash = activePay
+      .filter {
+        it.type == "EXPENSE" &&
+          !it.isMerged &&
+          !com.example.data.backup.YearCloseMerge.isMergedId(it.id) &&
+          !it.category.equals("IN", true) &&
+          !it.category.equals("OUT", true)
+      }
+      .sumOf { it.amount }
+    val mergedExpensesCash = expenses
+      .filter {
+        !it.isDeleted &&
+          inRange(it.dateEpoch) &&
+          (it.isMerged || com.example.data.backup.YearCloseMerge.isMergedId(it.id)) &&
+          it.category.equals("operating", true)
+      }
+      .sumOf { it.amount }
+    val expensesCash = round2(txExpensesCash + mergedExpensesCash)
     // Web skips year-close merged factory rows (`entry.isMerged`) when summing additional cost.
     val factoryAddCost = round2(
       factoryBatches.filter { !it.isDeleted && inRange(it.dateEpoch) && !com.example.data.backup.YearCloseMerge.isMergedId(it.id) }.sumOf { it.additionalCost }
@@ -1692,6 +1715,102 @@ object SarimLinkEngine {
       returnedStockValue = returnedStockValue,
       soldStockValue = soldStockValue,
     )
+  }
+
+  /**
+   * Port of web `payments-tab.js` (`_seMaterialOffset`): how much of a new `PAYMENT_OUT` to [entityId]
+   * settles pending raw-material supplier payables before counting as a net cash outflow in the guard.
+   */
+  fun computePaymentOutMaterialOffset(
+    entityId: String?,
+    amount: Double,
+    purchases: List<RawMaterialPurchaseEntity>,
+    materials: List<RawMaterialEntity>,
+  ): Double {
+    val cleanEntityId = entityId?.takeIf { it.isNotBlank() } ?: return 0.0
+    if (!amount.isFinite() || amount <= 0.0) return 0.0
+    var rem = amount
+    var offset = 0.0
+    val pendingLots = purchases
+      .filter {
+        !it.isDeleted &&
+          it.supplierId == cleanEntityId &&
+          (it.paymentStatus.equals("pending", true) || it.paymentStatus.isBlank()) &&
+          it.totalPayable > 0.001
+      }
+      .sortedWith(compareBy<RawMaterialPurchaseEntity>({ it.dateEpoch }, { it.createdAt }))
+    for (lot in pendingLots) {
+      if (rem <= 0.001) break
+      val take = minOf(rem, lot.totalPayable)
+      offset += take
+      rem -= take
+    }
+    if (offset <= 0.001) {
+      val pendingMats = materials.filter {
+        !it.isDeleted &&
+          it.supplierId == cleanEntityId &&
+          (it.paymentStatus.equals("pending", true) || it.paymentStatus.isBlank()) &&
+          it.pendingSupplierAmount > 0.001
+      }
+      for (mat in pendingMats) {
+        if (rem <= 0.001) break
+        val take = minOf(rem, mat.pendingSupplierAmount)
+        offset += take
+        rem -= take
+      }
+    }
+    return round2(offset)
+  }
+
+  data class PaymentCashBlock(
+    val availableCash: Double,
+    val requiredCash: Double,
+    val isEditExtra: Boolean,
+  )
+
+  /**
+   * Port of web `payments-tab.js` cash checks:
+   * - Edits compare signed cash impact delta (`newSigned - oldSigned`): reducing `PAYMENT_IN` or
+   *   increasing `PAYMENT_OUT` / `EXPENSE` must not drop available cash below zero.
+   * - New `EXPENSE` / `PAYMENT_OUT` subtracts any pending supplier material offset from required cash.
+   */
+  fun validatePaymentCashForSave(
+    editingOriginal: PaymentTransactionEntity?,
+    newType: String,
+    newAmount: Double,
+    availableCash: Double,
+    entityId: String? = null,
+    purchases: List<RawMaterialPurchaseEntity> = emptyList(),
+    materials: List<RawMaterialEntity> = emptyList(),
+  ): PaymentCashBlock? {
+    if (!newAmount.isFinite() || newAmount <= 0.0) return null
+    if (editingOriginal != null) {
+      val oldSigned = if (editingOriginal.type == "PAYMENT_IN") editingOriginal.amount else -editingOriginal.amount
+      val newSigned = if (newType == "PAYMENT_IN") newAmount else -newAmount
+      val delta = round2(newSigned - oldSigned)
+      if (delta < -0.001 && availableCash + delta < -0.01) {
+        return PaymentCashBlock(
+          availableCash = availableCash.coerceAtLeast(0.0),
+          requiredCash = round2(-delta),
+          isEditExtra = true,
+        )
+      }
+      return null
+    }
+    if (newType == "EXPENSE" || newType == "PAYMENT_OUT") {
+      val materialOffset = if (newType == "PAYMENT_OUT") {
+        computePaymentOutMaterialOffset(entityId, newAmount, purchases, materials)
+      } else 0.0
+      val netOutflow = round2((newAmount - materialOffset).coerceAtLeast(0.0))
+      if (availableCash < netOutflow - 0.01) {
+        return PaymentCashBlock(
+          availableCash = availableCash.coerceAtLeast(0.0),
+          requiredCash = netOutflow,
+          isEditExtra = false,
+        )
+      }
+    }
+    return null
   }
 
   /** Web `calculateCashTracker` "TOTAL OUTSTANDING CREDITS" card for one date window. */

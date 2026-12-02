@@ -673,6 +673,7 @@ fun ExpenseDetailsScreen(
             payments = state.paymentTransactions,
             factoryBatches = state.factoryBatches,
             productions = state.productionEntries,
+            expenses = state.expenses,
           ).netCash
           if (amt > cashNow + 0.01) {
             viewModel.showDialog(

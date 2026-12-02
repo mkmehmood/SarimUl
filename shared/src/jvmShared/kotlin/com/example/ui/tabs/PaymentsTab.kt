@@ -43,6 +43,7 @@ import com.example.util.SarimFormat
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
 import java.util.Calendar
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 /** Web `#btn-category-operating / -in / -out` toggle group in the Transaction Manager. */
@@ -266,7 +267,10 @@ fun PaymentsTab(
               val hasEdits = editingOriginal == null ||
                 nameText.trim() != editingOriginal.entityOrExpenseName ||
                 (SarimFormat.parseSafeDouble(amountText) ?: 0.0) != editingOriginal.amount ||
-                descriptionText.trim() != editingOriginal.description
+                descriptionText.trim() != editingOriginal.description ||
+                SarimFormat.dateInput(dateEpoch) != SarimFormat.dateInput(editingOriginal.dateEpoch) ||
+                (photoUris.firstOrNull() ?: "") != editingOriginal.photoUri ||
+                addToLedger != editingOriginal.addToLedger
               viewModel.requestCancelEdit(hasEdits) { resetForm() }
             } else {
               resetForm()
@@ -339,7 +343,7 @@ fun PaymentsTab(
         }
         PhotoAttachmentBar(
           photoUris = photoUris,
-          onAddUris = { photoUris = photoUris + it },
+          onAddUris = { if (it.isNotEmpty()) photoUris = listOf(it.last()) },
           onClearAll = { photoUris = emptyList() },
           onViewPhotos = { idx -> viewModel.openPhotoViewer(photoUris, idx) },
           onError = { msg -> viewModel.showDialog(AppDialogRequest("Photo Error", msg, tone = DialogTone.ERROR, cancelLabel = null)) },
@@ -414,7 +418,11 @@ fun PaymentsTab(
               return@SarimPrimaryButton
             }
             val trimmedName = nameText.trim()
-            val knownEntity = entityNames.any { it.equals(trimmedName, ignoreCase = true) }
+            val matchedEntity = if (txType == PayTxType.EXPENSE) null else {
+              pickedEntityId?.let { eid -> activeEntities.firstOrNull { it.id == eid } }
+                ?: activeEntities.firstOrNull { it.name.equals(trimmedName, ignoreCase = true) }
+            }
+            val knownEntity = matchedEntity != null || entityNames.any { it.equals(trimmedName, ignoreCase = true) }
             if (txType != PayTxType.EXPENSE && !knownEntity && state.operatingCategories.any { it.equals(trimmedName, ignoreCase = true) }) {
               viewModel.showDialog(
                 AppDialogRequest(
@@ -444,29 +452,38 @@ fun PaymentsTab(
               viewModel.showDialog(AppDialogRequest("Type Locked", "The type cannot be changed while editing. Delete and re-enter it instead.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
               return@SarimPrimaryButton
             }
-            if (txType == PayTxType.EXPENSE || txType == PayTxType.PAYMENT_OUT) {
-              val cashNow = SarimLinkEngine.computeCashInHandBreakdown(
-                sales = state.sales,
-                settlements = state.settlements,
-                payments = state.paymentTransactions,
-                factoryBatches = state.factoryBatches,
-                productions = state.productionEntries,
-              ).netCash + if (editingOriginal != null && editingOriginal.type != "PAYMENT_IN") editingOriginal.amount else 0.0
-              if (amt > cashNow + 0.01) {
-                viewModel.showDialog(
-                  AppDialogRequest(
-                    title = "Low Cash in Hand",
-                    body = viewModel.redactMoney(
-                      "Insufficient cash in hand.\nAvailable: ${SarimFormat.formatRs(cashNow.coerceAtLeast(0.0))}\nRequired: ${SarimFormat.formatRs(amt)}",
-                      "Insufficient cash in hand.",
-                    ),
-                    tone = DialogTone.ERROR,
-                    confirmLabel = "OK",
-                    cancelLabel = null,
-                  )
+            val availCash = SarimLinkEngine.computeCashInHandBreakdown(
+              sales = state.sales,
+              settlements = state.settlements,
+              payments = state.paymentTransactions,
+              factoryBatches = state.factoryBatches,
+              productions = state.productionEntries,
+              expenses = state.expenses,
+            ).netCash
+            val cashBlock = SarimLinkEngine.validatePaymentCashForSave(
+              editingOriginal = editingOriginal,
+              newType = txType.code,
+              newAmount = amt,
+              availableCash = availCash,
+              entityId = matchedEntity?.id,
+              purchases = state.purchases,
+              materials = state.rawMaterials,
+            )
+            if (cashBlock != null) {
+              val reqLabel = if (cashBlock.isEditExtra) "Extra required" else "Required"
+              viewModel.showDialog(
+                AppDialogRequest(
+                  title = "Low Cash in Hand",
+                  body = viewModel.redactMoney(
+                    "Insufficient cash in hand.\nAvailable: ${SarimFormat.formatRs(cashBlock.availableCash)}\n$reqLabel: ${SarimFormat.formatRs(cashBlock.requiredCash)}",
+                    "Insufficient cash in hand.",
+                  ),
+                  tone = DialogTone.ERROR,
+                  confirmLabel = "OK",
+                  cancelLabel = null,
                 )
-                return@SarimPrimaryButton
-              }
+              )
+              return@SarimPrimaryButton
             }
             val saveToLedger = txType != PayTxType.EXPENSE && addToLedger
             viewModel.confirmSave(
@@ -499,7 +516,7 @@ fun PaymentsTab(
                   photoUri = photoUris.firstOrNull() ?: "",
                   addToLedger = saveToLedger,
                   actor = state.signedInDisplayName.ifBlank { "Admin" },
-                  entityId = if (savedType == PayTxType.EXPENSE) null else pickedEntityId,
+                  entityId = matchedEntity?.id,
                 )
               }
             }
@@ -509,27 +526,50 @@ fun PaymentsTab(
     }
 
     if (state.isAdmin && !hideMoney && snap != null) {
+      // Shared window for Economic Health Dashboard and Cash in Hand Tracker (web `setCashTrackerMode` + `#expenseDate`)
+      val (trackerFrom, trackerTo) = cashTrackerWindow(trackerPeriod, dateEpoch)
+      val windowedCash = SarimLinkEngine.computeCashInHandBreakdown(
+        sales = state.sales,
+        settlements = state.settlements,
+        payments = state.paymentTransactions,
+        factoryBatches = state.factoryBatches,
+        cutoffEpoch = trackerFrom,
+        endEpoch = trackerTo,
+        productions = state.productionEntries,
+        expenses = state.expenses,
+      )
+      val windowedCredits = SarimLinkEngine.computeOutstandingCredits(
+        sales = state.sales,
+        settlements = state.settlements,
+        cutoffEpoch = trackerFrom,
+        endEpoch = trackerTo,
+      )
+
       // 2. ECONOMIC HEALTH DASHBOARD (web `calculateNetCash` / `updateEconomicDashboard`)
       item {
-        val cash = SarimLinkEngine.computeCashInHandBreakdown(
-          sales = state.sales,
-          settlements = state.settlements,
-          payments = state.paymentTransactions,
-          factoryBatches = state.factoryBatches,
-          productions = state.productionEntries,
-        )
-        val directSalesCash = cash.salesCash + cash.collectionsCash - cash.moneyOutCash
-        val operatingExpenses = cash.expensesCash + cash.factoryAdditionalCost
+        val directSalesCash = windowedCash.salesCash + windowedCash.collectionsCash - windowedCash.moneyOutCash
+        val operatingExpenses = windowedCash.expensesCash + windowedCash.factoryAdditionalCost
         // Web: operating cash flow = (production − sold + returned stock) + sales cash + calculator cash.
-        val operatingCashFlow = cash.productionStockNet + directSalesCash + cash.calcCash
-        val cashInHand = cash.netCash
-        val totalReceivables = snap.directReceivables + snap.repReceivables
+        val operatingCashFlow = windowedCash.productionStockNet + directSalesCash + windowedCash.calcCash
+        val cashInHand = windowedCash.netCash
+        val directReceivables = windowedCredits.salesTabCredits
+        val repReceivables = windowedCredits.calculatorCredits
+        val totalReceivables = windowedCredits.total
         val currentAssets = cashInHand + snap.rawInventoryValue + snap.formulaUnitsInventoryValue + totalReceivables
         val currentLiabilities = snap.supplierPayables + snap.entityPayables
         val netWorkingCapital = currentAssets - currentLiabilities
-        val currentRatio = if (currentLiabilities > 0.01) String.format("%.2f", currentAssets / currentLiabilities) else "—"
-        val quickRatio = if (currentLiabilities > 0.01) String.format("%.2f", (cashInHand + totalReceivables) / currentLiabilities) else "—"
-        val cashRatio = if (currentLiabilities > 0.01) String.format("%.2f", cashInHand / currentLiabilities) else "—"
+        val currentRatioNum = if (currentLiabilities > 0.01) currentAssets / currentLiabilities else null
+        val quickRatioNum = if (currentLiabilities > 0.01) (cashInHand + totalReceivables) / currentLiabilities else null
+        val cashRatioNum = if (currentLiabilities > 0.01) cashInHand / currentLiabilities else null
+        val currentRatio = currentRatioNum?.let { String.format(Locale.US, "%.2f", it) } ?: "N/A"
+        val quickRatio = quickRatioNum?.let { String.format(Locale.US, "%.2f", it) } ?: "N/A"
+        val cashRatio = cashRatioNum?.let { String.format(Locale.US, "%.2f", it) } ?: "N/A"
+        val currentRatioColor = when {
+          currentRatioNum == null -> palette.cyan
+          currentRatioNum < 1.0 -> palette.red
+          currentRatioNum < 2.0 -> palette.amber
+          else -> palette.green
+        }
         val cashTone = when {
           cashInHand < 0 -> palette.red
           cashInHand < 10_000 -> palette.amber
@@ -552,10 +592,10 @@ fun PaymentsTab(
 
           HealthSection("CASH IN HAND DETAILS", palette.cyan)
           HealthLine("Net Sales Cash (Direct Customers):", SarimFormat.formatRs(directSalesCash), palette.textPrimary)
-          HealthLine("Net Production Cash:", SarimFormat.formatRs(cash.productionValue), palette.textPrimary)
-          HealthLine("Representative Collections:", SarimFormat.formatRs(cash.calcCash), palette.textPrimary)
-          HealthLine("External Payments Received:", SarimFormat.formatRs(cash.paymentInCash), palette.textPrimary)
-          HealthLine("External Payments Made:", SarimFormat.formatRs(cash.paymentOutCash), palette.red)
+          HealthLine("Net Production Cash:", SarimFormat.formatRs(windowedCash.productionValue), palette.textPrimary)
+          HealthLine("Representative Collections:", SarimFormat.formatRs(windowedCash.calcCash), palette.textPrimary)
+          HealthLine("External Payments Received:", SarimFormat.formatRs(windowedCash.paymentInCash), palette.textPrimary)
+          HealthLine("External Payments Made:", SarimFormat.formatRs(windowedCash.paymentOutCash), palette.red)
           HealthLine("Operating Expenses:", SarimFormat.formatRs(operatingExpenses), palette.red)
           HealthLine("NET CASH IN HAND:", SarimFormat.formatRs(cashInHand), palette.green, bold = true)
 
@@ -565,8 +605,8 @@ fun PaymentsTab(
           HealthLine("Formula Units Inventory:", SarimFormat.formatRs(snap.formulaUnitsInventoryValue), palette.purple)
 
           HealthSection("ACCOUNTS RECEIVABLE", palette.amber)
-          HealthLine("Direct Customer Credits:", SarimFormat.formatRs(snap.directReceivables), palette.textPrimary)
-          HealthLine("Representative Credits:", SarimFormat.formatRs(snap.repReceivables), palette.textPrimary)
+          HealthLine("Direct Customer Credits:", SarimFormat.formatRs(directReceivables), palette.textPrimary)
+          HealthLine("Representative Credits:", SarimFormat.formatRs(repReceivables), palette.textPrimary)
           HealthLine("TOTAL RECEIVABLES:", SarimFormat.formatRs(totalReceivables), palette.amber, bold = true)
           HealthLine("TOTAL CURRENT ASSETS:", SarimFormat.formatRs(currentAssets), palette.green, bold = true)
 
@@ -590,7 +630,7 @@ fun PaymentsTab(
           }
           HealthSection("FINANCIAL RATIOS", palette.purple)
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SarimStatTile("Current Ratio", currentRatio, Modifier.weight(1f), palette.cyan)
+            SarimStatTile("Current Ratio", currentRatio, Modifier.weight(1f), currentRatioColor)
             SarimStatTile("Quick Ratio", quickRatio, Modifier.weight(1f), palette.purple)
             SarimStatTile("Cash Ratio", cashRatio, Modifier.weight(1f), palette.green)
           }
@@ -599,24 +639,8 @@ fun PaymentsTab(
 
       // 3. CASH IN HAND TRACKER (web `calculateCashTracker`, anchored on the form date)
       item {
-        val (from, to) = cashTrackerWindow(trackerPeriod, dateEpoch)
-        val breakdown = SarimLinkEngine.computeCashInHandBreakdown(
-          sales = state.sales,
-          settlements = state.settlements,
-          payments = state.paymentTransactions,
-          factoryBatches = state.factoryBatches,
-          cutoffEpoch = from,
-          endEpoch = to,
-          productions = state.productionEntries,
-        )
-        val credits = SarimLinkEngine.computeOutstandingCredits(
-          sales = state.sales,
-          settlements = state.settlements,
-          cutoffEpoch = from,
-          endEpoch = to,
-        )
-        val salesTabCash = breakdown.salesCash + breakdown.collectionsCash - breakdown.moneyOutCash
-        val expenses = breakdown.expensesCash + breakdown.factoryAdditionalCost
+        val salesTabCash = windowedCash.salesCash + windowedCash.collectionsCash - windowedCash.moneyOutCash
+        val expenses = windowedCash.expensesCash + windowedCash.factoryAdditionalCost
 
         SarimCard(tonalAccent = palette.cyan) {
           Text("CASH IN HAND TRACKER", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 0.8.sp)
@@ -631,25 +655,25 @@ fun PaymentsTab(
           Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
               Text("Net Cash Flow", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-              HealthLine("Production Value:", SarimFormat.formatRs(breakdown.productionValue), palette.cyan)
+              HealthLine("Production Value:", SarimFormat.formatRs(windowedCash.productionValue), palette.cyan)
               HealthLine("Sales Tab Cash:", SarimFormat.formatRs(salesTabCash), palette.green)
-              HealthLine("Calculator Cash:", SarimFormat.formatRs(breakdown.calcCash), palette.green)
-              HealthLine("Payments In:", SarimFormat.formatRs(breakdown.paymentInCash), palette.green)
-              HealthLine("Payments Out:", SarimFormat.formatRs(breakdown.paymentOutCash), palette.red)
+              HealthLine("Calculator Cash:", SarimFormat.formatRs(windowedCash.calcCash), palette.green)
+              HealthLine("Payments In:", SarimFormat.formatRs(windowedCash.paymentInCash), palette.green)
+              HealthLine("Payments Out:", SarimFormat.formatRs(windowedCash.paymentOutCash), palette.red)
               HealthLine("Expenses:", SarimFormat.formatRs(expenses), palette.red)
               HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-              val netTone = if (breakdown.netCash >= 0) palette.green else palette.red
-              HealthLine("NET CASH:", SarimFormat.formatRs(breakdown.netCash), netTone, bold = true)
+              val netTone = if (windowedCash.netCash >= 0) palette.green else palette.red
+              HealthLine("NET CASH:", SarimFormat.formatRs(windowedCash.netCash), netTone, bold = true)
             }
           }
 
           Surface(shape = RoundedCornerShape(18.dp), color = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.amber, 0.12f)) {
             Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
               Text("TOTAL OUTSTANDING CREDITS", color = palette.amber, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-              HealthLine("Sales Tab Credits:", SarimFormat.formatRs(credits.salesTabCredits), palette.textPrimary)
-              HealthLine("Calculator Credits:", SarimFormat.formatRs(credits.calculatorCredits), palette.textPrimary)
+              HealthLine("Sales Tab Credits:", SarimFormat.formatRs(windowedCredits.salesTabCredits), palette.textPrimary)
+              HealthLine("Calculator Credits:", SarimFormat.formatRs(windowedCredits.calculatorCredits), palette.textPrimary)
               HorizontalDivider(color = palette.amber.copy(alpha = 0.35f))
-              HealthLine("TOTAL CREDITS:", SarimFormat.formatRs(credits.total), palette.red, bold = true)
+              HealthLine("TOTAL CREDITS:", SarimFormat.formatRs(windowedCredits.total), palette.red, bold = true)
               Text("Credits awaiting collection", color = palette.textMuted, fontSize = 11.sp)
             }
           }
@@ -663,7 +687,41 @@ fun PaymentsTab(
         val liveEntities = state.paymentEntities.filter { !it.isDeleted && !it.isExpenseEntity }
         val totalReceivables = liveEntities.filter { it.currentBalance < -0.01 }.sumOf { -it.currentBalance }
         val totalPayables = snap.supplierPayables + snap.entityPayables
-        val periodExpenses = state.paymentTransactions.filter { !it.isDeleted && it.type == "EXPENSE" && it.dateEpoch >= periodStart }
+        val txPeriodExpenses = state.paymentTransactions.filter {
+          !it.isDeleted &&
+            it.type == "EXPENSE" &&
+            !it.isMerged &&
+            !YearCloseMerge.isMergedId(it.id) &&
+            it.dateEpoch >= periodStart
+        }
+        val mergedPeriodExpenses = state.expenses
+          .filter {
+            !it.isDeleted &&
+              (it.isMerged || YearCloseMerge.isMergedId(it.id)) &&
+              it.category.equals("operating", true) &&
+              it.dateEpoch >= periodStart
+          }
+          .map { exp ->
+            PaymentTransactionEntity(
+              id = exp.id,
+              dateEpoch = exp.dateEpoch,
+              type = "EXPENSE",
+              entityOrExpenseName = exp.name,
+              amount = exp.amount,
+              description = exp.description,
+              dateStr = exp.date,
+              isExpense = true,
+              expenseId = exp.id,
+              category = exp.category,
+              isEdited = exp.isEdited,
+              editedAt = exp.editedAt,
+              isMerged = exp.isMerged,
+              createdBy = exp.createdBy,
+              createdAt = exp.createdAt,
+              updatedAt = exp.updatedAt,
+            )
+          }
+        val periodExpenses = txPeriodExpenses + mergedPeriodExpenses
         val totalExpenses = periodExpenses.sumOf { it.amount }
         val entityRows = liveEntities
           .filter { q.isBlank() || it.name.lowercase().contains(q) || it.phone.contains(q) || it.wallet.lowercase().contains(q) }
@@ -785,7 +843,7 @@ fun PaymentsTab(
                 RecordStat("Net Balance", SarimFormat.formatRs(kotlin.math.abs(net), true, hideMoney), if (net >= 0) palette.emerald else palette.red),
               ),
               emptyTitle = if (q.isBlank()) "No entities yet" else "No entities match your search",
-              emptyHint = if (q.isBlank()) "Add an entity or record a payment to create one." else "Try a different name.",
+              emptyHint = if (q.isBlank()) "Add an entity using + Add Entity first." else "Try a different name.",
             )
           } else {
             val netTotal = -expenseGroups.sumOf { g -> g.second.sumOf { it.amount } }

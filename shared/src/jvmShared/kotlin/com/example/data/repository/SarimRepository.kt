@@ -3753,10 +3753,29 @@ class SarimRepository(
     )
   }
 
-  suspend fun savePaymentTransfer(from: PaymentEntityRecord, to: PaymentEntityRecord, dateEpoch: Long, amount: Double, note: String, photoUri: String) {
+  suspend fun savePaymentTransfer(
+    from: PaymentEntityRecord,
+    to: PaymentEntityRecord,
+    dateEpoch: Long,
+    amount: Double,
+    note: String,
+    photoUri: String,
+    editingId: String? = null,
+  ) {
     val now = System.currentTimeMillis()
     // Web `_saveEntityTransferImpl`: validate against the CURRENT entities, not the copies the screen captured
     // (a sync in between would otherwise be overwritten with a stale balance).
+    val existing = editingId?.let { eid ->
+      dao.getAllPaymentTransfers().firstOrNull { it.id == eid && !it.isDeleted }
+        ?: throw IllegalStateException("Original transfer not found.")
+    }
+    if (existing != null &&
+      (com.example.data.backup.YearCloseMerge.isMergedId(existing.id) ||
+        com.example.data.backup.YearCloseMerge.isMergedId(existing.outDocId) ||
+        com.example.data.backup.YearCloseMerge.isMergedId(existing.inDocId))
+    ) {
+      throw IllegalStateException("This transfer cannot be edited.")
+    }
     val amt = SarimLinkEngine.round2(amount)
     if (from.id == to.id) throw IllegalStateException("From and To entities must be different.")
     if (!amt.isFinite() || amt <= 0.0) throw IllegalStateException("Please enter a valid amount.")
@@ -3766,19 +3785,33 @@ class SarimRepository(
     if (fromLive.isExpenseEntity || toLive.isExpenseEntity) {
       throw IllegalStateException("Expense-only entities cannot be used in a transfer.")
     }
-    if (amt > fromLive.currentBalance + 0.004) {
+    val effectiveFromBalance = fromLive.currentBalance +
+      (if (existing != null && fromLive.id == existing.fromEntityId) existing.amount else 0.0) -
+      (if (existing != null && fromLive.id == existing.toEntityId) existing.amount else 0.0)
+    if (amt > effectiveFromBalance + 0.004) {
       throw IllegalStateException(
-        "${fromLive.name} only has ${SarimFormat.formatRs(fromLive.currentBalance.coerceAtLeast(0.0))} available to transfer.",
+        "${fromLive.name} only has ${SarimFormat.formatRs(effectiveFromBalance.coerceAtLeast(0.0))} available to transfer.",
       )
     }
-    val updatedFrom = fromLive.copy(currentBalance = fromLive.currentBalance - amt, syncPending = true, updatedAt = now)
-    val updatedTo = toLive.copy(currentBalance = toLive.currentBalance + amt, syncPending = true, updatedAt = now)
-    dao.upsertPaymentEntity(updatedFrom)
-    dao.upsertPaymentEntity(updatedTo)
-    enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, updatedFrom.id, SarimWebSchema.entityToMap(updatedFrom))
-    enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, updatedTo.id, SarimWebSchema.entityToMap(updatedTo))
 
-    val transfer = PaymentTransferEntity(
+    val balanceDeltas = linkedMapOf<String, Double>()
+    if (existing != null) {
+      balanceDeltas[existing.fromEntityId] = (balanceDeltas[existing.fromEntityId] ?: 0.0) + existing.amount
+      balanceDeltas[existing.toEntityId] = (balanceDeltas[existing.toEntityId] ?: 0.0) - existing.amount
+    }
+    balanceDeltas[fromLive.id] = (balanceDeltas[fromLive.id] ?: 0.0) - amt
+    balanceDeltas[toLive.id] = (balanceDeltas[toLive.id] ?: 0.0) + amt
+
+    balanceDeltas.forEach { (eid, delta) ->
+      if (kotlin.math.abs(delta) <= 1e-6) return@forEach
+      val ent = liveEntities.firstOrNull { it.id == eid } ?: return@forEach
+      val updatedEnt = ent.copy(currentBalance = ent.currentBalance + delta, syncPending = true, updatedAt = now)
+      dao.upsertPaymentEntity(updatedEnt)
+      enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, updatedEnt.id, SarimWebSchema.entityToMap(updatedEnt))
+    }
+
+    val cleanNote = note.trim()
+    val transfer = (existing ?: PaymentTransferEntity(
       id = SarimUuid.generateUUID(SarimUuid.PREFIX_TRFPAIR, tsMs = now),
       dateEpoch = dateEpoch,
       fromEntityId = fromLive.id,
@@ -3786,12 +3819,20 @@ class SarimRepository(
       toEntityId = toLive.id,
       toEntityName = toLive.name,
       amount = amt,
-      note = note.trim(),
-      photoUri = photoUri,
-      dateStr = SarimFormat.dateInput(dateEpoch),
       outDocId = SarimUuid.generateUUID(SarimUuid.PREFIX_PAY, tsMs = now),
       inDocId = SarimUuid.generateUUID(SarimUuid.PREFIX_PAY, tsMs = now),
       createdAt = now,
+    )).copy(
+      dateEpoch = dateEpoch,
+      fromEntityId = fromLive.id,
+      fromEntityName = fromLive.name,
+      toEntityId = toLive.id,
+      toEntityName = toLive.name,
+      amount = amt,
+      note = cleanNote,
+      photoUri = photoUri,
+      dateStr = SarimFormat.dateInput(dateEpoch),
+      syncPending = true,
       updatedAt = now,
     )
     dao.upsertPaymentTransfer(transfer)
@@ -3802,6 +3843,9 @@ class SarimRepository(
     if (photoUri.isNotBlank()) {
       upsertPhotoKey("expense:${transfer.outDocId}", photoUri, now)
       upsertPhotoKey("expense:${transfer.inDocId}", photoUri, now)
+    } else if (existing?.photoUri?.isNotBlank() == true) {
+      markPhotoDeleted("expense:${transfer.outDocId}", now)
+      markPhotoDeleted("expense:${transfer.inDocId}", now)
     }
   }
 

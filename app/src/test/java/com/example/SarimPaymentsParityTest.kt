@@ -139,4 +139,80 @@ class SarimPaymentsParityTest {
     assertEquals(400.0, bal.getValue("old"), 0.001)
     assertEquals(300.0, bal.getValue("col"), 0.001)
   }
+
+  @Test
+  fun cashBreakdown_countsMergedExpensesFromExpensesTableWithoutDoubleCounting() {
+    val payments = listOf(
+      PaymentTransactionEntity(dateEpoch = base, type = "PAYMENT_IN", entityOrExpenseName = "Capital", amount = 2000.0),
+      PaymentTransactionEntity(dateEpoch = base, type = "EXPENSE", entityOrExpenseName = "Fuel", amount = 250.0, category = "Fuel"),
+      PaymentTransactionEntity(id = "exp-merged-old", dateEpoch = base, type = "EXPENSE", entityOrExpenseName = "Rent", amount = 999.0, isMerged = true),
+    )
+    val expenses = listOf(
+      com.example.data.local.ExpenseRecordEntity(
+        id = "exp-merged-1", name = "Rent", amount = 500.0, date = "2023-11-14",
+        dateEpoch = base, category = "operating", isMerged = true,
+      ),
+      com.example.data.local.ExpenseRecordEntity(
+        id = "exp-live-1", name = "Fuel", amount = 250.0, date = "2023-11-14",
+        dateEpoch = base, category = "operating", isMerged = false,
+      ),
+    )
+    val cash = SarimLinkEngine.computeCashInHandBreakdown(emptyList(), emptyList(), payments, expenses = expenses)
+    assertEquals(750.0, cash.expensesCash, 0.001)
+    assertEquals(1250.0, cash.netCash, 0.001)
+  }
+
+  @Test
+  fun paymentCashValidation_appliesSupplierMaterialOffset_andSignedDeltaOnEdits() {
+    val purchases = listOf(
+      com.example.data.local.RawMaterialPurchaseEntity(
+        id = "lot1", materialId = "m1", materialName = "Leaf",
+        unitsBought = 1.0, weightPerUnitKg = 50.0, costPerUnit = 600.0,
+        totalKg = 50.0, totalAmount = 600.0, unitName = "bag",
+        dateEpoch = base, purchaseDate = "2023-11-14",
+        supplierId = "sup1", supplierName = "Vendor",
+        paymentStatus = "pending", totalPayable = 600.0,
+      ),
+    )
+    // Paying 800 OUT to supplier when 600 settles pending invoice requires only 200 cash
+    assertEquals(null, SarimLinkEngine.validatePaymentCashForSave(
+      editingOriginal = null,
+      newType = "PAYMENT_OUT",
+      newAmount = 800.0,
+      availableCash = 250.0,
+      entityId = "sup1",
+      purchases = purchases,
+    ))
+    // Paying 900 requires 300 > 250 available -> blocked
+    val blocked = SarimLinkEngine.validatePaymentCashForSave(
+      editingOriginal = null,
+      newType = "PAYMENT_OUT",
+      newAmount = 900.0,
+      availableCash = 250.0,
+      entityId = "sup1",
+      purchases = purchases,
+    )
+    assertEquals(false, blocked?.isEditExtra)
+    assertEquals(300.0, blocked?.requiredCash ?: -1.0, 0.001)
+
+    // Reducing a 500 PAYMENT_IN to 100 removes 400 cash; with only 250 cash available -> blocked
+    val origIn = PaymentTransactionEntity(dateEpoch = base, type = "PAYMENT_IN", entityOrExpenseName = "Partner", amount = 500.0)
+    val editInBlock = SarimLinkEngine.validatePaymentCashForSave(
+      editingOriginal = origIn,
+      newType = "PAYMENT_IN",
+      newAmount = 100.0,
+      availableCash = 250.0,
+    )
+    assertEquals(true, editInBlock?.isEditExtra)
+    assertEquals(400.0, editInBlock?.requiredCash ?: -1.0, 0.001)
+
+    // Raising a 200 PAYMENT_OUT to 350 needs only 150 extra cash -> allowed when 250 cash available
+    val origOut = PaymentTransactionEntity(dateEpoch = base, type = "PAYMENT_OUT", entityOrExpenseName = "Vendor", amount = 200.0)
+    assertEquals(null, SarimLinkEngine.validatePaymentCashForSave(
+      editingOriginal = origOut,
+      newType = "PAYMENT_OUT",
+      newAmount = 350.0,
+      availableCash = 250.0,
+    ))
+  }
 }
