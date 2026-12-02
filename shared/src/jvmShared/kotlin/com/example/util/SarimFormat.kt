@@ -155,11 +155,7 @@ object SarimFormat {
    * The [isPlus] argument is kept only so existing call sites keep compiling.
    */
   @Suppress("UNUSED_PARAMETER")
-  fun formatSignedRs(value: Double, isPlus: Boolean, privacyHidden: Boolean = false): String =
-    formatRs(abs(value), true, privacyHidden)
-
-  /** Same as above for a value whose sign used to pick "+" or "−"; now just the grouped amount. */
-  fun formatSignedRs(value: Double, privacyHidden: Boolean = false): String =
+  fun formatSignedRs(value: Double, isPlus: Boolean = true, privacyHidden: Boolean = false): String =
     formatRs(abs(value), true, privacyHidden)
 
   fun formatKg(value: Double): String {

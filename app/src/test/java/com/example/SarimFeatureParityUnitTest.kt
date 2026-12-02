@@ -348,7 +348,7 @@ class SarimFeatureParityUnitTest {
     val text = ProductionPhotoSharer.formatSummaryText(entries, privacyHidden = false)
     assertEquals(
       "*GULL AND ZUBAIR NASWAR DEALERS*\n\n" +
-        "📅 2025-06-15\n⚖️ Gross: 54 kg\n📦 Container: 4 kg\n✅ Net: *50 kg*\n💰 Value: *Rs 20,000*",
+        "📅 2025-06-15\n⚖️ Gross: 54 kg\n📦 Container: 4 kg\n✅ Net: *50 kg*\n💰 Value: *20,000*",
       text,
     )
     assertFalse(text.contains("Zubair"))
@@ -388,7 +388,7 @@ class SarimFeatureParityUnitTest {
     assertEquals("2025-06-15", card.date)
     assertEquals(listOf("Gross", "Container", "Net"), card.stats.map { it.label })
     assertEquals(listOf("Net"), card.stats.filter { it.emphasized }.map { it.label })
-    assertEquals("Rs 20,000", card.total?.value)
+    assertEquals("20,000", card.total?.value)
     assertFalse(card.stats.any { it.value.contains("Zubair") })
 
     assertEquals(null, SarimProductionCaptions.buildCaptionCard(group, privacyHidden = true).total)
