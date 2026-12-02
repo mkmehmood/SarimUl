@@ -45,8 +45,8 @@ import kotlinx.coroutines.withContext
 
 /** Installs desktop file dialogs, OSM route map, photo picker, production photo export, and backup persistence. */
 fun installDesktopPlatformUiHooks(home: File = File(System.getProperty("user.home"), ".sarim")) {
-  SarimPhotoAttachments.bar = { photoUris, onAddUris, onClearAll, onViewPhotos, modifier, onError ->
-    DesktopPhotoAttachmentBar(photoUris, onAddUris, onClearAll, onViewPhotos, modifier, onError)
+  SarimPhotoAttachments.bar = { photoUris, onAddUris, onClearAll, onViewPhotos, modifier, onError, compact ->
+    DesktopPhotoAttachmentBar(photoUris, onAddUris, onClearAll, onViewPhotos, modifier, onError, compact)
   }
 
   SarimProductionPhotoShare.handler = { entries, privacyHidden, resolve ->
@@ -356,12 +356,13 @@ private fun DesktopPhotoAttachmentBar(
   onViewPhotos: (Int) -> Unit,
   modifier: Modifier = Modifier,
   onError: ((String) -> Unit)? = null,
+  compact: Boolean = false,
 ) {
   val palette = LocalSarimPalette.current
   val scope = rememberCoroutineScope()
   val scheme = MaterialTheme.colorScheme
   Row(
-    modifier = modifier.fillMaxWidth(),
+    modifier = if (compact) modifier else modifier.fillMaxWidth(),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
@@ -402,7 +403,7 @@ private fun DesktopPhotoAttachmentBar(
       ) {
         Icon(Icons.Rounded.PhotoLibrary, contentDescription = "Choose photo", tint = palette.textPrimary, modifier = Modifier.size(20.dp))
         Text(
-          if (photoUris.isEmpty()) "Choose Photo" else "${photoUris.size} Photo(s)",
+          if (photoUris.isEmpty()) (if (compact) "" else "Choose Photo") else if (compact) "${photoUris.size}" else "${photoUris.size} Photo(s)",
           color = palette.textPrimary,
           fontSize = 12.5.sp,
           fontWeight = FontWeight.Medium,
