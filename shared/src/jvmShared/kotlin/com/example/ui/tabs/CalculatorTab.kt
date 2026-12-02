@@ -110,7 +110,6 @@ fun CalculatorTab(
   var showExpensesBreakdown by remember { mutableStateOf(false) }
   var showCommissionBreakdown by remember { mutableStateOf(false) }
   var overviewPeriod by remember { mutableStateOf(TimePeriod.ALL_TIME) }
-  var indChartPeriod by remember { mutableStateOf(TimePeriod.WEEKLY) }
   var indChartMetric by remember { mutableStateOf(CalcIndMetric.NET_PROFIT) }
   var calcHistSearch by remember { mutableStateOf("") }
   var prevDayRef by remember { mutableLongStateOf(state.currentLocalDayEpoch) }
@@ -271,9 +270,12 @@ fun CalculatorTab(
               centerLabel = "Share",
             )
           }
+        }
+      }
 
-          if (compReps.isNotEmpty()) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+      if (compReps.isNotEmpty()) {
+        item {
+          SarimCard {
             Text("Representative Metrics", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
               Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -750,22 +752,15 @@ fun CalculatorTab(
 
           if (!hideMoney) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            val (indLabels, indValues) = remember(repSettlements, indChartPeriod, indChartMetric, state.currentLocalDayEpoch) {
+            val (indLabels, indValues) = remember(repSettlements, overviewPeriod, indChartMetric, state.currentLocalDayEpoch) {
               SarimMetricsEngine.computeCalcIndChartData(
                 repSettlements = repSettlements,
-                period = indChartPeriod,
+                period = overviewPeriod,
                 metric = indChartMetric,
                 referenceDateEpoch = System.currentTimeMillis(),
               )
             }
             Text("Performance Chart ($selectedRepOption)", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            SarimToggleGroup(
-              options = listOf(TimePeriod.WEEKLY, TimePeriod.MONTHLY, TimePeriod.YEARLY, TimePeriod.ALL_TIME),
-              selected = indChartPeriod,
-              labelOf = { it.label },
-              onSelect = { indChartPeriod = it },
-              testTagPrefix = "calc_ind_period",
-            )
             SarimPopoverSelector(
               label = "Chart Metric",
               selectedText = indChartMetric.label,
@@ -788,12 +783,15 @@ fun CalculatorTab(
               )
             }
           }
+        }
+      }
 
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-          val totalIssued = repSettlements.sumOf { it.creditIssuedValue }
-          val totalRec = repSettlements.sumOf { it.recoveredCredit }
-          val debt = (totalIssued - totalRec).coerceAtLeast(0.0)
-          Text("Market debt tracker", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+      item {
+        val totalIssued = repSettlements.sumOf { it.creditIssuedValue }
+        val totalRec = repSettlements.sumOf { it.recoveredCredit }
+        val debt = (totalIssued - totalRec).coerceAtLeast(0.0)
+        SarimCard {
+          Text("Market Debt Tracker", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
           Text(SarimFormat.formatRs(debt, true, hideMoney), color = palette.red, style = TabularNumberStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold))
           SplitRatioBar("Recovered", totalRec, palette.green, "Outstanding", debt, palette.red, privacyHidden = hideMoney)
         }

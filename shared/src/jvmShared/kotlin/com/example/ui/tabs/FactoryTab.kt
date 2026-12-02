@@ -357,15 +357,6 @@ fun FactoryTab(
         val availFormula = availFormulas.firstOrNull { it.id == availFormulaId }
           ?: availFormulas.firstOrNull { JsonCodecs.decodeIngredients(it.ingredientsJson).isNotEmpty() }
           ?: availFormulas.firstOrNull()
-        val sortedMats = remember(state.rawMaterials, invSort, invAsc) {
-          val base = state.rawMaterials
-          when (invSort) {
-            InventorySort.MATERIAL -> if (invAsc) base.sortedBy { it.name } else base.sortedByDescending { it.name }
-            InventorySort.TOTAL_VALUE -> if (invAsc) base.sortedBy { it.stockKg * it.avgCostPerKg } else base.sortedByDescending { it.stockKg * it.avgCostPerKg }
-          }
-        }
-        val cutoff = SarimMetricsEngine.periodStart(summaryPeriod)
-        val batches = state.factoryBatches.filter { it.dateEpoch >= cutoff }
 
         SarimCard {
           Text("Units Available", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -396,9 +387,19 @@ fun FactoryTab(
               SarimStatTile("Est. Profit", SarimFormat.formatRs(estProfitTotal, false, hideMoney), Modifier.weight(1f), palette.emerald)
             }
           }
+        }
+      }
 
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+      item {
+        val sortedMats = remember(state.rawMaterials, invSort, invAsc) {
+          val base = state.rawMaterials
+          when (invSort) {
+            InventorySort.MATERIAL -> if (invAsc) base.sortedBy { it.name } else base.sortedByDescending { it.name }
+            InventorySort.TOTAL_VALUE -> if (invAsc) base.sortedBy { it.stockKg * it.avgCostPerKg } else base.sortedByDescending { it.stockKg * it.avgCostPerKg }
+          }
+        }
 
+        SarimCard {
           Text("Raw Material Inventory", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
           SarimToggleGroup(
             options = InventorySort.entries,
@@ -441,9 +442,14 @@ fun FactoryTab(
             emptyTitle = "No raw materials yet",
             emptyHint = "Add a material from the menu to start tracking stock.",
           )
+        }
+      }
 
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+      item {
+        val cutoff = SarimMetricsEngine.periodStart(summaryPeriod)
+        val batches = state.factoryBatches.filter { it.dateEpoch >= cutoff }
 
+        SarimCard {
           Text("Performance Summary", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
           SarimToggleGroup(TimePeriod.entries, summaryPeriod, { it.label }, { summaryPeriod = it })
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

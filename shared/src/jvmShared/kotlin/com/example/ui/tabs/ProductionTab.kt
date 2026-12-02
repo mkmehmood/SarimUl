@@ -117,7 +117,6 @@ fun ProductionTab(
   var combinedPeriod by remember { mutableStateOf(SarimStoreSummary.Period.DAY) }
   var storePeriod by remember { mutableStateOf(SarimStoreSummary.Period.DAY) }
   var compareMetric by remember { mutableStateOf(CompareMetric.WEIGHT) }
-  var analyticsPeriod by remember { mutableStateOf(TimePeriod.WEEKLY) }
 
   val activeStores = remember(state.stores) { state.stores.filter { !it.isDeleted } }
   val selectedStore = activeStores.firstOrNull { it.storeKey == selectedStoreKey } ?: activeStores.firstOrNull()
@@ -530,10 +529,8 @@ viewModel.launchSafely(
       }
       item {
         val filteredProd = state.productionEntries.filter { !it.isDeleted && SarimStoreSummary.inPeriod(it.dateEpoch, combinedPeriod, selectedDate) }
-        val cutoff = SarimMetricsEngine.periodStart(analyticsPeriod)
-        val filteredAnalytics = state.productionEntries.filter { !it.isDeleted && it.dateEpoch >= cutoff }
         SarimCard {
-          Text("Compare Stores By", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+          Text("Compare Stores & Analytics", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
           SarimToggleGroup(CompareMetric.entries, compareMetric, { it.label }, { compareMetric = it })
           val labels = activeStores.map { it.name }
           val vals = activeStores.map { store ->
@@ -547,21 +544,14 @@ viewModel.launchSafely(
           }
           val colors = activeStores.map { storeColorForKey(it.storeKey, palette.isDark) }
           ColumnBarChart(labels, vals, colors)
-
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-          Text("Analytics", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-          SarimToggleGroup(
-            listOf(TimePeriod.WEEKLY, TimePeriod.MONTHLY, TimePeriod.YEARLY, TimePeriod.ALL_TIME),
-            analyticsPeriod,
-            { it.label },
-            { analyticsPeriod = it },
-          )
-          val analyticsVals = activeStores.map { s -> filteredAnalytics.filter { it.storeKey == s.storeKey }.sumOf { it.netWeightKg } }
-          ColumnBarChart(labels, analyticsVals, colors)
+          val centerSummary = if (compareMetric == CompareMetric.WEIGHT) {
+            "${SarimFormat.formatQty(vals.sum(), 1)} kg"
+          } else {
+            SarimFormat.formatRs(vals.sum(), false, hideMoney)
+          }
           DonutShareChart(
-            slices = activeStores.mapIndexed { idx, s -> Triple(s.name, analyticsVals[idx], colors[idx]) },
-            centerLabel = "${SarimFormat.formatQty(analyticsVals.sum(), 1)} kg",
+            slices = activeStores.mapIndexed { idx, s -> Triple(s.name, vals[idx], colors[idx]) },
+            centerLabel = centerSummary,
           )
         }
       }

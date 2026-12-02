@@ -590,15 +590,7 @@ fun PaymentsTab(
         val salesTabCash = windowedCash.salesCash + windowedCash.collectionsCash - windowedCash.moneyOutCash
 
         SarimCard(tonalAccent = palette.green) {
-          Text("ECONOMIC HEALTH & CASH TRACKER", color = palette.green, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp)
-          SarimToggleGroup(
-            TimePeriod.entries,
-            trackerPeriod,
-            { if (it == TimePeriod.ALL_TIME) "All Times" else it.label },
-            { trackerPeriod = it },
-            testTagPrefix = "cash_tracker",
-          )
-
+          Text("ECONOMIC HEALTH DASHBOARD", color = palette.green, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp)
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -639,6 +631,17 @@ fun PaymentsTab(
             SarimStatTile("Quick Ratio", quickRatio, Modifier.weight(1f), palette.purple)
             SarimStatTile("Cash Ratio", cashRatio, Modifier.weight(1f), palette.green)
           }
+        }
+
+        SarimCard(tonalAccent = palette.cyan) {
+          Text("CASH FLOW & CREDITS", color = palette.cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp)
+          SarimToggleGroup(
+            TimePeriod.entries,
+            trackerPeriod,
+            { if (it == TimePeriod.ALL_TIME) "All Times" else it.label },
+            { trackerPeriod = it },
+            testTagPrefix = "cash_tracker",
+          )
 
           HealthSection("NET CASH FLOW (${trackerPeriod.label.uppercase()})", palette.cyan)
           HealthLine("Production Value:", SarimFormat.formatRs(windowedCash.productionValue), palette.cyan)

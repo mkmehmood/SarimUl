@@ -58,9 +58,9 @@ fun SettingsScreen(
       .padding(SarimLayout.ScreenPadding),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
-    SarimCard(contentPadding = 4.dp) {
-      if (!state.isLockedAccount) {
-        SettingsSectionLabel("Data & Sync")
+    if (!state.isLockedAccount) {
+      SarimFieldLabel("Data & Sync")
+      SarimCard(contentPadding = 4.dp) {
         SettingsRow("SYNC DATA", Icons.Rounded.Sync, palette.green) {
           viewModel.showDialog(
             AppDialogRequest(
@@ -77,16 +77,18 @@ fun SettingsScreen(
         SettingsRow("RECYCLE BIN", Icons.Rounded.DeleteOutline, palette.red) { viewModel.openStandalone(StandaloneScreen.RecycleBin) }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
         SettingsRow("DATABASE STRUCTURE", Icons.Rounded.Storage, palette.purple) { viewModel.openStandalone(StandaloneScreen.DatabaseStructure) }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
       }
+    }
 
-      SettingsSectionLabel("Appearance & Device")
+    SarimFieldLabel("Appearance & Device")
+    SarimCard(contentPadding = 4.dp) {
       SettingsRow(state.prefs.themeMode.label, Icons.Rounded.Palette, palette.amber) { viewModel.cycleTheme() }
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
       SettingsRow("SOUND & HAPTICS", Icons.Rounded.Vibration, palette.cyan) { viewModel.openStandalone(StandaloneScreen.SoundHaptics) }
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+    }
 
-      SettingsSectionLabel("Security")
+    SarimFieldLabel("Security")
+    SarimCard(contentPadding = 4.dp) {
       SettingsRow(
         label = if (state.prefs.fingerprintLockEnabled) "DISABLE FINGERPRINT LOCK" else "ENABLE FINGERPRINT LOCK",
         icon = Icons.Rounded.Fingerprint,
@@ -95,11 +97,17 @@ fun SettingsScreen(
       if (state.isAdmin) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
         SettingsRow("APP ACCOUNTS", Icons.Rounded.ManageAccounts, palette.purple) { viewModel.openStandalone(StandaloneScreen.AppAccounts) }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+      }
+    }
 
-        SettingsSectionLabel("Business & Maintenance")
+    if (state.isAdmin) {
+      SarimFieldLabel("Business")
+      SarimCard(contentPadding = 4.dp) {
         SettingsRow("STORE MANAGER", Icons.Rounded.Storefront, palette.green) { viewModel.openStandalone(StandaloneScreen.StoreManager) }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+      }
+
+      SarimFieldLabel("Danger Zone")
+      SarimCard(contentPadding = 4.dp, tonalAccent = palette.red) {
         SettingsRow("CLOSE FINANCIAL YEAR", Icons.Rounded.Warning, palette.red, textColor = palette.red) {
           viewModel.openStandalone(StandaloneScreen.CloseFinancialYear)
         }
@@ -107,19 +115,6 @@ fun SettingsScreen(
     }
     Spacer(Modifier.height(24.dp))
   }
-}
-
-@Composable
-private fun SettingsSectionLabel(title: String) {
-  val palette = LocalSarimPalette.current
-  Text(
-    text = title.uppercase(),
-    color = palette.textMuted,
-    fontSize = 11.sp,
-    fontWeight = FontWeight.Bold,
-    letterSpacing = 0.8.sp,
-    modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 2.dp),
-  )
 }
 
 @Composable
@@ -376,9 +371,9 @@ fun BackupRestoreScreen(
         testTag = "backup_share_btn",
         onClick = { askPasswordAndBackup(share = true) },
       )
+    }
 
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
+    SarimCard {
       SarimFieldLabel("Restore")
       SarimSecondaryButton(
         text = "Restore from File",
@@ -572,8 +567,8 @@ fun DatabaseStructureScreen(
   viewModel: SarimViewModel,
 ) {
   val palette = LocalSarimPalette.current
-  val sections = listOf("Collections", "Config Docs", "Listeners", "Summary")
-  var selectedSection by remember { mutableStateOf("Collections") }
+  val sections = listOf("Collections & Summary", "Config & Schema")
+  var selectedSection by remember { mutableStateOf("Collections & Summary") }
   LaunchedEffect(Unit) { viewModel.refreshDiagnostics(includeCloudDiagnostics = true) }
 
   val snap = state.dbStructureSnapshot
@@ -587,542 +582,548 @@ fun DatabaseStructureScreen(
       .padding(SarimLayout.ScreenPadding),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
-    SarimCard {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          Text("Database Structure", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-          FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-          ) {
-            Text("${collections.size} synced collections", color = palette.textMuted, fontSize = 12.sp)
-            if (snap != null) {
-              SarimChip("Shard: ${snap.myDeviceShard}", palette.purple)
-              Surface(shape = RoundedCornerShape(50), color = palette.cyan.copy(alpha = 0.16f)) {
-                Row(
-                  modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                  horizontalArrangement = Arrangement.spacedBy(3.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  Icon(Icons.Rounded.ArrowUpward, contentDescription = "Uploaded", tint = palette.cyan, modifier = Modifier.size(11.dp))
-                  Text("${snap.totalUploaded} /", color = palette.cyan, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
-                  Icon(Icons.Rounded.ArrowDownward, contentDescription = "Downloaded", tint = palette.cyan, modifier = Modifier.size(11.dp))
-                  Text("${snap.totalDownloaded}", color = palette.cyan, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
-                }
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Database Structure", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Text("${collections.size} synced collections", color = palette.textMuted, fontSize = 12.sp)
+          if (snap != null) {
+            SarimChip("Shard: ${snap.myDeviceShard}", palette.purple)
+            Surface(shape = RoundedCornerShape(50), color = palette.cyan.copy(alpha = 0.16f)) {
+              Row(
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Icon(Icons.Rounded.ArrowUpward, contentDescription = "Uploaded", tint = palette.cyan, modifier = Modifier.size(11.dp))
+                Text("${snap.totalUploaded} /", color = palette.cyan, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                Icon(Icons.Rounded.ArrowDownward, contentDescription = "Downloaded", tint = palette.cyan, modifier = Modifier.size(11.dp))
+                Text("${snap.totalDownloaded}", color = palette.cyan, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
               }
             }
           }
-        }
-        IconButton(
-          onClick = { viewModel.refreshDiagnostics(includeCloudDiagnostics = true) },
-          modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .testTag("db_struct_refresh_btn"),
-        ) {
-          Icon(Icons.Rounded.Refresh, contentDescription = "Refresh structure and cloud diagnostics", tint = palette.cyan)
         }
       }
+      IconButton(
+        onClick = { viewModel.refreshDiagnostics(includeCloudDiagnostics = true) },
+        modifier = Modifier
+          .minimumInteractiveComponentSize()
+          .testTag("db_struct_refresh_btn"),
+      ) {
+        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh structure and cloud diagnostics", tint = palette.cyan)
+      }
+    }
 
-      SarimToggleGroup(
-        options = sections,
-        selected = selectedSection,
-        labelOf = { it },
-        onSelect = { selectedSection = it },
-        testTagPrefix = "db_struct_tab",
-      )
+    SarimToggleGroup(
+      options = sections,
+      selected = selectedSection,
+      labelOf = { it },
+      onSelect = { selectedSection = it },
+      testTagPrefix = "db_struct_tab",
+    )
 
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-      when (selectedSection) {
-        "Collections" -> {
-          val readRatio = (quota.reads.toFloat() / 50_000f).coerceIn(0f, 1f)
-          val writeRatio = (quota.writes.toFloat() / 20_000f).coerceIn(0f, 1f)
-          val readTone = when {
-            quota.reads >= 48_000 -> palette.red
-            quota.reads >= 40_000 -> palette.amber
-            else -> palette.green
-          }
-          val writeTone = when {
-            quota.writes >= 19_000 -> palette.red
-            quota.writes >= 16_000 -> palette.amber
-            else -> palette.cyan
-          }
-
-          Column(
-            modifier = Modifier.fillMaxWidth().testTag("db_quota_card"),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text("24h Firestore Quota", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-              Text(
-                text = if (quota.lastReset > 0L) "Since ${SarimFormat.formatTime(quota.lastReset)}" else "Today",
-                color = palette.textMuted,
-                fontSize = 11.5.sp,
-                fontFamily = JetBrainsMonoFontFamily,
-              )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Reads", color = palette.textMuted, fontSize = 12.sp)
-                Text(
-                  "${quota.reads} / 50,000",
-                  color = readTone,
-                  style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
-                )
-              }
-              LinearProgressIndicator(
-                progress = { readRatio },
-                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
-                color = readTone,
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-              )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Writes", color = palette.textMuted, fontSize = 12.sp)
-                Text(
-                  "${quota.writes} / 20,000",
-                  color = writeTone,
-                  style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
-                )
-              }
-              LinearProgressIndicator(
-                progress = { writeRatio },
-                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
-                color = writeTone,
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-              )
-            }
-            if (snap != null && snap.deviceId.isNotBlank()) {
-              Text(
-                text = "Device ID: ${snap.deviceId} · Shard: ${snap.myDeviceShard}",
-                color = palette.textMuted,
-                fontSize = 11.sp,
-                fontFamily = JetBrainsMonoFontFamily,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-          }
-
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-          if (collections.isEmpty()) {
-            SarimEmptyState("Loading database structure…", "Inspecting Room tables and Firestore sync state.")
-          } else {
-            collections.forEachIndexed { idx, col ->
-              if (idx > 0) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-              }
-              val hasMismatch = col.fsCount != null && col.fsCount != col.activeCount
-              Column(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .padding(vertical = 2.dp)
-                  .testTag("db_col_${col.name}"),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-              ) {
-                Row(
-                  modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                  ) {
-                    Text(col.name, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    SarimChip(
-                      text = if (col.hasLiveListener) "LIVE" else "SNAPSHOT",
-                      color = if (col.hasLiveListener) palette.cyan else palette.textMuted,
-                    )
-                    if (col.lockOnClose) {
-                      SarimChip("LOCKED ON CLOSE", palette.amber)
-                    }
-                  }
-                  SarimChip(
-                    text = "${col.pendingSyncCount} pending",
-                    color = if (col.pendingSyncCount > 0) palette.amber else palette.green,
-                  )
-                }
-
-                FlowRow(
-                  horizontalArrangement = Arrangement.spacedBy(8.dp),
-                  verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                  Text(
-                    "Active: ${col.activeCount} · Deleted: ${col.deletedCount}",
-                    color = palette.textMuted,
-                    fontSize = 12.sp,
-                  )
-                  if (col.fsCount != null) {
-                    SarimChip(
-                      text = if (hasMismatch) "FS: ${col.fsCount} vs Local: ${col.activeCount} (MISMATCH)" else "FS: ${col.fsCount} = Local",
-                      color = if (hasMismatch) palette.amber else palette.green,
-                    )
-                  }
-                }
-
-                FlowRow(
-                  horizontalArrangement = Arrangement.spacedBy(4.dp),
-                  verticalArrangement = Arrangement.Center,
-                  itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                  Icon(Icons.Rounded.ArrowUpward, contentDescription = "Uploaded", tint = palette.textMuted, modifier = Modifier.size(13.dp))
-                  Text(
-                    text = "${col.uploadedCount} /",
-                    color = palette.textMuted,
-                    style = TabularNumberStyle.copy(fontSize = 11.5.sp),
-                  )
-                  Icon(Icons.Rounded.ArrowDownward, contentDescription = "Downloaded", tint = palette.textMuted, modifier = Modifier.size(13.dp))
-                  Text(
-                    text = "${col.downloadedCount} · Dirty: ${col.dirtyUuidCount} · Syncs: ${col.syncCount} · Last: ${if (col.lastSyncMs > 0L) SarimFormat.formatTime(col.lastSyncMs) else "Never"}",
-                    color = palette.textMuted,
-                    style = TabularNumberStyle.copy(fontSize = 11.5.sp),
-                  )
-                }
-
-                Row(
-                  horizontalArrangement = Arrangement.spacedBy(4.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  Text(col.sqliteKey, color = palette.cyan, fontSize = 11.sp, fontFamily = JetBrainsMonoFontFamily)
-                  Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "maps to", tint = palette.cyan, modifier = Modifier.size(12.dp))
-                  Text(col.jsVar, color = palette.cyan, fontSize = 11.sp, fontFamily = JetBrainsMonoFontFamily)
-                }
-                if (col.description.isNotBlank()) {
-                  Text(col.description, color = palette.textMuted, fontSize = 11.5.sp)
-                }
-              }
-            }
-          }
+    if (selectedSection == "Collections & Summary") {
+      // Card 1: 24h Firestore Quota + Database Summary + Financial Year Status
+      SarimCard {
+        val readRatio = (quota.reads.toFloat() / 50_000f).coerceIn(0f, 1f)
+        val writeRatio = (quota.writes.toFloat() / 20_000f).coerceIn(0f, 1f)
+        val readTone = when {
+          quota.reads >= 48_000 -> palette.red
+          quota.reads >= 40_000 -> palette.amber
+          else -> palette.green
+        }
+        val writeTone = when {
+          quota.writes >= 19_000 -> palette.red
+          quota.writes >= 16_000 -> palette.amber
+          else -> palette.cyan
         }
 
-        "Config Docs" -> {
+        Column(
+          modifier = Modifier.fillMaxWidth().testTag("db_quota_card"),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            SarimChip(
-              text = if (snap?.isCloudLive == true) "Live Cloud Data" else "Local Schema Only",
-              color = if (snap?.isCloudLive == true) palette.green else palette.amber,
-            )
+            Text("24h Firestore Quota", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Text(
-              text = snap?.lastCloudCheckAt?.let { "Checked ${SarimFormat.formatTime(it)}" } ?: "Tap refresh to probe cloud",
+              text = if (quota.lastReset > 0L) "Since ${SarimFormat.formatTime(quota.lastReset)}" else "Today",
               color = palette.textMuted,
               fontSize = 11.5.sp,
+              fontFamily = JetBrainsMonoFontFamily,
             )
           }
-
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-          val configDocs = snap?.configDocs.orEmpty()
-          if (configDocs.isEmpty()) {
-            SarimEmptyState("Loading config docs…", "Inspecting singleton configuration documents.")
-          } else {
-            configDocs.forEachIndexed { idx, doc ->
-              if (idx > 0) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-              }
-              val statusLabel = when (doc.existsInCloud) {
-                true -> "EXISTS"
-                false -> "MISSING"
-                null -> "LOCAL ONLY"
-              }
-              val statusColor = when (doc.existsInCloud) {
-                true -> palette.green
-                false -> palette.red
-                null -> palette.textMuted
-              }
-              Column(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .padding(vertical = 2.dp)
-                  .testTag("db_cfg_${doc.path.replace('/', '_')}"),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-              ) {
-                Row(
-                  modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  Text(
-                    text = doc.path,
-                    color = palette.cyan,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.5.sp,
-                    fontFamily = JetBrainsMonoFontFamily,
-                  )
-                  SarimChip(statusLabel, statusColor)
-                }
-                Text(doc.description, color = palette.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
-                if (doc.listenerName.isNotBlank()) {
-                  Text(
-                    text = "Listener: ${doc.listenerName}",
-                    color = palette.textMuted,
-                    fontSize = 11.sp,
-                    fontFamily = JetBrainsMonoFontFamily,
-                  )
-                }
-                if (doc.mappings.isNotEmpty()) {
-                  FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                  ) {
-                    doc.mappings.forEach { (sqliteK, fsK) ->
-                      Surface(shape = RoundedCornerShape(50), color = palette.purple.copy(alpha = 0.16f)) {
-                        Row(
-                          modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                          horizontalArrangement = Arrangement.spacedBy(3.dp),
-                          verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                          Text(sqliteK, color = palette.purple, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
-                          Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "maps to", tint = palette.purple, modifier = Modifier.size(11.dp))
-                          Text(fsK, color = palette.purple, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
-                        }
-                      }
-                    }
-                  }
-                }
-                if (doc.expectedFields.isNotEmpty()) {
-                  FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                  ) {
-                    doc.expectedFields.forEach { field ->
-                      val present = field in doc.presentFields
-                      val preview = doc.fieldPreviews[field]?.takeIf { it.isNotBlank() }
-                      val chipText = if (preview != null) "$field ($preview)" else field
-                      val chipColor = when {
-                        doc.existsInCloud == null -> palette.textMuted
-                        present -> palette.green
-                        else -> palette.amber
-                      }
-                      SarimChip(chipText, chipColor)
-                    }
-                  }
-                }
-              }
+          Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+              Text("Reads", color = palette.textMuted, fontSize = 12.sp)
+              Text(
+                "${quota.reads} / 50,000",
+                color = readTone,
+                style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+              )
             }
+            LinearProgressIndicator(
+              progress = { readRatio },
+              modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
+              color = readTone,
+              trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            )
+          }
+          Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+              Text("Writes", color = palette.textMuted, fontSize = 12.sp)
+              Text(
+                "${quota.writes} / 20,000",
+                color = writeTone,
+                style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+              )
+            }
+            LinearProgressIndicator(
+              progress = { writeRatio },
+              modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
+              color = writeTone,
+              trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            )
+          }
+          if (snap != null && snap.deviceId.isNotBlank()) {
+            Text(
+              text = "Device ID: ${snap.deviceId} · Shard: ${snap.myDeviceShard}",
+              color = palette.textMuted,
+              fontSize = 11.sp,
+              fontFamily = JetBrainsMonoFontFamily,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
           }
         }
 
-        "Listeners" -> {
-          val totalPending = collections.sumOf { it.pendingSyncCount }
-          val listeners = snap?.listeners.orEmpty()
-          Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text("${listeners.size} Active Realtime Listeners", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
-              SarimChip(
-                text = if (state.isOfflineSession) "Offline Cache" else "Live Sync",
-                color = if (state.isOfflineSession) palette.amber else palette.green,
-              )
-            }
-            Text(
-              text = "Last Updated: ${SarimFormat.formatTime(state.lastUpdatedMillis)} · Pending Queue: $totalPending",
-              color = palette.textMuted,
-              fontSize = 12.sp,
-            )
-          }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-          listeners.forEachIndexed { idx, listener ->
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+        val activeSum = collections.sumOf { it.activeCount }
+        val deletedSum = collections.sumOf { it.deletedCount }
+        val pendingSum = collections.sumOf { it.pendingSyncCount }
+        val totalUp = snap?.totalUploaded ?: collections.sumOf { it.uploadedCount }
+        val totalDown = snap?.totalDownloaded ?: collections.sumOf { it.downloadedCount }
+
+        Text("Database Summary", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          SarimStatTile("Collections", collections.size.toString(), Modifier.weight(1f), palette.cyan)
+          SarimStatTile("Active Docs", activeSum.toString(), Modifier.weight(1f), palette.green)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          SarimStatTile("Deleted", deletedSum.toString(), Modifier.weight(1f), palette.red)
+          SarimStatTile("Pending Sync", pendingSum.toString(), Modifier.weight(1f), palette.amber)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          SarimStatTile("Total Uploaded", totalUp.toString(), Modifier.weight(1f), palette.purple)
+          SarimStatTile("Total Downloaded", totalDown.toString(), Modifier.weight(1f), palette.cyan)
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+        Text("Financial Year Status", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          SarimStatTile("FY Close Count", (snap?.fyCloseCount ?: 0).toString(), Modifier.weight(1f), palette.purple)
+          SarimStatTile("Last Closed", snap?.lastYearClosedDate ?: "Never", Modifier.weight(1.4f), palette.amber)
+        }
+        Text(
+          text = "Year-Close Broadcast Signal: settings/yearCloseSignal",
+          color = palette.cyan,
+          fontSize = 11.5.sp,
+          fontFamily = JetBrainsMonoFontFamily,
+        )
+      }
+
+      // Card 2: Admin Verification & Maintenance Actions
+      if (state.isAdmin) {
+        SarimCard {
+          Text("Database Integrity Checks", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+          SarimPrimaryButton(
+            text = "Verify Timestamps",
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { viewModel.runTimestampCheck() },
+          )
+          SarimPrimaryButton(
+            text = "Verify Balances",
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { viewModel.runBalanceCheck() },
+          )
+          SarimDangerButton(
+            text = "Deduplicate All Data",
+            icon = Icons.Rounded.DeleteSweep,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+              viewModel.showDialog(
+                AppDialogRequest(
+                  title = "Deduplicate All Data",
+                  body = "Run a full deduplication scan?\n• Scan all records across every collection\n• Remove exact duplicate entries (keeping the newest version)\n• Sync cleaned data to the cloud\nThis cannot be undone.",
+                  tone = DialogTone.PERMANENT,
+                  confirmLabel = "Run Cleanup",
+                  onConfirm = { viewModel.runDeduplicationCleanup() },
+                )
+              )
+            },
+          )
+        }
+      }
+
+      // Card 3: Synced Collections
+      SarimCard {
+        Text("Synced Collections", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        if (collections.isEmpty()) {
+          SarimEmptyState("Loading database structure…", "Inspecting Room tables and Firestore sync state.")
+        } else {
+          collections.forEachIndexed { idx, col ->
+            if (idx > 0) {
+              HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+            }
+            val hasMismatch = col.fsCount != null && col.fsCount != col.activeCount
             Column(
               modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 2.dp)
-                .testTag("db_listener_$idx"),
-              verticalArrangement = Arrangement.spacedBy(5.dp),
+                .testTag("db_col_${col.name}"),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
               ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                  modifier = Modifier.weight(1f),
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Text(col.name, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                   SarimChip(
-                    text = listener.kind,
-                    color = if (listener.kind == "DOC") palette.cyan else palette.purple,
+                    text = if (col.hasLiveListener) "LIVE" else "SNAPSHOT",
+                    color = if (col.hasLiveListener) palette.cyan else palette.textMuted,
                   )
-                  Text(
-                    text = listener.name,
-                    color = palette.textPrimary,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.5.sp,
-                    fontFamily = JetBrainsMonoFontFamily,
-                  )
+                  if (col.lockOnClose) {
+                    SarimChip("LOCKED ON CLOSE", palette.amber)
+                  }
                 }
                 SarimChip(
-                  text = if (listener.isLive && !state.isOfflineSession) "ACTIVE" else "PAUSED",
-                  color = if (listener.isLive && !state.isOfflineSession) palette.green else palette.amber,
+                  text = "${col.pendingSyncCount} pending",
+                  color = if (col.pendingSyncCount > 0) palette.amber else palette.green,
                 )
               }
-              Text(listener.purpose, color = palette.textPrimary, fontSize = 12.5.sp)
-              Text(
-                text = "Handler: ${listener.handler}",
-                color = palette.cyan,
-                fontSize = 11.sp,
-                fontFamily = JetBrainsMonoFontFamily,
-              )
-              Text("Fires when: ${listener.triggerRule}", color = palette.textMuted, fontSize = 11.5.sp)
+
+              FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                Text(
+                  "Active: ${col.activeCount} · Deleted: ${col.deletedCount}",
+                  color = palette.textMuted,
+                  fontSize = 12.sp,
+                )
+                if (col.fsCount != null) {
+                  SarimChip(
+                    text = if (hasMismatch) "FS: ${col.fsCount} vs Local: ${col.activeCount} (MISMATCH)" else "FS: ${col.fsCount} = Local",
+                    color = if (hasMismatch) palette.amber else palette.green,
+                  )
+                }
+              }
+
+              FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.Center,
+                itemVerticalAlignment = Alignment.CenterVertically,
+              ) {
+                Icon(Icons.Rounded.ArrowUpward, contentDescription = "Uploaded", tint = palette.textMuted, modifier = Modifier.size(13.dp))
+                Text(
+                  text = "${col.uploadedCount} /",
+                  color = palette.textMuted,
+                  style = TabularNumberStyle.copy(fontSize = 11.5.sp),
+                )
+                Icon(Icons.Rounded.ArrowDownward, contentDescription = "Downloaded", tint = palette.textMuted, modifier = Modifier.size(13.dp))
+                Text(
+                  text = "${col.downloadedCount} · Dirty: ${col.dirtyUuidCount} · Syncs: ${col.syncCount} · Last: ${if (col.lastSyncMs > 0L) SarimFormat.formatTime(col.lastSyncMs) else "Never"}",
+                  color = palette.textMuted,
+                  style = TabularNumberStyle.copy(fontSize = 11.5.sp),
+                )
+              }
+
+              Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(col.sqliteKey, color = palette.cyan, fontSize = 11.sp, fontFamily = JetBrainsMonoFontFamily)
+                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "maps to", tint = palette.cyan, modifier = Modifier.size(12.dp))
+                Text(col.jsVar, color = palette.cyan, fontSize = 11.sp, fontFamily = JetBrainsMonoFontFamily)
+              }
+              if (col.description.isNotBlank()) {
+                Text(col.description, color = palette.textMuted, fontSize = 11.5.sp)
+              }
             }
           }
         }
+      }
+    } else {
+      // Card 1: Config Docs
+      SarimCard {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text("Config Docs", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+          SarimChip(
+            text = if (snap?.isCloudLive == true) "Live Cloud Data" else "Local Schema Only",
+            color = if (snap?.isCloudLive == true) palette.green else palette.amber,
+          )
+        }
+        Text(
+          text = snap?.lastCloudCheckAt?.let { "Checked ${SarimFormat.formatTime(it)}" } ?: "Tap refresh to probe cloud",
+          color = palette.textMuted,
+          fontSize = 11.5.sp,
+        )
 
-        else -> {
-          val activeSum = collections.sumOf { it.activeCount }
-          val deletedSum = collections.sumOf { it.deletedCount }
-          val pendingSum = collections.sumOf { it.pendingSyncCount }
-          val totalUp = snap?.totalUploaded ?: collections.sumOf { it.uploadedCount }
-          val totalDown = snap?.totalDownloaded ?: collections.sumOf { it.downloadedCount }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-          Text("Database Summary", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SarimStatTile("Collections", collections.size.toString(), Modifier.weight(1f), palette.cyan)
-            SarimStatTile("Active Docs", activeSum.toString(), Modifier.weight(1f), palette.green)
-          }
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SarimStatTile("Deleted", deletedSum.toString(), Modifier.weight(1f), palette.red)
-            SarimStatTile("Pending Sync", pendingSum.toString(), Modifier.weight(1f), palette.amber)
-          }
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SarimStatTile("Total Uploaded", totalUp.toString(), Modifier.weight(1f), palette.purple)
-            SarimStatTile("Total Downloaded", totalDown.toString(), Modifier.weight(1f), palette.cyan)
-          }
-
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-          Text("Collection Mapping Table", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-          Row(modifier = Modifier.fillMaxWidth()) {
-            Text("Firestore", color = palette.textMuted, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.1f))
-            Text("SQLite", color = palette.textMuted, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.1f))
-            Text("JS Var", color = palette.textMuted, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.9f))
-            Text("FS / Loc", color = palette.textMuted, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.8f))
-          }
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-          collections.forEach { col ->
-            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-              Text(col.name, color = palette.cyan, fontSize = 10.5.sp, fontFamily = JetBrainsMonoFontFamily, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.1f))
-              Text(col.sqliteKey, color = palette.textPrimary, fontSize = 10.5.sp, fontFamily = JetBrainsMonoFontFamily, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.1f))
-              Text(col.jsVar, color = palette.textMuted, fontSize = 10.5.sp, fontFamily = JetBrainsMonoFontFamily, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(0.9f))
-              Text(
-                text = "${col.fsCount?.toString() ?: "—"} / ${col.activeCount}",
-                color = if (col.fsCount != null && col.fsCount != col.activeCount) palette.amber else palette.green,
-                style = TabularNumberStyle.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
-                modifier = Modifier.weight(0.8f),
-              )
+        val configDocs = snap?.configDocs.orEmpty()
+        if (configDocs.isEmpty()) {
+          SarimEmptyState("Loading config docs…", "Inspecting singleton configuration documents.")
+        } else {
+          configDocs.forEachIndexed { idx, doc ->
+            if (idx > 0) {
+              HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
             }
-          }
-
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-          Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Icon(Icons.Rounded.AccountTree, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(17.dp))
-            Text("Firestore Schema Tree", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-          }
-          val schemaNodes = remember {
-            listOf(
-              0 to "users/{uid} (root workspace doc: roles, approved, ownerUid, lastWrite)",
-              1 to "settings/",
-              2 to "config (settings, fyCloseCount, reps init)",
-              2 to "team (reps directory)",
-              2 to "yearCloseSignal (close / restore broadcast)",
-              1 to "stores/list (stores + formulas + pricing)",
-              1 to "formulas/config (formulas + savedMixCalcs)",
-              1 to "categories/list (operating/field/commission categories)",
-              1 to "daily_ledger/entries (cashbook singleton)",
-              1 to "account/info (profile metadata)",
-              1 to "subcollections: production, sales, rep, customers, clients, transactions, entities, expenses, inventory, factory, returns, calculator, pending, deletions, photos",
-              0 to "app_accounts/ (top-level role & workspace ownership registry)",
-            )
-          }
-          Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            schemaNodes.forEach { (depth, label) ->
+            val statusLabel = when (doc.existsInCloud) {
+              true -> "EXISTS"
+              false -> "MISSING"
+              null -> "LOCAL ONLY"
+            }
+            val statusColor = when (doc.existsInCloud) {
+              true -> palette.green
+              false -> palette.red
+              null -> palette.textMuted
+            }
+            Column(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 2.dp)
+                .testTag("db_cfg_${doc.path.replace('/', '_')}"),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
               Row(
-                modifier = Modifier.fillMaxWidth().padding(start = (depth * 14).dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.Top,
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
               ) {
-                if (depth > 0) {
-                  Icon(
-                    imageVector = Icons.Rounded.SubdirectoryArrowRight,
-                    contentDescription = null,
-                    tint = palette.textMuted,
-                    modifier = Modifier.padding(top = 2.dp).size(13.dp),
-                  )
-                }
                 Text(
-                  text = label,
+                  text = doc.path,
                   color = palette.cyan,
-                  fontSize = 11.sp,
-                  lineHeight = 16.sp,
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 13.5.sp,
                   fontFamily = JetBrainsMonoFontFamily,
-                  modifier = Modifier.weight(1f),
                 )
+                SarimChip(statusLabel, statusColor)
+              }
+              Text(doc.description, color = palette.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+              if (doc.listenerName.isNotBlank()) {
+                Text(
+                  text = "Listener: ${doc.listenerName}",
+                  color = palette.textMuted,
+                  fontSize = 11.sp,
+                  fontFamily = JetBrainsMonoFontFamily,
+                )
+              }
+              if (doc.mappings.isNotEmpty()) {
+                FlowRow(
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  doc.mappings.forEach { (sqliteK, fsK) ->
+                    Surface(shape = RoundedCornerShape(50), color = palette.purple.copy(alpha = 0.16f)) {
+                      Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                      ) {
+                        Text(sqliteK, color = palette.purple, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "maps to", tint = palette.purple, modifier = Modifier.size(11.dp))
+                        Text(fsK, color = palette.purple, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                      }
+                    }
+                  }
+                }
+              }
+              if (doc.expectedFields.isNotEmpty()) {
+                FlowRow(
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  doc.expectedFields.forEach { field ->
+                    val present = field in doc.presentFields
+                    val preview = doc.fieldPreviews[field]?.takeIf { it.isNotBlank() }
+                    val chipText = if (preview != null) "$field ($preview)" else field
+                    val chipColor = when {
+                      doc.existsInCloud == null -> palette.textMuted
+                      present -> palette.green
+                      else -> palette.amber
+                    }
+                    SarimChip(chipText, chipColor)
+                  }
+                }
               }
             }
           }
+        }
+      }
 
-          if (state.isAdmin) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            SarimPrimaryButton(
-              text = "Verify Timestamps",
-              modifier = Modifier.fillMaxWidth(),
-              onClick = { viewModel.runTimestampCheck() },
+      // Card 2: Active Realtime Listeners
+      SarimCard {
+        val totalPending = collections.sumOf { it.pendingSyncCount }
+        val listeners = snap?.listeners.orEmpty()
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text("${listeners.size} Active Realtime Listeners", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+            SarimChip(
+              text = if (state.isOfflineSession) "Offline Cache" else "Live Sync",
+              color = if (state.isOfflineSession) palette.amber else palette.green,
             )
-            SarimPrimaryButton(
-              text = "Verify Balances",
-              modifier = Modifier.fillMaxWidth(),
-              onClick = { viewModel.runBalanceCheck() },
-            )
-            SarimDangerButton(
-              text = "Deduplicate All Data",
-              icon = Icons.Rounded.DeleteSweep,
-              modifier = Modifier.fillMaxWidth(),
-              onClick = {
-                viewModel.showDialog(
-                  AppDialogRequest(
-                    title = "Deduplicate All Data",
-                    body = "Run a full deduplication scan?\n• Scan all records across every collection\n• Remove exact duplicate entries (keeping the newest version)\n• Sync cleaned data to the cloud\nThis cannot be undone.",
-                    tone = DialogTone.PERMANENT,
-                    confirmLabel = "Run Cleanup",
-                    onConfirm = { viewModel.runDeduplicationCleanup() },
-                  )
-                )
-              },
-            )
-          }
-
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-          Text("Financial Year Status", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SarimStatTile("FY Close Count", (snap?.fyCloseCount ?: 0).toString(), Modifier.weight(1f), palette.purple)
-            SarimStatTile("Last Closed", snap?.lastYearClosedDate ?: "Never", Modifier.weight(1.4f), palette.amber)
           }
           Text(
-            text = "Year-Close Broadcast Signal: settings/yearCloseSignal",
-            color = palette.cyan,
-            fontSize = 11.5.sp,
-            fontFamily = JetBrainsMonoFontFamily,
+            text = "Last Updated: ${SarimFormat.formatTime(state.lastUpdatedMillis)} · Pending Queue: $totalPending",
+            color = palette.textMuted,
+            fontSize = 12.sp,
           )
+        }
+
+        listeners.forEachIndexed { idx, listener ->
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+          Column(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(vertical = 2.dp)
+              .testTag("db_listener_$idx"),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                SarimChip(
+                  text = listener.kind,
+                  color = if (listener.kind == "DOC") palette.cyan else palette.purple,
+                )
+                Text(
+                  text = listener.name,
+                  color = palette.textPrimary,
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 13.5.sp,
+                  fontFamily = JetBrainsMonoFontFamily,
+                )
+              }
+              SarimChip(
+                text = if (listener.isLive && !state.isOfflineSession) "ACTIVE" else "PAUSED",
+                color = if (listener.isLive && !state.isOfflineSession) palette.green else palette.amber,
+              )
+            }
+            Text(listener.purpose, color = palette.textPrimary, fontSize = 12.5.sp)
+            Text(
+              text = "Handler: ${listener.handler}",
+              color = palette.cyan,
+              fontSize = 11.sp,
+              fontFamily = JetBrainsMonoFontFamily,
+            )
+            Text("Fires when: ${listener.triggerRule}", color = palette.textMuted, fontSize = 11.5.sp)
+          }
+        }
+      }
+
+      // Card 3: Collection Mapping Table & Firestore Schema Tree
+      SarimCard {
+        Text("Collection Mapping Table", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+        Row(modifier = Modifier.fillMaxWidth()) {
+          Text("Firestore", color = palette.textMuted, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.1f))
+          Text("SQLite", color = palette.textMuted, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.1f))
+          Text("JS Var", color = palette.textMuted, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.9f))
+          Text("FS / Loc", color = palette.textMuted, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.8f))
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        collections.forEach { col ->
+          Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(col.name, color = palette.cyan, fontSize = 10.5.sp, fontFamily = JetBrainsMonoFontFamily, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.1f))
+            Text(col.sqliteKey, color = palette.textPrimary, fontSize = 10.5.sp, fontFamily = JetBrainsMonoFontFamily, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.1f))
+            Text(col.jsVar, color = palette.textMuted, fontSize = 10.5.sp, fontFamily = JetBrainsMonoFontFamily, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(0.9f))
+            Text(
+              text = "${col.fsCount?.toString() ?: "—"} / ${col.activeCount}",
+              color = if (col.fsCount != null && col.fsCount != col.activeCount) palette.amber else palette.green,
+              style = TabularNumberStyle.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
+              modifier = Modifier.weight(0.8f),
+            )
+          }
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Icon(Icons.Rounded.AccountTree, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(17.dp))
+          Text("Firestore Schema Tree", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+        }
+        val schemaNodes = remember {
+          listOf(
+            0 to "users/{uid} (root workspace doc: roles, approved, ownerUid, lastWrite)",
+            1 to "settings/",
+            2 to "config (settings, fyCloseCount, reps init)",
+            2 to "team (reps directory)",
+            2 to "yearCloseSignal (close / restore broadcast)",
+            1 to "stores/list (stores + formulas + pricing)",
+            1 to "formulas/config (formulas + savedMixCalcs)",
+            1 to "categories/list (operating/field/commission categories)",
+            1 to "daily_ledger/entries (cashbook singleton)",
+            1 to "account/info (profile metadata)",
+            1 to "subcollections: production, sales, rep, customers, clients, transactions, entities, expenses, inventory, factory, returns, calculator, pending, deletions, photos",
+            0 to "app_accounts/ (top-level role & workspace ownership registry)",
+          )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          schemaNodes.forEach { (depth, label) ->
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(start = (depth * 14).dp),
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+              verticalAlignment = Alignment.Top,
+            ) {
+              if (depth > 0) {
+                Icon(
+                  imageVector = Icons.Rounded.SubdirectoryArrowRight,
+                  contentDescription = null,
+                  tint = palette.textMuted,
+                  modifier = Modifier.padding(top = 2.dp).size(13.dp),
+                )
+              }
+              Text(
+                text = label,
+                color = palette.cyan,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+                fontFamily = JetBrainsMonoFontFamily,
+                modifier = Modifier.weight(1f),
+              )
+            }
+          }
         }
       }
     }

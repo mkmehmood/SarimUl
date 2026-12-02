@@ -181,11 +181,16 @@ viewModel.launchSafely(
 }
         },
       )
+    }
 
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-      Text("Transfer History", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-      val transfers = remember(state.stockTransfers) {
+    Text(
+      "Transfer History",
+      color = palette.textPrimary,
+      fontWeight = FontWeight.Bold,
+      fontSize = 16.sp,
+      modifier = Modifier.padding(horizontal = 4.dp),
+    )
+    val transfers = remember(state.stockTransfers) {
         state.stockTransfers.filter { !it.isDeleted }.sortedByDescending { it.dateEpoch }
       }
       AccordionHistoryList(
@@ -246,7 +251,6 @@ viewModel.launchSafely(
           },
         ),
       )
-    }
     Spacer(Modifier.height(24.dp))
   }
 }
@@ -557,10 +561,16 @@ fun PaymentTransferScreen(
           }
         },
       )
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+    }
 
-      Text("Transfer History", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-      val list = remember(state.paymentTransfers) {
+    Text(
+      "Transfer History",
+      color = palette.textPrimary,
+      fontWeight = FontWeight.Bold,
+      fontSize = 16.sp,
+      modifier = Modifier.padding(horizontal = 4.dp),
+    )
+    val list = remember(state.paymentTransfers) {
         state.paymentTransfers.filter { !it.isDeleted }.sortedByDescending { it.dateEpoch }
       }
       AccordionHistoryList(
@@ -624,7 +634,6 @@ fun PaymentTransferScreen(
           },
         ),
       )
-    }
     Spacer(Modifier.height(24.dp))
   }
 }

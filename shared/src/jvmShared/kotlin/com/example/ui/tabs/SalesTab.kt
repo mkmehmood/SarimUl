@@ -116,7 +116,6 @@ fun SalesTab(
   }
 
   var custSearchFilter by remember { mutableStateOf("") }
-  var analyticsPeriod by remember { mutableStateOf(TimePeriod.WEEKLY) }
   var summaryPeriod by remember { mutableStateOf(TimePeriod.DAILY) }
 
   val isRepSelected = !selectedRep.equals("Direct", ignoreCase = true)
@@ -982,13 +981,8 @@ fun SalesTab(
       }
     }
 
-    // 3. Direct Analytics & Period Summary (merged wide card, excludes Rep-linked deliveries & Rep returns)
+    // 3. Direct Sales Summary & Analytics (single merged period toggle)
     item {
-      val analyticsCutoff = SarimMetricsEngine.periodStart(analyticsPeriod)
-      val analyticsSales = state.sales.filter {
-        !it.isRepSale && !it.isRepReturn && !it.isRepTransfer &&
-          !SarimLinkEngine.isRepLinkedAdminSale(it) && it.mode == "SALE" && it.dateEpoch >= analyticsCutoff
-      }
       val summaryCutoff = SarimMetricsEngine.periodStart(summaryPeriod)
       val periodSales = state.sales.filter {
         !it.isRepSale && !it.isRepReturn && !it.isRepTransfer &&
@@ -998,34 +992,26 @@ fun SalesTab(
       val totalVal = periodSales.sumOf { it.totalValue }
       val totalProfit = periodSales.sumOf { it.profit }
       val collTotal = periodColls.sumOf { it.amountReceived.takeIf { a -> a > 0.0 } ?: it.totalValue }
-      val cashIncl = periodSales.filter { it.paymentType == "CASH" }.sumOf { it.totalValue } + collTotal
-      val pendingCredits = periodSales.filter { it.paymentType == "CREDIT" }.sumOf { it.totalValue }
+      val cashVal = periodSales.filter { it.paymentType == "CASH" }.sumOf { it.totalValue }
+      val credVal = periodSales.filter { it.paymentType == "CREDIT" }.sumOf { it.totalValue }
+      val cashIncl = cashVal + collTotal
+      val pendingCredits = credVal
 
       SarimCard {
-        Text("Direct Sales Analytics", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-        SarimToggleGroup(
-          listOf(TimePeriod.WEEKLY, TimePeriod.MONTHLY, TimePeriod.YEARLY, TimePeriod.ALL_TIME),
-          analyticsPeriod,
-          { it.label },
-          { analyticsPeriod = it },
-        )
-        val cashVal = analyticsSales.filter { it.paymentType == "CASH" }.sumOf { it.totalValue }
-        val credVal = analyticsSales.filter { it.paymentType == "CREDIT" }.sumOf { it.totalValue }
-        DonutShareChart(
-          slices = listOf(Triple("Cash", cashVal, palette.green), Triple("Credit", credVal, palette.amber)),
-          centerLabel = "Split",
-        )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-        SarimToggleGroup(TimePeriod.entries, summaryPeriod, { it.label }, { summaryPeriod = it })
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
           Text("${summaryPeriod.label} Direct Sales", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
           val margin = if (totalVal > 0.01) ((totalProfit / totalVal) * 100.0).toInt() else 0
           SarimChip("$margin% margin", palette.green)
         }
+        SarimToggleGroup(TimePeriod.entries, summaryPeriod, { it.label }, { summaryPeriod = it })
         Text(
           SarimFormat.formatRs(totalVal, true, hideMoney),
           color = palette.green,
           style = TabularNumberStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.Bold),
+        )
+        DonutShareChart(
+          slices = listOf(Triple("Cash", cashVal, palette.green), Triple("Credit", credVal, palette.amber)),
+          centerLabel = "Split",
         )
         SplitRatioBar("Cash", cashIncl, palette.green, "Credit", pendingCredits, palette.amber, privacyHidden = hideMoney)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

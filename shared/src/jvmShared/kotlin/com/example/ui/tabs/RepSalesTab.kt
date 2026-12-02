@@ -521,32 +521,33 @@ fun RepSalesTab(
               }
             }
           }
+        }
+      }
 
-          if (!hideMoney) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            val cutoff = SarimMetricsEngine.periodStart(analyticsPeriod)
-            val repTxPeriod = state.sales.filter {
-              it.isRepSale && it.dateEpoch >= cutoff && (activeAdminFilterRep == null || it.repName.equals(activeAdminFilterRep, ignoreCase = true))
-            }
-            val cashSales = repTxPeriod.filter { it.mode == "SALE" && it.paymentType == "CASH" }.sumOf { it.totalValue }
-            val credSales = repTxPeriod.filter { it.mode == "SALE" && it.paymentType == "CREDIT" }.sumOf { it.totalValue }
-            val colls = repTxPeriod.filter { it.mode == "COLLECTION" }.sumOf { it.amountReceived.takeIf { a -> a > 0.0 } ?: it.totalValue }
-            val moneyIn = cashSales + colls
+      if (!hideMoney) item {
+        val cutoff = SarimMetricsEngine.periodStart(analyticsPeriod)
+        val repTxPeriod = state.sales.filter {
+          it.isRepSale && it.dateEpoch >= cutoff && (activeAdminFilterRep == null || it.repName.equals(activeAdminFilterRep, ignoreCase = true))
+        }
+        val cashSales = repTxPeriod.filter { it.mode == "SALE" && it.paymentType == "CASH" }.sumOf { it.totalValue }
+        val credSales = repTxPeriod.filter { it.mode == "SALE" && it.paymentType == "CREDIT" }.sumOf { it.totalValue }
+        val colls = repTxPeriod.filter { it.mode == "COLLECTION" }.sumOf { it.amountReceived.takeIf { a -> a > 0.0 } ?: it.totalValue }
+        val moneyIn = cashSales + colls
 
-            Text(
-              if (activeAdminFilterRep != null) "Analytics ($activeAdminFilterRep)" else "Analytics",
-              color = palette.textPrimary,
-              fontWeight = FontWeight.Bold,
-              fontSize = 15.sp,
-            )
-            SarimToggleGroup(TimePeriod.entries, analyticsPeriod, { it.label }, { analyticsPeriod = it })
-            Text("Money in: ${SarimFormat.formatRs(moneyIn)}", color = palette.green, style = TabularNumberStyle.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold))
-            SplitRatioBar("Cash + Coll", moneyIn, palette.green, "Credit Sales", credSales, palette.amber)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              SarimStatTile("Collections", SarimFormat.formatRs(colls, false), Modifier.weight(1f), palette.cyan)
-              SarimStatTile("Cash sales", SarimFormat.formatRs(cashSales, false), Modifier.weight(1f), palette.green)
-              SarimStatTile("Credit sales", SarimFormat.formatRs(credSales, false), Modifier.weight(1f), palette.amber)
-            }
+        SarimCard {
+          Text(
+            if (activeAdminFilterRep != null) "Rep Analytics ($activeAdminFilterRep)" else "Rep Analytics",
+            color = palette.textPrimary,
+            fontWeight = FontWeight.Bold,
+            fontSize = 15.sp,
+          )
+          SarimToggleGroup(TimePeriod.entries, analyticsPeriod, { it.label }, { analyticsPeriod = it })
+          Text("Money in: ${SarimFormat.formatRs(moneyIn)}", color = palette.green, style = TabularNumberStyle.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold))
+          SplitRatioBar("Cash + Coll", moneyIn, palette.green, "Credit Sales", credSales, palette.amber)
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SarimStatTile("Collections", SarimFormat.formatRs(colls, false), Modifier.weight(1f), palette.cyan)
+            SarimStatTile("Cash sales", SarimFormat.formatRs(cashSales, false), Modifier.weight(1f), palette.green)
+            SarimStatTile("Credit sales", SarimFormat.formatRs(credSales, false), Modifier.weight(1f), palette.amber)
           }
         }
       }

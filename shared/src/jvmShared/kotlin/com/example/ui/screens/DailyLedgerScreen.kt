@@ -140,7 +140,7 @@ fun DailyLedgerScreen(
           .padding(SarimLayout.ScreenPadding),
         verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
       ) {
-        // Card 1: Cash In Hand Hero + Flow Summary + Payment Channels + Category Summary
+        // Card 1: Cash In Hand Hero + Flow Summary
         SarimCard(tonalAccent = palette.green) {
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -254,9 +254,10 @@ fun DailyLedgerScreen(
               modifier = Modifier.weight(1f),
             )
           }
+        }
 
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
+        // Card 2: Payment Channels & Category Breakdown
+        SarimCard {
           Text("Payment Channels", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
           if (channelBalances.isEmpty()) {
             Text("No channel movements yet.", color = palette.textMuted, fontSize = 12.5.sp)
@@ -307,7 +308,7 @@ fun DailyLedgerScreen(
           }
         }
 
-        // Card 2: Entry Form + Cashbook Log & History
+        // Card 3: Entry Form
         SarimCard(modifier = Modifier.onGloballyPositioned { formTopPx = it.positionInParent().y.toInt() }) {
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -548,10 +549,20 @@ fun DailyLedgerScreen(
               },
             )
           }
+        }
 
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-          Text("Cashbook Log & History", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        // History Section (separate from Entry Form card)
+        Column(
+          modifier = Modifier.fillMaxWidth(),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          Text(
+            "Cashbook Log & History",
+            color = palette.textPrimary,
+            fontWeight = FontWeight.Bold,
+            fontSize = 16.sp,
+            modifier = Modifier.padding(horizontal = 4.dp),
+          )
           SarimToggleGroup(
             options = listOf("ALL", "IN", "OUT", "TRANSFER"),
             selected = ledgerState.typeFilter,
