@@ -498,6 +498,9 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
         // One source of truth: every screen/report/metric reads debt computed from live transactions.
         val liveCustomers = SarimLinkEngine.withLiveDebt(g2.b, g2.c, g3.b)
+        // Same for entities: the web derives every entity balance from payments + supplier invoices on each render
+        // and never stores it, so derive it here too (the stored `currentBalance` goes stale and disagreed with web).
+        val liveEntities = SarimLinkEngine.withLiveEntityBalances(g2.d, g1.b, g1.c, g2.e)
         val snap = SarimMetricsEngine.compute(
           stores = g1.a,
           materials = g1.b,
@@ -505,7 +508,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           production = g2.a,
           sales = g2.c,
           customers = liveCustomers,
-          entities = g2.d,
+          entities = liveEntities,
           payments = g2.e,
           ledger = g3.a,
           settlements = g3.b,
@@ -515,6 +518,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           factoryBatches = g1.e,
           storedReps = storedReps,
           expenses = expenses,
+          purchases = g1.c,
         )
         val pending = runCatching { syncRepo.countPendingSync() }.getOrDefault(0)
         val failedNow = runCatching { syncRepo.failedOps.list() }.getOrDefault(emptyList())
@@ -540,7 +544,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           productionEntries = g2.a,
           customers = liveCustomers,
           sales = g2.c,
-          paymentEntities = g2.d,
+          paymentEntities = liveEntities,
           paymentTransactions = g2.e,
           expenses = expenses,
           dailyLedger = g3.a,

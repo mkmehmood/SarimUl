@@ -45,6 +45,7 @@ object CustomerListPdf {
   }
 
   private fun amt(v: Double) = SarimFormat.formatSouthAsian(v, 2, true)
+  private fun rs(v: Double) = "Rs " + amt(v)
 
   /** Customer list as a [ReportSpec] (statement look, all five share formats). */
   fun spec(
@@ -55,7 +56,7 @@ object CustomerListPdf {
     privacyHidden: Boolean = false,
   ): ReportSpec {
     val mask = "••••"
-    fun money(v: Double) = if (privacyHidden) mask else amt(v)
+    fun money(v: Double) = if (privacyHidden) mask else rs(v)
     var totDebt = 0.0; var totPaid = 0.0; var totQty = 0.0; var totNet = 0.0
     var debtors = 0; var settled = 0
     val body = rows.map { c ->
@@ -71,8 +72,8 @@ object CustomerListPdf {
         when {
           privacyHidden -> mask
           abs(net) < 0.01 -> "SETTLED"
-          net > 0 -> amt(net)
-          else -> amt(abs(net)) + " CR"
+          net > 0 -> rs(net)
+          else -> rs(abs(net)) + " CR"
         },
         amt(c.qty),
         c.lastSaleEpoch?.let { SarimFormat.formatDate(it) } ?: "-",
@@ -91,8 +92,8 @@ object CustomerListPdf {
     val netText = when {
       privacyHidden -> mask
       abs(totNet) < 0.01 -> "SETTLED"
-      totNet > 0 -> amt(totNet)
-      else -> amt(abs(totNet)) + " CR"
+      totNet > 0 -> rs(totNet)
+      else -> rs(abs(totNet)) + " CR"
     }
     return ReportSpec(
       fileBase = fileBase,

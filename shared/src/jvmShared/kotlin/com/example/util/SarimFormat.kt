@@ -139,11 +139,26 @@ object SarimFormat {
     return (if (negative) "-" else "") + grouped + fracStr
   }
 
+  /**
+   * Money text. The "Rs" prefix is applied everywhere (web `fmtAmt`); [showSymbol] is kept only so existing call
+   * sites still compile and no longer drops the currency.
+   */
+  @Suppress("UNUSED_PARAMETER")
   fun formatRs(value: Double, showSymbol: Boolean = true, privacyHidden: Boolean = false): String {
-    if (privacyHidden) return if (showSymbol) "Rs ••••" else "••••"
-    val formatted = formatSouthAsian(value, decimals = 2, trimTrailingZero = true)
-    return if (showSymbol) "Rs $formatted" else formatted
+    if (privacyHidden) return "Rs ••••"
+    return "Rs ${formatSouthAsian(value, decimals = 2, trimTrailingZero = true)}"
   }
+
+  /** Signed money text for entries that move money: "+ Rs 3,00,000" (in) or "− Rs 50,000" (out). */
+  fun formatSignedRs(value: Double, isPlus: Boolean, privacyHidden: Boolean = false): String {
+    val sign = if (isPlus) "+" else "−"
+    if (privacyHidden) return "$sign Rs ••••"
+    return "$sign Rs ${formatSouthAsian(abs(value), decimals = 2, trimTrailingZero = true)}"
+  }
+
+  /** Signed money text where the sign comes from the value itself (>= 0 is "+", < 0 is "−"). */
+  fun formatSignedRs(value: Double, privacyHidden: Boolean = false): String =
+    formatSignedRs(value, value >= 0.0, privacyHidden)
 
   fun formatKg(value: Double): String {
     return "${formatSouthAsian(value, decimals = 3, trimTrailingZero = true)} kg"

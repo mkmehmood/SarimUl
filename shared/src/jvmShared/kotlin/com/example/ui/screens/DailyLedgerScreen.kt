@@ -273,7 +273,7 @@ fun DailyLedgerScreen(
                 ) {
                   Text(channel, color = palette.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                   Text(
-                    text = "${if (bal >= 0) "+" else "−"} ${SarimFormat.formatRs(kotlin.math.abs(bal), showSymbol = false, privacyHidden = state.hideMoneyFigures)}",
+                    text = SarimFormat.formatSignedRs(kotlin.math.abs(bal), bal >= 0, state.hideMoneyFigures),
                     color = balTone,
                     style = TabularNumberStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold),
                   )
@@ -593,7 +593,7 @@ fun DailyLedgerScreen(
                 dateEpoch = e.dateEpoch,
                 title = if (e.type == "TRANSFER") "${e.mode} to ${e.toMode}" else e.party.ifBlank { e.category },
                 subtitle = "${e.mode}${if (e.note.isNotBlank()) " · ${e.note}" else ""}",
-                amountText = SarimFormat.formatRs(e.amount, privacyHidden = state.hideMoneyFigures),
+                amountText = if (e.type == "TRANSFER") SarimFormat.formatRs(e.amount, privacyHidden = state.hideMoneyFigures) else SarimFormat.formatSignedRs(e.amount, e.type == "IN", state.hideMoneyFigures),
                 amountColor = c,
                 chipText = e.type,
                 chipColor = c,
@@ -807,7 +807,7 @@ fun DailyLedgerScreen(
     SarimRecordBottomSheet(
       title = if (entry.type == "TRANSFER") "${entry.mode} to ${entry.toMode}" else entry.party.ifBlank { entry.category },
       subtitle = "${SarimFormat.formatDate(entry.dateEpoch)} · ${entry.type}",
-      amountText = SarimFormat.formatRs(entry.amount, true, state.hideMoneyFigures),
+      amountText = if (entry.type == "TRANSFER") SarimFormat.formatRs(entry.amount, true, state.hideMoneyFigures) else SarimFormat.formatSignedRs(entry.amount, entry.type == "IN", state.hideMoneyFigures),
       amountColor = tone,
       badgeText = entry.type,
       badgeColor = tone,
