@@ -485,7 +485,12 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         val kvMap = g4.e.first.associateBy { it.userKey }
         val returnLogs = g4.e.second
         val expenses = g4.e.third
-        val opCats = (DEFAULT_OPERATING_CATEGORIES + JsonCodecs.decodeNamedStrings(kvMap["categories"]?.value ?: "[]", excludeCashFlowTypes = true))
+        val opCats = (DEFAULT_OPERATING_CATEGORIES + com.example.data.repository.OperatingCategoriesHelper.liveOnly(
+          categories = JsonCodecs.decodeNamedStrings(kvMap["categories"]?.value ?: "[]", excludeCashFlowTypes = true),
+          payments = g2.e,
+          entities = g2.d,
+          expenses = expenses,
+        ))
           .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
         val fieldCats = (DEFAULT_FIELD_EXPENSE_CATEGORIES + JsonCodecs.decodeNamedStrings(kvMap["field_expense_categories"]?.value ?: "[]"))
           .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }

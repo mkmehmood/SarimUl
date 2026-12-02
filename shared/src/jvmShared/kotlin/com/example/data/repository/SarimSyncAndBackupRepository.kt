@@ -209,6 +209,9 @@ class SarimSyncAndBackupRepository(
     dao.getAllSettlements().forEach { if (expired(it.isDeleted, it.syncPending, it.deletedAt, it.updatedAt)) dao.hardDeleteSettlement(it.id) }
     dao.getAllStockTransfers().forEach { if (expired(it.isDeleted, it.syncPending, it.deletedAt, it.updatedAt)) dao.hardDeleteStockTransfer(it.id) }
     dao.getAllPaymentTransfers().forEach { if (expired(it.isDeleted, it.syncPending, it.deletedAt, it.updatedAt)) dao.hardDeletePaymentTransfer(it.id) }
+    dao.getAllMixCalcs().forEach { if (expired(it.isDeleted, it.syncPending, it.deletedAt, it.updatedAt)) dao.hardDeleteMixCalc(it.id) }
+    // Deleted-photo tombstones carry no image data; drop them once synced and expired.
+    dao.getPhotoMetaAll().forEach { if (expired(it.deleted, it.syncPending, null, it.updatedAt)) dao.hardDeletePhoto(it.photoKey) }
   }
 
   suspend fun captureActivityBaseline(): Map<String, Set<String>> =

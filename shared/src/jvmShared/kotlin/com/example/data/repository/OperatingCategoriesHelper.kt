@@ -7,6 +7,34 @@ import com.example.data.remote.UuidSyncRegistry
 internal object OperatingCategoriesHelper {
   const val DEFAULT_CATEGORY = "Operating Expense"
 
+  /**
+   * In-memory twin of [activeNamesLower] for UI state: keeps the default category plus saved
+   * categories still backed by a live (non-deleted) record. Inputs may include deleted rows; they
+   * are ignored, so a deleted expense's name can never reappear from the saved `categories` list.
+   */
+  fun liveOnly(
+    categories: List<String>,
+    payments: List<PaymentTransactionEntity>,
+    entities: List<PaymentEntityRecord>,
+    expenses: List<ExpenseRecordEntity>,
+  ): List<String> {
+    val live = hashSetOf(DEFAULT_CATEGORY.lowercase())
+    fun add(raw: String?) {
+      val clean = JsonCodecs.extractDisplayLabel(raw).trim()
+      if (clean.isNotBlank()) live += clean.lowercase()
+    }
+    payments.forEach { if (!it.isDeleted && (it.type == "EXPENSE" || it.isExpense)) { add(it.entityOrExpenseName); add(it.category) } }
+    entities.forEach { if (!it.isDeleted && it.isExpenseEntity) { add(it.name); add(it.category) } }
+    expenses.forEach {
+      if (!it.isDeleted && !it.category.equals("IN", true) && !it.category.equals("OUT", true)) {
+        add(it.name)
+        val cat = JsonCodecs.extractDisplayLabel(it.category).trim()
+        if (cat.isNotBlank() && !cat.equals("operating", true)) live += cat.lowercase()
+      }
+    }
+    return categories.map { it.trim() }.filter { it.isNotBlank() && it.lowercase() in live }
+  }
+
   suspend fun activeNamesLower(dao: SarimDao): Set<String> {
     val active = hashSetOf(DEFAULT_CATEGORY.lowercase())
     fun addClean(raw: Any?) {
