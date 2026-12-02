@@ -1873,11 +1873,15 @@ class SarimRepository(
       allocs.forEach { alloc ->
         allSales.firstOrNull { it.id == alloc.saleId && !it.isDeleted }?.let { parent ->
           val newPartial = (parent.partialPaymentReceived - alloc.amount).coerceAtLeast(0.0)
-          val newCollAllocs = JsonCodecs.decodeCollectionAllocs(parent.collectionAllocsJson).filter { it.cid != sale.id }
+          val stillPaid = newPartial >= parent.totalValue - 0.01
+          // Newer collections stay applied; a "full" flag only survives while the sale is still fully paid.
+          val newCollAllocs = JsonCodecs.decodeCollectionAllocs(parent.collectionAllocsJson)
+            .filter { it.cid != sale.id }
+            .map { if (!stillPaid && it.full) it.copy(full = false) else it }
           val updatedParent = parent.copy(
             partialPaymentReceived = newPartial,
             collectionAllocsJson = JsonCodecs.encodeCollectionAllocs(newCollAllocs),
-            creditReceived = newPartial >= parent.totalValue - 0.01,
+            creditReceived = stillPaid,
             syncPending = true,
             updatedAt = now,
           )

@@ -1161,21 +1161,6 @@ object SarimLinkEngine {
       "${round2(collected)} has already been collected against this old balance, so it cannot be set below that. Delete those payment records first."
     } else null
 
-  /** Web `getCollectionRevertIssue`: a collection cannot be deleted while a newer one was applied to the same sale(s). */
-  fun getCollectionRevertIssue(collection: SaleTransactionEntity, allSales: List<SaleTransactionEntity>): String? {
-    if (!(collection.mode == "COLLECTION" || collection.isCollection) || allSales.isEmpty()) return null
-    val byId = allSales.associateBy { it.id }
-    JsonCodecs.decodeAllocations(collection.allocationsJson).forEach { a ->
-      val parent = byId[a.saleId]?.takeIf { !it.isDeleted } ?: return@forEach
-      val allocs = JsonCodecs.decodeCollectionAllocs(parent.collectionAllocsJson)
-      val i = allocs.indexOfFirst { it.cid == collection.id }
-      if (i >= 0 && i < allocs.size - 1) {
-        return "A newer collection was applied to the same sale(s) after this one. Delete or edit the newer collection first."
-      }
-    }
-    return null
-  }
-
   /**
    * Web `getCollectionReapplyIssue` (+ the cap check of `planChildReattach`): a deleted collection can only be
    * recovered while every credit sale / opening balance it paid still exists, is still unpaid, and still has room.
@@ -1282,7 +1267,8 @@ object SarimLinkEngine {
     rawMaterials: List<RawMaterialEntity>,
     allSales: List<SaleTransactionEntity> = emptyList(),
   ): String? {
-    getCollectionRevertIssue(sale, allSales)?.let { return it }
+    // A collection can be deleted even when newer collections were applied to the same sale(s) afterwards:
+    // only this collection's allocation is removed, the newer ones stay and the balances are recomputed.
     if ((sale.mode == "COLLECTION" || sale.isCollection) && sale.expiredQtyKg > 0.0001 && !sale.isRepReturn) {
       val chora = rawMaterials.firstOrNull { !it.isDeleted && it.name.equals("CHORA", ignoreCase = true) }
       val choraStock = chora?.stockKg ?: 0.0
