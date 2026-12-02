@@ -463,7 +463,7 @@ fun DailyLedgerScreen(
               val fromCh = modeText.trim().take(40)
               val toCh = toModeText.trim().take(40)
               val bodyText = buildString {
-                append("Transfer ${SarimFormat.formatRs(amt)} from $fromCh ➔ $toCh?\n\nThis only moves money between channels. Cash in hand does not change.")
+                append("Transfer ${SarimFormat.formatRs(amt)} from $fromCh to $toCh?\n\nThis only moves money between channels. Cash in hand does not change.")
                 if (insufficient) append("\n\nWarning: $fromCh balance is ${if (chBal < 0) "-" else ""}${SarimFormat.formatRs(kotlin.math.abs(chBal))}. This transfer will leave it at -${SarimFormat.formatRs(kotlin.math.abs(after))}.")
               }
               viewModel.showDialog(
@@ -592,7 +592,7 @@ fun DailyLedgerScreen(
           HistoryRecordDisplay(
             item = e,
             dateEpoch = e.dateEpoch,
-            title = if (e.type == "TRANSFER") "${e.mode} → ${e.toMode}" else e.party.ifBlank { e.category },
+            title = if (e.type == "TRANSFER") "${e.mode} to ${e.toMode}" else e.party.ifBlank { e.category },
             subtitle = "${e.mode}${if (e.note.isNotBlank()) " · ${e.note}" else ""}",
             amountText = SarimFormat.formatRs(e.amount, privacyHidden = state.hideMoneyFigures),
             amountColor = c,
@@ -806,7 +806,7 @@ fun DailyLedgerScreen(
     }
     val isSheetTabOwned = SarimLinkEngine.isTabOwnedLedgerRow(entry)
     SarimRecordBottomSheet(
-      title = if (entry.type == "TRANSFER") "${entry.mode} → ${entry.toMode}" else entry.party.ifBlank { entry.category },
+      title = if (entry.type == "TRANSFER") "${entry.mode} to ${entry.toMode}" else entry.party.ifBlank { entry.category },
       subtitle = "${SarimFormat.formatDate(entry.dateEpoch)} · ${entry.type}",
       amountText = SarimFormat.formatRs(entry.amount, true, state.hideMoneyFigures),
       amountColor = tone,
@@ -909,8 +909,8 @@ fun DailyLedgerScreen(
             viewModel.showDialog(AppDialogRequest("Cannot Delete Entry", blockMsg, tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
           } else {
             val cascadeNote = when {
-              linkedPayTx != null -> "\n\n↩ The linked payment/expense on Payments tab will also be removed."
-              linkedSale != null -> "\n\n↩ The linked customer record on Sales tab will also be reversed."
+              linkedPayTx != null -> "\n\nNote: The linked payment/expense on Payments tab will also be removed."
+              linkedSale != null -> "\n\nNote: The linked customer record on Sales tab will also be reversed."
               else -> ""
             }
             viewModel.showDialog(

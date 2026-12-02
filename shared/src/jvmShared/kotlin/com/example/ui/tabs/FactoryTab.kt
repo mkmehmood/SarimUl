@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -394,13 +398,18 @@ fun FactoryTab(
         SarimCard {
           Text("Raw Material Inventory", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
           SarimToggleGroup(
-            InventorySort.entries,
-            invSort,
-            { s ->
-              if (s == invSort) "${s.label} ${if (invAsc) "▲" else "▼"}" else "${s.label} ⇅"
-            },
-            { s ->
+            options = InventorySort.entries,
+            selected = invSort,
+            labelOf = { it.label },
+            onSelect = { s ->
               if (s == invSort) invAsc = !invAsc else { invSort = s; invAsc = true }
+            },
+            trailingIconOf = { s ->
+              if (s == invSort) {
+                if (invAsc) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward
+              } else {
+                Icons.Rounded.SwapVert
+              }
             },
           )
           SarimRecordTable(
@@ -577,11 +586,11 @@ fun FactoryTab(
             append("\nUnits Produced: ${SarimFormat.formatQty(b.unitsProduced, 1)}")
             if (b.totalCost > 0.0) append("\nTotal Cost: ${SarimFormat.formatRs(b.totalCost, false, hideMoney)}")
             if (restoreLines.isNotBlank()) {
-              append("\n\n↩ Raw materials restored to inventory:\n$restoreLines")
+              append("\n\nNote: Raw materials restored to inventory:\n$restoreLines")
             } else {
-              append("\n\n↩ Raw materials used in this batch will be restored to inventory.")
+              append("\n\nNote: Raw materials used in this batch will be restored to inventory.")
             }
-            append("\n\n⚠ Sales already made from this batch will NOT be reversed — but available stock will change.")
+            append("\n\nWarning: Sales already made from this batch will NOT be reversed — but available stock will change.")
             append("\n\nThis cannot be undone.")
           }
           viewModel.showDialog(

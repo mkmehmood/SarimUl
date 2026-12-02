@@ -223,23 +223,41 @@ fun Modifier.historyToneBackground(
 
 /** Web `.badge.status-badge`: expressive tinted pill. */
 @Composable
-fun HistoryStatusBadge(text: String, color: Color, modifier: Modifier = Modifier) {
+fun HistoryStatusBadge(
+  text: String,
+  color: Color,
+  modifier: Modifier = Modifier,
+  leadingIcon: ImageVector? = null,
+) {
   val scheme = MaterialTheme.colorScheme
   Surface(
     modifier = modifier,
     shape = RoundedCornerShape(50),
     color = lerp(scheme.surfaceContainerHighest, color, 0.22f),
   ) {
-    Text(
-      text = text.uppercase(),
-      color = color,
-      fontSize = 9.5.sp,
-      fontWeight = FontWeight.Bold,
-      letterSpacing = 0.4.sp,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
+    Row(
       modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp),
-    )
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      if (leadingIcon != null) {
+        Icon(
+          imageVector = leadingIcon,
+          contentDescription = null,
+          tint = color,
+          modifier = Modifier.size(11.dp),
+        )
+      }
+      Text(
+        text = text.uppercase(),
+        color = color,
+        fontSize = 9.5.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.4.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
   }
 }
 

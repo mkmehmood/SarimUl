@@ -193,7 +193,7 @@ viewModel.launchSafely(
           HistoryRecordDisplay(
             item = t,
             dateEpoch = t.dateEpoch,
-            title = "${t.fromStoreName} → ${t.toStoreName}",
+            title = "${t.fromStoreName} to ${t.toStoreName}",
             subtitle = t.note.ifBlank { "Inter-store transfer" },
             amountText = SarimFormat.formatKg(t.quantityKg),
             amountColor = palette.cyan,
@@ -229,7 +229,7 @@ viewModel.launchSafely(
               viewModel.showDialog(
                 AppDialogRequest(
                   title = "Delete Stock Transfer",
-                  body = "Reverse ${SarimFormat.formatKg(t.quantityKg)} transfer (${t.fromStoreName} → ${t.toStoreName}) and move to Recycle Bin?",
+                  body = "Reverse ${SarimFormat.formatKg(t.quantityKg)} transfer (${t.fromStoreName} to ${t.toStoreName}) and move to Recycle Bin?",
                   tone = DialogTone.PERMANENT,
                   confirmLabel = "Delete",
                   onConfirm = {
@@ -530,7 +530,7 @@ fun PaymentTransferScreen(
             viewModel.launchSafely(
               errorTitle = "Transfer Failed",
               successMessage = if (currentEditId != null) {
-                "Updated transfer: ${fromEntity.name} → ${toEntity.name}"
+                "Updated transfer: ${fromEntity.name} to ${toEntity.name}"
               } else {
                 "Transferred ${SarimFormat.formatRs(amt)} to ${toEntity.name}"
               },
@@ -569,7 +569,7 @@ fun PaymentTransferScreen(
           HistoryRecordDisplay(
             item = t,
             dateEpoch = t.dateEpoch,
-            title = "${t.fromEntityName} → ${t.toEntityName}",
+            title = "${t.fromEntityName} to ${t.toEntityName}",
             subtitle = t.note.ifBlank { "Balance transfer" },
             amountText = SarimFormat.formatRs(t.amount, privacyHidden = state.hideMoneyFigures),
             amountColor = palette.purple,
@@ -607,7 +607,7 @@ fun PaymentTransferScreen(
               viewModel.showDialog(
                 AppDialogRequest(
                   title = "Delete Payment Transfer",
-                  body = "Reverse ${SarimFormat.formatRs(t.amount)} transfer (${t.fromEntityName} → ${t.toEntityName}) and move to Recycle Bin?",
+                  body = "Reverse ${SarimFormat.formatRs(t.amount)} transfer (${t.fromEntityName} to ${t.toEntityName}) and move to Recycle Bin?",
                   tone = DialogTone.PERMANENT,
                   confirmLabel = "Delete",
                   onConfirm = {

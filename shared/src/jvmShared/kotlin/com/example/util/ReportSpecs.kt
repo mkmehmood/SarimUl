@@ -49,7 +49,7 @@ object ReportSpecs {
       }
       val source = (if (ent.id in mergedEntityIds) "Year-End / " else "") + if (isSup) "Inventory" else "Transactions"
       listOf(
-        ent.name + if (ent.id in mergedEntityIds) " ★" else "",
+        ent.name + if (ent.id in mergedEntityIds) " (Merged)" else "",
         role,
         ent.phone,
         source,
@@ -100,7 +100,7 @@ object ReportSpecs {
       val isMerged = com.example.data.backup.YearCloseMerge.isMergedId(exp.id)
       listOf(
         SarimFormat.dateInput(exp.dateEpoch),
-        exp.entityOrExpenseName.ifBlank { "-" } + if (isMerged) " ★" else "",
+        exp.entityOrExpenseName.ifBlank { "-" } + if (isMerged) " (Merged)" else "",
         exp.category?.ifBlank { "operating" } ?: "operating",
         exp.description.ifBlank { "-" },
         SarimFormat.formatRs(exp.amount, false, privacyHidden),

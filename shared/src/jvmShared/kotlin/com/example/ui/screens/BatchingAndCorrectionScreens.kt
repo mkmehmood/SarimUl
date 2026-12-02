@@ -719,7 +719,7 @@ fun BatchCorrectionScreen(
             Column(modifier = Modifier.weight(1.2f)) {
               Text(r.name, color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
               Text(
-                "In remaining ${fmtAmt(r.present, unit)} → Required ${fmtAmt(r.present + r.add, unit)} $unit",
+                "In remaining ${fmtAmt(r.present, unit)} to Required ${fmtAmt(r.present + r.add, unit)} $unit",
                 color = palette.textMuted,
                 fontSize = 11.sp,
               )

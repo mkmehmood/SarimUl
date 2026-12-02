@@ -557,7 +557,7 @@ fun SalesTab(
             }
             if (expQty > 0.0) {
               SarimCallout(
-                "Expired goods credit: ${SarimFormat.formatRs(expPlan.value, true, hideMoney)} (@ ${SarimFormat.formatRs(expUnitPrice)}/kg) → moves to CHORA",
+                "Expired goods credit: ${SarimFormat.formatRs(expPlan.value, true, hideMoney)} (@ ${SarimFormat.formatRs(expUnitPrice)}/kg) — moves to CHORA",
                 palette.amber,
               )
             }

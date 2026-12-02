@@ -302,7 +302,7 @@ object SarimWebSchema {
         changes.joinToString(" · ") { c ->
           val fDisp = c.from.ifBlank { "—" }
           val tDisp = c.to.ifBlank { "—" }
-          "${c.label.ifBlank { c.fieldKey }}: $fDisp → $tDisp"
+          "${c.label.ifBlank { c.fieldKey }}: $fDisp to $tDisp"
         }
       } else ""
       val summary = str(m["summary"]).ifBlank { str(m["note"]) }.ifBlank { fallbackSummary }

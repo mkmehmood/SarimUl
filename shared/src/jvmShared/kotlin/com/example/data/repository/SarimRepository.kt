@@ -45,8 +45,136 @@ class SarimRepository(
   suspend fun initDefaults() {
     SarimSeedHelper.ensureStructuralDefaults(dao)
     val now = System.currentTimeMillis()
+    cleanupOrphanedExpenseArtifacts(now)
     OperatingCategoriesHelper.prune(dao, safeReader, uuidRegistry, now = now, markDirty = true)
     OperatingCategoriesHelper.sanitizeAuxLists(dao, safeReader, now = now)
+  }
+
+  private suspend fun liveBackedExpenseNamesLower(): Set<String> {
+    val allTxs = dao.getAllPaymentTransactions()
+    val backed = hashSetOf<String>()
+    fun add(raw: String?) {
+      val clean = JsonCodecs.extractDisplayLabel(raw).trim()
+      if (clean.isNotBlank() && !JsonCodecs.isCashFlowCategoryEntry(null, clean)) {
+        backed += clean.lowercase()
+      }
+    }
+    allTxs.forEach { tx ->
+      if (!tx.isDeleted && (tx.type == "EXPENSE" || tx.isExpense)) {
+        add(tx.entityOrExpenseName)
+        add(tx.category)
+      }
+    }
+    OperatingCategoriesHelper.liveExpensesOnly(allTxs, dao.getAllExpenses()).forEach { exp ->
+      add(exp.name)
+      val cat = JsonCodecs.extractDisplayLabel(exp.category).trim()
+      if (cat.isNotBlank() && !cat.equals("operating", ignoreCase = true) && !JsonCodecs.isCashFlowCategoryEntry(null, cat)) {
+        backed += cat.lowercase()
+      }
+    }
+    return backed
+  }
+
+  private suspend fun cleanupOrphanedExpenseEntitiesForNames(
+    names: Collection<String>,
+    now: Long,
+    groupId: String? = null,
+  ) {
+    val targetLower = names.mapNotNull { JsonCodecs.extractDisplayLabel(it).trim().takeIf { s -> s.isNotBlank() }?.lowercase() }.toSet()
+    if (targetLower.isEmpty()) return
+    val backed = liveBackedExpenseNamesLower()
+    val activeEntityIdsInTxs = dao.getAllPaymentTransactions()
+      .filter { !it.isDeleted && !it.entityId.isNullOrBlank() }
+      .mapNotNullTo(hashSetOf()) { it.entityId }
+    dao.getAllPaymentEntities().filter { !it.isDeleted && it.isExpenseEntity }.forEach { ent ->
+      val nLow = JsonCodecs.extractDisplayLabel(ent.name).trim().lowercase()
+      val cLow = JsonCodecs.extractDisplayLabel(ent.category).trim().lowercase()
+      if ((nLow in targetLower || cLow in targetLower) &&
+        nLow !in backed &&
+        (cLow.isBlank() || cLow !in backed) &&
+        ent.id !in activeEntityIdsInTxs
+      ) {
+        dao.softDeletePaymentEntity(ent.id, now)
+        markPhotoDeleted("entity:${ent.id}", now)
+        enqueueOutboxDelete(
+          collection = SarimWebSchema.COL_ENTITIES,
+          docId = ent.id,
+          title = ent.name,
+          subtitle = "Expense Entity",
+          amountText = "Rs 0",
+          snapshotMap = SarimWebSchema.entityToMap(ent),
+          groupId = groupId,
+        )
+      }
+    }
+  }
+
+  private suspend fun cleanupOrphanedExpenseArtifacts(now: Long) {
+    val allTxs = dao.getAllPaymentTransactions()
+    val activeTxIds = HashSet<String>(allTxs.size)
+    val activeTxExpIds = HashSet<String>(allTxs.size)
+    val activeTxLedgerIds = HashSet<String>()
+    val deletedTxIds = HashSet<String>()
+    val deletedTxExpIds = HashSet<String>()
+    val deletedTxLedgerIds = HashSet<String>()
+    val activeEntityIdsInTxs = HashSet<String>()
+    allTxs.forEach { tx ->
+      if (!tx.isDeleted) {
+        activeTxIds += tx.id
+        tx.expenseId?.takeIf { it.isNotBlank() }?.let { activeTxExpIds += it }
+        tx.ledgerId?.takeIf { it.isNotBlank() }?.let { activeTxLedgerIds += it }
+        tx.entityId?.takeIf { it.isNotBlank() }?.let { activeEntityIdsInTxs += it }
+      } else {
+        deletedTxIds += tx.id
+        tx.expenseId?.takeIf { it.isNotBlank() }?.let { deletedTxExpIds += it }
+        tx.ledgerId?.takeIf { it.isNotBlank() }?.let { deletedTxLedgerIds += it }
+      }
+    }
+    val allLedger = dao.getAllDailyLedger()
+    val activeLedgerIds = allLedger.filter { !it.isDeleted }.mapTo(hashSetOf()) { it.id }
+    val deletedLedgerIds = allLedger.filter { it.isDeleted }.mapTo(hashSetOf()) { it.id }
+
+    dao.getAllExpenses().filter { !it.isDeleted }.forEach { exp ->
+      val orphanedFromTx =
+        (exp.id in deletedTxExpIds && exp.id !in activeTxExpIds) ||
+          (exp.id in deletedTxIds && exp.id !in activeTxIds) ||
+          (!exp.ledgerId.isNullOrBlank() && exp.ledgerId in deletedTxLedgerIds && exp.ledgerId !in activeTxLedgerIds)
+      val orphanedFromLedger =
+        !exp.ledgerId.isNullOrBlank() &&
+          exp.ledgerId in deletedLedgerIds &&
+          exp.ledgerId !in activeLedgerIds &&
+          exp.id !in activeTxExpIds
+      if (orphanedFromTx || orphanedFromLedger) {
+        dao.softDeleteExpense(exp.id, now)
+        markPhotoDeleted("expense:${exp.id}", now)
+        enqueueOutboxDelete(
+          collection = SarimWebSchema.COL_EXPENSES,
+          docId = exp.id,
+          title = exp.name,
+          subtitle = "Expense",
+          amountText = "Rs ${exp.amount}",
+          snapshotMap = SarimWebSchema.expenseToMap(exp),
+        )
+      }
+    }
+
+    val backed = liveBackedExpenseNamesLower()
+    dao.getAllPaymentEntities().filter { !it.isDeleted && it.isExpenseEntity }.forEach { ent ->
+      val nLow = JsonCodecs.extractDisplayLabel(ent.name).trim().lowercase()
+      val cLow = JsonCodecs.extractDisplayLabel(ent.category).trim().lowercase()
+      if (nLow !in backed && (cLow.isBlank() || cLow !in backed) && ent.id !in activeEntityIdsInTxs) {
+        dao.softDeletePaymentEntity(ent.id, now)
+        markPhotoDeleted("entity:${ent.id}", now)
+        enqueueOutboxDelete(
+          collection = SarimWebSchema.COL_ENTITIES,
+          docId = ent.id,
+          title = ent.name,
+          subtitle = "Expense Entity",
+          amountText = "Rs 0",
+          snapshotMap = SarimWebSchema.entityToMap(ent),
+        )
+      }
+    }
   }
 
   /**
@@ -2777,7 +2905,21 @@ class SarimRepository(
     val now = System.currentTimeMillis()
     val tx = dao.getAllPaymentTransactions().firstOrNull { it.id == id }
     if (tx?.isDeleted == true) return
-    val groupId = if (tx?.expenseId != null) SarimUuid.generateUUID("${SarimUuid.PREFIX_GRP}_pay", tsMs = now) else null
+    val allExpenses = dao.getAllExpenses()
+    val mirrorExpenses = if (tx != null) {
+      allExpenses.filter { exp ->
+        !exp.isDeleted && (
+          exp.id == tx.expenseId ||
+            exp.id == tx.id ||
+            (!tx.ledgerId.isNullOrBlank() && exp.ledgerId == tx.ledgerId)
+          )
+      }
+    } else {
+      allExpenses.filter { !it.isDeleted && it.id == id }
+    }
+    val groupId = if (mirrorExpenses.isNotEmpty() || tx?.expenseId != null) {
+      SarimUuid.generateUUID("${SarimUuid.PREFIX_GRP}_pay", tsMs = now)
+    } else null
 
     if (tx != null) {
       assertPaymentTxCashDeleteAllowed(tx)
@@ -2787,21 +2929,20 @@ class SarimRepository(
         dao.softDeleteLedgerEntry(lid, now)
         touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
       }
+    }
 
-      tx.expenseId?.let { expId ->
-        val exp = dao.getAllExpenses().firstOrNull { it.id == expId }
-        dao.softDeleteExpense(expId, now)
-        markPhotoDeleted("expense:$expId", now)
-        enqueueOutboxDelete(
-          collection = SarimWebSchema.COL_EXPENSES,
-          docId = expId,
-          title = tx.entityOrExpenseName,
-          subtitle = "Expense",
-          amountText = "Rs ${tx.amount}",
-          snapshotMap = exp?.let { SarimWebSchema.expenseToMap(it) },
-          groupId = groupId,
-        )
-      }
+    mirrorExpenses.forEach { exp ->
+      dao.softDeleteExpense(exp.id, now)
+      markPhotoDeleted("expense:${exp.id}", now)
+      enqueueOutboxDelete(
+        collection = SarimWebSchema.COL_EXPENSES,
+        docId = exp.id,
+        title = tx?.entityOrExpenseName ?: exp.name,
+        subtitle = "Expense",
+        amountText = "Rs ${tx?.amount ?: exp.amount}",
+        snapshotMap = SarimWebSchema.expenseToMap(exp),
+        groupId = groupId,
+      )
     }
 
     dao.softDeletePaymentTransaction(id, now)
@@ -2815,14 +2956,48 @@ class SarimRepository(
       groupId = groupId,
     )
     if (tx == null || tx.type == "EXPENSE" || tx.isExpense) {
+      cleanupOrphanedExpenseEntitiesForNames(
+        names = listOfNotNull(tx?.entityOrExpenseName, tx?.category),
+        now = now,
+        groupId = groupId,
+      )
       OperatingCategoriesHelper.prune(dao, safeReader, uuidRegistry, now = now, markDirty = true)
     }
   }
 
   suspend fun deleteAllExpensesByName(name: String) {
+    val cleanName = JsonCodecs.extractDisplayLabel(name).trim()
+    val now = System.currentTimeMillis()
     dao.getAllPaymentTransactions()
-      .filter { !it.isDeleted && it.type == "EXPENSE" && it.entityOrExpenseName.equals(name, ignoreCase = true) }
+      .filter {
+        !it.isDeleted &&
+          (it.type == "EXPENSE" || it.isExpense) &&
+          (it.entityOrExpenseName.trim().equals(cleanName, ignoreCase = true) ||
+            (it.category?.trim()?.equals(cleanName, ignoreCase = true) == true))
+      }
       .forEach { deletePaymentTransaction(it.id) }
+    dao.getAllExpenses()
+      .filter {
+        !it.isDeleted &&
+          !it.category.equals("IN", ignoreCase = true) &&
+          !it.category.equals("OUT", ignoreCase = true) &&
+          (it.name.trim().equals(cleanName, ignoreCase = true) ||
+            it.category.trim().equals(cleanName, ignoreCase = true))
+      }
+      .forEach { exp ->
+        dao.softDeleteExpense(exp.id, now)
+        markPhotoDeleted("expense:${exp.id}", now)
+        enqueueOutboxDelete(
+          collection = SarimWebSchema.COL_EXPENSES,
+          docId = exp.id,
+          title = exp.name,
+          subtitle = "Expense",
+          amountText = "Rs ${exp.amount}",
+          snapshotMap = SarimWebSchema.expenseToMap(exp),
+        )
+      }
+    cleanupOrphanedExpenseEntitiesForNames(listOf(cleanName), now)
+    OperatingCategoriesHelper.prune(dao, safeReader, uuidRegistry, now = now, markDirty = true)
   }
 
   suspend fun resolveLedgerTargetForInput(
@@ -2879,6 +3054,10 @@ class SarimRepository(
               snapshotMap = SarimWebSchema.transactionToMap(tx),
               groupId = groupId,
             )
+            if (tx.type == "EXPENSE" || tx.isExpense) {
+              cleanupOrphanedExpenseEntitiesForNames(listOfNotNull(tx.entityOrExpenseName, tx.category), now, groupId)
+              OperatingCategoriesHelper.prune(dao, safeReader, uuidRegistry, now = now, markDirty = true)
+            }
           }
         } else {
           val expId = link["expenseId"]?.toString()?.takeIf { it.isNotBlank() }
@@ -2896,6 +3075,8 @@ class SarimRepository(
                 snapshotMap = SarimWebSchema.expenseToMap(exp),
                 groupId = groupId,
               )
+              cleanupOrphanedExpenseEntitiesForNames(listOf(exp.name, exp.category), now, groupId)
+              OperatingCategoriesHelper.prune(dao, safeReader, uuidRegistry, now = now, markDirty = true)
             }
           }
         }
@@ -3232,7 +3413,7 @@ class SarimRepository(
         enqueueOutboxDelete(
           collection = SarimWebSchema.COL_SALES,
           docId = tId,
-          title = "Rep Transfer: ${s.repName} → ${transferSale.customerName}",
+          title = "Rep Transfer: ${s.repName} to ${transferSale.customerName}",
           subtitle = "${transferSale.quantityKg} kg",
           amountText = "Rs ${transferSale.totalValue}",
           snapshotMap = SarimWebSchema.saleToMap(transferSale),
@@ -4339,7 +4520,7 @@ class SarimRepository(
       }
       dao.getAllPaymentTransfers().filter { !it.isDeleted && it.updatedAt <= cutoff }.forEach { t ->
         if (entities.none { it.id == t.fromEntityId } || entities.none { it.id == t.toEntityId }) {
-          out += OrphanTransaction("PAYMENT_TRANSFER", t.id, "${t.fromEntityName} → ${t.toEntityName}", t.amount, "An entity in this transfer no longer exists")
+          out += OrphanTransaction("PAYMENT_TRANSFER", t.id, "${t.fromEntityName} to ${t.toEntityName}", t.amount, "An entity in this transfer no longer exists")
         }
       }
     }
@@ -4348,7 +4529,7 @@ class SarimRepository(
     if (stores.isNotEmpty()) {
       dao.getAllStockTransfers().filter { !it.isDeleted && it.updatedAt <= cutoff }.forEach { t ->
         if (stores.none { it.storeKey == t.fromStoreKey } || stores.none { it.storeKey == t.toStoreKey }) {
-          out += OrphanTransaction("STOCK_TRANSFER", t.id, "${t.fromStoreName} → ${t.toStoreName}", t.quantityKg, "A store in this transfer no longer exists")
+          out += OrphanTransaction("STOCK_TRANSFER", t.id, "${t.fromStoreName} to ${t.toStoreName}", t.quantityKg, "A store in this transfer no longer exists")
         }
       }
     }
@@ -4956,7 +5137,7 @@ class SarimRepository(
         true
       }
       "EXPENSE" -> {
-        val linkedTx = dao.getAllPaymentTransactions().firstOrNull { !it.isDeleted && it.expenseId == recordId }
+        val linkedTx = dao.getAllPaymentTransactions().firstOrNull { !it.isDeleted && (it.expenseId == recordId || it.id == recordId) }
         if (linkedTx != null) {
           deletePaymentTransaction(linkedTx.id)
         } else {
@@ -4972,6 +5153,7 @@ class SarimRepository(
             amountText = "Rs ${exp.amount}",
             snapshotMap = SarimWebSchema.expenseToMap(exp),
           )
+          cleanupOrphanedExpenseEntitiesForNames(listOf(exp.name, exp.category), now)
           OperatingCategoriesHelper.prune(dao, safeReader, uuidRegistry, now = now, markDirty = true)
         }
         true

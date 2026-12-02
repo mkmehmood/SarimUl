@@ -768,13 +768,13 @@ fun RepSalesTab(
             if (isColl) {
               if (sheetDispAmt > 0.0) append("\nAmount: ${SarimFormat.formatRs(sheetDispAmt, false, hideMoney)}")
               if (s.expiredQtyKg > 0.0) append("\nExpired / Damage: ${SarimFormat.formatKg(s.expiredQtyKg)}")
-              append("\n\n↩ Deleting this collection will restore the credit balance to this customer.")
-              if (s.expiredQtyKg > 0.0 && !s.isRepReturn) append("\n↩ ${SarimFormat.formatKg(s.expiredQtyKg)} will be removed from CHORA raw material.")
+              append("\n\nNote: Deleting this collection will restore the credit balance to this customer.")
+              if (s.expiredQtyKg > 0.0 && !s.isRepReturn) append("\nNote: ${SarimFormat.formatKg(s.expiredQtyKg)} will be removed from CHORA raw material.")
             } else {
               append("\nQty: ${SarimFormat.formatKg(s.quantityKg)}")
               append("\nValue: ${SarimFormat.formatRs(sheetDispAmt, false, hideMoney)}")
               if (s.paymentType == "CREDIT") {
-                append("\n\n⚠ Deleting removes this credit balance from ${s.customerName}'s ledger.")
+                append("\n\nWarning: Deleting removes this credit balance from ${s.customerName}'s ledger.")
               }
             }
             append("\n\nThis cannot be undone.")

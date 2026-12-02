@@ -368,10 +368,10 @@ fun EntityDetailsScreen(
                 )
               } else {
                 val typeLabel = if (tx.type == "PAYMENT_IN") "Payment Received (IN)" else "Payment Made (OUT)"
-                val ledgerNote = if (tx.addToLedger && !tx.ledgerId.isNullOrBlank()) "\n↩ Linked Daily Ledger entry will also be removed." else ""
+                val ledgerNote = if (tx.addToLedger && !tx.ledgerId.isNullOrBlank()) "\nNote: Linked Daily Ledger entry will also be removed." else ""
                 val payableNote = when {
-                  tx.isPayable && tx.type == "PAYMENT_OUT" -> "\n\n↩ Supplier payable status will be restored — material will revert to pending payment."
-                  tx.isPayable && tx.type == "PAYMENT_IN" -> "\n\n↩ Credit purchase record removed — supplier will be unlinked from the material."
+                  tx.isPayable && tx.type == "PAYMENT_OUT" -> "\n\nNote: Supplier payable status will be restored — material will revert to pending payment."
+                  tx.isPayable && tx.type == "PAYMENT_IN" -> "\n\nNote: Credit purchase record removed — supplier will be unlinked from the material."
                   else -> ""
                 }
                 val noteLine = if (tx.description.isNotBlank()) "\nNote: ${tx.description}" else ""
@@ -451,23 +451,59 @@ fun ExpenseDetailsScreen(
     periodRanges.firstOrNull { it.first == selectedPeriod }?.second ?: "All Time"
   }
 
-  val txs = remember(state.paymentTransactions, expenseName, startEpoch, searchQuery) {
-    val q = searchQuery.trim().lowercase()
-    state.paymentTransactions.filter {
+  val allNameExpensesPair = remember(state.paymentTransactions, state.expenses, expenseName) {
+    val allTxIds = state.paymentTransactions.mapTo(hashSetOf()) { it.id }
+    val allTxExpenseIds = state.paymentTransactions.mapNotNullTo(hashSetOf()) { it.expenseId?.takeIf { eid -> eid.isNotBlank() } }
+    val txRows = state.paymentTransactions.filter {
       !it.isDeleted &&
-        it.type == "EXPENSE" &&
-        it.entityOrExpenseName.equals(expenseName, ignoreCase = true) &&
-        it.dateEpoch >= startEpoch &&
+        (it.type == "EXPENSE" || it.isExpense) &&
+        !it.isMerged &&
+        !com.example.data.backup.YearCloseMerge.isMergedId(it.id) &&
+        (it.entityOrExpenseName.equals(expenseName, ignoreCase = true) || it.category?.equals(expenseName, ignoreCase = true) == true)
+    }
+    val standaloneRows = com.example.data.repository.OperatingCategoriesHelper
+      .liveExpensesOnly(state.paymentTransactions, state.expenses)
+      .filter {
+        (it.name.equals(expenseName, ignoreCase = true) || it.category.equals(expenseName, ignoreCase = true)) &&
+          ((it.isMerged || com.example.data.backup.YearCloseMerge.isMergedId(it.id)) ||
+            (it.id !in allTxIds && it.id !in allTxExpenseIds))
+      }
+    val standaloneIds = standaloneRows.mapTo(hashSetOf()) { it.id }
+    val mappedStandalone = standaloneRows.map { exp ->
+      PaymentTransactionEntity(
+        id = exp.id,
+        dateEpoch = exp.dateEpoch,
+        type = "EXPENSE",
+        entityOrExpenseName = exp.name,
+        amount = exp.amount,
+        description = exp.description,
+        dateStr = exp.date,
+        isExpense = true,
+        expenseId = exp.id,
+        category = exp.category,
+        isEdited = exp.isEdited,
+        editedAt = exp.editedAt,
+        isMerged = exp.isMerged,
+        createdBy = exp.createdBy,
+        createdAt = exp.createdAt,
+        updatedAt = exp.updatedAt,
+      )
+    }
+    (txRows + mappedStandalone).sortedByDescending { it.dateEpoch } to standaloneIds
+  }
+  val allNameExpenses = allNameExpensesPair.first
+  val standaloneExpenseIds = allNameExpensesPair.second
+
+  val txs = remember(allNameExpenses, startEpoch, searchQuery) {
+    val q = searchQuery.trim().lowercase()
+    allNameExpenses.filter {
+      it.dateEpoch >= startEpoch &&
         (q.isEmpty() || it.description.lowercase().contains(q) || it.amount.toString().contains(q))
     }.sortedByDescending { it.dateEpoch }
   }
   val total = remember(txs) { txs.sumOf { it.amount } }
   // Web `#expenseOverlayStats`: filtered total, record count badge and all-time total badge.
-  val allTimeTotal = remember(state.paymentTransactions, expenseName) {
-    state.paymentTransactions.filter {
-      !it.isDeleted && it.type == "EXPENSE" && it.entityOrExpenseName.equals(expenseName, ignoreCase = true)
-    }.sumOf { it.amount }
-  }
+  val allTimeTotal = remember(allNameExpenses) { allNameExpenses.sumOf { it.amount } }
 
 
   var menuExpanded by remember { mutableStateOf(false) }
@@ -492,11 +528,10 @@ fun ExpenseDetailsScreen(
   }
 
   fun confirmDeleteAll() {
-    val allNameTxs = state.paymentTransactions.filter {
-      !it.isDeleted && it.type == "EXPENSE" && it.entityOrExpenseName.equals(expenseName, ignoreCase = true)
-    }
+    val allNameTxs = allNameExpenses
     val blockMsg = allNameTxs.firstNotNullOfOrNull { tx ->
-      SarimLinkEngine.getPaymentTxDeleteBlockReason(
+      if (tx.id in standaloneExpenseIds) null
+      else SarimLinkEngine.getPaymentTxDeleteBlockReason(
         tx = tx,
         allTxs = state.paymentTransactions,
         sales = state.sales,
@@ -755,11 +790,26 @@ fun ExpenseDetailsScreen(
       focusRecordKey = focusExpenseTxId,
       onFocusConsumed = { viewModel.consumePendingRecordFocus() },
       actions = HistoryRecordActions<PaymentTransactionEntity>(
-        onEdit = { tx -> viewModel.requestPaymentEdit(tx.id) },
+        onEdit = { tx ->
+          if (tx.id in standaloneExpenseIds || com.example.data.backup.YearCloseMerge.isMergedId(tx.id) || tx.isMerged) {
+            viewModel.showDialog(
+              AppDialogRequest(
+                title = "Action Not Allowed",
+                body = "This expense record cannot be edited directly.",
+                tone = DialogTone.WARNING,
+                confirmLabel = "OK",
+                cancelLabel = null,
+              )
+            )
+          } else {
+            viewModel.requestPaymentEdit(tx.id)
+          }
+        },
         editLabel = "Edit",
         deleteLabel = "Delete",
         onDelete = { tx ->
-          val blockMsg = SarimLinkEngine.getPaymentTxDeleteBlockReason(
+          val isStandalone = tx.id in standaloneExpenseIds
+          val blockMsg = if (isStandalone) null else SarimLinkEngine.getPaymentTxDeleteBlockReason(
             tx = tx,
             allTxs = state.paymentTransactions,
             sales = state.sales,
@@ -787,7 +837,11 @@ fun ExpenseDetailsScreen(
                 confirmLabel = "Delete",
                 onConfirm = {
                   viewModel.launchSafely(errorTitle = "Delete Failed", successMessage = "Moved to Recycle Bin") {
-                    viewModel.repository.deletePaymentTransaction(tx.id)
+                    if (isStandalone) {
+                      viewModel.repository.deleteAuditRecord("EXPENSE", tx.id)
+                    } else {
+                      viewModel.repository.deletePaymentTransaction(tx.id)
+                    }
                   }
                 },
               )

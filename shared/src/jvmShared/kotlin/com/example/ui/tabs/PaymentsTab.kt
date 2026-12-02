@@ -168,20 +168,12 @@ fun PaymentsTab(
   val activeEntities = remember(state.paymentEntities) {
     state.paymentEntities.filter { !it.isDeleted && !it.isExpenseEntity }
   }
-  val expenseNames = remember(state.operatingCategories, state.paymentEntities, state.paymentTransactions, state.expenses) {
-    val liveNames = state.paymentTransactions.filter { !it.isDeleted && it.type == "EXPENSE" }.map { it.entityOrExpenseName } +
-      state.paymentEntities.filter { !it.isDeleted && it.isExpenseEntity }.map { it.name } +
-      state.expenses.filter { !it.isDeleted && it.category.equals("operating", true) }.map { it.name }
-    val liveLower = liveNames.map { it.trim().lowercase() }.toHashSet()
-    // Saved categories can outlive their expenses (stale local/cloud copy). Only keep the default
-    // category and categories still backed by a live (non-deleted) record, so deleted expenses
-    // never reappear in the Name/Entity dropdown.
-    val liveCategories = state.operatingCategories.filter {
-      val t = it.trim()
-      t.equals("Operating Expense", ignoreCase = true) || t.lowercase() in liveLower
-    }
-    (liveCategories + liveNames)
-      .let { com.example.data.local.JsonCodecs.extractNamedStrings(it, excludeCashFlowTypes = true) }
+  val expenseNames = remember(state.operatingCategories, state.paymentTransactions, state.expenses) {
+    com.example.data.repository.OperatingCategoriesHelper.liveExpenseDropdownNames(
+      categories = state.operatingCategories,
+      payments = state.paymentTransactions,
+      expenses = state.expenses,
+    )
   }
   val entityNames = remember(activeEntities) {
     activeEntities.map { it.name.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
@@ -703,11 +695,12 @@ fun PaymentsTab(
             !YearCloseMerge.isMergedId(it.id) &&
             it.dateEpoch >= periodStart
         }
-        val mergedPeriodExpenses = state.expenses
+        val allTxIds = state.paymentTransactions.mapTo(hashSetOf()) { it.id }
+        val allTxExpenseIds = state.paymentTransactions.mapNotNullTo(hashSetOf()) { it.expenseId?.takeIf { eid -> eid.isNotBlank() } }
+        val mergedPeriodExpenses = com.example.data.repository.OperatingCategoriesHelper
+          .liveExpensesOnly(state.paymentTransactions, state.expenses)
           .filter {
-            !it.isDeleted &&
-              (it.isMerged || YearCloseMerge.isMergedId(it.id)) &&
-              it.category.equals("operating", true) &&
+            ((it.isMerged || YearCloseMerge.isMergedId(it.id)) || (it.id !in allTxIds && it.id !in allTxExpenseIds)) &&
               it.dateEpoch >= periodStart
           }
           .map { exp ->
@@ -1000,14 +993,14 @@ fun PaymentsTab(
         } else {
           val impactNotes = buildString {
             if (p.isPayable && p.type == "PAYMENT_OUT") {
-              append("\n\n↩ Supplier payable status will be restored — material purchase reverts to pending payment.")
+              append("\n\nNote: Supplier payable status will be restored — material purchase reverts to pending payment.")
             }
             if (p.isPayable && p.type == "PAYMENT_IN") {
               val matName = p.materialId?.let { id -> state.rawMaterials.firstOrNull { !it.isDeleted && it.id == id }?.name } ?: "the material"
-              append("\n\n↩ Credit purchase record removed — supplier will be unlinked from $matName.")
+              append("\n\nNote: Credit purchase record removed — supplier will be unlinked from $matName.")
             }
             if (p.addToLedger) {
-              append("\n↩ Linked Daily Ledger entry will also be removed.")
+              append("\nNote: Linked Daily Ledger entry will also be removed.")
             }
           }
           viewModel.showDialog(

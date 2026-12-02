@@ -67,5 +67,5 @@ object SarimMixCalcRecords {
   fun detailsJsonOf(web: Map<String, Any?>): String = JsonCodecs.encodeLedgerLink(web).ifBlank { "{}" }
 
   fun summaryOf(isFix: Boolean, unit: String, total: Double, add: Double, units: Double, fmt: (Double) -> String): String =
-    if (isFix) "Add ${fmt(add)} $unit → Total ${fmt(total)} $unit" else "${fmt(units)} units · ${fmt(total)} $unit"
+    if (isFix) "Add ${fmt(add)} $unit to Total ${fmt(total)} $unit" else "${fmt(units)} units · ${fmt(total)} $unit"
 }

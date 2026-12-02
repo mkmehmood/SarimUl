@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Visibility
@@ -548,7 +549,8 @@ private fun DialogBlockView(block: DialogBlock, style: DlgTone, palette: SarimPa
     }
     is DialogBlock.Facts -> FactsBlockView(block.items, palette, faint, line)
     is DialogBlock.Callout -> {
-      val tint = if (block.kind == CalloutKind.DANGER) palette.red else palette.amber
+      val isDanger = block.kind == CalloutKind.DANGER
+      val tint = if (isDanger) palette.red else palette.amber
       Row(
         modifier = Modifier
           .fillMaxWidth()
@@ -556,8 +558,14 @@ private fun DialogBlockView(block: DialogBlock, style: DlgTone, palette: SarimPa
           .background(tint.copy(alpha = 0.12f))
           .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top,
       ) {
-        Text(block.label, color = tint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Icon(
+          imageVector = if (isDanger) Icons.Rounded.DeleteForever else Icons.Rounded.Warning,
+          contentDescription = block.label,
+          tint = tint,
+          modifier = Modifier.padding(top = 1.dp).size(18.dp),
+        )
         Text(block.text, color = palette.textPrimary, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f))
       }
     }

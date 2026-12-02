@@ -153,6 +153,7 @@ fun <T> SarimToggleGroup(
   onSelect: (T) -> Unit,
   modifier: Modifier = Modifier,
   colorOf: ((T) -> Color)? = null,
+  trailingIconOf: ((T) -> ImageVector?)? = null,
   testTagPrefix: String = "toggle",
 ) {
   val palette = LocalSarimPalette.current
@@ -169,6 +170,7 @@ fun <T> SarimToggleGroup(
       options.forEach { opt ->
         val isSelected = opt == selected
         val accent = colorOf?.invoke(opt) ?: palette.green
+        val trailingIcon = trailingIconOf?.invoke(opt)
         val source = remember { MutableInteractionSource() }
         val (scale, corner) = rememberExpressivePress(source, restCorner = 24.dp, pressedCorner = 14.dp)
         val pillShape = RoundedCornerShape(corner)
@@ -187,15 +189,28 @@ fun <T> SarimToggleGroup(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center,
           ) {
-            Text(
-              text = labelOf(opt),
-              color = if (isSelected) accent else palette.textMuted,
-              fontSize = 12.sp,
-              fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              textAlign = TextAlign.Center,
-            )
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = labelOf(opt),
+                color = if (isSelected) accent else palette.textMuted,
+                fontSize = 12.sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+              )
+              if (trailingIcon != null) {
+                Icon(
+                  imageVector = trailingIcon,
+                  contentDescription = null,
+                  tint = if (isSelected) accent else palette.textMuted,
+                  modifier = Modifier.size(14.dp),
+                )
+              }
+            }
           }
         }
       }

@@ -5,6 +5,7 @@ import com.example.data.remote.*
 import com.example.data.repository.RecycleBinRecord
 import com.example.data.repository.SarimRepository
 import com.example.data.repository.SarimSyncAndBackupRepository
+import com.example.viewmodel.SarimMetricsEngine
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Before
@@ -548,6 +549,144 @@ class SarimDeleteIsolationAndPaymentsTest {
       ),
     )
     assertEquals("Office Rent", mappedExpense?.category)
+  }
+
+  @Test
+  fun deletedExpenseArtifacts_neverLeakViaOrphanedExpensesEntitiesOrDirtyCategorySync() = runBlocking {
+    val now = System.currentTimeMillis()
+
+    // 1. Deleted tx "Ggg" whose mirror ExpenseRecordEntity and legacy isExpenseEntity stayed non-deleted
+    dao.upsertPaymentTransaction(
+      PaymentTransactionEntity(
+        id = "pay_ggg",
+        dateEpoch = now,
+        type = "EXPENSE",
+        entityOrExpenseName = "Ggg",
+        amount = 450.0,
+        expenseId = "exp_ggg",
+        category = "Ggg",
+        isExpense = true,
+        isDeleted = true,
+        deletedAt = now,
+        createdAt = now,
+        updatedAt = now,
+      )
+    )
+    dao.upsertExpense(
+      ExpenseRecordEntity(
+        id = "exp_ggg",
+        name = "Ggg",
+        amount = 450.0,
+        date = "2026-12-01",
+        dateEpoch = now,
+        category = "operating",
+        isDeleted = false,
+        createdAt = now,
+        updatedAt = now,
+      )
+    )
+    dao.upsertPaymentEntity(
+      PaymentEntityRecord(
+        id = "ent_exp_ggg",
+        name = "Ggg",
+        currentBalance = 0.0,
+        type = "payee",
+        isExpenseEntity = true,
+        isDeleted = false,
+        createdAt = now,
+        updatedAt = now,
+      )
+    )
+    dao.upsertKv(
+      KvStoreEntity(
+        fullKey = SarimWebSchema.COL_CATEGORIES,
+        userKey = SarimWebSchema.COL_CATEGORIES,
+        collection = SarimWebSchema.COL_CATEGORIES,
+        rowType = "settings",
+        value = JsonCodecs.encodeStrings(listOf("Operating Expense", "Ggg")),
+        ts = now,
+        createdAt = now,
+      )
+    )
+
+    // Even BEFORE initDefaults cleanup, metrics engine ignores orphaned mirror exp_ggg
+    val preSnap = SarimMetricsEngine.compute(
+      stores = emptyList(),
+      materials = emptyList(),
+      formulas = emptyList(),
+      production = emptyList(),
+      sales = emptyList(),
+      customers = emptyList(),
+      entities = dao.getAllPaymentEntities(),
+      payments = dao.getAllPaymentTransactions(),
+      ledger = emptyList(),
+      settlements = emptyList(),
+      stockTransfers = emptyList(),
+      accounts = emptyList(),
+      factoryBatches = emptyList(),
+      expenses = dao.getAllExpenses(),
+    )
+    assertEquals(0.0, preSnap.expensesTotal, 0.001)
+
+    // initDefaults cleans up orphaned mirror ExpenseRecordEntity, orphaned isExpenseEntity, and prunes "Ggg"
+    repo.initDefaults()
+    assertTrue("Orphaned mirror exp_ggg must be soft-deleted", dao.getAllExpenses().first { it.id == "exp_ggg" }.isDeleted)
+    assertTrue("Orphaned expense entity ent_exp_ggg must be soft-deleted", dao.getAllPaymentEntities().first { it.id == "ent_exp_ggg" }.isDeleted)
+    assertFalse("Ggg must be pruned from categories", currentCategories().any { it.equals("Ggg", ignoreCase = true) })
+
+    // 2. Cloud categories doc pushing "Ggg" while categories_dirty=1 must STILL strip known deleted "Ggg"
+    assertNotNull(dao.getKvMetaByUserKey("${SarimWebSchema.COL_CATEGORIES}_dirty"))
+    syncRepo.applyRemoteCategoryDoc(
+      catCol = SarimWebSchema.COL_CATEGORIES,
+      doc = mapOf(
+        SarimWebSchema.COL_CATEGORIES to listOf("Operating Expense", "Ggg"),
+        "${SarimWebSchema.COL_CATEGORIES}_timestamp" to (now + 5_000L),
+      ),
+      now = now + 5_000L,
+    )
+    assertFalse("applyRemoteCategoryDoc must strip deleted Ggg even when categories_dirty is set", currentCategories().any { it.equals("Ggg", ignoreCase = true) })
+
+    // 3. Remote removal of an expense transaction also hard-deletes its paired ExpenseRecordEntity & prunes category
+    dao.upsertExpense(
+      ExpenseRecordEntity(
+        id = "exp_remote",
+        name = "Tea Snacks",
+        amount = 200.0,
+        date = "2026-12-01",
+        dateEpoch = now,
+        category = "Tea Snacks",
+        isDeleted = false,
+        syncPending = false,
+        createdAt = now,
+        updatedAt = now,
+      )
+    )
+    dao.upsertPaymentTransaction(
+      PaymentTransactionEntity(
+        id = "pay_remote",
+        dateEpoch = now,
+        type = "EXPENSE",
+        entityOrExpenseName = "Tea Snacks",
+        amount = 200.0,
+        expenseId = "exp_remote",
+        category = "Tea Snacks",
+        isExpense = true,
+        isDeleted = false,
+        syncPending = false,
+        createdAt = now,
+        updatedAt = now,
+      )
+    )
+    repo.saveCategoryIfNew(SarimWebSchema.COL_CATEGORIES, "Tea Snacks")
+    syncRepo.applyRemoteRecordSnapshot(
+      collection = SarimWebSchema.COL_TRANSACTIONS,
+      docs = emptyList(),
+      removedIds = listOf("pay_remote"),
+      isFullPull = false,
+    )
+    assertNull("Remote removal of pay_remote must hard-delete pay_remote", dao.getAllPaymentTransactions().firstOrNull { it.id == "pay_remote" })
+    assertNull("Remote removal of pay_remote must also hard-delete paired exp_remote", dao.getAllExpenses().firstOrNull { it.id == "exp_remote" })
+    assertFalse("Tea Snacks category must be pruned after remote tx removal", currentCategories().any { it.equals("Tea Snacks", ignoreCase = true) })
   }
 
   private suspend fun currentCategories(): List<String> =

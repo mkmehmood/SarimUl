@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.*
@@ -24,6 +25,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EditHistoryCard(
   entries: List<EditHistoryEntry>,
@@ -112,12 +114,30 @@ fun EditHistoryCard(
                   entry.changes.forEach { ch ->
                     val fromTxt = ch.from.ifBlank { "—" }
                     val toTxt = ch.to.ifBlank { "—" }
-                    Text(
-                      text = "${ch.label}: $fromTxt → $toTxt",
-                      color = palette.textPrimary,
-                      fontSize = 12.5.sp,
-                      fontWeight = FontWeight.Medium,
-                    )
+                    FlowRow(
+                      horizontalArrangement = Arrangement.spacedBy(4.dp),
+                      verticalArrangement = Arrangement.Center,
+                      itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                      Text(
+                        text = "${ch.label}: $fromTxt",
+                        color = palette.textPrimary,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                      )
+                      Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = "to",
+                        tint = palette.textMuted,
+                        modifier = Modifier.size(14.dp),
+                      )
+                      Text(
+                        text = toTxt,
+                        color = palette.textPrimary,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                      )
+                    }
                   }
                 } else if (entry.summary.isNotBlank()) {
                   Text(

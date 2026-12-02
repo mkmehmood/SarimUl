@@ -8,28 +8,100 @@ internal object OperatingCategoriesHelper {
   const val DEFAULT_CATEGORY = "Operating Expense"
 
   /**
+   * Filters [expenses] down to live operating expense records that are NOT orphaned mirrors of a
+   * deleted [PaymentTransactionEntity].
+   */
+  fun liveExpensesOnly(
+    payments: List<PaymentTransactionEntity>,
+    expenses: List<ExpenseRecordEntity>,
+  ): List<ExpenseRecordEntity> {
+    val activeTxIds = HashSet<String>(payments.size)
+    val activeTxExpenseIds = HashSet<String>(payments.size)
+    val activeTxLedgerIds = HashSet<String>()
+    val deletedTxIds = HashSet<String>()
+    val deletedTxExpenseIds = HashSet<String>()
+    val deletedTxLedgerIds = HashSet<String>()
+    payments.forEach { tx ->
+      if (!tx.isDeleted) {
+        activeTxIds += tx.id
+        tx.expenseId?.takeIf { it.isNotBlank() }?.let { activeTxExpenseIds += it }
+        tx.ledgerId?.takeIf { it.isNotBlank() }?.let { activeTxLedgerIds += it }
+      } else {
+        deletedTxIds += tx.id
+        tx.expenseId?.takeIf { it.isNotBlank() }?.let { deletedTxExpenseIds += it }
+        tx.ledgerId?.takeIf { it.isNotBlank() }?.let { deletedTxLedgerIds += it }
+      }
+    }
+    return expenses.filter { exp ->
+      if (exp.isDeleted) return@filter false
+      if (exp.category.equals("IN", ignoreCase = true) || exp.category.equals("OUT", ignoreCase = true)) return@filter false
+      val linkedToDeletedTx =
+        (exp.id in deletedTxExpenseIds && exp.id !in activeTxExpenseIds) ||
+          (exp.id in deletedTxIds && exp.id !in activeTxIds) ||
+          (!exp.ledgerId.isNullOrBlank() && exp.ledgerId in deletedTxLedgerIds && exp.ledgerId !in activeTxLedgerIds)
+      !linkedToDeletedTx
+    }
+  }
+
+  /**
+   * Authoritative dropdown list for Payments -> NAME/ENTITY -> Expense options.
+   * Only keeps [DEFAULT_CATEGORY] plus categories backed by live non-orphaned expenses.
+   */
+  fun liveExpenseDropdownNames(
+    categories: List<String>,
+    payments: List<PaymentTransactionEntity>,
+    expenses: List<ExpenseRecordEntity>,
+  ): List<String> {
+    val liveNames = mutableListOf<String>()
+    fun collect(raw: String?) {
+      val clean = JsonCodecs.extractDisplayLabel(raw).trim()
+      if (clean.isNotBlank() && !JsonCodecs.isCashFlowCategoryEntry(null, clean)) {
+        liveNames += clean
+      }
+    }
+    payments.forEach { tx ->
+      if (!tx.isDeleted && (tx.type == "EXPENSE" || tx.isExpense)) {
+        collect(tx.entityOrExpenseName)
+        collect(tx.category)
+      }
+    }
+    liveExpensesOnly(payments, expenses).forEach { exp ->
+      collect(exp.name)
+      val cat = JsonCodecs.extractDisplayLabel(exp.category).trim()
+      if (cat.isNotBlank() && !cat.equals("operating", ignoreCase = true) && !JsonCodecs.isCashFlowCategoryEntry(null, cat)) {
+        liveNames += cat
+      }
+    }
+    val liveLower = liveNames.mapTo(hashSetOf(DEFAULT_CATEGORY.lowercase())) { it.lowercase() }
+    val liveCategories = categories
+      .map { it.trim() }
+      .filter { it.isNotBlank() && (it.equals(DEFAULT_CATEGORY, ignoreCase = true) || it.lowercase() in liveLower) }
+    return JsonCodecs.extractNamedStrings(liveCategories + liveNames, excludeCashFlowTypes = true)
+  }
+
+  /**
    * In-memory twin of [activeNamesLower] for UI state: keeps the default category plus saved
-   * categories still backed by a live (non-deleted) record. Inputs may include deleted rows; they
-   * are ignored, so a deleted expense's name can never reappear from the saved `categories` list.
+   * categories still backed by a live (non-deleted, non-orphaned) record. Inputs may include
+   * deleted rows; they are ignored, so a deleted expense's name can never reappear from the saved
+   * `categories` list.
    */
   fun liveOnly(
     categories: List<String>,
     payments: List<PaymentTransactionEntity>,
-    entities: List<PaymentEntityRecord>,
+    @Suppress("UNUSED_PARAMETER") entities: List<PaymentEntityRecord>,
     expenses: List<ExpenseRecordEntity>,
   ): List<String> {
     val live = hashSetOf(DEFAULT_CATEGORY.lowercase())
     fun add(raw: String?) {
       val clean = JsonCodecs.extractDisplayLabel(raw).trim()
-      if (clean.isNotBlank()) live += clean.lowercase()
+      if (clean.isNotBlank() && !JsonCodecs.isCashFlowCategoryEntry(null, clean)) live += clean.lowercase()
     }
     payments.forEach { if (!it.isDeleted && (it.type == "EXPENSE" || it.isExpense)) { add(it.entityOrExpenseName); add(it.category) } }
-    entities.forEach { if (!it.isDeleted && it.isExpenseEntity) { add(it.name); add(it.category) } }
-    expenses.forEach {
-      if (!it.isDeleted && !it.category.equals("IN", true) && !it.category.equals("OUT", true)) {
-        add(it.name)
-        val cat = JsonCodecs.extractDisplayLabel(it.category).trim()
-        if (cat.isNotBlank() && !cat.equals("operating", true)) live += cat.lowercase()
+    liveExpensesOnly(payments, expenses).forEach { exp ->
+      add(exp.name)
+      val cat = JsonCodecs.extractDisplayLabel(exp.category).trim()
+      if (cat.isNotBlank() && !cat.equals("operating", true) && !JsonCodecs.isCashFlowCategoryEntry(null, cat)) {
+        live += cat.lowercase()
       }
     }
     return categories.map { it.trim() }.filter { it.isNotBlank() && it.lowercase() in live }
@@ -43,25 +115,18 @@ internal object OperatingCategoriesHelper {
         active += clean.lowercase()
       }
     }
-    dao.getAllPaymentTransactions().forEach { tx ->
+    val allPayments = dao.getAllPaymentTransactions()
+    allPayments.forEach { tx ->
       if (!tx.isDeleted && (tx.type == "EXPENSE" || tx.isExpense)) {
         addClean(tx.entityOrExpenseName)
         addClean(tx.category)
       }
     }
-    dao.getAllPaymentEntities().forEach { ent ->
-      if (!ent.isDeleted && ent.isExpenseEntity) {
-        addClean(ent.name)
-        addClean(ent.category)
-      }
-    }
-    dao.getAllExpenses().forEach { exp ->
-      if (!exp.isDeleted && !exp.category.equals("IN", ignoreCase = true) && !exp.category.equals("OUT", ignoreCase = true)) {
-        addClean(exp.name)
-        val cat = JsonCodecs.extractDisplayLabel(exp.category).trim()
-        if (cat.isNotBlank() && !cat.equals("operating", ignoreCase = true) && !JsonCodecs.isCashFlowCategoryEntry(null, cat)) {
-          active += cat.lowercase()
-        }
+    liveExpensesOnly(allPayments, dao.getAllExpenses()).forEach { exp ->
+      addClean(exp.name)
+      val cat = JsonCodecs.extractDisplayLabel(exp.category).trim()
+      if (cat.isNotBlank() && !cat.equals("operating", ignoreCase = true) && !JsonCodecs.isCashFlowCategoryEntry(null, cat)) {
+        active += cat.lowercase()
       }
     }
     return active

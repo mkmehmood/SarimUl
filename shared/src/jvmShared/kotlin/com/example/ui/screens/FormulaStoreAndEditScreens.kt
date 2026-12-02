@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.SubdirectoryArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Close
@@ -102,10 +103,10 @@ fun FormulaStoreScreen(
                   val scale = if (sd.weight > 0.0) q / sd.weight else 0.0
                   CardLine("${sub.name.ifBlank { "Untitled" }} · sub formula (${SarimFormat.formatKg(q)})", rs(scale * sd.perUnit), palette.textPrimary, bold = true)
                   sd.items.forEach { m ->
-                    CardLine("  ↳ ${m.name} (${SarimFormat.formatKg(m.quantity * scale)})", rs(m.costPerKg * m.quantity * scale), palette.textMuted, small = true)
+                    CardLine("${m.name} (${SarimFormat.formatKg(m.quantity * scale)})", rs(m.costPerKg * m.quantity * scale), palette.textMuted, small = true, indented = true)
                   }
                   if (sd.additionalCost > 0.0) {
-                    CardLine("  ↳ Additional cost", rs(sd.additionalCost * scale), palette.textMuted, small = true)
+                    CardLine("Additional cost", rs(sd.additionalCost * scale), palette.textMuted, small = true, indented = true)
                   }
                 }
               } else {
@@ -215,17 +216,35 @@ private fun CardLine(
   labelColor: Color,
   bold: Boolean = false,
   small: Boolean = false,
+  indented: Boolean = false,
   valueColor: Color? = null,
 ) {
   val palette = LocalSarimPalette.current
-  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-    Text(
-      label,
-      color = labelColor,
-      fontSize = if (small) 11.5.sp else 13.sp,
-      fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+  Row(
+    modifier = Modifier.fillMaxWidth().padding(start = if (indented) 10.dp else 0.dp),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Row(
       modifier = Modifier.weight(1f),
-    )
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      if (indented) {
+        Icon(
+          imageVector = Icons.Rounded.SubdirectoryArrowRight,
+          contentDescription = null,
+          tint = labelColor,
+          modifier = Modifier.size(13.dp),
+        )
+      }
+      Text(
+        label,
+        color = labelColor,
+        fontSize = if (small) 11.5.sp else 13.sp,
+        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+      )
+    }
     Text(
       value,
       color = valueColor ?: if (small) palette.textMuted else palette.textPrimary,

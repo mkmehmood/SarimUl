@@ -25,6 +25,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Scale
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -887,11 +889,11 @@ viewModel.launchSafely(
               append("\nDate: $dateKey")
               append("\nQty Returned: ${SarimFormat.formatKg(p.netWeightKg)}")
               if (!p.returnLogId.isNullOrBlank()) {
-                append("\n\n↩ This will decrease available stock by ${SarimFormat.formatKg(p.netWeightKg)} on $dateKey (its return log is removed with it).")
+                append("\n\nNote: This will decrease available stock by ${SarimFormat.formatKg(p.netWeightKg)} on $dateKey (its return log is removed with it).")
               } else {
                 append("\n\nNo return log is attached to this record.")
               }
-              if (salesOnDate > 0) append("\n\n⚠ $salesOnDate sale(s) exist on this date — those records may be affected.")
+              if (salesOnDate > 0) append("\n\nWarning: $salesOnDate sale(s) exist on this date — those records may be affected.")
             } else {
               append("Permanently delete this production record?")
               append("\nStore: ${p.storeName}")
@@ -900,9 +902,9 @@ viewModel.launchSafely(
               if (p.grossWeightKg > 0.0) {
                 append("\nGross / Tare: ${SarimFormat.formatKg(p.grossWeightKg)} / ${SarimFormat.formatKg(p.containerWeightKg)}")
               }
-              append("\n\n↩ ${SarimFormat.formatKg(p.netWeightKg)} will be removed from $dateKey inventory.")
+              append("\n\nNote: ${SarimFormat.formatKg(p.netWeightKg)} will be removed from $dateKey inventory.")
               if (salesOnDate > 0) {
-                append("\n\n⚠ $salesOnDate sale(s) on this date for ${p.storeName} will remain on record, but available stock will drop.")
+                append("\n\nWarning: $salesOnDate sale(s) on this date for ${p.storeName} will remain on record, but available stock will drop.")
               }
             }
             append("\n\nThis cannot be undone.")
@@ -945,7 +947,18 @@ private fun SoldByCustomerBreakdown(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Text("Sold by customer", color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-      Text("${entries.size} ${if (open) "▲" else "▼"}", color = palette.textMuted, fontSize = 12.sp)
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text("${entries.size}", color = palette.textMuted, fontSize = 12.sp)
+        Icon(
+          imageVector = if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+          contentDescription = if (open) "Collapse" else "Expand",
+          tint = palette.textMuted,
+          modifier = Modifier.size(16.dp),
+        )
+      }
     }
     if (open) {
       if (entries.isEmpty()) {

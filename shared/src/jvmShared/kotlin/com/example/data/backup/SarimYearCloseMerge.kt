@@ -166,7 +166,7 @@ object YearCloseMerge {
         "store" to store, "net" to net, "cp" to avgCp, "sp" to avgSp,
         "totalCost" to totalCost, "totalSale" to totalSale, "profit" to profit,
         "formulaUnits" to 0.0, "formulaId" to "", "formulaCost" to 0.0, "paymentStatus" to "CASH",
-        "isReturn" to true, "returnedBy" to seller, "returnNote" to "Merged returns by $seller → $store",
+        "isReturn" to true, "returnedBy" to seller, "returnNote" to "Merged returns by $seller to $store",
         "returnsByStore" to byStore, "mergedRecordCount" to items.size,
         "mergedSummary" to mapOf(
           "dateRange" to dateRange(ctx, items), "recordCount" to items.size,

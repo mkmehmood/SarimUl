@@ -291,7 +291,7 @@ fun CalculatorTab(
                 val metricRows: List<Pair<String, (List<CalculatorSettlementEntity>) -> String>> = listOf(
                   "Qty Sold" to { l -> SarimFormat.formatKg(l.sumOf { it.totalSoldKg }) },
                   "Returns" to { l -> SarimFormat.formatKg(l.sumOf { it.returnedKg }) },
-                  "Expired (→ CHORA)" to { l -> SarimFormat.formatKg(l.sumOf { it.expiredKg }) },
+                  "Expired (to CHORA)" to { l -> SarimFormat.formatKg(l.sumOf { it.expiredKg }) },
                   "Shared (Deduction)" to { l -> SarimFormat.formatKg(l.sumOf { it.sharedDeductionKg }) },
                   "Total Cost" to { l -> SarimFormat.formatRs(l.sumOf { it.totalCost }, false, hideMoney) },
                   "Gross Revenue" to { l -> SarimFormat.formatRs(l.sumOf { it.grossRevenue }, false, hideMoney) },
@@ -874,7 +874,7 @@ fun CalculatorTab(
     val commLines = remember(s.commissionItemsJson) { JsonCodecs.decodeLineItems(s.commissionItemsJson) }
     SarimRecordBottomSheet(
       title = "${s.repName} · ${s.status}",
-      subtitle = "${SarimFormat.formatDate(s.fromDateEpoch)} → ${SarimFormat.formatDate(s.toDateEpoch)}",
+      subtitle = "${SarimFormat.formatDate(s.fromDateEpoch)} to ${SarimFormat.formatDate(s.toDateEpoch)}",
       amountText = SarimFormat.formatRs(s.receivedCash, true, hideMoney),
       amountColor = sc,
       badgeText = if (s.status == "OK") "PERFECT MATCH" else "${s.status}: ${SarimFormat.formatRs(abs(s.statusDiff), false, hideMoney)}",
@@ -885,7 +885,7 @@ fun CalculatorTab(
         if (s.returnType.equals("TRANSFER", true) && !s.returnRep.isNullOrBlank()) {
           add("Transfer To" to s.returnRep!!)
         }
-        add("Expired (→ CHORA)" to SarimFormat.formatKg(s.expiredKg))
+        add("Expired (to CHORA)" to SarimFormat.formatKg(s.expiredKg))
         add("Shared Deduction" to SarimFormat.formatKg(s.sharedDeductionKg))
         add("Net Sold" to SarimFormat.formatKg(s.netSoldKg))
         add("Gross Revenue" to SarimFormat.formatRs(s.grossRevenue, false, hideMoney))
@@ -976,7 +976,7 @@ fun CalculatorTab(
           val linkedSalesCount = JsonCodecs.decodeStrings(s.linkedSalesIdsJson).size
           val linkedRepCount = JsonCodecs.decodeStrings(s.linkedRepSalesIdsJson).size
           val impactMsg = buildString {
-            append("Delete ${s.repName} settlement (${SarimFormat.dateInput(s.fromDateEpoch)} → ${SarimFormat.dateInput(s.toDateEpoch)})?")
+            append("Delete ${s.repName} settlement (${SarimFormat.dateInput(s.fromDateEpoch)} to ${SarimFormat.dateInput(s.toDateEpoch)})?")
             val hasImpact = linkedSalesCount > 0 || linkedRepCount > 0 ||
               (s.returnedKg > 0.0 && s.returnStoreKey.isNotBlank()) || !s.transferSaleId.isNullOrBlank() || s.expiredKg > 0.0
             if (hasImpact) {

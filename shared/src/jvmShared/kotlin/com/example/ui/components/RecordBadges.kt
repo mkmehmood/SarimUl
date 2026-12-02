@@ -2,17 +2,20 @@ package com.example.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.ui.theme.LocalSarimPalette
 import androidx.compose.ui.unit.dp
 
 /** The flags / tags the web app shows as `.badge` chips on history rows (edited, MERGED, created-by, ...). */
 enum class RecordBadgeKind { EDITED, MERGED, CREATOR, MANAGER, REP, TRANSFER, OLD_DEBT, SETTLED }
 
-data class RecordBadge(val text: String, val kind: RecordBadgeKind)
+data class RecordBadge(val text: String, val kind: RecordBadgeKind, val icon: ImageVector? = null)
 
 /**
  * Builds the badge list in the same order as the web history rows:
@@ -35,7 +38,9 @@ fun recordBadges(
   // Web: first word of the rep name; "Direct" / admin sales carry no rep badge.
   salesRep?.trim()?.takeIf { it.isNotBlank() && !it.equals("Direct", true) && !it.equals("NONE", true) && !it.equals("ADMIN", true) }
     ?.let { add(RecordBadge(it.substringBefore(' '), RecordBadgeKind.REP)) }
-  transferFrom?.trim()?.takeIf { it.isNotBlank() }?.let { add(RecordBadge("⇄ from ${it.substringBefore(' ')}", RecordBadgeKind.TRANSFER)) }
+  transferFrom?.trim()?.takeIf { it.isNotBlank() }?.let {
+    add(RecordBadge("from ${it.substringBefore(' ')}", RecordBadgeKind.TRANSFER, Icons.AutoMirrored.Rounded.CompareArrows))
+  }
   if (isSettled) add(RecordBadge("Settled", RecordBadgeKind.SETTLED))
   if (isEdited) add(RecordBadge("edited", RecordBadgeKind.EDITED))
 }
@@ -63,6 +68,6 @@ fun RecordBadgeRow(badges: List<RecordBadge>, modifier: Modifier = Modifier) {
     horizontalArrangement = Arrangement.spacedBy(4.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    badges.forEach { HistoryStatusBadge(it.text, recordBadgeColor(it.kind)) }
+    badges.forEach { HistoryStatusBadge(it.text, recordBadgeColor(it.kind), leadingIcon = it.icon) }
   }
 }

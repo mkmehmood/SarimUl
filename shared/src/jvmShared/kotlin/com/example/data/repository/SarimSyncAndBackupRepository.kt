@@ -281,14 +281,23 @@ class SarimSyncAndBackupRepository(
         guardPairs += SarimWebSchema.COL_TRANSACTIONS to id
         outboxDeletes += SarimWebSchema.COL_TRANSACTIONS to id
         uuidRemovals += SarimWebSchema.COL_TRANSACTIONS to id
-        dao.getAllPaymentTransactions().firstOrNull { it.id == id }?.expenseId?.takeIf { it.isNotBlank() }?.let { expId ->
-          allDocIds += expId
-          purgePhotoAssets(keys = listOf("expense:$expId"), photoMetas = photoMetas, guardPairs = guardPairs, outboxDeletes = outboxDeletes, uuidRemovals = uuidRemovals, allDocIds = allDocIds)
-          guardPairs += SarimWebSchema.COL_EXPENSES to expId
-          outboxDeletes += SarimWebSchema.COL_EXPENSES to expId
-          uuidRemovals += SarimWebSchema.COL_EXPENSES to expId
-          dao.hardDeleteExpense(expId)
-          removeTombstoneAndEnqueueCloudDelete(expId, now)
+        val tx = dao.getAllPaymentTransactions().firstOrNull { it.id == id }
+        val otherActiveTxIds = dao.getAllPaymentTransactions().filter { !it.isDeleted && it.id != id }
+        val activeExpIds = otherActiveTxIds.mapNotNullTo(hashSetOf()) { it.expenseId?.takeIf { e -> e.isNotBlank() } }
+        val activeTxLedgerIds = otherActiveTxIds.mapNotNullTo(hashSetOf()) { it.ledgerId?.takeIf { l -> l.isNotBlank() } }
+        dao.getAllExpenses().filter { exp ->
+          val matches = (tx?.expenseId?.isNotBlank() == true && exp.id == tx.expenseId) ||
+            exp.id == id ||
+            (!tx?.ledgerId.isNullOrBlank() && exp.ledgerId == tx?.ledgerId)
+          matches && exp.id !in activeExpIds && (exp.ledgerId.isNullOrBlank() || exp.ledgerId !in activeTxLedgerIds)
+        }.forEach { exp ->
+          allDocIds += exp.id
+          purgePhotoAssets(keys = listOf("expense:${exp.id}"), photoMetas = photoMetas, guardPairs = guardPairs, outboxDeletes = outboxDeletes, uuidRemovals = uuidRemovals, allDocIds = allDocIds)
+          guardPairs += SarimWebSchema.COL_EXPENSES to exp.id
+          outboxDeletes += SarimWebSchema.COL_EXPENSES to exp.id
+          uuidRemovals += SarimWebSchema.COL_EXPENSES to exp.id
+          dao.hardDeleteExpense(exp.id)
+          removeTombstoneAndEnqueueCloudDelete(exp.id, now)
         }
         dao.hardDeletePaymentTransaction(id)
       }
@@ -2166,24 +2175,17 @@ class SarimSyncAndBackupRepository(
               val clean = JsonCodecs.extractDisplayLabel(raw).trim()
               if (clean.isNotBlank() && !JsonCodecs.isCashFlowCategoryEntry(null, clean)) add(clean)
             }
-            dao.getAllPaymentTransactions().forEach { tx ->
+            val allTxs = dao.getAllPaymentTransactions()
+            allTxs.forEach { tx ->
               if (!tx.isDeleted && (tx.type == "EXPENSE" || tx.isExpense)) {
                 addCleanDisplay(tx.entityOrExpenseName)
                 addCleanDisplay(tx.category)
               }
             }
-            dao.getAllPaymentEntities().forEach { ent ->
-              if (!ent.isDeleted && ent.isExpenseEntity) {
-                addCleanDisplay(ent.name)
-                addCleanDisplay(ent.category)
-              }
-            }
-            dao.getAllExpenses().forEach { exp ->
-              if (!exp.isDeleted && !exp.category.equals("IN", ignoreCase = true) && !exp.category.equals("OUT", ignoreCase = true)) {
-                addCleanDisplay(exp.name)
-                val cat = JsonCodecs.extractDisplayLabel(exp.category).trim()
-                if (cat.isNotBlank() && !cat.equals("operating", ignoreCase = true) && !JsonCodecs.isCashFlowCategoryEntry(null, cat)) add(cat)
-              }
+            OperatingCategoriesHelper.liveExpensesOnly(allTxs, dao.getAllExpenses()).forEach { exp ->
+              addCleanDisplay(exp.name)
+              val cat = JsonCodecs.extractDisplayLabel(exp.category).trim()
+              if (cat.isNotBlank() && !cat.equals("operating", ignoreCase = true) && !JsonCodecs.isCashFlowCategoryEntry(null, cat)) add(cat)
             }
           }
           (remoteList + localActiveDisplayNames).distinctBy { it.lowercase() }
@@ -2194,7 +2196,7 @@ class SarimSyncAndBackupRepository(
       else -> localList
     }
 
-    val filtered = if (catCol == SarimWebSchema.COL_CATEGORIES && !isDirty) {
+    val filtered = if (catCol == SarimWebSchema.COL_CATEGORIES) {
       val activeLower = OperatingCategoriesHelper.activeNamesLower(dao)
       val deletedOnlyLower = hashSetOf<String>()
       fun addDeletedOnly(raw: Any?) {
@@ -2316,8 +2318,17 @@ class SarimSyncAndBackupRepository(
           dao.upsertPaymentEntity(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
       SarimWebSchema.COL_TRANSACTIONS ->
-        dao.getAllPaymentTransactions().firstOrNull { it.id == recordId && !it.syncPending && !it.isDeleted }?.let {
-          dao.upsertPaymentTransaction(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
+        dao.getAllPaymentTransactions().firstOrNull { it.id == recordId && !it.syncPending && !it.isDeleted }?.let { tx ->
+          dao.upsertPaymentTransaction(tx.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
+          dao.getAllExpenses().filter { exp ->
+            !exp.isDeleted && !exp.syncPending && (
+              (tx.expenseId?.isNotBlank() == true && exp.id == tx.expenseId) ||
+                exp.id == tx.id ||
+                (!tx.ledgerId.isNullOrBlank() && exp.ledgerId == tx.ledgerId)
+              )
+          }.forEach { exp ->
+            dao.upsertExpense(exp.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
+          }
         }
       SarimWebSchema.COL_EXPENSES ->
         dao.getAllExpenses().firstOrNull { it.id == recordId && !it.syncPending && !it.isDeleted }?.let {
@@ -2705,12 +2716,28 @@ class SarimSyncAndBackupRepository(
         }
         val toRemove = if (isFullPull) localTx.values.filter { !it.syncPending && !it.isDeleted && it.id !in remoteIds }.map { it.id } else removedIds
         var prunedAny = false
+        val allExpenses = if (toRemove.isNotEmpty()) dao.getAllExpenses() else emptyList()
+        val activeRemainingExpIds = localTx.values
+          .filter { !it.isDeleted && it.id !in toRemove }
+          .mapNotNullTo(hashSetOf()) { it.expenseId?.takeIf { e -> e.isNotBlank() } }
         toRemove.forEach { id ->
-          localTx[id]?.let {
-            if (!it.syncPending && !it.isDeleted) {
+          localTx[id]?.let { tx ->
+            if (!tx.syncPending && !tx.isDeleted) {
+              allExpenses.filter { exp ->
+                !exp.isDeleted && !exp.syncPending && exp.id !in activeRemainingExpIds && (
+                  (tx.expenseId?.isNotBlank() == true && exp.id == tx.expenseId) ||
+                    exp.id == tx.id ||
+                    (!tx.ledgerId.isNullOrBlank() && exp.ledgerId == tx.ledgerId)
+                  )
+              }.forEach { exp ->
+                removePhotosOnRemoteDelete(keys = listOf("expense:${exp.id}"))
+                dao.hardDeleteExpense(exp.id)
+                cleanRemovedIds += exp.id
+                prunedAny = true
+              }
               dao.hardDeletePaymentTransaction(id)
               cleanRemovedIds += id
-              if (it.type == "EXPENSE" || it.isExpense) prunedAny = true
+              if (tx.type == "EXPENSE" || tx.isExpense) prunedAny = true
             }
           }
           localTransfers.values.firstOrNull { !it.syncPending && !it.isDeleted && (it.outDocId == id || it.inDocId == id) }?.let {

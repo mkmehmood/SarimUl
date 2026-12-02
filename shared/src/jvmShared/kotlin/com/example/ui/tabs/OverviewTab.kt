@@ -13,6 +13,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.ArrowDropUp
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -1217,13 +1219,23 @@ private fun KpiWaveTile(
             shape = RoundedCornerShape(50),
             color = deltaColor.copy(alpha = 0.16f),
           ) {
-            Text(
-              "${if (up) "▲" else "▼"} ${abs(deltaPct).toInt()}%",
-              color = deltaColor,
-              fontSize = 9.5.sp,
-              fontWeight = FontWeight.Bold,
-              modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-            )
+            Row(
+              modifier = Modifier.padding(start = 3.dp, end = 6.dp, top = 1.dp, bottom = 1.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Icon(
+                imageVector = if (up) Icons.Rounded.ArrowDropUp else Icons.Rounded.ArrowDropDown,
+                contentDescription = if (up) "Up" else "Down",
+                tint = deltaColor,
+                modifier = Modifier.size(14.dp),
+              )
+              Text(
+                "${abs(deltaPct).toInt()}%",
+                color = deltaColor,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Bold,
+              )
+            }
           }
         }
       }

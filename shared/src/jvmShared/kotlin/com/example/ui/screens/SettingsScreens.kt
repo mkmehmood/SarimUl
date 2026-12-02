@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -590,7 +591,18 @@ fun DatabaseStructureScreen(
           Text("${collections.size} synced collections", color = palette.textMuted, fontSize = 12.sp)
           if (snap != null) {
             SarimChip("Shard: ${snap.myDeviceShard}", palette.purple)
-            SarimChip("↑ ${snap.totalUploaded} / ↓ ${snap.totalDownloaded}", palette.cyan)
+            Surface(shape = RoundedCornerShape(50), color = palette.cyan.copy(alpha = 0.16f)) {
+              Row(
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Icon(Icons.Rounded.ArrowUpward, contentDescription = "Uploaded", tint = palette.cyan, modifier = Modifier.size(11.dp))
+                Text("${snap.totalUploaded} /", color = palette.cyan, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                Icon(Icons.Rounded.ArrowDownward, contentDescription = "Downloaded", tint = palette.cyan, modifier = Modifier.size(11.dp))
+                Text("${snap.totalDownloaded}", color = palette.cyan, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+              }
+            }
           }
         }
       }
@@ -737,19 +749,33 @@ fun DatabaseStructureScreen(
                 }
               }
 
-              Text(
-                text = "↑ ${col.uploadedCount} / ↓ ${col.downloadedCount} · Dirty: ${col.dirtyUuidCount} · Syncs: ${col.syncCount} · Last: ${if (col.lastSyncMs > 0L) SarimFormat.formatTime(col.lastSyncMs) else "Never"}",
-                color = palette.textMuted,
-                fontSize = 11.5.sp,
-                style = TabularNumberStyle.copy(fontSize = 11.5.sp),
-              )
+              FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.Center,
+                itemVerticalAlignment = Alignment.CenterVertically,
+              ) {
+                Icon(Icons.Rounded.ArrowUpward, contentDescription = "Uploaded", tint = palette.textMuted, modifier = Modifier.size(13.dp))
+                Text(
+                  text = "${col.uploadedCount} /",
+                  color = palette.textMuted,
+                  style = TabularNumberStyle.copy(fontSize = 11.5.sp),
+                )
+                Icon(Icons.Rounded.ArrowDownward, contentDescription = "Downloaded", tint = palette.textMuted, modifier = Modifier.size(13.dp))
+                Text(
+                  text = "${col.downloadedCount} · Dirty: ${col.dirtyUuidCount} · Syncs: ${col.syncCount} · Last: ${if (col.lastSyncMs > 0L) SarimFormat.formatTime(col.lastSyncMs) else "Never"}",
+                  color = palette.textMuted,
+                  style = TabularNumberStyle.copy(fontSize = 11.5.sp),
+                )
+              }
 
-              Text(
-                text = "${col.sqliteKey} → ${col.jsVar}",
-                color = palette.cyan,
-                fontSize = 11.sp,
-                fontFamily = JetBrainsMonoFontFamily,
-              )
+              Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(col.sqliteKey, color = palette.cyan, fontSize = 11.sp, fontFamily = JetBrainsMonoFontFamily)
+                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "maps to", tint = palette.cyan, modifier = Modifier.size(12.dp))
+                Text(col.jsVar, color = palette.cyan, fontSize = 11.sp, fontFamily = JetBrainsMonoFontFamily)
+              }
               if (col.description.isNotBlank()) {
                 Text(col.description, color = palette.textMuted, fontSize = 11.5.sp)
               }
@@ -825,7 +851,17 @@ fun DatabaseStructureScreen(
                   verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                   doc.mappings.forEach { (sqliteK, fsK) ->
-                    SarimChip("$sqliteK → $fsK", palette.purple)
+                    Surface(shape = RoundedCornerShape(50), color = palette.purple.copy(alpha = 0.16f)) {
+                      Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                      ) {
+                        Text(sqliteK, color = palette.purple, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "maps to", tint = palette.purple, modifier = Modifier.size(11.dp))
+                        Text(fsK, color = palette.purple, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                      }
+                    }
                   }
                 }
               }
@@ -962,32 +998,55 @@ fun DatabaseStructureScreen(
         }
 
         SarimCard(contentPadding = 12.dp) {
-          Text("Firestore Schema Tree", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-          val schemaTree = remember {
-            """
-users/{uid} (root workspace doc: roles, approved, ownerUid, lastWrite)
-├── settings/
-│   ├── config (settings, fyCloseCount, reps init)
-│   ├── team (reps directory)
-│   └── yearCloseSignal (close / restore broadcast)
-├── stores/list (stores + formulas + pricing)
-├── formulas/config (formulas + savedMixCalcs)
-├── categories/list (operating/field/commission categories)
-├── daily_ledger/entries (cashbook singleton)
-├── account/info (profile metadata)
-├── subcollections: production, sales, rep, customers, clients,
-│   transactions, entities, expenses, inventory, factory,
-│   returns, calculator, pending, deletions, photos
-└── app_accounts/ (top-level role & workspace ownership registry)
-            """.trimIndent()
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Icon(Icons.Rounded.AccountTree, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(17.dp))
+            Text("Firestore Schema Tree", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
           }
-          Text(
-            text = schemaTree,
-            color = palette.cyan,
-            fontSize = 11.sp,
-            lineHeight = 16.sp,
-            fontFamily = JetBrainsMonoFontFamily,
-          )
+          val schemaNodes = remember {
+            listOf(
+              0 to "users/{uid} (root workspace doc: roles, approved, ownerUid, lastWrite)",
+              1 to "settings/",
+              2 to "config (settings, fyCloseCount, reps init)",
+              2 to "team (reps directory)",
+              2 to "yearCloseSignal (close / restore broadcast)",
+              1 to "stores/list (stores + formulas + pricing)",
+              1 to "formulas/config (formulas + savedMixCalcs)",
+              1 to "categories/list (operating/field/commission categories)",
+              1 to "daily_ledger/entries (cashbook singleton)",
+              1 to "account/info (profile metadata)",
+              1 to "subcollections: production, sales, rep, customers, clients, transactions, entities, expenses, inventory, factory, returns, calculator, pending, deletions, photos",
+              0 to "app_accounts/ (top-level role & workspace ownership registry)",
+            )
+          }
+          Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            schemaNodes.forEach { (depth, label) ->
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(start = (depth * 14).dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.Top,
+              ) {
+                if (depth > 0) {
+                  Icon(
+                    imageVector = Icons.Rounded.SubdirectoryArrowRight,
+                    contentDescription = null,
+                    tint = palette.textMuted,
+                    modifier = Modifier.padding(top = 2.dp).size(13.dp),
+                  )
+                }
+                Text(
+                  text = label,
+                  color = palette.cyan,
+                  fontSize = 11.sp,
+                  lineHeight = 16.sp,
+                  fontFamily = JetBrainsMonoFontFamily,
+                  modifier = Modifier.weight(1f),
+                )
+              }
+            }
+          }
         }
 
         if (state.isAdmin) {

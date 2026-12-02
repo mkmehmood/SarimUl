@@ -405,13 +405,9 @@ object SarimMetricsEngine {
       .mapNotNull { it.expenseId }
       .toSet()
     val livePayIds = livePay.map { it.id }.toSet()
-    val standaloneExpenses = expenses.filter {
-      !it.isDeleted &&
-        it.id !in linkedExpenseIds &&
-        it.id !in livePayIds &&
-        !it.category.equals("IN", ignoreCase = true) &&
-        !it.category.equals("OUT", ignoreCase = true)
-    }
+    val standaloneExpenses = com.example.data.repository.OperatingCategoriesHelper
+      .liveExpensesOnly(payments, expenses)
+      .filter { it.id !in linkedExpenseIds && it.id !in livePayIds }
 
     val rangeSales = liveSales.filter { it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd && it.mode == "SALE" && !it.isRepReturn }
     val rangeProd = liveProd.filter { it.dateEpoch >= rangeStart && it.dateEpoch < rangeEnd && !it.isReturn }
