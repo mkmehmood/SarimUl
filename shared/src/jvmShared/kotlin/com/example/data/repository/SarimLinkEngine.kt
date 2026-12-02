@@ -2113,7 +2113,7 @@ object SarimLinkEngine {
   /** Dependency rank for Recycle Bin recovery (parents before dependents). */
   fun restoreSortOrder(entityType: String, isCollectionSale: Boolean = false): Int = when (entityType) {
     "STORE", "CUSTOMER", "ENTITY", "MATERIAL", "FORMULA" -> 0
-    "PURCHASE_LOT", "BATCH", "PRODUCTION", "RETURN", "EXPENSE" -> 1
+    "PURCHASE_LOT", "BATCH", "PRODUCTION", "RETURN", "EXPENSE", "MIX_CALC" -> 1
     "SALE" -> if (isCollectionSale) 3 else 2
     "PAYMENT", "LEDGER", "STOCK_TRANSFER", "PAYMENT_TRANSFER" -> 2
     "SETTLEMENT" -> 4

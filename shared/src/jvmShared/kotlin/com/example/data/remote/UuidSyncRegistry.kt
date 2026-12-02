@@ -253,7 +253,31 @@ class UuidSyncRegistry(
   suspend fun clearDirty(col: String, docId: String) = mutex.withLock {
     val set = dirty[col] ?: return@withLock
     if (set.remove(docId)) {
-      kv.put("pendingSync_$col", encodeStringSet(set), collection = col, rowType = "meta")
+      if (set.isEmpty()) kv.delete("pendingSync_$col")
+      else kv.put("pendingSync_$col", encodeStringSet(set), collection = col, rowType = "meta")
+    }
+  }
+
+  suspend fun removeIds(col: String, docIds: Collection<String>, nowMs: Long = System.currentTimeMillis()) = mutex.withLock {
+    val cleanIds = docIds.map { it.trim() }.filter { it.isNotBlank() }.toSet()
+    if (cleanIds.isEmpty() || col.isBlank()) return@withLock
+    uploaded[col]?.let { set ->
+      if (set.removeAll(cleanIds)) {
+        if (set.isEmpty()) kv.delete("uploadedIds_$col")
+        else kv.put("uploadedIds_$col", encodeStringSet(set), collection = col, rowType = "meta", ts = nowMs)
+      }
+    }
+    downloaded[col]?.let { set ->
+      if (set.removeAll(cleanIds)) {
+        if (set.isEmpty()) kv.delete("downloadedIds_$col")
+        else kv.put("downloadedIds_$col", encodeStringSet(set), collection = col, rowType = "meta", ts = nowMs)
+      }
+    }
+    dirty[col]?.let { set ->
+      if (set.removeAll(cleanIds)) {
+        if (set.isEmpty()) kv.delete("pendingSync_$col")
+        else kv.put("pendingSync_$col", encodeStringSet(set), collection = col, rowType = "meta", ts = nowMs)
+      }
     }
   }
 

@@ -192,6 +192,19 @@ class SarimRepository(
       )
     )
     if (collection.isNotBlank()) {
+      if (collection in setOf(SarimWebSchema.COL_STORES, SarimWebSchema.COL_FORMULAS, SarimWebSchema.COL_DAILY_LEDGER)) {
+        dao.upsertKv(
+          KvStoreEntity(
+            fullKey = "${collection}_dirty",
+            userKey = "${collection}_dirty",
+            collection = collection,
+            rowType = "meta",
+            value = "1",
+            ts = now,
+            createdAt = now,
+          )
+        )
+      }
       uuidRegistry?.markLocalModified(collection, null, now)
     }
   }
@@ -225,11 +238,15 @@ class SarimRepository(
   }
 
   private suspend fun markPhotoDeleted(photoKey: String, now: Long = System.currentTimeMillis()) {
+    val preservedData = runCatching { safeReader.getPhotoDataByKey(photoKey) }.getOrNull()
+      ?: runCatching {
+        safeReader.getPhotoMetaAllCompat(photoKey)
+      }.getOrNull()
     dao.upsertPhoto(
       PhotoRecordEntity(
         photoKey = photoKey,
         docId = SarimWebSchema.photoDocId(photoKey),
-        data = null,
+        data = preservedData,
         deleted = true,
         updatedAt = now,
         syncPending = true,
@@ -317,6 +334,7 @@ class SarimRepository(
   suspend fun deleteStore(key: String) {
     val now = System.currentTimeMillis()
     val s = dao.getAllStores().firstOrNull { it.storeKey == key }
+    if (s?.isDeleted == true) return
     if (SarimSeedHelper.isBuiltinStoreKey(key)) {
       throw IllegalStateException("\"${s?.name ?: key}\" is a built-in store and can't be deleted.")
     }
@@ -659,6 +677,7 @@ class SarimRepository(
   suspend fun deleteProductionEntry(id: String) {
     val now = System.currentTimeMillis()
     val item = dao.getAllProductionEntries().firstOrNull { it.id == id }
+    if (item?.isDeleted == true) return
     if (item != null) {
       if (item.isMerged || com.example.data.backup.YearCloseMerge.isMergedId(item.id)) {
         throw IllegalStateException("Merged opening balance records cannot be deleted.")
@@ -866,6 +885,9 @@ class SarimRepository(
 
     val addedPendingToMat = if (existingLot == null || adjustSupplierPayable) applyPayableToLot else 0.0
     val newPending = (existingMat?.pendingSupplierAmount ?: 0.0) + addedPendingToMat
+    val activeExistingSupplierId = existingMat?.supplierId?.takeIf { sid ->
+      sid.isNotBlank() && dao.getAllPaymentEntities().any { !it.isDeleted && it.id == sid }
+    }
     val matEntity = (existingMat ?: RawMaterialEntity(name = cleanMat)).copy(
       name = cleanMat,
       unitName = unitName.trim().ifBlank { "kg" },
@@ -875,8 +897,8 @@ class SarimRepository(
       avgCostPerKg = newAvgCost,
       pendingSupplierAmount = newPending,
       paymentStatus = if (newPending > 0.001) "pending" else "paid",
-      supplierId = supplierId ?: existingMat?.supplierId,
-      supplierName = supplierNameFinal ?: existingMat?.supplierName,
+      supplierId = supplierId ?: activeExistingSupplierId,
+      supplierName = supplierNameFinal ?: if (activeExistingSupplierId != null) existingMat?.supplierName else null,
       purchasesTracked = true,
       syncPending = true,
       updatedAt = now,
@@ -927,6 +949,7 @@ class SarimRepository(
   suspend fun deletePurchaseLot(lotId: String) {
     val now = System.currentTimeMillis()
     val lot = dao.getAllPurchases().firstOrNull { it.id == lotId } ?: return
+    if (lot.isDeleted) return
     val mat = dao.getAllRawMaterials().firstOrNull { it.id == lot.materialId && !it.isDeleted }
     SarimLinkEngine.getPurchaseLotDeleteBlockReason(lot, mat)?.let { msg ->
       throw IllegalStateException(msg)
@@ -976,8 +999,9 @@ class SarimRepository(
   suspend fun deleteRawMaterial(id: String) {
     val now = System.currentTimeMillis()
     val mat = dao.getAllRawMaterials().firstOrNull { it.id == id }
+    if (mat?.isDeleted == true) return
     // Web `deleteFactoryInventoryItem`: unlink the supplier first so its payable payments / balance are reversed.
-    if (mat != null && !mat.isDeleted && !mat.supplierId.isNullOrBlank()) unlinkSupplierFromMaterial(id)
+    if (mat != null && !mat.supplierId.isNullOrBlank()) unlinkSupplierFromMaterial(id)
     val lots = dao.getAllPurchases().filter { !it.isDeleted && it.materialId == id }
     val groupId = if (lots.isNotEmpty()) SarimUuid.generateUUID("${SarimUuid.PREFIX_GRP}_mat", tsMs = now) else null
 
@@ -1157,12 +1181,36 @@ class SarimRepository(
   suspend fun deleteFormula(id: String) {
     val now = System.currentTimeMillis()
     val f = dao.getAllFormulas().firstOrNull { it.id == id }
+    if (f?.isDeleted == true) return
     if (f != null) {
       SarimLinkEngine.getFormulaDeleteBlockReason(
         formula = f,
         stores = dao.getAllStores(),
         formulas = dao.getAllFormulas(),
       )?.let { msg -> throw IllegalStateException(msg) }
+    }
+    val childCalcs = dao.getAllMixCalcs().filter { !it.isDeleted && it.formulaId == id }
+    val groupId = if (childCalcs.isNotEmpty()) SarimUuid.generateUUID("${SarimUuid.PREFIX_GRP}_fml", tsMs = now) else null
+    childCalcs.forEach { mc ->
+      dao.softDeleteMixCalc(mc.id, now)
+      recordSingletonDeletion(
+        collection = SarimWebSchema.COL_FORMULAS,
+        docId = mc.id,
+        title = "Mix Calc: ${mc.name}",
+        subtitle = mc.formulaName,
+        amountText = mc.summaryText,
+        snapshotMap = linkedMapOf<String, Any?>(
+          "id" to mc.id,
+          "kind" to mc.kind,
+          "name" to mc.name,
+          "formulaId" to mc.formulaId,
+          "unit" to mc.unit,
+          "mode" to mc.mode,
+          "inputValue" to mc.inputValue,
+        ),
+        groupId = groupId,
+        recordType = "saved_mix_calcs",
+      )
     }
     dao.softDeleteFormula(id, now)
     val snapshot = f?.let {
@@ -1182,6 +1230,7 @@ class SarimRepository(
       subtitle = "${f?.unitsAvailable ?: 0.0} units",
       amountText = "Rs ${f?.additionalCostPerUnit ?: 0.0}",
       snapshotMap = snapshot,
+      groupId = groupId,
     )
   }
 
@@ -1641,6 +1690,7 @@ class SarimRepository(
   suspend fun deleteCustomer(id: String) {
     val now = System.currentTimeMillis()
     val c = dao.getAllCustomers().firstOrNull { it.id == id }
+    if (c?.isDeleted == true) return
     val targetCol = if (c?.isRepCustomer == true) SarimWebSchema.COL_CLIENTS else SarimWebSchema.COL_CUSTOMERS
     val groupId = SarimUuid.generateUUID("${SarimUuid.PREFIX_GRP}_cust", tsMs = now)
 
@@ -2156,6 +2206,7 @@ class SarimRepository(
   suspend fun deleteSale(id: String) {
     val now = System.currentTimeMillis()
     val sale = dao.getAllSales().firstOrNull { it.id == id }
+    if (sale?.isDeleted == true) return
     if (sale != null) {
       SarimLinkEngine.getSaleBlockReason(sale, dao.getAllSettlements())?.let { msg ->
         throw IllegalStateException(msg)
@@ -2318,6 +2369,7 @@ class SarimRepository(
   suspend fun deletePaymentEntity(id: String) {
     val now = System.currentTimeMillis()
     val e = dao.getAllPaymentEntities().firstOrNull { it.id == id }
+    if (e?.isDeleted == true) return
     val groupId = SarimUuid.generateUUID("${SarimUuid.PREFIX_GRP}_ent", tsMs = now)
 
     val allTxs = dao.getAllPaymentTransactions()
@@ -2724,6 +2776,7 @@ class SarimRepository(
   suspend fun deletePaymentTransaction(id: String) {
     val now = System.currentTimeMillis()
     val tx = dao.getAllPaymentTransactions().firstOrNull { it.id == id }
+    if (tx?.isDeleted == true) return
     val groupId = if (tx?.expenseId != null) SarimUuid.generateUUID("${SarimUuid.PREFIX_GRP}_pay", tsMs = now) else null
 
     if (tx != null) {
@@ -3023,6 +3076,7 @@ class SarimRepository(
   suspend fun deleteDailyLedgerEntry(id: String) {
     val now = System.currentTimeMillis()
     val l = dao.getAllDailyLedger().firstOrNull { it.id == id }
+    if (l?.isDeleted == true) return
     if (l != null && SarimLinkEngine.isTabOwnedLedgerRow(l)) {
       throw IllegalStateException(SarimLinkEngine.tabEntryNotice(l))
     }
@@ -3203,33 +3257,37 @@ class SarimRepository(
 
     // Reverse linked return log & return production record
     s.returnLogId?.takeIf { it.isNotBlank() }?.let { rLogId ->
-      val log = dao.getAllReturns().firstOrNull { it.id == rLogId }
-      dao.softDeleteReturnLog(rLogId, now)
-      if (groupId != null && log != null) {
-        enqueueOutboxDelete(
-          collection = SarimWebSchema.COL_RETURNS,
-          docId = rLogId,
-          title = "Return: ${log.seller}",
-          subtitle = "${s.returnedKg} kg",
-          amountText = "${s.returnedKg} kg",
-          snapshotMap = SarimWebSchema.returnLogToMap(log),
-          groupId = groupId,
-        )
+      val log = dao.getAllReturns().firstOrNull { !it.isDeleted && it.id == rLogId }
+      if (log != null) {
+        dao.softDeleteReturnLog(rLogId, now)
+        if (groupId != null) {
+          enqueueOutboxDelete(
+            collection = SarimWebSchema.COL_RETURNS,
+            docId = rLogId,
+            title = "Return: ${log.seller}",
+            subtitle = "${s.returnedKg} kg",
+            amountText = "${s.returnedKg} kg",
+            snapshotMap = SarimWebSchema.returnLogToMap(log),
+            groupId = groupId,
+          )
+        }
       }
     }
     s.returnEntryId?.takeIf { it.isNotBlank() }?.let { rEntryId ->
-      val prodRet = dao.getAllProductionEntries().firstOrNull { it.id == rEntryId }
-      dao.softDeleteProductionEntry(rEntryId, now)
-      if (groupId != null && prodRet != null) {
-        enqueueOutboxDelete(
-          collection = SarimWebSchema.COL_PRODUCTION,
-          docId = rEntryId,
-          title = "Return: ${s.repName}",
-          subtitle = "${s.returnedKg} kg",
-          amountText = "${s.returnedKg} kg",
-          snapshotMap = SarimWebSchema.productionToMap(prodRet),
-          groupId = groupId,
-        )
+      val prodRet = dao.getAllProductionEntries().firstOrNull { !it.isDeleted && it.id == rEntryId }
+      if (prodRet != null) {
+        dao.softDeleteProductionEntry(rEntryId, now)
+        if (groupId != null) {
+          enqueueOutboxDelete(
+            collection = SarimWebSchema.COL_PRODUCTION,
+            docId = rEntryId,
+            title = "Return: ${s.repName}",
+            subtitle = "${s.returnedKg} kg",
+            amountText = "${s.returnedKg} kg",
+            snapshotMap = SarimWebSchema.productionToMap(prodRet),
+            groupId = groupId,
+          )
+        }
       }
     }
 
@@ -3378,8 +3436,8 @@ class SarimRepository(
       val targetContact = dao.getAllCustomers().firstOrNull {
         !it.isDeleted && !it.isRepCustomer && it.name.equals(targetRep, ignoreCase = true)
       }
-      val fallbackStorePrice = dao.getAllStores().firstOrNull { it.storeKey == settlement.returnStoreKey }?.salePricePerKg
-        ?: dao.getAllStores().firstOrNull()?.salePricePerKg
+      val fallbackStorePrice = dao.getAllStores().firstOrNull { !it.isDeleted && it.storeKey == settlement.returnStoreKey }?.salePricePerKg
+        ?: dao.getAllStores().firstOrNull { !it.isDeleted }?.salePricePerKg
         ?: 400.0
       val transferUnitPrice = targetContact?.customSalePrice?.takeIf { it > 0.0 } ?: fallbackStorePrice
       val transferTotal = SarimLinkEngine.round2(settlement.returnedKg * transferUnitPrice)
@@ -3434,10 +3492,10 @@ class SarimRepository(
       dao.upsertReturnLog(log)
       enqueueOutboxSet(SarimWebSchema.COL_RETURNS, log.id, SarimWebSchema.returnLogToMap(log))
 
-      val allStores = dao.getAllStores()
-      val allProduction = dao.getAllProductionEntries()
-      val allFormulas = dao.getAllFormulas()
-      val allMaterials = dao.getAllRawMaterials()
+      val allStores = dao.getAllStores().filter { !it.isDeleted }
+      val allProduction = dao.getAllProductionEntries().filter { !it.isDeleted }
+      val allFormulas = dao.getAllFormulas().filter { !it.isDeleted }
+      val allMaterials = dao.getAllRawMaterials().filter { !it.isDeleted }
       val retStore = allStores.firstOrNull { it.storeKey == settlement.returnStoreKey }
       val retSalePrice = retStore?.salePricePerKg ?: 0.0
       val retCostPerKg = com.example.util.CostIndex.build(allProduction).costPerKgOrFormula(
@@ -3646,6 +3704,7 @@ class SarimRepository(
   suspend fun deleteSettlement(id: String) {
     val now = System.currentTimeMillis()
     val s = dao.getAllSettlements().firstOrNull { it.id == id } ?: return
+    if (s.isDeleted) return
     SarimLinkEngine.getCalcEditBlockReason(
       entry = s,
       settlements = dao.getAllSettlements(),
@@ -3721,6 +3780,7 @@ class SarimRepository(
   suspend fun deleteStockTransfer(id: String) {
     val now = System.currentTimeMillis()
     val tr = dao.getAllStockTransfers().firstOrNull { it.id == id } ?: return
+    if (tr.isDeleted) return
     SarimLinkEngine.getStockTransferDeleteBlockReason(
       transfer = tr,
       production = dao.getAllProductionEntries(),
@@ -3852,6 +3912,7 @@ class SarimRepository(
   suspend fun deletePaymentTransfer(id: String, groupIdOverride: String? = null) {
     val now = System.currentTimeMillis()
     val tr = dao.getAllPaymentTransfers().firstOrNull { it.id == id } ?: return
+    if (tr.isDeleted) return
     val groupId = groupIdOverride ?: SarimUuid.generateUUID("${SarimUuid.PREFIX_GRP}_pt", tsMs = now)
 
     dao.getAllPaymentEntities().firstOrNull { it.id == tr.fromEntityId && !it.isDeleted }?.let { fromEnt ->
@@ -3901,8 +3962,10 @@ class SarimRepository(
   }
 
   suspend fun deleteMixCalc(id: String) {
+    val now = System.currentTimeMillis()
     val mc = dao.getAllMixCalcs().firstOrNull { it.id == id }
-    dao.hardDeleteMixCalc(id)
+    if (mc?.isDeleted == true) return
+    dao.softDeleteMixCalc(id, now)
     val snapshot = mc?.let {
       linkedMapOf<String, Any?>(
         "id" to it.id,
@@ -4900,6 +4963,7 @@ class SarimRepository(
           val now = System.currentTimeMillis()
           val exp = dao.getAllExpenses().firstOrNull { it.id == recordId && !it.isDeleted } ?: return false
           dao.softDeleteExpense(exp.id, now)
+          markPhotoDeleted("expense:${exp.id}", now)
           enqueueOutboxDelete(
             collection = SarimWebSchema.COL_EXPENSES,
             docId = exp.id,
@@ -4921,3 +4985,6 @@ class SarimRepository(
     const val ORPHAN_MIN_AGE_MS = 30L * 24 * 60 * 60 * 1000
   }
 }
+
+private suspend fun SafeSqliteCacheReader.getPhotoMetaAllCompat(photoKey: String): String? =
+  getAllPhotosOnce().firstOrNull { it.photoKey == photoKey }?.data

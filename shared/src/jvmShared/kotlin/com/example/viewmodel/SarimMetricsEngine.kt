@@ -322,23 +322,37 @@ object SarimMetricsEngine {
     val rangeStart = SarimFormat.startOfDay(cal.timeInMillis)
     val todayStart = SarimFormat.startOfDay(now)
 
-    val formulaMap = formulas.associateBy { it.id }
-    val materialMap = materials.associateBy { it.id }
-    val formulaSummaries = formulas.associate { f ->
+    val liveStores = stores.filter { !it.isDeleted }
+    val liveFormulas = formulas.filter { !it.isDeleted }
+    val liveMaterials = materials.filter { !it.isDeleted }
+    val liveProduction = production.filter { !it.isDeleted }
+    val liveSales = sales.filter { !it.isDeleted }
+    val liveCustomers = customers.filter { !it.isDeleted }
+    val liveEntities = entities.filter { !it.isDeleted }
+    val livePayments = payments.filter { !it.isDeleted }
+    val liveLedger = ledger.filter { !it.isDeleted }
+    val liveSettlements = settlements.filter { !it.isDeleted }
+    val liveStockTransfers = stockTransfers.filter { !it.isDeleted }
+    val liveBatches = factoryBatches.filter { !it.isDeleted }
+    val liveExpenses = expenses.filter { !it.isDeleted }
+
+    val formulaMap = liveFormulas.associateBy { it.id }
+    val materialMap = liveMaterials.associateBy { it.id }
+    val formulaSummaries = liveFormulas.associate { f ->
       f.id to FormulaCalculator.computeFormulaSummary(f, formulaMap, materialMap)
     }
-    val formulaLinkedMap = formulas.associate { f ->
+    val formulaLinkedMap = liveFormulas.associate { f ->
       f.id to JsonCodecs.decodeIngredients(f.ingredientsJson).any { it.refType.equals("FORMULA", ignoreCase = true) }
     }
 
-    val storeMetricsMap = stores.associate { store ->
-      val prodList = production.filter { it.storeKey == store.storeKey && !it.isReturn }
-      val saleList = sales.filter { it.storeKey == store.storeKey && it.mode == "SALE" && !it.isRepSale && !it.isRepReturn && !it.isRepTransfer }
-      val tIn = stockTransfers.filter { it.toStoreKey == store.storeKey }.sumOf { it.quantityKg }
-      val tOut = stockTransfers.filter { it.fromStoreKey == store.storeKey }.sumOf { it.quantityKg }
+    val storeMetricsMap = liveStores.associate { store ->
+      val prodList = liveProduction.filter { it.storeKey == store.storeKey && !it.isReturn }
+      val saleList = liveSales.filter { it.storeKey == store.storeKey && it.mode == "SALE" && !it.isRepSale && !it.isRepReturn && !it.isRepTransfer }
+      val tIn = liveStockTransfers.filter { it.toStoreKey == store.storeKey }.sumOf { it.quantityKg }
+      val tOut = liveStockTransfers.filter { it.fromStoreKey == store.storeKey }.sumOf { it.quantityKg }
       val produced = prodList.sumOf { it.netWeightKg }
       val sold = saleList.sumOf { it.quantityKg }
-      val returned = settlements
+      val returned = liveSettlements
         .filter { !it.returnType.equals("TRANSFER", ignoreCase = true) && it.returnStoreKey == store.storeKey }
         .sumOf { it.returnedKg }
       val remaining = (produced + tIn + returned - sold - tOut).coerceAtLeast(0.0)
@@ -363,8 +377,8 @@ object SarimMetricsEngine {
     val reps = (
       storedReps +
         accounts.filter { it.approved && it.rolesCsv.contains("REP", ignoreCase = true) }.map { it.name } +
-        settlements.map { it.repName } +
-        sales.map { it.repName }
+        liveSettlements.map { it.repName } +
+        liveSales.map { it.repName }
       )
       .map { it.trim() }
       .filter {
@@ -382,11 +396,9 @@ object SarimMetricsEngine {
       set(Calendar.DAY_OF_MONTH, 1)
       add(Calendar.MONTH, 1)
     }.timeInMillis.let { SarimFormat.startOfDay(it) }
-    val liveSales = sales.filter { !it.isDeleted }
-    val liveProd = production.filter { !it.isDeleted }
-    val livePay = payments.filter { !it.isDeleted }
-    val liveMats = materials.filter { !it.isDeleted }
-    val liveBatches = factoryBatches.filter { !it.isDeleted }
+    val liveProd = liveProduction
+    val livePay = livePayments
+    val liveMats = liveMaterials
 
     val linkedExpenseIds = livePay
       .filter { it.type == "EXPENSE" && !it.expenseId.isNullOrBlank() }
@@ -1190,7 +1202,7 @@ object SarimMetricsEngine {
       }
       if (s.totalCost <= 0.0 && s.totalValue > 0.0) {
         val sDate = s.dateStr.ifBlank { SarimFormat.dateInput(s.dateEpoch) }
-        val estPerKg = auditCostIndex.costPerKgOrFormula(s.storeKey, sDate, stores, activeProd, formulas, activeMats)
+        val estPerKg = auditCostIndex.costPerKgOrFormula(s.storeKey, sDate, liveStores, activeProd, liveFormulas, activeMats)
         val estTotal = if (estPerKg > 0.0 && s.quantityKg > 0.0) com.example.data.repository.SarimLinkEngine.round2(estPerKg * s.quantityKg) else 0.0
         findings += AuditFinding(
           id = "sale_no_cost_${s.id}",
@@ -1256,7 +1268,7 @@ object SarimMetricsEngine {
     }
 
     // 5. Link repair checks
-    com.example.data.repository.SarimLinkEngine.auditLinks(sales, settlements).forEach { linkIssue ->
+    com.example.data.repository.SarimLinkEngine.auditLinks(liveSales, liveSettlements).forEach { linkIssue ->
       findings += AuditFinding(
         id = linkIssue.id,
         severity = linkIssue.severity,
@@ -1584,22 +1596,22 @@ object SarimMetricsEngine {
       worstSales = worstSales,
     )
 
-    val ledgerInAll = ledger.filter { !it.isDeleted && it.type == "IN" }.sumOf { it.amount }
-    val ledgerOutAll = ledger.filter { !it.isDeleted && it.type == "OUT" }.sumOf { it.amount }
+    val ledgerInAll = liveLedger.filter { it.type == "IN" }.sumOf { it.amount }
+    val ledgerOutAll = liveLedger.filter { it.type == "OUT" }.sumOf { it.amount }
     // Receivables come from the sales ledger (web calculateNetCash), not stored customer balances.
     val webCredits = com.example.data.repository.SarimLinkEngine.computeOutstandingCredits(
-      sales = sales,
+      sales = liveSales,
       settlements = emptyList(),
     )
-    val supPay = webSupplierPayables(liveMats, livePay)
-    val entPay = webEntityPayables(entities.filter { !it.isDeleted }, liveMats, livePay)
+    val supPay = webSupplierPayables(liveMaterials, livePayments)
+    val entPay = webEntityPayables(liveEntities, liveMaterials, livePayments)
     // Web computeUnitPools: available = max(0, produced - consumed) per formula, from factory batches
     // and production rows, instead of a stored per-formula counter.
     val producedUnits = liveBatches.filter { it.store.isNotBlank() && it.unitsProduced > 0.0 && it.formulaId.isNotBlank() }
       .groupBy { it.formulaId }.mapValues { (_, l) -> l.sumOf { it.unitsProduced } }
-    val consumedUnits = liveProd.filter { !it.isReturn && it.formulaId.isNotBlank() && it.formulaUnitsUsed > 0.0 }
+    val consumedUnits = liveProduction.filter { !it.isReturn && it.formulaId.isNotBlank() && it.formulaUnitsUsed > 0.0 }
       .groupBy { it.formulaId }.mapValues { (_, l) -> l.sumOf { it.formulaUnitsUsed } }
-    val formulaUnitInv = formulas.filter { !it.isDeleted }.sumOf { f ->
+    val formulaUnitInv = liveFormulas.sumOf { f ->
       val unitCost = formulaSummaries[f.id]?.totalCostPerUnit ?: 0.0
       val available = ((producedUnits[f.id] ?: 0.0) - (consumedUnits[f.id] ?: 0.0)).coerceAtLeast(0.0)
       available * unitCost
@@ -1635,7 +1647,7 @@ object SarimMetricsEngine {
       rawInventoryValue = totalStockVal,
       formulaUnitsInventoryValue = formulaUnitInv,
       directReceivables = webCredits.salesTabCredits,
-      repReceivables = com.example.data.repository.SarimLinkEngine.computeOutstandingCredits(sales = emptyList(), settlements = settlements).calculatorCredits,
+      repReceivables = com.example.data.repository.SarimLinkEngine.computeOutstandingCredits(sales = emptyList(), settlements = liveSettlements).calculatorCredits,
       supplierPayables = supPay,
       entityPayables = entPay,
       recentActivity = recentActivity,

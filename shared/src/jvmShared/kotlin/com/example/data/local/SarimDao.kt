@@ -274,6 +274,12 @@ interface SarimDao {
   @Query("SELECT * FROM payment_transfers WHERE isDeleted = 1 AND COALESCE(deletedAt, 0) >= :cutoff")
   suspend fun getDeletedPaymentTransfersSince(cutoff: Long): List<PaymentTransferEntity>
 
+  @Query("SELECT * FROM stores WHERE isDeleted = 1 AND COALESCE(deletedAt, 0) >= :cutoff")
+  suspend fun getDeletedStoresSince(cutoff: Long): List<StoreEntity>
+
+  @Query("SELECT * FROM saved_mix_calcs WHERE isDeleted = 1 AND COALESCE(deletedAt, 0) >= :cutoff")
+  suspend fun getDeletedMixCalcsSince(cutoff: Long): List<SavedMixCalcEntity>
+
   // =====================================================================
   // Stores (stores/list)
   // =====================================================================
@@ -603,6 +609,12 @@ interface SarimDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertMixCalc(item: SavedMixCalcEntity)
 
+  @Query("UPDATE saved_mix_calcs SET isDeleted = 1, deletedAt = :ts, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
+  suspend fun softDeleteMixCalc(id: String, ts: Long = System.currentTimeMillis())
+
+  @Query("UPDATE saved_mix_calcs SET isDeleted = 0, deletedAt = NULL, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
+  suspend fun restoreMixCalc(id: String, ts: Long = System.currentTimeMillis())
+
   @Query("DELETE FROM saved_mix_calcs WHERE id = :id")
   suspend fun hardDeleteMixCalc(id: String)
 
@@ -617,6 +629,9 @@ interface SarimDao {
 
   @Query("DELETE FROM pending WHERE id = :id")
   suspend fun deleteApproval(id: String)
+
+  @Query("DELETE FROM pending WHERE docId = :docId")
+  suspend fun deleteApprovalsForDoc(docId: String)
 
   @Query("SELECT * FROM app_accounts ORDER BY createdAt DESC")
   fun observeAccounts(): Flow<List<AppAccountEntity>>

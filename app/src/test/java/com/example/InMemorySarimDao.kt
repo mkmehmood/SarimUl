@@ -118,6 +118,8 @@ class InMemorySarimDao : SarimDao {
   override suspend fun getDeletedPaymentEntitiesSince(cutoff: Long) = entities.values.filter { it.isDeleted && (it.deletedAt ?: 0L) >= cutoff }
   override suspend fun getDeletedStockTransfersSince(cutoff: Long) = stockTransfers.values.filter { it.isDeleted && (it.deletedAt ?: 0L) >= cutoff }
   override suspend fun getDeletedPaymentTransfersSince(cutoff: Long) = paymentTransfers.values.filter { it.isDeleted && (it.deletedAt ?: 0L) >= cutoff }
+  override suspend fun getDeletedStoresSince(cutoff: Long) = stores.values.filter { it.isDeleted && (it.deletedAt ?: 0L) >= cutoff }
+  override suspend fun getDeletedMixCalcsSince(cutoff: Long) = mixCalcs.values.filter { it.isDeleted && (it.deletedAt ?: 0L) >= cutoff }
 
   override fun observeStores() = flowOf(stores.values.filter { !it.isDeleted })
   override suspend fun getAllStores() = stores.values.toList()
@@ -234,12 +236,15 @@ class InMemorySarimDao : SarimDao {
   override fun observeMixCalcs() = flowOf(mixCalcs.values.filter { !it.isDeleted })
   override suspend fun getAllMixCalcs() = mixCalcs.values.toList()
   override suspend fun upsertMixCalc(item: SavedMixCalcEntity) { mixCalcs[item.id] = item }
+  override suspend fun softDeleteMixCalc(id: String, ts: Long) { mixCalcs[id]?.let { mixCalcs[id] = it.copy(isDeleted = true, deletedAt = ts, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
+  override suspend fun restoreMixCalc(id: String, ts: Long) { mixCalcs[id]?.let { mixCalcs[id] = it.copy(isDeleted = false, deletedAt = null, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
   override suspend fun hardDeleteMixCalc(id: String) { mixCalcs.remove(id) }
 
   override fun observeApprovals() = flowOf(approvals.values.toList())
   override suspend fun getAllApprovals() = approvals.values.toList()
   override suspend fun upsertApproval(item: ApprovalRequestEntity) { approvals[item.id] = item }
   override suspend fun deleteApproval(id: String) { approvals.remove(id) }
+  override suspend fun deleteApprovalsForDoc(docId: String) { approvals.entries.removeAll { it.value.docId == docId } }
 
   override fun observeAccounts() = flowOf(accounts.values.toList())
   override suspend fun getAllAccounts() = accounts.values.toList()

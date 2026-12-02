@@ -186,32 +186,342 @@ class SarimSyncAndBackupRepository(
     )
   }
 
+  private suspend fun markSingletonDirty(collection: String, tsKey: String, now: Long) {
+    dao.upsertKv(
+      KvStoreEntity(
+        fullKey = tsKey,
+        userKey = tsKey,
+        collection = collection,
+        rowType = "meta",
+        value = now.toString(),
+        ts = now,
+        createdAt = now,
+      )
+    )
+    val dirtyKey = "${collection}_dirty"
+    dao.upsertKv(
+      KvStoreEntity(
+        fullKey = dirtyKey,
+        userKey = dirtyKey,
+        collection = collection,
+        rowType = "meta",
+        value = "1",
+        ts = now,
+        createdAt = now,
+      )
+    )
+    uuidRegistry.markLocalModified(collection, null, now)
+  }
+
+  private suspend fun purgePhotoAssets(
+    keys: List<String> = emptyList(),
+    prefix: String? = null,
+    photoMetas: List<PhotoMetaRow>,
+    guardPairs: MutableList<Pair<String, String>>,
+    outboxDeletes: MutableList<Pair<String, String>>,
+    uuidRemovals: MutableList<Pair<String, String>>,
+    allDocIds: MutableSet<String>,
+  ) {
+    if (keys.isEmpty() && prefix.isNullOrBlank()) return
+    photoMetas.forEach { meta ->
+      val matchedKey = keys.any { meta.photoKey.equals(it, ignoreCase = true) }
+      val matchedPrefix = !prefix.isNullOrBlank() && meta.photoKey.startsWith(prefix)
+      if (matchedKey || matchedPrefix) {
+        dao.hardDeletePhoto(meta.photoKey)
+        guardPairs += SarimWebSchema.COL_PHOTOS to meta.docId
+        outboxDeletes += SarimWebSchema.COL_PHOTOS to meta.docId
+        uuidRemovals += SarimWebSchema.COL_PHOTOS to meta.docId
+        allDocIds += meta.docId
+      }
+    }
+  }
+
+  private suspend fun purgeRecordForever(
+    entityType: String,
+    id: String,
+    now: Long,
+    tabCategoryHint: String = "",
+    pruneCategories: Boolean = true,
+  ) {
+    val guardPairs = mutableListOf<Pair<String, String>>()
+    val outboxDeletes = mutableListOf<Pair<String, String>>()
+    val uuidRemovals = mutableListOf<Pair<String, String>>()
+    val allDocIds = linkedSetOf(id)
+    val photoMetas = dao.getPhotoMetaAll()
+
+    when (entityType) {
+      "SALE" -> {
+        val isRep = dao.getAllSales().firstOrNull { it.id == id }?.isRepSale ?: (tabCategoryHint == "Rep Tab")
+        val col = if (isRep) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES
+        guardPairs += col to id
+        outboxDeletes += col to id
+        uuidRemovals += col to id
+        dao.hardDeleteSale(id)
+      }
+      "PRODUCTION" -> {
+        purgePhotoAssets(prefix = "prod:$id:", photoMetas = photoMetas, guardPairs = guardPairs, outboxDeletes = outboxDeletes, uuidRemovals = uuidRemovals, allDocIds = allDocIds)
+        guardPairs += SarimWebSchema.COL_PRODUCTION to id
+        outboxDeletes += SarimWebSchema.COL_PRODUCTION to id
+        uuidRemovals += SarimWebSchema.COL_PRODUCTION to id
+        dao.hardDeleteProductionEntry(id)
+      }
+      "SETTLEMENT" -> {
+        guardPairs += SarimWebSchema.COL_CALCULATOR to id
+        outboxDeletes += SarimWebSchema.COL_CALCULATOR to id
+        uuidRemovals += SarimWebSchema.COL_CALCULATOR to id
+        dao.hardDeleteSettlement(id)
+      }
+      "BATCH" -> {
+        guardPairs += SarimWebSchema.COL_FACTORY to id
+        outboxDeletes += SarimWebSchema.COL_FACTORY to id
+        uuidRemovals += SarimWebSchema.COL_FACTORY to id
+        dao.hardDeleteFactoryBatch(id)
+      }
+      "PAYMENT" -> {
+        guardPairs += SarimWebSchema.COL_TRANSACTIONS to id
+        outboxDeletes += SarimWebSchema.COL_TRANSACTIONS to id
+        uuidRemovals += SarimWebSchema.COL_TRANSACTIONS to id
+        dao.getAllPaymentTransactions().firstOrNull { it.id == id }?.expenseId?.takeIf { it.isNotBlank() }?.let { expId ->
+          allDocIds += expId
+          purgePhotoAssets(keys = listOf("expense:$expId"), photoMetas = photoMetas, guardPairs = guardPairs, outboxDeletes = outboxDeletes, uuidRemovals = uuidRemovals, allDocIds = allDocIds)
+          guardPairs += SarimWebSchema.COL_EXPENSES to expId
+          outboxDeletes += SarimWebSchema.COL_EXPENSES to expId
+          uuidRemovals += SarimWebSchema.COL_EXPENSES to expId
+          dao.hardDeleteExpense(expId)
+          removeTombstoneAndEnqueueCloudDelete(expId, now)
+        }
+        dao.hardDeletePaymentTransaction(id)
+      }
+      "EXPENSE" -> {
+        purgePhotoAssets(keys = listOf("expense:$id"), photoMetas = photoMetas, guardPairs = guardPairs, outboxDeletes = outboxDeletes, uuidRemovals = uuidRemovals, allDocIds = allDocIds)
+        guardPairs += SarimWebSchema.COL_EXPENSES to id
+        outboxDeletes += SarimWebSchema.COL_EXPENSES to id
+        uuidRemovals += SarimWebSchema.COL_EXPENSES to id
+        dao.hardDeleteExpense(id)
+      }
+      "RETURN" -> {
+        guardPairs += SarimWebSchema.COL_RETURNS to id
+        outboxDeletes += SarimWebSchema.COL_RETURNS to id
+        uuidRemovals += SarimWebSchema.COL_RETURNS to id
+        dao.hardDeleteReturnLog(id)
+      }
+      "LEDGER" -> {
+        guardPairs += SarimWebSchema.COL_DAILY_LEDGER to id
+        uuidRemovals += SarimWebSchema.COL_DAILY_LEDGER to id
+        dao.hardDeleteLedgerEntry(id)
+        markSingletonDirty(SarimWebSchema.COL_DAILY_LEDGER, "daily_ledger_timestamp", now)
+      }
+      "FORMULA" -> {
+        guardPairs += SarimWebSchema.COL_FORMULAS to id
+        uuidRemovals += SarimWebSchema.COL_FORMULAS to id
+        dao.getAllMixCalcs().filter { it.formulaId == id }.forEach { mc ->
+          allDocIds += mc.id
+          guardPairs += SarimWebSchema.COL_FORMULAS to mc.id
+          uuidRemovals += SarimWebSchema.COL_FORMULAS to mc.id
+          dao.hardDeleteMixCalc(mc.id)
+          removeTombstoneAndEnqueueCloudDelete(mc.id, now)
+        }
+        dao.hardDeleteFormula(id)
+        markSingletonDirty(SarimWebSchema.COL_FORMULAS, "formulas_timestamp", now)
+      }
+      "MIX_CALC" -> {
+        guardPairs += SarimWebSchema.COL_FORMULAS to id
+        uuidRemovals += SarimWebSchema.COL_FORMULAS to id
+        dao.hardDeleteMixCalc(id)
+        markSingletonDirty(SarimWebSchema.COL_FORMULAS, "formulas_timestamp", now)
+      }
+      "STORE" -> {
+        guardPairs += SarimWebSchema.COL_STORES to id
+        uuidRemovals += SarimWebSchema.COL_STORES to id
+        dao.hardDeleteStore(id)
+        markSingletonDirty(SarimWebSchema.COL_STORES, "stores_timestamp", now)
+      }
+      "MATERIAL" -> {
+        guardPairs += SarimWebSchema.COL_INVENTORY to id
+        outboxDeletes += SarimWebSchema.COL_INVENTORY to id
+        uuidRemovals += SarimWebSchema.COL_INVENTORY to id
+        dao.hardDeleteRawMaterial(id)
+      }
+      "PURCHASE_LOT" -> {
+        guardPairs += SarimWebSchema.COL_INVENTORY to id
+        outboxDeletes += SarimWebSchema.COL_INVENTORY to id
+        uuidRemovals += SarimWebSchema.COL_INVENTORY to id
+        dao.hardDeletePurchase(id)
+      }
+      "CUSTOMER" -> {
+        val cust = dao.getAllCustomers().firstOrNull { it.id == id }
+        val isRep = cust?.isRepCustomer ?: (tabCategoryHint == "Rep Tab")
+        val col = if (isRep) SarimWebSchema.COL_CLIENTS else SarimWebSchema.COL_CUSTOMERS
+        cust?.let { c ->
+          val clean = c.name.trim().lowercase()
+          val pKey = if (c.isRepCustomer) "rep-cust:${c.repName}:$clean" else "cust:$clean"
+          purgePhotoAssets(keys = listOf(pKey, "cust:$clean"), photoMetas = photoMetas, guardPairs = guardPairs, outboxDeletes = outboxDeletes, uuidRemovals = uuidRemovals, allDocIds = allDocIds)
+        }
+        guardPairs += col to id
+        outboxDeletes += col to id
+        uuidRemovals += col to id
+        dao.hardDeleteCustomer(id)
+      }
+      "ENTITY" -> {
+        purgePhotoAssets(keys = listOf("entity:$id"), photoMetas = photoMetas, guardPairs = guardPairs, outboxDeletes = outboxDeletes, uuidRemovals = uuidRemovals, allDocIds = allDocIds)
+        guardPairs += SarimWebSchema.COL_ENTITIES to id
+        outboxDeletes += SarimWebSchema.COL_ENTITIES to id
+        uuidRemovals += SarimWebSchema.COL_ENTITIES to id
+        dao.hardDeletePaymentEntity(id)
+      }
+      "STOCK_TRANSFER" -> {
+        guardPairs += SarimWebSchema.COL_PRODUCTION to id
+        uuidRemovals += SarimWebSchema.COL_PRODUCTION to id
+        dao.getAllStockTransfers().firstOrNull { it.id == id }?.let { tr ->
+          allDocIds += tr.outDocId
+          allDocIds += tr.inDocId
+          guardPairs += SarimWebSchema.COL_PRODUCTION to tr.outDocId
+          guardPairs += SarimWebSchema.COL_PRODUCTION to tr.inDocId
+          outboxDeletes += SarimWebSchema.COL_PRODUCTION to tr.outDocId
+          outboxDeletes += SarimWebSchema.COL_PRODUCTION to tr.inDocId
+          uuidRemovals += SarimWebSchema.COL_PRODUCTION to tr.outDocId
+          uuidRemovals += SarimWebSchema.COL_PRODUCTION to tr.inDocId
+          removeTombstoneAndEnqueueCloudDelete(tr.outDocId, now)
+          removeTombstoneAndEnqueueCloudDelete(tr.inDocId, now)
+        }
+        dao.hardDeleteStockTransfer(id)
+      }
+      "PAYMENT_TRANSFER" -> {
+        guardPairs += SarimWebSchema.COL_TRANSACTIONS to id
+        uuidRemovals += SarimWebSchema.COL_TRANSACTIONS to id
+        dao.getAllPaymentTransfers().firstOrNull { it.id == id }?.let { tr ->
+          allDocIds += tr.outDocId
+          allDocIds += tr.inDocId
+          purgePhotoAssets(keys = listOf("expense:${tr.outDocId}", "expense:${tr.inDocId}"), photoMetas = photoMetas, guardPairs = guardPairs, outboxDeletes = outboxDeletes, uuidRemovals = uuidRemovals, allDocIds = allDocIds)
+          guardPairs += SarimWebSchema.COL_TRANSACTIONS to tr.outDocId
+          guardPairs += SarimWebSchema.COL_TRANSACTIONS to tr.inDocId
+          outboxDeletes += SarimWebSchema.COL_TRANSACTIONS to tr.outDocId
+          outboxDeletes += SarimWebSchema.COL_TRANSACTIONS to tr.inDocId
+          uuidRemovals += SarimWebSchema.COL_TRANSACTIONS to tr.outDocId
+          uuidRemovals += SarimWebSchema.COL_TRANSACTIONS to tr.inDocId
+          removeTombstoneAndEnqueueCloudDelete(tr.outDocId, now)
+          removeTombstoneAndEnqueueCloudDelete(tr.inDocId, now)
+        }
+        dao.hardDeletePaymentTransfer(id)
+      }
+    }
+
+    recordHardDeletedGuards(guardPairs, now)
+    outboxDeletes.distinct().forEach { (col, docId) ->
+      enqueueRecordOutboxDelete(col, docId, now)
+    }
+    removeTombstoneAndEnqueueCloudDelete(id, now)
+    uuidRemovals.groupBy({ it.first }, { it.second }).forEach { (col, ids) ->
+      uuidRegistry.removeIds(col, ids, now)
+    }
+    failedOps.removeForDocs(guardPairs)
+    failedOps.removeForDocIds(allDocIds)
+    allDocIds.forEach { docId -> dao.deleteApprovalsForDoc(docId) }
+    if (pruneCategories && entityType in setOf("PAYMENT", "EXPENSE", "ENTITY")) {
+      OperatingCategoriesHelper.prune(dao, safeReader, uuidRegistry, now = now, markDirty = true)
+    }
+  }
+
+  suspend fun purgeExpiredDeletesNow(now: Long = System.currentTimeMillis()) = syncMutex.withLock {
+    purgeExpiredSoftDeletedRows(now)
+    pruneExpiredHardDeletedGuards(now)
+  }
+
   private suspend fun purgeExpiredSoftDeletedRows(now: Long) {
     val cutoff = now - SarimWebSchema.TOMBSTONE_EXPIRY_MS
-    fun expired(isDeleted: Boolean, syncPending: Boolean, deletedAt: Long?, updatedAt: Long): Boolean {
-      if (!isDeleted || syncPending) return false
+    fun expired(isDeleted: Boolean, deletedAt: Long?, updatedAt: Long): Boolean {
+      if (!isDeleted) return false
       val ts = deletedAt ?: updatedAt
       return ts in 1L until cutoff
     }
-    dao.getAllStores().forEach { if (expired(it.isDeleted, it.syncPending, it.deletedAt, it.updatedAt)) dao.hardDeleteStore(it.storeKey) }
-    dao.getAllRawMaterials().forEach { if (expired(it.isDeleted, it.syncPending, it.deletedAt, it.updatedAt)) dao.hardDeleteRawMaterial(it.id) }
-    dao.getAllPurchases().forEach { if (expired(it.isDeleted, it.syncPending, it.deletedAt, it.updatedAt)) dao.hardDeletePurchase(it.id) }
-    dao.getAllFormulas().forEach { if (expired(it.isDeleted, it.syncPending, it.deletedAt, it.updatedAt)) dao.hardDeleteFormula(it.id) }
-    dao.getAllFactoryBatches().forEach { if (expired(it.isDeleted, it.syncPending, it.deletedAt, it.updatedAt)) dao.hardDeleteFactoryBatch(it.id) }
-    dao.getAllProductionEntries().forEach { if (expired(it.isDeleted, it.syncPending, it.deletedAt, it.updatedAt)) dao.hardDeleteProductionEntry(it.id) }
-    dao.getAllReturns().forEach { if (expired(it.isDeleted, it.syncPending, it.deletedAt, it.updatedAt)) dao.hardDeleteReturnLog(it.id) }
-    dao.getAllCustomers().forEach { if (expired(it.isDeleted, it.syncPending, it.deletedAt, it.updatedAt)) dao.hardDeleteCustomer(it.id) }
-    dao.getAllSales().forEach { if (expired(it.isDeleted, it.syncPending, it.deletedAt, it.updatedAt)) dao.hardDeleteSale(it.id) }
-    dao.getAllPaymentEntities().forEach { if (expired(it.isDeleted, it.syncPending, it.deletedAt, it.updatedAt)) dao.hardDeletePaymentEntity(it.id) }
-    dao.getAllPaymentTransactions().forEach { if (expired(it.isDeleted, it.syncPending, it.deletedAt, it.updatedAt)) dao.hardDeletePaymentTransaction(it.id) }
-    dao.getAllExpenses().forEach { if (expired(it.isDeleted, it.syncPending, it.deletedAt, it.updatedAt)) dao.hardDeleteExpense(it.id) }
-    dao.getAllDailyLedger().forEach { if (expired(it.isDeleted, it.syncPending, it.deletedAt, it.updatedAt)) dao.hardDeleteLedgerEntry(it.id) }
-    dao.getAllSettlements().forEach { if (expired(it.isDeleted, it.syncPending, it.deletedAt, it.updatedAt)) dao.hardDeleteSettlement(it.id) }
-    dao.getAllStockTransfers().forEach { if (expired(it.isDeleted, it.syncPending, it.deletedAt, it.updatedAt)) dao.hardDeleteStockTransfer(it.id) }
-    dao.getAllPaymentTransfers().forEach { if (expired(it.isDeleted, it.syncPending, it.deletedAt, it.updatedAt)) dao.hardDeletePaymentTransfer(it.id) }
-    dao.getAllMixCalcs().forEach { if (expired(it.isDeleted, it.syncPending, it.deletedAt, it.updatedAt)) dao.hardDeleteMixCalc(it.id) }
-    // Deleted-photo tombstones carry no image data; drop them once synced and expired.
-    dao.getPhotoMetaAll().forEach { if (expired(it.deleted, it.syncPending, null, it.updatedAt)) dao.hardDeletePhoto(it.photoKey) }
+    val expiredDels = dao.getAllDeletions().filter { it.expiresAt in 1L..now }
+    var touchedCategories = false
+    dao.getAllStores().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
+      purgeRecordForever("STORE", it.storeKey, now, pruneCategories = false)
+    }
+    dao.getAllRawMaterials().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
+      purgeRecordForever("MATERIAL", it.id, now, pruneCategories = false)
+    }
+    dao.getAllPurchases().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
+      purgeRecordForever("PURCHASE_LOT", it.id, now, pruneCategories = false)
+    }
+    dao.getAllFormulas().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
+      purgeRecordForever("FORMULA", it.id, now, pruneCategories = false)
+    }
+    dao.getAllMixCalcs().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
+      purgeRecordForever("MIX_CALC", it.id, now, pruneCategories = false)
+    }
+    dao.getAllFactoryBatches().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
+      purgeRecordForever("BATCH", it.id, now, pruneCategories = false)
+    }
+    dao.getAllProductionEntries().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
+      purgeRecordForever("PRODUCTION", it.id, now, pruneCategories = false)
+    }
+    dao.getAllReturns().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
+      purgeRecordForever("RETURN", it.id, now, pruneCategories = false)
+    }
+    dao.getAllCustomers().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
+      purgeRecordForever("CUSTOMER", it.id, now, pruneCategories = false)
+    }
+    dao.getAllSales().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
+      purgeRecordForever("SALE", it.id, now, pruneCategories = false)
+    }
+    dao.getAllPaymentEntities().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
+      purgeRecordForever("ENTITY", it.id, now, pruneCategories = false)
+      touchedCategories = true
+    }
+    dao.getAllPaymentTransactions().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
+      purgeRecordForever("PAYMENT", it.id, now, pruneCategories = false)
+      touchedCategories = true
+    }
+    dao.getAllExpenses().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
+      purgeRecordForever("EXPENSE", it.id, now, pruneCategories = false)
+      touchedCategories = true
+    }
+    dao.getAllDailyLedger().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
+      purgeRecordForever("LEDGER", it.id, now, pruneCategories = false)
+    }
+    dao.getAllSettlements().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
+      purgeRecordForever("SETTLEMENT", it.id, now, pruneCategories = false)
+    }
+    dao.getAllStockTransfers().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
+      purgeRecordForever("STOCK_TRANSFER", it.id, now, pruneCategories = false)
+    }
+    dao.getAllPaymentTransfers().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
+      purgeRecordForever("PAYMENT_TRANSFER", it.id, now, pruneCategories = false)
+    }
+    // Expired deleted-photo tombstones drop local image bytes and tombstone state permanently.
+    val expiredPhotos = dao.getPhotoMetaAll().filter { expired(it.deleted, null, it.updatedAt) }
+    if (expiredPhotos.isNotEmpty()) {
+      val pGuards = expiredPhotos.map { SarimWebSchema.COL_PHOTOS to it.docId }
+      expiredPhotos.forEach { meta ->
+        dao.hardDeletePhoto(meta.photoKey)
+        enqueueRecordOutboxDelete(SarimWebSchema.COL_PHOTOS, meta.docId, now)
+      }
+      recordHardDeletedGuards(pGuards, now)
+      uuidRegistry.removeIds(SarimWebSchema.COL_PHOTOS, expiredPhotos.map { it.docId }, now)
+      failedOps.removeForDocs(pGuards)
+    }
+    // Any remaining expired tombstone records also remove their cloud /deletions entry and auxiliary state.
+    val activeDelsAfter = dao.getAllDeletions().map { it.id }.toSet()
+    val extraDocIds = mutableListOf<String>()
+    expiredDels.forEach { d ->
+      if (d.id in activeDelsAfter) {
+        removeTombstoneAndEnqueueCloudDelete(d.id, now)
+        if (d.recordId.isNotBlank() && d.recordId != d.id) {
+          removeTombstoneAndEnqueueCloudDelete(d.recordId, now)
+        }
+        extraDocIds += d.id
+        if (d.recordId.isNotBlank()) extraDocIds += d.recordId
+        dao.deleteApprovalsForDoc(d.id)
+        if (d.recordId.isNotBlank()) dao.deleteApprovalsForDoc(d.recordId)
+      }
+    }
+    if (extraDocIds.isNotEmpty()) failedOps.removeForDocIds(extraDocIds)
+    dao.purgeExpiredDeletions(now)
+    if (touchedCategories) {
+      OperatingCategoriesHelper.prune(dao, safeReader, uuidRegistry, now = now, markDirty = true)
+    }
   }
 
   suspend fun captureActivityBaseline(): Map<String, Set<String>> =
@@ -345,7 +655,7 @@ class SarimSyncAndBackupRepository(
       stat(SarimWebSchema.COL_RETURNS, returnsList.activeCount, returnsList.deletedCount, returnsList.pendingCount, true, true, "returnLogs", "returns", "Rep settlement stock returns"),
       stat(SarimWebSchema.COL_CALCULATOR, calcs.activeCount, calcs.deletedCount, calcs.pendingCount, true, true, "settlements", "calculatorHistory", "Rep settlement reconciliations"),
       stat(SarimWebSchema.COL_DAILY_LEDGER, ledger.activeCount, ledger.deletedCount, ledger.pendingCount, true, true, "daily_ledger/entries", "dailyLedger", "Singleton daily cashbook entries"),
-      stat(SarimWebSchema.COL_FORMULAS, formulas.activeCount + mixCalcs.activeCount, formulas.deletedCount, formulas.pendingCount + mixCalcs.pendingCount, true, false, "formulas/config", "formulas", "Singleton formulas & mix calcs"),
+      stat(SarimWebSchema.COL_FORMULAS, formulas.activeCount + mixCalcs.activeCount, formulas.deletedCount + mixCalcs.deletedCount, formulas.pendingCount + mixCalcs.pendingCount, true, false, "formulas/config", "formulas", "Singleton formulas & mix calcs"),
       stat(SarimWebSchema.COL_STORES, stores.activeCount, stores.deletedCount, stores.pendingCount, true, false, "stores/list", "stores", "Singleton store registry & pricing"),
       stat("stock_transfers", stockTx.activeCount, stockTx.deletedCount, stockTx.pendingCount, false, true, "stockTransfers", "stockTransfers", "Paired in/out store stock transfers"),
       stat("payment_transfers", payTrans.activeCount, payTrans.deletedCount, payTrans.pendingCount, false, true, "paymentTransfers", "paymentTransfers", "Paired entity balance transfers"),
@@ -498,6 +808,10 @@ class SarimSyncAndBackupRepository(
       var synced = 0
       val touchedCols = linkedSetOf<String>()
 
+      // 0. Purge any expired (>90 day) soft-deleted items and stale guards first so their cloud deletes drain cleanly below.
+      purgeExpiredSoftDeletedRows(now)
+      pruneExpiredHardDeletedGuards(now)
+
       // 1. Drain local ndapp_outbox queue first (gated members route into /pending)
       val outboxWritesByCol = linkedMapOf<String, Int>()
       // Anything parked for 30 minutes gets a fresh retry budget (web `_scheduleDlqAutoRetry`).
@@ -575,12 +889,13 @@ class SarimSyncAndBackupRepository(
       } else {
         // 2. Push singleton config/ledger/settings documents matching web schema
         val allStores = dao.getAllStores()
-        if (allStores.any { it.syncPending }) {
+        if (allStores.any { it.syncPending } || dao.getKvMetaByUserKey("${SarimWebSchema.COL_STORES}_dirty") != null) {
           val pendingMax = allStores.filter { it.syncPending }.maxOfOrNull { it.updatedAt } ?: 0L
           val ts = maxOf(dao.getKvMetaByUserKey("stores_timestamp")?.ts ?: 0L, pendingMax).takeIf { it > 0L } ?: now
           val res = syncManager.pushSingletonDoc(SarimWebSchema.COL_STORES, "list", SarimWebSchema.storesListDocPayload(allStores, ts))
           if (res.isSuccess) {
             allStores.filter { it.syncPending }.forEach { dao.upsertStore(it.copy(syncPending = false)) }
+            dao.deleteKv("${SarimWebSchema.COL_STORES}_dirty")
             synced++
             touchedCols += SarimWebSchema.COL_STORES
           } else {
@@ -591,7 +906,7 @@ class SarimSyncAndBackupRepository(
         runCatching { FormulaUnitsReconciler.reconcile(dao, now) }
         val allFormulas = dao.getAllFormulas()
         val allMixCalcs = dao.getAllMixCalcs()
-        if (allFormulas.any { it.syncPending } || allMixCalcs.any { it.syncPending }) {
+        if (allFormulas.any { it.syncPending } || allMixCalcs.any { it.syncPending } || dao.getKvMetaByUserKey("${SarimWebSchema.COL_FORMULAS}_dirty") != null) {
           val pendingMax = maxOf(
             allFormulas.filter { it.syncPending }.maxOfOrNull { it.updatedAt } ?: 0L,
             allMixCalcs.filter { it.syncPending }.maxOfOrNull { it.updatedAt } ?: 0L,
@@ -603,17 +918,19 @@ class SarimSyncAndBackupRepository(
           if (res.isSuccess) {
             allFormulas.filter { it.syncPending }.forEach { dao.upsertFormula(it.copy(syncPending = false)) }
             allMixCalcs.filter { it.syncPending }.forEach { dao.upsertMixCalc(it.copy(syncPending = false)) }
+            dao.deleteKv("${SarimWebSchema.COL_FORMULAS}_dirty")
             synced++
             touchedCols += SarimWebSchema.COL_FORMULAS
           }
         }
 
         val allLedger = dao.getAllDailyLedger()
-        if (allLedger.any { it.syncPending }) {
+        if (allLedger.any { it.syncPending } || dao.getKvMetaByUserKey("${SarimWebSchema.COL_DAILY_LEDGER}_dirty") != null) {
           val ts = dao.getKvMetaByUserKey("daily_ledger_timestamp")?.ts ?: now
           val res = syncManager.pushSingletonDoc(SarimWebSchema.COL_DAILY_LEDGER, "entries", SarimWebSchema.dailyLedgerDocPayload(allLedger, ts))
           if (res.isSuccess) {
             allLedger.filter { it.syncPending }.forEach { dao.upsertLedgerEntry(it.copy(syncPending = false)) }
+            dao.deleteKv("${SarimWebSchema.COL_DAILY_LEDGER}_dirty")
             synced++
             touchedCols += SarimWebSchema.COL_DAILY_LEDGER
           }
@@ -689,9 +1006,6 @@ class SarimSyncAndBackupRepository(
         if (photoC > 0) { synced += photoC; touchedCols += SarimWebSchema.COL_PHOTOS }
 
         // 4. Push deletion tombstones
-        dao.purgeExpiredDeletions(now)
-        purgeExpiredSoftDeletedRows(now)
-        pruneExpiredHardDeletedGuards(now)
         val unsyncedDels = safeReader.getUnsyncedDeletionsOnce()
         if (unsyncedDels.isNotEmpty()) {
           val delRes = syncManager.pushDeletionTombstones(unsyncedDels)
@@ -1168,7 +1482,7 @@ class SarimSyncAndBackupRepository(
     val docs = photos.map { p ->
       p.docId to linkedMapOf<String, Any?>(
         "key" to p.photoKey,
-        "data" to p.data,
+        "data" to if (p.deleted) null else p.data,
         "deleted" to p.deleted,
         "updatedAt" to p.updatedAt,
       )
@@ -1219,7 +1533,6 @@ class SarimSyncAndBackupRepository(
     val pulledActivityRecords = linkedMapOf<String, List<RemoteActivityRecord>>()
 
     // 1. Deletions first
-    dao.purgeExpiredDeletions(now)
     purgeExpiredSoftDeletedRows(now)
     pruneExpiredHardDeletedGuards(now)
     syncManager.fetchCollectionDocs(SarimWebSchema.COL_DELETIONS).getOrNull()?.let { remoteDeletions ->
@@ -1793,6 +2106,7 @@ class SarimSyncAndBackupRepository(
         }
     }
 
+    val remoteCalcIds = remoteCalcs.map { it.id }.toSet()
     remoteCalcs.forEach { rc ->
       if (!isTombstoned(tombstones, SarimWebSchema.COL_FORMULAS, rc.id)) {
         val local = localCalcs[rc.id]
@@ -1800,6 +2114,13 @@ class SarimSyncAndBackupRepository(
           dao.upsertMixCalc(rc)
         }
       }
+    }
+    if (doc.containsKey("formulas") && remoteFormulas.isNotEmpty()) {
+      dao.getAllMixCalcs()
+        .filter { !it.isDeleted && !it.syncPending && it.id !in remoteCalcIds }
+        .forEach { goneCalc ->
+          dao.upsertMixCalc(goneCalc.copy(isDeleted = true, deletedAt = now, syncPending = false))
+        }
     }
 
     healOrphanStoreFormulaLinks(now)
@@ -2013,26 +2334,51 @@ class SarimSyncAndBackupRepository(
     }
   }
 
-  suspend fun applyRemotePhotosSnapshot(upserts: List<Pair<String, Map<String, Any>>>) {
-    if (upserts.isEmpty()) return
+  suspend fun applyRemotePhotosSnapshot(
+    upserts: List<Pair<String, Map<String, Any>>>,
+    removedIds: List<String> = emptyList(),
+  ) {
+    if (upserts.isEmpty() && removedIds.isEmpty()) return
+    val tombstones = getTombstoneKeySet()
     val localByDocId = safeReader.getAllPhotosOnce().associateBy { it.docId }
     upserts.forEach { (docId, m) ->
       if (SarimWebSchema.bool(m["_placeholder"])) return@forEach
+      if (isTombstoned(tombstones, SarimWebSchema.COL_PHOTOS, docId)) return@forEach
       val pKey = SarimWebSchema.str(m["key"]).ifBlank { docId }
       val deleted = SarimWebSchema.bool(m["deleted"])
       val updatedAt = SarimWebSchema.parseEpoch(m["updatedAt"])
       val local = localByDocId[docId]
       if (local == null || (!local.syncPending && updatedAt >= local.updatedAt)) {
+        val resolvedData = if (deleted) {
+          local?.takeIf { it.deleted }?.data
+        } else {
+          m["data"]?.toString()
+        }
         dao.upsertPhoto(
           PhotoRecordEntity(
             photoKey = pKey,
             docId = docId,
-            data = if (deleted) null else m["data"]?.toString(),
+            data = resolvedData,
             deleted = deleted,
             updatedAt = updatedAt,
             syncPending = false,
           )
         )
+      }
+    }
+    if (removedIds.isNotEmpty()) {
+      val cleanRemoved = removedIds.filter { remDocId ->
+        val local = localByDocId[remDocId]
+        local != null && !local.syncPending
+      }
+      cleanRemoved.forEach { remDocId ->
+        localByDocId[remDocId]?.let { local ->
+          dao.hardDeletePhoto(local.photoKey)
+        }
+      }
+      if (cleanRemoved.isNotEmpty()) {
+        uuidRegistry.removeIds(SarimWebSchema.COL_PHOTOS, cleanRemoved)
+        failedOps.removeForDocs(cleanRemoved.map { SarimWebSchema.COL_PHOTOS to it })
       }
     }
   }
@@ -2061,6 +2407,21 @@ class SarimSyncAndBackupRepository(
     val tombstones = getTombstoneKeySet()
     val remoteIds = docs.map { it.first }.toSet()
     val downloadedIds = mutableListOf<String>()
+    val cleanRemovedIds = mutableListOf<String>()
+    val cleanRemovedPhotoIds = mutableListOf<String>()
+    val allPhotoMetasForRemove = if (collection in setOf(SarimWebSchema.COL_PRODUCTION, SarimWebSchema.COL_CUSTOMERS, SarimWebSchema.COL_CLIENTS, SarimWebSchema.COL_ENTITIES, SarimWebSchema.COL_EXPENSES)) {
+      dao.getPhotoMetaAll()
+    } else emptyList()
+
+    suspend fun removePhotosOnRemoteDelete(keys: List<String> = emptyList(), prefix: String? = null) {
+      allPhotoMetasForRemove.forEach { meta ->
+        val matched = keys.any { meta.photoKey.equals(it, ignoreCase = true) } || (!prefix.isNullOrBlank() && meta.photoKey.startsWith(prefix))
+        if (matched && !meta.syncPending) {
+          dao.hardDeletePhoto(meta.photoKey)
+          cleanRemovedPhotoIds += meta.docId
+        }
+      }
+    }
 
     when (collection) {
       SarimWebSchema.COL_INVENTORY -> {
@@ -2103,11 +2464,11 @@ class SarimSyncAndBackupRepository(
         }
         val toRemoveLots = if (isFullPull) localLots.values.filter { !it.syncPending && !it.isDeleted && it.id !in remoteIds }.map { it.id } else removedIds
         toRemoveLots.forEach { id ->
-          localLots[id]?.let { if (!it.syncPending && !it.isDeleted) dao.hardDeletePurchase(id) }
+          localLots[id]?.let { if (!it.syncPending && !it.isDeleted) { dao.hardDeletePurchase(id); cleanRemovedIds += id } }
         }
         val toRemoveMats = if (isFullPull) localMats.values.filter { !it.syncPending && !it.isDeleted && it.id !in remoteIds }.map { it.id } else removedIds
         toRemoveMats.forEach { id ->
-          localMats[id]?.let { if (!it.syncPending && !it.isDeleted) dao.hardDeleteRawMaterial(id) }
+          localMats[id]?.let { if (!it.syncPending && !it.isDeleted) { dao.hardDeleteRawMaterial(id); cleanRemovedIds += id } }
         }
       }
 
@@ -2130,7 +2491,7 @@ class SarimSyncAndBackupRepository(
           }
         }
         val toRemove = if (isFullPull) localMap.values.filter { !it.syncPending && !it.isDeleted && it.id !in remoteIds }.map { it.id } else removedIds
-        toRemove.forEach { id -> localMap[id]?.let { if (!it.syncPending && !it.isDeleted) dao.hardDeleteFactoryBatch(id) } }
+        toRemove.forEach { id -> localMap[id]?.let { if (!it.syncPending && !it.isDeleted) { dao.hardDeleteFactoryBatch(id); cleanRemovedIds += id } } }
       }
 
       SarimWebSchema.COL_PRODUCTION -> {
@@ -2190,9 +2551,17 @@ class SarimSyncAndBackupRepository(
         }
         val toRemove = if (isFullPull) localProd.values.filter { !it.syncPending && !it.isDeleted && it.id !in remoteIds }.map { it.id } else removedIds
         toRemove.forEach { id ->
-          localProd[id]?.let { if (!it.syncPending && !it.isDeleted) dao.hardDeleteProductionEntry(id) }
+          localProd[id]?.let {
+            if (!it.syncPending && !it.isDeleted) {
+              dao.hardDeleteProductionEntry(id)
+              removePhotosOnRemoteDelete(prefix = "prod:$id:")
+              cleanRemovedIds += id
+            }
+          }
           localTransfers.values.firstOrNull { !it.syncPending && !it.isDeleted && (it.outDocId == id || it.inDocId == id) }?.let {
             dao.hardDeleteStockTransfer(it.id)
+            cleanRemovedIds += it.outDocId
+            cleanRemovedIds += it.inDocId
           }
         }
       }
@@ -2218,7 +2587,15 @@ class SarimSyncAndBackupRepository(
         }
         val toRemove = if (isFullPull) localMap.values.filter { !it.syncPending && !it.isDeleted && it.id !in remoteIds }.map { it.id } else removedIds
         toRemove.forEach { id ->
-          localMap[id]?.let { if (!it.syncPending && !it.isDeleted) dao.hardDeleteCustomer(id) }
+          localMap[id]?.let {
+            if (!it.syncPending && !it.isDeleted) {
+              val clean = it.name.trim().lowercase()
+              val pKey = if (it.isRepCustomer) "rep-cust:${it.repName}:$clean" else "cust:$clean"
+              removePhotosOnRemoteDelete(keys = listOf(pKey, "cust:$clean"))
+              dao.hardDeleteCustomer(id)
+              cleanRemovedIds += id
+            }
+          }
         }
       }
 
@@ -2242,7 +2619,7 @@ class SarimSyncAndBackupRepository(
           }
         }
         val toRemove = if (isFullPull) localMap.values.filter { !it.syncPending && !it.isDeleted && it.id !in remoteIds }.map { it.id } else removedIds
-        toRemove.forEach { id -> localMap[id]?.let { if (!it.syncPending && !it.isDeleted) dao.hardDeleteSale(id) } }
+        toRemove.forEach { id -> localMap[id]?.let { if (!it.syncPending && !it.isDeleted) { dao.hardDeleteSale(id); cleanRemovedIds += id } } }
       }
 
       SarimWebSchema.COL_ENTITIES -> {
@@ -2268,7 +2645,9 @@ class SarimSyncAndBackupRepository(
         toRemove.forEach { id ->
           localMap[id]?.let {
             if (!it.syncPending && !it.isDeleted) {
+              removePhotosOnRemoteDelete(keys = listOf("entity:$id"))
               dao.hardDeletePaymentEntity(id)
+              cleanRemovedIds += id
               if (it.isExpenseEntity) prunedAny = true
             }
           }
@@ -2330,11 +2709,14 @@ class SarimSyncAndBackupRepository(
           localTx[id]?.let {
             if (!it.syncPending && !it.isDeleted) {
               dao.hardDeletePaymentTransaction(id)
+              cleanRemovedIds += id
               if (it.type == "EXPENSE" || it.isExpense) prunedAny = true
             }
           }
           localTransfers.values.firstOrNull { !it.syncPending && !it.isDeleted && (it.outDocId == id || it.inDocId == id) }?.let {
             dao.hardDeletePaymentTransfer(it.id)
+            cleanRemovedIds += it.outDocId
+            cleanRemovedIds += it.inDocId
           }
         }
         if (prunedAny && !isFullPull) {
@@ -2365,7 +2747,9 @@ class SarimSyncAndBackupRepository(
         toRemove.forEach { id ->
           localMap[id]?.let {
             if (!it.syncPending && !it.isDeleted) {
+              removePhotosOnRemoteDelete(keys = listOf("expense:$id"))
               dao.hardDeleteExpense(id)
+              cleanRemovedIds += id
               prunedAny = true
             }
           }
@@ -2394,7 +2778,7 @@ class SarimSyncAndBackupRepository(
           }
         }
         val toRemove = if (isFullPull) localMap.values.filter { !it.syncPending && !it.isDeleted && it.id !in remoteIds }.map { it.id } else removedIds
-        toRemove.forEach { id -> localMap[id]?.let { if (!it.syncPending && !it.isDeleted) dao.hardDeleteReturnLog(id) } }
+        toRemove.forEach { id -> localMap[id]?.let { if (!it.syncPending && !it.isDeleted) { dao.hardDeleteReturnLog(id); cleanRemovedIds += id } } }
       }
 
       SarimWebSchema.COL_CALCULATOR -> {
@@ -2425,10 +2809,21 @@ class SarimSyncAndBackupRepository(
           }
         }
         val toRemove = if (isFullPull) localMap.values.filter { !it.syncPending && !it.isDeleted && it.id !in remoteIds }.map { it.id } else removedIds
-        toRemove.forEach { id -> localMap[id]?.let { if (!it.syncPending && !it.isDeleted) dao.hardDeleteSettlement(id) } }
+        toRemove.forEach { id -> localMap[id]?.let { if (!it.syncPending && !it.isDeleted) { dao.hardDeleteSettlement(id); cleanRemovedIds += id } } }
       }
     }
 
+    if (cleanRemovedIds.isNotEmpty()) {
+      val distinctRem = cleanRemovedIds.distinct()
+      uuidRegistry.removeIds(collection, distinctRem)
+      failedOps.removeForDocs(distinctRem.map { collection to it })
+      distinctRem.forEach { dao.deleteApprovalsForDoc(it) }
+    }
+    if (cleanRemovedPhotoIds.isNotEmpty()) {
+      val distinctPhotoRem = cleanRemovedPhotoIds.distinct()
+      uuidRegistry.removeIds(SarimWebSchema.COL_PHOTOS, distinctPhotoRem)
+      failedOps.removeForDocs(distinctPhotoRem.map { SarimWebSchema.COL_PHOTOS to it })
+    }
     if (downloadedIds.isNotEmpty()) {
       uuidRegistry.markDownloadedBatch(collection, downloadedIds)
     }
@@ -2573,6 +2968,28 @@ class SarimSyncAndBackupRepository(
         entityType = "FORMULA",
       )
     }
+    dao.getDeletedMixCalcsSince(cutoff).forEach {
+      list += RecycleBinRecord(
+        id = it.id,
+        tabCategory = "Formula Store",
+        title = "Mix Calc: ${it.name}",
+        subtitle = "${it.formulaName} · ${it.mode}",
+        amountText = "${it.inputValue} ${it.unit}",
+        deletedAt = it.deletedAt ?: it.updatedAt,
+        entityType = "MIX_CALC",
+      )
+    }
+    dao.getDeletedStoresSince(cutoff).forEach {
+      list += RecycleBinRecord(
+        id = it.storeKey,
+        tabCategory = "Settings / Stores",
+        title = "Store: ${it.name}",
+        subtitle = it.storeKey,
+        amountText = "Rs ${it.salePricePerKg}/kg",
+        deletedAt = it.deletedAt ?: it.updatedAt,
+        entityType = "STORE",
+      )
+    }
     dao.getDeletedRawMaterialsSince(cutoff).forEach { m ->
       list += RecycleBinRecord(
         id = m.id,
@@ -2653,121 +3070,13 @@ class SarimSyncAndBackupRepository(
 
   suspend fun deleteForeverRecycleItem(item: RecycleBinRecord) {
     val now = System.currentTimeMillis()
-    val guardPairs = mutableListOf<Pair<String, String>>()
-    val outboxDeletes = mutableListOf<Pair<String, String>>()
-
-    when (item.entityType) {
-      "SALE" -> {
-        val isRep = dao.getAllSales().firstOrNull { it.id == item.id }?.isRepSale ?: (item.tabCategory == "Rep Tab")
-        val col = if (isRep) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES
-        guardPairs += col to item.id
-        outboxDeletes += col to item.id
-        dao.hardDeleteSale(item.id)
-      }
-      "PRODUCTION" -> {
-        guardPairs += SarimWebSchema.COL_PRODUCTION to item.id
-        outboxDeletes += SarimWebSchema.COL_PRODUCTION to item.id
-        dao.hardDeleteProductionEntry(item.id)
-      }
-      "SETTLEMENT" -> {
-        guardPairs += SarimWebSchema.COL_CALCULATOR to item.id
-        outboxDeletes += SarimWebSchema.COL_CALCULATOR to item.id
-        dao.hardDeleteSettlement(item.id)
-      }
-      "BATCH" -> {
-        guardPairs += SarimWebSchema.COL_FACTORY to item.id
-        outboxDeletes += SarimWebSchema.COL_FACTORY to item.id
-        dao.hardDeleteFactoryBatch(item.id)
-      }
-      "PAYMENT" -> {
-        guardPairs += SarimWebSchema.COL_TRANSACTIONS to item.id
-        outboxDeletes += SarimWebSchema.COL_TRANSACTIONS to item.id
-        dao.getAllPaymentTransactions().firstOrNull { it.id == item.id }?.expenseId?.takeIf { it.isNotBlank() }?.let { expId ->
-          guardPairs += SarimWebSchema.COL_EXPENSES to expId
-          outboxDeletes += SarimWebSchema.COL_EXPENSES to expId
-          dao.hardDeleteExpense(expId)
-          removeTombstoneAndEnqueueCloudDelete(expId, now)
-        }
-        dao.hardDeletePaymentTransaction(item.id)
-      }
-      "EXPENSE" -> {
-        guardPairs += SarimWebSchema.COL_EXPENSES to item.id
-        outboxDeletes += SarimWebSchema.COL_EXPENSES to item.id
-        dao.hardDeleteExpense(item.id)
-      }
-      "RETURN" -> {
-        guardPairs += SarimWebSchema.COL_RETURNS to item.id
-        outboxDeletes += SarimWebSchema.COL_RETURNS to item.id
-        dao.hardDeleteReturnLog(item.id)
-      }
-      "LEDGER" -> {
-        guardPairs += SarimWebSchema.COL_DAILY_LEDGER to item.id
-        dao.hardDeleteLedgerEntry(item.id)
-      }
-      "FORMULA" -> {
-        guardPairs += SarimWebSchema.COL_FORMULAS to item.id
-        dao.hardDeleteFormula(item.id)
-      }
-      "STORE" -> {
-        guardPairs += SarimWebSchema.COL_STORES to item.id
-        dao.hardDeleteStore(item.id)
-      }
-      "MATERIAL" -> {
-        guardPairs += SarimWebSchema.COL_INVENTORY to item.id
-        outboxDeletes += SarimWebSchema.COL_INVENTORY to item.id
-        dao.hardDeleteRawMaterial(item.id)
-      }
-      "PURCHASE_LOT" -> {
-        guardPairs += SarimWebSchema.COL_INVENTORY to item.id
-        outboxDeletes += SarimWebSchema.COL_INVENTORY to item.id
-        dao.hardDeletePurchase(item.id)
-      }
-      "CUSTOMER" -> {
-        val isRep = dao.getAllCustomers().firstOrNull { it.id == item.id }?.isRepCustomer ?: (item.tabCategory == "Rep Tab")
-        val col = if (isRep) SarimWebSchema.COL_CLIENTS else SarimWebSchema.COL_CUSTOMERS
-        guardPairs += col to item.id
-        outboxDeletes += col to item.id
-        dao.hardDeleteCustomer(item.id)
-      }
-      "ENTITY" -> {
-        guardPairs += SarimWebSchema.COL_ENTITIES to item.id
-        outboxDeletes += SarimWebSchema.COL_ENTITIES to item.id
-        dao.hardDeletePaymentEntity(item.id)
-      }
-      "STOCK_TRANSFER" -> {
-        guardPairs += SarimWebSchema.COL_PRODUCTION to item.id
-        dao.getAllStockTransfers().firstOrNull { it.id == item.id }?.let { tr ->
-          guardPairs += SarimWebSchema.COL_PRODUCTION to tr.outDocId
-          guardPairs += SarimWebSchema.COL_PRODUCTION to tr.inDocId
-          outboxDeletes += SarimWebSchema.COL_PRODUCTION to tr.outDocId
-          outboxDeletes += SarimWebSchema.COL_PRODUCTION to tr.inDocId
-          removeTombstoneAndEnqueueCloudDelete(tr.outDocId, now)
-          removeTombstoneAndEnqueueCloudDelete(tr.inDocId, now)
-        }
-        dao.hardDeleteStockTransfer(item.id)
-      }
-      "PAYMENT_TRANSFER" -> {
-        guardPairs += SarimWebSchema.COL_TRANSACTIONS to item.id
-        dao.getAllPaymentTransfers().firstOrNull { it.id == item.id }?.let { tr ->
-          guardPairs += SarimWebSchema.COL_TRANSACTIONS to tr.outDocId
-          guardPairs += SarimWebSchema.COL_TRANSACTIONS to tr.inDocId
-          outboxDeletes += SarimWebSchema.COL_TRANSACTIONS to tr.outDocId
-          outboxDeletes += SarimWebSchema.COL_TRANSACTIONS to tr.inDocId
-          removeTombstoneAndEnqueueCloudDelete(tr.outDocId, now)
-          removeTombstoneAndEnqueueCloudDelete(tr.inDocId, now)
-        }
-        dao.hardDeletePaymentTransfer(item.id)
-      }
-    }
-
-    recordHardDeletedGuards(guardPairs, now)
-    outboxDeletes.distinct().forEach { (col, docId) ->
-      enqueueRecordOutboxDelete(col, docId, now)
-    }
-    removeTombstoneAndEnqueueCloudDelete(item.id, now)
-    if (item.entityType in setOf("PAYMENT", "EXPENSE", "ENTITY")) {
-      OperatingCategoriesHelper.prune(dao, safeReader, uuidRegistry, now = now, markDirty = true)
-    }
+    purgeRecordForever(
+      entityType = item.entityType,
+      id = item.id,
+      now = now,
+      tabCategoryHint = item.tabCategory,
+      pruneCategories = true,
+    )
   }
 
   suspend fun emptyRecycleBin() {
@@ -2943,10 +3252,10 @@ class SarimSyncAndBackupRepository(
       }
     }
     if (dedupedFormulas) {
-      dao.upsertKv(KvStoreEntity("formulas_timestamp", "formulas_timestamp", collection = SarimWebSchema.COL_FORMULAS, rowType = "meta", value = now.toString(), ts = now, createdAt = now))
+      markSingletonDirty(SarimWebSchema.COL_FORMULAS, "formulas_timestamp", now)
     }
     if (migratedStores) {
-      dao.upsertKv(KvStoreEntity("stores_timestamp", "stores_timestamp", collection = SarimWebSchema.COL_STORES, rowType = "meta", value = now.toString(), ts = now, createdAt = now))
+      markSingletonDirty(SarimWebSchema.COL_STORES, "stores_timestamp", now)
     }
 
     return removed
@@ -3254,9 +3563,12 @@ class SarimSyncAndBackupRepository(
 
       // Stores (v1 storeKey/salePricePerKg OR web key/salePrice)
       SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_STORES)).forEach { m ->
+        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
         SarimWebPullMappers.mapToStore(m)?.let { s ->
-          dao.upsertStore(s.copy(syncPending = markPending))
-          restoredCount++
+          if (!s.isDeleted) {
+            dao.upsertStore(s.copy(syncPending = markPending))
+            restoredCount++
+          }
         }
       }
 
@@ -3264,17 +3576,18 @@ class SarimSyncAndBackupRepository(
       val invArr = root.optJSONArray(SarimWebSchema.COL_INVENTORY)
       if (invArr != null) {
         SarimWebPullMappers.jsonObjectToMapList(invArr).forEach { m ->
+          if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
           val isLot = SarimWebSchema.bool(m["isPurchaseLot"])
           val id = SarimWebSchema.str(m["id"]).ifBlank {
             SarimUuid.generateUUID(if (isLot) SarimUuid.PREFIX_LOT else SarimUuid.PREFIX_MAT)
           }
           if (isLot) {
             SarimWebPullMappers.mapToPurchaseLot(id, m)?.let {
-              dao.upsertPurchase(it.copy(syncPending = markPending)); restoredCount++
+              if (!it.isDeleted) { dao.upsertPurchase(it.copy(syncPending = markPending)); restoredCount++ }
             }
           } else {
             SarimWebPullMappers.mapToMaterial(id, m)?.let {
-              dao.upsertRawMaterial(it.copy(syncPending = markPending)); restoredCount++
+              if (!it.isDeleted) { dao.upsertRawMaterial(it.copy(syncPending = markPending)); restoredCount++ }
             }
           }
         }
@@ -3282,6 +3595,7 @@ class SarimSyncAndBackupRepository(
         root.optJSONArray("materials")?.let { matsArr ->
           for (i in 0 until matsArr.length()) {
             val o = matsArr.getJSONObject(i)
+            if (o.optBoolean("isDeleted", false)) continue
             dao.upsertRawMaterial(
               RawMaterialEntity(
                 id = o.optString("id").ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_MAT) },
@@ -3309,6 +3623,7 @@ class SarimSyncAndBackupRepository(
         val adjObj = root.optJSONObject("adjustment")
         for (i in 0 until formArr.length()) {
           val o = formArr.getJSONObject(i)
+          if (o.optBoolean("isDeleted", false)) continue
           val id = o.optString("id").ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_FORMULA) }
           val name = o.getString("name")
           val objMap = SarimWebSchema.jsonObjectToMap(o)
@@ -3354,7 +3669,11 @@ class SarimSyncAndBackupRepository(
               dao.hardDeleteFormula(dupSeed.id)
             }
           (objMap["savedCalcs"] as? List<*>).orEmpty().forEach { rawCal ->
-            (rawCal as? Map<*, *>)?.let { upsertWebSavedCalc(it, id, restoredFormula.name, onlyIfNewer = false) }
+            (rawCal as? Map<*, *>)?.let { sc ->
+              if (!SarimWebSchema.bool(sc["isDeleted"])) {
+                upsertWebSavedCalc(sc, id, restoredFormula.name, onlyIfNewer = false)
+              }
+            }
           }
           restoredCount++
         }
@@ -3362,95 +3681,107 @@ class SarimSyncAndBackupRepository(
 
       // Factory batches
       SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_FACTORY)).forEach { m ->
+        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
         val id = SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_FPROD) }
         SarimWebPullMappers.mapToFactoryBatch(id, m)?.let {
-          dao.upsertFactoryBatch(it.copy(syncPending = markPending)); restoredCount++
+          if (!it.isDeleted) { dao.upsertFactoryBatch(it.copy(syncPending = markPending)); restoredCount++ }
         }
       }
 
       // Production & stock transfers
       val prodDocs = SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_PRODUCTION))
+        .filter { !SarimWebSchema.bool(it["isDeleted"]) }
         .map { m -> (SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_PROD) }) to m }
       prodDocs.forEach { (id, m) ->
         SarimWebSchema.mapToProduction(id, m)?.let {
-          dao.upsertProductionEntry(it.copy(syncPending = markPending)); restoredCount++
+          if (!it.isDeleted) { dao.upsertProductionEntry(it.copy(syncPending = markPending)); restoredCount++ }
         }
       }
       @Suppress("UNCHECKED_CAST")
       SarimWebPullMappers.reconstructStockTransfers(prodDocs as List<Pair<String, Map<String, Any>>>).forEach {
-        dao.upsertStockTransfer(it.copy(syncPending = markPending)); restoredCount++
+        if (!it.isDeleted) { dao.upsertStockTransfer(it.copy(syncPending = markPending)); restoredCount++ }
       }
 
       // Customers & Clients
       SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_CUSTOMERS)).forEach { m ->
+        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
         val id = SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_CUST) }
         SarimWebSchema.mapToCustomer(id, m, isRepCustomer = SarimWebSchema.bool(m["isRepCustomer"]))?.let {
-          dao.upsertCustomer(it.copy(syncPending = markPending)); restoredCount++
+          if (!it.isDeleted) { dao.upsertCustomer(it.copy(syncPending = markPending)); restoredCount++ }
         }
       }
       SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_CLIENTS)).forEach { m ->
+        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
         val id = SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_REP_CUST) }
         SarimWebSchema.mapToCustomer(id, m, isRepCustomer = true)?.let {
-          dao.upsertCustomer(it.copy(syncPending = markPending)); restoredCount++
+          if (!it.isDeleted) { dao.upsertCustomer(it.copy(syncPending = markPending)); restoredCount++ }
         }
       }
 
       // Sales & Rep
       SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_SALES)).forEach { m ->
+        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
         val id = SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_SALE) }
         SarimWebSchema.mapToSale(id, m, isRep = false)?.let {
-          dao.upsertSale(it.copy(syncPending = markPending)); restoredCount++
+          if (!it.isDeleted) { dao.upsertSale(it.copy(syncPending = markPending)); restoredCount++ }
         }
       }
       SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_REP)).forEach { m ->
+        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
         val id = SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_SALE) }
         SarimWebSchema.mapToSale(id, m, isRep = true)?.let {
-          dao.upsertSale(it.copy(syncPending = markPending)); restoredCount++
+          if (!it.isDeleted) { dao.upsertSale(it.copy(syncPending = markPending)); restoredCount++ }
         }
       }
 
       // Entities, Transactions, Expenses, Returns, Calculator
       SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_ENTITIES)).forEach { m ->
+        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
         val id = SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_ENT) }
         SarimWebSchema.mapToEntity(id, m)?.let {
-          dao.upsertPaymentEntity(it.copy(syncPending = markPending)); restoredCount++
+          if (!it.isDeleted) { dao.upsertPaymentEntity(it.copy(syncPending = markPending)); restoredCount++ }
         }
       }
       val txDocs = SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_TRANSACTIONS))
+        .filter { !SarimWebSchema.bool(it["isDeleted"]) }
         .map { m -> (SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_PAY) }) to m }
       txDocs.forEach { (id, m) ->
         SarimWebSchema.mapToTransaction(id, m)?.let {
-          dao.upsertPaymentTransaction(it.copy(syncPending = markPending)); restoredCount++
+          if (!it.isDeleted) { dao.upsertPaymentTransaction(it.copy(syncPending = markPending)); restoredCount++ }
         }
       }
       @Suppress("UNCHECKED_CAST")
       SarimWebPullMappers.reconstructPaymentTransfers(txDocs as List<Pair<String, Map<String, Any>>>).forEach {
-        dao.upsertPaymentTransfer(it.copy(syncPending = markPending)); restoredCount++
+        if (!it.isDeleted) { dao.upsertPaymentTransfer(it.copy(syncPending = markPending)); restoredCount++ }
       }
       SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_EXPENSES)).forEach { m ->
+        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
         val id = SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_EXP) }
         SarimWebSchema.mapToExpense(id, m)?.let {
-          dao.upsertExpense(it.copy(syncPending = markPending)); restoredCount++
+          if (!it.isDeleted) { dao.upsertExpense(it.copy(syncPending = markPending)); restoredCount++ }
         }
       }
       SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_RETURNS)).forEach { m ->
+        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
         val id = SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_RETLOG) }
         SarimWebPullMappers.mapToReturnLog(id, m)?.let {
-          dao.upsertReturnLog(it.copy(syncPending = markPending)); restoredCount++
+          if (!it.isDeleted) { dao.upsertReturnLog(it.copy(syncPending = markPending)); restoredCount++ }
         }
       }
       SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_CALCULATOR)).forEach { m ->
+        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
         val id = SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_CALC) }
         SarimWebPullMappers.mapToSettlement(id, m)?.let {
-          dao.upsertSettlement(it.copy(syncPending = markPending)); restoredCount++
+          if (!it.isDeleted) { dao.upsertSettlement(it.copy(syncPending = markPending)); restoredCount++ }
         }
       }
 
       // Daily Ledger (v2 `daily_ledger` or v1 `ledger`)
       val ledgerArr = root.optJSONArray(SarimWebSchema.COL_DAILY_LEDGER) ?: root.optJSONArray("ledger")
       SarimWebPullMappers.jsonObjectToMapList(ledgerArr).forEach { m ->
+        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
         SarimWebPullMappers.mapToDailyLedger(m)?.let {
-          dao.upsertLedgerEntry(it.copy(syncPending = markPending)); restoredCount++
+          if (!it.isDeleted) { dao.upsertLedgerEntry(it.copy(syncPending = markPending)); restoredCount++ }
         }
       }
 

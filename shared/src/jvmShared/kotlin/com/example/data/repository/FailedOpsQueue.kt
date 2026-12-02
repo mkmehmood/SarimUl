@@ -157,6 +157,22 @@ class FailedOpsQueue(
 
   suspend fun dismissAll() = write(emptyList())
 
+  suspend fun removeForDocs(pairs: Collection<Pair<String, String>>) {
+    val target = pairs.filter { it.second.isNotBlank() }.toSet()
+    if (target.isEmpty()) return
+    val all = read()
+    val filtered = all.filterNot { (it.collection to it.docId) in target }
+    if (filtered.size != all.size) write(filtered)
+  }
+
+  suspend fun removeForDocIds(docIds: Collection<String>) {
+    val ids = docIds.filter { it.isNotBlank() }.toSet()
+    if (ids.isEmpty()) return
+    val all = read()
+    val filtered = all.filterNot { it.docId in ids }
+    if (filtered.size != all.size) write(filtered)
+  }
+
   /** Web `_scheduleDlqAutoRetry`: anything parked for 30 minutes goes back into the outbox. */
   suspend fun requeueDue(now: Long = System.currentTimeMillis()): Int {
     val all = read()

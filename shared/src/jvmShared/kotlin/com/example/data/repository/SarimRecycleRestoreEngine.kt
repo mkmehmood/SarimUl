@@ -63,6 +63,7 @@ class SarimRecycleRestoreEngine(
         }
       }
       "FORMULA" -> notes += "Saved Batching / Correction calculations deleted with this formula will also be restored."
+      "MIX_CALC" -> notes += "Restores this saved Mix / Correction calculation."
     }
     return RecycleRestorePreview(
       blockedReason = null,
@@ -128,7 +129,54 @@ class SarimRecycleRestoreEngine(
         createdAt = now,
       )
     )
+    if (collection in setOf(SarimWebSchema.COL_STORES, SarimWebSchema.COL_FORMULAS, SarimWebSchema.COL_DAILY_LEDGER)) {
+      val dirtyKey = "${collection}_dirty"
+      dao.upsertKv(
+        KvStoreEntity(
+          fullKey = dirtyKey,
+          userKey = dirtyKey,
+          collection = collection,
+          rowType = "meta",
+          value = "1",
+          ts = now,
+          createdAt = now,
+        )
+      )
+    }
     uuidRegistry.markLocalModified(collection, null, now)
+  }
+
+  private suspend fun clearHardDeletedGuards(pairs: List<Pair<String, String>>, now: Long) {
+    if (pairs.isEmpty()) return
+    val kv = safeReader.getKvByUserKeyOnce("hard_deleted_ids") ?: return
+    val raw = kv.value?.takeIf { it.isNotBlank() } ?: return
+    val map = JsonCodecs.decodeObjectPreservingNulls(raw).toMutableMap()
+    var changed = false
+    pairs.forEach { (col, docId) ->
+      if (map.remove("$col:$docId") != null) changed = true
+    }
+    if (!changed) return
+    if (map.isEmpty()) {
+      dao.deleteKv("hard_deleted_ids")
+    } else {
+      dao.upsertKv(kv.copy(value = JsonCodecs.encodeMap(map), ts = now))
+    }
+  }
+
+  private suspend fun restorePhotosMatching(keys: List<String> = emptyList(), prefix: String? = null, now: Long) {
+    if (keys.isEmpty() && prefix.isNullOrBlank()) return
+    val allPhotos = safeReader.getAllPhotosOnce()
+    val cleared = mutableListOf<Pair<String, String>>()
+    allPhotos.forEach { p ->
+      val matchedKey = keys.any { p.photoKey.equals(it, ignoreCase = true) }
+      val matchedPrefix = !prefix.isNullOrBlank() && p.photoKey.startsWith(prefix)
+      if ((matchedKey || matchedPrefix) && p.deleted && !p.data.isNullOrBlank()) {
+        dao.upsertPhoto(p.copy(deleted = false, updatedAt = now, syncPending = true))
+        dao.removeOutboxForDoc(SarimWebSchema.COL_PHOTOS, p.docId)
+        cleared += SarimWebSchema.COL_PHOTOS to p.docId
+      }
+    }
+    clearHardDeletedGuards(cleared, now)
   }
 
   private fun entityTypeForTombstone(t: DeletionTombstoneEntity): String? {
@@ -137,6 +185,7 @@ class SarimRecycleRestoreEngine(
       rt == "purchase_lot" -> "PURCHASE_LOT"
       rt == "stock_transfer" -> "STOCK_TRANSFER"
       rt == "payment_transfer" -> "PAYMENT_TRANSFER"
+      rt == "saved_mix_calcs" -> "MIX_CALC"
       t.collection == SarimWebSchema.COL_SALES || t.collection == SarimWebSchema.COL_REP -> "SALE"
       t.collection == SarimWebSchema.COL_PRODUCTION -> "PRODUCTION"
       t.collection == SarimWebSchema.COL_CALCULATOR -> "SETTLEMENT"
@@ -154,6 +203,23 @@ class SarimRecycleRestoreEngine(
     }
   }
 
+  private fun guardCollectionsForType(type: String): List<String> = when (type) {
+    "STORE" -> listOf(SarimWebSchema.COL_STORES)
+    "CUSTOMER" -> listOf(SarimWebSchema.COL_CUSTOMERS, SarimWebSchema.COL_CLIENTS)
+    "ENTITY" -> listOf(SarimWebSchema.COL_ENTITIES)
+    "MATERIAL", "PURCHASE_LOT" -> listOf(SarimWebSchema.COL_INVENTORY)
+    "FORMULA", "MIX_CALC" -> listOf(SarimWebSchema.COL_FORMULAS)
+    "BATCH" -> listOf(SarimWebSchema.COL_FACTORY)
+    "PRODUCTION", "STOCK_TRANSFER" -> listOf(SarimWebSchema.COL_PRODUCTION)
+    "RETURN" -> listOf(SarimWebSchema.COL_RETURNS)
+    "EXPENSE" -> listOf(SarimWebSchema.COL_EXPENSES)
+    "SALE" -> listOf(SarimWebSchema.COL_SALES, SarimWebSchema.COL_REP)
+    "PAYMENT", "PAYMENT_TRANSFER" -> listOf(SarimWebSchema.COL_TRANSACTIONS)
+    "LEDGER" -> listOf(SarimWebSchema.COL_DAILY_LEDGER)
+    "SETTLEMENT" -> listOf(SarimWebSchema.COL_CALCULATOR)
+    else -> emptyList()
+  }
+
   suspend fun restoreRecycleItem(item: RecycleBinRecord) {
     val now = System.currentTimeMillis()
     val targets = collectRestoreTargets(item)
@@ -166,10 +232,13 @@ class SarimRecycleRestoreEngine(
     preValidateRestoreTargets(ordered, targets.keys)
 
     val state = RestoreState()
+    val guardClears = mutableListOf<Pair<String, String>>()
     for ((type, id) in ordered) {
       restoreSingleRecycleTarget(type, id, targetIdsSet, now, state)
       removeTombstoneAndEnqueueCloudDelete(id, now)
+      guardCollectionsForType(type).forEach { col -> guardClears += col to id }
     }
+    clearHardDeletedGuards(guardClears, now)
 
     if (state.touchedFormulas) {
       touchTimestampKey("formulas_timestamp", SarimWebSchema.COL_FORMULAS, now)
@@ -294,10 +363,53 @@ class SarimRecycleRestoreEngine(
       ).netCash
     }
 
+    val nowCheck = System.currentTimeMillis()
+    val expiryCutoff = nowCheck - SarimWebSchema.TOMBSTONE_EXPIRY_MS
+    val allDeletionsPre = dao.getAllDeletions()
+    val expiredMsg = "This deleted item has expired past 90 days and can no longer be restored."
+    fun ensureNotExpired(deleted: Boolean, deletedAt: Long?, updatedAt: Long) {
+      if (deleted && (deletedAt ?: updatedAt) in 1L until expiryCutoff) {
+        throw IllegalStateException(expiredMsg)
+      }
+    }
+    for ((_, id) in ordered) {
+      val expTomb = allDeletionsPre.firstOrNull { (it.id == id || it.recordId == id) && it.expiresAt <= nowCheck }
+      if (expTomb != null) throw IllegalStateException(expiredMsg)
+    }
+
+    val allMixCalcsPre = dao.getAllMixCalcs()
+    val allStoresPre = dao.getAllStores()
+    val allCustomersPre = dao.getAllCustomers()
+    val allEntitiesPre = dao.getAllPaymentEntities()
+    val allExpensesPre = dao.getAllExpenses()
+    val allPurchasesPre = dao.getAllPurchases()
+    val allReturnsPre = dao.getAllReturns()
+    val allLedgerPre = dao.getAllDailyLedger()
+    val allPayTransfersPre = dao.getAllPaymentTransfers()
+    val allFormulasRawPre = dao.getAllFormulas()
+
     for ((type, id) in ordered) {
       when (type) {
+        "STORE" -> allStoresPre.firstOrNull { it.storeKey == id }?.let { ensureNotExpired(it.isDeleted, it.deletedAt, it.updatedAt) }
+        "CUSTOMER" -> allCustomersPre.firstOrNull { it.id == id }?.let { ensureNotExpired(it.isDeleted, it.deletedAt, it.updatedAt) }
+        "ENTITY" -> allEntitiesPre.firstOrNull { it.id == id }?.let { ensureNotExpired(it.isDeleted, it.deletedAt, it.updatedAt) }
+        "FORMULA" -> allFormulasRawPre.firstOrNull { it.id == id }?.let { ensureNotExpired(it.isDeleted, it.deletedAt, it.updatedAt) }
+        "EXPENSE" -> allExpensesPre.firstOrNull { it.id == id }?.let { ensureNotExpired(it.isDeleted, it.deletedAt, it.updatedAt) }
+        "PURCHASE_LOT" -> allPurchasesPre.firstOrNull { it.id == id }?.let { ensureNotExpired(it.isDeleted, it.deletedAt, it.updatedAt) }
+        "RETURN" -> allReturnsPre.firstOrNull { it.id == id }?.let { ensureNotExpired(it.isDeleted, it.deletedAt, it.updatedAt) }
+        "LEDGER" -> allLedgerPre.firstOrNull { it.id == id }?.let { ensureNotExpired(it.isDeleted, it.deletedAt, it.updatedAt) }
+        "SETTLEMENT" -> allSettlementsPre.firstOrNull { it.id == id }?.let { ensureNotExpired(it.isDeleted, it.deletedAt, it.updatedAt) }
+        "PAYMENT_TRANSFER" -> allPayTransfersPre.firstOrNull { it.id == id }?.let { ensureNotExpired(it.isDeleted, it.deletedAt, it.updatedAt) }
+        "MIX_CALC" -> {
+          val mc = allMixCalcsPre.firstOrNull { it.id == id } ?: continue
+          ensureNotExpired(mc.isDeleted, mc.deletedAt, mc.updatedAt)
+          if (activeFormulasPre.none { it.id == mc.formulaId }) {
+            throw IllegalStateException("Cannot restore calculation: parent formula (${mc.formulaName}) is missing or deleted.")
+          }
+        }
         "PAYMENT" -> {
           val tx = allPaymentsPre.firstOrNull { it.id == id } ?: continue
+          ensureNotExpired(tx.isDeleted, tx.deletedAt, tx.updatedAt)
           val entId = tx.entityId
           if (!entId.isNullOrBlank() && entId !in liveEntityIds && entId !in restoringEntityIds) {
             throw IllegalStateException("The entity this payment belongs to no longer exists. Recover that entity first.")
@@ -305,7 +417,7 @@ class SarimRecycleRestoreEngine(
           val expId = tx.expenseId
           if (!expId.isNullOrBlank() && expId !in liveExpenseIds && ("EXPENSE" to expId) !in targetKeys) {
             // Expense is restored together with its payment (see restorePaymentItem), so only a hard-missing one blocks.
-            if (dao.getAllExpenses().none { it.id == expId }) {
+            if (allExpensesPre.none { it.id == expId }) {
               throw IllegalStateException("The expense this payment is linked to no longer exists.")
             }
           }
@@ -327,6 +439,7 @@ class SarimRecycleRestoreEngine(
         }
         "STOCK_TRANSFER" -> {
           val tr = allTransfersPre.firstOrNull { it.id == id } ?: continue
+          ensureNotExpired(tr.isDeleted, tr.deletedAt, tr.updatedAt)
           val key = "${tr.fromStoreKey}|${tr.dateStr}"
           val used = stockUsed[key] ?: 0.0
           val snap = SarimStockCheck.snapshot(tr.fromStoreKey, tr.dateStr, allProdPre, allSalesPre, allSettlementsPre, allTransfersPre)
@@ -336,6 +449,7 @@ class SarimRecycleRestoreEngine(
         }
         "MATERIAL" -> {
           val m = allMatsRaw.firstOrNull { it.id == id } ?: continue
+          ensureNotExpired(m.isDeleted, m.deletedAt, m.updatedAt)
           val sid = m.supplierId
           if (!sid.isNullOrBlank() && sid !in liveEntityIds && sid !in restoringEntityIds) {
             throw IllegalStateException(
@@ -345,6 +459,7 @@ class SarimRecycleRestoreEngine(
         }
         "SALE" -> {
           val s = allSalesPre.firstOrNull { it.id == id } ?: continue
+          ensureNotExpired(s.isDeleted, s.deletedAt, s.updatedAt)
           if ((s.mode == "COLLECTION" || s.isCollection) && !s.isRepReturn) {
             SarimLinkEngine.getCollectionReapplyIssue(s, allSalesPre, restoringSaleIds)?.let { throw IllegalStateException(it) }
           }
@@ -369,6 +484,7 @@ class SarimRecycleRestoreEngine(
         }
         "PRODUCTION" -> {
           val prod = allProdPre.firstOrNull { it.id == id } ?: continue
+          ensureNotExpired(prod.isDeleted, prod.deletedAt, prod.updatedAt)
           val calcOwner = allSettlementsPre.firstOrNull { it.returnEntryId == prod.id }
           if (calcOwner != null && ("SETTLEMENT" to calcOwner.id) !in targetKeys) {
             throw IllegalStateException("This return entry belongs to Calculator settlement for ${calcOwner.repName}. Restore that settlement instead.")
@@ -385,6 +501,7 @@ class SarimRecycleRestoreEngine(
         }
         "BATCH" -> {
           val b = allBatchesPre.firstOrNull { it.id == id } ?: continue
+          ensureNotExpired(b.isDeleted, b.deletedAt, b.updatedAt)
           val matsUsed = JsonCodecs.decodeFormulaMaterialsUsed(b.materialsUsedJson)
           matsUsed.forEach { used ->
             val mat = allMatsPre[used.id]
@@ -416,6 +533,9 @@ class SarimRecycleRestoreEngine(
         dao.restoreCustomer(id, now)
         dao.getAllCustomers().firstOrNull { it.id == id }?.let { c ->
           val col = if (c.isRepCustomer) SarimWebSchema.COL_CLIENTS else SarimWebSchema.COL_CUSTOMERS
+          val cleanName = c.name.trim().lowercase()
+          val pKey = if (c.isRepCustomer) "rep-cust:${c.repName}:$cleanName" else "cust:$cleanName"
+          restorePhotosMatching(keys = listOf(pKey, "cust:$cleanName"), now = now)
           enqueueOutboxSet(col, c.id, SarimWebSchema.customerToMap(c.copy(updatedAt = now)), now)
         }
       }
@@ -425,6 +545,7 @@ class SarimRecycleRestoreEngine(
           if (e.isExpenseEntity) {
             OperatingCategoriesHelper.append(dao, safeReader, uuidRegistry, e.name, now)
           }
+          restorePhotosMatching(keys = listOf("entity:${e.id}"), now = now)
           enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, e.id, SarimWebSchema.entityToMap(e.copy(updatedAt = now)), now)
         }
       }
@@ -436,6 +557,10 @@ class SarimRecycleRestoreEngine(
       }
       "FORMULA" -> {
         dao.restoreFormula(id, now)
+        state.touchedFormulas = true
+      }
+      "MIX_CALC" -> {
+        dao.restoreMixCalc(id, now)
         state.touchedFormulas = true
       }
       "PURCHASE_LOT" -> restorePurchaseLotItem(id, now)
@@ -456,6 +581,7 @@ class SarimRecycleRestoreEngine(
             val catName = exp.category.takeIf { it.isNotBlank() && !it.equals("operating", ignoreCase = true) } ?: exp.name
             OperatingCategoriesHelper.append(dao, safeReader, uuidRegistry, catName, now)
           }
+          restorePhotosMatching(keys = listOf("expense:${exp.id}"), now = now)
           enqueueOutboxSet(SarimWebSchema.COL_EXPENSES, exp.id, SarimWebSchema.expenseToMap(exp.copy(updatedAt = now)), now)
         }
       }
@@ -548,6 +674,7 @@ class SarimRecycleRestoreEngine(
     if (!prod.isReturn) {
       state.repricingDays += prod.storeKey to prod.dateStr.ifBlank { SarimFormat.dateInput(prod.dateEpoch) }
     }
+    restorePhotosMatching(prefix = "prod:$id:", now = now)
     enqueueOutboxSet(SarimWebSchema.COL_PRODUCTION, prod.id, SarimWebSchema.productionToMap(prod.copy(isDeleted = false, deletedAt = null, updatedAt = now)), now)
   }
 
@@ -690,7 +817,9 @@ class SarimRecycleRestoreEngine(
       dao.getAllExpenses().firstOrNull { it.id == expId }?.let { exp ->
         enqueueOutboxSet(SarimWebSchema.COL_EXPENSES, exp.id, SarimWebSchema.expenseToMap(exp.copy(updatedAt = now)), now)
       }
+      restorePhotosMatching(keys = listOf("expense:$expId"), now = now)
       removeTombstoneAndEnqueueCloudDelete(expId, now)
+      clearHardDeletedGuards(listOf(SarimWebSchema.COL_EXPENSES to expId), now)
     }
     if (!tx.entityId.isNullOrBlank()) {
       dao.getAllPaymentEntities().firstOrNull { !it.isDeleted && it.id == tx.entityId }?.let { ent ->
@@ -804,6 +933,8 @@ class SarimRecycleRestoreEngine(
         dao.upsertPaymentEntity(upd)
         enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, upd.id, SarimWebSchema.entityToMap(upd), now)
       }
+      restorePhotosMatching(keys = listOf("expense:${tr.outDocId}", "expense:${tr.inDocId}"), now = now)
+      clearHardDeletedGuards(listOf(SarimWebSchema.COL_TRANSACTIONS to tr.outDocId, SarimWebSchema.COL_TRANSACTIONS to tr.inDocId), now)
       val (o, i) = SarimWebSchema.paymentTransferToOutInMaps(tr.copy(isDeleted = false, deletedAt = null, updatedAt = now))
       enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, o.first, o.second, now)
       enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, i.first, i.second, now)

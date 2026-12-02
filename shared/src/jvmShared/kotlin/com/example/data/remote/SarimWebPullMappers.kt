@@ -21,15 +21,17 @@ object SarimWebPullMappers {
     val key = str(raw["key"], str(raw["storeKey"])).trim()
     val name = str(raw["name"]).trim()
     if (key.isBlank() || name.isBlank()) return null
+    val isDel = bool(raw["isDeleted"])
+    val upd = parseEpoch(raw["updatedAt"], defaultEpoch = 0L)
     return StoreEntity(
       storeKey = key,
       name = name.uppercase(),
       formulaId = str(raw["formulaId"]),
       salePricePerKg = num(raw["salePrice"], num(raw["salePricePerKg"])),
-      isDeleted = bool(raw["isDeleted"]),
-      deletedAt = (raw["deletedAt"] as? Number)?.toLong(),
+      isDeleted = isDel,
+      deletedAt = if (isDel) parseEpoch(raw["deletedAt"] ?: raw["updatedAt"] ?: System.currentTimeMillis()) else null,
       syncPending = false,
-      updatedAt = parseEpoch(raw["updatedAt"], defaultEpoch = 0L),
+      updatedAt = upd,
     )
   }
 
@@ -37,6 +39,7 @@ object SarimWebPullMappers {
     if (bool(m["_placeholder"]) || bool(m["isPurchaseLot"])) return null
     val name = str(m["name"]).trim()
     if (name.isBlank()) return null
+    val isDel = bool(m["isDeleted"])
     return RawMaterialEntity(
       id = id,
       name = name,
@@ -51,7 +54,8 @@ object SarimWebPullMappers {
       supplierId = m["supplierId"]?.toString(),
       supplierName = m["supplierName"]?.toString(),
       purchasesTracked = if (m.containsKey("purchasesTracked")) bool(m["purchasesTracked"], true) else true,
-      isDeleted = bool(m["isDeleted"]),
+      isDeleted = isDel,
+      deletedAt = if (isDel) parseEpoch(m["deletedAt"] ?: m["updatedAt"] ?: m["createdAt"] ?: System.currentTimeMillis()) else null,
       syncPending = false,
       createdAt = parseEpoch(m["createdAt"], defaultEpoch = 0L),
       updatedAt = parseEpoch(m["updatedAt"] ?: m["createdAt"], defaultEpoch = 0L),
@@ -64,6 +68,7 @@ object SarimWebPullMappers {
     if (matId.isBlank()) return null
     val pDate = str(m["purchaseDate"], SarimFormat.dateInput(System.currentTimeMillis()))
     val epoch = parseEpoch(m["timestamp"] ?: m["createdAt"], pDate)
+    val isDel = bool(m["isDeleted"])
     return RawMaterialPurchaseEntity(
       id = id,
       materialId = matId,
@@ -81,7 +86,8 @@ object SarimWebPullMappers {
       paymentStatus = str(m["paymentStatus"], "pending"),
       totalPayable = num(m["totalPayable"]),
       purchaseDate = pDate,
-      isDeleted = bool(m["isDeleted"]),
+      isDeleted = isDel,
+      deletedAt = if (isDel) parseEpoch(m["deletedAt"] ?: m["updatedAt"] ?: epoch) else null,
       syncPending = false,
       createdAt = parseEpoch(m["createdAt"] ?: epoch),
       updatedAt = parseEpoch(m["updatedAt"] ?: epoch),
@@ -106,6 +112,7 @@ object SarimWebPullMappers {
         cost = num(obj["cost"]),
       )
     }.orEmpty()
+    val isDel = bool(m["isDeleted"])
     return FactoryBatchEntity(
       id = id,
       dateEpoch = epoch,
@@ -122,7 +129,8 @@ object SarimWebPullMappers {
       dateStr = dateStr,
       timeStr = str(m["time"]),
       materialsUsedJson = JsonCodecs.encodeFormulaMaterialsUsed(matsUsed),
-      isDeleted = bool(m["isDeleted"]),
+      isDeleted = isDel,
+      deletedAt = if (isDel) parseEpoch(m["deletedAt"] ?: m["updatedAt"] ?: epoch) else null,
       syncPending = false,
       createdAt = parseEpoch(m["createdAt"] ?: epoch),
       updatedAt = parseEpoch(m["updatedAt"] ?: epoch),
@@ -133,6 +141,7 @@ object SarimWebPullMappers {
     if (bool(m["_placeholder"])) return null
     val dateStr = str(m["date"], SarimFormat.dateInput(System.currentTimeMillis()))
     val epoch = parseEpoch(m["timestamp"] ?: m["createdAt"], dateStr)
+    val isRetDel = bool(m["isDeleted"])
     return ReturnLogEntity(
       id = id,
       date = dateStr,
@@ -141,7 +150,8 @@ object SarimWebPullMappers {
       quantity = num(m["quantity"]),
       seller = str(m["seller"]),
       dateEpoch = epoch,
-      isDeleted = bool(m["isDeleted"]),
+      isDeleted = isRetDel,
+      deletedAt = if (isRetDel) parseEpoch(m["deletedAt"] ?: m["updatedAt"] ?: epoch) else null,
       syncPending = false,
       createdAt = parseEpoch(m["createdAt"] ?: epoch),
       updatedAt = parseEpoch(m["updatedAt"] ?: epoch),
@@ -155,6 +165,7 @@ object SarimWebPullMappers {
     val epoch = parseEpoch(raw["timestamp"] ?: raw["dateEpoch"], dateStr)
     @Suppress("UNCHECKED_CAST")
     val linkMap = raw["link"] as? Map<String, Any?>
+    val isDel = bool(raw["isDeleted"])
     return DailyLedgerEntity(
       id = id,
       dateEpoch = epoch,
@@ -171,7 +182,8 @@ object SarimWebPullMappers {
       scope = str(raw["scope"]),
       dateStr = dateStr,
       linkJson = JsonCodecs.encodeLedgerLink(linkMap),
-      isDeleted = bool(raw["isDeleted"]),
+      isDeleted = isDel,
+      deletedAt = if (isDel) parseEpoch(raw["deletedAt"] ?: raw["updatedAt"] ?: epoch) else null,
       syncPending = false,
       createdAt = parseEpoch(raw["createdAt"] ?: epoch),
       updatedAt = parseEpoch(raw["updatedAt"] ?: epoch),
@@ -200,6 +212,7 @@ object SarimWebPullMappers {
       statusText.contains("OVER", true) -> "status-over"
       else -> "status-ok"
     }
+    val isDel = bool(m["isDeleted"])
     return CalculatorSettlementEntity(
       id = id,
       repName = str(m["seller"], "Direct"),
@@ -241,7 +254,8 @@ object SarimWebPullMappers {
       linkedRepSalesIdsJson = JsonCodecs.encodeStrings(linkedRepSales),
       linkedRepReturnIdsJson = JsonCodecs.encodeStrings(linkedRepReturns),
       editHistoryJson = SarimWebSchema.mapEditHistoryFromWeb(m["editHistory"]),
-      isDeleted = bool(m["isDeleted"]),
+      isDeleted = isDel,
+      deletedAt = if (isDel) parseEpoch(m["deletedAt"] ?: m["updatedAt"] ?: epoch) else null,
       isEdited = bool(m["isEdited"]),
       editedAt = m["editedAt"]?.toString(),
       isMerged = bool(m["isMerged"]),
@@ -379,6 +393,7 @@ object SarimWebPullMappers {
       @Suppress("UNCHECKED_CAST")
       val tr = trackingMap[id] as? Map<String, Any?>
       val existing = existingFormulas[id]
+      val isFDel = bool(m["isDeleted"])
       formulasOut += FormulaEntity(
         id = id,
         name = name.uppercase(),
@@ -387,6 +402,8 @@ object SarimWebPullMappers {
         ingredientsJson = if (ings.isNotEmpty()) JsonCodecs.encodeIngredients(ings) else (existing?.ingredientsJson ?: "[]"),
         unitsAvailable = num(tr?.get("available"), existing?.unitsAvailable ?: 0.0),
         unitsUsed = num(tr?.get("consumed"), num(tr?.get("used"), existing?.unitsUsed ?: 0.0)),
+        isDeleted = isFDel,
+        deletedAt = if (isFDel) parseEpoch(m["deletedAt"] ?: m["updatedAt"] ?: ts) else null,
         syncPending = false,
         createdAt = existing?.createdAt ?: ts,
         updatedAt = ts,
@@ -399,6 +416,7 @@ object SarimWebPullMappers {
         if (scId.isBlank() || scName.isBlank()) return@forEach
         val webRec: Map<String, Any?> = sc.entries.associate { it.key.toString() to it.value }
         val isFix = str(sc["kind"]) == "fix"
+        val isCalcDel = bool(sc["isDeleted"])
         calcsOut += SavedMixCalcEntity(
           id = scId,
           kind = if (isFix) "CORRECTION" else "BATCHING",
@@ -410,6 +428,8 @@ object SarimWebPullMappers {
           inputValue = com.example.data.repository.SarimMixCalcRecords.inputValueOf(webRec),
           summaryText = str(sc["summaryText"]),
           detailsJson = com.example.data.repository.SarimMixCalcRecords.detailsJsonOf(webRec),
+          isDeleted = isCalcDel,
+          deletedAt = if (isCalcDel) parseEpoch(sc["deletedAt"] ?: sc["updatedAt"] ?: ts) else null,
           syncPending = false,
           createdAt = parseEpoch(sc["createdAt"] ?: ts),
           updatedAt = parseEpoch(sc["updatedAt"] ?: ts),
@@ -431,6 +451,7 @@ object SarimWebPullMappers {
       val epoch = parseEpoch(mOut["timestamp"] ?: mOut["createdAt"], dateStr)
       val fromKey = str(mOut["store"])
       val toKey = str(mOut["transferPeerStore"], inEntry?.second?.get("store")?.toString() ?: "")
+      val isDel = bool(mOut["isDeleted"])
       StockTransferEntity(
         id = pairId,
         dateEpoch = epoch,
@@ -443,6 +464,8 @@ object SarimWebPullMappers {
         dateStr = dateStr,
         outDocId = outEntry.first,
         inDocId = inEntry?.first ?: com.example.data.model.SarimUuid.generateUUID(com.example.data.model.SarimUuid.PREFIX_TRF),
+        isDeleted = isDel,
+        deletedAt = if (isDel) parseEpoch(mOut["deletedAt"] ?: mOut["updatedAt"] ?: epoch) else null,
         syncPending = false,
         createdAt = parseEpoch(mOut["createdAt"] ?: epoch),
         updatedAt = parseEpoch(mOut["updatedAt"] ?: epoch),
@@ -461,6 +484,7 @@ object SarimWebPullMappers {
       val dateStr = str(mOut["date"], SarimFormat.dateInput(System.currentTimeMillis()))
       val epoch = parseEpoch(mOut["timestamp"] ?: mOut["createdAt"], dateStr)
       val toName = str(mOut["transferPeerEntityName"], inEntry?.second?.get("entityName")?.toString() ?: "")
+      val isDel = bool(mOut["isDeleted"])
       PaymentTransferEntity(
         id = pairId,
         dateEpoch = epoch,
@@ -473,6 +497,8 @@ object SarimWebPullMappers {
         dateStr = dateStr,
         outDocId = outEntry.first,
         inDocId = inEntry?.first ?: com.example.data.model.SarimUuid.generateUUID(com.example.data.model.SarimUuid.PREFIX_PAY),
+        isDeleted = isDel,
+        deletedAt = if (isDel) parseEpoch(mOut["deletedAt"] ?: mOut["updatedAt"] ?: epoch) else null,
         syncPending = false,
         createdAt = parseEpoch(mOut["createdAt"] ?: epoch),
         updatedAt = parseEpoch(mOut["updatedAt"] ?: epoch),

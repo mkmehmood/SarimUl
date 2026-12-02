@@ -399,6 +399,7 @@ object SarimWebSchema {
         cost = num(obj["cost"]),
       )
     }.orEmpty()
+    val isDel = bool(m["isDeleted"])
     return ProductionEntryEntity(
       id = id,
       dateEpoch = epoch,
@@ -428,6 +429,8 @@ object SarimWebSchema {
       returnLogId = m["returnLogId"]?.toString(),
       editHistoryJson = mapEditHistoryFromWeb(m["editHistory"]),
       createdBy = m["createdBy"]?.toString(),
+      isDeleted = isDel,
+      deletedAt = if (isDel) parseEpoch(m["deletedAt"] ?: m["updatedAt"] ?: epoch) else null,
       isEdited = bool(m["isEdited"]),
       editedAt = m["editedAt"]?.toString(),
       isMerged = bool(m["isMerged"]),
@@ -586,6 +589,7 @@ object SarimWebSchema {
     }.orEmpty()
     val rawRep = str(m["salesRep"])
     val mappedRep = rawRep.takeIf { it.isNotBlank() && !it.equals("NONE", true) && !it.equals("ADMIN", true) } ?: "Direct"
+    val isDel = bool(m["isDeleted"])
     return SaleTransactionEntity(
       id = id,
       dateEpoch = epoch,
@@ -637,6 +641,8 @@ object SarimWebSchema {
       collectionAllocsJson = JsonCodecs.encodeCollectionAllocs(collAllocs),
       editHistoryJson = mapEditHistoryFromWeb(m["editHistory"]),
       createdBy = m["createdBy"]?.toString(),
+      isDeleted = isDel,
+      deletedAt = if (isDel) parseEpoch(m["deletedAt"] ?: m["updatedAt"] ?: epoch) else null,
       isEdited = bool(m["isEdited"]),
       editedAt = m["editedAt"]?.toString(),
       isMerged = bool(m["isMerged"]),
@@ -675,6 +681,7 @@ object SarimWebSchema {
     if (bool(m["_placeholder"])) return null
     val customPrice = num(m["customSalePrice"]).takeIf { it > 0.0 }
     val oldDebit = num(m["oldDebit"])
+    val isDel = bool(m["isDeleted"])
     return CustomerEntity(
       id = id,
       name = str(m["name"]),
@@ -691,6 +698,8 @@ object SarimWebSchema {
       totalSaleValue = num(m["totalSaleValue"]),
       totalReceived = num(m["totalReceived"]),
       editHistoryJson = mapEditHistoryFromWeb(m["editHistory"]),
+      isDeleted = isDel,
+      deletedAt = if (isDel) parseEpoch(m["deletedAt"] ?: m["updatedAt"] ?: m["createdAt"] ?: m["timestamp"], defaultEpoch = System.currentTimeMillis()) else null,
       syncPending = false,
       createdAt = parseEpoch(m["createdAt"] ?: m["timestamp"], defaultEpoch = 0L),
       updatedAt = parseEpoch(m["updatedAt"] ?: m["createdAt"] ?: m["timestamp"], defaultEpoch = 0L),
@@ -725,6 +734,7 @@ object SarimWebSchema {
   fun mapToEntity(id: String, m: Map<String, Any?>): PaymentEntityRecord? {
     if (bool(m["_placeholder"])) return null
     val opening = num(m["openingBalance"])
+    val isDel = bool(m["isDeleted"])
     return PaymentEntityRecord(
       id = id,
       name = str(m["name"]),
@@ -741,6 +751,8 @@ object SarimWebSchema {
       category = JsonCodecs.extractDisplayLabel(m["category"]),
       notes = str(m["notes"]),
       editHistoryJson = mapEditHistoryFromWeb(m["editHistory"]),
+      isDeleted = isDel,
+      deletedAt = if (isDel) parseEpoch(m["deletedAt"] ?: m["updatedAt"] ?: m["createdAt"], defaultEpoch = System.currentTimeMillis()) else null,
       syncPending = false,
       createdAt = parseEpoch(m["createdAt"] ?: m["updatedAt"], defaultEpoch = 0L),
       updatedAt = parseEpoch(m["updatedAt"] ?: m["createdAt"], defaultEpoch = 0L),
@@ -806,6 +818,7 @@ object SarimWebSchema {
         }
       }
     }.orEmpty()
+    val isDel = bool(m["isDeleted"])
     return PaymentTransactionEntity(
       id = id,
       dateEpoch = epoch,
@@ -827,6 +840,8 @@ object SarimWebSchema {
       category = m["category"]?.let { JsonCodecs.extractDisplayLabel(it).takeIf { s -> s.isNotBlank() } },
       supplierCreditAmount = num(m["supplierCreditAmount"]),
       editHistoryJson = mapEditHistoryFromWeb(m["editHistory"]),
+      isDeleted = isDel,
+      deletedAt = if (isDel) parseEpoch(m["deletedAt"] ?: m["updatedAt"] ?: epoch) else null,
       isEdited = bool(m["isEdited"]),
       editedAt = m["editedAt"]?.toString(),
       isMerged = bool(m["isMerged"]),
@@ -859,6 +874,7 @@ object SarimWebSchema {
     if (bool(m["_placeholder"])) return null
     val dateStr = str(m["date"], SarimFormat.dateInput(System.currentTimeMillis()))
     val epoch = parseEpoch(m["timestamp"] ?: m["createdAt"], dateStr)
+    val isDel = bool(m["isDeleted"])
     return ExpenseRecordEntity(
       id = id,
       name = str(m["name"]),
@@ -868,6 +884,8 @@ object SarimWebSchema {
       description = str(m["description"]),
       category = JsonCodecs.extractDisplayLabel(m["category"], "operating"),
       ledgerId = m["ledgerId"]?.toString(),
+      isDeleted = isDel,
+      deletedAt = if (isDel) parseEpoch(m["deletedAt"] ?: m["updatedAt"] ?: epoch) else null,
       isEdited = bool(m["isEdited"]),
       editedAt = m["editedAt"]?.toString(),
       isMerged = bool(m["isMerged"]),
