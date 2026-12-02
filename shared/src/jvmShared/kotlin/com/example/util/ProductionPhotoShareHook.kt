@@ -10,19 +10,44 @@ object SarimProductionCaptions {
   /** One caption row: a muted [label] on the left and a bold [value] on the right. */
   data class CaptionRow(val label: String, val value: String, val emphasized: Boolean = false)
 
-  /** Structured caption rows (Date, Gross, Container, Net and, unless redacted, Value). Never cost or profit. */
-  fun buildCaptionRows(entry: ProductionEntryEntity, privacyHidden: Boolean): List<CaptionRow> {
-    val dateLabel = entry.dateStr.ifBlank { SarimFormat.dateInput(entry.dateEpoch) }
-    return buildList {
-      add(CaptionRow("Date", dateLabel))
-      add(CaptionRow("Gross", SarimFormat.formatKg(entry.grossWeightKg)))
-      add(CaptionRow("Container", SarimFormat.formatKg(entry.containerWeightKg)))
-      add(CaptionRow("Net", SarimFormat.formatKg(entry.netWeightKg), emphasized = true))
+  /** All entries of one store on one day (returns are kept apart), shared as a single captioned unit. */
+  data class DayStoreGroup(
+    val dateLabel: String,
+    val storeKey: String,
+    val storeName: String,
+    val entries: List<ProductionEntryEntity>,
+  ) {
+    val grossWeightKg: Double get() = entries.sumOf { it.grossWeightKg }
+    val containerWeightKg: Double get() = entries.sumOf { it.containerWeightKg }
+    val netWeightKg: Double get() = entries.sumOf { it.netWeightKg }
+    val totalValue: Double get() = entries.sumOf { it.totalValue }
+  }
+
+  /** Groups entries per day per store (one or many entries each), oldest entry first inside a group. */
+  fun groupByDayAndStore(entries: List<ProductionEntryEntity>): List<DayStoreGroup> =
+    entries
+      .groupBy { Triple(it.dateStr.ifBlank { SarimFormat.dateInput(it.dateEpoch) }, it.storeKey, it.isReturn) }
+      .map { (k, list) ->
+        val sorted = list.sortedBy { it.createdAt }
+        DayStoreGroup(k.first, k.second, sorted.first().storeName.ifBlank { k.second }, sorted)
+      }
+      .sortedBy { it.entries.first().dateEpoch }
+
+  /** Structured caption rows for one group (Date, Gross, Container, Net and, unless redacted, Value). Never cost or profit. */
+  fun buildCaptionRows(group: DayStoreGroup, privacyHidden: Boolean): List<CaptionRow> =
+    buildList {
+      add(CaptionRow("Date", group.dateLabel))
+      add(CaptionRow("Gross", SarimFormat.formatKg(group.grossWeightKg)))
+      add(CaptionRow("Container", SarimFormat.formatKg(group.containerWeightKg)))
+      add(CaptionRow("Net", SarimFormat.formatKg(group.netWeightKg), emphasized = true))
       if (!privacyHidden) {
-        add(CaptionRow("Value", SarimFormat.formatRs(entry.totalValue, false, false), emphasized = true))
+        add(CaptionRow("Value", SarimFormat.formatRs(group.totalValue, false, false), emphasized = true))
       }
     }
-  }
+
+  /** Caption rows for a single entry (a group of one). */
+  fun buildCaptionRows(entry: ProductionEntryEntity, privacyHidden: Boolean): List<CaptionRow> =
+    buildCaptionRows(groupByDayAndStore(listOf(entry)).first(), privacyHidden)
 
   /** Plain-text form of [buildCaptionRows] ("Label: value"), without the business title or store name. */
   fun buildCaptionLines(entry: ProductionEntryEntity, privacyHidden: Boolean): List<String> =

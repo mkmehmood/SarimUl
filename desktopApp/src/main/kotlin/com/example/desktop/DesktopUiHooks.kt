@@ -182,27 +182,27 @@ private suspend fun shareDesktopCaptionedPhotos(
     val exportDir = File(home, "exports").apply { mkdirs() }
     val outFiles = mutableListOf<File>()
     var counter = 0
-    for (entry in entries) {
-      val uris = JsonCodecs.decodeStrings(entry.photoUrisJson)
-      if (uris.isEmpty()) continue
-      val captionRows = SarimProductionCaptions.buildCaptionRows(entry, privacyHidden)
-      val safeStore = entry.storeName.ifBlank { entry.storeKey }.replace(Regex("\\W+"), "")
-      val safeDate = entry.dateStr.ifBlank { SarimFormat.dateInput(entry.dateEpoch) }
-      for ((idx, uriStr) in uris.withIndex()) {
-        var src = decodeDesktopImage(uriStr)
-        if (src == null && resolve != null) {
-          for (key in listOf(uriStr, "prod:${entry.id}:$idx")) {
-            val resolved = resolve(key) ?: continue
-            src = decodeDesktopImage(resolved)
-            if (src != null) break
+    for (group in SarimProductionCaptions.groupByDayAndStore(entries)) {
+      val captionRows = SarimProductionCaptions.buildCaptionRows(group, privacyHidden)
+      val safeStore = group.storeName.replace(Regex("\\W+"), "")
+      for (entry in group.entries) {
+        val uris = JsonCodecs.decodeStrings(entry.photoUrisJson)
+        for ((idx, uriStr) in uris.withIndex()) {
+          var src = decodeDesktopImage(uriStr)
+          if (src == null && resolve != null) {
+            for (key in listOf(uriStr, "prod:${entry.id}:$idx")) {
+              val resolved = resolve(key) ?: continue
+              src = decodeDesktopImage(resolved)
+              if (src != null) break
+            }
           }
+          if (src == null) continue
+          val captioned = renderDesktopCaptionedImage(src, captionRows)
+          counter++
+          val outFile = File(exportDir, "production-${group.dateLabel}-${safeStore}-$counter.jpg")
+          ImageIO.write(captioned, "jpg", outFile)
+          outFiles.add(outFile)
         }
-        if (src == null) continue
-        val captioned = renderDesktopCaptionedImage(src, captionRows)
-        counter++
-        val outFile = File(exportDir, "production-${safeDate}-${safeStore}-$counter.jpg")
-        ImageIO.write(captioned, "jpg", outFile)
-        outFiles.add(outFile)
       }
     }
     require(outFiles.isNotEmpty()) {

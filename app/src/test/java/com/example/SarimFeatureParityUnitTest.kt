@@ -270,6 +270,56 @@ class SarimFeatureParityUnitTest {
   }
 
   @Test
+  fun productionPhotoShare_groupsPerDayPerStoreAndCombinesCaption() {
+    fun entry(id: String, store: String, name: String, date: String, net: Double, created: Long) = ProductionEntryEntity(
+      id = id,
+      dateEpoch = 1_750_000_000_000L,
+      storeKey = store,
+      storeName = name,
+      formulaId = "f1",
+      formulaName = "Standard",
+      grossWeightKg = net + 2.0,
+      containerWeightKg = 2.0,
+      netWeightKg = net,
+      formulaUnitsUsed = 1.0,
+      formulaUnitCost = 10000.0,
+      totalFormulaCost = 10000.0,
+      costPerKg = 200.0,
+      salePricePerKg = 400.0,
+      profitPerKg = 200.0,
+      totalValue = net * 400.0,
+      totalProfit = net * 200.0,
+      photoUrisJson = "[\"content://media/$id\"]",
+      dateStr = date,
+      createdAt = created,
+    )
+
+    val groups = SarimProductionCaptions.groupByDayAndStore(
+      listOf(
+        entry("a2", "zubair", "Zubair Store", "2025-06-15", 30.0, 2L),
+        entry("a1", "zubair", "Zubair Store", "2025-06-15", 20.0, 1L),
+        entry("b1", "gull", "Gull Store", "2025-06-15", 10.0, 3L),
+        entry("c1", "zubair", "Zubair Store", "2025-06-16", 5.0, 4L),
+      ),
+    )
+    assertEquals(3, groups.size)
+    val zubairDay = groups.first { it.storeKey == "zubair" && it.dateLabel == "2025-06-15" }
+    assertEquals(listOf("a1", "a2"), zubairDay.entries.map { it.id })
+    assertEquals(50.0, zubairDay.netWeightKg, 0.0001)
+
+    val rows = SarimProductionCaptions.buildCaptionRows(zubairDay, privacyHidden = false)
+    assertEquals("Net", rows[3].label)
+    assertTrue(rows[3].value.contains("50"))
+    assertFalse(rows.any { it.value.contains("Zubair") })
+    // A group of one behaves exactly like a single entry.
+    val single = groups.first { it.storeKey == "gull" }
+    assertEquals(
+      SarimProductionCaptions.buildCaptionRows(single, false),
+      SarimProductionCaptions.buildCaptionRows(single.entries.first(), false),
+    )
+  }
+
+  @Test
   fun appLockGuard_suppressesAndConsumesWindow() {
     val t0 = 10_000L
     AppLockGuard.consumeIfSuppressed(t0 + 1_000_000L) // reset prior state

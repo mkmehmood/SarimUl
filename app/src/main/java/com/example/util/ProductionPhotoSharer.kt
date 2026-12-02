@@ -33,29 +33,27 @@ object ProductionPhotoSharer {
   fun buildCaptionRows(entry: ProductionEntryEntity, privacyHidden: Boolean): List<SarimProductionCaptions.CaptionRow> =
     SarimProductionCaptions.buildCaptionRows(entry, privacyHidden)
 
-  /** Statement-style (Urdu, RTL) message shared with the photos: same builder as statements / SMS. */
+  /** Statement-style (Urdu, RTL) message shared with the photos: one block per store per day. */
   fun formatSummaryText(entries: List<ProductionEntryEntity>, privacyHidden: Boolean): String =
-    entries.joinToString("\n\n") { entry ->
-      val dateLabel = entry.dateStr.ifBlank { SarimFormat.dateInput(entry.dateEpoch) }
-      val storeLabel = entry.storeName.ifBlank { entry.storeKey }
+    SarimProductionCaptions.groupByDayAndStore(entries).joinToString("\n\n") { group ->
       val columns = listOf(
         PdfColumn("Item", 100f),
         PdfColumn("Value", 100f, right = true),
       )
       val rows = buildList {
-        add(listOf("Gross Weight", SarimFormat.formatKg(entry.grossWeightKg)))
-        add(listOf("Container", SarimFormat.formatKg(entry.containerWeightKg)))
-        add(listOf("Net Weight", SarimFormat.formatKg(entry.netWeightKg)))
+        add(listOf("Gross Weight", SarimFormat.formatKg(group.grossWeightKg)))
+        add(listOf("Container", SarimFormat.formatKg(group.containerWeightKg)))
+        add(listOf("Net Weight", SarimFormat.formatKg(group.netWeightKg)))
         if (!privacyHidden) {
-          add(listOf("Total Value", SarimFormat.formatRs(entry.totalValue, false, false)))
+          add(listOf("Total Value", SarimFormat.formatRs(group.totalValue, false, false)))
         }
       }
       StatementShare.buildReportText(
         title = "Production Record",
-        name = storeLabel,
+        name = group.storeName,
         phone = "",
-        dateLabel = dateLabel,
-        rangeLabel = dateLabel,
+        dateLabel = group.dateLabel,
+        rangeLabel = group.dateLabel,
         columns = columns,
         rows = rows,
         summary = emptyList(),
@@ -64,6 +62,7 @@ object ProductionPhotoSharer {
       )
     }
 
+  /** Renders every photo of each store/day group with that group's combined caption. */
   suspend fun createCaptionedFiles(
     context: Context,
     entries: List<ProductionEntryEntity>,
@@ -73,35 +72,35 @@ object ProductionPhotoSharer {
     val dir = File(context.cacheDir, "photos").apply { mkdirs() }
     val outFiles = mutableListOf<File>()
     var counter = 0
-    for (entry in entries) {
-      val uris = JsonCodecs.decodeStrings(entry.photoUrisJson)
-      if (uris.isEmpty()) continue
-      val captionRows = buildCaptionRows(entry, privacyHidden)
-      val safeStore = entry.storeName.ifBlank { entry.storeKey }.replace(Regex("\\W+"), "")
-      val safeDate = entry.dateStr.ifBlank { SarimFormat.dateInput(entry.dateEpoch) }
-      for ((idx, uriStr) in uris.withIndex()) {
-        // Direct data / URI first; then the photo store (web-synced entries hold photo keys, and
-        // Android mirrors every attached photo under "prod:<id>:<index>").
-        var src = decodeSourceBitmap(context, uriStr)
-        if (src == null && resolve != null) {
-          for (key in listOf(uriStr, "prod:${entry.id}:$idx")) {
-            val data = resolve(key) ?: continue
-            src = decodeSourceBitmap(context, data)
-            if (src != null) break
+    for (group in SarimProductionCaptions.groupByDayAndStore(entries)) {
+      val captionRows = SarimProductionCaptions.buildCaptionRows(group, privacyHidden)
+      val safeStore = group.storeName.replace(Regex("\\W+"), "")
+      for (entry in group.entries) {
+        val uris = JsonCodecs.decodeStrings(entry.photoUrisJson)
+        for ((idx, uriStr) in uris.withIndex()) {
+          // Direct data / URI first; then the photo store (web-synced entries hold photo keys, and
+          // Android mirrors every attached photo under "prod:<id>:<index>").
+          var src = decodeSourceBitmap(context, uriStr)
+          if (src == null && resolve != null) {
+            for (key in listOf(uriStr, "prod:${entry.id}:$idx")) {
+              val data = resolve(key) ?: continue
+              src = decodeSourceBitmap(context, data)
+              if (src != null) break
+            }
           }
-        }
-        if (src == null) continue
-        val captioned = renderCaptionedBitmap(src, captionRows)
-        if (captioned !== src) src.recycle()
-        counter++
-        val outFile = File(dir, "production-${safeDate}-${safeStore}-$counter.jpg")
-        runCatching {
-          FileOutputStream(outFile).use { fos ->
-            captioned.compress(Bitmap.CompressFormat.JPEG, 90, fos)
+          if (src == null) continue
+          val captioned = renderCaptionedBitmap(src, captionRows)
+          if (captioned !== src) src.recycle()
+          counter++
+          val outFile = File(dir, "production-${group.dateLabel}-${safeStore}-$counter.jpg")
+          runCatching {
+            FileOutputStream(outFile).use { fos ->
+              captioned.compress(Bitmap.CompressFormat.JPEG, 90, fos)
+            }
+            outFiles.add(outFile)
           }
-          outFiles.add(outFile)
+          captioned.recycle()
         }
-        captioned.recycle()
       }
     }
     outFiles
