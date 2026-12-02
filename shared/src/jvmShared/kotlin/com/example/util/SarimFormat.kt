@@ -149,16 +149,18 @@ object SarimFormat {
     return "Rs ${formatSouthAsian(value, decimals = 2, trimTrailingZero = true)}"
   }
 
-  /** Signed money text for entries that move money: "+ Rs 3,00,000" (in) or "− Rs 50,000" (out). */
-  fun formatSignedRs(value: Double, isPlus: Boolean, privacyHidden: Boolean = false): String {
-    val sign = if (isPlus) "+" else "−"
-    if (privacyHidden) return "$sign Rs ••••"
-    return "$sign Rs ${formatSouthAsian(abs(value), decimals = 2, trimTrailingZero = true)}"
-  }
+  /**
+   * Money text for entries that move money. Signs were removed on request: direction is shown by colour and
+   * the In/Out label, so this is "Rs 3,00,000" (Pakistani digit grouping, e.g. 1,50,399) for either direction.
+   * The [isPlus] argument is kept only so existing call sites keep compiling.
+   */
+  @Suppress("UNUSED_PARAMETER")
+  fun formatSignedRs(value: Double, isPlus: Boolean, privacyHidden: Boolean = false): String =
+    formatRs(abs(value), true, privacyHidden)
 
-  /** Signed money text where the sign comes from the value itself (>= 0 is "+", < 0 is "−"). */
+  /** Same as above for a value whose sign used to pick "+" or "−"; now just the grouped amount. */
   fun formatSignedRs(value: Double, privacyHidden: Boolean = false): String =
-    formatSignedRs(value, value >= 0.0, privacyHidden)
+    formatRs(abs(value), true, privacyHidden)
 
   fun formatKg(value: Double): String {
     return "${formatSouthAsian(value, decimals = 3, trimTrailingZero = true)} kg"
