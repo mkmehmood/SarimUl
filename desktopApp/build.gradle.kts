@@ -22,6 +22,9 @@ tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") 
       include("google-services.json")
     }
   }
+  // One source of truth for brand assets: reuse the Android fonts and logo so both apps look identical.
+  from("../app/src/main/res/font") { into("fonts") }
+  from("../app/src/main/res/drawable") { include("brand_logo.jpg") }
 }
 
 compose.desktop {

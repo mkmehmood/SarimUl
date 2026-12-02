@@ -38,6 +38,8 @@ import kotlinx.coroutines.delay
  * powered by [SarimViewModel], Skiko photo rendering, and native AWT file dialogs.
  */
 fun main() {
+  installDesktopFonts()
+  installDesktopBrandLogo()
   installDesktopPlatformUiHooks()
   application {
     val platform = remember { DesktopPlatform() }
