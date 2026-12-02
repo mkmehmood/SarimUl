@@ -37,6 +37,24 @@ Naswar dealer ledger app: customers, sales, production, payments, factory/store 
 **iOS Target Decision:**
 - **Deferred (stay on Android + Desktop `jvmShared` for now).** `shared/src/jvmShared/kotlin` relies on 58 JVM-only imports (`java.util.Locale`, `java.text.SimpleDateFormat`, `java.util.Calendar`, `java.util.Date`, `javax.crypto.*`, `org.json.*`, `java.security.*`, `java.net.*`) plus JVM-bound Room/SQLite drivers, and CI currently builds on `ubuntu-latest` without a macOS/Xcode runner. Enabling an iOS K/N target later requires migrating date/JSON/crypto helpers into `commonMain` (`kotlinx-datetime`, `kotlinx-serialization-json`, multiplatform crypto) and adding a macOS CI runner.
 
+## Parity matrix (Android vs Desktop)
+
+Everything not listed here is shared code and identical on both. Where a feature depends on an Android-only API, Desktop has the closest equivalent:
+
+| Feature | Android | Desktop equivalent |
+| --- | --- | --- |
+| Fonts, brand logo | `res/font`, `res/drawable` | Same files, copied at build time (`installDesktopFonts`, `installDesktopBrandLogo`) |
+| Camera capture | CameraX overlay | Native file chooser (`DesktopPhotoAttachmentBar`) |
+| GPS / address lookup | `LocationHelper` | Manual address entry with an explanatory message |
+| Rep map | `RepOsmMapCard` | `DesktopOsmMapCard` (same OSM tiles) |
+| PDF / share intents | `PdfExporter`, `DirectShare` | HTML/text export to `~/.sarim/exports` |
+| Push / background sync | FCM + `PendingSyncWorker` | Foreground sync on window focus + 60 s date rollover check |
+| Biometric / app unlock | `AppUnlock` | None (OS login protects the session) |
+| Google sign-in | Credential Manager | Email/password via the shared `AuthScreen` |
+| Back button | `BackHandler` | Not needed (shared nav host handles in-app back) |
+
+Pure logic with no platform imports (`ApprovalGrouping`, `RecycleBinScope`, `RemoteActivity`) lives in `shared/src/jvmShared`.
+
 ## CI
 
 | Workflow | When | What |
