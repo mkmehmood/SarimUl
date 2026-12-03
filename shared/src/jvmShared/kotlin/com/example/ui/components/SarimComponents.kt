@@ -34,6 +34,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -196,6 +197,8 @@ fun <T> SarimToggleGroup(
         val source = remember { MutableInteractionSource() }
         val (scale, corner) = rememberExpressivePress(source, restCorner = 24.dp, pressedCorner = 14.dp)
         val pillShape = RoundedCornerShape(corner)
+        val pillColor = if (isSelected) lerp(scheme.surfaceContainerHigh, accent, 0.20f) else scheme.surfaceContainerHigh.copy(alpha = 0.72f)
+        val contentColor = if (isSelected) accent.readableOn(pillColor) else palette.textMuted
         Surface(
           modifier = Modifier
             .weight(1f)
@@ -205,7 +208,7 @@ fun <T> SarimToggleGroup(
             .testTag("${testTagPrefix}_${labelOf(opt).lowercase().replace(" ", "_")}")
             .clickable(interactionSource = source, indication = LocalIndication.current) { onSelect(opt) },
           shape = pillShape,
-          color = if (isSelected) lerp(scheme.surfaceContainerHigh, accent, 0.24f) else scheme.surfaceContainerHigh.copy(alpha = 0.72f),
+          color = pillColor,
         ) {
           Box(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -217,7 +220,7 @@ fun <T> SarimToggleGroup(
             ) {
               Text(
                 text = labelOf(opt),
-                color = if (isSelected) accent else palette.textMuted,
+                color = contentColor,
                 fontSize = 12.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
@@ -228,7 +231,7 @@ fun <T> SarimToggleGroup(
                 Icon(
                   imageVector = trailingIcon,
                   contentDescription = null,
-                  tint = if (isSelected) accent else palette.textMuted,
+                  tint = contentColor,
                   modifier = Modifier.size(14.dp),
                 )
               }
@@ -396,7 +399,7 @@ fun SarimTextField(
             }
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
               if (value.isEmpty() && placeholder.isNotBlank()) {
-                Text(placeholder, color = palette.textMuted.copy(alpha = 0.65f), fontSize = SarimFieldDefaults.TextSize, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(placeholder, color = palette.textMuted, fontSize = SarimFieldDefaults.TextSize, maxLines = 1, overflow = TextOverflow.Ellipsis)
               }
               inner()
             }
@@ -907,11 +910,14 @@ fun SarimCallout(
   modifier: Modifier = Modifier,
   icon: ImageVector? = Icons.Rounded.Warning,
 ) {
+  val palette = LocalSarimPalette.current
+  val tint = toneColor.copy(alpha = 0.10f)
+  val textColor = toneColor.readableOn(tint.compositeOver(palette.surface))
   Row(
     modifier = modifier
       .fillMaxWidth()
       .clip(RoundedCornerShape(8.dp))
-      .background(toneColor.copy(alpha = 0.08f))
+      .background(tint)
       .padding(horizontal = 10.dp, vertical = 8.dp),
     horizontalArrangement = Arrangement.spacedBy(10.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -924,9 +930,9 @@ fun SarimCallout(
         .background(toneColor),
     )
     if (icon != null) {
-      Icon(icon, contentDescription = null, tint = toneColor, modifier = Modifier.size(18.dp))
+      Icon(icon, contentDescription = null, tint = textColor, modifier = Modifier.size(18.dp))
     }
-    Text(text, color = toneColor, fontSize = 12.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
+    Text(text, color = textColor, fontSize = 12.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
   }
 }
 
