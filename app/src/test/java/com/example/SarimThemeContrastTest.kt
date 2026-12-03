@@ -3,52 +3,44 @@ package com.example
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import com.example.ui.theme.DarkSarimPalette
 import com.example.ui.theme.LightSarimPalette
 import com.example.ui.theme.SarimPalette
-import com.example.ui.theme.contrastRatio
-import com.example.ui.theme.readableOn
+import kotlin.math.max
+import kotlin.math.min
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Guards WCAG AA (4.5:1) for accent text on the surfaces the UI actually draws it on, in both themes. */
+/** Guards WCAG AAA (7:1) for the palette's own colour values on every surface they are drawn on, in both themes. */
 class SarimThemeContrastTest {
-  private fun accents(p: SarimPalette) = mapOf(
-    "green" to p.green, "emerald" to p.emerald, "amber" to p.amber,
-    "red" to p.red, "purple" to p.purple, "cyan" to p.cyan,
-  )
-
-  private fun check(name: String, p: SarimPalette) {
-    accents(p).forEach { (label, accent) ->
-      // Raw accent used directly as text on cards, elevated cards and tinted cost panels.
-      val surfaces = mapOf(
-        "background" to p.background,
-        "surface" to p.surface,
-        "elevated" to p.surfaceElevated,
-        "tinted panel" to lerp(p.surfaceElevated, accent, 0.08f),
-        "callout" to accent.copy(alpha = 0.10f).compositeOver(p.surface),
-      )
-      surfaces.forEach { (surfaceName, bg) ->
-        val ratio = contrastRatio(accent, bg)
-        assertTrue("$name $label on $surfaceName = $ratio", ratio >= 4.5f)
-      }
-      // Selected-pill text goes through readableOn and must always pass, whatever the accent.
-      val pill = lerp(p.surfaceElevated, accent, 0.20f)
-      val ratio = contrastRatio(accent.readableOn(pill), pill)
-      assertTrue("$name $label on selected pill = $ratio", ratio >= 4.5f)
-    }
-    assertTrue("$name muted text", contrastRatio(p.textMuted, p.surfaceElevated) >= 4.5f)
-    assertTrue("$name primary text", contrastRatio(p.textPrimary, p.surface) >= 7f)
+  private fun ratio(a: Color, b: Color): Float {
+    val la = a.luminance()
+    val lb = b.luminance()
+    return (max(la, lb) + 0.05f) / (min(la, lb) + 0.05f)
   }
 
-  @Test fun lightThemeAccentsAreReadable() = check("light", LightSarimPalette)
-  @Test fun darkThemeAccentsAreReadable() = check("dark", DarkSarimPalette)
-
-  @Test fun readableOnFixesArbitraryAccents() {
-    listOf(Color(0xFFFFEB3B), Color(0xFF10B981), Color(0xFFEC4899), Color(0xFF3B82F6)).forEach { c ->
-      listOf(LightSarimPalette.surfaceElevated, DarkSarimPalette.surfaceElevated).forEach { bg ->
-        assertTrue(contrastRatio(c.readableOn(bg), bg) >= 4.5f)
+  private fun check(name: String, p: SarimPalette, surfaceVariant: Color) {
+    mapOf("green" to p.green, "emerald" to p.emerald, "amber" to p.amber, "red" to p.red, "purple" to p.purple, "cyan" to p.cyan)
+      .forEach { (label, accent) ->
+        mapOf(
+          "background" to p.background,
+          "surface" to p.surface,
+          "elevated" to p.surfaceElevated,
+          "tinted panel" to lerp(p.surfaceElevated, accent, 0.08f),
+          "cost card" to lerp(p.surface, accent, 0.14f),
+          "callout" to accent.copy(alpha = 0.08f).compositeOver(p.surface),
+          "selected pill" to lerp(p.surfaceElevated, accent, 0.14f),
+        ).forEach { (surfaceName, bg) ->
+          val r = ratio(accent, bg)
+          assertTrue("$name $label on $surfaceName = $r", r >= 7f)
+        }
       }
-    }
+    assertTrue("$name muted text on elevated", ratio(p.textMuted, p.surfaceElevated) >= 7f)
+    assertTrue("$name muted text on surface variant", ratio(p.textMuted, surfaceVariant) >= 7f)
+    assertTrue("$name primary text", ratio(p.textPrimary, p.surface) >= 7f)
   }
+
+  @Test fun lightThemeColoursAreReadable() = check("light", LightSarimPalette, Color(0xFFDCE5DB))
+  @Test fun darkThemeColoursAreReadable() = check("dark", DarkSarimPalette, Color(0xFF3F4943))
 }
