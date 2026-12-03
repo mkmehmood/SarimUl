@@ -7,7 +7,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -19,7 +21,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.example.data.backup.BackupNames
+import com.example.data.backup.IncomingBackup
 import com.example.data.local.DesktopDatabase
+import com.example.data.remote.NotificationTarget
 import com.example.ui.components.FailedOpsDialog
 import com.example.ui.components.FullScreenPhotoViewer
 import com.example.ui.components.GlassAlertDialog
@@ -34,16 +39,27 @@ import com.example.viewmodel.SarimDependencies
 import com.example.viewmodel.SarimViewModel
 import java.awt.event.WindowEvent
 import java.awt.event.WindowFocusListener
+import java.io.File
 import javax.imageio.ImageIO
+import javax.swing.SwingUtilities
 import kotlinx.coroutines.delay
 
 /**
  * Desktop entry point: hosts the shared Compose Multiplatform [SplashScreen], [AuthScreen],
  * and [AppShell], powered by [SarimViewModel], bundled TTF typography, Skiko photo rendering,
- * Esc/back navigation, app lock, and native AWT dialogs.
+ * Esc/back navigation, app lock, backup CLI opening, tray deep-linking, and native AWT dialogs.
  */
-fun main() {
+fun main(args: Array<String>) {
   DesktopFonts.install()
+  val initialBackupArg = args.firstOrNull { arg ->
+    val f = File(arg)
+    f.isFile && f.canRead() && BackupNames.hasBackupExtension(f.name)
+  }?.let { path ->
+    runCatching {
+      val f = File(path)
+      IncomingBackup(name = f.name, bytes = f.readBytes())
+    }.getOrNull()
+  }
   application {
     val platform = remember { DesktopPlatform() }
     val prefs = remember { DesktopPrefs() }
@@ -55,9 +71,7 @@ fun main() {
     }
     val viewModel = remember {
       installDesktopPlatformUiHooks(prefs = prefs, cloud = cloud)
-      SarimPlatformUiHooks.onPasteResetLink = { link ->
-        // Initialized below once viewModel is constructed.
-      }
+      SarimPlatformUiHooks.onPasteResetLink = { _ -> }
       SarimViewModel(
         SarimDependencies(
           dao = DesktopDatabase.getInstance().dao(),
@@ -65,8 +79,13 @@ fun main() {
           cloud = cloud,
           platform = platform,
         ),
-      )
+      ).also { vm ->
+        platform.setBackgroundSyncHandler { vm.syncDataNow() }
+      }
     }
+    var pendingBackupImport by remember { mutableStateOf(initialBackupArg) }
+    var pendingTrayTarget by remember { mutableStateOf<NotificationTarget?>(null) }
+
     DisposableEffect(viewModel) {
       SarimPlatformUiHooks.onPasteResetLink = { link -> viewModel.onPasswordResetLink(link) }
       onDispose {
@@ -83,6 +102,20 @@ fun main() {
     }
     LaunchedEffect(authUser?.uid) {
       viewModel.onFirebaseAuthChanged(authUser)
+    }
+    LaunchedEffect(pendingBackupImport, state.isAuthenticated, state.showSplash, state.isLockedByFingerprint) {
+      val file = pendingBackupImport
+      if (file != null && state.isAuthenticated && !state.showSplash && !state.isLockedByFingerprint) {
+        viewModel.openBackupImport(file)
+        pendingBackupImport = null
+      }
+    }
+    LaunchedEffect(pendingTrayTarget, state.isAuthenticated, state.showSplash, state.isLockedByFingerprint) {
+      val target = pendingTrayTarget
+      if (target != null && state.isAuthenticated && !state.showSplash && !state.isLockedByFingerprint) {
+        viewModel.openNotificationTarget(target)
+        pendingTrayTarget = null
+      }
     }
     LaunchedEffect(Unit) {
       while (true) {
@@ -124,6 +157,14 @@ fun main() {
       },
     ) {
       DisposableEffect(window, viewModel) {
+        platform.setNotificationClickHandler { target ->
+          SwingUtilities.invokeLater {
+            window.isMinimized = false
+            window.toFront()
+            window.requestFocus()
+            pendingTrayTarget = target
+          }
+        }
         val listener = object : WindowFocusListener {
           override fun windowGainedFocus(e: WindowEvent?) {
             viewModel.onAppForegroundChanged(true)

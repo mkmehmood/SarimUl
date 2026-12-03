@@ -2,25 +2,25 @@ package com.example.desktop
 
 import com.example.data.model.HapticIntensity
 import com.example.data.model.SoundIntensity
+import com.example.data.remote.NotificationTarget
 import com.example.data.remote.RemoteActivityAlert
 import com.example.util.AppLockGuard
 import com.example.util.DayInvoiceData
-import com.example.util.InvoiceLine
-import com.example.util.PdfColumn
 import com.example.util.ReportSpec
 import com.example.util.SarimActionClassifier
 import com.example.util.SarimFormat
 import com.example.util.StatementFormat
 import com.example.util.StatementKind
+import com.example.util.StatementLayout
 import com.example.util.StatementSpec
 import com.example.util.StatementTextBuilder
 import com.example.util.StatementTotals
+import com.example.util.toInternationalDigits
 import com.example.viewmodel.SarimPlatform
 import java.awt.BasicStroke
 import java.awt.Color as AwtColor
 import java.awt.Desktop
 import java.awt.Font as AwtFont
-import java.awt.GradientPaint
 import java.awt.Graphics2D
 import java.awt.GraphicsEnvironment
 import java.awt.LinearGradientPaint
@@ -30,9 +30,9 @@ import java.awt.RenderingHints
 import java.awt.SystemTray
 import java.awt.Toolkit
 import java.awt.TrayIcon
+import java.awt.datatransfer.StringSelection
 import java.awt.geom.Arc2D
 import java.awt.geom.Ellipse2D
-import java.awt.geom.Path2D
 import java.awt.geom.Point2D
 import java.awt.geom.RoundRectangle2D
 import java.awt.image.BufferedImage
@@ -45,7 +45,11 @@ import java.util.Locale
 import java.util.Properties
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.imageio.ImageIO
-import kotlin.math.abs
+import javax.sound.sampled.AudioFormat
+import javax.sound.sampled.AudioSystem
+import javax.sound.sampled.DataLine
+import javax.sound.sampled.SourceDataLine
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -53,6 +57,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -76,6 +81,12 @@ class DesktopPlatform(
   @Volatile private var cachedOnline: Boolean = connectivityProbe?.invoke() ?: true
   @Volatile private var trayIcon: TrayIcon? = null
   @Volatile private var trayAttempted: Boolean = false
+  @Volatile private var lastNotificationTarget: NotificationTarget? = null
+  @Volatile private var notificationClickHandler: ((NotificationTarget) -> Unit)? = null
+  @Volatile private var backgroundSyncEnabled: Boolean = false
+  @Volatile private var backgroundSyncHandler: (suspend () -> Unit)? = null
+  private var backgroundSyncJob: Job? = null
+  @Volatile private var soundSetting: SoundIntensity = SoundIntensity.STANDARD
   private val trayLock = Any()
 
   init {
@@ -133,9 +144,45 @@ class DesktopPlatform(
     }
   }
 
-  override fun setBackgroundSyncEnabled(enabled: Boolean) {}
+  fun setBackgroundSyncHandler(handler: suspend () -> Unit) {
+    backgroundSyncHandler = handler
+  }
+
+  fun setNotificationClickHandler(handler: (NotificationTarget) -> Unit) {
+    notificationClickHandler = handler
+  }
+
+  override fun setBackgroundSyncEnabled(enabled: Boolean) {
+    backgroundSyncEnabled = enabled
+    backgroundSyncJob?.cancel()
+    backgroundSyncJob = if (enabled) {
+      scope.launch {
+        while (isActive) {
+          delay(120_000L)
+          if (backgroundSyncEnabled && isNetworkConnected()) {
+            runCatching { backgroundSyncHandler?.invoke() }
+          }
+        }
+      }
+    } else {
+      null
+    }
+  }
+
+  override fun enqueueBackgroundSync() {
+    if (!backgroundSyncEnabled || !isNetworkConnected()) return
+    scope.launch {
+      runCatching { backgroundSyncHandler?.invoke() }
+    }
+  }
 
   override fun showRemoteActivityNotifications(alerts: List<RemoteActivityAlert>) {
+    alerts.firstOrNull { it.targetKey.isNotBlank() }?.let { first ->
+      lastNotificationTarget = NotificationTarget(
+        k = first.targetKey,
+        id = first.targetId,
+      )
+    }
     alerts.forEach { alert ->
       postDesktopNotification(
         title = alert.title,
@@ -177,7 +224,12 @@ class DesktopPlatform(
             g.fillOval(1, 1, 14, 14)
             g.dispose()
           }
-          val ti = TrayIcon(img, "Sarim — Gull & Zubair").apply { isImageAutoSize = true }
+          val ti = TrayIcon(img, "Sarim — Gull & Zubair").apply {
+            isImageAutoSize = true
+            addActionListener {
+              lastNotificationTarget?.let { t -> notificationClickHandler?.invoke(t) }
+            }
+          }
           runCatching {
             SystemTray.getSystemTray().add(ti)
             trayIcon = ti
@@ -190,10 +242,22 @@ class DesktopPlatform(
   }
 
   override suspend fun currentLocationOrNull(): Pair<Double, Double>? = null
-  override fun tapFeedback() {}
-  override fun updateFeedbackSettings(haptic: HapticIntensity, sound: SoundIntensity) {}
+
+  override fun tapFeedback() {
+    val activeSound = soundSetting
+    if (activeSound == SoundIntensity.MUTED) return
+    scope.launch {
+      playDesktopTone(activeSound)
+    }
+  }
+
+  override fun updateFeedbackSettings(haptic: HapticIntensity, sound: SoundIntensity) {
+    soundSetting = sound
+  }
 
   override fun release() {
+    backgroundSyncJob?.cancel()
+    backgroundSyncJob = null
     networkCallbacks.clear()
     scope.cancel()
     synchronized(trayLock) {
@@ -249,10 +313,52 @@ class DesktopPlatform(
 
   override fun triggerSoundTest(intensity: SoundIntensity): String {
     if (intensity == SoundIntensity.MUTED) return "Sound muted"
+    if (playDesktopTone(intensity)) {
+      return "Played desktop chime (${intensity.label})"
+    }
+    if (!GraphicsEnvironment.isHeadless()) {
+      val beeped = runCatching {
+        Toolkit.getDefaultToolkit().beep()
+        true
+      }.getOrDefault(false)
+      if (beeped) return "Played system alert beep (${intensity.label})"
+    }
+    return "Audio output unavailable on this system (${intensity.label} saved)"
+  }
+
+  private fun playDesktopTone(intensity: SoundIntensity): Boolean {
+    val amplitude = when (intensity) {
+      SoundIntensity.MUTED -> return false
+      SoundIntensity.SOFT -> 0.14
+      SoundIntensity.STANDARD -> 0.30
+      SoundIntensity.LOUD -> 0.55
+      SoundIntensity.EXTREME -> 0.85
+    }
     return runCatching {
-      Toolkit.getDefaultToolkit().beep()
-      "Played desktop system chime (${intensity.label})"
-    }.getOrElse { "Audio output unavailable on this system" }
+      val sampleRate = 44_100f
+      val durationMs = 55
+      val samples = ((sampleRate * durationMs) / 1000f).roundToInt().coerceAtLeast(1)
+      val buffer = ByteArray(samples * 2)
+      val freqHz = 880.0
+      for (i in 0 until samples) {
+        val env = sin(PI * i / samples)
+        val wave = sin(2.0 * PI * freqHz * i / sampleRate) * amplitude * env
+        val pcm = (wave * Short.MAX_VALUE).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+        buffer[i * 2] = (pcm and 0xFF).toByte()
+        buffer[i * 2 + 1] = ((pcm ushr 8) and 0xFF).toByte()
+      }
+      val format = AudioFormat(sampleRate, 16, 1, true, false)
+      val info = DataLine.Info(SourceDataLine::class.java, format)
+      if (!AudioSystem.isLineSupported(info)) return@runCatching false
+      val line = AudioSystem.getLine(info) as SourceDataLine
+      line.open(format, buffer.size)
+      line.start()
+      line.write(buffer, 0, buffer.size)
+      line.drain()
+      line.stop()
+      line.close()
+      true
+    }.getOrDefault(false)
   }
 
   override fun shareTextFile(fileName: String, mimeType: String, title: String, content: String): Boolean {
@@ -262,7 +368,8 @@ class DesktopPlatform(
   }
 
   override fun sendReport(spec: ReportSpec, format: String): String? {
-    val generated = spec.generatedLabel ?: SarimFormat.formatDate(System.currentTimeMillis())
+    val now = System.currentTimeMillis()
+    val generated = spec.generatedLabel ?: SarimFormat.formatDate(now)
     if (format == StatementFormat.WHATSAPP_TEXT || format == StatementFormat.SMS) {
       val text = StatementTextBuilder.buildReportText(
         title = spec.title,
@@ -279,30 +386,44 @@ class DesktopPlatform(
       return shareTextMessage(spec.fileBase, spec.phone, text)
     }
     val safeName = spec.fileBase.replace(Regex("[^A-Za-z0-9_.\\-]"), "_")
+    val exportsDir = File(home, "exports").apply { mkdirs() }
+    val pdfSpec = DesktopPdfSpec(
+      fileBaseName = safeName,
+      title = spec.title,
+      rangeLabel = spec.rangeLabel,
+      accent = spec.accent,
+      infoLeft = buildList {
+        add("Name" to spec.name)
+        if (spec.phone.isNotBlank() && spec.phone != "N/A") add("Phone" to spec.phone)
+      },
+      generated = generated.substringBefore(" at "),
+      footerStamp = generated,
+      columns = spec.columns.map { if (it.right) it.copy(bold = true) else it },
+      rows = spec.rows,
+      totals = StatementTotals(
+        fill = 0xF5F7FA,
+        kv = spec.summary.filter { it.second.isNotBlank() },
+        closingKv = if (spec.closingLabel.isNotBlank() || spec.closingValue.isNotBlank()) spec.closingLabel to spec.closingValue else null,
+      ),
+      emptyText = "No records for this period.",
+    )
     if (format == StatementFormat.IMAGE_WHATSAPP) {
-      val png = renderTableReportPng(
-        fileBase = safeName,
-        title = spec.title,
-        rangeLabel = spec.rangeLabel,
-        accentRgb = spec.accent,
-        infoLeft = listOfNotNull("Name" to spec.name, spec.phone.takeIf { it.isNotBlank() }?.let { "Phone" to it }),
-        infoRight = listOf("Generated" to generated),
-        columns = spec.columns,
-        rows = spec.rows,
-        openingRow = false,
-        totals = StatementTotals(
-          fill = 0xECFDF5,
-          kv = spec.summary,
-          closingKv = spec.closingLabel to spec.closingValue,
-        ),
-      ).getOrElse { return it.localizedMessage ?: "Unable to render report image." }
-      openLocalFile(png)
-      if (!spec.phone.isBlank()) openWhatsAppChat(spec.phone)
+      val imgs = DesktopPdfWriter.createTableJpegs(exportsDir, pdfSpec, safeName)
+        .getOrElse { return it.localizedMessage ?: "Unable to render report images." }
+      openLocalFile(if (imgs.size == 1) imgs.first() else exportsDir)
+      if (spec.phone.isNotBlank()) openWhatsAppChat(spec.phone)
       return null
     }
-    val html = buildReportHtml(spec, generated)
-    val file = writeExportFile("$safeName.html", html) ?: return "Unable to write report export."
-    openLocalFile(file)
+    val pdfFile = DesktopPdfWriter.createTablePdf(exportsDir, pdfSpec).getOrElse {
+      val html = buildReportHtml(spec, generated)
+      val htmlFile = writeExportFile("$safeName.html", html) ?: return "Unable to write report export."
+      openLocalFile(htmlFile)
+      if (format == StatementFormat.PDF_WHATSAPP && spec.phone.isNotBlank()) {
+        openWhatsAppChat(spec.phone)
+      }
+      return null
+    }
+    openLocalFile(pdfFile)
     if (format == StatementFormat.PDF_WHATSAPP && spec.phone.isNotBlank()) {
       openWhatsAppChat(spec.phone)
     }
@@ -325,66 +446,50 @@ class DesktopPlatform(
       )
       return shareTextMessage(safeName, spec.phone, text)
     }
-    val accent = spec.accent ?: when (spec.kind) {
-      StatementKind.CUSTOMER -> 0x28A745
-      StatementKind.REP -> 0x4F46E5
-      StatementKind.ENTITY -> 0x007AC8
-    }
     val isEntity = spec.kind == StatementKind.ENTITY
-    val isRep = spec.kind == StatementKind.REP
-    val columns = if (isEntity) listOf(
-      PdfColumn("Date", 62f, center = true),
-      PdfColumn("Description", 156f),
-      PdfColumn("Type", 37f, center = true, bold = true, colorFor = { entityTypeColor(it) }),
-      PdfColumn("Payment OUT", 79f, right = true, bold = true, color = 0xDC3545),
-      PdfColumn("Payment IN", 79f, right = true, bold = true, color = 0x28A745),
-      PdfColumn("Running Balance", 85f, center = true, bold = true, colorFor = { entityBalanceColor(it) }),
-    ) else listOf(
-      PdfColumn("Date", 62f, center = true),
-      PdfColumn("Type", 62f, center = true, bold = true, colorFor = { typeColor(it) }),
-      PdfColumn("Details", if (isRep) 147f else 176f),
-      PdfColumn("Debit (Sale)", if (isRep) 76f else 68f, right = true, bold = true, color = 0xDC3545),
-      PdfColumn("Credit (Rcvd)", if (isRep) 76f else 68f, right = true, bold = true, color = 0x28A745),
-      PdfColumn("Balance", if (isRep) 74f else 68f, center = true, bold = true, colorFor = { saleBalanceColor(it) }),
+    val accent = spec.accent ?: StatementLayout.accentRgb(spec.kind)
+    val columns = StatementLayout.columnsFor(spec.kind)
+    val rows = StatementLayout.rowsFor(spec)
+    val exportsDir = File(home, "exports").apply { mkdirs() }
+    val pdfSpec = DesktopPdfSpec(
+      fileBaseName = safeName,
+      title = spec.kind.pdfTitle,
+      rangeLabel = spec.rangeLabel,
+      accent = accent,
+      infoLeft = spec.infoLeft.ifEmpty {
+        listOfNotNull("Name" to spec.name, spec.phone.takeIf { it.isNotBlank() }?.let { "Phone" to it })
+      },
+      infoRight = spec.infoRight,
+      generated = generated,
+      footerStamp = "$generated at ${SarimFormat.formatClock(now)}",
+      sectionLabel = if (isEntity) "PAYMENT TRANSACTIONS" else "INDIVIDUAL TRANSACTIONS",
+      columns = columns,
+      rows = rows,
+      openingRow = spec.hasPrior,
+      totals = spec.totals ?: StatementTotals(
+        fill = 0xECFDF5,
+        kv = spec.summary,
+        closingKv = spec.closingLabel to spec.closingValue,
+      ),
+      emptyText = if (isEntity) "No payment transactions recorded for this period." else "No sales recorded for this period.",
     )
-    val rows = spec.lines.map { l ->
-      val opening = l.type == "OPENING"
-      if (isEntity) {
-        val type = when (l.type) {
-          "PAYMENT_IN" -> "IN"
-          "PAYMENT_OUT" -> "OUT"
-          "OPENING" -> "\u2014"
-          else -> l.type
-        }
-        listOf(l.date, l.details, type, l.debit, l.credit, l.balance)
-      } else {
-        listOf(l.date, if (opening) "\u2014" else l.type, l.details, l.debit, l.credit, l.balance)
-      }
-    }
     if (format == StatementFormat.IMAGE_WHATSAPP) {
-      val png = renderTableReportPng(
-        fileBase = safeName,
-        title = spec.kind.pdfTitle,
-        rangeLabel = spec.rangeLabel,
-        accentRgb = accent,
-        infoLeft = spec.infoLeft.ifEmpty { listOfNotNull("Name" to spec.name, spec.phone.takeIf { it.isNotBlank() }?.let { "Phone" to it }) },
-        infoRight = spec.infoRight,
-        columns = columns,
-        rows = rows,
-        openingRow = spec.hasPrior,
-        totals = spec.totals ?: StatementTotals(
-          fill = 0xECFDF5,
-          kv = spec.summary,
-          closingKv = spec.closingLabel to spec.closingValue,
-        ),
-      ).getOrElse { return it.localizedMessage ?: "Unable to render statement image." }
-      openLocalFile(png)
+      val imgs = DesktopPdfWriter.createTableJpegs(exportsDir, pdfSpec, safeName)
+        .getOrElse { return it.localizedMessage ?: "Unable to render statement images." }
+      openLocalFile(if (imgs.size == 1) imgs.first() else exportsDir)
       if (spec.phone.isNotBlank()) openWhatsAppChat(spec.phone)
       return null
     }
-    val html = buildStatementHtml(spec, generated)
-    val file = writeExportFile("$safeName.html", html) ?: return "Unable to write statement export."
-    openLocalFile(file)
+    val pdfFile = DesktopPdfWriter.createTablePdf(exportsDir, pdfSpec).getOrElse {
+      val html = buildStatementHtml(spec, generated)
+      val htmlFile = writeExportFile("$safeName.html", html) ?: return "Unable to write statement export."
+      openLocalFile(htmlFile)
+      if (format == StatementFormat.PDF_WHATSAPP && spec.phone.isNotBlank()) {
+        openWhatsAppChat(spec.phone)
+      }
+      return null
+    }
+    openLocalFile(pdfFile)
     if (format == StatementFormat.PDF_WHATSAPP && spec.phone.isNotBlank()) {
       openWhatsAppChat(spec.phone)
     }
@@ -414,6 +519,11 @@ class DesktopPlatform(
   }
 
   private fun shareTextMessage(baseName: String, phone: String, text: String): String? {
+    runCatching {
+      if (!GraphicsEnvironment.isHeadless()) {
+        Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
+      }
+    }
     val file = writeExportFile("${baseName}_message.txt", text)
     val digits = whatsappDigits(phone)
     if (digits != null) {
@@ -445,42 +555,7 @@ class DesktopPlatform(
     }
   }
 
-  private fun whatsappDigits(phone: String?): String? {
-    val digits = phone.orEmpty().filter { it.isDigit() }.let { if (it.startsWith("0")) "92" + it.drop(1) else it }
-    return digits.takeIf { it.length in 8..15 }
-  }
-
-  private fun typeColor(t: String): Int? {
-    var c: Int? = null
-    if (t.contains("CASH")) c = 0x28A745
-    if (t.contains("CREDIT")) c = 0xC86400
-    if (t.contains("COLLECTION")) c = 0x28A745
-    if (t.contains("PARTIAL")) c = 0xC86400
-    if (t.contains("OLD DEBT")) c = 0xDC3545
-    if (t.contains("MONEY OUT")) c = 0xDC3545
-    return c
-  }
-
-  private fun saleBalanceColor(t: String): Int = when {
-    t == "SETTLED" -> 0x646464
-    t.contains("OVERPAID") -> 0x28A745
-    else -> 0xDC3545
-  }
-
-  private fun entityTypeColor(t: String): Int = when (t) {
-    "OUT" -> 0xDC3545
-    "CR" -> 0xC86400
-    else -> 0x28A745
-  }
-
-  private fun entityBalanceColor(t: String): Int = when {
-    t.contains("SETTLED") -> 0x646464
-    t.contains("OWE") -> 0xDC3545
-    else -> 0x28A745
-  }
-
-  private fun awtColor(rgbInt: Int, alpha: Int = 255): AwtColor =
-    AwtColor((rgbInt ushr 16) and 0xFF, (rgbInt ushr 8) and 0xFF, rgbInt and 0xFF, alpha.coerceIn(0, 255))
+  private fun whatsappDigits(phone: String?): String? = toInternationalDigits(phone).takeIf { it.isNotEmpty() }
 
   private fun loadBrandLogo(): BufferedImage? = runCatching {
     DesktopPlatform::class.java.getResourceAsStream("/brand_logo.jpg")?.use { ImageIO.read(it) }
@@ -509,228 +584,6 @@ class DesktopPlatform(
       out += line
     }
     return out.ifEmpty { listOf("") }
-  }
-
-  /** Renders a crisp high-DPI PNG statement / tabular report image using the bundled fonts & brand card. */
-  private fun renderTableReportPng(
-    fileBase: String,
-    title: String,
-    rangeLabel: String,
-    accentRgb: Int,
-    infoLeft: List<Pair<String, String>>,
-    infoRight: List<Pair<String, String>>,
-    columns: List<PdfColumn>,
-    rows: List<List<String>>,
-    openingRow: Boolean,
-    totals: StatementTotals?,
-  ): Result<File> = runCatching {
-    val pageW = 1120
-    val marginX = 48f
-    val availW = pageW - 2 * marginX
-    val rawSum = columns.sumOf { it.width.toDouble() }.toFloat().coerceAtLeast(1f)
-    val colW = columns.map { it.width * availW / rawSum }
-    val padX = 12f
-    val padY = 10f
-    val headFont = DesktopFonts.plusJakarta(14f, bold = true)
-    val bodyFont = DesktopFonts.plusJakarta(13f, bold = false)
-    val boldBodyFont = DesktopFonts.plusJakarta(13f, bold = true)
-
-    val scratch = BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics()
-    val wrappedRows: List<List<List<String>>>
-    val rowHeights: List<Float>
-    val headLines: List<List<String>>
-    val headH: Float
-    try {
-      headLines = columns.mapIndexed { i, c -> wrapAwt(c.title, scratch, headFont, max(24f, colW[i] - 2 * padX)) }
-      headH = (headLines.maxOfOrNull { it.size } ?: 1) * 18f + 2 * padY
-      wrappedRows = rows.map { row ->
-        columns.indices.map { ci ->
-          val txt = row.getOrElse(ci) { "" }
-          val f = if (columns[ci].bold) boldBodyFont else bodyFont
-          wrapAwt(txt, scratch, f, max(20f, colW[ci] - 2 * padX))
-        }
-      }
-      rowHeights = wrappedRows.map { cells ->
-        (cells.maxOfOrNull { it.size } ?: 1) * 17f + 2 * padY
-      }
-    } finally {
-      scratch.dispose()
-    }
-
-    val bannerH = 116f
-    val infoRows = max(infoLeft.size, infoRight.size)
-    val infoH = if (infoRows > 0) infoRows * 24f + 24f else 16f
-    val summaryLinesCount = (totals?.kv?.size ?: 0) +
-      (if (totals?.closingKv != null) 1 else 0) +
-      (listOfNotNull(totals?.top, totals?.left, totals?.right, totals?.closing).size)
-    val summaryH = if (summaryLinesCount > 0) 36f + summaryLinesCount * 24f else 0f
-    val tableH = headH + rowHeights.sum().coerceAtLeast(50f)
-    val totalH = (bannerH + infoH + tableH + summaryH + 64f).roundToInt().coerceAtLeast(360)
-
-    val bmp = BufferedImage(pageW, totalH, BufferedImage.TYPE_INT_RGB)
-    val g = bmp.createGraphics()
-    try {
-      g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-      g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
-      g.color = AwtColor.WHITE
-      g.fillRect(0, 0, pageW, totalH)
-
-      // Banner
-      val accent = awtColor(accentRgb)
-      g.color = accent
-      g.fillRect(0, 0, pageW, bannerH.roundToInt())
-      loadBrandLogo()?.let { logo ->
-        val lh = 76
-        val lw = (lh.toFloat() * logo.width / logo.height).roundToInt().coerceIn(48, 120)
-        g.drawImage(logo, marginX.roundToInt(), 20, lw, lh, null)
-      }
-      val titleFont = DesktopFonts.cinzel(24f, bold = true)
-      g.font = titleFont
-      g.color = AwtColor.WHITE
-      val tW = g.fontMetrics.stringWidth(title)
-      g.drawString(title, (pageW - tW) / 2, 54)
-      val subFont = DesktopFonts.plusJakarta(13.5f, bold = true)
-      g.font = subFont
-      val subTxt = "GULL AND ZUBAIR NASWAR DEALERS  \u2022  $rangeLabel"
-      val sW = g.fontMetrics.stringWidth(subTxt)
-      g.drawString(subTxt, (pageW - sW) / 2, 84)
-
-      var y = bannerH + 18f
-      g.font = bodyFont
-      for (i in 0 until infoRows) {
-        infoLeft.getOrNull(i)?.let { (k, v) ->
-          g.color = AwtColor(90, 95, 105)
-          g.font = boldBodyFont
-          g.drawString("$k:", marginX.roundToInt(), y.roundToInt())
-          val kw = g.fontMetrics.stringWidth("$k: ")
-          g.color = AwtColor(20, 25, 35)
-          g.font = bodyFont
-          g.drawString(v, (marginX + kw).roundToInt(), y.roundToInt())
-        }
-        infoRight.getOrNull(i)?.let { (k, v) ->
-          val full = "$k: $v"
-          g.color = AwtColor(20, 25, 35)
-          val w = g.fontMetrics.stringWidth(full)
-          g.drawString(full, (pageW - marginX - w).roundToInt(), y.roundToInt())
-        }
-        y += 24f
-      }
-      y += 6f
-
-      // Header row
-      g.color = if (openingRow) AwtColor(220, 235, 255) else accent
-      g.fillRect(marginX.roundToInt(), y.roundToInt(), availW.roundToInt(), headH.roundToInt())
-      g.font = headFont
-      g.color = if (openingRow) AwtColor(30, 80, 160) else AwtColor.WHITE
-      var x = marginX
-      columns.forEachIndexed { ci, col ->
-        val cw = colW[ci]
-        headLines[ci].forEachIndexed { li, line ->
-          val ly = y + padY + 13f + li * 18f
-          val lw = g.fontMetrics.stringWidth(line)
-          val lx = when {
-            col.right -> x + cw - padX - lw
-            col.center -> x + (cw - lw) / 2f
-            else -> x + padX
-          }
-          g.drawString(line, lx, ly)
-        }
-        x += cw
-      }
-      y += headH
-
-      // Body rows
-      if (wrappedRows.isEmpty()) {
-        g.color = AwtColor(100, 110, 125)
-        g.font = bodyFont
-        g.drawString("No transactions recorded for this period.", marginX, y + 28f)
-        y += 48f
-      } else {
-        wrappedRows.forEachIndexed { ri, cells ->
-          val rh = rowHeights[ri]
-          val isOpen = openingRow && ri == 0
-          g.color = when {
-            isOpen -> AwtColor(220, 235, 255)
-            ri % 2 == 1 -> AwtColor(248, 250, 252)
-            else -> AwtColor.WHITE
-          }
-          g.fillRect(marginX.roundToInt(), y.roundToInt(), availW.roundToInt(), rh.roundToInt())
-          var cx = marginX
-          columns.forEachIndexed { ci, col ->
-            val cw = colW[ci]
-            val rawCell = rows[ri].getOrElse(ci) { "" }
-            val fontToUse = if (isOpen || col.bold) boldBodyFont else bodyFont
-            g.font = fontToUse
-            val fnColor = col.colorFor?.invoke(rawCell)
-            val fixedColor = col.color
-            val textColor = when {
-              isOpen -> AwtColor(30, 80, 160)
-              fnColor != null -> awtColor(fnColor)
-              fixedColor != null -> awtColor(fixedColor)
-              else -> AwtColor(35, 40, 48)
-            }
-            g.color = textColor
-            cells[ci].forEachIndexed { li, line ->
-              val ly = y + padY + 12f + li * 17f
-              val lw = g.fontMetrics.stringWidth(line)
-              val lx = when {
-                col.right -> cx + cw - padX - lw
-                col.center -> cx + (cw - lw) / 2f
-                else -> cx + padX
-              }
-              g.drawString(line, lx, ly)
-            }
-            cx += cw
-          }
-          g.color = AwtColor(210, 218, 226)
-          g.drawLine(marginX.roundToInt(), (y + rh).roundToInt(), (marginX + availW).roundToInt(), (y + rh).roundToInt())
-          y += rh
-        }
-      }
-
-      // Totals box
-      if (totals != null && summaryLinesCount > 0) {
-        y += 14f
-        val boxH = summaryH - 12f
-        g.color = awtColor(totals.fill)
-        g.fillRoundRect(marginX.roundToInt(), y.roundToInt(), availW.roundToInt(), boxH.roundToInt(), 14, 14)
-        g.color = accent
-        g.stroke = BasicStroke(2f)
-        g.drawRoundRect(marginX.roundToInt(), y.roundToInt(), availW.roundToInt(), boxH.roundToInt(), 14, 14)
-        var sy = y + 26f
-        val stList = listOfNotNull(totals.top, totals.left, totals.right)
-        stList.forEach { st ->
-          g.color = awtColor(st.color)
-          g.font = boldBodyFont
-          g.drawString(st.text, (marginX + 16f).roundToInt(), sy.roundToInt())
-          sy += 24f
-        }
-        totals.closing?.let { cl ->
-          g.color = awtColor(cl.color)
-          g.font = DesktopFonts.plusJakarta(15f, bold = true)
-          g.drawString(cl.text, (marginX + 16f).roundToInt(), sy.roundToInt())
-          sy += 24f
-        }
-        totals.kv.forEach { (k, v) ->
-          g.color = AwtColor(35, 45, 58)
-          g.font = boldBodyFont
-          g.drawString("$k: $v", (marginX + 16f).roundToInt(), sy.roundToInt())
-          sy += 24f
-        }
-        totals.closingKv?.let { (k, v) ->
-          g.color = accent
-          g.font = DesktopFonts.plusJakarta(15f, bold = true)
-          g.drawString("$k: $v", (marginX + 16f).roundToInt(), sy.roundToInt())
-        }
-      }
-    } finally {
-      g.dispose()
-    }
-
-    val dir = File(home, "exports").apply { mkdirs() }
-    val outFile = File(dir, "$fileBase.png")
-    ImageIO.write(bmp, "png", outFile)
-    outFile
   }
 
   /** Renders the daily invoice PNG mirroring Android [StatementShare.renderInvoicePng] at 2x DPI. */

@@ -30,6 +30,7 @@ import com.example.data.backup.RestoreSummary
 import com.example.data.backup.SarimBackupCrypto
 import com.example.data.backup.SarimBackupService
 import com.example.data.model.HapticIntensity
+import com.example.data.model.RecycleBinScope
 import com.example.data.model.SoundIntensity
 import com.example.data.model.StandaloneScreen
 import com.example.data.remote.DbQuotaStats
@@ -392,15 +393,23 @@ fun RecycleBinScreen(
   viewModel: SarimViewModel,
 ) {
   val palette = LocalSarimPalette.current
-  val filterOptions = listOf("All Tabs", "Sales Tab", "Rep Tab", "Manufacturing Tab", "Calculator Tab", "Factory Tab", "Payments Tab", "Daily Ledger", "Formula Store")
+  val filterOptions = remember(state.activeRoles) {
+    RecycleBinScope.allowedFilterOptions(state.activeRoles)
+  }
   var selectedFilter by remember { mutableStateOf("All Tabs") }
+  LaunchedEffect(filterOptions) {
+    if (selectedFilter !in filterOptions) selectedFilter = "All Tabs"
+  }
 
   LaunchedEffect(Unit) { viewModel.refreshDiagnostics() }
 
   val scope = rememberCoroutineScope()
-  val items = remember(state.recycleBinItems, selectedFilter) {
-    if (selectedFilter == "All Tabs") state.recycleBinItems
-    else state.recycleBinItems.filter { it.tabCategory == selectedFilter }
+  val roleAllowedItems = remember(state.recycleBinItems, state.activeRoles) {
+    state.recycleBinItems.filter { RecycleBinScope.isCategoryAllowed(it.tabCategory, state.activeRoles) }
+  }
+  val items = remember(roleAllowedItems, selectedFilter) {
+    if (selectedFilter == "All Tabs") roleAllowedItems
+    else roleAllowedItems.filter { it.tabCategory == selectedFilter }
   }
 
   Column(
@@ -412,7 +421,7 @@ fun RecycleBinScreen(
   ) {
     SarimCard {
       Text(
-        "${state.recycleBinItems.size} deleted records (kept for 90 days)",
+        "${roleAllowedItems.size} deleted records (kept for 90 days)",
         color = palette.textMuted,
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
@@ -480,13 +489,15 @@ fun RecycleBinScreen(
                   Text(rec.title, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                   Text("${rec.subtitle} · Deleted ${SarimFormat.formatDate(rec.deletedAt)}", color = palette.textMuted, fontSize = 11.5.sp)
                 }
-                Text(rec.amountText, color = palette.red, style = TabularNumberStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold))
+                val displayAmount = RecycleBinScope.redactRecycleAmount(rec.amountText, state.hideMoneyFigures)
+                Text(displayAmount, color = palette.red, style = TabularNumberStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold))
               }
               Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SarimSecondaryButton(
                   text = "Restore",
                   modifier = Modifier.weight(1f),
                   onClick = {
+                    val displayAmount = RecycleBinScope.redactRecycleAmount(rec.amountText, state.hideMoneyFigures)
                     scope.launch {
                       val preview = viewModel.syncRepo.previewRecycleRestore(rec)
                       val blocked = preview.blockedReason
@@ -503,7 +514,7 @@ fun RecycleBinScreen(
                       } else {
                         val body = buildString {
                           append("Restore ${rec.title}?")
-                          if (rec.amountText.isNotBlank()) append("\nAmount: ${rec.amountText}")
+                          if (displayAmount.isNotBlank()) append("\nAmount: $displayAmount")
                           if (preview.notes.isNotEmpty()) {
                             append("\n\n")
                             append(preview.notes.joinToString("\n") { "• $it" })

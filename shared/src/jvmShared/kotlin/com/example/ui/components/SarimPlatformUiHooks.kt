@@ -1,25 +1,13 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.local.AppAccountEntity
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.remote.CloudBackend
 import com.example.data.remote.SyncUser
-import com.example.ui.theme.LocalSarimPalette
 import com.example.viewmodel.SarimViewModel
 
 sealed interface AuthSignInOutcome {
@@ -107,6 +95,9 @@ object SarimPlatformUiHooks {
     { onResult(null, "GPS address lookup is available on mobile devices.") }
   }
 
+  /** Decodes PNG/JPEG tile bytes into Compose [ImageBitmap] natively on Android/Desktop. */
+  var decodeOsmTileBitmap: (ByteArray) -> androidx.compose.ui.graphics.ImageBitmap? = { null }
+
   /** Renders the interactive rep route map provided by each platform's own environment. */
   var repMapCard: @Composable (
     mappedPins: List<SaleTransactionEntity>,
@@ -115,21 +106,15 @@ object SarimPlatformUiHooks {
     selectedPinId: String?,
     hideMoney: Boolean,
     onSelectPin: (String?) -> Unit,
-  ) -> Unit = { mappedPins, _, _, _, _, _ ->
-    val palette = LocalSarimPalette.current
-    Surface(
-      shape = RoundedCornerShape(20.dp),
-      color = MaterialTheme.colorScheme.surfaceContainerHigh,
-      modifier = Modifier.fillMaxWidth().height(160.dp),
-    ) {
-      Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(16.dp)) {
-        Text(
-          text = if (mappedPins.isEmpty()) "No GPS route pins recorded" else "${mappedPins.size} GPS route pin(s) recorded",
-          color = palette.textMuted,
-          fontSize = 12.5.sp,
-        )
-      }
-    }
+  ) -> Unit = { mappedPins, dayPinsCount, selectedDateEpoch, selectedPinId, hideMoney, onSelectPin ->
+    SarimOsmMapCard(
+      mappedPins = mappedPins,
+      dayPinsCount = dayPinsCount,
+      selectedDateEpoch = selectedDateEpoch,
+      selectedPinId = selectedPinId,
+      hideMoney = hideMoney,
+      onSelectPin = onSelectPin,
+    )
   }
 
   /** Opens a file picker to read an encrypted `.gznd` backup file. */

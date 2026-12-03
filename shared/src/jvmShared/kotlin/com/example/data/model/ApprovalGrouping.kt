@@ -3,7 +3,6 @@ package com.example.data.model
 import com.example.data.local.ApprovalRequestEntity
 import com.example.data.remote.SarimWebSchema
 import com.example.util.SarimFormat
-import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
 

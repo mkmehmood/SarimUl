@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.location.Geocoder
 import android.location.LocationManager
 import android.provider.OpenableColumns
@@ -13,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -244,15 +246,8 @@ fun installAndroidPlatformUiHooks(appContext: Context) {
     }
   }
 
-  SarimPlatformUiHooks.repMapCard = { mappedPins, dayPinsCount, selectedDateEpoch, selectedPinId, hideMoney, onSelectPin ->
-    RepOsmMapCard(
-      mappedPins = mappedPins,
-      dayPinsCount = dayPinsCount,
-      selectedDateEpoch = selectedDateEpoch,
-      selectedPinId = selectedPinId,
-      hideMoney = hideMoney,
-      onSelectPin = onSelectPin,
-    )
+  SarimPlatformUiHooks.decodeOsmTileBitmap = { bytes ->
+    runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
   }
 
   SarimPlatformUiHooks.rememberBackupFilePicker = { onPicked, onError ->

@@ -51,6 +51,8 @@ import java.awt.Font as AwtFont
 import java.awt.Frame
 import java.awt.Graphics2D
 import java.awt.RenderingHints
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -65,6 +67,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.skia.Image as SkiaImage
 
 private class DesktopBackEntry(var enabled: Boolean, var onBack: () -> Unit)
 private val desktopBackStack = mutableListOf<DesktopBackEntry>()
@@ -273,15 +276,8 @@ fun installDesktopPlatformUiHooks(
     shareDesktopCaptionedPhotos(home, entries, privacyHidden, resolve)
   }
 
-  SarimPlatformUiHooks.repMapCard = { mappedPins, dayPinsCount, selectedDateEpoch, selectedPinId, hideMoney, onSelectPin ->
-    DesktopOsmMapCard(
-      mappedPins = mappedPins,
-      dayPinsCount = dayPinsCount,
-      selectedDateEpoch = selectedDateEpoch,
-      selectedPinId = selectedPinId,
-      hideMoney = hideMoney,
-      onSelectPin = onSelectPin,
-    )
+  SarimPlatformUiHooks.decodeOsmTileBitmap = { bytes ->
+    runCatching { SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap() }.getOrNull()
   }
 
   SarimPlatformUiHooks.rememberLocationSaveRunner = { { after -> after() } }
@@ -429,6 +425,13 @@ private suspend fun shareDesktopCaptionedPhotos(
     }
     require(outFiles.isNotEmpty()) {
       "The saved photo(s) could not be read on this computer. Re-attach the photo and try again."
+    }
+    val withPhotos = entries.filter { JsonCodecs.decodeStrings(it.photoUrisJson).isNotEmpty() }
+    val summary = SarimProductionCaptions.buildSummaryText(withPhotos, privacyHidden)
+    runCatching {
+      if (!java.awt.GraphicsEnvironment.isHeadless()) {
+        Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(summary), null)
+      }
     }
     runCatching {
       AppLockGuard.suppressFor()

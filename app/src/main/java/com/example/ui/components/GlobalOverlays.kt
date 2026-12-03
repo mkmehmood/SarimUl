@@ -145,6 +145,7 @@ fun AndroidPhotoAttachmentBar(
       }
       DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
         DropdownMenuItem(text = { Text("Take photo") }, onClick = { menuOpen = false; openCamera() })
+        DropdownMenuItem(text = { Text("Choose from gallery") }, onClick = { menuOpen = false; launchGallery() }, modifier = Modifier.testTag("photo_gallery_btn"))
         DropdownMenuItem(text = { Text("View photos") }, onClick = { menuOpen = false; onViewPhotos(0) }, modifier = Modifier.testTag("photo_view_btn"))
         DropdownMenuItem(text = { Text("Remove all", color = palette.red) }, onClick = { menuOpen = false; onClearAll() }, modifier = Modifier.testTag("photo_clear_btn"))
       }

@@ -33,15 +33,8 @@ sealed interface ResolvedNotificationDestination {
 }
 
 object NotificationTargetParser {
-  val TARGET_KEYS = setOf(
-    "sales", "rep", "transactions", "expenses", "production",
-    "factory", "clients", "calculator", "daily_ledger",
-  )
-
-  val VIEW_IDS = setOf(
-    "approvals", "recycle-bin", "store-manager", "formula-store", "daily-ledger",
-    "tab:sales", "tab:rep", "tab:prod", "tab:calc", "tab:factory", "tab:payments",
-  )
+  val TARGET_KEYS = SarimNotificationTargets.TARGET_KEYS
+  val VIEW_IDS = SarimNotificationTargets.VIEW_IDS
 
   fun parse(raw: String?): RemoteActivityTarget? {
     if (raw.isNullOrBlank()) return null
@@ -161,10 +154,7 @@ object RemoteActivityDetector {
     SarimWebSchema.COL_CALCULATOR,
   )
 
-  private val OPENABLE_KEYS = setOf(
-    "sales", "rep", "transactions", "expenses", "production",
-    "factory", "clients", "calculator", "daily_ledger",
-  )
+  private val OPENABLE_KEYS = SarimNotificationTargets.TARGET_KEYS
 
   const val REMOTE_WINDOW_MS = 24L * 60L * 60L * 1000L
   const val REMOTE_MAX_NOTIFICATIONS = 5
