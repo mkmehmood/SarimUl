@@ -37,23 +37,40 @@ Naswar dealer ledger app: customers, sales, production, payments, factory/store 
 **iOS Target Decision:**
 - **Deferred (stay on Android + Desktop `jvmShared` for now).** `shared/src/jvmShared/kotlin` relies on 58 JVM-only imports (`java.util.Locale`, `java.text.SimpleDateFormat`, `java.util.Calendar`, `java.util.Date`, `javax.crypto.*`, `org.json.*`, `java.security.*`, `java.net.*`) plus JVM-bound Room/SQLite drivers, and CI currently builds on `ubuntu-latest` without a macOS/Xcode runner. Enabling an iOS K/N target later requires migrating date/JSON/crypto helpers into `commonMain` (`kotlinx-datetime`, `kotlinx-serialization-json`, multiplatform crypto) and adding a macOS CI runner.
 
-## Parity matrix (Android vs Desktop)
+## Android vs Desktop parity (audited against `main`, Dec 2026)
 
-Everything not listed here is shared code and identical on both. Where a feature depends on an Android-only API, Desktop has the closest equivalent:
+**Verdict: not identical.** All screens, navigation, theme, view model, database, sync *logic* and statement/report text live in `shared` and behave the same on both. The differences below are platform glue or known gaps. Update this table whenever either side changes.
 
-| Feature | Android | Desktop equivalent |
+### Shared (one implementation)
+UI, tabs, navigation, theme (WCAG AA tested), `SarimViewModel`, Room schema/DAO, repositories, `PendingSyncRunner`-style sync logic, `StatementTextBuilder`, `ApprovalGrouping`, `RecycleBinScope`, `RemoteActivity*`, fonts and brand logo (single copy in `app/src/main/res`).
+
+### Different implementation, same behaviour
+| Feature | Android | Desktop |
 | --- | --- | --- |
-| Fonts, brand logo | `res/font`, `res/drawable` | Same files, copied at build time (`installDesktopFonts`, `installDesktopBrandLogo`) |
-| Camera capture | CameraX overlay | Native file chooser (`DesktopPhotoAttachmentBar`) |
-| GPS / address lookup | `LocationHelper` | Manual address entry with an explanatory message |
+| App lock | Biometric prompt | Account-password prompt (`rememberSplashUnlockController`) |
+| Notifications | FCM push + local | Tray pop-ups while the app runs |
+| Background sync | WorkManager, 15 min, app closed | Timer, 2 min, only while the app runs |
+| Realtime updates | Firestore snapshot listeners | 4-second polling |
+| Photos | In-app camera (CameraX) or gallery | File picker (up to 6), same 1280 px JPEG compression |
+| PDF export | `StatementPdf` / `PdfExporter` (Android canvas) | `DesktopPdfWriter` (separate renderer, shared totals only) |
+| Share | Share sheet / WhatsApp intent | Saved to `~/.sarim/exports`, `wa.me` link |
+| Back / reset link | System back, intent link | `Esc`, paste-reset-link hook |
+| Open backup | "Open with" intent | Command-line argument |
 | Rep map | `RepOsmMapCard` | `DesktopOsmMapCard` (same OSM tiles) |
-| PDF / share intents | `PdfExporter`, `DirectShare` | HTML/text export to `~/.sarim/exports` |
-| Push / background sync | FCM + `PendingSyncWorker` | Foreground sync on window focus + 60 s date rollover check |
-| Biometric / app unlock | `AppUnlock` | None (OS login protects the session) |
-| Google sign-in | Credential Manager | Email/password via the shared `AuthScreen` |
-| Back button | `BackHandler` | Not needed (shared nav host handles in-app back) |
 
-Pure logic with no platform imports (`ApprovalGrouping`, `RecycleBinScope`, `RemoteActivity`) lives in `shared/src/jvmShared`.
+### Known gaps (not equal today)
+1. **Location:** desktop `currentLocationOrNull()` returns `null` and the address locator asks the user to type it; GPS route pins are Android-only.
+2. **Google sign-in:** Android only; desktop is email and password.
+3. **Server push when the app is closed:** Android only (desktop `registerPushToken` is a no-op).
+4. **Haptics:** Android only (no hardware on desktop).
+5. **Duplicated backends:** `FirebaseSyncManager` (Android SDK) and `DesktopFirebaseCloudBackend` (REST) are separate implementations of `CloudBackend`; they can drift. 35 shared methods match by name, behaviour is not contract-tested.
+6. **Duplicated PDF renderers** (see table): layout changes must be made twice.
+7. **Not verified:** pixel-level visual parity and window/keyboard behaviour (no screenshot tests).
+
+### Rules to keep parity
+- Put new work in `shared` first; add a hook in `SarimPlatformUiHooks` or `SarimPlatform` only for true OS differences, and implement it on **both** platforms in the same PR.
+- Any change to `CloudBackend` behaviour must be mirrored in both backends and covered by a shared contract test.
+- CI must pass `:app` unit tests and `:shared:desktopTest :desktopApp:compileKotlin` before merging.
 
 ## CI
 
