@@ -3,34 +3,38 @@ package com.example.ui.theme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import kotlin.math.max
+import kotlin.math.min
 
 // Brand & Semantic Palette (from Sarim App UI Spec Section 3.1)
 val DarkBackground = Color(0xFF0C120E)
 val DarkSurface = Color(0xFF141D17)
 val DarkSurfaceElevated = Color(0xFF1E2922)
 val DarkTextPrimary = Color(0xFFE2E6E0)
-val DarkTextMuted = Color(0xFFDCE5DE)
+val DarkTextMuted = Color(0xFFB8C4BC)
 val DarkBorder = Color(0xFF39443E) // subtle outline variant
-val DarkGreen = Color(0xFF84E9A9)
-val DarkEmerald = Color(0xFF8AE6C5)
-val DarkAmber = Color(0xFFFCCE57)
-val DarkRed = Color(0xFFFCC7C7)
-val DarkPurple = Color(0xFFE4CAFE)
+val DarkGreen = Color(0xFF4ADE80)
+val DarkEmerald = Color(0xFF34D399)
+val DarkAmber = Color(0xFFFBBF24)
+val DarkRed = Color(0xFFF87171)
+val DarkPurple = Color(0xFFC084FC)
 val DarkCyan = Color(0xFF67E8F9)
 
 val LightBackground = Color(0xFFF9FCF8)
 val LightSurface = Color(0xFFEEF5ED)
 val LightSurfaceElevated = Color(0xFFE1EBE0)
 val LightTextPrimary = Color(0xFF171B17)
-val LightTextMuted = Color(0xFF39433C)
+val LightTextMuted = Color(0xFF434D46)
 val LightBorder = Color(0xFFC3CCC3)
-// Accent and muted-text values are tuned so each passes WCAG AAA (>= 7:1) as text on the surfaces and tinted panels it is drawn on.
-val LightGreen = Color(0xFF06432F)
-val LightEmerald = Color(0xFF044333)
-val LightAmber = Color(0xFF583003)
-val LightRed = Color(0xFF741313)
-val LightPurple = Color(0xFF450FA1)
-val LightCyan = Color(0xFF03404E)
+val LightGreen = Color(0xFF046D4F)
+val LightEmerald = Color(0xFF065F46)
+val LightAmber = Color(0xFF92400E)
+val LightRed = Color(0xFFB91C1C)
+val LightPurple = Color(0xFF6D28D9)
+val LightCyan = Color(0xFF0D6882)
 
 // Store fixed colours
 val StoreZubairDark = DarkGreen
@@ -125,4 +129,30 @@ fun avatarColorForName(name: String): Color {
   )
   val hash = name.trim().lowercase().hashCode()
   return colors[(hash and 0x7fffffff) % colors.size]
+}
+
+
+/** WCAG 2.x contrast ratio between two opaque colours (1.0 = identical, 21.0 = black on white). */
+fun contrastRatio(a: Color, b: Color): Float {
+  val la = a.luminance()
+  val lb = b.luminance()
+  return (max(la, lb) + 0.05f) / (min(la, lb) + 0.05f)
+}
+
+/**
+ * Returns this colour nudged toward black (on light backgrounds) or white (on dark backgrounds) just far
+ * enough to reach [minRatio] contrast against [background]. Keeps the hue so accents stay recognisable,
+ * and guarantees readable text for any accent (store colours, avatar colours, tone colours).
+ */
+fun Color.readableOn(background: Color, minRatio: Float = 4.5f): Color {
+  val bg = if (background.alpha < 1f) background.compositeOver(Color.White) else background
+  if (contrastRatio(this, bg) >= minRatio) return this
+  val target = if (bg.luminance() > 0.4f) Color.Black else Color.White
+  var step = 1
+  while (step <= 20) {
+    val candidate = lerp(this, target, step / 20f)
+    if (contrastRatio(candidate, bg) >= minRatio) return candidate
+    step++
+  }
+  return target
 }

@@ -34,6 +34,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -196,8 +197,8 @@ fun <T> SarimToggleGroup(
         val source = remember { MutableInteractionSource() }
         val (scale, corner) = rememberExpressivePress(source, restCorner = 24.dp, pressedCorner = 14.dp)
         val pillShape = RoundedCornerShape(corner)
-        val pillColor = if (isSelected) lerp(scheme.surfaceContainerHigh, accent, 0.14f) else scheme.surfaceContainerHigh.copy(alpha = 0.72f)
-        val contentColor = if (isSelected) accent else palette.textMuted
+        val pillColor = if (isSelected) lerp(scheme.surfaceContainerHigh, accent, 0.20f) else scheme.surfaceContainerHigh.copy(alpha = 0.72f)
+        val contentColor = if (isSelected) accent.readableOn(pillColor) else palette.textMuted
         Surface(
           modifier = Modifier
             .weight(1f)
@@ -909,8 +910,9 @@ fun SarimCallout(
   modifier: Modifier = Modifier,
   icon: ImageVector? = Icons.Rounded.Warning,
 ) {
-  val tint = toneColor.copy(alpha = 0.08f)
-  val textColor = toneColor
+  val palette = LocalSarimPalette.current
+  val tint = toneColor.copy(alpha = 0.10f)
+  val textColor = toneColor.readableOn(tint.compositeOver(palette.surface))
   Row(
     modifier = modifier
       .fillMaxWidth()

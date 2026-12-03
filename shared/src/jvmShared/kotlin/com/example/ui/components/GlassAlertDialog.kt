@@ -264,7 +264,7 @@ fun SarimGlassDialogShell(
           if (!subtitle.isNullOrBlank()) {
             Text(
               text = subtitle,
-              color = palette.textMuted,
+              color = palette.textMuted.copy(alpha = 0.85f),
               fontSize = 12.5.sp,
               lineHeight = 18.sp,
             )
@@ -320,7 +320,7 @@ fun SarimGlassDialogShell(
 fun SarimGlassMetaRow(items: List<DialogFact>) {
   val palette = LocalSarimPalette.current
   val line = palette.textPrimary.copy(alpha = 0.12f)
-  val faint = palette.textMuted
+  val faint = palette.textMuted.copy(alpha = 0.85f)
   FactsBlockView(items = items, palette = palette, faint = faint, line = line)
 }
 
@@ -385,7 +385,7 @@ fun GlassAlertDialog(
   }
   val safeFirst = tone == DialogTone.PERMANENT || request.requirePassword
   val line = palette.textPrimary.copy(alpha = 0.12f)
-  val faint = palette.textMuted
+  val faint = palette.textMuted.copy(alpha = 0.85f)
   val hasBody = parsed.blocks.isNotEmpty() || request.choices.isNotEmpty() || request.requirePassword || request.checkbox != null
 
   SarimGlassDialogShell(

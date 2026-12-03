@@ -273,7 +273,7 @@ fun ColumnBarChart(
         val avgY = if (!hasNeg) size.height - ((avg / totalSpan).toFloat().coerceIn(0f, 1f)) * (size.height * 0.9f)
         else zeroY - ((avg / totalSpan).toFloat().coerceIn(-1f, 1f)) * usableH
         drawLine(
-          color = palette.textMuted,
+          color = palette.textMuted.copy(alpha = 0.7f),
           start = Offset(0f, avgY),
           end = Offset(size.width, avgY),
           strokeWidth = 1.dp.toPx(),
