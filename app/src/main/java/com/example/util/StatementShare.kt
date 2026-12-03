@@ -39,18 +39,18 @@ object StatementShare {
     progress: Float = 1f,
     showProgress: Boolean = true,
   ): Result<File> = runCatching {
-    val S = 2f
-    val W = 420f
-    val pad = 16f
-    val innerW = W - 2 * pad
+    val S = InvoiceLayoutSpec.SCALE
+    val W = InvoiceLayoutSpec.CANVAS_WIDTH
+    val pad = InvoiceLayoutSpec.PAD
+    val innerW = InvoiceLayoutSpec.INNER_WIDTH
 
-    val ink = Color.rgb(5, 150, 105)          // --success (ip-ink)
-    val strong = Color.BLACK
-    val danger = Color.rgb(220, 38, 38)
-    val accent = Color.rgb(16, 185, 129)
-    val cyan = Color.rgb(8, 145, 178)
-    val amber = Color.rgb(245, 158, 11)
-    fun alpha(c: Int, a: Float) = Color.argb((a * 255).toInt().coerceIn(0, 255), Color.red(c), Color.green(c), Color.blue(c))
+    val ink = InvoiceLayoutSpec.COLOR_INK
+    val strong = InvoiceLayoutSpec.COLOR_STRONG
+    val danger = InvoiceLayoutSpec.COLOR_DANGER
+    val accent = InvoiceLayoutSpec.COLOR_ACCENT
+    val cyan = InvoiceLayoutSpec.COLOR_CYAN
+    val amber = InvoiceLayoutSpec.COLOR_AMBER
+    fun alpha(c: Int, a: Float) = InvoiceLayoutSpec.withAlpha(c, a)
 
     fun font(res: String, fallback: Typeface): Typeface {
       val id = context.resources.getIdentifier(res, "font", context.packageName)
@@ -70,24 +70,8 @@ object StatementShare {
         else if (weight >= 600) isFakeBoldText = true
       }
 
-    fun wrap(text: String, p: Paint, maxPx: Float): List<String> {
-      val out = mutableListOf<String>()
-      var line = ""
-      for (word in text.split(" ")) {
-        val trial = if (line.isEmpty()) word else "$line $word"
-        if (p.measureText(trial) <= maxPx) { line = trial; continue }
-        if (line.isNotEmpty()) { out += line; line = "" }
-        var w = word
-        while (p.measureText(w) > maxPx && w.length > 1) {
-          var n = w.length
-          while (n > 1 && p.measureText(w.substring(0, n)) > maxPx) n--
-          out += w.substring(0, n); w = w.substring(n)
-        }
-        line = w
-      }
-      out += line
-      return out
-    }
+    fun wrap(text: String, p: Paint, maxPx: Float): List<String> =
+      InvoiceLayoutSpec.wrapWords(text, maxPx) { p.measureText(it) }
 
     val logo = runCatching {
       val id = context.resources.getIdentifier("brand_logo", "drawable", context.packageName)
@@ -95,78 +79,59 @@ object StatementShare {
     }.getOrNull()
 
     // ---- paints ----
-    val brandP = mk(cinzel, 21.6f, strong, 600, 0.1f)
-    val tagP = mk(jakarta, 10.88f, ink, 700, 0.3f)
-    val greetP = mk(jakarta, 10.24f, ink, 700, 0.26f)
-    val nameP = mk(cinzel, 23.2f, strong, 600, 0.03f)
-    val phoneP = mk(jakarta, 11.84f, strong, 600, 0.16f)
-    val whenKP = mk(jakarta, 10.88f, ink, 700, 0.22f)
-    val whenVP = mk(jakarta, 10.88f, strong, 700, 0.22f)
-    val titleP = mk(jakarta, 13f, strong, 700)
-    val subP = mk(jakarta, 11f, strong, 500)
-    val dueKP = mk(jakarta, 10.24f, ink, 700, 0.26f)
-    val dueVP = mk(cinzel, 40f, if (dueNegative) ink else strong, 600, 0.02f)
-    val thanksP = mk(playfair, 15.2f, strong, 500, 0f, italic = true)
+    val brandP = mk(cinzel, InvoiceLayoutSpec.BRAND_SIZE, strong, 600, 0.1f)
+    val tagP = mk(jakarta, InvoiceLayoutSpec.TAG_SIZE, ink, 700, 0.3f)
+    val greetP = mk(jakarta, InvoiceLayoutSpec.GREET_SIZE, ink, 700, 0.26f)
+    val nameP = mk(cinzel, InvoiceLayoutSpec.NAME_SIZE, strong, 600, 0.03f)
+    val phoneP = mk(jakarta, InvoiceLayoutSpec.PHONE_SIZE, strong, 600, 0.16f)
+    val whenKP = mk(jakarta, InvoiceLayoutSpec.WHEN_SIZE, ink, 700, 0.22f)
+    val whenVP = mk(jakarta, InvoiceLayoutSpec.WHEN_SIZE, strong, 700, 0.22f)
+    val titleP = mk(jakarta, InvoiceLayoutSpec.TITLE_SIZE, strong, 700)
+    val subP = mk(jakarta, InvoiceLayoutSpec.SUB_SIZE, strong, 500)
+    val dueKP = mk(jakarta, InvoiceLayoutSpec.DUE_KEY_SIZE, ink, 700, 0.26f)
+    val dueVP = mk(cinzel, InvoiceLayoutSpec.DUE_VALUE_SIZE, if (dueNegative) ink else strong, 600, 0.02f)
+    val thanksP = mk(playfair, InvoiceLayoutSpec.THANKS_SIZE, strong, 500, 0f, italic = true)
 
     // ---- line items ----
-    class Row(val title: String, val sub: String, val amount: String, val kind: Int, val incoming: Boolean) // kind 0 normal,1 prev,2 recv
-    val rows = buildList {
-      if (previousBalance != null) add(Row("Previous balance", "", previousBalance, 1, false))
-      lines.forEach { add(Row(it.title, it.sub, it.amount, 0, it.incoming)) }
-      totalLines.forEach { add(Row(it.title, it.sub, it.amount, 2, false)) }
-    }
-    val lhTitle = 13f * 1.3f
-    val lhSub = 11f * 1.3f
-    val rowPadX = 16f
-    val textLeft = pad + 1f + rowPadX
-    val textRight = W - pad - 1f - rowPadX
-    class Laid(val r: Row, val titleLines: List<String>, val subLines: List<String>, val h: Float, val amountPaint: Paint, val titlePaint: Paint)
+    val rows = InvoiceLayoutSpec.buildRows(previousBalance, lines, totalLines)
+    val textLeft = InvoiceLayoutSpec.TEXT_LEFT
+    val textRight = InvoiceLayoutSpec.TEXT_RIGHT
+    class Laid(val r: InvoiceLayoutSpec.RowSpec, val titleLines: List<String>, val subLines: List<String>, val h: Float, val amountPaint: Paint, val titlePaint: Paint)
     val laid = rows.map { r ->
-      val amountText = (if (r.incoming) "+ " else "") + r.amount
-      val amtPaint = mk(jakarta, 13.5f, when { r.kind == 1 -> danger; r.incoming -> ink; else -> strong }, 800)
+      val amtPaint = mk(
+        jakarta,
+        InvoiceLayoutSpec.AMOUNT_SIZE,
+        when {
+          r.kind == InvoiceLayoutSpec.RowKind.PREVIOUS -> danger
+          r.incoming -> ink
+          else -> strong
+        },
+        800,
+      )
       amtPaint.fontFeatureSettings = "tnum"
-      val tp = if (r.kind == 1) mk(jakarta, 13f, danger, 700) else if (r.kind == 2) mk(jakarta, 13f, strong, 600) else titleP
-      val maxW = (textRight - textLeft - 12f) * S - amtPaint.measureText(amountText) / 1f
-      val tl = wrap(r.title, tp, maxW)
-      val sl = if (r.sub.isBlank()) emptyList() else wrap(r.sub, subP, maxW)
-      val h = 5f + tl.size * lhTitle + (if (sl.isNotEmpty()) 1f + sl.size * lhSub else 0f) + 5f
-      Laid(r, tl, sl, h, amtPaint, tp)
+      val tp = when (r.kind) {
+        InvoiceLayoutSpec.RowKind.PREVIOUS -> mk(jakarta, InvoiceLayoutSpec.TITLE_SIZE, danger, 700)
+        InvoiceLayoutSpec.RowKind.TOTAL -> mk(jakarta, InvoiceLayoutSpec.TITLE_SIZE, strong, 600)
+        InvoiceLayoutSpec.RowKind.NORMAL -> titleP
+      }
+      val maxW = (textRight - textLeft - 12f) * S - amtPaint.measureText(r.displayAmount)
+      val tl = wrap(r.title, tp, maxW.coerceAtLeast(80f))
+      val sl = if (r.sub.isBlank()) emptyList() else wrap(r.sub, subP, maxW.coerceAtLeast(80f))
+      Laid(r, tl, sl, InvoiceLayoutSpec.rowHeight(tl.size, sl.size), amtPaint, tp)
     }
 
-    // ---- name / dial ----
+    // ---- vertical layout ----
     val nameLines = wrap(name.uppercase(), nameP, (innerW - 60f) * S)
-    val greetH = 10.24f * 1.3f
-    val nameH = nameLines.size * 23.2f * 1.1f
-    val phoneH = if (phone.isNotBlank() && phone != "N/A") 2f + 11.84f * 1.3f else 0f
-    val whenH = 5f + 10.88f * 1.3f
-    val dialContent = greetH + 2f + nameH + phoneH + whenH + 3f
-    val dialH = maxOf(80f, dialContent)
-    val dialW = minOf(innerW, 330f)
-
     val logoH = if (logo != null) innerW * logo.height / logo.width else 0f
-    val brandH = 21.6f * 1.3f
-    val tagH = 10.88f * 1.3f
-    val panelH = 2f + laid.sumOf { it.h.toDouble() }.toFloat()
+    val hasPhone = phone.isNotBlank() && phone != "N/A"
+    val m = InvoiceLayoutSpec.computeVerticalMetrics(
+      logoH = logoH,
+      nameLineCount = nameLines.size,
+      hasPhone = hasPhone,
+      rowHeights = laid.map { it.h },
+    )
 
-    // ---- vertical layout (css px) ----
-    var y = 14f
-    val logoTop = y
-    y += logoH
-    val brandTop = y + 6f
-    val tagTop = brandTop + brandH + 1f
-    val ruleTop = tagTop + tagH + 5f
-    y = ruleTop + 1f
-    val dialTop = y + 4f
-    y = dialTop + dialH
-    val panelTop = y
-    y += panelH
-    val dueKTop = y + 8f
-    val dueVTop = dueKTop + 10.24f * 1.3f + 1f
-    val thanksTop = dueVTop + 40f * 1.05f + 6f
-    val footTop = thanksTop + 15.2f * 1.3f + 6f
-    val totalH = footTop + 6f + 12f
-
-    val bmp = Bitmap.createBitmap((W * S).toInt(), (totalH * S).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+    val bmp = Bitmap.createBitmap((W * S).toInt(), (m.totalH * S).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
     c.drawColor(Color.WHITE)
 
@@ -181,12 +146,12 @@ object StatementShare {
           floatArrayOf(0f, 0.38f, 0.68f), android.graphics.Shader.TileMode.CLAMP,
         )
       }
-      c.drawRect(0f, 0f, W * S, totalH * S, glow)
+      c.drawRect(0f, 0f, W * S, m.totalH * S, glow)
     }
 
     // logo card
     if (logo != null) {
-      val rect = RectF(pad * S, logoTop * S, (pad + innerW) * S, (logoTop + logoH) * S)
+      val rect = RectF(pad * S, m.logoTop * S, (pad + innerW) * S, (m.logoTop + logoH) * S)
       val r = 14f * S
       val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
@@ -214,10 +179,9 @@ object StatementShare {
       val w = p.measureText(text)
       c.drawText(text, W * S / 2f - w / 2f, baselineCss * S, p)
     }
-    fun baseline(top: Float, size: Float, lh: Float) = top + (lh - size * 1.3f) / 2f + size * 1.02f
 
-    drawCentered("GULL AND ZUBAIR", brandP, baseline(brandTop, 21.6f, brandH))
-    drawCentered("NASWAR DEALERS", tagP, baseline(tagTop, 10.88f, tagH))
+    drawCentered(InvoiceLayoutSpec.BRAND_TITLE, brandP, InvoiceLayoutSpec.baseline(m.brandTop, InvoiceLayoutSpec.BRAND_SIZE, m.brandH))
+    drawCentered(InvoiceLayoutSpec.BRAND_TAGLINE, tagP, InvoiceLayoutSpec.baseline(m.tagTop, InvoiceLayoutSpec.TAG_SIZE, m.tagH))
 
     // rule (gradient line with dot)
     run {
@@ -226,25 +190,24 @@ object StatementShare {
         x0, 0f, x1, 0f,
         intArrayOf(alpha(strong, 0f), alpha(strong, 0.32f), alpha(strong, 0f)), floatArrayOf(0f, 0.5f, 1f), android.graphics.Shader.TileMode.CLAMP,
       )
-      c.drawRect(x0, ruleTop * S, x1, (ruleTop + 1f) * S, Paint().apply { shader = sh })
-      val cx = W / 2f * S; val cy = (ruleTop + 0.5f) * S
+      c.drawRect(x0, m.ruleTop * S, x1, (m.ruleTop + 1f) * S, Paint().apply { shader = sh })
+      val cx = W / 2f * S; val cy = (m.ruleTop + 0.5f) * S
       c.drawCircle(cx, cy, 4.5f * S, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = alpha(accent, 0.14f) })
       c.drawCircle(cx, cy, 2.5f * S, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink })
     }
 
-    // dial svg (viewBox 0 70 300 80 scaled to dialW wide, bottom aligned in the dial box)
+    // dial svg
     run {
-      val k = dialW / 300f
+      val k = m.dialW / 300f
       val svgH = 80f * k
-      val left = (W - dialW) / 2f
-      val svgTop = dialTop + dialH - svgH
+      val left = (W - m.dialW) / 2f
+      val svgTop = m.dialTop + m.dialH - svgH
       c.save()
-      c.clipRect((left - 20f) * S, svgTop * S, (left + dialW + 20f) * S, (svgTop + svgH + 20f) * S)
+      c.clipRect((left - 20f) * S, svgTop * S, (left + m.dialW + 20f) * S, (svgTop + svgH + 20f) * S)
       fun vx(x: Float) = (left + x * k) * S
       fun vy(yv: Float) = (svgTop + (yv - 70f) * k) * S
       val arc = RectF(vx(150f - 124f), vy(150f - 124f), vx(150f + 124f), vy(150f + 124f))
-      // fade mask: transparent at y=70 -> opaque at y=100
-      val layer = c.saveLayer(RectF((left - 20f) * S, svgTop * S, (left + dialW + 20f) * S, (svgTop + svgH + 20f) * S), null)
+      val layer = c.saveLayer(RectF((left - 20f) * S, svgTop * S, (left + m.dialW + 20f) * S, (svgTop + svgH + 20f) * S), null)
       val track = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeWidth = 1.4f * k * S; color = alpha(strong, 0.32f)
         strokeCap = Paint.Cap.BUTT
@@ -262,8 +225,7 @@ object StatementShare {
         shader = android.graphics.LinearGradient(0f, vy(70f), 0f, vy(100f), Color.TRANSPARENT, Color.BLACK, android.graphics.Shader.TileMode.CLAMP)
         xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
       }
-      c.drawRect((left - 20f) * S, svgTop * S, (left + dialW + 20f) * S, vy(100f), fade)
-      // below y=100 stays fully opaque; DST_IN with the gradient clamps to opaque beyond the end
+      c.drawRect((left - 20f) * S, svgTop * S, (left + m.dialW + 20f) * S, vy(100f), fade)
       c.restoreToCount(layer)
       fun dot(cx: Float, cy: Float, r: Float) {
         val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -274,60 +236,71 @@ object StatementShare {
       }
       dot(vx(26f), vy(150f), 3.8f); dot(vx(274f), vy(150f), 3.8f)
       if (showProgress) {
-        val p = progress.coerceIn(0f, 1f)
-        val dx = 150f - 124f * Math.cos(Math.PI * p).toFloat()
-        val dy = 150f - 124f * Math.sin(Math.PI * p).toFloat()
-        dot(vx(dx), vy(dy), 3.6f)
+        val pt = InvoiceLayoutSpec.dialMarkerPoint(progress)
+        dot(vx(pt.x), vy(pt.y), 3.6f)
       }
       c.restore()
     }
 
-    // dial text block (bottom aligned inside the dial box)
+    // dial text block
     run {
-      var ty = dialTop + dialH - dialContent
-      drawCentered(greeting.uppercase(), greetP, baseline(ty, 10.24f, greetH)); ty += greetH + 2f
+      var ty = m.dialTop + m.dialH - m.dialContent
+      drawCentered(greeting.uppercase(), greetP, InvoiceLayoutSpec.baseline(ty, InvoiceLayoutSpec.GREET_SIZE, m.greetH))
+      ty += m.greetH + 2f
       nameLines.forEachIndexed { i, ln ->
-        drawCentered(ln, nameP, ty + i * 23.2f * 1.1f + 23.2f * 0.92f)
+        drawCentered(ln, nameP, ty + i * InvoiceLayoutSpec.NAME_SIZE * 1.12f + InvoiceLayoutSpec.NAME_SIZE * 0.92f)
       }
-      ty += nameH
-      if (phoneH > 0f) { ty += 2f; drawCentered(phone, phoneP, baseline(ty, 11.84f, 11.84f * 1.3f)); ty += 11.84f * 1.3f }
+      ty += m.nameH
+      if (m.phoneH > 0f) {
+        ty += 2f
+        drawCentered(phone, phoneP, InvoiceLayoutSpec.baseline(ty, InvoiceLayoutSpec.PHONE_SIZE, InvoiceLayoutSpec.PHONE_SIZE * 1.3f))
+        ty += InvoiceLayoutSpec.PHONE_SIZE * 1.3f
+      }
       ty += 5f
       val kW = whenKP.measureText("DATE"); val vW = whenVP.measureText(dateLabel.uppercase())
       val total = kW + 10f * S + vW
       val sx = W * S / 2f - total / 2f
-      val bl = baseline(ty, 10.88f, 10.88f * 1.3f) * S
+      val bl = InvoiceLayoutSpec.baseline(ty, InvoiceLayoutSpec.WHEN_SIZE, InvoiceLayoutSpec.WHEN_SIZE * 1.3f) * S
       c.drawText("DATE", sx, bl, whenKP)
       c.drawText(dateLabel.uppercase(), sx + kW + 10f * S, bl, whenVP)
     }
 
     // panel
     run {
-      val rect = RectF(pad * S, panelTop * S, (pad + innerW) * S, (panelTop + panelH) * S)
+      val rect = RectF(pad * S, m.panelTop * S, (pad + innerW) * S, (m.panelTop + m.panelH) * S)
       c.drawRoundRect(rect, 20f * S, 20f * S, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = alpha(Color.WHITE, 0.72f) })
       c.drawRoundRect(
         RectF(rect).apply { inset(0.5f * S, 0.5f * S) }, 20f * S, 20f * S,
         Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1f * S; color = alpha(strong, 0.22f) },
       )
-      var ry = panelTop + 1f
+      var ry = m.panelTop + 1f
       laid.forEachIndexed { i, L ->
         val isLast = i == laid.lastIndex
-        if (L.r.kind == 2) {
-          c.drawLine((pad + 1f + rowPadX) * S, ry * S, (W - pad - 1f - rowPadX) * S, ry * S, Paint().apply { color = alpha(strong, 0.30f); strokeWidth = 1f * S })
+        if (L.r.kind == InvoiceLayoutSpec.RowKind.TOTAL) {
+          c.drawLine(textLeft * S, ry * S, textRight * S, ry * S, Paint().apply { color = alpha(strong, 0.30f); strokeWidth = 1f * S })
         }
         var ty = ry + 5f
         L.titleLines.forEach { ln ->
-          c.drawText(ln, textLeft * S, (ty + 13f * 1.05f) * S, L.titlePaint); ty += lhTitle
+          c.drawText(ln, textLeft * S, (ty + InvoiceLayoutSpec.TITLE_SIZE * 1.05f) * S, L.titlePaint)
+          ty += InvoiceLayoutSpec.TITLE_LINE_HEIGHT
         }
         if (L.subLines.isNotEmpty()) {
           ty += 1f
-          L.subLines.forEach { ln -> c.drawText(ln, textLeft * S, (ty + 11f * 1.02f) * S, subP); ty += lhSub }
+          L.subLines.forEach { ln ->
+            c.drawText(ln, textLeft * S, (ty + InvoiceLayoutSpec.SUB_SIZE * 1.02f) * S, subP)
+            ty += InvoiceLayoutSpec.SUB_LINE_HEIGHT
+          }
         }
-        val amountText = (if (L.r.incoming) "+ " else "") + L.r.amount
-        val aw = L.amountPaint.measureText(amountText)
-        val firstBaseline = ry + 5f + 13f * 1.05f
-        c.drawText(amountText, textRight * S - aw, (if (L.r.kind == 2) ry + 5f + 13f * 1.05f else firstBaseline + 0.4f) * S, L.amountPaint)
+        val aw = L.amountPaint.measureText(L.r.displayAmount)
+        val firstBaseline = ry + 5f + InvoiceLayoutSpec.TITLE_SIZE * 1.05f
+        c.drawText(
+          L.r.displayAmount,
+          textRight * S - aw,
+          (if (L.r.kind == InvoiceLayoutSpec.RowKind.TOTAL) firstBaseline else firstBaseline + 0.4f) * S,
+          L.amountPaint,
+        )
         ry += L.h
-        if (!isLast && L.r.kind != 2 && laid[i + 1].r.kind != 2) {
+        if (!isLast && L.r.kind != InvoiceLayoutSpec.RowKind.TOTAL && laid[i + 1].r.kind != InvoiceLayoutSpec.RowKind.TOTAL) {
           val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE; strokeWidth = 2f * S; color = alpha(strong, 0.26f); strokeCap = Paint.Cap.ROUND
             pathEffect = android.graphics.DashPathEffect(floatArrayOf(0.01f, 4f * S), 0f)
@@ -338,16 +311,16 @@ object StatementShare {
     }
 
     // due
-    drawCentered(dueLabel.uppercase(), dueKP, baseline(dueKTop, 10.24f, 10.24f * 1.3f))
+    drawCentered(dueLabel.uppercase(), dueKP, InvoiceLayoutSpec.baseline(m.dueKTop, InvoiceLayoutSpec.DUE_KEY_SIZE, InvoiceLayoutSpec.DUE_KEY_SIZE * 1.3f))
     run {
-      val glowP = mk(cinzel, 40f, alpha(accent, 0.25f), 600, 0.02f).apply { setShadowLayer(30f * S / 2f, 0f, 0f, alpha(accent, 0.25f)) }
+      val glowP = mk(cinzel, InvoiceLayoutSpec.DUE_VALUE_SIZE, alpha(accent, 0.25f), 600, 0.02f).apply { setShadowLayer(30f * S / 2f, 0f, 0f, alpha(accent, 0.25f)) }
       val w = dueVP.measureText(dueText)
-      c.drawText(dueText, W * S / 2f - w / 2f, (dueVTop + 40f * 0.95f) * S, glowP)
-      c.drawText(dueText, W * S / 2f - w / 2f, (dueVTop + 40f * 0.95f) * S, dueVP)
+      c.drawText(dueText, W * S / 2f - w / 2f, (m.dueVTop + InvoiceLayoutSpec.DUE_VALUE_SIZE * 0.95f) * S, glowP)
+      c.drawText(dueText, W * S / 2f - w / 2f, (m.dueVTop + InvoiceLayoutSpec.DUE_VALUE_SIZE * 0.95f) * S, dueVP)
     }
-    drawCentered("Thank you for your business", thanksP, baseline(thanksTop, 15.2f, 15.2f * 1.3f))
-    c.drawCircle(W * S / 2f, (footTop + 3f) * S, 5f * S, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = alpha(accent, 0.14f) })
-    c.drawCircle(W * S / 2f, (footTop + 3f) * S, 3f * S, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink })
+    drawCentered(InvoiceLayoutSpec.THANK_YOU_TEXT, thanksP, InvoiceLayoutSpec.baseline(m.thanksTop, InvoiceLayoutSpec.THANKS_SIZE, InvoiceLayoutSpec.THANKS_SIZE * 1.3f))
+    c.drawCircle(W * S / 2f, (m.footTop + 3f) * S, 5f * S, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = alpha(accent, 0.14f) })
+    c.drawCircle(W * S / 2f, (m.footTop + 3f) * S, 3f * S, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink })
 
     val dir = File(context.cacheDir, "exports").apply { mkdirs() }
     val safe = fileBaseName.replace(Regex("[^A-Za-z0-9_.\\-]"), "_")

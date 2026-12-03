@@ -1,6 +1,8 @@
 package com.example.desktop
 
 import com.example.data.model.SoundIntensity
+import com.example.util.DayInvoiceData
+import com.example.util.InvoiceLine
 import com.example.util.PdfColumn
 import com.example.util.ReportSpec
 import com.example.util.StatementFormat
@@ -10,8 +12,10 @@ import com.example.util.StatementSpec
 import com.example.util.StatementTotals
 import java.io.File
 import java.nio.file.Files
+import java.util.Properties
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -106,6 +110,30 @@ class DesktopPdfAndPlatformParityTest {
       val generatedJpgs = exportsDir.listFiles { f -> f.extension == "jpg" }?.toList().orEmpty()
       assertTrue(generatedJpgs.isNotEmpty(), "sendReport IMAGE_WHATSAPP must emit JPEG image(s)")
 
+      // Day invoice PNG export via shared InvoiceLayoutSpec
+      assertNull(
+        platform.shareDayInvoice(
+          DayInvoiceData(
+            kind = StatementKind.CUSTOMER,
+            name = "Khan Traders",
+            phone = "",
+            dayKey = "2026-11-28",
+            dateLabel = "28 NOV 2026",
+            previous = "Rs 1,000",
+            lines = listOf(InvoiceLine("10 kg Special", "Rate Rs 500", "Rs 5,000", incoming = false)),
+            totals = listOf(InvoiceLine("Received", "", "Rs 3,000", incoming = true)),
+            opening = 1000.0,
+            sold = 5000.0,
+            got = 3000.0,
+            dueLabel = "Balance Due",
+            dueText = "Rs 3,000",
+            dueNegative = false,
+          )
+        )
+      )
+      val generatedPngs = exportsDir.listFiles { f -> f.extension == "png" }?.toList().orEmpty()
+      assertTrue(generatedPngs.isNotEmpty(), "shareDayInvoice must emit a real .png invoice file")
+
       // Audio muted check + background sync registration should succeed safely in headless tests
       assertEquals("Sound muted", platform.triggerSoundTest(SoundIntensity.MUTED))
       platform.setBackgroundSyncHandler {}
@@ -115,5 +143,31 @@ class DesktopPdfAndPlatformParityTest {
     } finally {
       platform.release()
     }
+  }
+
+  @Test
+  fun desktopPrefsLockSecretVerifiesCorrectAndWrongPasswords() {
+    val home = Files.createTempDirectory("sarim-lock-secret").toFile()
+    val prefs = DesktopPrefs(home)
+    val pFile = File(home, "auth_session.properties")
+    Properties().apply {
+      setProperty("uid", "u_admin_local")
+      setProperty("email", "admin@sarim.test")
+      setProperty("refreshToken", "dummy-refresh")
+    }.store(pFile.outputStream(), null)
+
+    prefs.saveLockSecret("u_admin_local", "new-secret-123")
+    assertTrue(prefs.hasLockSecret("u_admin_local"))
+    assertTrue(prefs.verifyLockSecret("u_admin_local", "new-secret-123"))
+    assertFalse(prefs.verifyLockSecret("u_admin_local", "old-wrong-pw"))
+
+    // Verify self-password update sync updates stored hash cleanly
+    val backend = DesktopFirebaseCloudBackend(
+      config = DesktopFirebaseConfig(apiKey = "test", projectId = "test", appId = "test"),
+      home = home,
+      onSelfPasswordUpdated = prefs::saveLockSecret,
+      offlinePasswordVerifier = { uid, pw -> if (prefs.hasLockSecret(uid)) prefs.verifyLockSecret(uid, pw) else null },
+    )
+    assertEquals("u_admin_local", backend.currentSyncUser()?.uid)
   }
 }

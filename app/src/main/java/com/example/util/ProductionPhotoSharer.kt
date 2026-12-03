@@ -172,105 +172,79 @@ object ProductionPhotoSharer {
    * The store name is never drawn.
    */
   private fun renderCaptionedBitmap(src: Bitmap, card: SarimProductionCaptions.CaptionCard): Bitmap {
-    val targetW = src.width.coerceAtMost(1280).coerceAtLeast(480)
-    val scale = targetW.toFloat() / src.width.toFloat().coerceAtLeast(1f)
-    val targetH = (src.height * scale).roundToInt().coerceAtLeast(240)
-    val pad = (targetW * 0.04f).roundToInt().coerceAtLeast(20)
-    val fs = (targetW * 0.03f).coerceIn(20f, 36f)
-    val contentW = (targetW - pad * 2).toFloat()
+    val style = SarimProductionCaptions.CardStyle
+    val m = style.computeMetrics(src.width, src.height)
+    val fs = m.fs
+    val pad = m.pad
+    val contentW = m.contentW.toFloat()
 
     val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = Color.WHITE; textSize = fs * 0.85f; isFakeBoldText = true; letterSpacing = 0.08f
+      color = style.COLOR_WHITE; textSize = fs * 0.85f; isFakeBoldText = true; letterSpacing = 0.08f
     }
     val datePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = Color.argb(200, 203, 213, 225); textSize = fs * 0.9f
+      color = style.COLOR_DATE; textSize = fs * 0.9f
     }
     val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = Color.argb(200, 148, 163, 184); textSize = fs * 0.6f; isFakeBoldText = true
+      color = style.COLOR_LABEL; textSize = fs * 0.6f; isFakeBoldText = true
       letterSpacing = 0.12f; textAlign = Paint.Align.CENTER
     }
     val statPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = Color.WHITE; textSize = fs * 1.05f; isFakeBoldText = true; textAlign = Paint.Align.CENTER
+      color = style.COLOR_WHITE; textSize = fs * 1.05f; isFakeBoldText = true; textAlign = Paint.Align.CENTER
     }
 
-    val titleLines = wrapWords(card.title, titlePaint, contentW)
+    val titleLines = style.wrapWords(card.title, contentW) { titlePaint.measureText(it) }
     val titleLineH = (titlePaint.textSize * 1.3f).roundToInt()
     val dateH = (datePaint.textSize * 1.6f).roundToInt()
-    val gap = (pad * 0.5f).roundToInt()
-    val tileGap = (pad * 0.35f).roundToInt()
-    val tileH = (fs * 3.0f).roundToInt()
-    val pillH = (fs * 2.5f).roundToInt()
-    val accentH = (fs * 0.2f).roundToInt().coerceAtLeast(5)
-    val bandH = accentH + pad + titleLines.size * titleLineH + dateH + gap + tileH +
-      (if (card.total != null) gap + pillH else 0) + pad
+    val bandH = style.computeBandHeight(m, titleLines.size, titleLineH, dateH, card.total != null)
 
-    val out = Bitmap.createBitmap(targetW, targetH + bandH, Bitmap.Config.ARGB_8888)
+    val out = Bitmap.createBitmap(m.targetW, m.targetH + bandH, Bitmap.Config.ARGB_8888)
     val c = Canvas(out)
-    c.drawBitmap(src, null, android.graphics.Rect(0, 0, targetW, targetH), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-    c.drawRect(0f, targetH.toFloat(), targetW.toFloat(), (targetH + bandH).toFloat(), Paint().apply { color = Color.rgb(15, 23, 42) })
-    c.drawRect(0f, targetH.toFloat(), targetW.toFloat(), (targetH + accentH).toFloat(), Paint().apply { color = Color.rgb(40, 167, 69) })
+    c.drawBitmap(src, null, android.graphics.Rect(0, 0, m.targetW, m.targetH), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+    c.drawRect(0f, m.targetH.toFloat(), m.targetW.toFloat(), (m.targetH + bandH).toFloat(), Paint().apply { color = style.COLOR_BG_SLATE })
+    c.drawRect(0f, m.targetH.toFloat(), m.targetW.toFloat(), (m.targetH + m.accentH).toFloat(), Paint().apply { color = style.COLOR_GREEN })
 
-    var y = (targetH + accentH + pad).toFloat()
+    var y = (m.targetH + m.accentH + pad).toFloat()
     titleLines.forEach { line ->
       c.drawText(line, pad.toFloat(), y + titlePaint.textSize, titlePaint)
       y += titleLineH
     }
     c.drawText(card.date, pad.toFloat(), y + datePaint.textSize * 1.1f, datePaint)
-    y += dateH + gap
+    y += dateH + m.gap
 
     // Weight tiles
     val n = card.stats.size.coerceAtLeast(1)
-    val tileW = (contentW - tileGap * (n - 1)) / n
-    val corner = fs * 0.55f
+    val tileW = (contentW - m.tileGap * (n - 1)) / n
     card.stats.forEachIndexed { i, stat ->
-      val left = pad + i * (tileW + tileGap)
-      val rect = android.graphics.RectF(left, y, left + tileW, y + tileH)
+      val left = pad + i * (tileW + m.tileGap)
+      val rect = android.graphics.RectF(left, y, left + tileW, y + m.tileH)
       c.drawRoundRect(
-        rect, corner, corner,
-        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (stat.emphasized) Color.rgb(22, 101, 52) else Color.rgb(30, 41, 59) },
+        rect, m.tileCorner, m.tileCorner,
+        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (stat.emphasized) style.COLOR_TILE_EMPH else style.COLOR_TILE_DEFAULT },
       )
-      c.drawText(stat.label.uppercase(), rect.centerX(), y + tileH * 0.36f, labelPaint)
-      val vp = TextPaint(statPaint).apply { if (stat.emphasized) color = Color.rgb(134, 239, 172) }
+      c.drawText(stat.label.uppercase(), rect.centerX(), y + m.tileH * 0.36f, labelPaint)
+      val vp = TextPaint(statPaint).apply { if (stat.emphasized) color = style.COLOR_EMPH_TEXT }
       while (vp.measureText(stat.value) > tileW - fs && vp.textSize > 10f) vp.textSize -= 1f
-      c.drawText(stat.value, rect.centerX(), y + tileH * 0.78f, vp)
+      c.drawText(stat.value, rect.centerX(), y + m.tileH * 0.78f, vp)
     }
-    y += tileH
+    y += m.tileH
 
     // Total value strip
     card.total?.let { total ->
-      y += gap
-      val rect = android.graphics.RectF(pad.toFloat(), y, (targetW - pad).toFloat(), y + pillH)
-      c.drawRoundRect(rect, pillH / 2f, pillH / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(40, 167, 69) })
-      val dark = Color.rgb(4, 22, 11)
+      y += m.gap
+      val rect = android.graphics.RectF(pad.toFloat(), y, (m.targetW - pad).toFloat(), y + m.pillH)
+      c.drawRoundRect(rect, m.pillH / 2f, m.pillH / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = style.COLOR_GREEN })
       val lp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = dark; textSize = fs * 0.7f; isFakeBoldText = true; letterSpacing = 0.1f
+        color = style.COLOR_PILL_DARK; textSize = fs * 0.7f; isFakeBoldText = true; letterSpacing = 0.1f
       }
       val vp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = dark; textSize = fs * 1.35f; isFakeBoldText = true; textAlign = Paint.Align.RIGHT
+        color = style.COLOR_PILL_DARK; textSize = fs * 1.35f; isFakeBoldText = true; textAlign = Paint.Align.RIGHT
       }
-      val inner = pillH * 0.6f
-      while (vp.measureText(total.value) > contentW - inner * 2 - lp.measureText("TOTAL VALUE") && vp.textSize > 10f) vp.textSize -= 1f
+      val inner = m.pillH * 0.6f
+      while (vp.measureText(total.value) > contentW - inner * 2 - lp.measureText(style.TOTAL_VALUE_LABEL) && vp.textSize > 10f) vp.textSize -= 1f
       val base = rect.centerY() - (vp.ascent() + vp.descent()) / 2f
-      c.drawText("TOTAL VALUE", rect.left + inner, rect.centerY() - (lp.ascent() + lp.descent()) / 2f, lp)
+      c.drawText(style.TOTAL_VALUE_LABEL, rect.left + inner, rect.centerY() - (lp.ascent() + lp.descent()) / 2f, lp)
       c.drawText(total.value, rect.right - inner, base, vp)
     }
-    return out
-  }
-
-  private fun wrapWords(text: String, paint: Paint, maxW: Float): List<String> {
-    val words = text.split(" ")
-    val out = mutableListOf<String>()
-    var cur = ""
-    for (w in words) {
-      val next = if (cur.isEmpty()) w else "$cur $w"
-      if (paint.measureText(next) > maxW && cur.isNotEmpty()) {
-        out.add(cur)
-        cur = w
-      } else {
-        cur = next
-      }
-    }
-    if (cur.isNotEmpty()) out.add(cur)
     return out
   }
 }

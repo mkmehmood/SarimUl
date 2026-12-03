@@ -18,10 +18,7 @@ object DayInvoiceSharer {
       dueText = data.dueText,
       greeting = data.kind.greeting,
       dueNegative = data.dueNegative,
-      progress = run {
-        val owed = maxOf(0.0, data.opening) + data.sold
-        if (owed > 0.005) (data.got / owed).coerceIn(0.0, 1.0).toFloat() else 1f
-      },
+      progress = InvoiceLayoutSpec.computeDialProgress(data.opening, data.sold, data.got),
       showProgress = data.kind != StatementKind.ENTITY,
     ).getOrElse { return it.localizedMessage ?: "Unable to share invoice" }
     return if (DirectShare.shareFiles(context, listOf(png), "image/png", data.phone, title = "Invoice") == ShareOutcome.FAILED) "Unable to share invoice" else null

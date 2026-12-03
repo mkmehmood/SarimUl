@@ -63,15 +63,18 @@ fun main(args: Array<String>) {
   application {
     val platform = remember { DesktopPlatform() }
     val prefs = remember { DesktopPrefs() }
-    val cloud = remember(platform) {
+    val cloud = remember(platform, prefs) {
       DesktopFirebaseCloudBackend(
         config = DesktopFirebaseConfig.load(),
         onNetworkObserved = platform::reportNetworkState,
+        onSelfPasswordUpdated = prefs::saveLockSecret,
+        offlinePasswordVerifier = { uid, pw ->
+          if (prefs.hasLockSecret(uid)) prefs.verifyLockSecret(uid, pw) else null
+        },
       )
     }
     val viewModel = remember {
       installDesktopPlatformUiHooks(prefs = prefs, cloud = cloud)
-      SarimPlatformUiHooks.onPasteResetLink = { _ -> }
       SarimViewModel(
         SarimDependencies(
           dao = DesktopDatabase.getInstance().dao(),
@@ -80,6 +83,7 @@ fun main(args: Array<String>) {
           platform = platform,
         ),
       ).also { vm ->
+        SarimPlatformUiHooks.onPasteResetLink = { link -> vm.onPasswordResetLink(link) }
         platform.setBackgroundSyncHandler { vm.syncDataNow() }
       }
     }

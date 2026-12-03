@@ -128,3 +128,174 @@ object SarimActionClassifier {
     )
   }
 }
+
+/** One classified user action queued for batched notification delivery. */
+data class SarimActionItem(
+  val title: String,
+  val body: String,
+  val category: String,
+  val colorHex: Int,
+  val failed: Boolean,
+  val target: NotificationTarget?,
+)
+
+/** Batched, rate-limited notification summary ready for Android NotificationCompat or Desktop SystemTray. */
+data class SarimBatchedActionNotification(
+  val title: String,
+  val contentText: String,
+  val summaryText: String,
+  val subText: String,
+  val accentColor: Int,
+  val failedCount: Int,
+  val items: List<SarimActionItem>,
+  val singleTarget: NotificationTarget?,
+)
+
+/**
+ * Shared startup-quiet, de-duplication, batching, and burst-limiting controller used by
+ * both Android [OwnActionNotifier] and Desktop [com.example.desktop.DesktopPlatform].
+ */
+class SarimOwnActionBatcher(
+  private val clockMs: () -> Long = { System.currentTimeMillis() },
+  private val scheduleFlush: (delayMs: Long, flushFn: () -> Unit) -> AutoCloseable?,
+  private val onFlush: (SarimBatchedActionNotification) -> Unit,
+) {
+  private val lock = Any()
+  private val startedAt = clockMs()
+  private val queue = LinkedHashMap<String, SarimActionItem>()
+  private val recent = LinkedHashMap<String, Long>()
+  private val posted = ArrayDeque<Long>()
+  private var firstQueuedAt = 0L
+  private var pendingTimer: AutoCloseable? = null
+
+  fun notifyStatus(message: String, target: NotificationTarget? = null) {
+    val clean = message.trim()
+    if (clean.isEmpty() || !SarimActionClassifier.isActionMessage(clean)) return
+    val d = SarimActionClassifier.describeAction(clean)
+    enqueue(
+      SarimActionItem(
+        title = d.title,
+        body = d.body,
+        category = d.category,
+        colorHex = d.colorHex,
+        failed = d.failed,
+        target = target ?: d.inferredTarget,
+      )
+    )
+  }
+
+  fun notifyFailure(title: String, detail: String, target: NotificationTarget? = null) {
+    val d = SarimActionClassifier.describeAction(detail.ifBlank { title }, explicitFailed = true, explicitTitle = title)
+    enqueue(
+      SarimActionItem(
+        title = d.title,
+        body = d.body,
+        category = d.category,
+        colorHex = d.colorHex,
+        failed = true,
+        target = target ?: d.inferredTarget,
+      )
+    )
+  }
+
+  fun enqueue(item: SarimActionItem) {
+    val prevTimer: AutoCloseable?
+    val wait: Long
+    synchronized(lock) {
+      val now = clockMs()
+      if (now - startedAt < STARTUP_QUIET_MS) return
+      recent.entries.removeAll { now - it.value > DEDUPE_MS }
+      val dedupeKey = "${item.title}|${item.body}"
+      if (recent.containsKey(dedupeKey)) return
+      recent[dedupeKey] = now
+      if (queue.isEmpty()) firstQueuedAt = now
+      queue[dedupeKey] = item
+      prevTimer = pendingTimer
+      pendingTimer = null
+      wait = minOf(QUIET_MS, (firstQueuedAt + MAX_WAIT_MS - now).coerceAtLeast(0L))
+    }
+    runCatching { prevTimer?.close() }
+    val nextTimer = scheduleFlush(wait) { flush() }
+    synchronized(lock) {
+      if (queue.isNotEmpty() && pendingTimer == null) {
+        pendingTimer = nextTimer
+      } else {
+        runCatching { nextTimer?.close() }
+      }
+    }
+  }
+
+  fun flush() {
+    val items: List<SarimActionItem>
+    synchronized(lock) {
+      pendingTimer = null
+      items = queue.values.toList()
+      queue.clear()
+      if (items.isEmpty()) return
+      val now = clockMs()
+      while (posted.isNotEmpty() && now - posted.first() > BURST_WINDOW_MS) {
+        posted.removeFirst()
+      }
+      if (posted.size >= BURST_LIMIT) return
+      posted.addLast(now)
+    }
+    onFlush(formatBatch(items))
+  }
+
+  fun release() {
+    val timerToClose: AutoCloseable?
+    synchronized(lock) {
+      queue.clear()
+      timerToClose = pendingTimer
+      pendingTimer = null
+    }
+    runCatching { timerToClose?.close() }
+  }
+
+  companion object {
+    const val DEDUPE_MS = 15_000L
+    const val QUIET_MS = 600L
+    const val MAX_WAIT_MS = 2_000L
+    const val STARTUP_QUIET_MS = 4_000L
+    const val BURST_LIMIT = 4
+    const val BURST_WINDOW_MS = 30_000L
+
+    fun formatBatch(items: List<SarimActionItem>): SarimBatchedActionNotification {
+      val first = items.first()
+      val failedCount = items.count { it.failed }
+      val title = when {
+        items.size == 1 -> first.title
+        failedCount == items.size -> "$failedCount actions need attention"
+        failedCount > 0 -> "${items.size} updates · $failedCount failed"
+        else -> "${items.size} workspace actions completed"
+      }
+      val subText = if (items.size == 1) {
+        first.category
+      } else {
+        items.map { it.category }.distinct().take(2).joinToString(" · ")
+      }
+      val accentColor = when {
+        failedCount > 0 -> SarimActionClassifier.COLOR_RED
+        items.size == 1 -> first.colorHex
+        else -> SarimActionClassifier.COLOR_GREEN
+      }
+      val summaryText = when {
+        items.size == 1 -> first.category
+        failedCount > 0 -> "$failedCount failed · ${items.size - failedCount} succeeded"
+        else -> "All ${items.size} changes saved"
+      }
+      val contentText = if (items.size == 1) first.body else "${first.title}: ${first.body}"
+      return SarimBatchedActionNotification(
+        title = title,
+        contentText = contentText,
+        summaryText = summaryText,
+        subText = subText,
+        accentColor = accentColor,
+        failedCount = failedCount,
+        items = items,
+        singleTarget = items.singleOrNull()?.target,
+      )
+    }
+  }
+}
+

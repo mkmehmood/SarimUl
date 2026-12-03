@@ -14,6 +14,8 @@ import com.example.data.remote.LiveFirestoreDiagnostics
 import com.example.data.remote.LoginRateLimiter
 import com.example.data.remote.PendingSubmitItem
 import com.example.data.remote.RealtimeSyncCallbacks
+import com.example.data.remote.SarimPushNotifier
+import com.example.data.remote.SarimPushNotifierClient
 import com.example.data.remote.SarimWebPullMappers
 import com.example.data.remote.SarimWebSchema
 import com.example.data.remote.SessionCheckResult
@@ -84,6 +86,9 @@ class DesktopFirebaseCloudBackend(
   private val config: DesktopFirebaseConfig = DesktopFirebaseConfig.load(),
   private val home: File = File(System.getProperty("user.home"), ".sarim"),
   private val onNetworkObserved: (Boolean) -> Unit = {},
+  private val onSelfPasswordUpdated: (uid: String, newPassword: String) -> Unit = { _, _ -> },
+  private val offlinePasswordVerifier: (uid: String, password: String) -> Boolean? = { _, _ -> null },
+  private val pushNotifier: SarimPushNotifierClient = SarimPushNotifier.defaultClient,
 ) : CloudBackend {
 
   private val http = HttpClient.newBuilder()
@@ -525,7 +530,8 @@ class DesktopFirebaseCloudBackend(
 
   override suspend fun verifyCurrentUserPassword(password: String): Result<Unit> {
     if (!isFirebaseConfigured) return Result.success(Unit)
-    val email = synchronized(sessionLock) { authSession?.email }?.takeIf { it.isNotBlank() } ?: return Result.success(Unit)
+    val session = synchronized(sessionLock) { authSession } ?: return Result.success(Unit)
+    val email = session.email.takeIf { it.isNotBlank() } ?: return Result.success(Unit)
     return try {
       val payload = JSONObject()
         .put("email", email)
@@ -538,6 +544,7 @@ class DesktopFirebaseCloudBackend(
         body = payload,
       )
       if (status in 200..299) {
+        if (session.uid.isNotBlank()) onSelfPasswordUpdated(session.uid, password)
         Result.success(Unit)
       } else {
         val err = parseFirebaseError(status, resp)
@@ -550,6 +557,12 @@ class DesktopFirebaseCloudBackend(
       }
     } catch (e: CancellationException) {
       throw e
+    } catch (_: IOException) {
+      when (offlinePasswordVerifier(session.uid, password)) {
+        true -> Result.success(Unit)
+        false -> Result.failure(IllegalStateException("The confirmation password does not match your account password."))
+        null -> Result.failure(IllegalStateException("Internet connection is required to verify your account password."))
+      }
     } catch (e: Exception) {
       Result.failure(IllegalStateException(e.localizedMessage ?: "Unable to verify password."))
     }
@@ -919,6 +932,7 @@ class DesktopFirebaseCloudBackend(
           if (newId.isNotBlank() && newRefresh.isNotBlank()) {
             persistSession(selfSession.copy(idToken = newId, refreshToken = newRefresh, expiresAtMs = System.currentTimeMillis() + expiresSec * 1000L))
           }
+          onSelfPasswordUpdated(targetUid, newPassword)
           AdminPasswordUpdateResult.Updated
         } else {
           val err = parseFirebaseError(uStatus, uResp)
@@ -1167,6 +1181,12 @@ class DesktopFirebaseCloudBackend(
       }
       writes.chunked(350).forEach { chunk -> commitWrites(chunk) }
       recordQuota(writes = writes.size)
+      if (writes.isNotEmpty()) {
+        val firstPid = SarimWebSchema.pendingId(items.first().collection, items.first().docId)
+        listenerScope.launch {
+          runCatching { pushNotifier.notifyAdmins({ ensureValidIdToken(false) }, firstPid) }
+        }
+      }
       Result.success(writes.size)
     } catch (e: CancellationException) {
       throw e

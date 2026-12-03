@@ -101,6 +101,85 @@ object SarimProductionCaptions {
   /** Plain-text form of [buildCaptionRows] ("Label: value"), without the business title or store name. */
   fun buildCaptionLines(entry: ProductionEntryEntity, privacyHidden: Boolean): List<String> =
     buildCaptionRows(entry, privacyHidden).map { "${it.label}: ${it.value}" }
+
+  /** Shared geometry, typography scales, and ARGB colors for captioned production photo cards. */
+  object CardStyle {
+    const val MAX_TARGET_WIDTH = 1280
+    const val MIN_TARGET_WIDTH = 480
+    const val MIN_TARGET_HEIGHT = 240
+    const val TOTAL_VALUE_LABEL = "TOTAL VALUE"
+
+    const val COLOR_BG_SLATE = 0xFF0F172A.toInt()
+    const val COLOR_GREEN = 0xFF28A745.toInt()
+    const val COLOR_TILE_EMPH = 0xFF166534.toInt()
+    const val COLOR_TILE_DEFAULT = 0xFF1E293B.toInt()
+    const val COLOR_EMPH_TEXT = 0xFF86EFAC.toInt()
+    const val COLOR_PILL_DARK = 0xFF04160B.toInt()
+    const val COLOR_DATE = 0xC8CBD5E1.toInt()
+    const val COLOR_LABEL = 0xC894A3B8.toInt()
+    const val COLOR_WHITE = 0xFFFFFFFF.toInt()
+
+    data class CardMetrics(
+      val targetW: Int,
+      val targetH: Int,
+      val pad: Int,
+      val fs: Float,
+      val contentW: Int,
+      val gap: Int,
+      val tileGap: Int,
+      val tileH: Int,
+      val pillH: Int,
+      val accentH: Int,
+      val tileCorner: Float,
+    )
+
+    fun computeMetrics(srcW: Int, srcH: Int): CardMetrics {
+      val safeW = srcW.coerceAtLeast(1)
+      val targetW = safeW.coerceAtMost(MAX_TARGET_WIDTH).coerceAtLeast(MIN_TARGET_WIDTH)
+      val scale = targetW.toFloat() / safeW.toFloat()
+      val targetH = kotlin.math.round(srcH * scale).toInt().coerceAtLeast(MIN_TARGET_HEIGHT)
+      val pad = kotlin.math.round(targetW * 0.04f).toInt().coerceAtLeast(20)
+      val fs = (targetW * 0.03f).coerceIn(20f, 36f)
+      return CardMetrics(
+        targetW = targetW,
+        targetH = targetH,
+        pad = pad,
+        fs = fs,
+        contentW = targetW - pad * 2,
+        gap = kotlin.math.round(pad * 0.5f).toInt(),
+        tileGap = kotlin.math.round(pad * 0.35f).toInt(),
+        tileH = kotlin.math.round(fs * 3.0f).toInt(),
+        pillH = kotlin.math.round(fs * 2.5f).toInt(),
+        accentH = kotlin.math.round(fs * 0.2f).toInt().coerceAtLeast(5),
+        tileCorner = fs * 0.55f,
+      )
+    }
+
+    fun computeBandHeight(
+      metrics: CardMetrics,
+      titleLineCount: Int,
+      titleLineH: Int,
+      dateH: Int,
+      hasTotal: Boolean,
+    ): Int = metrics.accentH + metrics.pad + titleLineCount * titleLineH + dateH +
+      metrics.gap + metrics.tileH + (if (hasTotal) metrics.gap + metrics.pillH else 0) + metrics.pad
+
+    fun wrapWords(text: String, maxW: Float, measureWidth: (String) -> Float): List<String> {
+      val out = mutableListOf<String>()
+      var cur = ""
+      for (w in text.split(" ")) {
+        val next = if (cur.isEmpty()) w else "$cur $w"
+        if (measureWidth(next) > maxW && cur.isNotEmpty()) {
+          out.add(cur)
+          cur = w
+        } else {
+          cur = next
+        }
+      }
+      if (cur.isNotEmpty()) out.add(cur)
+      return out
+    }
+  }
 }
 
 /** Platform hook for sharing captioned production photos. Android and Desktop install their handlers. */

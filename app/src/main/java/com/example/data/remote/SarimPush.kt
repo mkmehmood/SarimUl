@@ -14,11 +14,6 @@ import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
 import com.google.firebase.firestore.FieldValue
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.UUID
 
 /**
@@ -29,7 +24,7 @@ import java.util.UUID
  *  - tapping the alert opens the Approvals screen.
  */
 object SarimPush {
-  const val PUSH_WORKER_URL = "https://sarim-push.3mahmoodkhan.workers.dev/notify"
+  const val PUSH_WORKER_URL = SarimPushNotifier.PUSH_WORKER_URL
   const val CHANNEL_ID = "approvals"
   const val CHANNEL_ACTIVITY_ID = "activity"
   const val COL_FCM_TOKENS = "fcm_tokens"
@@ -53,10 +48,6 @@ object SarimPush {
   private const val PREFS = "sarim_push"
   private const val KEY_DEVICE_ID = "sarimPushDeviceId"
   private const val KEY_ROOT_UID = "tokenRootUid"
-  private const val NOTIFY_GAP_MS = 15_000L
-  private val RETRY_DELAYS_MS = longArrayOf(0L, 3_000L, 8_000L)
-
-  @Volatile private var lastNotifyAt = 0L
 
   fun pushDocId(uid: String, deviceId: String): String = "${uid}_$deviceId"
 
@@ -196,41 +187,10 @@ object SarimPush {
     runCatching { NotificationManagerCompat.from(context).notify(notifTag, notifyId, n) }
   }
 
-  private suspend fun postNotify(idToken: String, pendingId: String): Int = withContext(Dispatchers.IO) {
-    val conn = (URL(PUSH_WORKER_URL).openConnection() as HttpURLConnection)
-    try {
-      conn.requestMethod = "POST"
-      conn.connectTimeout = 8_000
-      conn.readTimeout = 8_000
-      conn.doOutput = true
-      conn.setRequestProperty("authorization", "Bearer $idToken")
-      conn.setRequestProperty("content-type", "application/json")
-      conn.outputStream.use { it.write("""{"pendingId":"${pendingId.replace("\"", "")}"}""".toByteArray()) }
-      conn.responseCode
-    } finally {
-      conn.disconnect()
-    }
-  }
-
   /**
-   * Tell the Worker something is waiting for approval. Same rules as the web: at most one call per
-   * 15 s, and retry a few times on 403 (the pending doc may not be visible to the Worker yet).
-   * The app sends only the pending id; the Worker picks recipients and writes the text.
+   * Tell the Worker something is waiting for approval via shared [SarimPushNotifier].
    */
   suspend fun notifyAdmins(idTokenProvider: suspend () -> String?, pendingId: String) {
-    if (pendingId.isBlank()) return
-    val now = System.currentTimeMillis()
-    if (now - lastNotifyAt < NOTIFY_GAP_MS) return
-    lastNotifyAt = now
-    for (wait in RETRY_DELAYS_MS) {
-      if (wait > 0) delay(wait)
-      val status = try {
-        val token = idTokenProvider() ?: return
-        postNotify(token, pendingId)
-      } catch (_: Exception) {
-        return
-      }
-      if (status != 403) return
-    }
+    SarimPushNotifier.notifyAdmins(idTokenProvider, pendingId)
   }
 }

@@ -1787,8 +1787,8 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
 
   fun openStandalone(screen: StandaloneScreen, replaceCurrent: Boolean = false) {
     val st = _uiState.value
-    // Lock: non-admin accounts can only reach Settings (reps keep their own detail screens).
-    if (st.isLockedAccount && screen !is StandaloneScreen.Settings) {
+    // Lock: non-admin accounts can only reach Settings and Sound & Haptics (reps keep their own detail screens).
+    if (st.isLockedAccount && screen !is StandaloneScreen.Settings && screen !is StandaloneScreen.SoundHaptics) {
       postStatus("Not available for your account")
       return
     }
@@ -1801,10 +1801,6 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
     if (missingId) {
       postStatus("Record details are unavailable")
-      return
-    }
-    if (_uiState.value.isLockedAccount && screen !is StandaloneScreen.Settings && screen !is StandaloneScreen.SoundHaptics) {
-      postStatus("This section is locked for your account")
       return
     }
     platform.tapFeedback()
