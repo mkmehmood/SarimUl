@@ -42,7 +42,7 @@ Naswar dealer ledger app: customers, sales, production, payments, factory/store 
 **Verdict: not identical.** All screens, navigation, theme, view model, database, sync *logic* and statement/report text live in `shared` and behave the same on both. The differences below are platform glue or known gaps. Update this table whenever either side changes.
 
 ### Shared (one implementation)
-UI, tabs, navigation, theme (WCAG AA tested), `SarimViewModel`, Room schema/DAO, repositories, `PendingSyncRunner`-style sync logic, `StatementTextBuilder`, `ApprovalGrouping`, `RecycleBinScope`, `RemoteActivity*`, fonts and brand logo (single copy in `app/src/main/res`).
+UI, tabs, navigation, theme (WCAG AA tested), `SarimViewModel`, Room schema/DAO, repositories, `StatementTextBuilder`, `ApprovalGrouping`, `RecycleBinScope`, `RemoteActivity*`, fonts and brand logo (single copy in `app/src/main/res`).
 
 ### Different implementation, same behaviour
 | Feature | Android | Desktop |
