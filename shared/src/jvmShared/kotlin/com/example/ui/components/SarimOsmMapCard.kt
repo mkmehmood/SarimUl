@@ -451,7 +451,7 @@ fun SarimOsmMapCard(
                 fontSize = 11.5.sp,
               )
               if (selectedPin.timeStr.isNotBlank()) {
-                Text(selectedPin.timeStr, color = Color(0xFF94A3B8), fontSize = 10.5.sp)
+                Text(selectedPin.timeStr, color = Color(0xFFCBD5E1), fontSize = 10.5.sp)
               }
             }
             IconButton(

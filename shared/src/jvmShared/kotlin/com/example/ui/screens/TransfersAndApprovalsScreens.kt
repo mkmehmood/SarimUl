@@ -866,7 +866,7 @@ fun ApprovalsScreen(
                         Text(row.subtitle, color = palette.textMuted, fontSize = 12.sp)
                       }
                       if (row.byline.isNotBlank()) {
-                        Text(row.byline, color = palette.textMuted.copy(alpha = 0.8f), fontSize = 11.sp)
+                        Text(row.byline, color = palette.textMuted, fontSize = 11.sp)
                       }
                     }
                     if (row.amountText.isNotBlank()) {
