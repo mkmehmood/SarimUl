@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.backup.YearCloseMerge
+import com.example.data.local.PaymentEntityRecord
 import com.example.data.local.PaymentTransactionEntity
 import com.example.data.model.StandaloneScreen
 import com.example.data.model.TimePeriod
@@ -178,17 +179,44 @@ fun PaymentsTab(
   val entityNames = remember(activeEntities) {
     activeEntities.map { it.name.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
   }
-  val paymentOptions = remember(expenseNames, activeEntities, editingOriginal) {
+  val supplierIds = remember(state.paymentEntities, state.rawMaterials, state.purchases, state.paymentTransactions) {
+    SarimLinkEngine.supplierIdSet(state.paymentEntities, state.rawMaterials, state.purchases, state.paymentTransactions)
+  }
+  val supplierMatNamesByEntityId = remember(state.rawMaterials, state.purchases) {
+    val map = hashMapOf<String, LinkedHashSet<String>>()
+    state.rawMaterials.filter { !it.isDeleted && !it.supplierId.isNullOrBlank() }.forEach { m ->
+      map.getOrPut(m.supplierId!!) { linkedSetOf() } += m.name
+    }
+    state.purchases.filter { !it.isDeleted && !it.supplierId.isNullOrBlank() }.forEach { l ->
+      map.getOrPut(l.supplierId!!) { linkedSetOf() } += l.materialName
+    }
+    map.mapValues { (_, set) -> set.joinToString(" ") }
+  }
+  val materialNameByTargetId = remember(state.rawMaterials, state.purchases) {
+    buildMap {
+      state.rawMaterials.filter { !it.isDeleted }.forEach { put(it.id, it.name) }
+      state.purchases.filter { !it.isDeleted }.forEach { put(it.id, it.materialName) }
+    }
+  }
+  val paymentOptions = remember(expenseNames, activeEntities, editingOriginal, supplierIds, supplierMatNamesByEntityId) {
     val expOpts = expenseNames.map { SarimDropdownOption(id = "EXPENSE|$it", label = it) }
     val entOpts = activeEntities
       .filter { it.name.trim().isNotBlank() }
       .distinctBy { it.id }
       .map { ent ->
         val trimmed = ent.name.trim()
+        val isSup = ent.id in supplierIds
+        val supMats = supplierMatNamesByEntityId[ent.id].orEmpty()
         SarimDropdownOption(
           id = "ENTITY|${ent.id}",
           label = trimmed,
-          filterText = "$trimmed ${ent.wallet} ${ent.phone}".trim(),
+          filterText = listOfNotNull(
+            trimmed,
+            ent.wallet.takeIf { it.isNotBlank() },
+            ent.phone.takeIf { it.isNotBlank() },
+            if (isSup) "supplier" else null,
+            supMats.takeIf { it.isNotBlank() },
+          ).joinToString(" "),
         )
       }
     if (editingOriginal != null) {
@@ -247,6 +275,22 @@ fun PaymentsTab(
     } else {
       startEdit(tx)
       if (editingTxId == tx.id) listState.animateScrollToItem(0)
+    }
+  }
+
+  LaunchedEffect(state.pendingPreselectedEntityId) {
+    val entId = state.pendingPreselectedEntityId ?: return@LaunchedEffect
+    viewModel.consumePreselectedEntityRequest()
+    val ent = activeEntities.firstOrNull { it.id == entId }
+    if (ent != null) {
+      resetForm()
+      val trimmed = ent.name.trim()
+      pickedKind = PickedKind.ENTITY
+      pickedEntityId = ent.id
+      pickedName = trimmed
+      nameText = trimmed
+      txType = PayTxType.PAYMENT_OUT
+      listState.animateScrollToItem(0)
     }
   }
 
@@ -666,7 +710,7 @@ fun PaymentsTab(
         val q = unifiedSearch.trim().lowercase()
         val periodStart = unifiedPeriodStart(unifiedPeriod)
         val liveEntities = state.paymentEntities.filter { !it.isDeleted && !it.isExpenseEntity }
-        val totalReceivables = liveEntities.filter { it.currentBalance < -0.01 }.sumOf { -it.currentBalance }
+        val totalReceivables = snap.entityReceivables
         val totalPayables = snap.supplierPayables + snap.entityPayables
         val txPeriodExpenses = state.paymentTransactions.filter {
           !it.isDeleted &&
@@ -705,8 +749,14 @@ fun PaymentsTab(
           }
         val periodExpenses = txPeriodExpenses + mergedPeriodExpenses
         val totalExpenses = periodExpenses.sumOf { it.amount }
+        fun entityMatchesQuery(ent: PaymentEntityRecord): Boolean {
+          if (q.isBlank()) return true
+          if (ent.name.lowercase().contains(q) || ent.phone.contains(q) || ent.wallet.lowercase().contains(q)) return true
+          if (ent.id in supplierIds && ("supplier".contains(q) || supplierMatNamesByEntityId[ent.id].orEmpty().lowercase().contains(q))) return true
+          return false
+        }
         val entityRows = liveEntities
-          .filter { q.isBlank() || it.name.lowercase().contains(q) || it.phone.contains(q) || it.wallet.lowercase().contains(q) }
+          .filter(::entityMatchesQuery)
           .sortedByDescending { kotlin.math.abs(it.currentBalance) }
         val expenseGroups = periodExpenses
           .filter { q.isBlank() || it.entityOrExpenseName.lowercase().contains(q) }
@@ -728,15 +778,14 @@ fun PaymentsTab(
             IconButton(
               onClick = {
                 val spec = if (unifiedMode == UnifiedViewMode.ENTITIES) {
-                  val exportEntities = liveEntities.filter {
-                    q.isBlank() || it.name.lowercase().contains(q) || it.phone.contains(q) || it.wallet.lowercase().contains(q)
-                  }
+                  val exportEntities = liveEntities.filter(::entityMatchesQuery)
                   ReportSpecs.unifiedEntitiesSpec(
                     periodLabel = unifiedPeriod.label,
                     entities = exportEntities,
                     materials = state.rawMaterials,
                     transactions = state.paymentTransactions,
                     privacyHidden = hideMoney,
+                    purchases = state.purchases,
                   )
                 } else {
                   val exportExpenses = periodExpenses.filter { q.isBlank() || it.entityOrExpenseName.lowercase().contains(q) }
@@ -800,17 +849,22 @@ fun PaymentsTab(
             SarimRecordTable(
               rows = entityRows.map { ent ->
                 val bal = ent.currentBalance
+                val isSup = ent.id in supplierIds
+                val contactDetail = when {
+                  ent.phone.isNotBlank() -> phoneDetail(ent.phone)
+                  ent.wallet.isNotBlank() -> RecordDetail(ent.wallet)
+                  else -> RecordDetail("No contact")
+                }
                 RecordRow(
                   key = ent.id,
                   name = ent.name.uppercase(),
                   avatarBadge = ent.ledgerPage,
                   avatarPhoto = ent.photoUri,
                   onAvatarClick = { viewModel.openPhotoViewer(listOf(ent.photoUri), 0) },
-                  details = when {
-                    ent.phone.isNotBlank() -> listOf(phoneDetail(ent.phone))
-                    ent.wallet.isNotBlank() -> listOf(RecordDetail(ent.wallet))
-                    else -> listOf(RecordDetail("No contact"))
-                  },
+                  details = listOfNotNull(
+                    if (isSup) RecordDetail("Supplier", color = palette.purple) else null,
+                    contactDetail,
+                  ),
                   amount = if (kotlin.math.abs(bal) < 0.01) SarimFormat.formatRs(0.0, true, hideMoney) else SarimFormat.formatSignedRs(kotlin.math.abs(bal), bal > 0.0, hideMoney),
                   amountColor = if (bal > 0.01) palette.red else palette.emerald,
                   tag = when {
@@ -882,8 +936,12 @@ fun PaymentsTab(
         val records = historyTxs.map { p ->
           val isIn = p.type == "PAYMENT_IN"
           val ent = p.entityId?.let { entityById[it] }
+          val linkedMatNames = SarimLinkEngine.txMaterialIds(p).mapNotNull { materialNameByTargetId[it] }.distinct()
           val entityType = when {
             p.type == "EXPENSE" -> "Expense"
+            p.isPayable && isIn -> "Credit purchase"
+            p.isPayable && !isIn -> "Supplier payment"
+            ent != null && ent.id in supplierIds -> "Supplier"
             ent != null && ent.type.isNotBlank() -> ent.type.replaceFirstChar { it.uppercase() }
             p.entityType.isNotBlank() -> p.entityType.replaceFirstChar { it.uppercase() }
             else -> ""
@@ -893,13 +951,23 @@ fun PaymentsTab(
             badges = recordBadges(isEdited = p.isEdited, isMerged = p.isMerged, createdBy = p.createdBy),
             dateEpoch = p.dateEpoch,
             title = ent?.name ?: p.entityOrExpenseName,
-            subtitle = p.description.ifBlank { "No description" },
+            subtitle = p.description.ifBlank { linkedMatNames.joinToString(", ").ifBlank { "No description" } },
             amountText = SarimFormat.formatSignedRs(p.amount, isIn, hideMoney),
             amountColor = if (isIn) palette.green else palette.red,
-            chipText = if (isIn) "In" else "Out",
-            chipColor = if (isIn) palette.green else palette.red,
+            chipText = when {
+              p.isPayable && isIn -> "Credit"
+              p.isPayable && !isIn -> "Supplier"
+              isIn -> "In"
+              else -> "Out"
+            },
+            chipColor = when {
+              p.isPayable -> palette.purple
+              isIn -> palette.green
+              else -> palette.red
+            },
             detailMetrics = buildList {
               if (entityType.isNotBlank()) add("Type" to entityType)
+              if (linkedMatNames.isNotEmpty()) add("Material" to linkedMatNames.joinToString(", "))
               add("Date" to SarimFormat.dateInput(p.dateEpoch) + if (p.timeStr.isNotBlank()) " ${p.timeStr}" else "")
               add("Amount" to SarimFormat.formatSignedRs(p.amount, isIn, hideMoney))
               add("Description" to p.description.ifBlank { "No description" })
@@ -931,25 +999,34 @@ fun PaymentsTab(
 
   sheetPayment?.let { p ->
     val isIn = p.type == "PAYMENT_IN"
+    val linkedMatNames = SarimLinkEngine.txMaterialIds(p).mapNotNull { materialNameByTargetId[it] }.distinct()
     val deleteTitle = when (p.type) {
       "PAYMENT_IN" -> "Delete Payment IN"
       "PAYMENT_OUT" -> "Delete Payment OUT"
       else -> "Delete Expense"
     }
-    val deleteTypeDesc = when (p.type) {
-      "PAYMENT_IN" -> "Payment Received (IN)"
-      "PAYMENT_OUT" -> "Payment Made (OUT)"
+    val deleteTypeDesc = when {
+      p.isPayable && p.type == "PAYMENT_IN" -> "Supplier Credit Purchase (IN)"
+      p.isPayable && p.type == "PAYMENT_OUT" -> "Supplier Payment (OUT)"
+      p.type == "PAYMENT_IN" -> "Payment Received (IN)"
+      p.type == "PAYMENT_OUT" -> "Payment Made (OUT)"
       else -> "Operating Expense"
+    }
+    val badgeLabel = when {
+      p.isPayable && isIn -> "CREDIT PURCHASE"
+      p.isPayable && !isIn -> "SUPPLIER PMT"
+      else -> p.type.replace("_", " ")
     }
     SarimRecordBottomSheet(
       title = p.entityOrExpenseName,
       subtitle = "${SarimFormat.formatDate(p.dateEpoch)}${if (p.timeStr.isNotBlank()) " · ${p.timeStr}" else ""}",
       amountText = SarimFormat.formatSignedRs(p.amount, isIn, hideMoney),
       amountColor = if (isIn) palette.green else palette.red,
-      badgeText = p.type.replace("_", " "),
-      badgeColor = if (isIn) palette.green else palette.red,
+      badgeText = badgeLabel,
+      badgeColor = if (p.isPayable) palette.purple else if (isIn) palette.green else palette.red,
       metrics = buildList {
-        add("Type" to p.type.replace("_", " "))
+        add("Type" to deleteTypeDesc)
+        if (linkedMatNames.isNotEmpty()) add("Material" to linkedMatNames.joinToString(", "))
         add("Date" to SarimFormat.dateInput(p.dateEpoch))
         add("Amount" to SarimFormat.formatSignedRs(p.amount, isIn, hideMoney))
         if (p.description.isNotBlank()) add("Description" to p.description)
@@ -971,13 +1048,25 @@ fun PaymentsTab(
         if (blockMsg != null) {
           viewModel.showDialog(AppDialogRequest("Action Not Allowed", blockMsg, tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
         } else {
+          val (impactMats, impactOuts) = SarimLinkEngine.describeSupplierLinkImpact(
+            tx = p,
+            materials = state.rawMaterials,
+            lots = state.purchases,
+            payments = state.paymentTransactions,
+          )
           val impactNotes = buildString {
             if (p.isPayable && p.type == "PAYMENT_OUT") {
               append("\n\nNote: Supplier payable status will be restored — material purchase reverts to pending payment.")
             }
             if (p.isPayable && p.type == "PAYMENT_IN") {
-              val matName = p.materialId?.let { id -> state.rawMaterials.firstOrNull { !it.isDeleted && it.id == id }?.name } ?: "the material"
+              val matName = impactMats.joinToString(", ").ifBlank {
+                linkedMatNames.joinToString(", ").ifBlank { "the material" }
+              }
               append("\n\nNote: Credit purchase record removed — supplier will be unlinked from $matName.")
+              if (impactOuts.isNotEmpty()) {
+                val outSum = viewModel.redactMoney(SarimFormat.formatRs(impactOuts.sumOf { it.amount }))
+                append("\nAlso removes ${impactOuts.size} linked supplier payment(s) totaling $outSum.")
+              }
             }
             if (p.addToLedger) {
               append("\nNote: Linked Daily Ledger entry will also be removed.")

@@ -86,6 +86,8 @@ data class SarimUiState(
   val pendingRecordFocus: PendingRecordFocus? = null,
   /** Payment the Payments tab should load into its edit form (Edit from the entity screen, like the web `startEdit`). */
   val pendingPaymentEditId: String? = null,
+  /** Entity pre-selected when opening Payments tab from an empty Entity Details card (web `openEntityPaymentFromDetails`). */
+  val pendingPreselectedEntityId: String? = null,
   /** Transfer the Payment Transfer screen should load into its edit form (web `startEditPaymentTransfer`). */
   val pendingTransferEditId: String? = null,
   /** Sale / collection / return the Sales or Rep tab should load into its edit form (Edit from the customer screen). */
@@ -1031,6 +1033,16 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
 
   fun consumePaymentEditRequest() {
     _uiState.update { it.copy(pendingPaymentEditId = null) }
+  }
+
+  /** Web `openEntityPaymentFromDetails`: jump to Payments tab and pre-select this entity for a new payment. */
+  fun openEntityPaymentFromDetails(entityId: String) {
+    selectTab(MainTab.PAYMENTS, clearSubScreens = true)
+    _uiState.update { it.copy(pendingPreselectedEntityId = entityId, pendingPaymentEditId = null) }
+  }
+
+  fun consumePreselectedEntityRequest() {
+    _uiState.update { it.copy(pendingPreselectedEntityId = null) }
   }
 
   fun openNotificationTarget(target: com.example.data.remote.NotificationTarget) {

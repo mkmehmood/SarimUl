@@ -56,4 +56,73 @@ class SarimLiveEntityBalancesTest {
     assertEquals("1,50,399", SarimFormat.formatRs(150_399.0))
     assertEquals("1,50,000", SarimFormat.formatRs(150_000.0, showSymbol = false))
   }
+
+  @Test
+  fun trackedMaterialAndLotPayables_neverDoubleCountAcrossLiveBalancesEconomicHealthAndUnifiedPdf() {
+    val sup = PaymentEntityRecord(id = "ent-sup", name = "ALPHA SUPPLIER", currentBalance = 0.0, isSupplier = true)
+    val debtor = PaymentEntityRecord(id = "ent-deb", name = "BETA ENTITY", type = "payor", currentBalance = 0.0)
+    val trackedMat = com.example.data.local.RawMaterialEntity(
+      id = "mat-1",
+      name = "TOBACCO",
+      unitName = "bag",
+      conversionFactorKg = 50.0,
+      stockKg = 50.0,
+      avgCostPerKg = 4000.0,
+      supplierId = sup.id,
+      supplierName = sup.name,
+      paymentStatus = "pending",
+      pendingSupplierAmount = 200_000.0,
+      purchasesTracked = true,
+    )
+    val lot = lot("lot-1", sup.id, 200_000.0)
+    val inv = invoice("pay-inv-1", sup.id, 200_000.0, "lot-1")
+    val debtorOut = PaymentTransactionEntity(
+      id = "pay-out-1",
+      dateEpoch = day,
+      type = "PAYMENT_OUT",
+      entityOrExpenseName = "BETA ENTITY",
+      entityId = debtor.id,
+      amount = 15_000.0,
+    )
+    val txs = listOf(inv, debtorOut)
+    val mats = listOf(trackedMat)
+    val lots = listOf(lot)
+    val ents = listOf(sup, debtor)
+
+    val live = SarimLinkEngine.withLiveEntityBalances(ents, mats, lots, txs)
+    assertEquals(200_000.0, live.first { it.id == sup.id }.currentBalance, 0.001)
+    assertEquals(-15_000.0, live.first { it.id == debtor.id }.currentBalance, 0.001)
+
+    val snap = com.example.viewmodel.SarimMetricsEngine.compute(
+      stores = emptyList(),
+      materials = mats,
+      formulas = emptyList(),
+      production = emptyList(),
+      sales = emptyList(),
+      customers = emptyList(),
+      entities = ents,
+      payments = txs,
+      ledger = emptyList(),
+      settlements = emptyList(),
+      stockTransfers = emptyList(),
+      accounts = emptyList(),
+      purchases = lots,
+    )
+    assertEquals(200_000.0, snap.supplierPayables, 0.001)
+    assertEquals(0.0, snap.entityPayables, 0.001)
+    assertEquals(15_000.0, snap.entityReceivables, 0.001)
+
+    // Material with supplierId cleared but lot still carrying supplierId must mark entity as SUPPLIER in Unified PDF.
+    val unlinkedMat = trackedMat.copy(supplierId = null, supplierName = null)
+    val spec = com.example.util.ReportSpecs.unifiedEntitiesSpec(
+      periodLabel = "All Time",
+      entities = live.map { if (it.id == sup.id) it.copy(isSupplier = false) else it },
+      materials = listOf(unlinkedMat),
+      transactions = txs,
+      purchases = lots,
+    )
+    val supRow = spec.rows.first { it.first() == "ALPHA SUPPLIER" }
+    assertEquals("SUPPLIER", supRow[1])
+    assertEquals("Inventory", supRow[3])
+  }
 }

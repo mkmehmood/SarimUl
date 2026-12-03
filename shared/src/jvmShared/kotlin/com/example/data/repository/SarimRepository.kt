@@ -1016,6 +1016,17 @@ class SarimRepository(
     val activeExistingSupplierId = existingMat?.supplierId?.takeIf { sid ->
       sid.isNotBlank() && dao.getAllPaymentEntities().any { !it.isDeleted && it.id == sid }
     }
+    val otherActiveLotWithSup = if (existingLot != null && existingMat != null && supplierMode == "NONE") {
+      dao.getAllPurchases().firstOrNull {
+        !it.isDeleted && it.id != existingLot.id && it.materialId == existingMat.id && !it.supplierId.isNullOrBlank()
+      }
+    } else null
+    val resolvedMatSupplierId = supplierId
+      ?: otherActiveLotWithSup?.supplierId
+      ?: if (existingLot != null && supplierMode == "NONE") null else activeExistingSupplierId
+    val resolvedMatSupplierName = supplierNameFinal
+      ?: otherActiveLotWithSup?.supplierName
+      ?: if (resolvedMatSupplierId != null) existingMat?.supplierName else null
     val matEntity = (existingMat ?: RawMaterialEntity(name = cleanMat)).copy(
       name = cleanMat,
       unitName = unitName.trim().ifBlank { "kg" },
@@ -1025,8 +1036,8 @@ class SarimRepository(
       avgCostPerKg = newAvgCost,
       pendingSupplierAmount = newPending,
       paymentStatus = if (newPending > 0.001) "pending" else "paid",
-      supplierId = supplierId ?: activeExistingSupplierId,
-      supplierName = supplierNameFinal ?: if (activeExistingSupplierId != null) existingMat?.supplierName else null,
+      supplierId = resolvedMatSupplierId,
+      supplierName = resolvedMatSupplierName,
       purchasesTracked = true,
       syncPending = true,
       updatedAt = now,
@@ -1072,6 +1083,141 @@ class SarimRepository(
     )
     dao.upsertPurchase(purchaseLot)
     enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, purchaseLot.id, SarimWebSchema.purchaseLotToMap(purchaseLot))
+
+    // Web `linkMaterialToSupplier` / `unlinkSupplierFromMaterial` parity: keep a live payable PAYMENT_IN
+    // invoice linked to this purchase lot so `hasLiveSupplierInvoice`, Economic Health, and Unified Records match web.
+    if (existingLot != null && !supplierUnchanged && !existingLot.supplierId.isNullOrBlank()) {
+      detachOrDeleteLotPayableInvoices(
+        lotId = existingLot.id,
+        supplierId = existingLot.supplierId,
+        lotTotalAmount = existingLot.totalAmount,
+        now = now,
+      )
+    }
+    if (!supplierId.isNullOrBlank()) {
+      val matchingInvoices = dao.getAllPaymentTransactions().filter { tx ->
+        !tx.isDeleted && tx.isPayable && tx.type == "PAYMENT_IN" &&
+          tx.entityId == supplierId && purchaseLot.id in SarimLinkEngine.txMaterialIds(tx)
+      }
+      if (matchingInvoices.isEmpty()) {
+        val invoiceAmount = if (existingLot != null && !adjustSupplierPayable) applyPayableToLot else totalAmount
+        if (invoiceAmount > 0.001) {
+          createLotPayableInvoice(
+            lot = purchaseLot,
+            supplierId = supplierId,
+            supplierName = supplierNameFinal.orEmpty(),
+            amount = invoiceAmount,
+            dateEpoch = dateEpoch,
+            now = now,
+          )
+        }
+      } else if (existingLot != null && supplierUnchanged && adjustSupplierPayable) {
+        val delta = totalAmount - existingLot.totalAmount
+        matchingInvoices.forEach { tx ->
+          val ids = SarimLinkEngine.txMaterialIds(tx)
+          if (ids.size <= 1) {
+            if (totalAmount > 0.001) {
+              val upd = tx.copy(
+                amount = totalAmount,
+                entityOrExpenseName = supplierNameFinal ?: tx.entityOrExpenseName,
+                dateEpoch = dateEpoch,
+                dateStr = SarimFormat.dateInput(dateEpoch),
+                description = "Material purchase: ${matEntity.name}",
+                syncPending = true,
+                updatedAt = now,
+              )
+              dao.upsertPaymentTransaction(upd)
+              enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, upd.id, SarimWebSchema.transactionToMap(upd))
+            } else {
+              dao.softDeletePaymentTransaction(tx.id, now)
+              enqueueOutboxDelete(
+                collection = SarimWebSchema.COL_TRANSACTIONS,
+                docId = tx.id,
+                title = "${tx.type}: ${tx.entityOrExpenseName}",
+                subtitle = tx.description,
+                amountText = "${tx.amount}",
+                snapshotMap = SarimWebSchema.transactionToMap(tx),
+              )
+            }
+          } else {
+            val nextAmt = (tx.amount + delta).coerceAtLeast(0.0)
+            val upd = tx.copy(amount = nextAmt, syncPending = true, updatedAt = now)
+            dao.upsertPaymentTransaction(upd)
+            enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, upd.id, SarimWebSchema.transactionToMap(upd))
+          }
+        }
+      }
+    }
+  }
+
+  private suspend fun createLotPayableInvoice(
+    lot: RawMaterialPurchaseEntity,
+    supplierId: String,
+    supplierName: String,
+    amount: Double,
+    dateEpoch: Long,
+    now: Long,
+  ) {
+    val invoiceTx = PaymentTransactionEntity(
+      id = SarimUuid.generateUUID(SarimUuid.PREFIX_PAY, tsMs = now),
+      dateEpoch = dateEpoch,
+      type = "PAYMENT_IN",
+      entityOrExpenseName = supplierName,
+      entityId = supplierId,
+      amount = amount,
+      description = "Material purchase: ${lot.materialName}",
+      addToLedger = false,
+      dateStr = SarimFormat.dateInput(dateEpoch),
+      timeStr = SarimFormat.formatTime(now),
+      isExpense = false,
+      isPayable = true,
+      entityType = "payee",
+      materialId = lot.id,
+      materialIdsJson = JsonCodecs.encodeStrings(listOf(lot.id)),
+      createdBy = creatorName(),
+      createdAt = now,
+      updatedAt = now,
+    )
+    dao.upsertPaymentTransaction(invoiceTx)
+    enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, invoiceTx.id, SarimWebSchema.transactionToMap(invoiceTx))
+  }
+
+  private suspend fun detachOrDeleteLotPayableInvoices(
+    lotId: String,
+    supplierId: String,
+    lotTotalAmount: Double,
+    now: Long,
+    groupId: String? = null,
+  ) {
+    val matching = dao.getAllPaymentTransactions().filter { tx ->
+      !tx.isDeleted && tx.isPayable && tx.type == "PAYMENT_IN" &&
+        tx.entityId == supplierId && lotId in SarimLinkEngine.txMaterialIds(tx)
+    }
+    matching.forEach { tx ->
+      val nextIds = SarimLinkEngine.txMaterialIds(tx).filter { it != lotId }
+      if (nextIds.isEmpty()) {
+        dao.softDeletePaymentTransaction(tx.id, now)
+        enqueueOutboxDelete(
+          collection = SarimWebSchema.COL_TRANSACTIONS,
+          docId = tx.id,
+          title = "${tx.type}: ${tx.entityOrExpenseName}",
+          subtitle = tx.description,
+          amountText = "${tx.amount}",
+          snapshotMap = SarimWebSchema.transactionToMap(tx),
+          groupId = groupId,
+        )
+      } else {
+        val upd = tx.copy(
+          materialId = nextIds.firstOrNull(),
+          materialIdsJson = JsonCodecs.encodeStrings(nextIds),
+          amount = (tx.amount - lotTotalAmount).coerceAtLeast(0.0),
+          syncPending = true,
+          updatedAt = now,
+        )
+        dao.upsertPaymentTransaction(upd)
+        enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, upd.id, SarimWebSchema.transactionToMap(upd))
+      }
+    }
   }
 
   suspend fun deletePurchaseLot(lotId: String) {
@@ -1082,6 +1228,11 @@ class SarimRepository(
     SarimLinkEngine.getPurchaseLotDeleteBlockReason(lot, mat)?.let { msg ->
       throw IllegalStateException(msg)
     }
+    val hasLinkedInvoices = !lot.supplierId.isNullOrBlank() && dao.getAllPaymentTransactions().any { tx ->
+      !tx.isDeleted && tx.isPayable && tx.type == "PAYMENT_IN" &&
+        tx.entityId == lot.supplierId && lot.id in SarimLinkEngine.txMaterialIds(tx)
+    }
+    val groupId = if (hasLinkedInvoices) SarimUuid.generateUUID("${SarimUuid.PREFIX_GRP}_lot", tsMs = now) else null
     if (mat != null) {
       val newStock = (mat.stockKg - lot.totalKg).coerceAtLeast(0.0)
       val newCollected = (mat.collectedKg - lot.totalKg).coerceAtLeast(0.0)
@@ -1089,27 +1240,42 @@ class SarimRepository(
         ((mat.stockKg * mat.avgCostPerKg - lot.totalAmount).coerceAtLeast(0.0)) / newStock
       } else 0.0
       val newPending = (mat.pendingSupplierAmount - lot.totalPayable).coerceAtLeast(0.0)
+      val otherLotWithSup = dao.getAllPurchases().firstOrNull {
+        !it.isDeleted && it.id != lot.id && it.materialId == mat.id && !it.supplierId.isNullOrBlank()
+      }
+      val clearSup = lot.supplierId == mat.supplierId && otherLotWithSup == null
       val updatedMat = mat.copy(
         stockKg = newStock,
         collectedKg = newCollected,
         avgCostPerKg = newAvg,
         pendingSupplierAmount = newPending,
         paymentStatus = if (newPending > 0.001) "pending" else "paid",
+        supplierId = if (clearSup) null else (otherLotWithSup?.supplierId ?: mat.supplierId),
+        supplierName = if (clearSup) null else (otherLotWithSup?.supplierName ?: mat.supplierName),
         syncPending = true,
         updatedAt = now,
       )
       dao.upsertRawMaterial(updatedMat)
       enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, updatedMat.id, SarimWebSchema.materialToMap(updatedMat))
     }
-    if (!lot.supplierId.isNullOrBlank() && lot.totalPayable > 0.0) {
-      dao.getAllPaymentEntities().firstOrNull { it.id == lot.supplierId && !it.isDeleted }?.let { sup ->
-        val updatedSup = sup.copy(
-          currentBalance = sup.currentBalance - lot.totalPayable,
-          syncPending = true,
-          updatedAt = now,
-        )
-        dao.upsertPaymentEntity(updatedSup)
-        enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, updatedSup.id, SarimWebSchema.entityToMap(updatedSup))
+    if (!lot.supplierId.isNullOrBlank()) {
+      detachOrDeleteLotPayableInvoices(
+        lotId = lot.id,
+        supplierId = lot.supplierId!!,
+        lotTotalAmount = lot.totalAmount,
+        now = now,
+        groupId = groupId,
+      )
+      if (lot.totalPayable > 0.0) {
+        dao.getAllPaymentEntities().firstOrNull { it.id == lot.supplierId && !it.isDeleted }?.let { sup ->
+          val updatedSup = sup.copy(
+            currentBalance = sup.currentBalance - lot.totalPayable,
+            syncPending = true,
+            updatedAt = now,
+          )
+          dao.upsertPaymentEntity(updatedSup)
+          enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, updatedSup.id, SarimWebSchema.entityToMap(updatedSup))
+        }
       }
     }
     dao.softDeletePurchase(lotId, now)
@@ -1120,6 +1286,7 @@ class SarimRepository(
       subtitle = "${lot.unitsBought} ${lot.unitName} · ${lot.totalKg} kg",
       amountText = "${lot.totalAmount}",
       snapshotMap = SarimWebSchema.purchaseLotToMap(lot),
+      groupId = groupId,
       recordType = "purchase_lot",
     )
   }
@@ -1134,15 +1301,24 @@ class SarimRepository(
     val groupId = if (lots.isNotEmpty()) SarimUuid.generateUUID("${SarimUuid.PREFIX_GRP}_mat", tsMs = now) else null
 
     lots.forEach { lot ->
-      if (!lot.supplierId.isNullOrBlank() && lot.totalPayable > 0.0) {
-        dao.getAllPaymentEntities().firstOrNull { it.id == lot.supplierId && !it.isDeleted }?.let { sup ->
-          val updatedSup = sup.copy(
-            currentBalance = sup.currentBalance - lot.totalPayable,
-            syncPending = true,
-            updatedAt = now,
-          )
-          dao.upsertPaymentEntity(updatedSup)
-          enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, updatedSup.id, SarimWebSchema.entityToMap(updatedSup))
+      if (!lot.supplierId.isNullOrBlank()) {
+        detachOrDeleteLotPayableInvoices(
+          lotId = lot.id,
+          supplierId = lot.supplierId!!,
+          lotTotalAmount = lot.totalAmount,
+          now = now,
+          groupId = groupId,
+        )
+        if (lot.totalPayable > 0.0) {
+          dao.getAllPaymentEntities().firstOrNull { it.id == lot.supplierId && !it.isDeleted }?.let { sup ->
+            val updatedSup = sup.copy(
+              currentBalance = sup.currentBalance - lot.totalPayable,
+              syncPending = true,
+              updatedAt = now,
+            )
+            dao.upsertPaymentEntity(updatedSup)
+            enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, updatedSup.id, SarimWebSchema.entityToMap(updatedSup))
+          }
         }
       }
       dao.softDeletePurchase(lot.id, now)
@@ -1186,16 +1362,21 @@ class SarimRepository(
     val groupId = SarimUuid.generateUUID("${SarimUuid.PREFIX_GRP}_unlink", tsMs = now)
     var reversedCount = 0
 
-    // 1. Reverse & soft-delete explicit payable PaymentTransaction records linked to this material + supplier
+    // Gather lots & initial remaining payable BEFORE reverting transactions mutates lot.totalPayable.
+    val linkedLots = dao.getAllPurchases().filter { !it.isDeleted && it.materialId == materialId && it.supplierId == oldSupplierId }
+    val linkedLotIds = linkedLots.map { it.id }.toSet()
+    val initialLotPayableSum = linkedLots.sumOf { it.totalPayable.coerceAtLeast(0.0) }
+
+    // 1. Reverse & soft-delete explicit payable PaymentTransaction records linked to this material/lots + supplier
     val linkedPayables = dao.getAllPaymentTransactions().filter { tx ->
       !tx.isDeleted && tx.isPayable && tx.entityId == oldSupplierId &&
-        (tx.materialId == materialId || materialId in JsonCodecs.decodeStrings(tx.materialIdsJson))
+        SarimLinkEngine.txMaterialIds(tx).any { it == materialId || it in linkedLotIds }
     }
     var txRevertedAmount = 0.0
     if (reverseTransactions) {
       linkedPayables.forEach { tx ->
         txRevertedAmount += if (tx.type == "PAYMENT_IN") tx.amount else -tx.amount
-        revertPaymentTransactionEffects(tx, now)
+        revertPaymentTransactionEffects(tx, now, unlinkSupplierTargets = false)
         tx.ledgerId?.takeIf { it.isNotBlank() }?.let { lid ->
           dao.softDeleteLedgerEntry(lid, now)
           touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
@@ -1214,11 +1395,8 @@ class SarimRepository(
       }
     }
 
-    // 2. Unlink matching purchase lots and compute any direct supplier payable not already covered by linkedPayables
-    val linkedLots = dao.getAllPurchases().filter { !it.isDeleted && it.materialId == materialId && it.supplierId == oldSupplierId }
-    var lotPayableSum = 0.0
+    // 2. Unlink matching purchase lots
     linkedLots.forEach { lot ->
-      lotPayableSum += lot.totalPayable.coerceAtLeast(0.0)
       val clearedLot = lot.copy(
         supplierMode = "NONE",
         supplierId = null,
@@ -1233,8 +1411,8 @@ class SarimRepository(
       reversedCount++
     }
 
-    // 3. Reconcile supplier entity balance if lots carried direct payable beyond any linked IN payables
-    val remainingLotBalanceToReverse = (lotPayableSum - txRevertedAmount.coerceAtLeast(0.0)).coerceAtLeast(0.0)
+    // 3. Reconcile supplier entity balance if lots carried direct payable beyond any linked payables
+    val remainingLotBalanceToReverse = (initialLotPayableSum - txRevertedAmount.coerceAtLeast(0.0)).coerceAtLeast(0.0)
     if (reverseTransactions && remainingLotBalanceToReverse > 0.001) {
       dao.getAllPaymentEntities().firstOrNull { !it.isDeleted && it.id == oldSupplierId }?.let { sup ->
         val updatedSup = sup.copy(
@@ -2587,7 +2765,12 @@ class SarimRepository(
     }
   }
 
-  private suspend fun revertPaymentTransactionEffects(tx: PaymentTransactionEntity, now: Long) {
+  private suspend fun revertPaymentTransactionEffects(
+    tx: PaymentTransactionEntity,
+    now: Long,
+    unlinkSupplierTargets: Boolean = true,
+    restoreLotPayables: Boolean = true,
+  ) {
     if (!tx.entityId.isNullOrBlank()) {
       dao.getAllPaymentEntities().firstOrNull { it.id == tx.entityId && !it.isDeleted }?.let { ent ->
         val reversedBal = if (tx.type == "PAYMENT_IN") ent.currentBalance - tx.amount else ent.currentBalance + tx.amount
@@ -2617,11 +2800,17 @@ class SarimRepository(
     }
 
     val remainingToRestore = (tx.amount - restoredCreditTotal).coerceAtLeast(0.0)
-    if (tx.isPayable && tx.type == "PAYMENT_OUT" && remainingToRestore > 0.001) {
-      val matIds = (JsonCodecs.decodeStrings(tx.materialIdsJson) + listOfNotNull(tx.materialId)).distinct()
+    if (restoreLotPayables && tx.isPayable && tx.type == "PAYMENT_OUT" && remainingToRestore > 0.001) {
+      val matIds = SarimLinkEngine.txMaterialIds(tx).toList()
       var remRestore = remainingToRestore
       val matchingLots = dao.getAllPurchases()
-        .filter { !it.isDeleted && (it.materialId in matIds || (!tx.entityId.isNullOrBlank() && it.supplierId == tx.entityId)) }
+        .filter {
+          !it.isDeleted && if (matIds.isNotEmpty()) {
+            it.id in matIds || it.materialId in matIds
+          } else {
+            !tx.entityId.isNullOrBlank() && it.supplierId == tx.entityId
+          }
+        }
         .sortedByDescending { it.dateEpoch }
       val matDeltaMap = linkedMapOf<String, Double>()
       for (lot in matchingLots) {
@@ -2641,7 +2830,9 @@ class SarimRepository(
         matDeltaMap[lot.materialId] = (matDeltaMap[lot.materialId] ?: 0.0) + addBack
       }
       if (remRestore > 0.001 && matIds.isNotEmpty()) {
-        matDeltaMap[matIds.first()] = (matDeltaMap[matIds.first()] ?: 0.0) + remRestore
+        matIds.firstOrNull { id -> dao.getAllRawMaterials().any { !it.isDeleted && it.id == id } }?.let { mId ->
+          matDeltaMap[mId] = (matDeltaMap[mId] ?: 0.0) + remRestore
+        }
       }
       matDeltaMap.forEach { (matId, delta) ->
         if (delta <= 0.001) return@forEach
@@ -2654,6 +2845,63 @@ class SarimRepository(
           )
           dao.upsertRawMaterial(updatedMat)
           enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, updatedMat.id, SarimWebSchema.materialToMap(updatedMat))
+        }
+      }
+    }
+
+    // Web `_reconcileSupplierLinksForDeletedTransactions`: deleting a payable PAYMENT_IN supplier invoice
+    // unlinks the referenced purchase lot(s) / material(s) and recalculates parent material pending amounts.
+    if (unlinkSupplierTargets && tx.isPayable && tx.type == "PAYMENT_IN" && !tx.entityId.isNullOrBlank()) {
+      val ids = SarimLinkEngine.txMaterialIds(tx)
+      if (ids.isNotEmpty()) {
+        val affectedParentMatIds = linkedSetOf<String>()
+        dao.getAllPurchases().filter { !it.isDeleted && it.supplierId == tx.entityId && it.id in ids }.forEach { lot ->
+          affectedParentMatIds += lot.materialId
+          val clearedLot = lot.copy(
+            supplierMode = "NONE",
+            supplierId = null,
+            supplierName = null,
+            totalPayable = 0.0,
+            paymentStatus = "pending",
+            syncPending = true,
+            updatedAt = now,
+          )
+          dao.upsertPurchase(clearedLot)
+          enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, clearedLot.id, SarimWebSchema.purchaseLotToMap(clearedLot))
+        }
+        dao.getAllRawMaterials().filter { !it.isDeleted && it.supplierId == tx.entityId && it.id in ids }.forEach { mat ->
+          affectedParentMatIds.remove(mat.id)
+          val clearedMat = mat.copy(
+            supplierId = null,
+            supplierName = null,
+            pendingSupplierAmount = 0.0,
+            paymentStatus = "pending",
+            syncPending = true,
+            updatedAt = now,
+          )
+          dao.upsertRawMaterial(clearedMat)
+          enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, clearedMat.id, SarimWebSchema.materialToMap(clearedMat))
+        }
+        if (affectedParentMatIds.isNotEmpty()) {
+          val liveLots = dao.getAllPurchases().filter { !it.isDeleted }
+          affectedParentMatIds.forEach { mId ->
+            dao.getAllRawMaterials().firstOrNull { !it.isDeleted && it.id == mId }?.let { mat ->
+              val childLots = liveLots.filter { it.materialId == mId }
+              val newPending = childLots.sumOf { it.totalPayable.coerceAtLeast(0.0) }
+              val fallbackSupLot = childLots.firstOrNull { !it.supplierId.isNullOrBlank() }
+              val clearMatSup = mat.supplierId == tx.entityId && childLots.none { it.supplierId == tx.entityId }
+              val updMat = mat.copy(
+                pendingSupplierAmount = newPending,
+                paymentStatus = if (newPending > 0.001) "pending" else "paid",
+                supplierId = if (clearMatSup) fallbackSupLot?.supplierId else mat.supplierId,
+                supplierName = if (clearMatSup) fallbackSupLot?.supplierName else mat.supplierName,
+                syncPending = true,
+                updatedAt = now,
+              )
+              dao.upsertRawMaterial(updMat)
+              enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, updMat.id, SarimWebSchema.materialToMap(updMat))
+            }
+          }
         }
       }
     }
@@ -2742,12 +2990,12 @@ class SarimRepository(
           dao.upsertRawMaterial(updatedMat)
           enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, updatedMat.id, SarimWebSchema.materialToMap(updatedMat))
         }
-        settledMatIds += lot.materialId
+        settledMatIds += lot.id
         isPayableOut = true
       }
-      if (!isPayableOut) {
+      if (remainingPay > 0.001) {
         val openMats = dao.getAllRawMaterials()
-          .filter { !it.isDeleted && it.supplierId == entity.id && it.pendingSupplierAmount > 0.001 }
+          .filter { !it.isDeleted && !it.purchasesTracked && it.supplierId == entity.id && it.pendingSupplierAmount > 0.001 }
         for (mat in openMats) {
           if (remainingPay <= 0.001) break
           val take = minOf(remainingPay, mat.pendingSupplierAmount)
@@ -2784,8 +3032,16 @@ class SarimRepository(
         }
       }
     } else if (type == "PAYMENT_IN" && entity != null) {
-      val hasSupMaterials = entity.isSupplier || dao.getAllRawMaterials().any { !it.isDeleted && it.supplierId == entity.id }
+      val hasSupMaterials = entity.isSupplier ||
+        dao.getAllRawMaterials().any { !it.isDeleted && it.supplierId == entity.id } ||
+        dao.getAllPurchases().any { !it.isDeleted && it.supplierId == entity.id }
       if (hasSupMaterials) {
+        if (!entity.isSupplier) {
+          val supMarked = (dao.getAllPaymentEntities().firstOrNull { it.id == entity.id } ?: entity)
+            .copy(isSupplier = true, syncPending = true, updatedAt = now)
+          dao.upsertPaymentEntity(supMarked)
+          enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, supMarked.id, SarimWebSchema.entityToMap(supMarked))
+        }
         supplierCreditAmt = (amount - consumedOnExistingIn).coerceAtLeast(0.0)
         isPayableOut = true
       }
@@ -2921,7 +3177,15 @@ class SarimRepository(
     } else {
       allExpenses.filter { !it.isDeleted && it.id == id }
     }
-    val groupId = if (mirrorExpenses.isNotEmpty() || tx?.expenseId != null) {
+    val (_, exclusiveOuts) = if (tx != null) {
+      SarimLinkEngine.describeSupplierLinkImpact(
+        tx = tx,
+        materials = dao.getAllRawMaterials(),
+        lots = dao.getAllPurchases(),
+        payments = dao.getAllPaymentTransactions(),
+      )
+    } else emptyList<String>() to emptyList()
+    val groupId = if (mirrorExpenses.isNotEmpty() || tx?.expenseId != null || exclusiveOuts.isNotEmpty()) {
       SarimUuid.generateUUID("${SarimUuid.PREFIX_GRP}_pay", tsMs = now)
     } else null
 
@@ -2933,6 +3197,39 @@ class SarimRepository(
         dao.softDeleteLedgerEntry(lid, now)
         touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
       }
+    }
+
+    exclusiveOuts.forEach { outTx ->
+      revertPaymentTransactionEffects(outTx, now, unlinkSupplierTargets = false, restoreLotPayables = false)
+      outTx.ledgerId?.takeIf { it.isNotBlank() }?.let { lid ->
+        dao.softDeleteLedgerEntry(lid, now)
+        touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
+      }
+      outTx.expenseId?.takeIf { it.isNotBlank() }?.let { eid ->
+        allExpenses.firstOrNull { !it.isDeleted && it.id == eid }?.let { outExp ->
+          dao.softDeleteExpense(outExp.id, now)
+          markPhotoDeleted("expense:${outExp.id}", now)
+          enqueueOutboxDelete(
+            collection = SarimWebSchema.COL_EXPENSES,
+            docId = outExp.id,
+            title = outTx.entityOrExpenseName,
+            subtitle = "Expense",
+            amountText = "${outTx.amount}",
+            snapshotMap = SarimWebSchema.expenseToMap(outExp),
+            groupId = groupId,
+          )
+        }
+      }
+      dao.softDeletePaymentTransaction(outTx.id, now)
+      enqueueOutboxDelete(
+        collection = SarimWebSchema.COL_TRANSACTIONS,
+        docId = outTx.id,
+        title = "${outTx.type}: ${outTx.entityOrExpenseName}",
+        subtitle = outTx.description,
+        amountText = "${outTx.amount}",
+        snapshotMap = SarimWebSchema.transactionToMap(outTx),
+        groupId = groupId,
+      )
     }
 
     mirrorExpenses.forEach { exp ->

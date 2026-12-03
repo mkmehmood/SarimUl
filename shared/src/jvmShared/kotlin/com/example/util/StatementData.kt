@@ -307,10 +307,15 @@ object StatementData {
       inside.forEach { (t, b) ->
         val isIn = t.type == "PAYMENT_IN"
         if (isIn) totIn += t.amount else totOut += t.amount
+        val txTypeLabel = when {
+          t.isPayable && t.type == "PAYMENT_IN" -> "CREDIT PURCHASE"
+          t.isPayable && t.type == "PAYMENT_OUT" -> "SUPPLIER PMT"
+          else -> t.type
+        }
         add(
           StatementLine(
             date = SarimFormat.formatDate(t.dateEpoch),
-            type = t.type,
+            type = txTypeLabel,
             details = t.description.ifBlank { "-" }.take(35),
             debit = if (!isIn) amt(t.amount, hide) else "-",
             credit = if (isIn) amt(t.amount, hide) else "-",
@@ -459,7 +464,13 @@ object StatementData {
     val totalOut = day.filter { it.first.type == "PAYMENT_OUT" }.sumOf { it.first.amount }
     val lines = day.map { (t, _) ->
       val isIn = t.type == "PAYMENT_IN"
-      InvoiceLine(if (isIn) "Payment in" else "Payment out", t.description, amt(t.amount, hide), incoming = isIn)
+      val lineTitle = when {
+        t.isPayable && isIn -> "Credit purchase"
+        t.isPayable && !isIn -> "Supplier payment"
+        isIn -> "Payment in"
+        else -> "Payment out"
+      }
+      InvoiceLine(lineTitle, t.description, amt(t.amount, hide), incoming = isIn)
     }
     val totals = buildList {
       if (totalIn > 0.005) add(InvoiceLine("Total in", "", amt(totalIn, hide)))

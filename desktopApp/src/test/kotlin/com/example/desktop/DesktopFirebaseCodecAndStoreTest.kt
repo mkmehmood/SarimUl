@@ -21,7 +21,7 @@ class DesktopFirebaseCodecAndStoreTest {
   fun loadsBundledGoogleServicesJson() {
     val cfg = DesktopFirebaseConfig.load()
     assertTrue(cfg.isConfigured, "Desktop must load Firebase project config from google-services.json")
-    assertEquals("gull-and-zubair-3207d", cfg.projectId)
+    assertEquals("calculator-fabd3", cfg.projectId)
     assertTrue(cfg.apiKey.isNotBlank(), "API key must be loaded from google-services.json")
   }
 

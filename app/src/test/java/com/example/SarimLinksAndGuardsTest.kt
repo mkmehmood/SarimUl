@@ -765,4 +765,71 @@ class SarimLinksAndGuardsTest {
     }
     assertEquals(listOf(e3), JsonCodecs.decodeEditHistory(dao.getAllPaymentEntities().first { it.id == ent.id }.editHistoryJson))
   }
+
+  @Test
+  fun supplierPurchase_createsPayableInvoice_updatesHealthAndReconcilesDeleteRestore() = runBlocking {
+    val now = System.currentTimeMillis()
+    repo.savePaymentEntity(null, "Leaf Vendor", "03001234000", "Bank", "", "CREDIT", 0.0, "")
+    val vendor = dao.getAllPaymentEntities().first { it.name == "Leaf Vendor" && !it.isDeleted }
+
+    // 1. Purchase creates both a lot and a live payable PAYMENT_IN invoice pointing to lot.id
+    repo.saveRawMaterialPurchase("Leaf", now, "bag", 2.0, 50.0, 1000.0, "EXISTING", vendor, "", "")
+    val lot = dao.getAllPurchases().first { !it.isDeleted && it.materialName == "Leaf" }
+    val inv = dao.getAllPaymentTransactions().first {
+      !it.isDeleted && it.isPayable && it.type == "PAYMENT_IN" && it.entityId == vendor.id
+    }
+    assertEquals(2000.0, inv.amount, 0.01)
+    assertTrue(lot.id in SarimLinkEngine.txMaterialIds(inv))
+
+    suspend fun snapNow() = SarimMetricsEngine.compute(
+      stores = emptyList(),
+      materials = dao.getAllRawMaterials(),
+      formulas = emptyList(),
+      production = emptyList(),
+      sales = emptyList(),
+      customers = emptyList(),
+      entities = dao.getAllPaymentEntities(),
+      payments = dao.getAllPaymentTransactions(),
+      ledger = dao.getAllDailyLedger(),
+      settlements = emptyList(),
+      stockTransfers = emptyList(),
+      accounts = emptyList(),
+      purchases = dao.getAllPurchases(),
+    )
+
+    val snap1 = snapNow()
+    assertEquals(2000.0, snap1.supplierPayables, 0.01)
+    assertEquals(0.0, snap1.entityPayables, 0.01)
+    val live1 = SarimLinkEngine.withLiveEntityBalances(
+      dao.getAllPaymentEntities(), dao.getAllRawMaterials(), dao.getAllPurchases(), dao.getAllPaymentTransactions()
+    ).first { it.id == vendor.id }
+    assertEquals(2000.0, live1.currentBalance, 0.01)
+
+    // 2. Partial PAYMENT_OUT settles FIFO against lot & reduces Economic Health supplierPayables cleanly
+    repo.savePaymentTransaction(null, now, "PAYMENT_OUT", vendor.name, 750.0, "Part 1", "", false, entityId = vendor.id)
+    val outTx = dao.getAllPaymentTransactions().first { !it.isDeleted && it.type == "PAYMENT_OUT" && it.entityId == vendor.id }
+    assertTrue(outTx.isPayable)
+    assertTrue(lot.id in SarimLinkEngine.txMaterialIds(outTx))
+    assertEquals(1250.0, dao.getAllPurchases().first { it.id == lot.id }.totalPayable, 0.01)
+    assertEquals(1250.0, dao.getAllRawMaterials().first { it.id == lot.materialId }.pendingSupplierAmount, 0.01)
+    assertEquals(1250.0, snapNow().supplierPayables, 0.01)
+
+    // 3. Deleting the payable PAYMENT_IN invoice unlinks the lot and cascades the exclusive PAYMENT_OUT
+    repo.deletePaymentTransaction(inv.id)
+    assertTrue(dao.getAllPaymentTransactions().first { it.id == inv.id }.isDeleted)
+    assertTrue(dao.getAllPaymentTransactions().first { it.id == outTx.id }.isDeleted)
+    val unlinkedLot = dao.getAllPurchases().first { it.id == lot.id }
+    assertNull(unlinkedLot.supplierId)
+    assertEquals(0.0, unlinkedLot.totalPayable, 0.01)
+    assertEquals(0.0, snapNow().supplierPayables, 0.01)
+    assertEquals(0.0, dao.getAllPaymentEntities().first { it.id == vendor.id }.currentBalance, 0.01)
+
+    // 4. Restoring the invoice/group from Recycle Bin re-links the lot and restores live payables without double-counting
+    restoreEngine.restoreRecycleItem(RecycleBinRecord(inv.id, "Payments", "PAYMENT_IN", "", "", now, "PAYMENT"))
+    val relinkedLot = dao.getAllPurchases().first { it.id == lot.id }
+    assertEquals(vendor.id, relinkedLot.supplierId)
+    assertEquals(1250.0, relinkedLot.totalPayable, 0.01)
+    assertEquals(1250.0, snapNow().supplierPayables, 0.01)
+    assertEquals(1250.0, dao.getAllPaymentEntities().first { it.id == vendor.id }.currentBalance, 0.01)
+  }
 }

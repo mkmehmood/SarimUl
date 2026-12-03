@@ -234,7 +234,9 @@ object SarimLinkEngine {
     payments: List<PaymentTransactionEntity>,
   ): List<PaymentEntityRecord> {
     if (entities.isEmpty()) return entities
-    val docs = inventoryDocs(materials, lots)
+    val liveLots = lots.filter { !it.isDeleted }
+    val matIdsWithLots = liveLots.mapTo(hashSetOf()) { it.materialId }
+    val docs = inventoryDocs(materials, liveLots)
     val live = payments.filter { !it.isDeleted }
     val supplierIds = hashSetOf<String>()
     docs.forEach { d -> d.supplierId?.takeIf { it.isNotBlank() }?.let { supplierIds += it } }
@@ -244,8 +246,9 @@ object SarimLinkEngine {
     val balances = HashMap<String, Double>()
     entities.forEach { e -> if (!e.isDeleted && !e.isExpenseEntity) balances[e.id] = signedOpening(e) }
     docs.forEach { d ->
+      if (!d.isLot && d.id in matIdsWithLots) return@forEach
       val sid = d.supplierId?.takeIf { it.isNotBlank() } ?: return@forEach
-      if (d.paymentStatus == "pending" && d.totalPayable > 0.0 && hasLiveSupplierInvoice(d, live)) {
+      if ((d.paymentStatus == "pending" || d.paymentStatus.isBlank()) && d.totalPayable > 0.0 && hasLiveSupplierInvoice(d, live)) {
         balances[sid]?.let { balances[sid] = it + d.totalPayable }
       }
     }
@@ -267,6 +270,60 @@ object SarimLinkEngine {
       balances[eid]?.let { balances[eid] = it + t.supplierCreditAmount }
     }
     return entities.map { e -> balances[e.id]?.let { e.copy(currentBalance = round2(it)) } ?: e }
+  }
+
+  /** Set of all entity IDs linked as raw-material or lot suppliers (or holding supplier credits). */
+  fun supplierIdSet(
+    entities: List<PaymentEntityRecord>,
+    materials: List<RawMaterialEntity>,
+    lots: List<RawMaterialPurchaseEntity>,
+    payments: List<PaymentTransactionEntity>,
+  ): Set<String> {
+    val ids = hashSetOf<String>()
+    entities.forEach { e -> if (!e.isDeleted && !e.isExpenseEntity && e.isSupplier) ids += e.id }
+    materials.forEach { m -> if (!m.isDeleted) m.supplierId?.takeIf { it.isNotBlank() }?.let { ids += it } }
+    lots.forEach { l -> if (!l.isDeleted) l.supplierId?.takeIf { it.isNotBlank() }?.let { ids += it } }
+    payments.forEach { t ->
+      if (!t.isDeleted && t.isPayable && t.type == "PAYMENT_IN" && t.supplierCreditAmount > 0.0) {
+        t.entityId?.takeIf { it.isNotBlank() }?.let { ids += it }
+      }
+    }
+    return ids
+  }
+
+  /**
+   * Port of web `utilities-core.js::_describeSupplierLinkImpact`: impact summary when deleting a payable
+   * PAYMENT_IN invoice (lists unlinked materials/lots and any exclusive PAYMENT_OUT payouts that cascade).
+   */
+  fun describeSupplierLinkImpact(
+    tx: PaymentTransactionEntity,
+    materials: List<RawMaterialEntity>,
+    lots: List<RawMaterialPurchaseEntity>,
+    payments: List<PaymentTransactionEntity>,
+  ): Pair<List<String>, List<PaymentTransactionEntity>> {
+    if (!tx.isPayable || tx.type != "PAYMENT_IN" || tx.entityId.isNullOrBlank()) {
+      return emptyList<String>() to emptyList()
+    }
+    val ids = txMaterialIds(tx)
+    val affectedNames = linkedSetOf<String>()
+    val unlinkedTargetIds = hashSetOf<String>()
+    lots.filter { !it.isDeleted && it.supplierId == tx.entityId && it.id in ids }.forEach { lot ->
+      affectedNames += lot.materialName
+      unlinkedTargetIds += lot.id
+    }
+    materials.filter { !it.isDeleted && it.supplierId == tx.entityId && it.id in ids }.forEach { mat ->
+      affectedNames += mat.name
+      unlinkedTargetIds += mat.id
+    }
+    if (unlinkedTargetIds.isEmpty()) return emptyList<String>() to emptyList()
+    val liveOuts = payments.filter { other ->
+      if (other.isDeleted || other.id == tx.id || !other.isPayable || other.type != "PAYMENT_OUT" || other.entityId != tx.entityId) {
+        return@filter false
+      }
+      val oIds = txMaterialIds(other)
+      oIds.isNotEmpty() && oIds.all { it in unlinkedTargetIds }
+    }
+    return affectedNames.toList() to liveOuts
   }
 
   /**
@@ -1832,9 +1889,10 @@ object SarimLinkEngine {
       offset += take
       rem -= take
     }
-    if (offset <= 0.001) {
+    if (rem > 0.001) {
       val pendingMats = materials.filter {
         !it.isDeleted &&
+          !it.purchasesTracked &&
           it.supplierId == cleanEntityId &&
           (it.paymentStatus.equals("pending", true) || it.paymentStatus.isBlank()) &&
           it.pendingSupplierAmount > 0.001

@@ -73,6 +73,7 @@ data class BusinessSnapshot(
   val repReceivables: Double,
   val supplierPayables: Double,
   val entityPayables: Double,
+  val entityReceivables: Double = 0.0,
   val recentActivity: List<RecentActivityItem> = emptyList(),
   val salesByStore: List<RankedBarItem> = emptyList(),
   val salesByCustomerTrend: Pair<List<String>, List<ChartSeries>> = emptyList<String>() to emptyList(),
@@ -223,15 +224,15 @@ object SarimMetricsEngine {
 
 
   /**
-   * Port of the entity-payable section of web `calculateNetCash`: balance per non-expense entity from
-   * its payment rows only (OUT subtracts, IN adds), skipping raw-material suppliers and orphan supplier
-   * invoices; only positive balances count as payable. Materials and purchase lots are both inventory docs.
+   * Port of the entity-payable & receivable section of web `calculateNetCash` / `#unified-summary`: balance
+   * per non-expense entity from its payment rows only (OUT subtracts, IN adds), skipping raw-material
+   * suppliers and orphan supplier invoices. Returns (entityPayables, entityReceivables).
    */
-  private fun webEntityPayables(
+  private fun webEntityPayablesAndReceivables(
     entities: List<PaymentEntityRecord>,
     docs: List<SarimLinkEngine.InventoryDoc>,
     payments: List<PaymentTransactionEntity>,
-  ): Double {
+  ): Pair<Double, Double> {
     val supplierIds = hashSetOf<String>()
     docs.forEach { d -> d.supplierId?.takeIf { it.isNotBlank() }?.let { supplierIds += it } }
     payments.forEach { t ->
@@ -251,7 +252,13 @@ object SarimMetricsEngine {
         else -> cur
       }
     }
-    return balances.entries.filter { it.key !in supplierIds && it.value > 0.0 }.sumOf { it.value }
+    var payables = 0.0
+    var receivables = 0.0
+    balances.forEach { (id, v) ->
+      if (id in supplierIds) return@forEach
+      if (v > 0.0) payables += v else if (v < 0.0) receivables += abs(v)
+    }
+    return payables to receivables
   }
 
 
@@ -259,9 +266,11 @@ object SarimMetricsEngine {
   private fun webSupplierPayables(
     docs: List<SarimLinkEngine.InventoryDoc>,
     payments: List<PaymentTransactionEntity>,
+    matIdsWithLots: Set<String> = emptySet(),
   ): Double {
     var total = 0.0
     docs.forEach { d ->
+      if (!d.isLot && d.id in matIdsWithLots) return@forEach
       val pending = d.paymentStatus == "pending" || d.paymentStatus.isBlank()
       if (!pending) return@forEach
       if (!d.supplierId.isNullOrBlank()) {
@@ -1581,9 +1590,11 @@ object SarimMetricsEngine {
       sales = liveSales,
       settlements = emptyList(),
     )
-    val inventoryDocs = SarimLinkEngine.inventoryDocs(liveMaterials, purchases)
-    val supPay = webSupplierPayables(inventoryDocs, livePayments)
-    val entPay = webEntityPayables(liveEntities, inventoryDocs, livePayments)
+    val liveLots = purchases.filter { !it.isDeleted }
+    val matIdsWithLots = liveLots.mapTo(hashSetOf()) { it.materialId }
+    val inventoryDocs = SarimLinkEngine.inventoryDocs(liveMaterials, liveLots)
+    val supPay = webSupplierPayables(inventoryDocs, livePayments, matIdsWithLots)
+    val (entPay, entRec) = webEntityPayablesAndReceivables(liveEntities, inventoryDocs, livePayments)
     // Web computeUnitPools: available = max(0, produced - consumed) per formula, from factory batches
     // and production rows, instead of a stored per-formula counter.
     val producedUnits = liveBatches.filter { it.store.isNotBlank() && it.unitsProduced > 0.0 && it.formulaId.isNotBlank() }
@@ -1629,6 +1640,7 @@ object SarimMetricsEngine {
       repReceivables = com.example.data.repository.SarimLinkEngine.computeOutstandingCredits(sales = emptyList(), settlements = liveSettlements).calculatorCredits,
       supplierPayables = supPay,
       entityPayables = entPay,
+      entityReceivables = entRec,
       recentActivity = recentActivity,
       salesByStore = salesByStore,
       salesByCustomerTrend = salesByCustomerTrend,

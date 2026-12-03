@@ -97,6 +97,15 @@ fun EntityDetailsScreen(
     }
   }
 
+  val isSupplier = remember(entity, state.rawMaterials, state.purchases, state.paymentTransactions) {
+    entity.id in SarimLinkEngine.supplierIdSet(
+      entities = listOf(entity),
+      materials = state.rawMaterials,
+      lots = state.purchases,
+      payments = state.paymentTransactions,
+    )
+  }
+
   // Web: running "balance after" per entry, walked oldest → newest and anchored on the live balance.
   val ledgerRows = remember(txs, transferByDocId, entity.currentBalance) {
     val balAfter = StatementData.entityLiveBalances(entity, txs)
@@ -106,6 +115,8 @@ fun EntityDetailsScreen(
       val label = when {
         transfer != null -> if (isIn) "Transfer in" else "Transfer out"
         t.type == "EXPENSE" -> "Expense"
+        t.isPayable && isIn -> "Credit purchase"
+        t.isPayable && !isIn -> "Supplier payment"
         isIn -> "Payment in"
         else -> "Payment out"
       }
@@ -162,7 +173,10 @@ fun EntityDetailsScreen(
       Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         InitialsAvatar(entity.name, avatarColorForName(entity.name), sizeDp = 50.dp, badgeText = entity.ledgerPage, photoUri = entity.photoUri, onPhotoClick = { viewModel.openPhotoViewer(listOf(entity.photoUri), 0) })
         Column(modifier = Modifier.weight(1f)) {
-          Text(entity.name, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(entity.name, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            if (isSupplier) SarimChip("Supplier", palette.purple)
+          }
           if (entity.phone.isNotBlank() || entity.wallet.isNotBlank()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
               if (entity.phone.isNotBlank()) {
@@ -286,7 +300,7 @@ fun EntityDetailsScreen(
           )
           SarimPrimaryButton(
             text = "Record first payment",
-            onClick = { viewModel.selectTab(MainTab.PAYMENTS) },
+            onClick = { viewModel.openEntityPaymentFromDetails(entity.id) },
             testTag = "entity_record_first_payment",
           )
         }
@@ -307,8 +321,16 @@ fun EntityDetailsScreen(
               subtitle = r.sub,
               amountText = SarimFormat.formatSignedRs(tx.amount, r.isIn, hide),
               amountColor = if (r.isIn) palette.green else palette.red,
-              chipText = if (r.isTransfer) "TRANSFER" else "",
-              chipColor = if (r.isTransfer) palette.amber else null,
+              chipText = when {
+                r.isTransfer -> "TRANSFER"
+                tx.isPayable -> "SUPPLIER"
+                else -> ""
+              },
+              chipColor = when {
+                r.isTransfer -> palette.amber
+                tx.isPayable -> palette.purple
+                else -> null
+              },
               // Web entity overlay `balanceAfterHtml(_balText(_bal), _bal > 0.005 ? 'debt' : 'clear')`.
               balanceAfterText = balanceText(r.balanceAfter),
               balanceAfterTone = balanceAfterTone(r.balanceAfter),
@@ -365,11 +387,29 @@ fun EntityDetailsScreen(
                   )
                 )
               } else {
-                val typeLabel = if (tx.type == "PAYMENT_IN") "Payment Received (IN)" else "Payment Made (OUT)"
+                val typeLabel = when {
+                  tx.isPayable && tx.type == "PAYMENT_IN" -> "Supplier Credit Purchase (IN)"
+                  tx.isPayable && tx.type == "PAYMENT_OUT" -> "Supplier Payment (OUT)"
+                  tx.type == "PAYMENT_IN" -> "Payment Received (IN)"
+                  else -> "Payment Made (OUT)"
+                }
+                val (impactMats, impactOuts) = SarimLinkEngine.describeSupplierLinkImpact(
+                  tx = tx,
+                  materials = state.rawMaterials,
+                  lots = state.purchases,
+                  payments = state.paymentTransactions,
+                )
                 val ledgerNote = if (tx.addToLedger && !tx.ledgerId.isNullOrBlank()) "\nNote: Linked Daily Ledger entry will also be removed." else ""
                 val payableNote = when {
                   tx.isPayable && tx.type == "PAYMENT_OUT" -> "\n\nNote: Supplier payable status will be restored — material will revert to pending payment."
-                  tx.isPayable && tx.type == "PAYMENT_IN" -> "\n\nNote: Credit purchase record removed — supplier will be unlinked from the material."
+                  tx.isPayable && tx.type == "PAYMENT_IN" -> buildString {
+                    val mNames = impactMats.joinToString(", ").ifBlank { "the material" }
+                    append("\n\nNote: Credit purchase record removed — supplier will be unlinked from $mNames.")
+                    if (impactOuts.isNotEmpty()) {
+                      val outSum = viewModel.redactMoney(SarimFormat.formatRs(impactOuts.sumOf { it.amount }))
+                      append("\nAlso removes ${impactOuts.size} linked supplier payment(s) totaling $outSum.")
+                    }
+                  }
                   else -> ""
                 }
                 val noteLine = if (tx.description.isNotBlank()) "\nNote: ${tx.description}" else ""

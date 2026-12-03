@@ -16,9 +16,14 @@ object ReportSpecs {
     materials: List<com.example.data.local.RawMaterialEntity>,
     transactions: List<com.example.data.local.PaymentTransactionEntity>,
     privacyHidden: Boolean = false,
+    purchases: List<com.example.data.local.RawMaterialPurchaseEntity> = emptyList(),
   ): ReportSpec {
-    val supplierIds = materials.filter { !it.isDeleted && !it.supplierId.isNullOrBlank() }
-      .mapNotNull { it.supplierId }.toSet()
+    val supplierIds = com.example.data.repository.SarimLinkEngine.supplierIdSet(
+      entities = entities,
+      materials = materials,
+      lots = purchases,
+      payments = transactions,
+    )
     val mergedEntityIds = transactions
       .filter { !it.isDeleted && !it.entityId.isNullOrBlank() && com.example.data.backup.YearCloseMerge.isMergedId(it.id) }
       .mapNotNull { it.entityId }.toSet()
