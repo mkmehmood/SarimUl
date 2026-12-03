@@ -163,7 +163,7 @@ class DesktopPdfAndPlatformParityTest {
 
     // Verify self-password update sync updates stored hash cleanly
     val backend = DesktopFirebaseCloudBackend(
-      config = DesktopFirebaseConfig(apiKey = "test", projectId = "test", appId = "test"),
+      config = DesktopFirebaseConfig(apiKey = "test", projectId = "test"),
       home = home,
       onSelfPasswordUpdated = prefs::saveLockSecret,
       offlinePasswordVerifier = { uid, pw -> if (prefs.hasLockSecret(uid)) prefs.verifyLockSecret(uid, pw) else null },

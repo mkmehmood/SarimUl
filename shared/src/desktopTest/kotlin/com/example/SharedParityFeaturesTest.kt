@@ -276,8 +276,8 @@ class SharedParityFeaturesTest {
       assertEquals(StandaloneScreen.Settings, vm.uiState.value.activeStandalone)
 
       // Admin-only screen remains blocked
-      vm.openStandalone(StandaloneScreen.Analytics)
-      assertFalse(vm.uiState.value.activeStandalone is StandaloneScreen.Analytics)
+      vm.openStandalone(StandaloneScreen.AppAccounts)
+      assertFalse(vm.uiState.value.activeStandalone is StandaloneScreen.AppAccounts)
     } finally {
       db.close()
     }
