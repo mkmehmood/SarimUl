@@ -116,7 +116,7 @@ fun RepSalesTab(
   val isNewCust = customerName.isNotBlank() && matchedCust == null
   val origEditRep = editingRepTxId?.let { id -> state.sales.firstOrNull { !it.isDeleted && it.id == id } }
   val isEditingRepSale = origEditRep != null && mode == RepTxMode.SALE && origEditRep.mode == "SALE"
-  val defaultStore = remember(state.stores) { state.stores.firstOrNull { !it.isDeleted } }
+  val defaultStore = remember(state.stores, state.defaultStoreKey) { com.example.util.DefaultStore.resolve(state.stores, state.defaultStoreKey) }
   val unitPrice = if (isEditingRepSale && origEditRep!!.pricePerKg > 0.0) {
     origEditRep.pricePerKg
   } else {

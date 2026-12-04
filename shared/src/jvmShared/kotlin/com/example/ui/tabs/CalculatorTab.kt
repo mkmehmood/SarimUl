@@ -143,7 +143,7 @@ fun CalculatorTab(
   val otherReps = remember(reps, selectedRepOption) {
     reps.filter { !it.equals(selectedRepOption, ignoreCase = true) }
   }
-  val fallbackStorePrice = activeStores.firstOrNull()?.salePricePerKg ?: 400.0
+  val fallbackStorePrice = com.example.util.DefaultStore.resolve(activeStores, state.defaultStoreKey)?.salePricePerKg ?: 400.0
   val cycle = remember(selectedRepOption, state.sales, state.settlements, fromDate, toDate, manualFromOverride, editingSettlementId, fallbackStorePrice) {
     if (isComparison) null
     else SarimLinkEngine.getCalcCycleSelection(
@@ -342,10 +342,10 @@ fun CalculatorTab(
       val avgUnitPrice = if (isQuickEdit && editingOrig!!.netSoldKg > 0.0001 && editingOrig.grossRevenue > 0.0) {
         editingOrig.grossRevenue / editingOrig.netSoldKg
       } else {
-        state.stores.firstOrNull()?.salePricePerKg ?: 0.0
+        com.example.util.DefaultStore.resolve(state.stores, state.defaultStoreKey)?.salePricePerKg ?: 0.0
       }
       val calcCostIndex = com.example.util.CostIndex.build(state.productionEntries)
-      val defaultStoreKeyForCost = state.stores.firstOrNull()?.storeKey.orEmpty()
+      val defaultStoreKeyForCost = com.example.util.DefaultStore.resolve(state.stores, state.defaultStoreKey)?.storeKey.orEmpty()
       val costPerKgForCalc = if (isQuickEdit && editingOrig!!.netSoldKg > 0.0001 && editingOrig.totalCost > 0.0) {
         editingOrig.totalCost / editingOrig.netSoldKg
       } else {
