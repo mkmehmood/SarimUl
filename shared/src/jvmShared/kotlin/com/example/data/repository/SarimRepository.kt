@@ -459,6 +459,21 @@ class SarimRepository(
     touchTimestampKey("stores_timestamp", SarimWebSchema.COL_STORES, now)
   }
 
+  /** Marks [key] as the default store for Calculator / Rep Sales sale price; pass blank to clear. */
+  suspend fun setDefaultStore(key: String) {
+    val now = System.currentTimeMillis()
+    dao.upsertKv(
+      KvStoreEntity(
+        fullKey = "default_store_key",
+        userKey = "default_store_key",
+        rowType = "config",
+        value = key,
+        ts = now,
+        createdAt = now,
+      )
+    )
+  }
+
   suspend fun deleteStore(key: String) {
     val now = System.currentTimeMillis()
     val s = dao.getAllStores().firstOrNull { it.storeKey == key }

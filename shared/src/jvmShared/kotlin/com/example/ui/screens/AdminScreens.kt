@@ -19,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -651,6 +652,21 @@ fun StoreManagerScreen(
               fontSize = 12.sp,
             )
             Text("Sale Price: ${if (st.salePricePerKg > 0.0) SarimFormat.formatQty(st.salePricePerKg, 2) else "0"}/kg", color = palette.textMuted, fontSize = 12.sp)
+          }
+          val isDefaultStore = com.example.util.DefaultStore.resolve(stores, state.defaultStoreKey)?.storeKey == st.storeKey
+          Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("DEFAULT", color = if (isDefaultStore) palette.green else palette.textMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            Switch(
+              checked = isDefaultStore,
+              modifier = Modifier.scale(0.75f).testTag("store_default_switch_${st.storeKey}"),
+              onCheckedChange = { on ->
+                if (on && !isDefaultStore) {
+                  viewModel.launchSafely(errorTitle = "Set Default Store Failed", successMessage = "${st.name} is now the default store") {
+                    viewModel.repository.setDefaultStore(st.storeKey)
+                  }
+                }
+              },
+            )
           }
           IconButton(
             modifier = Modifier.minimumInteractiveComponentSize(),
