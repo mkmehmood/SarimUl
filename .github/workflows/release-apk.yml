@@ -165,36 +165,43 @@ jobs:
 
           OUT_RELEASE="release-dist/GullZubair-Sarim-release.apk"
           OUT_DEBUG="release-dist/GullZubair-Sarim-debug.apk"
-          cp "$RAW_DEBUG" "$OUT_DEBUG"
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -n 1)
 
           if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$RELEASE_STORE_PASSWORD" ] && [ -n "$RELEASE_KEY_ALIAS" ]; then
             echo "Signing release APK with repository secret keystore..."
             echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > /tmp/release.keystore
-            BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -n 1)
-            "$BUILD_TOOLS_DIR/zipalign" -p -f 4 "$RAW_RELEASE" /tmp/aligned-release.apk
-            "$BUILD_TOOLS_DIR/apksigner" sign \
-              --ks /tmp/release.keystore \
-              --ks-pass "pass:${RELEASE_STORE_PASSWORD}" \
-              --ks-key-alias "${RELEASE_KEY_ALIAS}" \
-              --key-pass "pass:${RELEASE_KEY_PASSWORD:-$RELEASE_STORE_PASSWORD}" \
-              --out "$OUT_RELEASE" \
-              /tmp/aligned-release.apk
-            "$BUILD_TOOLS_DIR/apksigner" verify "$OUT_RELEASE"
-            rm -f /tmp/release.keystore /tmp/aligned-release.apk
+            # Release AND debug APKs are signed with the same key so they can be installed over each other
+            # (a differently signed debug build causes "package conflict" on devices).
+            for PAIR in "$RAW_RELEASE|$OUT_RELEASE" "$RAW_DEBUG|$OUT_DEBUG"; do
+              IN_APK="${PAIR%%|*}"; OUT_APK="${PAIR##*|}"
+              "$BUILD_TOOLS_DIR/zipalign" -p -f 4 "$IN_APK" /tmp/aligned.apk
+              "$BUILD_TOOLS_DIR/apksigner" sign \
+                --ks /tmp/release.keystore \
+                --ks-pass "pass:${RELEASE_STORE_PASSWORD}" \
+                --ks-key-alias "${RELEASE_KEY_ALIAS}" \
+                --key-pass "pass:${RELEASE_KEY_PASSWORD:-$RELEASE_STORE_PASSWORD}" \
+                --out "$OUT_APK" \
+                /tmp/aligned.apk
+              "$BUILD_TOOLS_DIR/apksigner" verify "$OUT_APK"
+              rm -f /tmp/aligned.apk
+            done
+            rm -f /tmp/release.keystore
             SIGN_MODE="Custom release keystore (GitHub Secrets)"
           else
             echo "No release secrets set; signing release APK with stable debug.keystore..."
-            BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -n 1)
-            "$BUILD_TOOLS_DIR/zipalign" -p -f 4 "$RAW_RELEASE" /tmp/aligned-release.apk
-            "$BUILD_TOOLS_DIR/apksigner" sign \
-              --ks debug.keystore \
-              --ks-pass "pass:android" \
-              --ks-key-alias androiddebugkey \
-              --key-pass "pass:android" \
-              --out "$OUT_RELEASE" \
-              /tmp/aligned-release.apk
-            "$BUILD_TOOLS_DIR/apksigner" verify "$OUT_RELEASE"
-            rm -f /tmp/aligned-release.apk
+            for PAIR in "$RAW_RELEASE|$OUT_RELEASE" "$RAW_DEBUG|$OUT_DEBUG"; do
+              IN_APK="${PAIR%%|*}"; OUT_APK="${PAIR##*|}"
+              "$BUILD_TOOLS_DIR/zipalign" -p -f 4 "$IN_APK" /tmp/aligned.apk
+              "$BUILD_TOOLS_DIR/apksigner" sign \
+                --ks debug.keystore \
+                --ks-pass "pass:android" \
+                --ks-key-alias androiddebugkey \
+                --key-pass "pass:android" \
+                --out "$OUT_APK" \
+                /tmp/aligned.apk
+              "$BUILD_TOOLS_DIR/apksigner" verify "$OUT_APK"
+              rm -f /tmp/aligned.apk
+            done
             SIGN_MODE="Stable repository keystore (debug.keystore)"
           fi
 
