@@ -1166,7 +1166,7 @@ fun SalesTab(
       badgeText = when {
         s.isRepReturn -> if (isReconciledRet) "RECONCILED" else "REP RETURN"
         s.isRepTransfer -> "TRANSFER"
-        s.mode == "SALE" -> if (s.paymentType == "CASH") "PAID" else if (s.creditReceived) "SETTLED" else "PENDING"
+        s.mode == "SALE" -> if (s.paymentType == "CASH") "PAID" else if (s.creditReceived) (if (!s.usedInCalcId.isNullOrBlank()) "CALC SETTLED" else "SETTLED") else "PENDING"
         else -> s.mode
       },
       badgeColor = if (isCash || s.creditReceived || s.isRepReturn) palette.green else palette.amber,

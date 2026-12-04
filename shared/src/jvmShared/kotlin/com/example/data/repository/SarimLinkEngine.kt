@@ -721,6 +721,14 @@ object SarimLinkEngine {
    * Web `markRepSalesEntriesAsUsed` only links rep sales whose paymentType is CREDIT or COLLECTION:
    * cash sales and partial-payment children never carry `usedInCalcId`.
    */
+  /** Rep sub-sale on credit that a Calculator settlement can mark as received. */
+  fun isRepCreditSale(s: SaleTransactionEntity): Boolean =
+    s.isRepSale && s.mode == "SALE" && s.paymentType == "CREDIT"
+
+  /** Credit state after a Calculator settlement stops covering [s] (delete / edit): paid only if collections fully cover it. */
+  fun creditReceivedWithoutCalc(s: SaleTransactionEntity): Boolean =
+    s.totalValue > 0.0 && s.partialPaymentReceived >= s.totalValue - 0.01
+
   fun isCalcLinkableRepSale(s: SaleTransactionEntity): Boolean {
     val isCollection = (s.mode == "COLLECTION" || s.isCollection) && s.relatedSaleId.isNullOrBlank()
     val isCreditSale = s.mode == "SALE" && s.paymentType == "CREDIT"

@@ -3761,7 +3761,12 @@ class SarimRepository(
 
     // Revert Rep sub-sales (`rep`) linked by this settlement
     allSales.filter { !it.isDeleted && it.isRepSale && (it.id in linkedRepSalesIds || it.usedInCalcId == s.id) }.forEach { repSale ->
-      val reverted = repSale.copy(usedInCalcId = null, syncPending = true, updatedAt = now)
+      val reverted = repSale.copy(
+        usedInCalcId = null,
+        creditReceived = if (SarimLinkEngine.isRepCreditSale(repSale)) SarimLinkEngine.creditReceivedWithoutCalc(repSale) else repSale.creditReceived,
+        syncPending = true,
+        updatedAt = now,
+      )
       dao.upsertSale(reverted)
       enqueueOutboxSet(SarimWebSchema.COL_REP, reverted.id, SarimWebSchema.saleToMap(reverted))
     }
@@ -4083,8 +4088,10 @@ class SarimRepository(
 
     val linkedRepSalesIds = mutableListOf<String>()
     cycle.pendingRepSales.forEach { repSale ->
+      // Reconciled credit sales are settled by the Calculator, so mark them received (Collections stay as-is).
       val reconciled = repSale.copy(
         usedInCalcId = settlement.id,
+        creditReceived = if (SarimLinkEngine.isRepCreditSale(repSale)) true else repSale.creditReceived,
         syncPending = true,
         updatedAt = now,
       )
