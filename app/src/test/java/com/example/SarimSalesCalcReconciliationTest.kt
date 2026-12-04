@@ -179,6 +179,8 @@ class SarimSalesCalcReconciliationTest {
     val savedCreditRep = dao.getAllSales().first { it.id == repCreditSale.id }
     assertNull(savedCashRep.usedInCalcId)
     assertEquals(calcId, savedCreditRep.usedInCalcId)
+    // Saving the settlement marks the reconciled rep credit sale as received (cash rep sale is untouched).
+    assertTrue(savedCreditRep.creditReceived)
 
     val savedCalc = dao.getAllSettlements().first { it.id == calcId }
     assertEquals(listOf(repCreditSale.id), JsonCodecs.decodeStrings(savedCalc.linkedRepSalesIdsJson))

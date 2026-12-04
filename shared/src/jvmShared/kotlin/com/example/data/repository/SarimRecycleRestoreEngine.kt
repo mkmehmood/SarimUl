@@ -1067,7 +1067,12 @@ class SarimRecycleRestoreEngine(
         dao.upsertSale(relinked)
         enqueueOutboxSet(SarimWebSchema.COL_SALES, relinked.id, SarimWebSchema.saleToMap(relinked), now)
       } else if (sale.isRepSale && sale.id in linkedRepSalesIds) {
-        val relinked = sale.copy(usedInCalcId = s.id, syncPending = true, updatedAt = now)
+        val relinked = sale.copy(
+          usedInCalcId = s.id,
+          creditReceived = if (SarimLinkEngine.isRepCreditSale(sale)) true else sale.creditReceived,
+          syncPending = true,
+          updatedAt = now,
+        )
         dao.upsertSale(relinked)
         enqueueOutboxSet(SarimWebSchema.COL_REP, relinked.id, SarimWebSchema.saleToMap(relinked), now)
       }
