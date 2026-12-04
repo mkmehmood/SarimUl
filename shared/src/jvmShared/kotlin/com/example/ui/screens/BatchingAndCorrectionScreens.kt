@@ -8,9 +8,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.PathEffect
@@ -19,7 +19,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.outlined.Calculate
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -184,7 +184,7 @@ private fun SavedCalcCard(
               .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, tone, 0.16f)),
             contentAlignment = Alignment.Center,
           ) {
-            Icon(Icons.Rounded.Calculate, contentDescription = null, tint = tone, modifier = Modifier.size(22.dp))
+            Icon(Icons.Outlined.Calculate, contentDescription = null, tint = tone, modifier = Modifier.size(22.dp))
           }
           Column(modifier = Modifier.weight(1f)) {
             Text(calc.name, color = palette.textPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 15.5.sp, maxLines = 2)
@@ -689,7 +689,7 @@ fun BatchCorrectionScreen(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text("Mixed differently than the formula?", color = palette.cyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-          Icon(if (showActual) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null, tint = palette.cyan)
+          Icon(if (showActual) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null, tint = palette.cyan)
         }
         AnimatedVisibility(visible = showActual) {
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

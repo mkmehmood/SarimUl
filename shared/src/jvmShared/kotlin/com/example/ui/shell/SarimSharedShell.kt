@@ -7,11 +7,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -190,13 +190,13 @@ fun SarimSnackbarHost(
     val style = remember(msg, palette) {
       when {
         listOf("failed", "error", "invalid", "wrong", "denied", "unable", "could not", "couldn't").any { it in lower } ->
-          SarimSnackbarStyle(palette.red, Icons.Rounded.ErrorOutline, "Error")
+          SarimSnackbarStyle(palette.red, Icons.Outlined.ErrorOutline, "Error")
         listOf("deleted", "removed", "suspended", "discarded", "offline", "warning", "blocked", "locked", "cannot", "can't", "already", "recycle bin").any { it in lower } ->
-          SarimSnackbarStyle(palette.amber, Icons.Rounded.WarningAmber, "Notice")
+          SarimSnackbarStyle(palette.amber, Icons.Outlined.WarningAmber, "Notice")
         listOf("repaired", "synced", "updated", "restored", "transferred", "reinstated", "refreshed", "reset", "exported", "shared", "copied").any { it in lower } ->
-          SarimSnackbarStyle(palette.cyan, Icons.Rounded.Sync, "Updated")
+          SarimSnackbarStyle(palette.cyan, Icons.Outlined.Sync, "Updated")
         else ->
-          SarimSnackbarStyle(palette.green, Icons.Rounded.CheckCircle, "Done")
+          SarimSnackbarStyle(palette.green, Icons.Outlined.CheckCircle, "Done")
       }
     }
     val topBg = lerp(palette.surfaceElevated, style.accent, if (palette.isDark) 0.18f else 0.10f)
@@ -266,7 +266,7 @@ fun SarimSnackbarHost(
           onClick = { data.dismiss() },
           modifier = Modifier.size(48.dp).testTag("sarim_snackbar_dismiss"),
         ) {
-          Icon(Icons.Rounded.Close, contentDescription = "Dismiss notification", tint = palette.textMuted, modifier = Modifier.size(18.dp))
+          Icon(Icons.Outlined.Close, contentDescription = "Dismiss notification", tint = palette.textMuted, modifier = Modifier.size(18.dp))
         }
       }
     }

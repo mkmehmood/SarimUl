@@ -8,10 +8,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -226,7 +226,7 @@ fun AuthScreen(
             onValueChange = { email = it; onClearAuthError() },
             label = "Email address",
             placeholder = "name@example.com",
-            leadingIcon = Icons.Rounded.Email,
+            leadingIcon = Icons.Outlined.Email,
             keyboardType = KeyboardType.Email,
             testTag = "auth_email",
           )
@@ -236,7 +236,7 @@ fun AuthScreen(
             onValueChange = { password = it; onClearAuthError() },
             label = "Password",
             placeholder = "Enter your password",
-            leadingIcon = Icons.Rounded.Lock,
+            leadingIcon = Icons.Outlined.Lock,
             keyboardType = KeyboardType.Password,
             isPassword = true,
             passwordVisible = passwordVisible,
@@ -246,7 +246,7 @@ fun AuthScreen(
                 modifier = Modifier.minimumInteractiveComponentSize().testTag("auth_toggle_password"),
               ) {
                 Icon(
-                  imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                  imageVector = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                   contentDescription = if (passwordVisible) "Hide password" else "Show password",
                   tint = palette.textMuted,
                 )

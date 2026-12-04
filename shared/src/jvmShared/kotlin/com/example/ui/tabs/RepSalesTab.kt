@@ -7,12 +7,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.MyLocation
-import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -510,7 +510,7 @@ fun RepSalesTab(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
               ) {
-                Icon(Icons.Rounded.MyLocation, contentDescription = "Selected GPS visit", tint = palette.cyan, modifier = Modifier.size(20.dp))
+                Icon(Icons.Outlined.MyLocation, contentDescription = "Selected GPS visit", tint = palette.cyan, modifier = Modifier.size(20.dp))
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                   Text("${selectedPin.customerName} (${selectedPin.mode})", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                   Text(
@@ -528,7 +528,7 @@ fun RepSalesTab(
                   },
                   modifier = Modifier.size(48.dp).testTag("rep_map_open_external_btn"),
                 ) {
-                  Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open in Maps", tint = palette.green)
+                  Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = "Open in Maps", tint = palette.green)
                 }
               }
             }
@@ -592,13 +592,13 @@ fun RepSalesTab(
                   )
                 }
               },
-            ) { Icon(Icons.Rounded.PictureAsPdf, contentDescription = "Export rep customers PDF", tint = palette.cyan) }
+            ) { Icon(Icons.Outlined.PictureAsPdf, contentDescription = "Export rep customers PDF", tint = palette.cyan) }
             IconButton(onClick = { viewModel.openStandalone(StandaloneScreen.RepCustomerEdit(null)) }) {
-              Icon(Icons.Rounded.Add, contentDescription = "Add rep customer", tint = palette.green)
+              Icon(Icons.Outlined.Add, contentDescription = "Add rep customer", tint = palette.green)
             }
           }
         }
-        SarimTextField(value = custFilter, onValueChange = { custFilter = it }, label = "", placeholder = "Search customers...", leadingIcon = Icons.Rounded.Search)
+        SarimTextField(value = custFilter, onValueChange = { custFilter = it }, label = "", placeholder = "Search customers...", leadingIcon = Icons.Outlined.Search)
         SarimRecordTable(
           rows = filtered.map { c ->
             RecordRow(
@@ -751,7 +751,7 @@ fun RepSalesTab(
       },
       onDismiss = { sheetRepSale = null },
       extraActionLabel = "Invoice",
-      extraActionIcon = Icons.Rounded.Share,
+      extraActionIcon = Icons.Outlined.Share,
       onExtraAction = {
         val cust = state.customers.firstOrNull { !it.isDeleted && it.isRepCustomer && (it.id == s.customerId || it.name.equals(s.customerName, ignoreCase = true)) }
         val data = cust?.let { StatementData.salesDayInvoice(StatementKind.REP, it, customerSalesOf(state, it), SarimFormat.dateInput(s.dateEpoch), state.hideMoneyFigures, state.settlements) }

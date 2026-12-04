@@ -8,9 +8,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -410,9 +410,9 @@ fun FactoryTab(
             },
             trailingIconOf = { s ->
               if (s == invSort) {
-                if (invAsc) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward
+                if (invAsc) Icons.Outlined.ArrowUpward else Icons.Outlined.ArrowDownward
               } else {
-                Icons.Rounded.SwapVert
+                Icons.Outlined.SwapVert
               }
             },
           )

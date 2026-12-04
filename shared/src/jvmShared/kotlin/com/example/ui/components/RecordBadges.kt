@@ -3,7 +3,7 @@ package com.example.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.CompareArrows
+import androidx.compose.material.icons.automirrored.outlined.CompareArrows
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,7 +39,7 @@ fun recordBadges(
   salesRep?.trim()?.takeIf { it.isNotBlank() && !it.equals("Direct", true) && !it.equals("NONE", true) && !it.equals("ADMIN", true) }
     ?.let { add(RecordBadge(it.substringBefore(' '), RecordBadgeKind.REP)) }
   transferFrom?.trim()?.takeIf { it.isNotBlank() }?.let {
-    add(RecordBadge("from ${it.substringBefore(' ')}", RecordBadgeKind.TRANSFER, Icons.AutoMirrored.Rounded.CompareArrows))
+    add(RecordBadge("from ${it.substringBefore(' ')}", RecordBadgeKind.TRANSFER, Icons.AutoMirrored.Outlined.CompareArrows))
   }
   if (isSettled) add(RecordBadge("Settled", RecordBadgeKind.SETTLED))
   if (isEdited) add(RecordBadge("edited", RecordBadgeKind.EDITED))

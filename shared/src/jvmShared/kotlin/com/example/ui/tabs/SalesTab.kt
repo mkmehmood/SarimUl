@@ -13,11 +13,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -935,9 +935,9 @@ fun SalesTab(
                   )
                 }
               },
-            ) { Icon(Icons.Rounded.PictureAsPdf, contentDescription = "Export customers PDF", tint = palette.cyan) }
+            ) { Icon(Icons.Outlined.PictureAsPdf, contentDescription = "Export customers PDF", tint = palette.cyan) }
             IconButton(onClick = { viewModel.openStandalone(StandaloneScreen.CustomerEdit(null)) }) {
-              Icon(Icons.Rounded.Add, contentDescription = "Add customer", tint = palette.green)
+              Icon(Icons.Outlined.Add, contentDescription = "Add customer", tint = palette.green)
             }
           }
         }
@@ -946,7 +946,7 @@ fun SalesTab(
           onValueChange = { custSearchFilter = it },
           label = "",
           placeholder = "Search customers...",
-          leadingIcon = Icons.Rounded.Search,
+          leadingIcon = Icons.Outlined.Search,
           testTag = "customer_filter",
         )
         SarimRecordTable(
@@ -1173,7 +1173,7 @@ fun SalesTab(
       metrics = buildSaleMetrics(s, hideMoney, balAfter[s.id]),
       onDismiss = { sheetSale = null },
       extraActionLabel = if (!s.isRepReturn) "Invoice" else null,
-      extraActionIcon = if (!s.isRepReturn) Icons.Rounded.Share else null,
+      extraActionIcon = if (!s.isRepReturn) Icons.Outlined.Share else null,
       onExtraAction = if (!s.isRepReturn) {
         {
           val cust = state.customers.firstOrNull { !it.isDeleted && it.isRepCustomer == s.isRepSale && (it.id == s.customerId || it.name.equals(s.customerName, ignoreCase = true)) }
