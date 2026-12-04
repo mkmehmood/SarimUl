@@ -171,6 +171,8 @@ object SarimWebSchema {
     reps: List<String>,
     repsTs: Long,
     repProfile: String? = null,
+    defaultStoreKey: String? = null,
+    defaultStoreTs: Long = 0L,
     now: Long = System.currentTimeMillis(),
   ): Map<String, Any?> {
     val settingsObj = linkedMapOf<String, Any?>(
@@ -178,7 +180,7 @@ object SarimWebSchema {
       "lastYearClosedAt" to lastYearClosedAt,
       "lastYearClosedDate" to lastYearClosedDate,
     ).filterValues { it != null }
-    return linkedMapOf(
+    val payload = linkedMapOf<String, Any?>(
       "settings" to settingsObj,
       "settings_timestamp" to settingsTs,
       "reps" to reps,
@@ -187,6 +189,12 @@ object SarimWebSchema {
       "repProfile_timestamp" to now,
       "synced" to isoUtc(now),
     )
+    // Default store for Calculator / Rep Sales pricing (blank string = cleared). Only sent once the user has chosen one.
+    if (defaultStoreKey != null) {
+      payload["defaultStoreKey"] = defaultStoreKey
+      payload["defaultStoreKey_timestamp"] = defaultStoreTs
+    }
+    return payload
   }
 
   fun teamDocPayload(reps: List<String>, now: Long = System.currentTimeMillis()): Map<String, Any?> = linkedMapOf(

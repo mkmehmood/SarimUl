@@ -945,7 +945,7 @@ class SarimSyncAndBackupRepository(
           }
         }
 
-        if (dao.getKvMetaByUserKey("settings_dirty") != null || dao.getKvMetaByUserKey("reps_dirty") != null) {
+        if (dao.getKvMetaByUserKey("settings_dirty") != null || dao.getKvMetaByUserKey("reps_dirty") != null || dao.getKvMetaByUserKey("default_store_dirty") != null) {
           val settingsKv = safeReader.getKvByUserKeyOnce("settings")
           val settingsObj = runCatching { JSONObject(settingsKv?.value ?: "{}") }.getOrDefault(JSONObject())
           val fyCloseCount = settingsObj.optInt("fyCloseCount", 0)
@@ -955,6 +955,8 @@ class SarimSyncAndBackupRepository(
           val repsKv = safeReader.getKvByUserKeyOnce("reps")
           val repsList = JsonCodecs.decodeNamedStrings(repsKv?.value ?: "[]")
           val repsTs = dao.getKvMetaByUserKey("reps_timestamp")?.ts ?: repsKv?.ts ?: now
+          val defaultStoreKv = safeReader.getKvByUserKeyOnce("default_store_key")
+          val defaultStoreTs = dao.getKvMetaByUserKey("default_store_key_timestamp")?.ts ?: defaultStoreKv?.ts ?: 0L
           val configPayload = SarimWebSchema.settingsConfigDocPayload(
             fyCloseCount = fyCloseCount,
             lastYearClosedAt = lastClosedAt,
@@ -962,6 +964,8 @@ class SarimSyncAndBackupRepository(
             settingsTs = settingsTs,
             reps = repsList,
             repsTs = repsTs,
+            defaultStoreKey = defaultStoreKv?.value,
+            defaultStoreTs = defaultStoreTs,
             now = now,
           )
           val cfgRes = syncManager.pushSingletonDoc(SarimWebSchema.COL_SETTINGS, "config", configPayload)
@@ -969,6 +973,7 @@ class SarimSyncAndBackupRepository(
           if (cfgRes.isSuccess && teamRes.isSuccess) {
             dao.deleteKv("settings_dirty")
             dao.deleteKv("reps_dirty")
+            dao.deleteKv("default_store_dirty")
             synced++
             touchedCols += SarimWebSchema.COL_SETTINGS
           }
@@ -1871,6 +1876,35 @@ class SarimSyncAndBackupRepository(
           )
         )
         dao.deleteKv("settings_dirty")
+      }
+    }
+
+    (doc["defaultStoreKey"] as? String)?.let { remoteDefaultStore ->
+      val remoteDefaultTs = if (doc["defaultStoreKey_timestamp"] != null) SarimWebSchema.parseEpoch(doc["defaultStoreKey_timestamp"]) else now
+      val localDefaultTs = dao.getKvMetaByUserKey("default_store_key_timestamp")?.ts ?: 0L
+      if (dao.getKvMetaByUserKey("default_store_dirty") == null && remoteDefaultTs >= localDefaultTs) {
+        dao.upsertKv(
+          KvStoreEntity(
+            fullKey = "default_store_key",
+            userKey = "default_store_key",
+            collection = SarimWebSchema.COL_SETTINGS,
+            rowType = "settings",
+            value = remoteDefaultStore,
+            ts = remoteDefaultTs,
+            createdAt = now,
+          )
+        )
+        dao.upsertKv(
+          KvStoreEntity(
+            fullKey = "default_store_key_timestamp",
+            userKey = "default_store_key_timestamp",
+            collection = SarimWebSchema.COL_SETTINGS,
+            rowType = "meta",
+            value = remoteDefaultTs.toString(),
+            ts = remoteDefaultTs,
+            createdAt = now,
+          )
+        )
       }
     }
 
