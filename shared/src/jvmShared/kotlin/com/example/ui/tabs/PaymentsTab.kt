@@ -141,6 +141,11 @@ fun PaymentsTab(
   val listState = androidx.compose.foundation.lazy.rememberLazyListState()
   var prevDayRef by remember { mutableLongStateOf(state.currentLocalDayEpoch) }
 
+  // Web refreshPaymentTab() -> syncSuppliersToEntities(): suppliers named on materials/lots always exist as entities.
+  LaunchedEffect(state.rawMaterials, state.purchases, state.paymentEntities) {
+    viewModel.syncSuppliersToEntities()
+  }
+
   LaunchedEffect(state.currentLocalDayEpoch) {
     val newDay = state.currentLocalDayEpoch
     if (newDay != prevDayRef) {
