@@ -2595,6 +2595,19 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
   }
 
+  /** Web `syncSuppliersToEntities`: silent self-heal run whenever the Payments tab refreshes. */
+  fun syncSuppliersToEntities() {
+    viewModelScope.launch {
+      try {
+        repository.syncSuppliersToEntities()
+      } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        // Best-effort repair; never interrupt the Payments tab.
+      }
+    }
+  }
+
   fun deletePaymentEntityEditHistoryEntry(entityId: String, index: Int, expected: EditHistoryEntry? = null) {
     launchSafely(errorTitle = "Delete History Entry Failed", successMessage = "Edit history entry removed") {
       repository.deletePaymentEntityEditHistoryEntry(entityId, index, expected)

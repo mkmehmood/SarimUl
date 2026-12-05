@@ -735,6 +735,8 @@ object SarimWebSchema {
       "currentBalance" to e.currentBalance,
       "ledgerPage" to e.ledgerPage,
       "isSupplier" to e.isSupplier,
+      // Web stamps raw-material suppliers with supplierCategory = "raw_materials" (factory purchase form / syncSuppliersToEntities).
+      "supplierCategory" to if (e.isSupplier && !e.isExpenseEntity) "raw_materials" else null,
       "isExpenseEntity" to e.isExpenseEntity,
       "category" to e.category.ifBlank { null },
       "notes" to e.notes,

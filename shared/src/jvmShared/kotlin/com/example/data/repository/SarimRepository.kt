@@ -2719,6 +2719,68 @@ class SarimRepository(
     )?.let { msg -> throw IllegalStateException(msg) }
   }
 
+  /**
+   * Web `syncSuppliersToEntities` (run on every Payments refresh): every material / purchase lot that names a
+   * supplier must have a payee entity, and its supplierId must point at that entity.
+   * - no entity with that exact name (payee) or id -> create a supplier entity (reusing the stored supplierId)
+   * - entity found under a different id -> repoint the material / lot to the existing entity
+   * Idempotent: writes nothing once everything is consistent.
+   */
+  suspend fun syncSuppliersToEntities() {
+    val now = System.currentTimeMillis()
+    val entities = dao.getAllPaymentEntities().filter { !it.isDeleted }.toMutableList()
+    val mats = dao.getAllRawMaterials().filter { !it.isDeleted && !it.supplierName.isNullOrBlank() }
+    val lots = dao.getAllPurchases().filter { !it.isDeleted && !it.supplierName.isNullOrBlank() }
+
+    fun findEntity(name: String, sid: String?) = entities.firstOrNull { e ->
+      (e.name == name && e.type == "payee") || (!sid.isNullOrBlank() && e.id == sid)
+    }
+
+    suspend fun ensureEntity(name: String, sid: String?): PaymentEntityRecord? {
+      if (findEntity(name, sid) != null) return null
+      val id = sid?.takeIf { SarimUuid.validateUUID(it) } ?: SarimUuid.generateUUID(SarimUuid.PREFIX_SUPP, tsMs = now)
+      val pending = dao.getAllRawMaterials()
+        .filter { !it.isDeleted && it.supplierId == id }
+        .sumOf { it.pendingSupplierAmount }
+      val created = PaymentEntityRecord(
+        id = id,
+        name = name,
+        type = "payee",
+        isSupplier = true,
+        openingType = "CREDIT",
+        openingAmount = 0.0,
+        currentBalance = pending,
+        createdAt = now,
+        updatedAt = now,
+      )
+      dao.upsertPaymentEntity(created)
+      enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, created.id, SarimWebSchema.entityToMap(created))
+      entities += created
+      return created
+    }
+
+    for (m in mats) {
+      val name = m.supplierName ?: continue
+      ensureEntity(name, m.supplierId)
+      val ent = findEntity(name, m.supplierId) ?: continue
+      if (!m.supplierId.isNullOrBlank() && ent.id != m.supplierId) {
+        val fixed = m.copy(supplierId = ent.id, syncPending = true, updatedAt = now)
+        dao.upsertRawMaterial(fixed)
+        enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, fixed.id, SarimWebSchema.materialToMap(fixed))
+      }
+    }
+    for (l in lots) {
+      val name = l.supplierName ?: continue
+      ensureEntity(name, l.supplierId)
+      val ent = findEntity(name, l.supplierId) ?: continue
+      if (!l.supplierId.isNullOrBlank() && ent.id != l.supplierId) {
+        val fixed = l.copy(supplierId = ent.id, syncPending = true, updatedAt = now)
+        dao.upsertPurchase(fixed)
+        enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, fixed.id, SarimWebSchema.purchaseLotToMap(fixed))
+      }
+    }
+  }
+
   suspend fun deletePaymentEntity(id: String) {
     val now = System.currentTimeMillis()
     val e = dao.getAllPaymentEntities().firstOrNull { it.id == id }
