@@ -17,6 +17,7 @@ import com.example.util.DialogCheckbox
 import com.example.util.DialogTone
 import com.example.util.SarimFormat
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -398,6 +399,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
       }
     }
     observeAllData()
+    observeSupplierEntityGaps()
   }
 
   override fun onCleared() {
@@ -2595,16 +2597,31 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
   }
 
-  /** Web `syncSuppliersToEntities`: silent self-heal run whenever the Payments tab refreshes. */
-  fun syncSuppliersToEntities() {
+  /**
+   * Web `syncSuppliersToEntities` as a data-driven side effect owned by the ViewModel (not by UI recomposition):
+   * recompute a tiny gap set only when the three source lists actually change, and touch the database only when
+   * that set is non-empty and new. A consistent workspace costs no I/O at all.
+   */
+  @OptIn(FlowPreview::class)
+  private fun observeSupplierEntityGaps() {
     viewModelScope.launch {
-      try {
-        repository.syncSuppliersToEntities()
-      } catch (e: kotlinx.coroutines.CancellationException) {
-        throw e
-      } catch (_: Exception) {
-        // Best-effort repair; never interrupt the Payments tab.
-      }
+      uiState
+        .distinctUntilChanged { a, b ->
+          a.rawMaterials === b.rawMaterials && a.purchases === b.purchases && a.paymentEntities === b.paymentEntities
+        }
+        .map { SarimLinkEngine.supplierEntityGaps(it.rawMaterials, it.purchases, it.paymentEntities) }
+        .distinctUntilChanged()
+        .filter { it.isNotEmpty() }
+        .debounce(300)
+        .collectLatest {
+          try {
+            repository.syncSuppliersToEntities()
+          } catch (e: CancellationException) {
+            throw e
+          } catch (_: Exception) {
+            // Best-effort repair; retried when the gap set changes again.
+          }
+        }
     }
   }
 

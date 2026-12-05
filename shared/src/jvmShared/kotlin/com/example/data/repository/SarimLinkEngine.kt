@@ -203,6 +203,39 @@ object SarimLinkEngine {
   }
 
   /** Web `isOrphanSupplierTx`: a payable row whose material/lot no longer belongs to that supplier. */
+  /**
+   * Cheap in-memory check behind the supplier-entity repair: which materials / lots name a supplier that has no
+   * payee entity ("missing") or point at a different id than the entity found ("repoint")? Empty = nothing to repair.
+   * Matching mirrors SarimRepository.syncSuppliersToEntities (exact payee name, or entity id == supplierId).
+   */
+  fun supplierEntityGaps(
+    materials: List<com.example.data.local.RawMaterialEntity>,
+    lots: List<com.example.data.local.RawMaterialPurchaseEntity>,
+    entities: List<PaymentEntityRecord>,
+  ): Set<String> {
+    val live = entities.filter { !it.isDeleted }
+    val byPayeeName = HashMap<String, Int>()
+    val byId = HashMap<String, Int>()
+    live.forEachIndexed { i, e ->
+      if (e.type == "payee") byPayeeName.putIfAbsent(e.name, i)
+      byId.putIfAbsent(e.id, i)
+    }
+    val gaps = LinkedHashSet<String>()
+    fun check(kind: String, id: String, name: String?, sid: String?) {
+      if (name.isNullOrBlank()) return
+      val a = byPayeeName[name]
+      val b = sid?.takeIf { it.isNotBlank() }?.let { byId[it] }
+      val idx = listOfNotNull(a, b).minOrNull()
+      when {
+        idx == null -> gaps += "missing:$name:${sid.orEmpty()}"
+        !sid.isNullOrBlank() && live[idx].id != sid -> gaps += "repoint:$kind:$id"
+      }
+    }
+    materials.forEach { if (!it.isDeleted) check("material", it.id, it.supplierName, it.supplierId) }
+    lots.forEach { if (!it.isDeleted) check("lot", it.id, it.supplierName, it.supplierId) }
+    return gaps
+  }
+
   fun isOrphanSupplierTx(t: PaymentTransactionEntity, docs: List<InventoryDoc>): Boolean {
     if (!t.isPayable) return false
     val ids = txMaterialIds(t)

@@ -102,6 +102,19 @@ fun SalesTab(
   var sheetSale by remember { mutableStateOf<SaleTransactionEntity?>(null) }
   var prevDayRef by remember { mutableLongStateOf(state.currentLocalDayEpoch) }
 
+  /** Sale, Collection and Rep Return share fields, so every saved transaction clears all of them (mode, store, rep stay). */
+  fun resetAllEntryForms() {
+    editingSaleId = null
+    selectedCustomerId = null
+    customerName = ""
+    newCustPhone = ""
+    quantityText = ""
+    amountReceivedText = ""
+    expiredQtyText = ""
+    repExpiredQtyText = ""
+    repReturnedQtyText = ""
+  }
+
   LaunchedEffect(activeStores, editingSaleId) {
     if (activeStores.isEmpty()) {
       if (editingSaleId == null) selectedStoreKey = ""
@@ -734,7 +747,7 @@ fun SalesTab(
                   viewModel.launchSafely(
                     errorTitle = "Save Sale Failed",
                     successMessage = if (editingSaleId == null) "Sale saved" else "Sale updated",
-                    onSuccess = { editingSaleId = null; selectedCustomerId = null; quantityText = ""; customerName = ""; newCustPhone = "" },
+                    onSuccess = { resetAllEntryForms() },
                   ) {
                     viewModel.repository.saveSaleOrCollection(
                       editingId = editingSaleId,
@@ -813,7 +826,7 @@ fun SalesTab(
                   viewModel.launchSafely(
                     errorTitle = "Save Collection Failed",
                     successMessage = if (editingSaleId == null) "Collection saved" else "Collection updated",
-                    onSuccess = { editingSaleId = null; selectedCustomerId = null; amountReceivedText = ""; expiredQtyText = ""; customerName = ""; newCustPhone = "" },
+                    onSuccess = { resetAllEntryForms() },
                   ) {
                     viewModel.repository.saveSaleOrCollection(
                       editingId = editingSaleId,
@@ -887,7 +900,7 @@ fun SalesTab(
                   viewModel.launchSafely(
                     errorTitle = "Save Rep Return Failed",
                     successMessage = if (editingSaleId == null) "Rep return saved" else "Rep return updated",
-                    onSuccess = { editingSaleId = null; repExpiredQtyText = ""; repReturnedQtyText = "" },
+                    onSuccess = { resetAllEntryForms() },
                   ) {
                     viewModel.repository.saveRepReturn(
                       editingId = editingSaleId,

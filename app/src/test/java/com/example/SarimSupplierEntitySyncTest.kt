@@ -5,6 +5,7 @@ import com.example.data.model.SarimUuid
 import com.example.data.remote.InMemoryKvStorePersistence
 import com.example.data.remote.SarimWebSchema
 import com.example.data.remote.UuidSyncRegistry
+import com.example.data.repository.SarimLinkEngine
 import com.example.data.repository.SarimRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -79,5 +80,30 @@ class SarimSupplierEntitySyncTest {
     val plain = PaymentEntityRecord(name = "Bob", isSupplier = false)
     assertEquals("raw_materials", SarimWebSchema.entityToMap(sup)["supplierCategory"])
     assertNull(SarimWebSchema.entityToMap(plain)["supplierCategory"])
+  }
+
+  @Test
+  fun gapDetector_isEmptyWhenConsistent_andFlagsMissingAndRepoint() {
+    val ent = PaymentEntityRecord(name = "Ali Traders", type = "payee", isSupplier = true)
+    val ok = RawMaterialEntity(name = "Flour", supplierId = ent.id, supplierName = "Ali Traders")
+    val noSupplier = RawMaterialEntity(name = "Sugar")
+    assertTrue(SarimLinkEngine.supplierEntityGaps(listOf(ok, noSupplier), emptyList(), listOf(ent)).isEmpty())
+
+    val missing = RawMaterialEntity(name = "Salt", supplierName = "Nobody Ltd")
+    assertEquals(1, SarimLinkEngine.supplierEntityGaps(listOf(missing), emptyList(), listOf(ent)).size)
+
+    val stale = RawMaterialEntity(name = "Oil", supplierId = SarimUuid.generateUUID(SarimUuid.PREFIX_SUPP), supplierName = "Ali Traders")
+    val gaps = SarimLinkEngine.supplierEntityGaps(listOf(stale), emptyList(), listOf(ent))
+    assertEquals(setOf("repoint:material:${stale.id}"), gaps)
+
+    // After the repository repair the detector reports nothing, so the ViewModel observer goes idle.
+    runBlocking {
+      dao.upsertPaymentEntity(ent)
+      dao.upsertRawMaterial(stale)
+      repo.syncSuppliersToEntities()
+      assertTrue(
+        SarimLinkEngine.supplierEntityGaps(dao.getAllRawMaterials(), dao.getAllPurchases(), dao.getAllPaymentEntities()).isEmpty(),
+      )
+    }
   }
 }
