@@ -55,6 +55,12 @@ data class DesktopSyncUser(
   override val email: String?,
 ) : SyncUser
 
+data class FirebaseEndpoints(
+  val firestoreOrigin: String = "https://firestore.googleapis.com",
+  val identityToolkitOrigin: String = "https://identitytoolkit.googleapis.com",
+  val secureTokenOrigin: String = "https://securetoken.googleapis.com",
+)
+
 private data class DesktopAuthSession(
   val uid: String,
   val email: String,
@@ -62,6 +68,7 @@ private data class DesktopAuthSession(
   val idToken: String,
   val refreshToken: String,
   val expiresAtMs: Long,
+  val providers: List<String> = listOf("password"),
 ) {
   fun toSyncUser(): DesktopSyncUser = DesktopSyncUser(
     uid = uid,
@@ -89,6 +96,8 @@ class DesktopFirebaseCloudBackend(
   private val onSelfPasswordUpdated: (uid: String, newPassword: String) -> Unit = { _, _ -> },
   private val offlinePasswordVerifier: (uid: String, password: String) -> Boolean? = { _, _ -> null },
   private val pushNotifier: SarimPushNotifierClient = SarimPushNotifier.defaultClient,
+  private val endpoints: FirebaseEndpoints = FirebaseEndpoints(),
+  private val pollIntervalMs: Long = 4_000L,
 ) : CloudBackend {
 
   private val http = HttpClient.newBuilder()
@@ -119,8 +128,12 @@ class DesktopFirebaseCloudBackend(
     }
   }
 
+  private fun firestoreOrigin(): String = endpoints.firestoreOrigin.trimEnd('/')
+  private fun identityToolkitOrigin(): String = endpoints.identityToolkitOrigin.trimEnd('/')
+  private fun secureTokenOrigin(): String = endpoints.secureTokenOrigin.trimEnd('/')
+
   private fun docRoot(): String = "projects/${config.projectId}/databases/(default)/documents"
-  private fun firestoreBaseUrl(): String = "https://firestore.googleapis.com/v1/${docRoot()}"
+  private fun firestoreBaseUrl(): String = "${firestoreOrigin()}/v1/${docRoot()}"
   private fun enc(segment: String): String =
     URLEncoder.encode(segment, StandardCharsets.UTF_8).replace("+", "%20")
 
@@ -135,6 +148,12 @@ class DesktopFirebaseCloudBackend(
     val uid = p.getProperty("uid")?.trim().orEmpty()
     val refresh = p.getProperty("refreshToken")?.trim().orEmpty()
     if (uid.isBlank() || refresh.isBlank()) return null
+    val providers = p.getProperty("providers")
+      ?.split(",")
+      ?.map { it.trim() }
+      ?.filter { it.isNotBlank() }
+      ?.takeIf { it.isNotEmpty() }
+      ?: listOf("password")
     DesktopAuthSession(
       uid = uid,
       email = p.getProperty("email")?.trim()?.lowercase().orEmpty(),
@@ -142,6 +161,7 @@ class DesktopFirebaseCloudBackend(
       idToken = p.getProperty("idToken")?.trim().orEmpty(),
       refreshToken = refresh,
       expiresAtMs = p.getProperty("expiresAt")?.toLongOrNull() ?: 0L,
+      providers = providers,
     )
   }.getOrNull()
 
@@ -160,6 +180,7 @@ class DesktopFirebaseCloudBackend(
             setProperty("idToken", session.idToken)
             setProperty("refreshToken", session.refreshToken)
             setProperty("expiresAt", session.expiresAtMs.toString())
+            setProperty("providers", session.providers.joinToString(","))
           }
           sessionFile.outputStream().use { p.store(it, "Sarim desktop Firebase auth session") }
         }
@@ -177,6 +198,15 @@ class DesktopFirebaseCloudBackend(
     lastEmitPingAt = 0L
     persistSession(null)
     LoginRateLimiter.recordSuccess()
+  }
+
+  internal fun reloadSessionFromDisk() {
+    synchronized(sessionLock) {
+      val loaded = loadPersistedSession()
+      authSession = loaded
+      _authStateFlow.value = loaded?.toSyncUser()
+      cachedWorkspaceUid = null
+    }
   }
 
   private suspend fun httpRequest(
@@ -268,7 +298,7 @@ class DesktopFirebaseCloudBackend(
         .toString()
       val (status, resp) = httpRequest(
         method = "POST",
-        url = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${config.apiKey}",
+        url = "${identityToolkitOrigin()}/v1/accounts:signInWithPassword?key=${config.apiKey}",
         body = payload,
       )
       if (status !in 200..299) {
@@ -292,6 +322,7 @@ class DesktopFirebaseCloudBackend(
         idToken = json.getString("idToken"),
         refreshToken = json.getString("refreshToken"),
         expiresAtMs = System.currentTimeMillis() + (expiresSec * 1000L),
+        providers = listOf("password"),
       )
       cachedWorkspaceUid = null
       persistSession(session)
@@ -317,7 +348,7 @@ class DesktopFirebaseCloudBackend(
     val form = "grant_type=refresh_token&refresh_token=${enc(cur.refreshToken)}"
     val (status, body) = httpRequest(
       method = "POST",
-      url = "https://securetoken.googleapis.com/v1/token?key=${config.apiKey}",
+      url = "${secureTokenOrigin()}/v1/token?key=${config.apiKey}",
       body = form,
       formEncoded = true,
     )
@@ -378,7 +409,7 @@ class DesktopFirebaseCloudBackend(
     equalValue: String,
   ): List<Pair<String, MutableMap<String, Any>>> {
     val parentPrefix = if (parentRelPath.isNullOrBlank()) docRoot() else "${docRoot()}/${parentRelPath.split("/").joinToString("/") { enc(it) }}"
-    val url = "https://firestore.googleapis.com/v1/$parentPrefix:runQuery"
+    val url = "${firestoreOrigin()}/v1/$parentPrefix:runQuery"
     val queryObj = JSONObject().put(
       "structuredQuery",
       JSONObject()
@@ -474,12 +505,16 @@ class DesktopFirebaseCloudBackend(
     } catch (e: CancellationException) {
       throw e
     } catch (e: HttpStatusException) {
-      when (e.statusCode) {
-        403 -> {
+      when {
+        e.firebaseErrorCode == "USER_DISABLED" -> {
+          signOut()
+          SessionCheckResult.Denied("This dealer account has been disabled.")
+        }
+        e.statusCode == 403 -> {
           signOut()
           SessionCheckResult.Denied("Access denied. You do not have permission to use this app.")
         }
-        401 -> {
+        e.statusCode == 401 || (e.statusCode == 400 && authSession == null) -> {
           if (authSession == null) {
             SessionCheckResult.Denied("Your sign-in session expired. Please sign in again.")
           } else {
@@ -518,7 +553,15 @@ class DesktopFirebaseCloudBackend(
       val existingProviders = (data["authProviders"] as? List<*>)
         ?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotBlank() } }
         .orEmpty()
-      val mergedProviders = (existingProviders + "password").distinct()
+      val sessionProviders = synchronized(sessionLock) { authSession?.providers }.orEmpty()
+      val mergedProviders = (existingProviders + sessionProviders).ifEmpty { listOf("password") }.distinct()
+      synchronized(sessionLock) {
+        authSession?.takeIf { it.uid == uid }?.let { cur ->
+          if (cur.providers != mergedProviders) {
+            persistSession(cur.copy(providers = mergedProviders))
+          }
+        }
+      }
       val patch = mapOf(
         "authProviders" to mergedProviders,
         "lastLoginAt" to System.currentTimeMillis(),
@@ -531,6 +574,7 @@ class DesktopFirebaseCloudBackend(
   override suspend fun verifyCurrentUserPassword(password: String): Result<Unit> {
     if (!isFirebaseConfigured) return Result.success(Unit)
     val session = synchronized(sessionLock) { authSession } ?: return Result.success(Unit)
+    if ("password" !in session.providers) return Result.success(Unit)
     val email = session.email.takeIf { it.isNotBlank() } ?: return Result.success(Unit)
     return try {
       val payload = JSONObject()
@@ -540,7 +584,7 @@ class DesktopFirebaseCloudBackend(
         .toString()
       val (status, resp) = httpRequest(
         method = "POST",
-        url = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${config.apiKey}",
+        url = "${identityToolkitOrigin()}/v1/accounts:signInWithPassword?key=${config.apiKey}",
         body = payload,
       )
       if (status in 200..299) {
@@ -580,7 +624,7 @@ class DesktopFirebaseCloudBackend(
         .toString()
       val (status, resp) = httpRequest(
         method = "POST",
-        url = "https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${config.apiKey}",
+        url = "${identityToolkitOrigin()}/v1/accounts:sendOobCode?key=${config.apiKey}",
         body = payload,
       )
       if (status in 200..299) Result.success(Unit)
@@ -602,7 +646,7 @@ class DesktopFirebaseCloudBackend(
     return try {
       val (status, resp) = httpRequest(
         method = "POST",
-        url = "https://identitytoolkit.googleapis.com/v1/accounts:resetPassword?key=${config.apiKey}",
+        url = "${identityToolkitOrigin()}/v1/accounts:resetPassword?key=${config.apiKey}",
         body = JSONObject().put("oobCode", code).toString(),
       )
       if (status !in 200..299) {
@@ -623,7 +667,7 @@ class DesktopFirebaseCloudBackend(
     return try {
       val (status, resp) = httpRequest(
         method = "POST",
-        url = "https://identitytoolkit.googleapis.com/v1/accounts:resetPassword?key=${config.apiKey}",
+        url = "${identityToolkitOrigin()}/v1/accounts:resetPassword?key=${config.apiKey}",
         body = JSONObject().put("oobCode", code).put("newPassword", newPassword).toString(),
       )
       if (status !in 200..299) {
@@ -752,7 +796,7 @@ class DesktopFirebaseCloudBackend(
     try {
       val (createStatus, createResp) = httpRequest(
         method = "POST",
-        url = "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${config.apiKey}",
+        url = "${identityToolkitOrigin()}/v1/accounts:signUp?key=${config.apiKey}",
         body = JSONObject()
           .put("email", cleanEmail)
           .put("password", password)
@@ -766,7 +810,7 @@ class DesktopFirebaseCloudBackend(
         if (createErr.firebaseErrorCode == "EMAIL_EXISTS") {
           val (signInStatus, signInResp) = httpRequest(
             method = "POST",
-            url = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${config.apiKey}",
+            url = "${identityToolkitOrigin()}/v1/accounts:signInWithPassword?key=${config.apiKey}",
             body = JSONObject()
               .put("email", cleanEmail)
               .put("password", password)
@@ -905,19 +949,24 @@ class DesktopFirebaseCloudBackend(
     val selfSession = synchronized(sessionLock) { authSession }
     if (selfSession != null && targetUid == selfSession.uid) {
       return try {
-        val activeToken = if (currentPassword.isNotBlank()) {
+        val activeToken = if (currentPassword.isNotBlank() && "password" in selfSession.providers) {
           val (sStatus, sResp) = httpRequest(
             method = "POST",
-            url = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${config.apiKey}",
+            url = "${identityToolkitOrigin()}/v1/accounts:signInWithPassword?key=${config.apiKey}",
             body = JSONObject().put("email", targetEmail).put("password", currentPassword).put("returnSecureToken", true).toString(),
           )
-          if (sStatus in 200..299) JSONObject(sResp).getString("idToken") else ensureValidIdToken(false)
+          if (sStatus !in 200..299) {
+            return AdminPasswordUpdateResult.Failure(
+              "Could not verify current password. Use Google Sign-In or send a password reset email."
+            )
+          }
+          JSONObject(sResp).getString("idToken")
         } else {
           ensureValidIdToken(false)
         }
         val (uStatus, uResp) = httpRequest(
           method = "POST",
-          url = "https://identitytoolkit.googleapis.com/v1/accounts:update?key=${config.apiKey}",
+          url = "${identityToolkitOrigin()}/v1/accounts:update?key=${config.apiKey}",
           body = JSONObject()
             .put("idToken", activeToken)
             .put("password", newPassword)
@@ -929,8 +978,26 @@ class DesktopFirebaseCloudBackend(
           val expiresSec = json.optString("expiresIn", "3600").toLongOrNull() ?: 3600L
           val newId = json.optString("idToken", "")
           val newRefresh = json.optString("refreshToken", "")
-          if (newId.isNotBlank() && newRefresh.isNotBlank()) {
-            persistSession(selfSession.copy(idToken = newId, refreshToken = newRefresh, expiresAtMs = System.currentTimeMillis() + expiresSec * 1000L))
+          val updatedProviders = (selfSession.providers + "password").distinct()
+          persistSession(
+            selfSession.copy(
+              idToken = newId.ifBlank { selfSession.idToken },
+              refreshToken = newRefresh.ifBlank { selfSession.refreshToken },
+              expiresAtMs = if (newId.isNotBlank()) System.currentTimeMillis() + expiresSec * 1000L else selfSession.expiresAtMs,
+              providers = updatedProviders,
+            )
+          )
+          runCatching {
+            val fullName = "${docRoot()}/users/${enc(targetUid)}"
+            commitWrites(
+              listOf(
+                FirestoreValueCodec.buildCommitWrite(
+                  fullName,
+                  mapOf("authProviders" to updatedProviders, "lastLoginAt" to System.currentTimeMillis()),
+                  merge = true,
+                )
+              )
+            )
           }
           onSelfPasswordUpdated(targetUid, newPassword)
           AdminPasswordUpdateResult.Updated
@@ -960,7 +1027,7 @@ class DesktopFirebaseCloudBackend(
     return try {
       val (sStatus, sResp) = httpRequest(
         method = "POST",
-        url = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${config.apiKey}",
+        url = "${identityToolkitOrigin()}/v1/accounts:signInWithPassword?key=${config.apiKey}",
         body = JSONObject().put("email", targetEmail).put("password", currentPassword).put("returnSecureToken", true).toString(),
       )
       if (sStatus !in 200..299) {
@@ -983,7 +1050,7 @@ class DesktopFirebaseCloudBackend(
       val secIdToken = signInJson.getString("idToken")
       val (uStatus, uResp) = httpRequest(
         method = "POST",
-        url = "https://identitytoolkit.googleapis.com/v1/accounts:update?key=${config.apiKey}",
+        url = "${identityToolkitOrigin()}/v1/accounts:update?key=${config.apiKey}",
         body = JSONObject().put("idToken", secIdToken).put("password", newPassword).put("returnSecureToken", false).toString(),
       )
       if (uStatus in 200..299) {
@@ -1137,11 +1204,11 @@ class DesktopFirebaseCloudBackend(
 
   override suspend fun purgeDeletionTombstones(): Result<Int> = try {
     val rootUid = resolveWorkspaceRootUid()
-    val docs = fetchCollectionDocs(SarimWebSchema.COL_DELETIONS).getOrThrow()
+    val (rawCount, docs) = listCollectionRawDocs(rootUid, SarimWebSchema.COL_DELETIONS)
     val colPath = "${docRoot()}/users/${enc(rootUid)}/${enc(SarimWebSchema.COL_DELETIONS)}"
     val deletes = docs.map { (id, _) -> FirestoreValueCodec.buildCommitDelete("$colPath/${enc(id)}") }
     deletes.chunked(400).forEach { chunk -> commitWrites(chunk) }
-    recordQuota(reads = docs.size.coerceAtLeast(1), writes = deletes.size)
+    recordQuota(reads = rawCount.coerceAtLeast(1), writes = deletes.size)
     Result.success(deletes.size)
   } catch (e: CancellationException) {
     throw e
@@ -1205,53 +1272,55 @@ class DesktopFirebaseCloudBackend(
       val rootUid = resolveWorkspaceRootUid()
       val baseDocPath = "${docRoot()}/users/${enc(rootUid)}"
       val decider = mapOf("uid" to deciderUid, "name" to deciderName)
-      val writes = ArrayList<JSONObject>(items.size * 3)
       var count = 0
-      items.forEach { req ->
-        val col = req.targetCollection.trim()
-        val docId = req.docId.trim()
-        if (col.isNotBlank() && docId.isNotBlank()) {
-          val targetPath = "$baseDocPath/${enc(col)}/${enc(docId)}"
-          val delPath = "$baseDocPath/${enc(SarimWebSchema.COL_DELETIONS)}/${enc(docId)}"
-          if (req.action == "delete") {
-            writes += FirestoreValueCodec.buildCommitDelete(targetPath)
-            writes += FirestoreValueCodec.buildCommitWrite(
-              fullDocName = delPath,
-              data = mapOf(
-                "id" to docId,
-                "recordId" to docId,
-                "collection" to col,
-                "recordType" to col,
-                "deletedAt" to FirestoreServerTimestamp,
-                "expiresAt" to FirestoreTimestampValue(System.currentTimeMillis() + SarimWebSchema.TOMBSTONE_EXPIRY_MS),
-                "deleted_by" to deciderName.ifBlank { "Admin" },
-                "deletion_version" to "2.0",
-              ),
-              merge = true,
-            )
-          } else {
-            val rawMap = runCatching {
-              SarimWebSchema.jsonObjectToMap(JSONObject(req.payloadJson))
-            }.getOrDefault(emptyMap()).toMutableMap()
-            rawMap["id"] = docId
-            rawMap["approvedBy"] = deciderName.ifBlank { "Admin" }
-            rawMap["updatedAt"] = FirestoreServerTimestamp
-            writes += FirestoreValueCodec.buildCommitWrite(targetPath, rawMap, merge = true)
-            writes += FirestoreValueCodec.buildCommitDelete(delPath)
+      items.chunked(130).forEach { chunk ->
+        val writes = ArrayList<JSONObject>(chunk.size * 3)
+        chunk.forEach { req ->
+          val col = req.targetCollection.trim()
+          val docId = req.docId.trim()
+          if (col.isNotBlank() && docId.isNotBlank()) {
+            val targetPath = "$baseDocPath/${enc(col)}/${enc(docId)}"
+            val delPath = "$baseDocPath/${enc(SarimWebSchema.COL_DELETIONS)}/${enc(docId)}"
+            if (req.action == "delete") {
+              writes += FirestoreValueCodec.buildCommitDelete(targetPath)
+              writes += FirestoreValueCodec.buildCommitWrite(
+                fullDocName = delPath,
+                data = mapOf(
+                  "id" to docId,
+                  "recordId" to docId,
+                  "collection" to col,
+                  "recordType" to col,
+                  "deletedAt" to FirestoreServerTimestamp,
+                  "expiresAt" to FirestoreTimestampValue(System.currentTimeMillis() + SarimWebSchema.TOMBSTONE_EXPIRY_MS),
+                  "deleted_by" to deciderName.ifBlank { "Admin" },
+                  "deletion_version" to "2.0",
+                ),
+                merge = true,
+              )
+            } else {
+              val rawMap = runCatching {
+                SarimWebSchema.jsonObjectToMap(JSONObject(req.payloadJson))
+              }.getOrDefault(emptyMap()).toMutableMap()
+              rawMap["id"] = docId
+              rawMap["approvedBy"] = deciderName.ifBlank { "Admin" }
+              rawMap["updatedAt"] = FirestoreServerTimestamp
+              writes += FirestoreValueCodec.buildCommitWrite(targetPath, rawMap, merge = true)
+              writes += FirestoreValueCodec.buildCommitDelete(delPath)
+            }
           }
+          writes += FirestoreValueCodec.buildCommitWrite(
+            fullDocName = "$baseDocPath/${enc(SarimWebSchema.COL_PENDING)}/${enc(req.id)}",
+            data = mapOf(
+              "status" to "approved",
+              "decidedBy" to decider,
+              "decidedAt" to FirestoreServerTimestamp,
+            ),
+            merge = true,
+          )
+          count++
         }
-        writes += FirestoreValueCodec.buildCommitWrite(
-          fullDocName = "$baseDocPath/${enc(SarimWebSchema.COL_PENDING)}/${enc(req.id)}",
-          data = mapOf(
-            "status" to "approved",
-            "decidedBy" to decider,
-            "decidedAt" to FirestoreServerTimestamp,
-          ),
-          merge = true,
-        )
-        count++
+        commitWrites(writes)
       }
-      writes.chunked(390).forEach { chunk -> commitWrites(chunk) }
       recordQuota(writes = count * 3)
       Result.success(count)
     } catch (e: CancellationException) {
@@ -1363,8 +1432,10 @@ class DesktopFirebaseCloudBackend(
     Result.failure(e)
   }
 
-  override suspend fun fetchCollectionDocs(collectionName: String): Result<List<Pair<String, Map<String, Any>>>> = try {
-    val rootUid = resolveWorkspaceRootUid()
+  private suspend fun listCollectionRawDocs(
+    rootUid: String,
+    collectionName: String,
+  ): Pair<Int, List<Pair<String, Map<String, Any>>>> {
     val items = mutableListOf<Pair<String, Map<String, Any>>>()
     var pageToken: String? = null
     var rawCount = 0
@@ -1387,6 +1458,12 @@ class DesktopFirebaseCloudBackend(
       }
       pageToken = root.optString("nextPageToken", "").takeIf { it.isNotBlank() }
     } while (pageToken != null)
+    return rawCount to items
+  }
+
+  override suspend fun fetchCollectionDocs(collectionName: String): Result<List<Pair<String, Map<String, Any>>>> = try {
+    val rootUid = resolveWorkspaceRootUid()
+    val (rawCount, items) = listCollectionRawDocs(rootUid, collectionName)
     recordQuota(reads = rawCount.coerceAtLeast(1))
     Result.success(items)
   } catch (e: CancellationException) {
@@ -1421,41 +1498,43 @@ class DesktopFirebaseCloudBackend(
         SarimWebSchema.COL_STORES,
       )
       val baseDocPath = "${docRoot()}/users/${enc(rootUid)}"
-      val writes = ArrayList<JSONObject>(tombstones.size * 2)
       var count = 0
-      tombstones.forEach { d ->
-        val expiresMs = if (d.expiresAt > 0L) d.expiresAt else (d.deletedAt + SarimWebSchema.TOMBSTONE_EXPIRY_MS)
-        val payload = linkedMapOf<String, Any?>(
-          "id" to d.id,
-          "recordId" to d.recordId,
-          "collection" to d.collection,
-          "recordType" to d.recordType,
-          "deletedAt" to FirestoreTimestampValue(d.deletedAt),
-          "expiresAt" to FirestoreTimestampValue(expiresMs),
-          "tombstoned_at" to d.deletedAt,
-          "deleted_by" to d.deletedBy.ifBlank { "Admin" },
-          "deletion_version" to d.deletionVersion.ifBlank { "2.0" },
-        )
-        d.displayName?.let { payload["displayName"] = it }
-        d.displayDetail?.let { payload["displayDetail"] = it }
-        d.displayAmount?.let { payload["displayAmount"] = it }
-        d.groupId?.let { payload["_groupId"] = it }
-        if (!d.snapshotJson.isNullOrBlank()) {
-          runCatching {
-            SarimWebSchema.jsonObjectToMap(JSONObject(d.snapshotJson)).filterValues { it != null }
-          }.getOrNull()?.let { snapMap -> payload["snapshot"] = snapMap }
+      tombstones.chunked(200).forEach { chunk ->
+        val writes = ArrayList<JSONObject>(chunk.size * 2)
+        chunk.forEach { d ->
+          val expiresMs = if (d.expiresAt > 0L) d.expiresAt else (d.deletedAt + SarimWebSchema.TOMBSTONE_EXPIRY_MS)
+          val payload = linkedMapOf<String, Any?>(
+            "id" to d.id,
+            "recordId" to d.recordId,
+            "collection" to d.collection,
+            "recordType" to d.recordType,
+            "deletedAt" to FirestoreTimestampValue(d.deletedAt),
+            "expiresAt" to FirestoreTimestampValue(expiresMs),
+            "tombstoned_at" to d.deletedAt,
+            "deleted_by" to d.deletedBy.ifBlank { "Admin" },
+            "deletion_version" to d.deletionVersion.ifBlank { "2.0" },
+          )
+          d.displayName?.let { payload["displayName"] = it }
+          d.displayDetail?.let { payload["displayDetail"] = it }
+          d.displayAmount?.let { payload["displayAmount"] = it }
+          d.groupId?.let { payload["_groupId"] = it }
+          if (!d.snapshotJson.isNullOrBlank()) {
+            runCatching {
+              SarimWebSchema.jsonObjectToMap(JSONObject(d.snapshotJson)).filterValues { it != null }
+            }.getOrNull()?.let { snapMap -> payload["snapshot"] = snapMap }
+          }
+          writes += FirestoreValueCodec.buildCommitWrite(
+            fullDocName = "$baseDocPath/${enc(SarimWebSchema.COL_DELETIONS)}/${enc(d.id)}",
+            data = payload,
+            merge = true,
+          )
+          if (d.collection.isNotBlank() && d.collection != "unknown" && d.collection !in singletonCollections) {
+            writes += FirestoreValueCodec.buildCommitDelete("$baseDocPath/${enc(d.collection)}/${enc(d.recordId)}")
+          }
+          count++
         }
-        writes += FirestoreValueCodec.buildCommitWrite(
-          fullDocName = "$baseDocPath/${enc(SarimWebSchema.COL_DELETIONS)}/${enc(d.id)}",
-          data = payload,
-          merge = true,
-        )
-        if (d.collection.isNotBlank() && d.collection != "unknown" && d.collection !in singletonCollections) {
-          writes += FirestoreValueCodec.buildCommitDelete("$baseDocPath/${enc(d.collection)}/${enc(d.recordId)}")
-        }
-        count++
+        commitWrites(writes)
       }
-      writes.chunked(380).forEach { chunk -> commitWrites(chunk) }
       recordQuota(writes = count * 2)
       Result.success(count)
     } catch (e: CancellationException) {
@@ -1540,10 +1619,11 @@ class DesktopFirebaseCloudBackend(
       val cols = SarimWebSchema.RECORD_COLLECTIONS + listOf(SarimWebSchema.COL_DELETIONS, SarimWebSchema.COL_PHOTOS)
       val totalReads = AtomicInteger(0)
       cols.forEach { colName ->
-        val docs = fetchCollectionDocs(colName).getOrNull()
-        if (docs != null) {
+        val rawResult = runCatching { listCollectionRawDocs(wsUid, colName) }.getOrNull()
+        if (rawResult != null) {
+          val (rawCount, docs) = rawResult
           colCounts[colName] = docs.size
-          totalReads.addAndGet(docs.size.coerceAtLeast(1))
+          totalReads.addAndGet(rawCount.coerceAtLeast(1))
         }
       }
       val configPaths = listOf(
@@ -1619,11 +1699,7 @@ class DesktopFirebaseCloudBackend(
       doc.entries.sortedBy { it.key }.joinToString("|") { (k, v) -> "$k=${v?.toString()?.hashCode() ?: 0}" }
 
     fun mapSignatures(docs: List<Pair<String, Map<String, Any>>>): Map<String, String> =
-      docs.associate { (id, data) ->
-        val ts = data["updatedAt"] ?: data["tombstoned_at"] ?: data["createdAt"]
-        val sig = if (ts != null) "${ts.toString()}:${data.size}" else docSignature(data)
-        id to sig
-      }
+      docs.associate { (id, data) -> id to docSignature(data) }
 
     fun handlePing(data: Map<String, Any?>) {
       val lw = data["lastWrite"] as? Map<*, *> ?: return
@@ -1748,46 +1824,43 @@ class DesktopFirebaseCloudBackend(
           // 5. Deletions, Photos, and Record Collections diff check every 6th tick (~24s)
           if (tickCount % 6 == 0) {
             runCatching {
-              fetchCollectionDocs(SarimWebSchema.COL_DELETIONS).getOrNull()?.let { docs ->
-                val cur = mapSignatures(docs)
-                val prev = prevDeletionSigs
-                val upserts = if (prev == null) docs else docs.filter { (id, _) -> prev[id] != cur[id] }
-                val removed = if (prev == null) emptyList() else prev.keys.filter { it !in cur }
-                prevDeletionSigs = cur
-                if (upserts.isNotEmpty() || removed.isNotEmpty()) {
-                  callbacks.onDeletionsSnapshot(upserts, removed)
-                }
+              val (_, docs) = listCollectionRawDocs(wsUid, SarimWebSchema.COL_DELETIONS)
+              val cur = mapSignatures(docs)
+              val prev = prevDeletionSigs
+              val upserts = if (prev == null) docs else docs.filter { (id, _) -> prev[id] != cur[id] }
+              val removed = if (prev == null) emptyList() else prev.keys.filter { it !in cur }
+              prevDeletionSigs = cur
+              if (upserts.isNotEmpty() || removed.isNotEmpty()) {
+                callbacks.onDeletionsSnapshot(upserts, removed)
               }
             }
             runCatching {
-              fetchCollectionDocs(SarimWebSchema.COL_PHOTOS).getOrNull()?.let { docs ->
-                val cur = mapSignatures(docs)
-                val prev = prevPhotoSigs
-                val upserts = if (prev == null) docs else docs.filter { (id, _) -> prev[id] != cur[id] }
-                prevPhotoSigs = cur
-                if (upserts.isNotEmpty()) {
-                  callbacks.onPhotosSnapshot(upserts)
-                }
+              val (_, docs) = listCollectionRawDocs(wsUid, SarimWebSchema.COL_PHOTOS)
+              val cur = mapSignatures(docs)
+              val prev = prevPhotoSigs
+              val upserts = if (prev == null) docs else docs.filter { (id, _) -> prev[id] != cur[id] }
+              prevPhotoSigs = cur
+              if (upserts.isNotEmpty()) {
+                callbacks.onPhotosSnapshot(upserts)
               }
             }
             SarimWebSchema.RECORD_COLLECTIONS.forEach { col ->
               if (!callbacks.isCurrentlyOnline() || authSession == null) return@forEach
               runCatching {
-                fetchCollectionDocs(col).getOrNull()?.let { docs ->
-                  val cur = mapSignatures(docs)
-                  val prev = prevRecordSigs[col]
-                  val removed = if (prev == null) emptyList() else prev.keys.filter { it !in cur }
-                  val changed = prev == null || removed.isNotEmpty() || cur.size != prev.size || cur.any { (id, s) -> prev[id] != s }
-                  prevRecordSigs[col] = cur
-                  if (changed) {
-                    callbacks.onRecordCollectionSnapshot(col, docs, removed)
-                  }
+                val (_, docs) = listCollectionRawDocs(wsUid, col)
+                val cur = mapSignatures(docs)
+                val prev = prevRecordSigs[col]
+                val removed = if (prev == null) emptyList() else prev.keys.filter { it !in cur }
+                val changed = prev == null || removed.isNotEmpty() || cur.size != prev.size || cur.any { (id, s) -> prev[id] != s }
+                prevRecordSigs[col] = cur
+                if (changed) {
+                  callbacks.onRecordCollectionSnapshot(col, docs, removed)
                 }
               }
             }
           }
         }
-        delay(4_000L)
+        delay(pollIntervalMs.coerceAtLeast(10L))
       }
     }
   }

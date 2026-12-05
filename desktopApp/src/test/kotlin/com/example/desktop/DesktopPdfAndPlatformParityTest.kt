@@ -8,6 +8,7 @@ import com.example.util.ReportSpec
 import com.example.util.StatementFormat
 import com.example.util.StatementKind
 import com.example.util.StatementLine
+import com.example.util.StatementPdfSpec
 import com.example.util.StatementSpec
 import com.example.util.StatementTotals
 import java.io.File
@@ -30,7 +31,7 @@ class DesktopPdfAndPlatformParityTest {
     val rows = (1..75).map { i ->
       listOf("28 Nov", "CASH", "Customer Sale Entry #$i with details", "Rs 1,200", "Rs 1,200", "SETTLED")
     }
-    val spec = DesktopPdfSpec(
+    val spec = StatementPdfSpec(
       fileBaseName = "multi_page_stmt",
       title = "CUSTOMER ACCOUNT STATEMENT",
       rangeLabel = "NOV 2026",

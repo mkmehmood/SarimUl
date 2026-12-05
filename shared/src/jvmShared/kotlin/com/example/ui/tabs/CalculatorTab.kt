@@ -216,8 +216,11 @@ fun CalculatorTab(
 
     if (isComparison) {
       // Comparison Mode (Section 9.2 — single wide card)
-      val cutoff = SarimMetricsEngine.periodStart(compPeriod)
-      val periodSettlements = state.settlements.filter { !it.isDeleted && it.dateEpoch >= cutoff }
+      val cutoff = SarimMetricsEngine.periodStart(compPeriod, toDate)
+      val endBound = SarimFormat.endOfDay(toDate)
+      val periodSettlements = state.settlements.filter {
+        !it.isDeleted && it.dateEpoch >= cutoff && (compPeriod == TimePeriod.ALL_TIME || it.dateEpoch <= endBound)
+      }
       val compReps = (reps + periodSettlements.map { it.repName }).distinct()
 
       item {
@@ -397,21 +400,34 @@ fun CalculatorTab(
             Text(if (editingSettlementId == null) "Product Quantities" else "Edit Settlement", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             if (editingSettlementId != null) {
               val origSettle = state.settlements.firstOrNull { it.id == editingSettlementId }
+              val origRetMode = if (origSettle?.returnType.equals("TRANSFER", true)) ReturnTargetMode.TRANSFER else ReturnTargetMode.RETURN
               val hasEdits = origSettle == null ||
                 sharedNum != origSettle.sharedDeductionKg ||
                 creditQtyNum != origSettle.creditSalesQty ||
                 recoveredNum != origSettle.recoveredCredit ||
                 receivedNum != origSettle.receivedCash ||
+                commPerUnit != origSettle.commissionPerUnit ||
                 commPaidTotal != origSettle.commissionPaid ||
-                fieldExpTotal != origSettle.fieldExpenses
+                fieldExpTotal != origSettle.fieldExpenses ||
+                addToLedger != origSettle.addToLedger ||
+                returnTargetMode != origRetMode ||
+                SarimFormat.dateInput(fromDate) != SarimFormat.dateInput(origSettle.fromDateEpoch) ||
+                SarimFormat.dateInput(toDate) != SarimFormat.dateInput(origSettle.toDateEpoch) ||
+                (returnTargetMode == ReturnTargetMode.TRANSFER && !transferTargetRep.equals(origSettle.returnRep.orEmpty(), true)) ||
+                (returnTargetMode == ReturnTargetMode.RETURN && origSettle.returnedKg > 0.0 && !returnStoreKey.equals(origSettle.returnStoreKey, true))
               TextButton(
                 onClick = {
                   viewModel.requestCancelEdit(hasEdits) {
                     editingSettlementId = null
                     manualFromOverride = false
-                    receivedCashText = ""
+                    sharedQtyText = "0"
+                    returnTargetMode = ReturnTargetMode.RETURN
+                    transferTargetRep = reps.firstOrNull { !it.equals(selectedRepOption, ignoreCase = true) } ?: ""
+                    commissionPerUnitText = "0"
                     commissionItems = emptyList()
                     expenseItems = emptyList()
+                    receivedCashText = ""
+                    addToLedger = true
                   }
                 },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("btn_cancel_edit_calc"),
@@ -604,9 +620,14 @@ fun CalculatorTab(
                     onSuccess = {
                       editingSettlementId = null
                       manualFromOverride = false
-                      receivedCashText = ""
+                      sharedQtyText = "0"
+                      returnTargetMode = ReturnTargetMode.RETURN
+                      transferTargetRep = reps.firstOrNull { !it.equals(selectedRepOption, ignoreCase = true) } ?: ""
+                      commissionPerUnitText = "0"
                       commissionItems = emptyList()
                       expenseItems = emptyList()
+                      receivedCashText = ""
+                      addToLedger = true
                     },
                   ) {
                     viewModel.repository.saveCalculatorSettlement(
@@ -670,8 +691,31 @@ fun CalculatorTab(
 
       // Performance Overview + Performance Chart + Market Debt Tracker (merged wide card)
       val repSettlements = state.settlements.filter { it.repName == selectedRepOption }
-      val periodFiltered = repSettlements.filter { it.dateEpoch >= SarimMetricsEngine.periodStart(overviewPeriod) }
+      val overviewCutoff = SarimMetricsEngine.periodStart(overviewPeriod, toDate)
+      val overviewEndBound = SarimFormat.endOfDay(toDate)
+      val periodFiltered = repSettlements.filter {
+        it.dateEpoch >= overviewCutoff && (overviewPeriod == TimePeriod.ALL_TIME || it.dateEpoch <= overviewEndBound)
+      }
       item {
+        val ovNetSold = periodFiltered.sumOf { it.netSoldKg }
+        val ovCredQty = periodFiltered.sumOf { it.creditSalesQty }
+        val ovCashQty = (ovNetSold - ovCredQty).coerceAtLeast(0.0)
+        val ovCredOut = periodFiltered.sumOf { it.creditIssuedValue }
+        val ovCredIn = periodFiltered.sumOf { it.recoveredCredit }
+        val ovNetDebt = ovCredOut - ovCredIn
+        val ovExpected = periodFiltered.sumOf { it.expectedCash }
+        val ovReceived = periodFiltered.sumOf { it.receivedCash }
+        val ovDisc = ovReceived - ovExpected
+        val ovDiscLabel = when {
+          abs(ovDisc) < 0.01 -> "Match"
+          ovDisc < 0 -> "-${SarimFormat.formatRs(abs(ovDisc), false, hideMoney)}"
+          else -> "+${SarimFormat.formatRs(ovDisc, false, hideMoney)}"
+        }
+        val ovDiscColor = when {
+          abs(ovDisc) < 0.01 -> palette.green
+          ovDisc < 0 -> palette.red
+          else -> palette.amber
+        }
         SarimCard {
           Text("Performance Overview ($selectedRepOption)", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
           SarimToggleGroup(TimePeriod.entries, overviewPeriod, { it.label }, { overviewPeriod = it })
@@ -684,12 +728,28 @@ fun CalculatorTab(
             SarimStatTile("Shared", SarimFormat.formatKg(periodFiltered.sumOf { it.sharedDeductionKg }), Modifier.weight(1f))
           }
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SarimStatTile("Net Sold", SarimFormat.formatKg(periodFiltered.sumOf { it.netSoldKg }), Modifier.weight(1f), palette.green)
+            SarimStatTile("Cash Qty", SarimFormat.formatKg(ovCashQty), Modifier.weight(1f), palette.green)
+            SarimStatTile("Credit Qty", SarimFormat.formatKg(ovCredQty), Modifier.weight(1f), palette.amber)
+          }
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SarimStatTile("Net Sold", SarimFormat.formatKg(ovNetSold), Modifier.weight(1f), palette.green)
             SarimStatTile("Gross Revenue", SarimFormat.formatRs(periodFiltered.sumOf { it.grossRevenue }, false, hideMoney), Modifier.weight(1f), palette.cyan)
           }
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SarimStatTile("Net Profit", SarimFormat.formatRs(periodFiltered.sumOf { it.grossRevenue - it.totalCost }, false, hideMoney), Modifier.weight(1f), palette.emerald)
-            SarimStatTile("Expected Cash", SarimFormat.formatRs(periodFiltered.sumOf { it.expectedCash }, false, hideMoney), Modifier.weight(1f), palette.amber)
+            SarimStatTile("Net Debt", SarimFormat.formatRs(ovNetDebt, false, hideMoney), Modifier.weight(1f), if (ovNetDebt > 0.01) palette.red else palette.green)
+          }
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SarimStatTile("Credit Out", SarimFormat.formatRs(ovCredOut, false, hideMoney), Modifier.weight(1f), palette.red)
+            SarimStatTile("Credit In", SarimFormat.formatRs(ovCredIn, false, hideMoney), Modifier.weight(1f), palette.green)
+          }
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SarimStatTile("Expected Cash", SarimFormat.formatRs(ovExpected, false, hideMoney), Modifier.weight(1f), palette.cyan)
+            SarimStatTile("Cash Received", SarimFormat.formatRs(ovReceived, false, hideMoney), Modifier.weight(1f), palette.green)
+          }
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SarimStatTile("Discrepancy", ovDiscLabel, Modifier.weight(1f), ovDiscColor)
+            SarimStatTile("Field Expenses", SarimFormat.formatRs(periodFiltered.sumOf { it.fieldExpenses }, false, hideMoney), Modifier.weight(1f), palette.red)
           }
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SarimStatTile("Comm Payable", SarimFormat.formatRs(periodFiltered.sumOf { it.commissionPayable }, false, hideMoney), Modifier.weight(1f), palette.purple)
@@ -752,12 +812,12 @@ fun CalculatorTab(
 
           if (!hideMoney) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            val (indLabels, indValues) = remember(repSettlements, overviewPeriod, indChartMetric, state.currentLocalDayEpoch) {
+            val (indLabels, indValues) = remember(repSettlements, overviewPeriod, indChartMetric, toDate) {
               SarimMetricsEngine.computeCalcIndChartData(
                 repSettlements = repSettlements,
                 period = overviewPeriod,
                 metric = indChartMetric,
-                referenceDateEpoch = System.currentTimeMillis(),
+                referenceDateEpoch = toDate,
               )
             }
             Text("Performance Chart ($selectedRepOption)", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)

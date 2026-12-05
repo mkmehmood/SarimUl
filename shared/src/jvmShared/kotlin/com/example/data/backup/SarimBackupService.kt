@@ -93,7 +93,9 @@ class SarimBackupService(
   private suspend fun exportRoot(): JSONObject = JSONObject(syncRepo.exportBackupJson())
 
   private suspend fun tombstoneIds(): Set<String> =
-    dao.getAllDeletionRefs().flatMap { listOf(it.id, it.recordId) }.filter { it.isNotBlank() }.toSet()
+    (dao.getAllDeletionRefs().flatMap { listOf(it.id, it.recordId) } + syncRepo.allHardDeletedDocIds())
+      .filter { it.isNotBlank() }
+      .toSet()
 
   private suspend fun clearTransactionalTables() {
     dao.clearSales()
@@ -214,7 +216,7 @@ class SarimBackupService(
       for (i in 0 until arr.length()) {
         val o = arr.optJSONObject(i) ?: continue
         val key = o.optString("key").ifBlank { o.optString("storeKey") }
-        if (key.isNotBlank() && key !in localStoreKeys) out.put(o)
+        if (key.isNotBlank() && key !in localStoreKeys && key !in deleted) out.put(o)
       }
       filtered.put(SarimWebSchema.COL_STORES, out)
     }
@@ -249,7 +251,7 @@ class SarimBackupService(
       root.opt(k)?.let { filtered.put(k, it) }
     }
 
-    syncRepo.restoreBackupJson(filtered.toString(), markPending = true).getOrThrow()
+    syncRepo.restoreBackupJson(filtered.toString(), markPending = true, respectTombstones = true).getOrThrow()
 
     // Formulas this device already has: merge their saved calculations and apply costs / factor / units.
     root.optJSONArray(SarimWebSchema.COL_FORMULAS)?.let { arr ->
@@ -262,7 +264,8 @@ class SarimBackupService(
       }
     }
     syncRepo.applyFactoryFeeds(root)
-    syncRepo.mergeBackupPhotos(root, markPending = true)
+    syncRepo.mergeBackupPhotos(root, markPending = true, respectTombstones = true)
+    syncRepo.pruneOrphanedCategoriesNow(now)
     root.optJSONObject("settings")?.let { repository.applyBackupSettings(it) }
     return RestoreSummary(plan.added, plan.updated, plan.skipped, isYearClose = false)
   }
@@ -301,9 +304,9 @@ class SarimBackupService(
     val transactional = YearCloseMerge.COLLECTIONS
     val reference = BackupRestoreLogic.RECORD_KEYS.filter { it !in transactional }
     clearTransactionalTables()
-    syncRepo.restoreBackupJson(importJson(plan.replaceData, transactional), markPending = !online).getOrThrow()
+    syncRepo.restoreBackupJson(importJson(plan.replaceData, transactional), markPending = !online, respectTombstones = honourDeletions).getOrThrow()
     // clients / customers / inventory / entities are plain upserts and always go through normal sync
-    syncRepo.restoreBackupJson(importJson(plan.replaceData, reference), markPending = true).getOrThrow()
+    syncRepo.restoreBackupJson(importJson(plan.replaceData, reference), markPending = true, respectTombstones = honourDeletions).getOrThrow()
 
     // Non-transactional singletons & lists: replace cleanly matching web `_doYearCloseRestore`.
     val singletonRestore = JSONObject()
@@ -345,7 +348,7 @@ class SarimBackupService(
       dao.upsertKv(KvStoreEntity("daily_ledger_timestamp", "daily_ledger_timestamp", collection = SarimWebSchema.COL_DAILY_LEDGER, rowType = "meta", value = now.toString(), ts = now, createdAt = now))
     }
     if (singletonRestore.length() > 0) {
-      syncRepo.restoreBackupJson(singletonRestore.toString(), markPending = true).getOrThrow()
+      syncRepo.restoreBackupJson(singletonRestore.toString(), markPending = true, respectTombstones = honourDeletions).getOrThrow()
     }
     syncRepo.applyFactoryFeeds(root)
 
@@ -364,7 +367,7 @@ class SarimBackupService(
         syncRepo.replaceKvStringList(listKey, incoming)
       }
     }
-    syncRepo.mergeBackupPhotos(root, markPending = true)
+    syncRepo.mergeBackupPhotos(root, markPending = true, respectTombstones = honourDeletions)
 
     root.optJSONObject("settings")?.let { repository.applyBackupSettings(it) }
     val snap = root.optJSONObject("_meta")?.optJSONObject("fyCloseSnapshot")
@@ -478,9 +481,9 @@ class SarimBackupService(
     val newJson = importJson(outcome.collections, YearCloseMerge.COLLECTIONS)
     try {
       clearTransactionalTables()
-      syncRepo.restoreBackupJson(newJson, markPending = !online).getOrThrow()
+      syncRepo.restoreBackupJson(newJson, markPending = !online, respectTombstones = false).getOrThrow()
     } catch (e: Exception) {
-      runCatching { clearTransactionalTables(); syncRepo.restoreBackupJson(snapshotJson, markPending = true) }
+      runCatching { clearTransactionalTables(); syncRepo.restoreBackupJson(snapshotJson, markPending = true, respectTombstones = false) }
       throw IllegalStateException("Close year failed and your data was restored: ${e.message}", e)
     }
 
@@ -501,7 +504,7 @@ class SarimBackupService(
         for (col in committed) {
           syncManager.commitCollectionChanges(col, outcome.newMerged[col].orEmpty().map { id(it) }, maps[col].orEmpty())
         }
-        runCatching { clearTransactionalTables(); syncRepo.restoreBackupJson(snapshotJson, markPending = true) }
+        runCatching { clearTransactionalTables(); syncRepo.restoreBackupJson(snapshotJson, markPending = true, respectTombstones = false) }
         throw IllegalStateException("Could not update the cloud (${failure.message ?: "network error"}). Your data was left unchanged.", failure)
       }
     }

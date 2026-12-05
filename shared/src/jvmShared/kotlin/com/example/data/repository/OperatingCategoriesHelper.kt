@@ -6,6 +6,8 @@ import com.example.data.remote.UuidSyncRegistry
 
 internal object OperatingCategoriesHelper {
   const val DEFAULT_CATEGORY = "Operating Expense"
+  val DEFAULT_FIELD_EXPENSE_CATEGORIES = listOf("Fuel", "Food", "Toll", "Repair", "Loading")
+  val DEFAULT_COMMISSION_CATEGORIES = listOf("Standard Commission")
 
   /**
    * Filters [expenses] down to live operating expense records that are NOT orphaned mirrors of a
@@ -107,6 +109,51 @@ internal object OperatingCategoriesHelper {
     return categories.map { it.trim() }.filter { it.isNotBlank() && it.lowercase() in live }
   }
 
+  fun settlementCategoryNames(s: CalculatorSettlementEntity, isFieldExpense: Boolean): Set<String> {
+    val json = if (isFieldExpense) s.expenseItemsJson else s.commissionItemsJson
+    return JsonCodecs.decodeLineItems(json)
+      .mapNotNull { JsonCodecs.extractDisplayLabel(it.category).trim().takeIf { c -> c.isNotBlank() } }
+      .toSet()
+  }
+
+  fun liveSettlementCategoriesOnly(
+    categories: List<String>,
+    settlements: List<CalculatorSettlementEntity>,
+    isFieldExpense: Boolean,
+  ): List<String> {
+    val defaults = if (isFieldExpense) DEFAULT_FIELD_EXPENSE_CATEGORIES else DEFAULT_COMMISSION_CATEGORIES
+    val defaultLower = defaults.mapTo(hashSetOf()) { it.lowercase() }
+    val activeLower = hashSetOf<String>()
+    val deletedLower = hashSetOf<String>()
+    settlements.forEach { s ->
+      settlementCategoryNames(s, isFieldExpense).forEach { name ->
+        val lower = name.lowercase()
+        if (s.isDeleted) deletedLower += lower else activeLower += lower
+      }
+    }
+    val deletedOnlyLower = deletedLower - activeLower - defaultLower
+    return categories.map { it.trim() }.filter { it.isNotBlank() && it.lowercase() !in deletedOnlyLower }
+  }
+
+  suspend fun deletedOnlySettlementCategoryNamesLower(
+    dao: SarimDao,
+    isFieldExpense: Boolean,
+    extraRemovedLower: Set<String> = emptySet(),
+  ): Set<String> {
+    val defaults = if (isFieldExpense) DEFAULT_FIELD_EXPENSE_CATEGORIES else DEFAULT_COMMISSION_CATEGORIES
+    val protectedLower = defaults.mapTo(hashSetOf()) { it.lowercase() }
+    val deletedLower = HashSet<String>(extraRemovedLower)
+    dao.getAllSettlements().forEach { s ->
+      val names = settlementCategoryNames(s, isFieldExpense)
+      if (s.isDeleted) {
+        names.forEach { deletedLower += it.lowercase() }
+      } else {
+        names.forEach { protectedLower += it.lowercase() }
+      }
+    }
+    return deletedLower - protectedLower
+  }
+
   suspend fun activeNamesLower(dao: SarimDao): Set<String> {
     val active = hashSetOf(DEFAULT_CATEGORY.lowercase())
     fun addClean(raw: Any?) {
@@ -152,6 +199,28 @@ internal object OperatingCategoriesHelper {
     }
   }
 
+  suspend fun appendSettlementCategory(
+    dao: SarimDao,
+    safeReader: SafeSqliteCacheReader,
+    uuidRegistry: UuidSyncRegistry?,
+    catCol: String,
+    categoryName: String,
+    now: Long = System.currentTimeMillis(),
+  ) {
+    if (catCol != SarimWebSchema.COL_FIELD_EXP_CATS && catCol != SarimWebSchema.COL_COMM_CATS) return
+    val clean = JsonCodecs.extractNamedStrings(listOf(categoryName), excludeCashFlowTypes = false).firstOrNull() ?: return
+    val existing = safeReader.getKvByUserKeyOnce(catCol)
+    val rawStrings = JsonCodecs.decodeStrings(existing?.value ?: "[]")
+    val list = JsonCodecs.decodeNamedStrings(existing?.value ?: "[]", excludeCashFlowTypes = false).toMutableList()
+    val added = list.none { it.equals(clean, ignoreCase = true) }
+    if (added) {
+      list += clean
+    }
+    if (added || rawStrings != list) {
+      writeCategoryListKv(dao, uuidRegistry, catCol, existing, list, now, markDirty = true)
+    }
+  }
+
   suspend fun prune(
     dao: SarimDao,
     safeReader: SafeSqliteCacheReader,
@@ -174,6 +243,52 @@ internal object OperatingCategoriesHelper {
     if (unchanged) return false
     writeCategoriesKv(dao, uuidRegistry, existing, pruned, now, markDirty = markDirty)
     return true
+  }
+
+  suspend fun pruneSettlementCategories(
+    dao: SarimDao,
+    safeReader: SafeSqliteCacheReader,
+    uuidRegistry: UuidSyncRegistry?,
+    now: Long = System.currentTimeMillis(),
+    markDirty: Boolean = true,
+    extraRemovedFieldLower: Set<String> = emptySet(),
+    extraRemovedCommLower: Set<String> = emptySet(),
+  ): Boolean {
+    var anyChanged = false
+    val settlements = dao.getAllSettlements()
+    val specs = listOf(
+      Triple(SarimWebSchema.COL_FIELD_EXP_CATS, true, extraRemovedFieldLower),
+      Triple(SarimWebSchema.COL_COMM_CATS, false, extraRemovedCommLower),
+    )
+    for ((catCol, isFieldExpense, extraRemoved) in specs) {
+      val existing = safeReader.getKvByUserKeyOnce(catCol) ?: continue
+      val rawStrings = JsonCodecs.decodeStrings(existing.value ?: "[]")
+      val currentList = JsonCodecs.decodeNamedStrings(existing.value ?: "[]", excludeCashFlowTypes = false)
+      if (rawStrings.isEmpty() && currentList.isEmpty()) continue
+      val defaults = if (isFieldExpense) DEFAULT_FIELD_EXPENSE_CATEGORIES else DEFAULT_COMMISSION_CATEGORIES
+      val protectedLower = defaults.mapTo(hashSetOf()) { it.lowercase() }
+      val deletedLower = HashSet<String>(extraRemoved)
+      settlements.forEach { s ->
+        val names = settlementCategoryNames(s, isFieldExpense)
+        if (s.isDeleted) {
+          names.forEach { deletedLower += it.lowercase() }
+        } else {
+          names.forEach { protectedLower += it.lowercase() }
+        }
+      }
+      val removeLower = deletedLower - protectedLower
+      val pruned = currentList
+        .map { it.trim() }
+        .filter { it.isNotBlank() && it.lowercase() !in removeLower }
+        .distinctBy { it.lowercase() }
+      val unchanged = pruned.size == rawStrings.size &&
+        pruned.zip(rawStrings).all { (a, b) -> a == b.trim() }
+      if (!unchanged) {
+        writeCategoryListKv(dao, uuidRegistry, catCol, existing, pruned, now, markDirty = markDirty)
+        anyChanged = true
+      }
+    }
+    return anyChanged
   }
 
   suspend fun sanitizeAuxLists(
@@ -223,7 +338,18 @@ internal object OperatingCategoriesHelper {
     now: Long,
     markDirty: Boolean,
   ) {
-    val key = SarimWebSchema.COL_CATEGORIES
+    writeCategoryListKv(dao, uuidRegistry, SarimWebSchema.COL_CATEGORIES, existing, list, now, markDirty)
+  }
+
+  private suspend fun writeCategoryListKv(
+    dao: SarimDao,
+    uuidRegistry: UuidSyncRegistry?,
+    key: String,
+    existing: KvStoreEntity?,
+    list: List<String>,
+    now: Long,
+    markDirty: Boolean,
+  ) {
     dao.upsertKv(
       KvStoreEntity(
         fullKey = key,

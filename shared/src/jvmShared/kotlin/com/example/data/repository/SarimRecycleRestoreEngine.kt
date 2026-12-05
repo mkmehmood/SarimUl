@@ -1061,15 +1061,29 @@ class SarimRecycleRestoreEngine(
 
     val linkedSalesIds = JsonCodecs.decodeStrings(s.linkedSalesIdsJson).toSet()
     val linkedRepSalesIds = JsonCodecs.decodeStrings(s.linkedRepSalesIdsJson).toSet()
+    val settleDate = SarimFormat.dateInput(now)
+    val settleTime = SarimFormat.formatTime(now)
     dao.getAllSales().filter { !it.isDeleted }.forEach { sale ->
       if (!sale.isRepSale && sale.id in linkedSalesIds) {
-        val relinked = sale.copy(creditReceived = true, usedInCalcId = s.id, syncPending = true, updatedAt = now)
+        val relinked = sale.copy(
+          creditReceived = true,
+          creditReceivedDate = sale.creditReceivedDate ?: settleDate,
+          creditReceivedTime = sale.creditReceivedTime ?: settleTime,
+          creditReceivedManually = true,
+          usedInCalcId = s.id,
+          syncPending = true,
+          updatedAt = now,
+        )
         dao.upsertSale(relinked)
         enqueueOutboxSet(SarimWebSchema.COL_SALES, relinked.id, SarimWebSchema.saleToMap(relinked), now)
       } else if (sale.isRepSale && sale.id in linkedRepSalesIds) {
+        val markPaid = SarimLinkEngine.isRepCreditSale(sale)
         val relinked = sale.copy(
           usedInCalcId = s.id,
-          creditReceived = if (SarimLinkEngine.isRepCreditSale(sale)) true else sale.creditReceived,
+          creditReceived = if (markPaid) true else sale.creditReceived,
+          creditReceivedDate = if (markPaid) (sale.creditReceivedDate ?: settleDate) else sale.creditReceivedDate,
+          creditReceivedTime = if (markPaid) (sale.creditReceivedTime ?: settleTime) else sale.creditReceivedTime,
+          creditReceivedManually = if (markPaid) true else sale.creditReceivedManually,
           syncPending = true,
           updatedAt = now,
         )
@@ -1096,6 +1110,12 @@ class SarimRecycleRestoreEngine(
         dao.restoreLedgerEntry(l.id, now)
         state.touchedLedger = true
       }
+    }
+    JsonCodecs.decodeLineItems(s.expenseItemsJson).forEach {
+      OperatingCategoriesHelper.appendSettlementCategory(dao, safeReader, uuidRegistry, SarimWebSchema.COL_FIELD_EXP_CATS, it.category, now)
+    }
+    JsonCodecs.decodeLineItems(s.commissionItemsJson).forEach {
+      OperatingCategoriesHelper.appendSettlementCategory(dao, safeReader, uuidRegistry, SarimWebSchema.COL_COMM_CATS, it.category, now)
     }
     enqueueOutboxSet(SarimWebSchema.COL_CALCULATOR, s.id, SarimWebSchema.settlementToMap(s.copy(isDeleted = false, deletedAt = null, updatedAt = now)), now)
   }

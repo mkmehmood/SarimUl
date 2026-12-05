@@ -201,7 +201,11 @@ object StatementData {
         totCredit += c
         add(
           StatementLine(
-            date = if (isOldDebt(t)) "" else SarimFormat.formatDate(t.dateEpoch),
+            date = if (isOldDebt(t)) "" else {
+              val useSettledDate = (t.mode == "COLLECTION" || t.isCollection || (t.paymentType == "CREDIT" && t.creditReceived)) && !t.creditReceivedDate.isNullOrBlank()
+              if (useSettledDate) SarimFormat.parseDateInput(t.creditReceivedDate!!)?.let { SarimFormat.formatDate(it) } ?: SarimFormat.formatDate(t.dateEpoch)
+              else SarimFormat.formatDate(t.dateEpoch)
+            },
             type = typeLabel(t),
             details = saleDetails(t, hide),
             debit = if (d > 0.0) amt(d, hide) else "-",

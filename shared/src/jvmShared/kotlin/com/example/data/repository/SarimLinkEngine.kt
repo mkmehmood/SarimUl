@@ -340,31 +340,49 @@ object SarimLinkEngine {
     // Quantity / sales / received per customer from the actual rows (same definitions the save path used to add up).
     class Agg { var qty = 0.0; var sale = 0.0; var received = 0.0; var rows = 0 }
     val agg = HashMap<String, Agg>()
+    val keysWithDeletedSales = HashSet<String>()
     sales.forEach { t ->
-      if (t.isDeleted || t.isMerged || t.customerName.isBlank()) return@forEach
-      val a = agg.getOrPut(liveKey(t.customerName, t.isRepSale)) { Agg() }
+      if (t.isMerged || t.customerName.isBlank()) return@forEach
+      val k = liveKey(t.customerName, t.isRepSale)
+      if (t.isDeleted) {
+        keysWithDeletedSales += k
+        return@forEach
+      }
+      val a = agg.getOrPut(k) { Agg() }
       a.rows++
       when {
         t.mode == "SALE" -> {
           a.qty += t.quantityKg
           a.sale += t.totalValue
           if (t.paymentType == "CASH") a.received += t.totalValue
+          else if (t.paymentType == "CREDIT" && t.creditReceived && com.example.data.local.JsonCodecs.decodeCollectionAllocs(t.collectionAllocsJson).isEmpty()) {
+            a.received += t.totalValue
+          }
         }
-        t.mode == "COLLECTION" || t.isCollection -> a.received += if (t.collectedAmount > 0.0) t.collectedAmount else t.amountReceived
+        t.isRepReturn || t.paymentType == "REP_RETURN" -> a.received += t.returnValue.coerceAtLeast(0.0)
+        t.mode == "COLLECTION" || t.isCollection -> {
+          val collected = if (t.collectedAmount > 0.0) t.collectedAmount else if (t.amountReceived > 0.0) t.amountReceived else t.totalValue
+          a.received += collected.coerceAtLeast(0.0) + t.expiredValue.coerceAtLeast(0.0)
+        }
       }
     }
     return customers.map { c ->
       val key = liveKey(c.name, c.isRepCustomer)
       var out = c
-      if (key in live || c.currentCredit < -0.01) {
+      if (key in live || c.currentCredit < -0.01 || key in keysWithDeletedSales) {
         val debt = (live[key] ?: 0.0).coerceAtLeast(0.0)
         if (kotlin.math.abs(debt - c.currentCredit) > 0.001) out = out.copy(currentCredit = debt)
       }
-      agg[key]?.let { a ->
+      val a = agg[key]
+      if (a != null) {
         val qty = round2(a.qty); val sale = round2(a.sale); val rec = round2(a.received)
         if (kotlin.math.abs(qty - out.totalQuantityKg) > 0.001 || kotlin.math.abs(sale - out.totalSaleValue) > 0.001 ||
           kotlin.math.abs(rec - out.totalReceived) > 0.001
         ) out = out.copy(totalQuantityKg = qty, totalSaleValue = sale, totalReceived = rec)
+      } else if (key in keysWithDeletedSales) {
+        if (kotlin.math.abs(out.totalQuantityKg) > 0.001 || kotlin.math.abs(out.totalSaleValue) > 0.001 ||
+          kotlin.math.abs(out.totalReceived) > 0.001
+        ) out = out.copy(totalQuantityKg = 0.0, totalSaleValue = 0.0, totalReceived = 0.0)
       }
       out
     }
@@ -401,7 +419,7 @@ object SarimLinkEngine {
       val v = t.totalValue.coerceAtLeast(0.0)
       sale += v
       if (t.paymentType == "CASH") received += v
-      else if (t.paymentType == "CREDIT" && t.creditReceived && com.example.data.local.JsonCodecs.decodeAllocations(t.allocationsJson).isEmpty()) received += v
+      else if (t.paymentType == "CREDIT" && t.creditReceived && com.example.data.local.JsonCodecs.decodeCollectionAllocs(t.collectionAllocsJson).isEmpty()) received += v
     }
     return Triple(round2(sale), round2(received), round2(moneyOut))
   }

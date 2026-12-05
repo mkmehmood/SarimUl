@@ -132,41 +132,65 @@ fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
   awaitClose { removeAuthStateListener(listener) }
 }
 
-class FirebaseSyncManager(
-  private val appContext: Context? = null,
-  db: FirebaseFirestore? = null,
-  auth: FirebaseAuth? = null,
+class FirebaseSyncManager private constructor(
+  private val appContext: Context?,
+  private val _db: FirebaseFirestore?,
+  private val _auth: FirebaseAuth?,
+  private val customGateway: AndroidFirebaseGateway?,
 ) : CloudBackend {
+  constructor(
+    appContext: Context? = null,
+    db: FirebaseFirestore? = null,
+    auth: FirebaseAuth? = null,
+  ) : this(
+    appContext = appContext,
+    _db = db ?: runCatching {
+      if (appContext == null || FirebaseApp.getApps(appContext).isNotEmpty()) {
+        FirebaseFirestore.getInstance().apply {
+          // Keep Room as the single offline database layer: disable Firestore's persistent disk cache
+          // so server pulls never serve stale Firestore SDK cache across restarts.
+          runCatching {
+            firestoreSettings = FirebaseFirestoreSettings.Builder()
+              .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build())
+              .build()
+          }
+        }
+      } else {
+        null
+      }
+    }.getOrNull(),
+    _auth = auth ?: runCatching {
+      if (appContext == null || FirebaseApp.getApps(appContext).isNotEmpty()) {
+        Firebase.auth
+      } else {
+        null
+      }
+    }.getOrNull(),
+    customGateway = null,
+  )
+
+  internal constructor(gateway: AndroidFirebaseGateway) : this(
+    appContext = null,
+    _db = null,
+    _auth = null,
+    customGateway = gateway,
+  )
+
   init {
     SarimWebSchema.externalEpochReader = { v -> (v as? Timestamp)?.toDate()?.time }
   }
 
-  private val _db: FirebaseFirestore? = db ?: runCatching {
-    if (appContext == null || FirebaseApp.getApps(appContext).isNotEmpty()) {
-      FirebaseFirestore.getInstance().apply {
-        // Keep Room as the single offline database layer: disable Firestore's persistent disk cache
-        // so server pulls never serve stale Firestore SDK cache across restarts.
-        runCatching {
-          firestoreSettings = FirebaseFirestoreSettings.Builder()
-            .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build())
-            .build()
-        }
-      }
-    } else {
-      null
-    }
-  }.getOrNull()
-
-  private val _auth: FirebaseAuth? = auth ?: runCatching {
-    if (appContext == null || FirebaseApp.getApps(appContext).isNotEmpty()) {
-      Firebase.auth
-    } else {
-      null
-    }
-  }.getOrNull()
+  private val gateway: AndroidFirebaseGateway = customGateway ?: RealAndroidFirebaseGateway(
+    appContext = appContext,
+    dbProvider = { db },
+    authProvider = { auth },
+    isConfiguredProvider = { _db != null && _auth != null },
+    rawDbProvider = { _db },
+    rawAuthProvider = { _auth },
+  )
 
   val isFirebaseConfigured: Boolean
-    get() = _db != null && _auth != null
+    get() = gateway.isConfigured
 
   private val db: FirebaseFirestore
     get() = _db ?: throw IllegalStateException("Firebase is not configured (missing google-services.json).")
@@ -181,7 +205,7 @@ class FirebaseSyncManager(
   @Volatile override var onQuotaEvent: ((reads: Int, writes: Int) -> Unit)? = null
   private val authTxDepth = AtomicInteger(0)
   private val authTxPulse = MutableSharedFlow<FirebaseUser?>(extraBufferCapacity = 8)
-  private val activeListeners = mutableListOf<ListenerRegistration>()
+  private val activeListeners = mutableListOf<() -> Unit>()
   private val listenerLock = Any()
 
   private fun recordQuota(reads: Int = 0, writes: Int = 0) {
@@ -192,10 +216,24 @@ class FirebaseSyncManager(
 
   fun currentUser(): FirebaseUser? = _auth?.currentUser
 
-  override fun currentSyncUser(): SyncUser? = _auth?.currentUser?.let { FirebaseSyncUser(it) }
+  override fun currentSyncUser(): SyncUser? =
+    if (customGateway != null) customGateway.currentGatewayUser()
+    else _auth?.currentUser?.let { FirebaseSyncUser(it) }
 
-  override suspend fun checkUserApprovedAndLoadSession(user: SyncUser, isOnline: Boolean): SessionCheckResult =
-    checkUserApprovedAndLoadSession((user as FirebaseSyncUser).raw, isOnline)
+  override suspend fun checkUserApprovedAndLoadSession(user: SyncUser, isOnline: Boolean): SessionCheckResult {
+    return if (user is FirebaseSyncUser && customGateway == null) {
+      checkUserApprovedAndLoadSession(user.raw, isOnline)
+    } else {
+      val providers = (user as? GatewayAuthUser)?.providerIds ?: gateway.currentGatewayUser()?.providerIds ?: listOf("password")
+      checkUserApprovedAndLoadSessionInternal(
+        uid = user.uid,
+        rawEmail = user.email,
+        fallbackDisplayName = user.displayName ?: "",
+        providers = providers,
+        isOnline = isOnline,
+      )
+    }
+  }
 
   override suspend fun adminUpdateRegisteredAccountPassword(
     context: Any,
@@ -203,15 +241,24 @@ class FirebaseSyncManager(
     targetAcct: AppAccountEntity,
     currentPassword: String,
     newPassword: String,
-  ): AdminPasswordUpdateResult = adminUpdateRegisteredAccountPassword(
-    context as Context, credentialManager as CredentialManager, targetAcct, currentPassword, newPassword,
-  )
+  ): AdminPasswordUpdateResult =
+    if (customGateway == null) {
+      adminUpdateRegisteredAccountPassword(
+        context as Context, credentialManager as CredentialManager, targetAcct, currentPassword, newPassword,
+      )
+    } else {
+      adminUpdateRegisteredAccountPasswordViaGateway(targetAcct, currentPassword, newPassword)
+    }
 
   fun currentAuthProviders(): Set<String> =
-    _auth?.currentUser?.providerData
-      ?.mapNotNull { it.providerId.takeIf { pid -> pid.isNotBlank() && pid != "firebase" } }
-      ?.toSet()
-      ?: emptySet()
+    if (customGateway != null) {
+      customGateway.currentGatewayUser()?.providerIds?.toSet().orEmpty()
+    } else {
+      _auth?.currentUser?.providerData
+        ?.mapNotNull { it.providerId.takeIf { pid -> pid.isNotBlank() && pid != "firebase" } }
+        ?.toSet()
+        ?: emptySet()
+    }
 
   fun authStateFlow(): Flow<FirebaseUser?> {
     val a = _auth ?: return flowOf(null)
@@ -246,7 +293,7 @@ class FirebaseSyncManager(
   }
 
   private fun requireUserId(): String {
-    val uid = _auth?.currentUser?.uid
+    val uid = currentSyncUser()?.uid
     if (uid.isNullOrBlank()) {
       throw IllegalStateException("User must be signed in before syncing with Firestore.")
     }
@@ -266,8 +313,8 @@ class FirebaseSyncManager(
       if (forUid == uid) return ownerUid
     }
     val resolved = try {
-      val userDoc = db.collection("users").document(uid).get(Source.SERVER).await()
-      val owner = userDoc.getString("ownerUid")?.trim()
+      val userDoc = gateway.getDocument("users/$uid")
+      val owner = userDoc.data["ownerUid"]?.toString()?.trim()
       if (!owner.isNullOrBlank() && owner != uid) owner else uid
     } catch (_: Exception) {
       uid
@@ -284,26 +331,42 @@ class FirebaseSyncManager(
     user: FirebaseUser,
     isOnline: Boolean,
   ): SessionCheckResult {
-    val uid = user.uid
-    val email = (user.email ?: "").trim().lowercase()
+    val providers = user.providerData.mapNotNull { it.providerId.takeIf { pid -> pid.isNotBlank() } }
+    return checkUserApprovedAndLoadSessionInternal(
+      uid = user.uid,
+      rawEmail = user.email,
+      fallbackDisplayName = user.displayName ?: "",
+      providers = providers,
+      isOnline = isOnline,
+    )
+  }
+
+  private suspend fun checkUserApprovedAndLoadSessionInternal(
+    uid: String,
+    rawEmail: String?,
+    fallbackDisplayName: String,
+    providers: List<String>,
+    isOnline: Boolean,
+  ): SessionCheckResult {
+    val email = (rawEmail ?: "").trim().lowercase()
     if (!isOnline) {
       return SessionCheckResult.OfflineFallback
     }
     return try {
       val snap = withTimeoutOrNull(8_000L) {
-        db.collection("users").document(uid).get(Source.SERVER).await()
+        gateway.getDocument("users/$uid")
       } ?: return SessionCheckResult.OfflineFallback
 
-      if (!snap.exists()) {
-        runCatching { auth.signOut() }
+      if (!snap.exists) {
+        gateway.signOut()
         cachedWorkspaceUid = null
         return SessionCheckResult.Denied(
           "No workspace profile is linked to this sign-in ($email). If you normally sign in with Email & Password, enter your password above and tap Sign in to link both methods, or contact the administrator."
         )
       }
-      val data = snap.data ?: emptyMap()
+      val data = snap.data
       if (data["approved"] == false) {
-        runCatching { auth.signOut() }
+        gateway.signOut()
         cachedWorkspaceUid = null
         return SessionCheckResult.Denied(
           "Access denied. Your account has been suspended. Contact the administrator."
@@ -313,27 +376,31 @@ class FirebaseSyncManager(
         data = data,
         uid = uid,
         email = email,
-        fallbackDisplayName = user.displayName ?: "",
+        fallbackDisplayName = fallbackDisplayName,
       )
       cachedWorkspaceUid = uid to (info.ownerUid?.takeIf { it.isNotBlank() } ?: uid)
 
       // Update authProviders + lastLoginAt on self doc (permitted by Firestore rules lines 70-73)
       runCatching {
-        val providers = user.providerData.mapNotNull { it.providerId.takeIf { pid -> pid.isNotBlank() } }
-        db.collection("users").document(uid).set(
-          mapOf(
-            "authProviders" to providers,
-            "lastLoginAt" to System.currentTimeMillis(),
-          ),
-          SetOptions.merge(),
-        ).await()
+        gateway.commitBatch(
+          listOf(
+            GatewayBatchOp.Set(
+              path = "users/$uid",
+              data = mapOf(
+                "authProviders" to providers,
+                "lastLoginAt" to System.currentTimeMillis(),
+              ),
+              merge = true,
+            )
+          )
+        )
       }
       SessionCheckResult.Allowed(info)
     } catch (e: CancellationException) {
       throw e
-    } catch (e: FirebaseFirestoreException) {
-      if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-        runCatching { auth.signOut() }
+    } catch (e: GatewayFirestoreException) {
+      if (e.isPermissionDenied) {
+        gateway.signOut()
         cachedWorkspaceUid = null
         SessionCheckResult.Denied("Access denied. You do not have permission to use this app.")
       } else {
@@ -700,6 +767,43 @@ class FirebaseSyncManager(
     }
   }
 
+  override suspend fun signInWithCredentials(email: String, password: String): Result<SyncUser> {
+    if (customGateway == null) {
+      return signInWithEmailPassword(email, password).map { FirebaseSyncUser(it) }
+    }
+    if (!isFirebaseConfigured) {
+      return Result.failure(IllegalStateException("Firebase is not configured. Check app/google-services.json."))
+    }
+    if (LoginRateLimiter.isLockedOut()) {
+      return Result.failure(IllegalStateException(LoginRateLimiter.lockoutMessage()))
+    }
+    val backoff = LoginRateLimiter.backoffMs()
+    if (backoff > 0L) {
+      delay(backoff)
+      if (LoginRateLimiter.isLockedOut()) {
+        return Result.failure(IllegalStateException(LoginRateLimiter.lockoutMessage()))
+      }
+    }
+    return try {
+      val user = gateway.signInWithEmailPassword(email.trim(), password)
+      cachedWorkspaceUid = null
+      LoginRateLimiter.recordSuccess()
+      Result.success(user)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      val code = (e as? GatewayAuthException)?.errorCode
+      if (e !is GatewayNetworkException && code != "ERROR_USER_DISABLED") {
+        LoginRateLimiter.recordFailure()
+      }
+      Result.failure(
+        IllegalStateException(
+          if (LoginRateLimiter.isLockedOut()) LoginRateLimiter.lockoutMessage(accountLocked = true) else mapAuthError(e)
+        )
+      )
+    }
+  }
+
   suspend fun signInWithEmailPassword(email: String, password: String): Result<FirebaseUser> {
     if (!isFirebaseConfigured) {
       return Result.failure(IllegalStateException("Firebase is not configured. Check app/google-services.json."))
@@ -723,7 +827,10 @@ class FirebaseSyncManager(
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      if (e !is FirebaseNetworkException) LoginRateLimiter.recordFailure()
+      val code = (e as? FirebaseAuthException)?.errorCode
+      if (e !is FirebaseNetworkException && code != "ERROR_USER_DISABLED") {
+        LoginRateLimiter.recordFailure()
+      }
       Result.failure(
         IllegalStateException(
           if (LoginRateLimiter.isLockedOut()) LoginRateLimiter.lockoutMessage(accountLocked = true) else mapAuthError(e)
@@ -750,6 +857,14 @@ class FirebaseSyncManager(
     }
     return try {
       runAuthTransaction {
+        if (currentPassword.isNotBlank() && hasPasswordProvider(user)) {
+          val preAuth = runCatching {
+            user.reauthenticate(EmailAuthProvider.getCredential(email, currentPassword)).await()
+          }
+          if (preAuth.isFailure) {
+            throw IllegalStateException("Could not verify current password. Use Google Sign-In or send a password reset email.")
+          }
+        }
         suspend fun applyChange(target: FirebaseUser) {
           if (hasPasswordProvider(target)) {
             target.updatePassword(newPassword).await()
@@ -890,21 +1005,125 @@ class FirebaseSyncManager(
     }
   }
 
+  private suspend fun adminUpdateRegisteredAccountPasswordViaGateway(
+    targetAcct: AppAccountEntity,
+    currentPassword: String,
+    newPassword: String,
+  ): AdminPasswordUpdateResult {
+    if (!isFirebaseConfigured) {
+      return AdminPasswordUpdateResult.Failure("Firebase is not configured. Cloud account management requires Firebase.")
+    }
+    if (newPassword.length < 6) {
+      return AdminPasswordUpdateResult.Failure("New password must be at least 6 characters.")
+    }
+    val targetUid = targetAcct.uid.ifBlank { targetAcct.id }
+    val targetEmail = targetAcct.email.trim().lowercase()
+    if (targetEmail.isBlank()) {
+      return AdminPasswordUpdateResult.Failure("This registered account does not have an email address.")
+    }
+
+    val selfUser = gateway.currentGatewayUser()
+    if (selfUser != null && targetUid == selfUser.uid) {
+      val email = (selfUser.email ?: targetEmail).trim().lowercase()
+      return try {
+        val hasPassword = "password" in selfUser.providerIds
+        if (hasPassword && currentPassword.isNotBlank()) {
+          try {
+            gateway.reauthenticateCurrentUser(email, currentPassword)
+          } catch (e: CancellationException) {
+            throw e
+          } catch (_: Exception) {
+            return AdminPasswordUpdateResult.Failure(
+              "Could not verify current password. Use Google Sign-In or send a password reset email."
+            )
+          }
+        }
+        suspend fun applyChange() {
+          if (hasPassword) {
+            gateway.updateCurrentUserPassword(newPassword)
+          } else {
+            gateway.linkCurrentUserPassword(email, newPassword)
+          }
+        }
+        try {
+          applyChange()
+        } catch (_: GatewayRecentLoginRequiredException) {
+          if (currentPassword.isBlank()) {
+            return AdminPasswordUpdateResult.NeedsResetEmail(
+              "Enter your current password or send a Firebase password reset email to $email."
+            )
+          }
+          gateway.reauthenticateCurrentUser(email, currentPassword)
+          applyChange()
+        }
+        val providers = gateway.reloadCurrentUserProviders()
+        runCatching {
+          gateway.commitBatch(
+            listOf(
+              GatewayBatchOp.Set(
+                path = "users/${selfUser.uid}",
+                data = mapOf("authProviders" to providers, "lastLoginAt" to System.currentTimeMillis()),
+                merge = true,
+              )
+            )
+          )
+        }
+        AdminPasswordUpdateResult.Updated
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        AdminPasswordUpdateResult.Failure(mapAuthError(e))
+      }
+    }
+
+    if (currentPassword.isBlank()) {
+      return AdminPasswordUpdateResult.NeedsResetEmail(
+        "Enter ${targetAcct.name.ifBlank { targetEmail }}'s current password to update it directly, or send them a Firebase password reset email."
+      )
+    }
+
+    return try {
+      val secUser = gateway.updateSecondaryAccountPassword(
+        email = targetEmail,
+        currentPassword = currentPassword,
+        newPassword = newPassword,
+        expectedUid = targetUid.takeIf { it.isNotBlank() },
+      )
+      if (targetUid.isNotBlank() && secUser.uid != targetUid) {
+        AdminPasswordUpdateResult.NeedsResetEmail(
+          "$targetEmail uses a separate Google Sign-In profile. Send a password reset email instead?"
+        )
+      } else {
+        AdminPasswordUpdateResult.Updated
+      }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      val code = (e as? GatewayAuthException)?.errorCode
+      if (code in setOf("ERROR_INVALID_CREDENTIAL", "ERROR_WRONG_PASSWORD", "ERROR_USER_NOT_FOUND", "ERROR_OPERATION_NOT_ALLOWED")) {
+        AdminPasswordUpdateResult.NeedsResetEmail(
+          "Could not verify the current password for $targetEmail (or the user signs in via Google). Send a Firebase password reset email instead?"
+        )
+      } else {
+        AdminPasswordUpdateResult.Failure(mapAuthError(e))
+      }
+    }
+  }
+
   override suspend fun verifyCurrentUserPassword(password: String): Result<Unit> {
     if (!isFirebaseConfigured) return Result.success(Unit)
-    val user = _auth?.currentUser ?: return Result.success(Unit)
-    val usesPassword = user.providerData.any { it.providerId == EmailAuthProvider.PROVIDER_ID }
+    val user = gateway.currentGatewayUser() ?: return Result.success(Unit)
+    val usesPassword = "password" in user.providerIds
     val email = user.email?.takeIf { it.isNotBlank() }
     if (!usesPassword || email == null) return Result.success(Unit)
     return try {
-      val cred = EmailAuthProvider.getCredential(email, password)
-      user.reauthenticate(cred).await()
+      gateway.reauthenticateCurrentUser(email, password)
       Result.success(Unit)
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      val authEx = e as? FirebaseAuthException
-      val msg = if (authEx?.errorCode in setOf("ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL")) {
+      val code = (e as? GatewayAuthException)?.errorCode ?: (e as? FirebaseAuthException)?.errorCode
+      val msg = if (code in setOf("ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL")) {
         "The confirmation password does not match your account password."
       } else {
         mapAuthError(e)
@@ -955,23 +1174,8 @@ class FirebaseSyncManager(
     }
     val address = email.trim()
     return try {
-      val settings = resetActionCodeSettings()
-      if (settings != null) {
-        try {
-          auth.sendPasswordResetEmail(address, settings).await()
-        } catch (e: CancellationException) {
-          throw e
-        } catch (e: FirebaseAuthException) {
-          when (e.errorCode) {
-            "ERROR_INVALID_CONTINUE_URI", "ERROR_UNAUTHORIZED_CONTINUE_URI", "ERROR_MISSING_CONTINUE_URI",
-            "ERROR_INVALID_DYNAMIC_LINK_DOMAIN", "ERROR_INVALID_HOSTING_LINK_DOMAIN", "ERROR_MISSING_ANDROID_PKG_NAME",
-            -> auth.sendPasswordResetEmail(address).await()
-            else -> throw e
-          }
-        }
-      } else {
-        auth.sendPasswordResetEmail(address).await()
-      }
+      val settings = if (customGateway == null) resetActionCodeSettings() else null
+      gateway.sendPasswordReset(address, settings)
       Result.success(Unit)
     } catch (e: CancellationException) {
       throw e
@@ -981,7 +1185,7 @@ class FirebaseSyncManager(
   }
 
   private fun resetActionCodeSettings(): ActionCodeSettings? {
-    val projectId = runCatching { auth.app.options.projectId }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+    val projectId = gateway.projectId?.takeIf { it.isNotBlank() } ?: return null
     val domain = "$projectId.firebaseapp.com"
     return runCatching {
       ActionCodeSettings.newBuilder()
@@ -997,7 +1201,7 @@ class FirebaseSyncManager(
   override suspend fun verifyPasswordResetCode(code: String): Result<String> {
     if (!isFirebaseConfigured) return Result.failure(IllegalStateException("Firebase is not configured."))
     return try {
-      Result.success(auth.verifyPasswordResetCode(code).await())
+      Result.success(gateway.verifyPasswordResetCode(code))
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
@@ -1009,7 +1213,7 @@ class FirebaseSyncManager(
   override suspend fun confirmPasswordReset(code: String, newPassword: String): Result<Unit> {
     if (!isFirebaseConfigured) return Result.failure(IllegalStateException("Firebase is not configured."))
     return try {
-      auth.confirmPasswordReset(code, newPassword).await()
+      gateway.confirmPasswordReset(code, newPassword)
       Result.success(Unit)
     } catch (e: CancellationException) {
       throw e
@@ -1019,8 +1223,8 @@ class FirebaseSyncManager(
   }
 
   private fun mapAuthError(e: Exception): String {
-    val authEx = e as? FirebaseAuthException
-    return when (authEx?.errorCode) {
+    val code = (e as? GatewayAuthException)?.errorCode ?: (e as? FirebaseAuthException)?.errorCode
+    return when (code) {
       "ERROR_INVALID_EMAIL" -> "Please enter a valid email address."
       "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL" -> "Unable to verify those credentials. Try Continue with Google or update your password."
       "ERROR_USER_NOT_FOUND" -> "No account profile found for that email. Try Continue with Google or contact the administrator."
@@ -1031,7 +1235,7 @@ class FirebaseSyncManager(
       "ERROR_TOO_MANY_REQUESTS" -> "Too many attempts. Please wait a moment and try again."
       "ERROR_EXPIRED_ACTION_CODE" -> "This password reset link has expired. Request a new reset email."
       "ERROR_INVALID_ACTION_CODE" -> "This password reset link is invalid or was already used. Request a new reset email."
-      else -> e.localizedMessage ?: "Authentication failed."
+      else -> e.localizedMessage ?: e.message ?: "Authentication failed."
     }
   }
 
@@ -1052,10 +1256,9 @@ class FirebaseSyncManager(
 
   private suspend fun readAccountsIndex(wsUid: String): MutableList<Map<String, Any?>> {
     return try {
-      val snap = db.collection("users").document(wsUid)
-        .collection(SarimWebSchema.COL_SETTINGS).document("accounts")
-        .get(Source.SERVER).await()
-      val raw = snap.data?.get("accounts") as? List<*> ?: return mutableListOf()
+      val snap = gateway.getDocument("users/$wsUid/${SarimWebSchema.COL_SETTINGS}/accounts")
+      val raw = if (snap.exists) snap.data["accounts"] as? List<*> else null
+      if (raw == null) return mutableListOf()
       raw.mapNotNull { item ->
         @Suppress("UNCHECKED_CAST")
         (item as? Map<String, Any?>)?.toMap()
@@ -1066,15 +1269,18 @@ class FirebaseSyncManager(
   }
 
   private suspend fun writeAccountsIndex(wsUid: String, entries: List<Map<String, Any?>>) {
-    db.collection("users").document(wsUid)
-      .collection(SarimWebSchema.COL_SETTINGS).document("accounts")
-      .set(
-        mapOf(
-          "accounts" to entries,
-          "updatedAt" to System.currentTimeMillis(),
-        ),
-        SetOptions.merge(),
-      ).await()
+    gateway.commitBatch(
+      listOf(
+        GatewayBatchOp.Set(
+          path = "users/$wsUid/${SarimWebSchema.COL_SETTINGS}/accounts",
+          data = mapOf(
+            "accounts" to entries,
+            "updatedAt" to System.currentTimeMillis(),
+          ),
+          merge = true,
+        )
+      )
+    )
   }
 
   private suspend fun patchAccountsIndex(wsUid: String, uid: String, entry: Map<String, Any?>?) {
@@ -1089,11 +1295,12 @@ class FirebaseSyncManager(
     }
     return try {
       val selfUid = requireUserId()
-      val usersCol = db.collection("users")
-      val ownerSnap = runCatching { usersCol.document(wsUid).get(Source.SERVER).await() }.getOrNull()
-      val meSnap = runCatching { usersCol.document(selfUid).get(Source.SERVER).await() }.getOrNull()
+      val ownerSnap = runCatching { gateway.getDocument("users/$wsUid") }.getOrNull()
+      val meSnap = runCatching { gateway.getDocument("users/$selfUid") }.getOrNull()
       val indexed = readAccountsIndex(wsUid)
-      val ownedSnap = runCatching { usersCol.whereEqualTo("ownerUid", wsUid).get(Source.SERVER).await() }.getOrNull()
+      val ownedDocs = runCatching {
+        gateway.queryCollectionEquals("users", "ownerUid", wsUid)
+      }.getOrNull()
 
       val byUid = linkedMapOf<String, AppAccountEntity>()
       indexed.forEach { a ->
@@ -1103,23 +1310,25 @@ class FirebaseSyncManager(
         }
       }
       val live = hashSetOf<String>()
-      fun take(docSnap: com.google.firebase.firestore.DocumentSnapshot?) {
-        if (docSnap != null && docSnap.exists()) {
-          val d = docSnap.data ?: emptyMap()
-          byUid[docSnap.id] = SarimWebPullMappers.mapToAppAccount(docSnap.id, d)
+      fun takeSnap(docSnap: GatewayDocSnapshot?) {
+        if (docSnap != null && docSnap.exists) {
+          byUid[docSnap.id] = SarimWebPullMappers.mapToAppAccount(docSnap.id, docSnap.data)
           live.add(docSnap.id)
         }
       }
-      take(ownerSnap)
-      take(meSnap)
-      ownedSnap?.documents?.forEach { take(it) }
+      takeSnap(ownerSnap)
+      takeSnap(meSnap)
+      ownedDocs?.forEach { (id, d) ->
+        byUid[id] = SarimWebPullMappers.mapToAppAccount(id, d)
+        live.add(id)
+      }
 
       val staleUids = byUid.keys.filter { it !in live }
       staleUids.forEach { staleUid ->
-        val snap = runCatching { usersCol.document(staleUid).get(Source.SERVER).await() }.getOrNull()
+        val snap = runCatching { gateway.getDocument("users/$staleUid") }.getOrNull()
         if (snap != null) {
-          if (snap.exists()) {
-            byUid[staleUid] = SarimWebPullMappers.mapToAppAccount(staleUid, snap.data ?: emptyMap())
+          if (snap.exists) {
+            byUid[staleUid] = SarimWebPullMappers.mapToAppAccount(staleUid, snap.data)
           } else {
             byUid.remove(staleUid)
           }
@@ -1150,48 +1359,32 @@ class FirebaseSyncManager(
     }
     val cleanEmail = email.trim().lowercase()
     val cleanRoles = RolesHelper.cleanRoles(roles)
-    val secondaryAuth = try {
-      getOrCreateSecondaryAuth()
-    } catch (e: Exception) {
-      return Result.failure(e)
-    }
 
-    var uid = ""
-    var adopted = false
-    try {
-      try {
-        val cred = secondaryAuth.createUserWithEmailAndPassword(cleanEmail, password).await()
-        uid = cred.user?.uid ?: throw IllegalStateException("Account creation failed to return UID.")
-      } catch (collision: FirebaseAuthUserCollisionException) {
-        try {
-          val cred = secondaryAuth.signInWithEmailAndPassword(cleanEmail, password).await()
-          uid = cred.user?.uid ?: throw IllegalStateException("Sign-in did not return UID.")
-          adopted = true
-        } catch (_: Exception) {
-          return Result.success(
-            AdminAccountPrepareResult.Blocked(
-              title = "Email Already Registered",
-              message = "This email already has a login, and the password you entered does not match it. Enter that login's current password to add it to your workspace.",
-            )
-          )
-        }
-      }
+    val (uid, adopted) = try {
+      gateway.createOrAdoptSecondaryAccount(cleanEmail, password)
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
+      val code = (e as? GatewayAuthException)?.errorCode
+      if (code == "ERROR_EMAIL_COLLISION_WRONG_PASSWORD") {
+        return Result.success(
+          AdminAccountPrepareResult.Blocked(
+            title = "Email Already Registered",
+            message = "This email already has a login, and the password you entered does not match it. Enter that login's current password to add it to your workspace.",
+          )
+        )
+      }
       return Result.success(
         AdminAccountPrepareResult.Blocked(
           title = "Could Not Create Login",
           message = mapAuthError(e),
         )
       )
-    } finally {
-      runCatching { secondaryAuth.signOut() }
     }
 
     if (adopted) {
       val existing = runCatching {
-        db.collection("users").document(uid).get(Source.SERVER).await().let { if (it.exists()) it.data else null }
+        gateway.getDocument("users/$uid").let { if (it.exists) it.data else null }
       }.getOrNull()
       val knownUids = readAccountsIndex(wsUid).mapNotNull { it["uid"]?.toString() }.toSet()
       val (canAdopt, _) = RolesHelper.canAdoptAccount(existing, uid, wsUid, knownUids)
@@ -1225,23 +1418,23 @@ class FirebaseSyncManager(
     val cleanEmail = email.trim().lowercase()
     val cleanName = name.trim()
     val cleanRoles = RolesHelper.cleanRoles(roles)
-    val actorEmail = auth.currentUser?.email ?: ""
+    val actorEmail = currentSyncUser()?.email ?: ""
     val now = System.currentTimeMillis()
     return try {
-      val userDoc = linkedMapOf<String, Any>(
+      val userDoc = linkedMapOf<String, Any?>(
         "email" to cleanEmail,
         "displayName" to cleanName,
         "roles" to cleanRoles,
         "approved" to true,
         "createdBy" to actorEmail,
-        "role" to FieldValue.delete(),
+        "role" to GatewayDeleteField,
         "updatedAt" to now,
         "createdAt" to now,
       )
       if (uid != wsUid) {
         userDoc["ownerUid"] = wsUid
       }
-      db.collection("users").document(uid).set(userDoc, SetOptions.merge()).await()
+      gateway.commitBatch(listOf(GatewayBatchOp.Set("users/$uid", userDoc, merge = true)))
 
       val indexEntry = linkedMapOf<String, Any?>(
         "uid" to uid,
@@ -1290,13 +1483,18 @@ class FirebaseSyncManager(
     val cleanRoles = RolesHelper.cleanRoles(nextRoles)
     val targetUid = targetAcct.uid.ifBlank { targetAcct.id }
     return try {
-      db.collection("users").document(targetUid).set(
-        mapOf(
-          "roles" to cleanRoles,
-          "role" to FieldValue.delete(),
-        ),
-        SetOptions.merge(),
-      ).await()
+      gateway.commitBatch(
+        listOf(
+          GatewayBatchOp.Set(
+            path = "users/$targetUid",
+            data = mapOf(
+              "roles" to cleanRoles,
+              "role" to GatewayDeleteField,
+            ),
+            merge = true,
+          )
+        )
+      )
 
       val indexEntry = linkedMapOf<String, Any?>(
         "uid" to targetUid,
@@ -1330,13 +1528,13 @@ class FirebaseSyncManager(
       return Result.failure(IllegalStateException("Firebase is not configured."))
     }
     val targetUid = targetAcct.uid.ifBlank { targetAcct.id }
-    val actorEmail = auth.currentUser?.email ?: ""
+    val actorEmail = currentSyncUser()?.email ?: ""
     return try {
-      val update = linkedMapOf<String, Any>("approved" to newApproved)
+      val update = linkedMapOf<String, Any?>("approved" to newApproved)
       if (!newApproved) {
         update["forceLogout"] = mapOf("at" to System.currentTimeMillis(), "by" to actorEmail)
       }
-      db.collection("users").document(targetUid).set(update, SetOptions.merge()).await()
+      gateway.commitBatch(listOf(GatewayBatchOp.Set("users/$targetUid", update, merge = true)))
 
       val cleanRoles = RolesHelper.parseRolesCsv(targetAcct.rolesCsv)
       val indexEntry = linkedMapOf<String, Any?>(
@@ -1366,20 +1564,24 @@ class FirebaseSyncManager(
       return Result.failure(IllegalStateException("Firebase is not configured."))
     }
     val targetUid = targetAcct.uid.ifBlank { targetAcct.id }
-    val actorEmail = auth.currentUser?.email ?: ""
+    val actorEmail = currentSyncUser()?.email ?: ""
     val now = System.currentTimeMillis()
     return try {
-      val ref = db.collection("users").document(targetUid)
-      ref.set(
-        mapOf(
-          "approved" to false,
-          "removedAt" to now,
-          "removedBy" to actorEmail,
-          "forceLogout" to mapOf("at" to now, "by" to actorEmail),
-        ),
-        SetOptions.merge(),
-      ).await()
-      ref.delete().await()
+      gateway.commitBatch(
+        listOf(
+          GatewayBatchOp.Set(
+            path = "users/$targetUid",
+            data = mapOf(
+              "approved" to false,
+              "removedAt" to now,
+              "removedBy" to actorEmail,
+              "forceLogout" to mapOf("at" to now, "by" to actorEmail),
+            ),
+            merge = true,
+          )
+        )
+      )
+      gateway.commitBatch(listOf(GatewayBatchOp.Delete("users/$targetUid")))
       patchAccountsIndex(wsUid, targetUid, null)
       Result.success(Unit)
     } catch (e: CancellationException) {
@@ -1395,21 +1597,26 @@ class FirebaseSyncManager(
   // =====================================================================
 
   override suspend fun emitSyncUpdate(collections: Collection<String>) {
-    if (!isFirebaseConfigured || _auth?.currentUser == null || collections.isEmpty()) return
+    if (!isFirebaseConfigured || currentSyncUser() == null || collections.isEmpty()) return
     val now = System.currentTimeMillis()
     if (now - lastEmitPingAt <= 2000L) return
     lastEmitPingAt = now
     try {
       val rootUid = resolveWorkspaceRootUid()
-      db.collection("users").document(rootUid).set(
-        mapOf(
-          "lastWrite" to mapOf(
-            "ts" to FieldValue.serverTimestamp(),
-            "collections" to collections.distinct(),
+      gateway.commitBatch(
+        listOf(
+          GatewayBatchOp.Set(
+            path = "users/$rootUid",
+            data = mapOf(
+              "lastWrite" to mapOf(
+                "ts" to GatewayServerTimestamp,
+                "collections" to collections.distinct(),
+              )
+            ),
+            merge = true,
           )
-        ),
-        SetOptions.merge(),
-      ).await()
+        )
+      )
     } catch (_: Exception) {
       // Ping failures are non-fatal
     }
@@ -1453,9 +1660,13 @@ class FirebaseSyncManager(
   }
 
   private fun notifyAdminsInBackground(pendingId: String) {
+    if (customGateway != null) {
+      customGateway.notifyAdminsInBackground(pendingId)
+      return
+    }
     pushScope.launch {
       runCatching {
-        SarimPush.notifyAdmins({ _auth?.currentUser?.getIdToken(false)?.await()?.token }, pendingId)
+        SarimPush.notifyAdmins({ gateway.getCurrentUserIdToken() }, pendingId)
       }
     }
   }
@@ -1477,25 +1688,23 @@ class FirebaseSyncManager(
     deleteIds: List<String>,
     writes: List<Map<String, Any?>>,
   ): Result<Int> {
-    var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/$collection"
+    var path = "users/${currentSyncUser()?.uid ?: "unauthenticated"}/$collection"
     return try {
       val rootUid = resolveWorkspaceRootUid()
       path = "users/$rootUid/$collection"
-      val col = db.collection("users").document(rootUid).collection(collection)
-      val ops = ArrayList<Pair<DocumentReference, Map<String, Any?>?>>(deleteIds.size + writes.size)
-      deleteIds.filter { it.isNotBlank() }.forEach { ops += col.document(it) to null }
+      val colPath = "users/$rootUid/$collection"
+      val ops = ArrayList<GatewayBatchOp>(deleteIds.size + writes.size)
+      deleteIds.filter { it.isNotBlank() }.forEach { id ->
+        ops += GatewayBatchOp.Delete("$colPath/$id")
+      }
       writes.forEach { w ->
         val id = w["id"]?.toString().orEmpty()
         if (id.isNotBlank()) {
           @Suppress("UNCHECKED_CAST")
-          ops += col.document(id) to (sanitizeForFirestore(w) as Map<String, Any?>)
+          ops += GatewayBatchOp.Set("$colPath/$id", sanitizeForFirestore(w) as Map<String, Any?>, merge = false)
         }
       }
-      ops.chunked(400).forEach { chunk ->
-        val batch = db.batch()
-        chunk.forEach { (ref, data) -> if (data == null) batch.delete(ref) else batch.set(ref, data) }
-        batch.commit().await()
-      }
+      ops.chunked(400).forEach { chunk -> gateway.commitBatch(chunk) }
       recordQuota(writes = ops.size)
       Result.success(ops.size)
     } catch (e: CancellationException) {
@@ -1508,17 +1717,13 @@ class FirebaseSyncManager(
 
   /** Year close hard-deletes tombstones (web "Purging deleted records"). */
   override suspend fun purgeDeletionTombstones(): Result<Int> {
-    var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/${SarimWebSchema.COL_DELETIONS}"
+    var path = "users/${currentSyncUser()?.uid ?: "unauthenticated"}/${SarimWebSchema.COL_DELETIONS}"
     return try {
       val rootUid = resolveWorkspaceRootUid()
       path = "users/$rootUid/${SarimWebSchema.COL_DELETIONS}"
-      val col = db.collection("users").document(rootUid).collection(SarimWebSchema.COL_DELETIONS)
-      val docs = col.get(Source.SERVER).await().documents
-      docs.chunked(400).forEach { chunk ->
-        val batch = db.batch()
-        chunk.forEach { batch.delete(it.reference) }
-        batch.commit().await()
-      }
+      val docs = gateway.listCollection(path)
+      val ops = docs.map { (id, _) -> GatewayBatchOp.Delete("$path/$id") }
+      ops.chunked(400).forEach { chunk -> gateway.commitBatch(chunk) }
       recordQuota(reads = docs.size.coerceAtLeast(1), writes = docs.size)
       Result.success(docs.size)
     } catch (e: CancellationException) {
@@ -1536,38 +1741,31 @@ class FirebaseSyncManager(
     whoEmail: String,
   ): Result<Int> {
     if (items.isEmpty()) return Result.success(0)
-    var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/pending"
+    var path = "users/${currentSyncUser()?.uid ?: "unauthenticated"}/pending"
     return try {
       val rootUid = resolveWorkspaceRootUid()
       path = "users/$rootUid/pending"
       val now = System.currentTimeMillis()
-      var count = 0
-      items.chunked(350).forEach { chunk ->
-        val batch = db.batch()
-        chunk.forEach { item ->
-          val pid = SarimWebSchema.pendingId(item.collection, item.docId)
-          val payload = SarimWebSchema.buildPendingDocMap(
-            collection = item.collection,
-            docId = item.docId,
-            action = item.action,
-            data = item.data,
-            whoUid = whoUid,
-            whoName = whoName,
-            whoEmail = whoEmail,
-            nowMs = now,
-            isEdit = item.isEdit,
-          ).toMutableMap()
-          payload["submittedAt"] = FieldValue.serverTimestamp()
-          val ref = db.collection("users").document(rootUid)
-            .collection(SarimWebSchema.COL_PENDING).document(pid)
-          batch.set(ref, payload)
-          count++
-        }
-        batch.commit().await()
+      val ops = items.map { item ->
+        val pid = SarimWebSchema.pendingId(item.collection, item.docId)
+        val payload = SarimWebSchema.buildPendingDocMap(
+          collection = item.collection,
+          docId = item.docId,
+          action = item.action,
+          data = item.data,
+          whoUid = whoUid,
+          whoName = whoName,
+          whoEmail = whoEmail,
+          nowMs = now,
+          isEdit = item.isEdit,
+        ).toMutableMap()
+        payload["submittedAt"] = GatewayServerTimestamp
+        GatewayBatchOp.Set("users/$rootUid/${SarimWebSchema.COL_PENDING}/$pid", payload, merge = false)
       }
-      recordQuota(writes = count)
-      if (count > 0) notifyAdminsInBackground(SarimWebSchema.pendingId(items.first().collection, items.first().docId))
-      Result.success(count)
+      ops.chunked(350).forEach { chunk -> gateway.commitBatch(chunk) }
+      recordQuota(writes = ops.size)
+      if (ops.isNotEmpty()) notifyAdminsInBackground(SarimWebSchema.pendingId(items.first().collection, items.first().docId))
+      Result.success(ops.size)
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
@@ -1582,63 +1780,62 @@ class FirebaseSyncManager(
     deciderName: String,
   ): Result<Int> {
     if (items.isEmpty()) return Result.success(0)
-    var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/pending"
+    var path = "users/${currentSyncUser()?.uid ?: "unauthenticated"}/pending"
     return try {
       val rootUid = resolveWorkspaceRootUid()
       path = "users/$rootUid/pending"
-      val userRef = db.collection("users").document(rootUid)
       val decider = mapOf("uid" to deciderUid, "name" to deciderName)
       var count = 0
 
       // 3 writes per item -> max 130 items (~390 ops) per Firestore batch
       items.chunked(130).forEach { chunk ->
-        val batch = db.batch()
+        val ops = ArrayList<GatewayBatchOp>(chunk.size * 3)
         chunk.forEach { req ->
           val col = req.targetCollection.trim()
           val docId = req.docId.trim()
           if (col.isNotBlank() && docId.isNotBlank()) {
-            val targetRef = userRef.collection(col).document(docId)
-            val delRef = userRef.collection(SarimWebSchema.COL_DELETIONS).document(docId)
+            val targetPath = "users/$rootUid/$col/$docId"
+            val delPath = "users/$rootUid/${SarimWebSchema.COL_DELETIONS}/$docId"
             if (req.action == "delete") {
-              batch.delete(targetRef)
-              batch.set(
-                delRef,
-                mapOf(
+              ops += GatewayBatchOp.Delete(targetPath)
+              ops += GatewayBatchOp.Set(
+                path = delPath,
+                data = mapOf(
                   "id" to docId,
                   "recordId" to docId,
                   "collection" to col,
                   "recordType" to col,
-                  "deletedAt" to FieldValue.serverTimestamp(),
-                  "expiresAt" to Timestamp(Date(System.currentTimeMillis() + SarimWebSchema.TOMBSTONE_EXPIRY_MS)),
+                  "deletedAt" to GatewayServerTimestamp,
+                  "expiresAt" to GatewayTimestamp(System.currentTimeMillis() + SarimWebSchema.TOMBSTONE_EXPIRY_MS),
                   "deleted_by" to deciderName.ifBlank { "Admin" },
                   "deletion_version" to "2.0",
                 ),
-                SetOptions.merge(),
+                merge = true,
               )
             } else {
               val rawMap = runCatching {
                 SarimWebSchema.jsonObjectToMap(JSONObject(req.payloadJson))
               }.getOrDefault(emptyMap())
-                .toFirestoreMergePayload()
+                .toGatewayMergePayload()
               rawMap["id"] = docId
               rawMap["approvedBy"] = deciderName.ifBlank { "Admin" }
-              rawMap["updatedAt"] = FieldValue.serverTimestamp()
-              batch.set(targetRef, rawMap, SetOptions.merge())
-              batch.delete(delRef)
+              rawMap["updatedAt"] = GatewayServerTimestamp
+              ops += GatewayBatchOp.Set(targetPath, rawMap, merge = true)
+              ops += GatewayBatchOp.Delete(delPath)
             }
           }
-          batch.set(
-            userRef.collection(SarimWebSchema.COL_PENDING).document(req.id),
-            mapOf(
+          ops += GatewayBatchOp.Set(
+            path = "users/$rootUid/${SarimWebSchema.COL_PENDING}/${req.id}",
+            data = mapOf(
               "status" to "approved",
               "decidedBy" to decider,
-              "decidedAt" to FieldValue.serverTimestamp(),
+              "decidedAt" to GatewayServerTimestamp,
             ),
-            SetOptions.merge(),
+            merge = true,
           )
           count++
         }
-        batch.commit().await()
+        gateway.commitBatch(ops)
       }
       recordQuota(writes = count * 3)
       Result.success(count)
@@ -1656,31 +1853,25 @@ class FirebaseSyncManager(
     deciderName: String,
   ): Result<Int> {
     if (items.isEmpty()) return Result.success(0)
-    var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/pending"
+    var path = "users/${currentSyncUser()?.uid ?: "unauthenticated"}/pending"
     return try {
       val rootUid = resolveWorkspaceRootUid()
       path = "users/$rootUid/pending"
-      val userRef = db.collection("users").document(rootUid)
       val decider = mapOf("uid" to deciderUid, "name" to deciderName)
-      var count = 0
-      items.chunked(350).forEach { chunk ->
-        val batch = db.batch()
-        chunk.forEach { req ->
-          batch.set(
-            userRef.collection(SarimWebSchema.COL_PENDING).document(req.id),
-            mapOf(
-              "status" to "discarded",
-              "decidedBy" to decider,
-              "decidedAt" to FieldValue.serverTimestamp(),
-            ),
-            SetOptions.merge(),
-          )
-          count++
-        }
-        batch.commit().await()
+      val ops = items.map { req ->
+        GatewayBatchOp.Set(
+          path = "users/$rootUid/${SarimWebSchema.COL_PENDING}/${req.id}",
+          data = mapOf(
+            "status" to "discarded",
+            "decidedBy" to decider,
+            "decidedAt" to GatewayServerTimestamp,
+          ),
+          merge = true,
+        )
       }
-      recordQuota(writes = count)
-      Result.success(count)
+      ops.chunked(350).forEach { chunk -> gateway.commitBatch(chunk) }
+      recordQuota(writes = ops.size)
+      Result.success(ops.size)
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
@@ -1692,22 +1883,18 @@ class FirebaseSyncManager(
   override suspend fun deleteOwnPendingDoc(pendingId: String) {
     val rootUid = runCatching { resolveWorkspaceRootUid() }.getOrNull() ?: return
     runCatching {
-      db.collection("users").document(rootUid)
-        .collection(SarimWebSchema.COL_PENDING).document(pendingId)
-        .delete().await()
+      gateway.commitBatch(listOf(GatewayBatchOp.Delete("users/$rootUid/${SarimWebSchema.COL_PENDING}/$pendingId")))
     }
   }
 
   override suspend fun fetchSingleCloudDoc(collection: String, docId: String): Result<Map<String, Any>?> {
-    var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/$collection/$docId"
+    var path = "users/${currentSyncUser()?.uid ?: "unauthenticated"}/$collection/$docId"
     return try {
       val rootUid = resolveWorkspaceRootUid()
       path = "users/$rootUid/$collection/$docId"
-      val snap = db.collection("users").document(rootUid)
-        .collection(collection).document(docId)
-        .get(Source.SERVER).await()
+      val snap = gateway.getDocument(path)
       recordQuota(reads = 1)
-      Result.success(if (snap.exists()) snap.data else null)
+      Result.success(if (snap.exists) snap.data else null)
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
@@ -1716,10 +1903,10 @@ class FirebaseSyncManager(
     }
   }
 
-  private fun Map<String, Any?>.toFirestoreMergePayload(): MutableMap<String, Any> {
+  private fun Map<String, Any?>.toGatewayMergePayload(): MutableMap<String, Any> {
     val out = linkedMapOf<String, Any>()
     for ((k, v) in this) {
-      out[k] = v ?: FieldValue.delete()
+      out[k] = v ?: GatewayDeleteField
     }
     return out
   }
@@ -1729,27 +1916,20 @@ class FirebaseSyncManager(
     docs: List<Pair<String, Map<String, Any?>>>,
   ): Result<Int> {
     if (docs.isEmpty()) return Result.success(0)
-    var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/$collectionName"
+    var path = "users/${currentSyncUser()?.uid ?: "unauthenticated"}/$collectionName"
     return try {
       val rootUid = resolveWorkspaceRootUid()
       path = "users/$rootUid/$collectionName"
-      var count = 0
-      docs.chunked(400).forEach { chunk ->
-        val batch = db.batch()
-        chunk.forEach { (docId, rawMap) ->
-          val docRef = db.collection("users").document(rootUid)
-            .collection(collectionName).document(docId)
-          val payload = rawMap.toFirestoreMergePayload()
-          if (!payload.containsKey("updatedAt")) {
-            payload["updatedAt"] = FieldValue.serverTimestamp()
-          }
-          batch.set(docRef, payload, SetOptions.merge())
-          count++
+      val ops = docs.map { (docId, rawMap) ->
+        val payload = rawMap.toGatewayMergePayload()
+        if (!payload.containsKey("updatedAt")) {
+          payload["updatedAt"] = GatewayServerTimestamp
         }
-        batch.commit().await()
+        GatewayBatchOp.Set("users/$rootUid/$collectionName/$docId", payload, merge = true)
       }
-      recordQuota(writes = count)
-      Result.success(count)
+      ops.chunked(400).forEach { chunk -> gateway.commitBatch(chunk) }
+      recordQuota(writes = ops.size)
+      Result.success(ops.size)
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
@@ -1763,15 +1943,12 @@ class FirebaseSyncManager(
     docId: String,
     data: Map<String, Any?>,
   ): Result<Unit> {
-    var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/$collectionName/$docId"
+    var path = "users/${currentSyncUser()?.uid ?: "unauthenticated"}/$collectionName/$docId"
     return try {
       val rootUid = resolveWorkspaceRootUid()
       path = "users/$rootUid/$collectionName/$docId"
-      val payload = data.toFirestoreMergePayload()
-      db.collection("users").document(rootUid)
-        .collection(collectionName).document(docId)
-        .set(payload, SetOptions.merge())
-        .await()
+      val payload = data.toGatewayMergePayload()
+      gateway.commitBatch(listOf(GatewayBatchOp.Set(path, payload, merge = true)))
       recordQuota(writes = 1)
       Result.success(Unit)
     } catch (e: CancellationException) {
@@ -1786,16 +1963,13 @@ class FirebaseSyncManager(
     collectionName: String,
     docId: String,
   ): Result<Map<String, Any>?> {
-    var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/$collectionName/$docId"
+    var path = "users/${currentSyncUser()?.uid ?: "unauthenticated"}/$collectionName/$docId"
     return try {
       val rootUid = resolveWorkspaceRootUid()
       path = "users/$rootUid/$collectionName/$docId"
-      val snap = db.collection("users").document(rootUid)
-        .collection(collectionName).document(docId)
-        .get(Source.SERVER)
-        .await()
+      val snap = gateway.getDocument(path)
       recordQuota(reads = 1)
-      Result.success(if (snap.exists()) snap.data else null)
+      Result.success(if (snap.exists) snap.data else null)
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
@@ -1805,20 +1979,13 @@ class FirebaseSyncManager(
   }
 
   override suspend fun fetchCollectionDocs(collectionName: String): Result<List<Pair<String, Map<String, Any>>>> {
-    var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/$collectionName"
+    var path = "users/${currentSyncUser()?.uid ?: "unauthenticated"}/$collectionName"
     return try {
       val rootUid = resolveWorkspaceRootUid()
       path = "users/$rootUid/$collectionName"
-      val snap = db.collection("users").document(rootUid)
-        .collection(collectionName)
-        .get(Source.SERVER)
-        .await()
-      val items = snap.documents.mapNotNull { doc ->
-        doc.data?.let { data ->
-          if (SarimWebSchema.bool(data["_placeholder"])) null else (doc.id to data)
-        }
-      }
-      recordQuota(reads = snap.size().coerceAtLeast(1))
+      val raw = gateway.listCollection(path)
+      val items = raw.filter { (_, data) -> !SarimWebSchema.bool(data["_placeholder"]) }
+      recordQuota(reads = raw.size.coerceAtLeast(1))
       Result.success(items)
     } catch (e: CancellationException) {
       throw e
@@ -1829,17 +1996,16 @@ class FirebaseSyncManager(
   }
 
   override suspend fun fetchOwnPendingDocs(selfUid: String): Result<List<Pair<String, Map<String, Any>>>> {
-    var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/pending"
+    var path = "users/${currentSyncUser()?.uid ?: "unauthenticated"}/pending"
     return try {
       val rootUid = resolveWorkspaceRootUid()
       path = "users/$rootUid/pending"
-      val snap = db.collection("users").document(rootUid)
-        .collection(SarimWebSchema.COL_PENDING)
-        .whereEqualTo("submittedBy.uid", selfUid)
-        .get(Source.SERVER)
-        .await()
-      val items = snap.documents.mapNotNull { doc -> doc.data?.let { doc.id to it } }
-      recordQuota(reads = snap.size().coerceAtLeast(1))
+      val items = gateway.queryCollectionEquals(
+        collectionPath = "users/$rootUid/${SarimWebSchema.COL_PENDING}",
+        fieldPath = "submittedBy.uid",
+        equalValue = selfUid,
+      )
+      recordQuota(reads = items.size.coerceAtLeast(1))
       Result.success(items)
     } catch (e: CancellationException) {
       throw e
@@ -1851,7 +2017,7 @@ class FirebaseSyncManager(
 
   override suspend fun pushDeletionTombstones(tombstones: List<DeletionTombstoneEntity>): Result<Int> {
     if (tombstones.isEmpty()) return Result.success(0)
-    var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/deletions"
+    var path = "users/${currentSyncUser()?.uid ?: "unauthenticated"}/deletions"
     return try {
       val rootUid = resolveWorkspaceRootUid()
       path = "users/$rootUid/deletions"
@@ -1862,18 +2028,16 @@ class FirebaseSyncManager(
       )
       var count = 0
       tombstones.chunked(200).forEach { chunk ->
-        val batch = db.batch()
+        val ops = ArrayList<GatewayBatchOp>(chunk.size * 2)
         chunk.forEach { d ->
-          val delRef = db.collection("users").document(rootUid)
-            .collection(SarimWebSchema.COL_DELETIONS).document(d.id)
           val expiresMs = if (d.expiresAt > 0L) d.expiresAt else (d.deletedAt + SarimWebSchema.TOMBSTONE_EXPIRY_MS)
           val payload = linkedMapOf<String, Any>(
             "id" to d.id,
             "recordId" to d.recordId,
             "collection" to d.collection,
             "recordType" to d.recordType,
-            "deletedAt" to Timestamp(Date(d.deletedAt)),
-            "expiresAt" to Timestamp(Date(expiresMs)),
+            "deletedAt" to GatewayTimestamp(d.deletedAt),
+            "expiresAt" to GatewayTimestamp(expiresMs),
             "tombstoned_at" to d.deletedAt,
             "deleted_by" to d.deletedBy.ifBlank { "Admin" },
             "deletion_version" to d.deletionVersion.ifBlank { "2.0" },
@@ -1889,15 +2053,13 @@ class FirebaseSyncManager(
               payload["snapshot"] = snapMap
             }
           }
-          batch.set(delRef, payload, SetOptions.merge())
+          ops += GatewayBatchOp.Set("users/$rootUid/${SarimWebSchema.COL_DELETIONS}/${d.id}", payload, merge = true)
           if (d.collection.isNotBlank() && d.collection != "unknown" && d.collection !in singletonCollections) {
-            batch.delete(
-              db.collection("users").document(rootUid).collection(d.collection).document(d.recordId)
-            )
+            ops += GatewayBatchOp.Delete("users/$rootUid/${d.collection}/${d.recordId}")
           }
           count++
         }
-        batch.commit().await()
+        gateway.commitBatch(ops)
       }
       recordQuota(writes = count * 2)
       Result.success(count)
@@ -1926,6 +2088,7 @@ class FirebaseSyncManager(
       return Result.failure(e)
     }
     if (op.collection.isBlank() || op.docId.isBlank()) return Result.success(Unit)
+    val selfUser = currentSyncUser()
     if (isGated) {
       if (!SarimWebSchema.isGatedCollection(op.collection)) {
         // Non-admins cannot write to admin-only singletons (stores/formulas/daily_ledger/settings/deletions).
@@ -1946,56 +2109,53 @@ class FirebaseSyncManager(
             isEdit = isEdit,
           )
         ),
-        whoUid = whoUid.ifBlank { auth.currentUser?.uid.orEmpty() },
-        whoName = whoName.ifBlank { auth.currentUser?.displayName.orEmpty() },
-        whoEmail = whoEmail.ifBlank { auth.currentUser?.email.orEmpty() },
+        whoUid = whoUid.ifBlank { selfUser?.uid.orEmpty() },
+        whoName = whoName.ifBlank { selfUser?.displayName.orEmpty() },
+        whoEmail = whoEmail.ifBlank { selfUser?.email.orEmpty() },
       ).map { Unit }
     }
 
-    val docRef = db.collection("users").document(rootUid)
-      .collection(op.collection).document(op.docId)
+    val docPath = "users/$rootUid/${op.collection}/${op.docId}"
     return try {
-      when (op.action) {
-        "delete" -> {
-          docRef.delete().await()
-        }
+      val batchOp = when (op.action) {
+        "delete" -> GatewayBatchOp.Delete(docPath)
         else -> {
           val rawMap = if (!op.payload.isNullOrBlank()) {
-            SarimWebSchema.jsonObjectToMap(JSONObject(op.payload)).toFirestoreMergePayload()
+            SarimWebSchema.jsonObjectToMap(JSONObject(op.payload)).toGatewayMergePayload()
           } else {
             mutableMapOf()
           }
           if (!rawMap.containsKey("updatedAt")) {
-            rawMap["updatedAt"] = FieldValue.serverTimestamp()
+            rawMap["updatedAt"] = GatewayServerTimestamp
           }
-          docRef.set(rawMap, SetOptions.merge()).await()
+          GatewayBatchOp.Set(docPath, rawMap, merge = true)
         }
       }
+      gateway.commitBatch(listOf(batchOp))
       recordQuota(writes = 1)
       Result.success(Unit)
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      handleFirestoreError(e, OperationType.WRITE, "users/$rootUid/${op.collection}/${op.docId}")
+      handleFirestoreError(e, OperationType.WRITE, docPath)
       Result.failure(e)
     }
   }
 
   override suspend fun fetchLiveDatabaseDiagnostics(wsUid: String): Result<LiveFirestoreDiagnostics> {
-    if (!isFirebaseConfigured || _auth?.currentUser == null || wsUid.isBlank()) {
+    if (!isFirebaseConfigured || currentSyncUser() == null || wsUid.isBlank()) {
       return Result.failure(IllegalStateException("Not authenticated"))
     }
     return try {
-      val userRef = db.collection("users").document(wsUid)
       val colCounts = linkedMapOf<String, Int>()
       val cols = SarimWebSchema.RECORD_COLLECTIONS + listOf(SarimWebSchema.COL_DELETIONS, SarimWebSchema.COL_PHOTOS)
       var totalReads = 0
       cols.forEach { colName ->
-        val snap = runCatching { userRef.collection(colName).get(Source.SERVER).await() }.getOrNull()
-        if (snap != null) {
-          val count = snap.documents.count { doc -> !SarimWebSchema.bool(doc.data?.get("_placeholder")) }
+        val raw = runCatching { gateway.listCollection("users/$wsUid/$colName") }.getOrNull()
+        if (raw != null) {
+          val count = raw.count { (_, data) -> !SarimWebSchema.bool(data["_placeholder"]) }
           colCounts[colName] = count
-          totalReads += snap.size().coerceAtLeast(1)
+          totalReads += raw.size.coerceAtLeast(1)
         }
       }
 
@@ -2010,16 +2170,15 @@ class FirebaseSyncManager(
       )
       val cfgStates = linkedMapOf<String, LiveConfigDocCloudState>()
       configPaths.forEach { p ->
-        val parts = p.split("/")
-        val snap = runCatching { userRef.collection(parts[0]).document(parts[1]).get(Source.SERVER).await() }.getOrNull()
+        val snap = runCatching { gateway.getDocument("users/$wsUid/$p") }.getOrNull()
         totalReads += 1
-        if (snap != null && snap.exists()) {
-          val data = snap.data ?: emptyMap()
+        if (snap != null && snap.exists) {
+          val data = snap.data
           val previews = data.entries.associate { (k, v) ->
             k to when (v) {
               is List<*> -> "${v.size} item(s)"
               is Map<*, *> -> "${v.size} key(s)"
-              else -> v?.toString()?.take(36) ?: ""
+              else -> v.toString().take(36)
             }
           }
           cfgStates[p] = LiveConfigDocCloudState(
@@ -2051,7 +2210,7 @@ class FirebaseSyncManager(
 
   override fun stopRealtimeListeners() {
     synchronized(listenerLock) {
-      activeListeners.forEach { reg -> runCatching { reg.remove() } }
+      activeListeners.forEach { reg -> runCatching { reg.invoke() } }
       activeListeners.clear()
     }
   }
@@ -2067,9 +2226,7 @@ class FirebaseSyncManager(
     stopRealtimeListeners()
     if (!isFirebaseConfigured || selfUid.isBlank() || wsUid.isBlank()) return
 
-    val regs = mutableListOf<ListenerRegistration>()
-    val selfRef = db.collection("users").document(selfUid)
-    val userRef = db.collection("users").document(wsUid)
+    val regs = mutableListOf<() -> Unit>()
     val sharedRoot = selfUid == wsUid
 
     fun handlePing(data: Map<String, Any?>, hasPendingWrites: Boolean, fromCache: Boolean) {
@@ -2086,31 +2243,31 @@ class FirebaseSyncManager(
     }
 
     // 1. Self doc watch (account removal, suspension, forceLogout, live role updates)
-    regs += selfRef.addSnapshotListener { snap, err ->
+    regs += gateway.listenDocument("users/$selfUid") { snap, err ->
       if (err != null) {
-        Log.w("SarimSync", "self listener error: ${err.code} ${err.message}")
-        return@addSnapshotListener
+        Log.w("SarimSync", "self listener error: ${err.message}")
+        return@listenDocument
       }
-      if (snap == null) return@addSnapshotListener
-      if (!snap.exists()) {
-        if (!snap.metadata.isFromCache && callbacks.isCurrentlyOnline()) {
+      if (snap == null) return@listenDocument
+      if (!snap.exists) {
+        if (!snap.isFromCache && callbacks.isCurrentlyOnline()) {
           callbacks.onForceSignOut("Your account has been removed. Signing out…")
         }
-        return@addSnapshotListener
+        return@listenDocument
       }
-      val data = snap.data ?: emptyMap()
+      val data = snap.data
       val fl = data["forceLogout"] as? Map<*, *>
       val forceAt = fl?.get("at")?.let { SarimWebSchema.parseEpoch(it) } ?: 0L
       val sessionStart = callbacks.getSessionStartMillis()
       if (forceAt > 0L && sessionStart > 0L && forceAt > sessionStart) {
         callbacks.onForceSignOut("Your account access has been revoked. Signing out…")
-        return@addSnapshotListener
+        return@listenDocument
       }
       if (data["approved"] == false) {
         callbacks.onForceSignOut("Your account has been suspended. Signing out…")
-        return@addSnapshotListener
+        return@listenDocument
       }
-      if (!snap.metadata.isFromCache) {
+      if (!snap.isFromCache) {
         val updated = RolesHelper.accountInfoFromDoc(
           data = data,
           uid = selfUid,
@@ -2119,145 +2276,128 @@ class FirebaseSyncManager(
         callbacks.onSessionDocChanged(updated)
       }
       if (sharedRoot) {
-        handlePing(data, snap.metadata.hasPendingWrites(), snap.metadata.isFromCache)
+        handlePing(data, snap.hasPendingWrites, snap.isFromCache)
       }
     }
 
     // 2. Workspace root ping watch when member != owner
     if (!sharedRoot) {
-      regs += userRef.addSnapshotListener { snap, err ->
-        if (err != null || snap == null || !snap.exists()) return@addSnapshotListener
-        handlePing(snap.data ?: emptyMap(), snap.metadata.hasPendingWrites(), snap.metadata.isFromCache)
+      regs += gateway.listenDocument("users/$wsUid") { snap, err ->
+        if (err != null || snap == null || !snap.exists) return@listenDocument
+        handlePing(snap.data, snap.hasPendingWrites, snap.isFromCache)
       }
     }
 
     // 3. Pending / Approvals listener
     if (isGated) {
-      regs += userRef.collection(SarimWebSchema.COL_PENDING)
-        .whereEqualTo("submittedBy.uid", selfUid)
-        .addSnapshotListener { snap, err ->
-          if (err != null || snap == null || snap.metadata.isFromCache) return@addSnapshotListener
-          snap.documentChanges.forEach { ch ->
-            if (ch.type != DocumentChange.Type.REMOVED) {
-              val data = ch.document.data
-              SarimWebPullMappers.mapToApproval(ch.document.id, data)?.let { mapped ->
-                if (mapped.status == "APPROVED" || mapped.status == "DISCARDED") {
-                  callbacks.onOwnPendingResolved(mapped)
-                }
+      regs += gateway.listenCollection(
+        collectionPath = "users/$wsUid/${SarimWebSchema.COL_PENDING}",
+        whereField = "submittedBy.uid",
+        whereValue = selfUid,
+      ) { snap, err ->
+        if (err != null || snap == null || snap.isFromCache) return@listenCollection
+        snap.changes.forEach { ch ->
+          if (!ch.removed) {
+            SarimWebPullMappers.mapToApproval(ch.id, ch.data)?.let { mapped ->
+              if (mapped.status == "APPROVED" || mapped.status == "DISCARDED") {
+                callbacks.onOwnPendingResolved(mapped)
               }
             }
           }
         }
+      }
     } else if (isAdmin) {
-      regs += userRef.collection(SarimWebSchema.COL_PENDING)
-        .whereEqualTo("status", "pending")
-        .addSnapshotListener { snap, err ->
-          if (err != null || snap == null || snap.metadata.isFromCache) return@addSnapshotListener
-          val list = snap.documents.mapNotNull { doc ->
-            SarimWebPullMappers.mapToApproval(doc.id, doc.data ?: emptyMap())
-          }.sortedBy { it.createdAt }
-          callbacks.onAdminPendingSnapshot(list)
-        }
+      regs += gateway.listenCollection(
+        collectionPath = "users/$wsUid/${SarimWebSchema.COL_PENDING}",
+        whereField = "status",
+        whereValue = "pending",
+      ) { snap, err ->
+        if (err != null || snap == null || snap.isFromCache) return@listenCollection
+        val list = snap.docs.mapNotNull { (id, data) ->
+          SarimWebPullMappers.mapToApproval(id, data)
+        }.sortedBy { it.createdAt }
+        callbacks.onAdminPendingSnapshot(list)
+      }
     }
 
     // 4. Settings, Team & YearCloseSignal
-    regs += userRef.collection(SarimWebSchema.COL_SETTINGS).document("config")
-      .addSnapshotListener { doc, err ->
-        if (err != null || doc == null || !doc.exists() || doc.metadata.hasPendingWrites() || doc.metadata.isFromCache) return@addSnapshotListener
-        doc.data?.let { callbacks.onSettingsConfigDoc(it) }
-      }
+    regs += gateway.listenDocument("users/$wsUid/${SarimWebSchema.COL_SETTINGS}/config") { doc, err ->
+      if (err != null || doc == null || !doc.exists || doc.hasPendingWrites || doc.isFromCache) return@listenDocument
+      callbacks.onSettingsConfigDoc(doc.data)
+    }
 
-    regs += userRef.collection(SarimWebSchema.COL_SETTINGS).document("team")
-      .addSnapshotListener { doc, err ->
-        if (err != null || doc == null || !doc.exists() || doc.metadata.hasPendingWrites() || doc.metadata.isFromCache) return@addSnapshotListener
-        doc.data?.let { callbacks.onTeamDoc(it) }
-      }
+    regs += gateway.listenDocument("users/$wsUid/${SarimWebSchema.COL_SETTINGS}/team") { doc, err ->
+      if (err != null || doc == null || !doc.exists || doc.hasPendingWrites || doc.isFromCache) return@listenDocument
+      callbacks.onTeamDoc(doc.data)
+    }
 
-    regs += userRef.collection(SarimWebSchema.COL_SETTINGS).document("yearCloseSignal")
-      .addSnapshotListener { doc, err ->
-        if (err != null || doc == null || !doc.exists() || doc.metadata.hasPendingWrites() || doc.metadata.isFromCache) return@addSnapshotListener
-        doc.data?.let { callbacks.onYearCloseSignal(it) }
-      }
+    regs += gateway.listenDocument("users/$wsUid/${SarimWebSchema.COL_SETTINGS}/yearCloseSignal") { doc, err ->
+      if (err != null || doc == null || !doc.exists || doc.hasPendingWrites || doc.isFromCache) return@listenDocument
+      callbacks.onYearCloseSignal(doc.data)
+    }
 
     // 5. Singleton collections: stores, formulas, daily_ledger, categories
-    regs += userRef.collection(SarimWebSchema.COL_STORES).document("list")
-      .addSnapshotListener { doc, err ->
-        if (err != null || doc == null || !doc.exists() || doc.metadata.hasPendingWrites() || doc.metadata.isFromCache) return@addSnapshotListener
-        doc.data?.let { callbacks.onStoresDoc(it) }
-      }
+    regs += gateway.listenDocument("users/$wsUid/${SarimWebSchema.COL_STORES}/list") { doc, err ->
+      if (err != null || doc == null || !doc.exists || doc.hasPendingWrites || doc.isFromCache) return@listenDocument
+      callbacks.onStoresDoc(doc.data)
+    }
 
-    regs += userRef.collection(SarimWebSchema.COL_FORMULAS).document("config")
-      .addSnapshotListener { doc, err ->
-        if (err != null || doc == null || !doc.exists() || doc.metadata.hasPendingWrites() || doc.metadata.isFromCache) return@addSnapshotListener
-        doc.data?.let { callbacks.onFormulasDoc(it) }
-      }
+    regs += gateway.listenDocument("users/$wsUid/${SarimWebSchema.COL_FORMULAS}/config") { doc, err ->
+      if (err != null || doc == null || !doc.exists || doc.hasPendingWrites || doc.isFromCache) return@listenDocument
+      callbacks.onFormulasDoc(doc.data)
+    }
 
-    regs += userRef.collection(SarimWebSchema.COL_DAILY_LEDGER).document("entries")
-      .addSnapshotListener { doc, err ->
-        if (err != null || doc == null || !doc.exists() || doc.metadata.hasPendingWrites() || doc.metadata.isFromCache) return@addSnapshotListener
-        doc.data?.let { callbacks.onDailyLedgerDoc(it) }
-      }
+    regs += gateway.listenDocument("users/$wsUid/${SarimWebSchema.COL_DAILY_LEDGER}/entries") { doc, err ->
+      if (err != null || doc == null || !doc.exists || doc.hasPendingWrites || doc.isFromCache) return@listenDocument
+      callbacks.onDailyLedgerDoc(doc.data)
+    }
 
     listOf(
       SarimWebSchema.COL_CATEGORIES,
       SarimWebSchema.COL_FIELD_EXP_CATS,
       SarimWebSchema.COL_COMM_CATS,
     ).forEach { catCol ->
-      regs += userRef.collection(catCol).document("list")
-        .addSnapshotListener { doc, err ->
-          if (err != null || doc == null || !doc.exists() || doc.metadata.hasPendingWrites() || doc.metadata.isFromCache) return@addSnapshotListener
-          doc.data?.let { callbacks.onCategoryDoc(catCol, it) }
-        }
+      regs += gateway.listenDocument("users/$wsUid/$catCol/list") { doc, err ->
+        if (err != null || doc == null || !doc.exists || doc.hasPendingWrites || doc.isFromCache) return@listenDocument
+        callbacks.onCategoryDoc(catCol, doc.data)
+      }
     }
 
     // 6. Deletions & Photos
-    regs += userRef.collection(SarimWebSchema.COL_DELETIONS)
-      .addSnapshotListener { snap, err ->
-        if (err != null || snap == null || snap.metadata.hasPendingWrites() || snap.metadata.isFromCache) return@addSnapshotListener
-        val upserts = mutableListOf<Pair<String, Map<String, Any>>>()
-        val removedIds = mutableListOf<String>()
-        snap.documentChanges.forEach { ch ->
-          val doc = ch.document
-          if (ch.type == DocumentChange.Type.REMOVED) {
-            removedIds += doc.id
-          } else {
-            val d = doc.data
-            if (!SarimWebSchema.bool(d["_placeholder"])) {
-              upserts += doc.id to d
-            }
-          }
-        }
-        if (upserts.isNotEmpty() || removedIds.isNotEmpty()) {
-          callbacks.onDeletionsSnapshot(upserts, removedIds)
+    regs += gateway.listenCollection("users/$wsUid/${SarimWebSchema.COL_DELETIONS}") { snap, err ->
+      if (err != null || snap == null || snap.hasPendingWrites || snap.isFromCache) return@listenCollection
+      val upserts = mutableListOf<Pair<String, Map<String, Any>>>()
+      val removedIds = mutableListOf<String>()
+      snap.changes.forEach { ch ->
+        if (ch.removed) {
+          removedIds += ch.id
+        } else if (!SarimWebSchema.bool(ch.data["_placeholder"])) {
+          upserts += ch.id to ch.data
         }
       }
+      if (upserts.isNotEmpty() || removedIds.isNotEmpty()) {
+        callbacks.onDeletionsSnapshot(upserts, removedIds)
+      }
+    }
 
-    regs += userRef.collection(SarimWebSchema.COL_PHOTOS)
-      .addSnapshotListener { snap, err ->
-        if (err != null || snap == null || snap.metadata.hasPendingWrites() || snap.metadata.isFromCache) return@addSnapshotListener
-        val upserts = snap.documentChanges.mapNotNull { ch ->
-          if (ch.type == DocumentChange.Type.REMOVED) null
-          else ch.document.id to ch.document.data
-        }
-        if (upserts.isNotEmpty()) {
-          callbacks.onPhotosSnapshot(upserts)
-        }
+    regs += gateway.listenCollection("users/$wsUid/${SarimWebSchema.COL_PHOTOS}") { snap, err ->
+      if (err != null || snap == null || snap.hasPendingWrites || snap.isFromCache) return@listenCollection
+      val upserts = snap.changes.mapNotNull { ch ->
+        if (ch.removed) null else ch.id to ch.data
       }
+      if (upserts.isNotEmpty()) {
+        callbacks.onPhotosSnapshot(upserts)
+      }
+    }
 
     // 7. Record Collections incremental snapshots
     SarimWebSchema.RECORD_COLLECTIONS.forEach { col ->
-      regs += userRef.collection(col)
-        .addSnapshotListener { snap, err ->
-          if (err != null || snap == null || snap.metadata.hasPendingWrites() || snap.metadata.isFromCache) return@addSnapshotListener
-          val docs = snap.documents.mapNotNull { d ->
-            val data = d.data ?: return@mapNotNull null
-            if (SarimWebSchema.bool(data["_placeholder"])) null else d.id to data
-          }
-          val removed = snap.documentChanges
-            .filter { it.type == DocumentChange.Type.REMOVED }
-            .map { it.document.id }
-          callbacks.onRecordCollectionSnapshot(col, docs, removed)
-        }
+      regs += gateway.listenCollection("users/$wsUid/$col") { snap, err ->
+        if (err != null || snap == null || snap.hasPendingWrites || snap.isFromCache) return@listenCollection
+        val docs = snap.docs.filter { (_, data) -> !SarimWebSchema.bool(data["_placeholder"]) }
+        val removed = snap.changes.filter { it.removed }.map { it.id }
+        callbacks.onRecordCollectionSnapshot(col, docs, removed)
+      }
     }
 
     synchronized(listenerLock) {

@@ -42,35 +42,36 @@ Naswar dealer ledger app: customers, sales, production, payments, factory/store 
 **Verdict: not identical.** All screens, navigation, theme, view model, database, sync *logic* and statement/report text live in `shared` and behave the same on both. The differences below are platform glue or known gaps. Update this table whenever either side changes.
 
 ### Shared (one implementation)
-UI, tabs, navigation, theme (WCAG AA tested), `SarimViewModel`, Room schema/DAO, repositories, `StatementTextBuilder`, `ApprovalGrouping`, `RecycleBinScope`, `RemoteActivity*`, fonts and brand logo (single copy in `app/src/main/res`).
+UI, tabs, navigation, theme (WCAG AA tested), `SarimViewModel`, Room schema/DAO, repositories, `StatementTextBuilder`, `StatementPdfLayoutBuilder` & `InvoiceDrawLayoutBuilder` (shared platform-neutral draw-command lists for statements, reports, and day invoices), `ApprovalGrouping`, `RecycleBinScope`, `RemoteActivity*`, fonts and brand logo (single copy in `app/src/main/res`).
 
 ### Different implementation, same behaviour
 | Feature | Android | Desktop |
 | --- | --- | --- |
 | App lock | Biometric prompt | Account-password prompt (`rememberSplashUnlockController`) |
+| Cloud backend & auth | `FirebaseSyncManager` (Firebase SDK + `AndroidFirebaseGateway`) | `DesktopFirebaseCloudBackend` (Firebase Auth/Firestore REST; shared `CloudBackendContractSuite` verified) |
 | Notifications | FCM push + local | Tray pop-ups while the app runs |
 | Background sync | WorkManager, 15 min, app closed | Timer, 2 min, only while the app runs |
 | Realtime updates | Firestore snapshot listeners | 4-second polling |
 | Photos | In-app camera (CameraX) or gallery | File picker (up to 6), same 1280 px JPEG compression |
-| PDF export | `StatementPdf` / `PdfExporter` (Android canvas) | `DesktopPdfWriter` (separate renderer, shared totals only) |
+| PDF & invoice export | `StatementPdf` / `StatementShare` (executes shared `PdfDocumentLayout` on `PdfDocument` / `Canvas`) | `DesktopPdfWriter` / `DesktopPlatform` (executes same shared `PdfDocumentLayout` via `Graphics2D`; `PdfLayoutParityContractSuite` verified) |
 | Share | Share sheet / WhatsApp intent | Saved to `~/.sarim/exports`, `wa.me` link |
 | Back / reset link | System back, intent link | `Esc`, paste-reset-link hook |
 | Open backup | "Open with" intent | Command-line argument |
-| Rep map | `RepOsmMapCard` | `DesktopOsmMapCard` (same OSM tiles) |
+| Location & route pins | Device GPS/Network (`LocationHelper`) + `Geocoder` + shared `SarimOsmMapCard` route pins | IP geolocation + OSM Nominatim reverse geocoding (`DesktopLocationProvider`) with clear `Approximate (IP)` UI badge + shared `SarimOsmMapCard` route pins (`DesktopLocationAndRoutePinsTest` verified) |
 
 ### Known gaps (not equal today)
-1. **Location:** desktop `currentLocationOrNull()` returns `null` and the address locator asks the user to type it; GPS route pins are Android-only.
-2. **Google sign-in:** Android only; desktop is email and password.
-3. **Server push when the app is closed:** Android only (desktop `registerPushToken` is a no-op).
-4. **Haptics:** Android only (no hardware on desktop).
-5. **Duplicated backends:** `FirebaseSyncManager` (Android SDK) and `DesktopFirebaseCloudBackend` (REST) are separate implementations of `CloudBackend`; they can drift. 35 shared methods match by name, behaviour is not contract-tested.
-6. **Duplicated PDF renderers** (see table): layout changes must be made twice.
-7. **Not verified:** pixel-level visual parity and window/keyboard behaviour (no screenshot tests).
+1. **Google sign-in:** Android only; desktop is email and password.
+2. **Server push when the app is closed:** Android only (desktop `registerPushToken` is a no-op).
+3. **Haptics:** Android only (no hardware on desktop).
+4. **Precision of desktop location:** Desktop resolves approximate ISP/city-level coordinates via IP geolocation + Nominatim (explicitly labeled `Approximate (IP)` in UI and never auto-confirming customer street GPS clusters).
+5. **Verified by contract & parity suites:** `FirebaseSyncManager` and `DesktopFirebaseCloudBackend` both pass `shared/src/contractTest/kotlin/com/example/contract/CloudBackendContractSuite.kt`. Statement, report, and day invoice layouts use shared `StatementPdfLayoutBuilder` and `InvoiceDrawLayoutBuilder`, and both `AndroidPdfLayoutParityTest` and `DesktopPdfLayoutParityTest` pass `PdfLayoutParityContractSuite` with identical page counts and extracted text content. Desktop IP location, Nominatim reverse geocoding, approximate labels, and route pins are verified in `DesktopLocationAndRoutePinsTest`.
+6. **Not verified:** pixel-level UI screenshot parity across light/dark themes and window/keyboard behaviour (screenshot suite pending).
 
 ### Rules to keep parity
 - Put new work in `shared` first; add a hook in `SarimPlatformUiHooks` or `SarimPlatform` only for true OS differences, and implement it on **both** platforms in the same PR.
-- Any change to `CloudBackend` behaviour must be mirrored in both backends and covered by a shared contract test.
-- CI must pass `:app` unit tests and `:shared:desktopTest :desktopApp:compileKotlin` before merging.
+- Any change to `CloudBackend` behaviour must be mirrored in both backends and covered by `CloudBackendContractSuite`.
+- Any change to PDF/statement/report/invoice layout must happen in `StatementPdfLayoutBuilder` / `InvoiceDrawLayoutBuilder` (`shared`) and stay verified by `PdfLayoutParityContractSuite`.
+- CI must pass `:app` unit tests and `:shared:desktopTest :desktopApp:compileKotlin :desktopApp:test` before merging.
 
 ## CI
 

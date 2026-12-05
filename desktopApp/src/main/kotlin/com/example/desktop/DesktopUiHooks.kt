@@ -87,8 +87,10 @@ fun installDesktopPlatformUiHooks(
   home: File = File(System.getProperty("user.home"), ".sarim"),
   prefs: DesktopPrefs? = null,
   cloud: DesktopFirebaseCloudBackend? = null,
+  locationProvider: DesktopLocationProvider = DesktopLocationProvider(),
 ) {
   SarimPlatformUiHooks.showHeaderBackButton = true
+  SarimPlatformUiHooks.locationIsApproximate = true
 
   SarimPlatformUiHooks.platformBackHandler = { enabled, onBack ->
     val entry = remember { DesktopBackEntry(enabled, onBack) }
@@ -282,7 +284,17 @@ fun installDesktopPlatformUiHooks(
 
   SarimPlatformUiHooks.rememberLocationSaveRunner = { { after -> after() } }
   SarimPlatformUiHooks.rememberAddressLocator = { onResult ->
-    { onResult(null, "GPS address lookup is available on mobile devices; enter address manually.") }
+    val scope = rememberCoroutineScope()
+    val currentOnResult by rememberUpdatedState(onResult)
+    remember(locationProvider) {
+      {
+        scope.launch {
+          currentOnResult(null, "Locating approximate address via IP & OpenStreetMap...")
+          val lookup = locationProvider.locateApproximateAddress()
+          currentOnResult(lookup.address, lookup.statusMessage)
+        }
+      }
+    }
   }
 
   SarimPlatformUiHooks.rememberBackupFilePicker = { onPicked, onError ->

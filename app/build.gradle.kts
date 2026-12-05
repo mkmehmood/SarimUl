@@ -63,6 +63,11 @@ android {
     buildConfig = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
+  sourceSets {
+    getByName("test") {
+      kotlin.srcDir("../shared/src/contractTest/kotlin")
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true

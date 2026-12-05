@@ -895,6 +895,9 @@ fun SarimRecordBottomSheet(
   extraActionLabel: String? = null,
   extraActionIcon: ImageVector? = null,
   onExtraAction: (() -> Unit)? = null,
+  secondaryActionLabel: String? = null,
+  secondaryActionIcon: ImageVector? = null,
+  onSecondaryAction: (() -> Unit)? = null,
   tone: HistoryTone? = null,
 ) {
   val palette = LocalSarimPalette.current
@@ -906,7 +909,9 @@ fun SarimRecordBottomSheet(
   val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
   val borderLine = lerp(palette.textPrimary.copy(alpha = 0.14f), toneColor, 0.28f)
   val maxSheetHeight = windowHeightDp() * 0.88f
-  val hasActions = onEdit != null || onDelete != null || (onExtraAction != null && extraActionLabel != null)
+  val hasActions = onEdit != null || onDelete != null ||
+    (onExtraAction != null && extraActionLabel != null) ||
+    (onSecondaryAction != null && secondaryActionLabel != null)
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
@@ -1052,34 +1057,92 @@ fun SarimRecordBottomSheet(
             .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 14.dp),
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            if (onDelete != null) {
-              HistorySheetButton(
-                text = deleteLabel,
-                kind = SheetButtonKind.DANGER,
-                onClick = { onDismiss(); onDelete() },
-                modifier = Modifier.weight(1f),
-              )
+          val hasExtra = onExtraAction != null && extraActionLabel != null
+          val hasSecondary = onSecondaryAction != null && secondaryActionLabel != null
+          if (hasExtra && hasSecondary) {
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                HistorySheetButton(
+                  text = secondaryActionLabel!!,
+                  kind = SheetButtonKind.SECONDARY,
+                  icon = secondaryActionIcon,
+                  onClick = { onDismiss(); onSecondaryAction!!() },
+                  modifier = Modifier.weight(1f).testTag("sheet_secondary_action_btn"),
+                )
+                HistorySheetButton(
+                  text = extraActionLabel!!,
+                  kind = SheetButtonKind.SECONDARY,
+                  icon = extraActionIcon,
+                  onClick = { onDismiss(); onExtraAction!!() },
+                  modifier = Modifier.weight(1f).testTag("sheet_extra_action_btn"),
+                )
+              }
+              if (onDelete != null || onEdit != null) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  if (onDelete != null) {
+                    HistorySheetButton(
+                      text = deleteLabel,
+                      kind = SheetButtonKind.DANGER,
+                      onClick = { onDismiss(); onDelete() },
+                      modifier = Modifier.weight(1f),
+                    )
+                  }
+                  if (onEdit != null) {
+                    HistorySheetButton(
+                      text = editLabel,
+                      kind = SheetButtonKind.PRIMARY,
+                      onClick = { onDismiss(); onEdit() },
+                      modifier = Modifier.weight(2f),
+                    )
+                  }
+                }
+              }
             }
-            if (onExtraAction != null && extraActionLabel != null) {
-              HistorySheetButton(
-                text = extraActionLabel,
-                kind = SheetButtonKind.SECONDARY,
-                icon = extraActionIcon,
-                onClick = { onDismiss(); onExtraAction() },
-                modifier = Modifier.weight(1.4f),
-              )
-            }
-            if (onEdit != null) {
-              HistorySheetButton(
-                text = editLabel,
-                kind = SheetButtonKind.PRIMARY,
-                onClick = { onDismiss(); onEdit() },
-                modifier = Modifier.weight(3f),
-              )
+          } else {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              if (onDelete != null) {
+                HistorySheetButton(
+                  text = deleteLabel,
+                  kind = SheetButtonKind.DANGER,
+                  onClick = { onDismiss(); onDelete() },
+                  modifier = Modifier.weight(1f),
+                )
+              }
+              if (hasSecondary) {
+                HistorySheetButton(
+                  text = secondaryActionLabel!!,
+                  kind = SheetButtonKind.SECONDARY,
+                  icon = secondaryActionIcon,
+                  onClick = { onDismiss(); onSecondaryAction!!() },
+                  modifier = Modifier.weight(1.4f).testTag("sheet_secondary_action_btn"),
+                )
+              }
+              if (hasExtra) {
+                HistorySheetButton(
+                  text = extraActionLabel!!,
+                  kind = SheetButtonKind.SECONDARY,
+                  icon = extraActionIcon,
+                  onClick = { onDismiss(); onExtraAction!!() },
+                  modifier = Modifier.weight(1.4f).testTag("sheet_extra_action_btn"),
+                )
+              }
+              if (onEdit != null) {
+                HistorySheetButton(
+                  text = editLabel,
+                  kind = SheetButtonKind.PRIMARY,
+                  onClick = { onDismiss(); onEdit() },
+                  modifier = Modifier.weight(3f),
+                )
+              }
             }
           }
         }

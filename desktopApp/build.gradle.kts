@@ -14,7 +14,13 @@ dependencies {
   implementation(libs.kotlinx.coroutines.swing)
   implementation(libs.org.json)
   testImplementation(kotlin("test"))
+  testImplementation(libs.junit)
+  testImplementation(libs.androidx.sqlite.bundled)
   testImplementation(libs.kotlinx.coroutines.test)
+}
+
+sourceSets.test {
+  kotlin.srcDir("../shared/src/contractTest/kotlin")
 }
 
 tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") {

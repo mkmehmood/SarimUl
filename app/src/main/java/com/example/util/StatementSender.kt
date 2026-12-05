@@ -9,31 +9,8 @@ import android.content.Context
  * Returns an error message, or null when the share sheet / app was opened.
  */
 object StatementSender {
-  /** Builds the web-layout statement PDF for [spec]. */
-  fun createPdf(context: Context, spec: StatementSpec, fileBase: String, now: Long): Result<java.io.File> {
-    val isEntity = spec.kind == StatementKind.ENTITY
-    val columns = StatementLayout.columnsFor(spec.kind)
-    val rows = StatementLayout.rowsFor(spec)
-    return StatementPdf.create(
-      context,
-      StatementPdfSpec(
-        fileBaseName = fileBase,
-        title = spec.kind.pdfTitle,
-        rangeLabel = spec.rangeLabel,
-        accent = spec.accent ?: StatementLayout.accentRgb(spec.kind),
-        infoLeft = spec.infoLeft.ifEmpty { listOfNotNull("Name" to spec.name, spec.phone.takeIf { it.isNotBlank() }?.let { "Phone" to it }) },
-        infoRight = spec.infoRight,
-        generated = SarimFormat.formatDate(now),
-        footerStamp = "${SarimFormat.formatDate(now)} at ${SarimFormat.formatClock(now)}",
-        sectionLabel = if (isEntity) "PAYMENT TRANSACTIONS" else "INDIVIDUAL TRANSACTIONS",
-        columns = columns,
-        rows = rows,
-        openingRow = spec.hasPrior,
-        totals = spec.totals,
-        emptyText = if (isEntity) "No payment transactions recorded for this period." else "No sales recorded for this period.",
-      ),
-    )
-  }
+  fun createPdf(context: Context, spec: StatementSpec, fileBase: String, now: Long): Result<java.io.File> =
+    StatementPdf.create(context, StatementPdfSpec.forStatement(spec, fileBase, now))
 
   fun send(context: Context, spec: StatementSpec, format: String): String? {
     val now = System.currentTimeMillis()

@@ -61,6 +61,14 @@ object SarimDatabaseProvider {
       }
     }
 
+    val MIGRATION_8_9 = object : Migration(8, 9) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE sales ADD COLUMN creditReceivedDate TEXT")
+        db.execSQL("ALTER TABLE sales ADD COLUMN creditReceivedTime TEXT")
+        db.execSQL("ALTER TABLE sales ADD COLUMN creditReceivedManually INTEGER NOT NULL DEFAULT 0")
+      }
+    }
+
     @Volatile private var INSTANCE: SarimDatabase? = null
 
     fun getInstance(context: Context): SarimDatabase {
@@ -70,7 +78,7 @@ object SarimDatabaseProvider {
           SarimDatabase::class.java,
           "naswar_dealers.sqlite",
         )
-          .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+          .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
           .fallbackToDestructiveMigration(true)
           .build()
           .also { INSTANCE = it }

@@ -61,7 +61,8 @@ fun main(args: Array<String>) {
     }.getOrNull()
   }
   application {
-    val platform = remember { DesktopPlatform() }
+    val locationProvider = remember { DesktopLocationProvider() }
+    val platform = remember(locationProvider) { DesktopPlatform(locationProvider = locationProvider) }
     val prefs = remember { DesktopPrefs() }
     val cloud = remember(platform, prefs) {
       DesktopFirebaseCloudBackend(
@@ -74,7 +75,7 @@ fun main(args: Array<String>) {
       )
     }
     val viewModel = remember {
-      installDesktopPlatformUiHooks(prefs = prefs, cloud = cloud)
+      installDesktopPlatformUiHooks(prefs = prefs, cloud = cloud, locationProvider = locationProvider)
       SarimViewModel(
         SarimDependencies(
           dao = DesktopDatabase.getInstance().dao(),

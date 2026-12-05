@@ -1,8 +1,11 @@
 package com.example
 
+import com.example.data.backup.SarimBackupService
 import com.example.data.local.*
+import com.example.data.model.LineItemBreakdown
 import com.example.data.remote.*
 import com.example.data.repository.RecycleBinRecord
+import com.example.data.repository.SarimLinkEngine
 import com.example.data.repository.SarimMixCalcRecords
 import com.example.data.repository.SarimRepository
 import com.example.data.repository.SarimSyncAndBackupRepository
@@ -578,6 +581,246 @@ class SarimCompleteKeyDeletionAuditTest {
     assertTrue(dao.getAllExpenses().any { it.id == "exp_recent" && it.isDeleted })
     assertEquals("data:image/jpeg;base64,RECENT_PHOTO", safeReader.getAllPhotosOnce().first { it.photoKey == recentPhotoKey }.data)
     assertTrue(dao.getAllDeletions().any { it.id == "exp_recent" })
+  }
+
+  @Test
+  fun settlementCategoryLifecycle_prunesOnDeleteEditExpiryAndForeverDelete_andRestoresFromRecycleBin() = runBlocking {
+    val now = 10_000_000_000L
+    // Seed a saved settlement using custom field expense & commission categories (plus default "Fuel")
+    val settlement = CalculatorSettlementEntity(
+      id = "calc_cat_1",
+      repName = "Ali",
+      fromDateEpoch = now,
+      toDateEpoch = now,
+      dateEpoch = now,
+      totalSoldKg = 10.0,
+      returnedKg = 0.0,
+      expiredKg = 0.0,
+      sharedDeductionKg = 0.0,
+      netSoldKg = 10.0,
+      creditSalesQty = 0.0,
+      commissionPerUnit = 5.0,
+      commissionPaid = 50.0,
+      commissionItemsJson = JsonCodecs.encodeLineItems(listOf(LineItemBreakdown("Bonus Tier 1", 50.0))),
+      recoveredCredit = 0.0,
+      fieldExpenses = 300.0,
+      expenseItemsJson = JsonCodecs.encodeLineItems(
+        listOf(
+          LineItemBreakdown("Fuel", 100.0),
+          LineItemBreakdown("Highway Toll Custom", 200.0),
+        )
+      ),
+      receivedCash = 3000.0,
+      expectedCash = 3000.0,
+      status = "OK",
+      statusDiff = 0.0,
+      grossCommission = 50.0,
+      commissionPayable = 0.0,
+      totalCost = 2000.0,
+      grossRevenue = 3350.0,
+      netProfit = 1000.0,
+      creditIssuedValue = 0.0,
+      createdAt = now,
+      updatedAt = now,
+    )
+    repo.saveCalculatorSettlement(settlement)
+
+    suspend fun kvList(key: String): List<String> =
+      JsonCodecs.decodeNamedStrings(dao.getKvByUserKey(key)?.value ?: "[]")
+
+    assertTrue("Highway Toll Custom" in kvList(SarimWebSchema.COL_FIELD_EXP_CATS))
+    assertTrue("Fuel" in kvList(SarimWebSchema.COL_FIELD_EXP_CATS))
+    assertTrue("Bonus Tier 1" in kvList(SarimWebSchema.COL_COMM_CATS))
+
+    // Soft-delete prunes custom settlement categories from KV while keeping defaults
+    repo.deleteSettlement(settlement.id)
+    assertFalse("Highway Toll Custom" in kvList(SarimWebSchema.COL_FIELD_EXP_CATS))
+    assertTrue("Fuel" in kvList(SarimWebSchema.COL_FIELD_EXP_CATS))
+    assertFalse("Bonus Tier 1" in kvList(SarimWebSchema.COL_COMM_CATS))
+
+    // Stale remote category doc push must not resurrect deleted settlement's custom category
+    val newerTs = now + 20_000L
+    dao.deleteKv("${SarimWebSchema.COL_FIELD_EXP_CATS}_dirty")
+    dao.deleteKv("${SarimWebSchema.COL_COMM_CATS}_dirty")
+    syncRepo.applyRemoteCategoryDoc(
+      catCol = SarimWebSchema.COL_FIELD_EXP_CATS,
+      doc = mapOf(
+        SarimWebSchema.COL_FIELD_EXP_CATS to listOf("Fuel", "Highway Toll Custom"),
+        "${SarimWebSchema.COL_FIELD_EXP_CATS}_timestamp" to newerTs,
+      ),
+      now = newerTs,
+    )
+    syncRepo.applyRemoteCategoryDoc(
+      catCol = SarimWebSchema.COL_COMM_CATS,
+      doc = mapOf(
+        SarimWebSchema.COL_COMM_CATS to listOf("Standard Commission", "Bonus Tier 1"),
+        "${SarimWebSchema.COL_COMM_CATS}_timestamp" to newerTs,
+      ),
+      now = newerTs,
+    )
+    assertFalse("Highway Toll Custom" in kvList(SarimWebSchema.COL_FIELD_EXP_CATS))
+    assertFalse("Bonus Tier 1" in kvList(SarimWebSchema.COL_COMM_CATS))
+
+    // Restoring from Recycle Bin recovers the settlement AND its custom categories
+    val binItem = syncRepo.getRecycleBinItems().first { it.id == settlement.id }
+    syncRepo.restoreRecycleItem(binItem)
+    assertTrue(dao.getAllSettlements().any { it.id == settlement.id && !it.isDeleted })
+    assertTrue("Highway Toll Custom" in kvList(SarimWebSchema.COL_FIELD_EXP_CATS))
+    assertTrue("Bonus Tier 1" in kvList(SarimWebSchema.COL_COMM_CATS))
+
+    // Forever delete permanently strips the custom categories from KV and marks dirty
+    repo.deleteSettlement(settlement.id)
+    val binAfterReDelete = syncRepo.getRecycleBinItems().first { it.id == settlement.id }
+    syncRepo.deleteForeverRecycleItem(binAfterReDelete)
+    assertTrue(dao.getAllSettlements().none { it.id == settlement.id })
+    assertFalse("Highway Toll Custom" in kvList(SarimWebSchema.COL_FIELD_EXP_CATS))
+    assertFalse("Bonus Tier 1" in kvList(SarimWebSchema.COL_COMM_CATS))
+    assertNotNull(dao.getKvMetaByUserKey("${SarimWebSchema.COL_FIELD_EXP_CATS}_dirty"))
+    assertNotNull(dao.getKvMetaByUserKey("${SarimWebSchema.COL_COMM_CATS}_dirty"))
+
+    // 90-day expiry also prunes expired settlement categories
+    val expiredAt = now - SarimWebSchema.TOMBSTONE_EXPIRY_MS - 1_000L
+    dao.upsertSettlement(
+      settlement.copy(
+        id = "calc_expired_1",
+        expenseItemsJson = JsonCodecs.encodeLineItems(listOf(LineItemBreakdown("Expired Ferry", 100.0))),
+        commissionItemsJson = JsonCodecs.encodeLineItems(listOf(LineItemBreakdown("Expired Comm", 40.0))),
+        isDeleted = true,
+        deletedAt = expiredAt,
+        updatedAt = expiredAt,
+      )
+    )
+    repo.saveCategoryIfNew(SarimWebSchema.COL_FIELD_EXP_CATS, "Expired Ferry")
+    repo.saveCategoryIfNew(SarimWebSchema.COL_COMM_CATS, "Expired Comm")
+    syncRepo.purgeExpiredDeletesNow(now)
+    assertTrue(dao.getAllSettlements().none { it.id == "calc_expired_1" })
+    assertFalse("Expired Ferry" in kvList(SarimWebSchema.COL_FIELD_EXP_CATS))
+    assertFalse("Expired Comm" in kvList(SarimWebSchema.COL_COMM_CATS))
+  }
+
+  @Test
+  fun backupRestore_blocksResurrectionOfForeverDeletedStoresMixCalcsRecordsAndSoftDeletedPhotos() = runBlocking {
+    val now = System.currentTimeMillis()
+    val backupService = SarimBackupService(syncRepo, repo, dao, remote)
+
+    // 1. Create active data + photos, then export an encrypted backup BEFORE deletion
+    val expPhotoKey = "expense:exp_bak_1"
+    val expPhotoDocId = SarimWebSchema.photoDocId(expPhotoKey)
+    val custPhotoKey = "cust:bak customer"
+    val custPhotoDocId = SarimWebSchema.photoDocId(custPhotoKey)
+
+    dao.upsertStore(StoreEntity(storeKey = "st_bak_1", name = "BAK STORE", formulaId = "f_bak_1", salePricePerKg = 450.0, updatedAt = now))
+    dao.upsertFormula(FormulaEntity(id = "f_bak_1", name = "BAK FORMULA", updatedAt = now))
+    dao.upsertMixCalc(
+      SavedMixCalcEntity(
+        id = "mc_bak_1",
+        kind = SarimMixCalcRecords.KIND_BATCH,
+        name = "Bak Calc",
+        formulaId = "f_bak_1",
+        formulaName = "BAK FORMULA",
+        unit = "kg",
+        mode = "WEIGHT",
+        inputValue = 10.0,
+        summaryText = "10kg",
+        createdAt = now,
+        updatedAt = now,
+      )
+    )
+    dao.upsertExpense(ExpenseRecordEntity(id = "exp_bak_1", date = "2026-12-01", dateEpoch = now, name = "BakExp", category = "BakExp", amount = 500.0, createdAt = now, updatedAt = now))
+    dao.upsertPhoto(PhotoRecordEntity(photoKey = expPhotoKey, docId = expPhotoDocId, data = "data:image/jpeg;base64,EXP_BAK", deleted = false, updatedAt = now, syncPending = false))
+    dao.upsertCustomer(CustomerEntity(id = "cust_soft_bak", name = "Bak Customer", phone = "0300", updatedAt = now))
+    dao.upsertPhoto(PhotoRecordEntity(photoKey = custPhotoKey, docId = custPhotoDocId, data = "data:image/jpeg;base64,CUST_BAK", deleted = false, updatedAt = now, syncPending = false))
+
+    val encryptedOldBackup = backupService.createEncryptedBackup("admin@sarim.test", "secret123", "admin_1")
+
+    // 2. Forever-delete store, mix calc, and expense+photo; soft-delete customer+photo
+    syncRepo.deleteForeverRecycleItem(RecycleBinRecord("st_bak_1", "Settings / Stores", "Store", "st_bak_1", "", now, "STORE"))
+    syncRepo.deleteForeverRecycleItem(RecycleBinRecord("mc_bak_1", "Formula Store", "Calc", "mc_bak_1", "", now, "MIX_CALC"))
+    syncRepo.deleteForeverRecycleItem(RecycleBinRecord("exp_bak_1", "Payments Tab", "Exp", "exp_bak_1", "", now, "EXPENSE"))
+    repo.deleteCustomer("cust_soft_bak")
+
+    // Encrypted backup exported AFTER forever-delete must carry hard_deleted_ids in deleted[]
+    val postDeleteBackup = backupService.createEncryptedBackup("admin@sarim.test", "secret123", "admin_1")
+    val postDeletePreview = backupService.openBackup(postDeleteBackup, "admin@sarim.test", "secret123", "admin_1")
+    val deletedArr = postDeletePreview.json.optJSONArray("deleted")!!
+    val exportedDeletedIds = (0 until deletedArr.length()).map { deletedArr.getString(it) }.toSet()
+    assertTrue("st_bak_1" in exportedDeletedIds)
+    assertTrue("mc_bak_1" in exportedDeletedIds)
+    assertTrue("exp_bak_1" in exportedDeletedIds)
+    assertTrue(expPhotoDocId in exportedDeletedIds)
+    assertTrue("cust_soft_bak" in exportedDeletedIds)
+
+    // 3. Merge-restore the OLD pre-delete backup: must NOT resurrect any forever-deleted store/calc/expense/photo OR soft-deleted customer/photo
+    val oldPreview = backupService.openBackup(encryptedOldBackup, "admin@sarim.test", "secret123", "admin_1")
+    backupService.applyMergeRestore(oldPreview)
+
+    assertTrue("Forever-deleted store must not resurrect via merge-restore", dao.getAllStores().none { it.storeKey == "st_bak_1" })
+    assertTrue("Forever-deleted mixCalc must not resurrect via merge-restore", dao.getAllMixCalcs().none { it.id == "mc_bak_1" })
+    assertTrue("Forever-deleted expense must not resurrect via merge-restore", dao.getAllExpenses().none { it.id == "exp_bak_1" })
+    assertTrue("Forever-deleted expense photo must not resurrect via merge-restore", dao.getPhotoMetaAll().none { it.photoKey == expPhotoKey })
+    assertTrue("Soft-deleted customer must remain deleted after old backup merge", dao.getAllCustomers().first { it.id == "cust_soft_bak" }.isDeleted)
+    assertTrue("Soft-deleted customer photo must stay deleted after old backup merge", safeReader.getAllPhotosOnce().first { it.photoKey == custPhotoKey }.deleted)
+  }
+
+  @Test
+  fun remoteFullPullPurge_removesGoneDeletedRecordsAndRecomputesCustomerDebtWhenOnlySaleDeleted() = runBlocking {
+    val now = 25_000_000_000L
+
+    // Customer with Rs 1000 stored debt from a single credit sale
+    val cust = CustomerEntity(
+      id = "cust_debt_1",
+      name = "Zafar",
+      phone = "03001112222",
+      currentCredit = 1000.0,
+      totalQuantityKg = 5.0,
+      totalSaleValue = 1000.0,
+      totalReceived = 0.0,
+      createdAt = now,
+      updatedAt = now,
+    )
+    val sale = SaleTransactionEntity(
+      id = "sale_debt_1",
+      dateEpoch = now,
+      mode = "SALE",
+      customerId = cust.id,
+      customerName = cust.name,
+      repName = "",
+      storeKey = "st1",
+      storeName = "ST1",
+      quantityKg = 5.0,
+      pricePerKg = 200.0,
+      totalValue = 1000.0,
+      totalCost = 700.0,
+      profit = 300.0,
+      paymentType = "CREDIT",
+      amountReceived = 0.0,
+      createdAt = now,
+      updatedAt = now,
+    )
+    dao.upsertCustomer(cust)
+    dao.upsertSale(sale)
+
+    // 1. Soft-deleting that single sale: SarimLinkEngine.withLiveDebt must zero customer debt & sales totals cleanly
+    dao.upsertSale(sale.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
+    val computedSoft = SarimLinkEngine.withLiveDebt(dao.getAllCustomers(), dao.getAllSales(), dao.getAllSettlements()).single()
+    assertEquals(0.0, computedSoft.currentCredit, 0.01)
+    assertEquals(0.0, computedSoft.totalQuantityKg, 0.01)
+    assertEquals(0.0, computedSoft.totalSaleValue, 0.01)
+    assertEquals(0.0, computedSoft.totalReceived, 0.01)
+
+    // 2. Remote full pull where neither the deleted sale nor its tombstone exists anymore -> hard-deletes local row AND zeroes stored customer debt/totals
+    syncRepo.applyRemoteRecordSnapshot(
+      collection = SarimWebSchema.COL_SALES,
+      docs = emptyList(),
+      removedIds = emptyList(),
+      isFullPull = true,
+    )
+    assertTrue("Synced soft-deleted row without remote tombstone must be hard-deleted on full pull", dao.getAllSales().none { it.id == sale.id })
+    val storedAfterRemotePurge = dao.getAllCustomers().single()
+    assertEquals(0.0, storedAfterRemotePurge.currentCredit, 0.01)
+    assertEquals(0.0, storedAfterRemotePurge.totalQuantityKg, 0.01)
+    assertEquals(0.0, storedAfterRemotePurge.totalSaleValue, 0.01)
+    assertEquals(0.0, storedAfterRemotePurge.totalReceived, 0.01)
   }
 
   private class RecordingFakeSyncRemote : SyncRemote {

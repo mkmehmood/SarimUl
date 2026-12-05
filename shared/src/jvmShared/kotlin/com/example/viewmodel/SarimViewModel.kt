@@ -389,6 +389,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         uuidRegistry.loadAll()
         deviceId = uuidRegistry.loadOrInitDeviceId()
         repository.initDefaults()
+        runCatching { syncRepo.purgeExpiredDeletesNow() }
         refreshDiagnostics()
       } catch (e: CancellationException) {
         throw e
@@ -495,9 +496,17 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           expenses = expenses,
         ))
           .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
-        val fieldCats = (DEFAULT_FIELD_EXPENSE_CATEGORIES + JsonCodecs.decodeNamedStrings(kvMap["field_expense_categories"]?.value ?: "[]"))
+        val fieldCats = (DEFAULT_FIELD_EXPENSE_CATEGORIES + OperatingCategoriesHelper.liveSettlementCategoriesOnly(
+          categories = JsonCodecs.decodeNamedStrings(kvMap["field_expense_categories"]?.value ?: "[]"),
+          settlements = g3.b,
+          isFieldExpense = true,
+        ))
           .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
-        val commCats = (DEFAULT_COMMISSION_CATEGORIES + JsonCodecs.decodeNamedStrings(kvMap["commission_categories"]?.value ?: "[]"))
+        val commCats = (DEFAULT_COMMISSION_CATEGORIES + OperatingCategoriesHelper.liveSettlementCategoriesOnly(
+          categories = JsonCodecs.decodeNamedStrings(kvMap["commission_categories"]?.value ?: "[]"),
+          settlements = g3.b,
+          isFieldExpense = false,
+        ))
           .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
         // One source of truth: every screen/report/metric reads debt computed from live transactions.
         val liveCustomers = SarimLinkEngine.withLiveDebt(g2.b, g2.c, g3.b)
@@ -2567,7 +2576,12 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     viewModelScope.launch(Dispatchers.IO) {
       val loc = platform.currentLocationOrNull() ?: return@launch
       val msg = runCatching {
-        repository.patchSaleGpsAndConfirmCustomer(saleId, loc.first, loc.second)
+        repository.patchSaleGpsAndConfirmCustomer(
+          saleId = saleId,
+          lat = loc.first,
+          lng = loc.second,
+          isApproximate = platform.isApproximateLocation,
+        )
       }.getOrNull()
       if (!msg.isNullOrBlank()) {
         postStatus(msg)
@@ -2709,6 +2723,14 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     ) {
       repository.deleteAuditRecord(finding.recordType, finding.recordId)
       postStatus(fixSyncMessage("Deleted (moved to the Recycle Bin)"))
+    }
+  }
+
+  fun toggleSaleCreditStatus(saleId: String) {
+    launchSafely(errorTitle = "Cannot Update Status") {
+      val updated = repository.toggleSaleCreditStatus(saleId)
+      val label = if (updated.creditReceived) "Marked as Paid" else "Marked as Pending Credit"
+      postStatus("$label (${updated.customerName})")
     }
   }
 }

@@ -40,6 +40,7 @@ import kotlinx.coroutines.withContext
 
 /** Installs Android-specific UI hooks for back handling, biometric unlock, brand logo, auth, permissions, OSM maps, pickers, and backups. */
 fun installAndroidPlatformUiHooks(appContext: Context) {
+  SarimPlatformUiHooks.locationIsApproximate = false
   SarimPlatformUiHooks.platformBackHandler = { enabled, onBack ->
     BackHandler(enabled = enabled, onBack = onBack)
   }

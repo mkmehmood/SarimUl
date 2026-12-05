@@ -6,7 +6,9 @@ import com.example.data.remote.NotificationTarget
 import com.example.data.remote.RemoteActivityAlert
 import com.example.util.AppLockGuard
 import com.example.util.DayInvoiceData
+import com.example.util.InvoiceDrawLayoutBuilder
 import com.example.util.InvoiceLayoutSpec
+import com.example.util.InvoiceRenderInput
 import com.example.util.ReportSpec
 import com.example.util.SarimActionClassifier
 import com.example.util.SarimBatchedActionNotification
@@ -14,30 +16,18 @@ import com.example.util.SarimFormat
 import com.example.util.SarimOwnActionBatcher
 import com.example.util.StatementFormat
 import com.example.util.StatementKind
-import com.example.util.StatementLayout
+import com.example.util.StatementPdfSpec
 import com.example.util.StatementSpec
 import com.example.util.StatementTextBuilder
-import com.example.util.StatementTotals
 import com.example.util.toInternationalDigits
 import com.example.viewmodel.SarimPlatform
-import java.awt.BasicStroke
 import java.awt.Color as AwtColor
 import java.awt.Desktop
-import java.awt.Font as AwtFont
-import java.awt.Graphics2D
 import java.awt.GraphicsEnvironment
-import java.awt.LinearGradientPaint
-import java.awt.MultipleGradientPaint
-import java.awt.RadialGradientPaint
-import java.awt.RenderingHints
 import java.awt.SystemTray
 import java.awt.Toolkit
 import java.awt.TrayIcon
 import java.awt.datatransfer.StringSelection
-import java.awt.geom.Arc2D
-import java.awt.geom.Ellipse2D
-import java.awt.geom.Point2D
-import java.awt.geom.RoundRectangle2D
 import java.awt.image.BufferedImage
 import java.io.File
 import java.net.InetSocketAddress
@@ -53,9 +43,6 @@ import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.DataLine
 import javax.sound.sampled.SourceDataLine
 import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.CoroutineScope
@@ -74,6 +61,7 @@ import kotlinx.coroutines.launch
 class DesktopPlatform(
   private val home: File = File(System.getProperty("user.home"), ".sarim"),
   private val connectivityProbe: (() -> Boolean)? = null,
+  private val locationProvider: DesktopLocationProvider = DesktopLocationProvider(),
 ) : SarimPlatform {
   private val flagsFile = File(home, "flags.properties")
   private val flags = Properties().also { p ->
@@ -262,7 +250,12 @@ class DesktopPlatform(
     }
   }
 
-  override suspend fun currentLocationOrNull(): Pair<Double, Double>? = null
+  override val isApproximateLocation: Boolean get() = true
+
+  override suspend fun currentLocationOrNull(): Pair<Double, Double>? {
+    if (connectivityProbe != null && !isNetworkConnected()) return null
+    return locationProvider.currentLocationOrNull()
+  }
 
   override fun tapFeedback() {
     val activeSound = soundSetting
@@ -409,26 +402,7 @@ class DesktopPlatform(
     }
     val safeName = spec.fileBase.replace(Regex("[^A-Za-z0-9_.\\-]"), "_")
     val exportsDir = File(home, "exports").apply { mkdirs() }
-    val pdfSpec = DesktopPdfSpec(
-      fileBaseName = safeName,
-      title = spec.title,
-      rangeLabel = spec.rangeLabel,
-      accent = spec.accent,
-      infoLeft = buildList {
-        add("Name" to spec.name)
-        if (spec.phone.isNotBlank() && spec.phone != "N/A") add("Phone" to spec.phone)
-      },
-      generated = generated.substringBefore(" at "),
-      footerStamp = generated,
-      columns = spec.columns.map { if (it.right) it.copy(bold = true) else it },
-      rows = spec.rows,
-      totals = StatementTotals(
-        fill = 0xF5F7FA,
-        kv = spec.summary.filter { it.second.isNotBlank() },
-        closingKv = if (spec.closingLabel.isNotBlank() || spec.closingValue.isNotBlank()) spec.closingLabel to spec.closingValue else null,
-      ),
-      emptyText = "No records for this period.",
-    )
+    val pdfSpec = StatementPdfSpec.forReport(spec.copy(fileBase = safeName), generated)
     if (format == StatementFormat.IMAGE_WHATSAPP) {
       val imgs = DesktopPdfWriter.createTableJpegs(exportsDir, pdfSpec, safeName)
         .getOrElse { return it.localizedMessage ?: "Unable to render report images." }
@@ -468,33 +442,8 @@ class DesktopPlatform(
       )
       return shareTextMessage(safeName, spec.phone, text)
     }
-    val isEntity = spec.kind == StatementKind.ENTITY
-    val accent = spec.accent ?: StatementLayout.accentRgb(spec.kind)
-    val columns = StatementLayout.columnsFor(spec.kind)
-    val rows = StatementLayout.rowsFor(spec)
     val exportsDir = File(home, "exports").apply { mkdirs() }
-    val pdfSpec = DesktopPdfSpec(
-      fileBaseName = safeName,
-      title = spec.kind.pdfTitle,
-      rangeLabel = spec.rangeLabel,
-      accent = accent,
-      infoLeft = spec.infoLeft.ifEmpty {
-        listOfNotNull("Name" to spec.name, spec.phone.takeIf { it.isNotBlank() }?.let { "Phone" to it })
-      },
-      infoRight = spec.infoRight,
-      generated = generated,
-      footerStamp = "$generated at ${SarimFormat.formatClock(now)}",
-      sectionLabel = if (isEntity) "PAYMENT TRANSACTIONS" else "INDIVIDUAL TRANSACTIONS",
-      columns = columns,
-      rows = rows,
-      openingRow = spec.hasPrior,
-      totals = spec.totals ?: StatementTotals(
-        fill = 0xECFDF5,
-        kv = spec.summary,
-        closingKv = spec.closingLabel to spec.closingValue,
-      ),
-      emptyText = if (isEntity) "No payment transactions recorded for this period." else "No sales recorded for this period.",
-    )
+    val pdfSpec = StatementPdfSpec.forStatement(spec, safeName, now)
     if (format == StatementFormat.IMAGE_WHATSAPP) {
       val imgs = DesktopPdfWriter.createTableJpegs(exportsDir, pdfSpec, safeName)
         .getOrElse { return it.localizedMessage ?: "Unable to render statement images." }
@@ -581,249 +530,21 @@ class DesktopPlatform(
       ?: Thread.currentThread().contextClassLoader.getResourceAsStream("brand_logo.jpg")?.use { ImageIO.read(it) }
   }.getOrNull()
 
-  private fun wrapAwt(text: String, g: Graphics2D, font: AwtFont, maxW: Float): List<String> {
-    val fm = g.getFontMetrics(font)
-    return InvoiceLayoutSpec.wrapWords(text, maxW) { fm.stringWidth(it).toFloat() }
-  }
-
-  /** Renders the daily invoice PNG using shared [InvoiceLayoutSpec] matching Android 1:1. */
+  /** Renders the daily invoice PNG using shared [InvoiceDrawLayoutBuilder] and [DesktopPdfWriter]. */
   private fun renderInvoicePng(
     fileBase: String,
     data: DayInvoiceData,
     progress: Float,
     showProgress: Boolean,
   ): Result<File> = runCatching {
-    val s = InvoiceLayoutSpec.SCALE
-    val w = InvoiceLayoutSpec.CANVAS_WIDTH
-    val pad = InvoiceLayoutSpec.PAD
-    val innerW = InvoiceLayoutSpec.INNER_WIDTH
-    fun awtArgb(argb: Int) = AwtColor(argb, true)
-    fun alphaColor(argb: Int, a: Float) = AwtColor(InvoiceLayoutSpec.withAlpha(argb, a), true)
-    val ink = awtArgb(InvoiceLayoutSpec.COLOR_INK)
-    val strong = awtArgb(InvoiceLayoutSpec.COLOR_STRONG)
-    val danger = awtArgb(InvoiceLayoutSpec.COLOR_DANGER)
-    val accentArgb = InvoiceLayoutSpec.COLOR_ACCENT
-    val cyanArgb = InvoiceLayoutSpec.COLOR_CYAN
-    val amber = awtArgb(InvoiceLayoutSpec.COLOR_AMBER)
-
     val logo = loadBrandLogo()
-    val brandFont = DesktopFonts.cinzel(InvoiceLayoutSpec.BRAND_SIZE * s, bold = true, tracking = 0.08f)
-    val tagFont = DesktopFonts.plusJakarta(InvoiceLayoutSpec.TAG_SIZE * s, bold = true, tracking = 0.25f)
-    val greetFont = DesktopFonts.plusJakarta(InvoiceLayoutSpec.GREET_SIZE * s, bold = true, tracking = 0.22f)
-    val nameFont = DesktopFonts.cinzel(InvoiceLayoutSpec.NAME_SIZE * s, bold = true, tracking = 0.03f)
-    val phoneFont = DesktopFonts.plusJakarta(InvoiceLayoutSpec.PHONE_SIZE * s, bold = true, tracking = 0.14f)
-    val whenFont = DesktopFonts.plusJakarta(InvoiceLayoutSpec.WHEN_SIZE * s, bold = true, tracking = 0.18f)
-    val titleFont = DesktopFonts.plusJakarta(InvoiceLayoutSpec.TITLE_SIZE * s, bold = true)
-    val subFont = DesktopFonts.plusJakarta(InvoiceLayoutSpec.SUB_SIZE * s, bold = false)
-    val amtFont = DesktopFonts.plusJakarta(InvoiceLayoutSpec.AMOUNT_SIZE * s, bold = true)
-    val dueKeyFont = DesktopFonts.plusJakarta(InvoiceLayoutSpec.DUE_KEY_SIZE * s, bold = true, tracking = 0.22f)
-    val dueValFont = DesktopFonts.cinzel(InvoiceLayoutSpec.DUE_VALUE_SIZE * s, bold = true, tracking = 0.02f)
-    val thanksFont = DesktopFonts.playfairDisplay(InvoiceLayoutSpec.THANKS_SIZE * s, italic = true)
-
-    val rows = InvoiceLayoutSpec.buildRows(data)
-    val scratch = BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics()
-    val textLeft = InvoiceLayoutSpec.TEXT_LEFT
-    val textRight = InvoiceLayoutSpec.TEXT_RIGHT
-    class Laid(val r: InvoiceLayoutSpec.RowSpec, val titleLines: List<String>, val subLines: List<String>, val h: Float)
-    val laid: List<Laid>
-    val nameLines: List<String>
-    try {
-      val amtFm = scratch.getFontMetrics(amtFont)
-      laid = rows.map { r ->
-        val maxW = (textRight - textLeft - 12f) * s - amtFm.stringWidth(r.displayAmount)
-        val tl = wrapAwt(r.title, scratch, titleFont, maxW.coerceAtLeast(80f))
-        val sl = if (r.sub.isBlank()) emptyList() else wrapAwt(r.sub, scratch, subFont, maxW.coerceAtLeast(80f))
-        Laid(r, tl, sl, InvoiceLayoutSpec.rowHeight(tl.size, sl.size))
-      }
-      nameLines = wrapAwt(data.name.uppercase(), scratch, nameFont, (innerW - 60f) * s)
-    } finally {
-      scratch.dispose()
-    }
-
-    val logoH = if (logo != null) innerW * logo.height / logo.width else 0f
-    val hasPhone = data.phone.isNotBlank() && data.phone != "N/A"
-    val m = InvoiceLayoutSpec.computeVerticalMetrics(
-      logoH = logoH,
-      nameLineCount = nameLines.size,
-      hasPhone = hasPhone,
-      rowHeights = laid.map { it.h },
+    val logoRatio = logo?.takeIf { it.width > 0 }?.let { it.height.toFloat() / it.width.toFloat() }
+    val input = InvoiceRenderInput.fromDayInvoice(data, fileBase).copy(
+      progress = progress,
+      showProgress = showProgress,
     )
-
-    val bmp = BufferedImage((w * s).roundToInt(), (m.totalH * s).roundToInt().coerceAtLeast(100), BufferedImage.TYPE_INT_RGB)
-    val g = bmp.createGraphics()
-    try {
-      g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-      g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
-      g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
-      g.color = AwtColor.WHITE
-      g.fillRect(0, 0, bmp.width, bmp.height)
-
-      // Top radial wash
-      g.paint = RadialGradientPaint(
-        Point2D.Float(w * s / 2f, (-60f + 0.42f * 520f) * s),
-        398f * s,
-        floatArrayOf(0f, 0.38f, 0.68f),
-        arrayOf(alphaColor(accentArgb, 0.22f), alphaColor(cyanArgb, 0.12f), alphaColor(cyanArgb, 0f)),
-      )
-      g.fillRect(0, 0, bmp.width, bmp.height)
-
-      // Logo card
-      if (logo != null) {
-        val lx = pad * s
-        val ly = m.logoTop * s
-        val lw = innerW * s
-        val lh = logoH * s
-        val arc = 28f
-        g.color = AwtColor.WHITE
-        g.fill(RoundRectangle2D.Float(lx, ly, lw, lh, arc, arc))
-        val prevClip = g.clip
-        g.clip = RoundRectangle2D.Float(lx + 4f, ly + 4f, lw - 8f, lh - 8f, arc - 4f, arc - 4f)
-        g.drawImage(logo, (lx + 4f).roundToInt(), (ly + 4f).roundToInt(), (lw - 8f).roundToInt(), (lh - 8f).roundToInt(), null)
-        g.clip = prevClip
-        g.color = alphaColor(InvoiceLayoutSpec.COLOR_INK, 0.55f)
-        g.stroke = BasicStroke(2f * s)
-        g.draw(RoundRectangle2D.Float(lx + s, ly + s, lw - 2f * s, lh - 2f * s, arc - 2f, arc - 2f))
-      }
-
-      fun drawCentered(text: String, font: AwtFont, color: AwtColor, baselineCss: Float) {
-        g.font = font
-        g.color = color
-        val tw = g.fontMetrics.stringWidth(text)
-        g.drawString(text, w * s / 2f - tw / 2f, baselineCss * s)
-      }
-
-      drawCentered(InvoiceLayoutSpec.BRAND_TITLE, brandFont, strong, InvoiceLayoutSpec.baseline(m.brandTop, InvoiceLayoutSpec.BRAND_SIZE, m.brandH))
-      drawCentered(InvoiceLayoutSpec.BRAND_TAGLINE, tagFont, ink, InvoiceLayoutSpec.baseline(m.tagTop, InvoiceLayoutSpec.TAG_SIZE, m.tagH))
-
-      // Divider rule
-      val rx0 = (w / 2f - 60f) * s
-      val rx1 = (w / 2f + 60f) * s
-      g.paint = LinearGradientPaint(
-        rx0, 0f, rx1, 0f,
-        floatArrayOf(0f, 0.5f, 1f),
-        arrayOf(alphaColor(InvoiceLayoutSpec.COLOR_STRONG, 0f), alphaColor(InvoiceLayoutSpec.COLOR_STRONG, 0.32f), alphaColor(InvoiceLayoutSpec.COLOR_STRONG, 0f)),
-        MultipleGradientPaint.CycleMethod.NO_CYCLE,
-      )
-      g.fillRect(rx0.roundToInt(), (m.ruleTop * s).roundToInt(), (rx1 - rx0).roundToInt(), (1f * s).roundToInt().coerceAtLeast(1))
-      g.color = ink
-      g.fill(Ellipse2D.Float(w * s / 2f - 2.5f * s, (m.ruleTop + 0.5f) * s - 2.5f * s, 5f * s, 5f * s))
-
-      // Dial arc
-      run {
-        val k = m.dialW / 300f
-        val svgH = 80f * k
-        val left = (w - m.dialW) / 2f
-        val svgTop = m.dialTop + m.dialH - svgH
-        fun vx(x: Float) = (left + x * k) * s
-        fun vy(yv: Float) = (svgTop + (yv - 70f) * k) * s
-        val ax = vx(26f)
-        val ay = vy(26f)
-        val aw = vx(274f) - vx(26f)
-        g.color = alphaColor(InvoiceLayoutSpec.COLOR_STRONG, 0.25f)
-        g.stroke = BasicStroke(1.4f * k * s, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND, 1f, floatArrayOf(4f * s, 8f * s), 0f)
-        g.draw(Arc2D.Float(ax, ay, aw, aw, 0f, 180f, Arc2D.OPEN))
-        if (showProgress) {
-          val p = progress.coerceIn(0f, 1f)
-          if (p > 0f) {
-            g.color = ink
-            g.stroke = BasicStroke(3f * k * s, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
-            g.draw(Arc2D.Float(ax, ay, aw, aw, 180f, -180f * p, Arc2D.OPEN))
-          }
-        }
-        fun dot(cx: Float, cy: Float, r: Float) {
-          g.color = amber
-          g.fill(Ellipse2D.Float(cx - r * k * s, cy - r * k * s, 2f * r * k * s, 2f * r * k * s))
-        }
-        dot(vx(26f), vy(150f), 3.8f)
-        dot(vx(274f), vy(150f), 3.8f)
-        if (showProgress) {
-          val pt = InvoiceLayoutSpec.dialMarkerPoint(progress)
-          dot(vx(pt.x), vy(pt.y), 3.6f)
-        }
-      }
-
-      // Dial text
-      var ty = m.dialTop + m.dialH - m.dialContent
-      drawCentered(data.kind.greeting.uppercase(), greetFont, ink, InvoiceLayoutSpec.baseline(ty, InvoiceLayoutSpec.GREET_SIZE, m.greetH))
-      ty += m.greetH + 2f
-      nameLines.forEachIndexed { i, ln ->
-        drawCentered(ln, nameFont, strong, ty + i * InvoiceLayoutSpec.NAME_SIZE * 1.12f + InvoiceLayoutSpec.NAME_SIZE * 0.92f)
-      }
-      ty += m.nameH
-      if (m.phoneH > 0f) {
-        ty += 2f
-        drawCentered(data.phone, phoneFont, strong, InvoiceLayoutSpec.baseline(ty, InvoiceLayoutSpec.PHONE_SIZE, InvoiceLayoutSpec.PHONE_SIZE * 1.3f))
-        ty += InvoiceLayoutSpec.PHONE_SIZE * 1.3f
-      }
-      ty += 5f
-      g.font = whenFont
-      val kW = g.fontMetrics.stringWidth("DATE")
-      val vW = g.fontMetrics.stringWidth(data.dateLabel.uppercase())
-      val sx = w * s / 2f - (kW + 10f * s + vW) / 2f
-      val dBl = InvoiceLayoutSpec.baseline(ty, InvoiceLayoutSpec.WHEN_SIZE, InvoiceLayoutSpec.WHEN_SIZE * 1.3f) * s
-      g.color = ink
-      g.drawString("DATE", sx, dBl)
-      g.color = strong
-      g.drawString(data.dateLabel.uppercase(), sx + kW + 10f * s, dBl)
-
-      // Line-item panel
-      val panelRect = RoundRectangle2D.Float(pad * s, m.panelTop * s, innerW * s, m.panelH * s, 20f * s, 20f * s)
-      g.color = alphaColor(0xFFFFFFFF.toInt(), 0.85f)
-      g.fill(panelRect)
-      g.color = alphaColor(InvoiceLayoutSpec.COLOR_STRONG, 0.22f)
-      g.stroke = BasicStroke(1f * s)
-      g.draw(panelRect)
-
-      var ry = m.panelTop + 1f
-      laid.forEachIndexed { i, item ->
-        val isLast = i == laid.lastIndex
-        if (item.r.kind == InvoiceLayoutSpec.RowKind.TOTAL) {
-          g.color = alphaColor(InvoiceLayoutSpec.COLOR_STRONG, 0.28f)
-          g.stroke = BasicStroke(1f * s)
-          g.drawLine((textLeft * s).roundToInt(), (ry * s).roundToInt(), (textRight * s).roundToInt(), (ry * s).roundToInt())
-        }
-        var rowY = ry + 5f
-        g.font = titleFont
-        g.color = if (item.r.kind == InvoiceLayoutSpec.RowKind.PREVIOUS) danger else strong
-        item.titleLines.forEach { ln ->
-          g.drawString(ln, textLeft * s, (rowY + InvoiceLayoutSpec.TITLE_SIZE * 1.05f) * s)
-          rowY += InvoiceLayoutSpec.TITLE_LINE_HEIGHT
-        }
-        if (item.subLines.isNotEmpty()) {
-          rowY += 1f
-          g.font = subFont
-          g.color = alphaColor(InvoiceLayoutSpec.COLOR_STRONG, 0.72f)
-          item.subLines.forEach { ln ->
-            g.drawString(ln, textLeft * s, (rowY + InvoiceLayoutSpec.SUB_SIZE * 1.02f) * s)
-            rowY += InvoiceLayoutSpec.SUB_LINE_HEIGHT
-          }
-        }
-        val amtTxt = item.r.displayAmount
-        g.font = amtFont
-        g.color = when {
-          item.r.kind == InvoiceLayoutSpec.RowKind.PREVIOUS -> danger
-          item.r.incoming -> ink
-          else -> strong
-        }
-        val aw = g.fontMetrics.stringWidth(amtTxt)
-        val firstBl = (ry + 5f + InvoiceLayoutSpec.TITLE_SIZE * 1.05f) * s
-        g.drawString(amtTxt, textRight * s - aw, firstBl)
-        ry += item.h
-        if (!isLast && item.r.kind != InvoiceLayoutSpec.RowKind.TOTAL && laid[i + 1].r.kind != InvoiceLayoutSpec.RowKind.TOTAL) {
-          g.color = alphaColor(InvoiceLayoutSpec.COLOR_STRONG, 0.24f)
-          g.stroke = BasicStroke(1.2f * s, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1f, floatArrayOf(1.5f * s, 4f * s), 0f)
-          g.drawLine((textLeft * s).roundToInt(), ((ry - 1f) * s).roundToInt(), (textRight * s).roundToInt(), ((ry - 1f) * s).roundToInt())
-        }
-      }
-
-      drawCentered(data.dueLabel.uppercase(), dueKeyFont, ink, InvoiceLayoutSpec.baseline(m.dueKTop, InvoiceLayoutSpec.DUE_KEY_SIZE, InvoiceLayoutSpec.DUE_KEY_SIZE * 1.3f))
-      drawCentered(data.dueText, dueValFont, if (data.dueNegative) ink else strong, m.dueVTop + InvoiceLayoutSpec.DUE_VALUE_SIZE * 0.95f)
-      drawCentered(InvoiceLayoutSpec.THANK_YOU_TEXT, thanksFont, strong, InvoiceLayoutSpec.baseline(m.thanksTop, InvoiceLayoutSpec.THANKS_SIZE, InvoiceLayoutSpec.THANKS_SIZE * 1.3f))
-      g.color = ink
-      g.fill(Ellipse2D.Float(w * s / 2f - 3f * s, m.footTop * s, 6f * s, 6f * s))
-    } finally {
-      g.dispose()
-    }
+    val plan = InvoiceDrawLayoutBuilder.build(input, logoRatio, DesktopPdfWriter.awtMeasurer)
+    val bmp = DesktopPdfWriter.renderPageImage(plan.pages.first(), scale = InvoiceLayoutSpec.SCALE, logo = logo)
     val dir = File(home, "exports").apply { mkdirs() }
     val outFile = File(dir, "$fileBase.png")
     ImageIO.write(bmp, "png", outFile)

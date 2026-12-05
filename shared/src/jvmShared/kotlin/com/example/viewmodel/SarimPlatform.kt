@@ -20,6 +20,8 @@ interface SarimPlatform {
   fun notifyStatus(message: String)
   fun notifyFailure(title: String, detail: String)
   suspend fun currentLocationOrNull(): Pair<Double, Double>?
+  /** True when coordinates come from coarse network/IP estimation rather than device GPS. */
+  val isApproximateLocation: Boolean get() = false
   fun tapFeedback()
   fun updateFeedbackSettings(haptic: HapticIntensity, sound: SoundIntensity)
   fun release()

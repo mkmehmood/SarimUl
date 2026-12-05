@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Search
@@ -32,6 +33,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.backup.YearCloseMerge
+import com.example.data.local.CustomerEntity
+import com.example.data.local.JsonCodecs
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.model.StandaloneScreen
 import com.example.data.model.TimePeriod
@@ -993,21 +996,60 @@ fun SalesTab(
       }
     }
 
-    // 3. Direct Sales Summary & Analytics (single merged period toggle)
+    // 3. Direct Sales Summary & Analytics (aligned with web computeCustomerPeriodStats)
     item {
       val summaryCutoff = SarimMetricsEngine.periodStart(summaryPeriod)
-      val periodSales = state.sales.filter {
-        !it.isRepSale && !it.isRepReturn && !it.isRepTransfer &&
-          !SarimLinkEngine.isRepLinkedAdminSale(it) && it.mode == "SALE" && it.dateEpoch >= summaryCutoff
+      var periodKg = 0.0
+      var totalVal = 0.0
+      var totalProfit = 0.0
+      var cashIncl = 0.0
+      var pendingCredits = 0.0
+      state.sales.forEach { item ->
+        if (item.isRepSale || item.isRepReturn || item.isDeleted) return@forEach
+        if (item.mode == "MONEY_OUT" || item.isMoneyOut || item.paymentType == "MONEY_OUT") return@forEach
+        if (item.dateEpoch < summaryCutoff) return@forEach
+        val isRepLinked = SarimLinkEngine.isRepLinkedAdminSale(item)
+        val isAdminCollection = !isRepLinked && (item.mode == "COLLECTION" || item.isCollection) && item.paymentType != "PARTIAL_PAYMENT"
+        val isOldDebt = item.transactionType == "OLD_DEBT" || item.mode == "OLD_DEBT"
+        if (!isRepLinked && !isAdminCollection && !isOldDebt && (item.mode == "COLLECTION" || item.paymentType == "PARTIAL_PAYMENT")) return@forEach
+        if (isRepLinked && item.paymentType == "PARTIAL_PAYMENT") return@forEach
+        when {
+          isAdminCollection -> {
+            val collVal = item.amountReceived.takeIf { it > 0.0 } ?: item.totalValue
+            cashIncl += collVal
+          }
+          isOldDebt -> {
+            if (!item.creditReceived) {
+              pendingCredits += (item.totalValue - item.partialPaymentReceived).coerceAtLeast(0.0)
+            }
+          }
+          item.isMerged && item.mergedSummaryJson.isNotBlank() -> {
+            val ms = JsonCodecs.decodeLedgerLink(item.mergedSummaryJson)
+            cashIncl += (ms?.get("cashSales") as? Number)?.toDouble() ?: 0.0
+            pendingCredits += (ms?.get("unpaidCredit") as? Number)?.toDouble() ?: 0.0
+            periodKg += item.quantityKg
+            totalVal += item.totalValue
+            totalProfit += item.profit
+          }
+          isRepLinked -> {
+            if (item.paymentType == "CREDIT" && !item.creditReceived) {
+              pendingCredits += (item.totalValue - item.partialPaymentReceived).coerceAtLeast(0.0)
+            }
+          }
+          item.paymentType == "CREDIT" && !item.creditReceived -> {
+            pendingCredits += (item.totalValue - item.partialPaymentReceived).coerceAtLeast(0.0)
+            periodKg += item.quantityKg
+            totalVal += item.totalValue
+            totalProfit += item.profit
+          }
+          item.paymentType == "CASH" || item.creditReceived -> {
+            cashIncl += item.totalValue
+            periodKg += item.quantityKg
+            totalVal += item.totalValue
+            totalProfit += item.profit
+          }
+        }
       }
-      val periodColls = state.sales.filter { !it.isRepSale && it.mode == "COLLECTION" && it.dateEpoch >= summaryCutoff }
-      val totalVal = periodSales.sumOf { it.totalValue }
-      val totalProfit = periodSales.sumOf { it.profit }
-      val collTotal = periodColls.sumOf { it.amountReceived.takeIf { a -> a > 0.0 } ?: it.totalValue }
-      val cashVal = periodSales.filter { it.paymentType == "CASH" }.sumOf { it.totalValue }
-      val credVal = periodSales.filter { it.paymentType == "CREDIT" }.sumOf { it.totalValue }
-      val cashIncl = cashVal + collTotal
-      val pendingCredits = credVal
 
       SarimCard {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1022,12 +1064,12 @@ fun SalesTab(
           style = TabularNumberStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.Bold),
         )
         DonutShareChart(
-          slices = listOf(Triple("Cash", cashVal, palette.green), Triple("Credit", credVal, palette.amber)),
+          slices = listOf(Triple("Cash & Coll", cashIncl, palette.green), Triple("Pending Credit", pendingCredits, palette.amber)),
           centerLabel = "Split",
         )
         SplitRatioBar("Cash", cashIncl, palette.green, "Credit", pendingCredits, palette.amber, privacyHidden = hideMoney)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          SarimStatTile("Quantity", SarimFormat.formatKg(periodSales.sumOf { it.quantityKg }), Modifier.weight(1f), palette.cyan)
+          SarimStatTile("Quantity", SarimFormat.formatKg(periodKg), Modifier.weight(1f), palette.cyan)
           SarimStatTile("Net profit", SarimFormat.formatRs(totalProfit, false, hideMoney), Modifier.weight(1f), palette.emerald)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1055,6 +1097,7 @@ fun SalesTab(
           isRepLink -> if (s.creditReceived) "CALC SETTLED" else "REP LINKED"
           s.paymentType == "CASH" -> "PAID"
           s.creditReceived -> "SETTLED"
+          s.partialPaymentReceived > 0.0 -> "PARTIAL"
           else -> "PENDING"
         }
         val chipColor = when {
@@ -1162,11 +1205,16 @@ fun SalesTab(
       title = s.customerName,
       subtitle = "${SarimFormat.formatDate(s.dateEpoch)}${if (s.timeStr.isNotBlank()) " · ${s.timeStr}" else ""}",
       amountText = SarimFormat.formatSignedRs(dispAmt, !SarimLinkEngine.isOutgoingSaleRow(s), hideMoney),
-      amountColor = if (isCash || s.isRepReturn) palette.green else palette.amber,
+      amountColor = if (isCash || s.creditReceived || s.isRepReturn) palette.green else palette.amber,
       badgeText = when {
         s.isRepReturn -> if (isReconciledRet) "RECONCILED" else "REP RETURN"
         s.isRepTransfer -> "TRANSFER"
-        s.mode == "SALE" -> if (s.paymentType == "CASH") "PAID" else if (s.creditReceived) (if (!s.usedInCalcId.isNullOrBlank()) "CALC SETTLED" else "SETTLED") else "PENDING"
+        s.mode == "SALE" -> when {
+          s.paymentType == "CASH" -> "PAID"
+          s.creditReceived -> if (!s.usedInCalcId.isNullOrBlank()) "CALC SETTLED" else "SETTLED"
+          s.partialPaymentReceived > 0.0 -> "PARTIAL"
+          else -> "PENDING"
+        }
         else -> s.mode
       },
       badgeColor = if (isCash || s.creditReceived || s.isRepReturn) palette.green else palette.amber,
@@ -1177,6 +1225,9 @@ fun SalesTab(
       onExtraAction = if (!s.isRepReturn) {
         {
           val cust = state.customers.firstOrNull { !it.isDeleted && it.isRepCustomer == s.isRepSale && (it.id == s.customerId || it.name.equals(s.customerName, ignoreCase = true)) }
+            ?: if (!s.isRepSale && SarimLinkEngine.isRepLinkedAdminSale(s) && s.customerName.isNotBlank()) {
+              CustomerEntity(name = s.customerName, repName = s.repName)
+            } else null
           val data = cust?.let {
             StatementData.salesDayInvoice(
               if (s.isRepSale) StatementKind.REP else StatementKind.CUSTOMER,
@@ -1185,6 +1236,18 @@ fun SalesTab(
           }
           if (data == null) viewModel.postStatus("Nothing to invoice for this day.")
           else viewModel.platform.shareDayInvoice(data)?.let { viewModel.postStatus(it) }
+        }
+      } else null,
+      secondaryActionLabel = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) (if (s.creditReceived) "Mark Unpaid" else "Mark Paid") else null,
+      secondaryActionIcon = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) Icons.Rounded.CheckCircle else null,
+      onSecondaryAction = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) {
+        {
+          val reason = SarimLinkEngine.getSettleToggleBlockReason(s, state.sales, state.settlements)
+          if (reason != null) {
+            viewModel.showDialog(AppDialogRequest("Cannot Update Status", reason, tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+          } else {
+            viewModel.toggleSaleCreditStatus(s.id)
+          }
         }
       } else null,
       onEdit = { startSaleEdit(s) },
@@ -1268,6 +1331,17 @@ private fun buildSaleMetrics(s: SaleTransactionEntity, hideMoney: Boolean, balan
       add("Total Value" to SarimFormat.formatRs(s.totalValue, false, hideMoney))
       add("Profit" to SarimFormat.formatRs(s.profit, false, hideMoney))
       add("Payment" to s.paymentType)
+      if (s.paymentType == "CREDIT" && !s.creditReceived && s.partialPaymentReceived > 0.0) {
+        add("Paid so far" to SarimFormat.formatRs(s.partialPaymentReceived, false, hideMoney))
+        add("Remaining due" to SarimFormat.formatRs((s.totalValue - s.partialPaymentReceived).coerceAtLeast(0.0), false, hideMoney))
+      }
+      if (s.creditReceived && !s.creditReceivedDate.isNullOrBlank()) {
+        val stamp = listOfNotNull(
+          SarimFormat.parseDateInput(s.creditReceivedDate!!)?.let { SarimFormat.formatDate(it) } ?: s.creditReceivedDate,
+          s.creditReceivedTime?.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+        add("Settled On" to stamp)
+      }
       add("Rep" to s.repName.ifBlank { "Direct" })
       if (!s.repTransferFrom.isNullOrBlank()) add("Transferred From" to s.repTransferFrom!!)
     }
@@ -1279,6 +1353,7 @@ private fun buildSaleMetrics(s: SaleTransactionEntity, hideMoney: Boolean, balan
       }
     }
   }
+  if (s.notes.isNotBlank()) add("Notes" to s.notes)
 }
 
 /** Web parity: "Supply Date" is shown only when it differs from the recorded date. */

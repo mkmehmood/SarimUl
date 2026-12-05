@@ -29,25 +29,19 @@ object PdfExporter {
     accent: Int = Color.rgb(40, 167, 69),
   ): Result<File> = StatementPdf.create(
     context,
-    StatementPdfSpec(
+    StatementPdfSpec.forReport(
       fileBaseName = fileBaseName,
-      title = kindTitle,
+      kindTitle = kindTitle,
+      name = name,
+      phone = phone,
       rangeLabel = rangeLabel,
-      accent = accent,
-      infoLeft = buildList {
-        add("Name" to name)
-        if (phone.isNotBlank() && phone != "N/A") add("Phone" to phone)
-      },
-      generated = generatedLabel.substringBefore(" at "),
-      footerStamp = generatedLabel,
-      columns = columns.map { if (it.right) it.copy(bold = true) else it },
+      generatedLabel = generatedLabel,
+      columns = columns,
       rows = rows,
-      totals = StatementTotals(
-        fill = Color.rgb(245, 247, 250),
-        kv = summary.filter { it.second.isNotBlank() },
-        closingKv = if (closingLabel.isNotBlank() || closingValue.isNotBlank()) closingLabel to closingValue else null,
-      ),
-      emptyText = "No records for this period.",
+      summary = summary,
+      closingLabel = closingLabel,
+      closingValue = closingValue,
+      accent = accent,
     ),
   )
 

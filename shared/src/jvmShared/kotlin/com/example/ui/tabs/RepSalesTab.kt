@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Search
@@ -25,6 +26,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.backup.YearCloseMerge
+import com.example.data.local.JsonCodecs
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.model.StandaloneScreen
 import com.example.data.model.TimePeriod
@@ -477,7 +479,12 @@ fun RepSalesTab(
         SarimCard {
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("Admin View", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            SarimChip("${mappedPins.size}/${dayPins.size} GPS", if (mappedPins.isNotEmpty()) palette.green else palette.textMuted)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+              if (SarimPlatformUiHooks.locationIsApproximate) {
+                SarimChip("Approximate (IP)", palette.amber, modifier = Modifier.testTag("rep_map_approx_badge"))
+              }
+              SarimChip("${mappedPins.size}/${dayPins.size} GPS", if (mappedPins.isNotEmpty()) palette.green else palette.textMuted)
+            }
           }
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SarimPopoverSelector("View For:", activeAdminFilterRep ?: "All Reps", repOpts, { _, o -> adminViewRep = o }, modifier = Modifier.weight(1f), testTag = "rep_admin_selector")
@@ -542,9 +549,13 @@ fun RepSalesTab(
           it.isRepSale && it.dateEpoch >= cutoff && (activeAdminFilterRep == null || it.repName.equals(activeAdminFilterRep, ignoreCase = true))
         }
         val cashSales = repTxPeriod.filter { it.mode == "SALE" && it.paymentType == "CASH" }.sumOf { it.totalValue }
-        val credSales = repTxPeriod.filter { it.mode == "SALE" && it.paymentType == "CREDIT" }.sumOf { it.totalValue }
+        val paidCredits = repTxPeriod.filter {
+          it.mode == "SALE" && it.paymentType == "CREDIT" && it.creditReceived && JsonCodecs.decodeCollectionAllocs(it.collectionAllocsJson).isEmpty()
+        }.sumOf { it.totalValue }
+        val credSales = repTxPeriod.filter { it.mode == "SALE" && it.paymentType == "CREDIT" && !it.creditReceived }
+          .sumOf { (it.totalValue - it.partialPaymentReceived).coerceAtLeast(0.0) }
         val colls = repTxPeriod.filter { it.mode == "COLLECTION" }.sumOf { it.amountReceived.takeIf { a -> a > 0.0 } ?: it.totalValue }
-        val moneyIn = cashSales + colls
+        val moneyIn = cashSales + paidCredits + colls
 
         SarimCard {
           Text(
@@ -662,12 +673,13 @@ fun RepSalesTab(
           title = s.customerName,
           subtitle = "${s.mode} · ${SarimFormat.formatKg(s.quantityKg)}",
           amountText = SarimFormat.formatSignedRs(dispAmt, !SarimLinkEngine.isOutgoingSaleRow(s), hideMoney),
-          amountColor = if (isCash) palette.green else palette.amber,
+          amountColor = if (isCash || s.creditReceived) palette.green else palette.amber,
           chipText = when {
             s.mode == "SALE" -> when {
               s.paymentType == "CASH" -> "PAID"
               viaCalc -> "CALC SETTLED"
               s.creditReceived -> "SETTLED"
+              s.partialPaymentReceived > 0.0 -> "PARTIAL"
               else -> "PENDING"
             }
             viaCalc -> "RECONCILED"
@@ -684,10 +696,22 @@ fun RepSalesTab(
               add("Rate / kg" to SarimFormat.formatRs(s.pricePerKg, false, hideMoney))
               add("Total Value" to SarimFormat.formatRs(s.totalValue, false, hideMoney))
               add("Payment" to s.paymentType)
+              if (s.paymentType == "CREDIT" && !s.creditReceived && s.partialPaymentReceived > 0.0) {
+                add("Paid so far" to SarimFormat.formatRs(s.partialPaymentReceived, false, hideMoney))
+                add("Remaining due" to SarimFormat.formatRs((s.totalValue - s.partialPaymentReceived).coerceAtLeast(0.0), false, hideMoney))
+              }
+              if (s.creditReceived && !s.creditReceivedDate.isNullOrBlank()) {
+                val stamp = listOfNotNull(
+                  SarimFormat.parseDateInput(s.creditReceivedDate!!)?.let { SarimFormat.formatDate(it) } ?: s.creditReceivedDate,
+                  s.creditReceivedTime?.takeIf { it.isNotBlank() },
+                ).joinToString(" · ")
+                add("Settled On" to stamp)
+              }
             } else {
               add("Received" to SarimFormat.formatRs(s.amountReceived, false, hideMoney))
               if (s.expiredQtyKg > 0.0) add("Expired Qty" to SarimFormat.formatKg(s.expiredQtyKg))
             }
+            if (s.notes.isNotBlank()) add("Notes" to s.notes)
           },
         )
       }
@@ -743,12 +767,15 @@ fun RepSalesTab(
       title = s.customerName,
       subtitle = "${SarimFormat.formatDate(s.dateEpoch)}${if (s.timeStr.isNotBlank()) " · ${s.timeStr}" else ""}",
       amountText = SarimFormat.formatSignedRs(sheetDispAmt, !SarimLinkEngine.isOutgoingSaleRow(s), hideMoney),
-      amountColor = if (isCash) palette.green else palette.amber,
+      amountColor = if (isCash || s.creditReceived) palette.green else palette.amber,
       badgeText = if (s.mode == "SALE") {
-        if (s.paymentType == "CASH") "PAID"
-        else if (!s.usedInCalcId.isNullOrBlank()) "CALC SETTLED"
-        else if (s.creditReceived) "SETTLED"
-        else "PENDING"
+        when {
+          s.paymentType == "CASH" -> "PAID"
+          !s.usedInCalcId.isNullOrBlank() -> "CALC SETTLED"
+          s.creditReceived -> "SETTLED"
+          s.partialPaymentReceived > 0.0 -> "PARTIAL"
+          else -> "PENDING"
+        }
       } else if (!s.usedInCalcId.isNullOrBlank()) "RECONCILED" else s.mode,
       badgeColor = if (isCash || s.creditReceived || !s.usedInCalcId.isNullOrBlank()) palette.green else palette.amber,
       metrics = buildList {
@@ -760,10 +787,22 @@ fun RepSalesTab(
           add("Rate / kg" to SarimFormat.formatRs(s.pricePerKg, false, hideMoney))
           add("Total Value" to SarimFormat.formatRs(s.totalValue, false, hideMoney))
           add("Payment" to s.paymentType)
+          if (s.paymentType == "CREDIT" && !s.creditReceived && s.partialPaymentReceived > 0.0) {
+            add("Paid so far" to SarimFormat.formatRs(s.partialPaymentReceived, false, hideMoney))
+            add("Remaining due" to SarimFormat.formatRs((s.totalValue - s.partialPaymentReceived).coerceAtLeast(0.0), false, hideMoney))
+          }
+          if (s.creditReceived && !s.creditReceivedDate.isNullOrBlank()) {
+            val stamp = listOfNotNull(
+              SarimFormat.parseDateInput(s.creditReceivedDate!!)?.let { SarimFormat.formatDate(it) } ?: s.creditReceivedDate,
+              s.creditReceivedTime?.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+            add("Settled On" to stamp)
+          }
         } else {
           add("Amount Received" to SarimFormat.formatRs(sheetDispAmt, false, hideMoney))
           if (s.expiredQtyKg > 0.0) add("Expired Qty" to SarimFormat.formatKg(s.expiredQtyKg))
         }
+        if (s.notes.isNotBlank()) add("Notes" to s.notes)
       },
       onDismiss = { sheetRepSale = null },
       extraActionLabel = "Invoice",
@@ -774,6 +813,18 @@ fun RepSalesTab(
         if (data == null) viewModel.postStatus("Nothing to invoice for this day.")
         else viewModel.platform.shareDayInvoice(data)?.let { viewModel.postStatus(it) }
       },
+      secondaryActionLabel = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) (if (s.creditReceived) "Mark Unpaid" else "Mark Paid") else null,
+      secondaryActionIcon = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) Icons.Rounded.CheckCircle else null,
+      onSecondaryAction = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) {
+        {
+          val reason = SarimLinkEngine.getSettleToggleBlockReason(s, state.sales, state.settlements)
+          if (reason != null) {
+            viewModel.showDialog(AppDialogRequest("Cannot Update Status", reason, tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+          } else {
+            viewModel.toggleSaleCreditStatus(s.id)
+          }
+        }
+      } else null,
       onEdit = { startRepEdit(s) },
       onDelete = {
         val blockMsg = when {

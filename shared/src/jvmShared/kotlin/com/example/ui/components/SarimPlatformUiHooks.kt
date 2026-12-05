@@ -90,6 +90,9 @@ object SarimPlatformUiHooks {
     { after -> after() }
   }
 
+  /** True when the host resolves coarse IP-based location rather than device GPS. */
+  var locationIsApproximate: Boolean = false
+
   /** Requests/resolves the user's current address for the customer editor screen. */
   var rememberAddressLocator: @Composable (onResult: (address: String?, status: String) -> Unit) -> (() -> Unit) = { onResult ->
     { onResult(null, "GPS address lookup is available on mobile devices.") }

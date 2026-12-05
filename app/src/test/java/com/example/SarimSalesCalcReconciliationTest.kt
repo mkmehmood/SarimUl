@@ -5,6 +5,7 @@ import com.example.data.model.FormulaIngredient
 import com.example.data.model.LineItemBreakdown
 import com.example.data.model.SarimUuid
 import com.example.data.remote.InMemoryKvStorePersistence
+import com.example.data.remote.SarimWebSchema
 import com.example.data.remote.UuidSyncRegistry
 import com.example.data.repository.SarimLinkEngine
 import com.example.data.repository.SarimRepository
@@ -362,5 +363,208 @@ class SarimSalesCalcReconciliationTest {
     assertEquals(6000.0, edited.totalValue, 0.01)
     assertEquals(1800.0, edited.totalCost, 0.01)
     assertEquals("formula-estimate", edited.costSource)
+  }
+
+  @Test
+  fun creditToPaidToggle_stampsAndClearsMetadata_preservesOnEdit_andEnforcesGuards() = runBlocking {
+    val now = System.currentTimeMillis()
+    val store = StoreEntity("zubair", "ZUBAIR", "f1", 400.0)
+    dao.upsertStore(store)
+    repo.saveCustomer(null, "Tariq", "0300", "", 0.0, null, "", "", false, "")
+
+    val creditSale = repo.saveSaleOrCollection(
+      editingId = null,
+      dateEpoch = now,
+      mode = "SALE",
+      customerName = "Tariq",
+      newCustomerPhone = "",
+      repName = "Direct",
+      store = store,
+      quantityKg = 5.0,
+      costPerKg = 200.0,
+      paymentType = "CREDIT",
+      amountReceived = 0.0,
+      expiredQtyKg = 0.0,
+      returnedQtyKg = 0.0,
+      addToLedger = false,
+      isRepSale = false,
+    )
+    assertFalse(creditSale.creditReceived)
+    assertNull(creditSale.creditReceivedDate)
+
+    // Mark Paid
+    val paid = repo.toggleSaleCreditStatus(creditSale.id)
+    assertTrue(paid.creditReceived)
+    assertTrue(paid.creditReceivedManually)
+    assertFalse(paid.creditReceivedDate.isNullOrBlank())
+    assertFalse(paid.creditReceivedTime.isNullOrBlank())
+    assertEquals(0.0, dao.getAllCustomers().first { it.name == "Tariq" && !it.isDeleted }.currentCredit, 0.01)
+
+    val liveCust = SarimLinkEngine.withLiveDebt(dao.getAllCustomers(), dao.getAllSales(), dao.getAllSettlements()).first { it.name == "Tariq" }
+    assertEquals(2000.0, liveCust.totalReceived, 0.01)
+    assertEquals(2000.0, SarimLinkEngine.periodTotals(listOf(paid)).second, 0.01)
+
+    // Schema round-trip preserves creditReceivedDate / Time / Manually
+    val mapped = SarimWebSchema.mapToSale(paid.id, SarimWebSchema.saleToMap(paid), isRep = false)!!
+    assertTrue(mapped.creditReceived)
+    assertTrue(mapped.creditReceivedManually)
+    assertEquals(paid.creditReceivedDate, mapped.creditReceivedDate)
+    assertEquals(paid.creditReceivedTime, mapped.creditReceivedTime)
+
+    // Editing a manually settled CREDIT sale preserves paid flag & settlement timestamp
+    val editedPaid = repo.saveSaleOrCollection(
+      editingId = paid.id,
+      dateEpoch = now,
+      mode = "SALE",
+      customerName = "Tariq",
+      newCustomerPhone = "",
+      repName = "Direct",
+      store = store,
+      quantityKg = 6.0,
+      costPerKg = 200.0,
+      paymentType = "CREDIT",
+      amountReceived = 0.0,
+      expiredQtyKg = 0.0,
+      returnedQtyKg = 0.0,
+      addToLedger = false,
+      isRepSale = false,
+    )
+    assertTrue(editedPaid.creditReceived)
+    assertTrue(editedPaid.creditReceivedManually)
+    assertEquals(paid.creditReceivedDate, editedPaid.creditReceivedDate)
+
+    // Toggle back to Pending Unpaid clears settlement metadata & restores debt
+    val unpaid = repo.toggleSaleCreditStatus(creditSale.id)
+    assertFalse(unpaid.creditReceived)
+    assertFalse(unpaid.creditReceivedManually)
+    assertNull(unpaid.creditReceivedDate)
+    assertNull(unpaid.creditReceivedTime)
+    assertEquals(2400.0, dao.getAllCustomers().first { it.name == "Tariq" && !it.isDeleted }.currentCredit, 0.01)
+
+    // CASH sale toggle is blocked
+    val cashSale = repo.saveSaleOrCollection(
+      editingId = null,
+      dateEpoch = now,
+      mode = "SALE",
+      customerName = "Tariq",
+      newCustomerPhone = "",
+      repName = "Direct",
+      store = store,
+      quantityKg = 2.0,
+      costPerKg = 200.0,
+      paymentType = "CASH",
+      amountReceived = 800.0,
+      expiredQtyKg = 0.0,
+      returnedQtyKg = 0.0,
+      addToLedger = false,
+      isRepSale = false,
+    )
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking { repo.toggleSaleCreditStatus(cashSale.id) }
+    }
+
+    // Collection-allocated credit sale toggle is blocked
+    dao.upsertSale(
+      unpaid.copy(
+        collectionAllocsJson = JsonCodecs.encodeCollectionAllocs(
+          listOf(JsonCodecs.CollectionAllocItem(cid = "col_1", amount = 500.0, full = false))
+        )
+      )
+    )
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking { repo.toggleSaleCreditStatus(unpaid.id) }
+    }
+    Unit
+  }
+
+  @Test
+  fun calcReconciliation_stampsAndClearsCreditDates_andKeepsRepCustomerAutoCreateBlocked() = runBlocking {
+    val now = System.currentTimeMillis()
+    val store = StoreEntity("zubair", "ZUBAIR", "f1", 400.0)
+    dao.upsertStore(store)
+    val repName = "RepNoCust"
+
+    // Admin delivery to Rep WITHOUT a pre-existing customer profile
+    val delivery = repo.saveSaleOrCollection(
+      editingId = null,
+      dateEpoch = now,
+      mode = "SALE",
+      customerName = repName,
+      newCustomerPhone = "",
+      repName = repName,
+      store = store,
+      quantityKg = 10.0,
+      costPerKg = 200.0,
+      paymentType = "CREDIT",
+      amountReceived = 0.0,
+      expiredQtyKg = 0.0,
+      returnedQtyKg = 0.0,
+      addToLedger = false,
+      isRepSale = false,
+    )
+    // Auto-creation of customer profile for Admin-to-Rep deliveries remains blocked
+    assertTrue(dao.getAllCustomers().none { !it.isRepCustomer && it.name.equals(repName, ignoreCase = true) })
+
+    // Rep records sub-sale on CREDIT and toggles Paid before settlement, plus another unpaid CREDIT sub-sale
+    repo.saveCustomer(null, "Shop1", "0311", "", 0.0, null, "", "", true, repName)
+    val repSale = repo.saveSaleOrCollection(
+      editingId = null,
+      dateEpoch = now,
+      mode = "SALE",
+      customerName = "Shop1",
+      newCustomerPhone = "",
+      repName = repName,
+      store = null,
+      quantityKg = 4.0,
+      costPerKg = 200.0,
+      paymentType = "CREDIT",
+      amountReceived = 0.0,
+      expiredQtyKg = 0.0,
+      returnedQtyKg = 0.0,
+      addToLedger = false,
+      isRepSale = true,
+    )
+    val toggledRepPaid = repo.toggleSaleCreditStatus(repSale.id)
+    assertTrue(toggledRepPaid.creditReceived)
+    assertFalse(toggledRepPaid.creditReceivedDate.isNullOrBlank())
+
+    val calcId = SarimUuid.generateUUID(SarimUuid.PREFIX_CALC, tsMs = now)
+    repo.saveCalculatorSettlement(
+      baseSettlement(
+        id = calcId,
+        repName = repName,
+        now = now,
+        totalSold = 10.0,
+        receivedCash = 4000.0,
+        expectedCash = 4000.0,
+        totalCost = 2000.0,
+        grossRevenue = 4000.0,
+      )
+    )
+
+    val settledDeliv = dao.getAllSales().first { it.id == delivery.id }
+    val settledRepSale = dao.getAllSales().first { it.id == repSale.id }
+    assertTrue(settledDeliv.creditReceived)
+    assertEquals(calcId, settledDeliv.usedInCalcId)
+    assertFalse(settledDeliv.creditReceivedDate.isNullOrBlank())
+    assertTrue(settledDeliv.creditReceivedManually)
+    assertEquals(calcId, settledRepSale.usedInCalcId)
+    assertTrue(settledRepSale.creditReceived)
+
+    // Still blocked from toggling once reconciled in Calculator
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking { repo.toggleSaleCreditStatus(settledDeliv.id) }
+    }
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking { repo.toggleSaleCreditStatus(settledRepSale.id) }
+    }
+
+    // Deleting Calculator settlement clears delivery reconciliation and settlement metadata
+    repo.deleteSettlement(calcId)
+    val revertedDeliv = dao.getAllSales().first { it.id == delivery.id }
+    assertFalse(revertedDeliv.creditReceived)
+    assertFalse(revertedDeliv.creditReceivedManually)
+    assertNull(revertedDeliv.creditReceivedDate)
+    assertNull(revertedDeliv.usedInCalcId)
   }
 }

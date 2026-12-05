@@ -1,287 +1,425 @@
 package com.example.util
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import android.os.Build
+import androidx.core.content.res.ResourcesCompat
 import com.example.R
 import java.io.File
 import java.io.FileOutputStream
 
+/**
+ * Executes shared platform-neutral [PdfDrawCommand] lists onto any Android [Canvas]
+ * (both [PdfDocument] pages and [Bitmap] invoice sheets).
+ */
+object AndroidDocCommandRenderer {
+  class FontSet(
+    val bodyNormal: Typeface,
+    val bodyBold: Typeface,
+    val cinzel: Typeface,
+    val playfair: Typeface,
+  )
 
-/** Everything the web-style statement PDF needs (web `exportCustomerToPDF` / `exportEntityToPDF` / rep statement). */
-data class StatementPdfSpec(
-  val fileBaseName: String,
-  val title: String,
-  val rangeLabel: String,
-  val accent: Int,
-  val infoLeft: List<Pair<String, String>>,
-  val infoRight: List<Pair<String, String>> = emptyList(),
-  /** "28 NOV 2026" shown as "Generated:" in the header. */
-  val generated: String,
-  /** "28 NOV 2026 at 11:13 PM" shown in the footer. */
-  val footerStamp: String,
-  val sectionLabel: String? = null,
-  val columns: List<PdfColumn>,
-  val rows: List<List<String>>,
-  /** First row is the "Prior / Opening Balance" row: blue fill, and the head row takes the same blue (as on the web). */
-  val openingRow: Boolean = false,
-  val totals: StatementTotals? = null,
-  val emptyText: String = "No transactions recorded for this period.",
-)
+  fun loadFonts(context: Context, loadBundledFonts: Boolean = true): FontSet {
+    fun load(resName: String, fallback: Typeface): Typeface {
+      if (!loadBundledFonts) return fallback
+      val id = context.resources.getIdentifier(resName, "font", context.packageName)
+      return if (id != 0) runCatching { ResourcesCompat.getFont(context, id) }.getOrNull() ?: fallback else fallback
+    }
+    val jakarta = load("plus_jakarta_sans", Typeface.SANS_SERIF)
+    val cinzel = load("cinzel", Typeface.SERIF)
+    val playfair = load("playfair_display", Typeface.SERIF)
+    return FontSet(
+      bodyNormal = Typeface.create(jakarta, Typeface.NORMAL),
+      bodyBold = Typeface.create(jakarta, Typeface.BOLD),
+      cinzel = cinzel,
+      playfair = playfair,
+    )
+  }
+
+  fun measurer(fonts: FontSet): DocTextMeasurer = DocTextMeasurer { text, family, size, bold, italic, weight, tracking ->
+    paintFor(
+      fonts = fonts,
+      family = family,
+      sizePx = size,
+      argb = Color.BLACK,
+      bold = bold,
+      italic = italic,
+      weight = weight,
+      letterSpacingEm = tracking,
+      align = DocTextAlign.LEFT,
+      tabularNums = false,
+    ).measureText(text)
+  }
+
+  private fun paintFor(
+    fonts: FontSet,
+    family: DocFontFamily,
+    sizePx: Float,
+    argb: Int,
+    bold: Boolean,
+    italic: Boolean,
+    weight: Int,
+    letterSpacingEm: Float,
+    align: DocTextAlign,
+    tabularNums: Boolean,
+  ): Paint {
+    val baseFace = when (family) {
+      DocFontFamily.CINZEL -> fonts.cinzel
+      DocFontFamily.PLAYFAIR -> fonts.playfair
+      DocFontFamily.BODY -> if (bold || weight >= 600) fonts.bodyBold else fonts.bodyNormal
+    }
+    val resolvedFace = when {
+      italic -> Typeface.create(baseFace, Typeface.ITALIC)
+      family != DocFontFamily.BODY && (bold || weight >= 600) -> Typeface.create(baseFace, Typeface.BOLD)
+      else -> baseFace
+    }
+    return Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+      typeface = resolvedFace
+      textSize = sizePx
+      color = argb
+      textAlign = when (align) {
+        DocTextAlign.LEFT -> Paint.Align.LEFT
+        DocTextAlign.CENTER -> Paint.Align.CENTER
+        DocTextAlign.RIGHT -> Paint.Align.RIGHT
+      }
+      if (letterSpacingEm != 0f) letterSpacing = letterSpacingEm
+      if (tabularNums) fontFeatureSettings = "tnum"
+      if (Build.VERSION.SDK_INT >= 26 && weight > 0) {
+        fontVariationSettings = "'wght' $weight"
+      } else if (bold || weight >= 600) {
+        isFakeBoldText = true
+      }
+    }
+  }
+
+  fun drawPage(
+    canvas: Canvas,
+    commands: List<PdfDrawCommand>,
+    fonts: FontSet,
+    logo: Bitmap?,
+    scale: Float = 1f,
+  ) {
+    commands.forEach { cmd ->
+      when (cmd) {
+        is PdfDrawCommand.RectCmd -> {
+          val rect = RectF(
+            cmd.x * scale,
+            cmd.y * scale,
+            (cmd.x + cmd.width) * scale,
+            (cmd.y + cmd.height) * scale,
+          )
+          val rx = cmd.cornerRadius * scale
+          cmd.fillArgb?.let { fill ->
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+              color = fill
+              style = Paint.Style.FILL
+            }
+            if (rx > 0f) canvas.drawRoundRect(rect, rx, rx, p) else canvas.drawRect(rect, p)
+          }
+          cmd.strokeArgb?.let { stroke ->
+            if (cmd.strokeWidth > 0f) {
+              val insetRect = if (rx > 0f && cmd.cornerRadius >= 10f) {
+                RectF(rect).apply { inset(cmd.strokeWidth * scale * 0.5f, cmd.strokeWidth * scale * 0.5f) }
+              } else {
+                rect
+              }
+              val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = stroke
+                style = Paint.Style.STROKE
+                strokeWidth = cmd.strokeWidth * scale
+              }
+              if (rx > 0f) canvas.drawRoundRect(insetRect, rx, rx, p) else canvas.drawRect(insetRect, p)
+            }
+          }
+        }
+
+        is PdfDrawCommand.LineCmd -> {
+          val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = cmd.argb
+            style = Paint.Style.STROKE
+            strokeWidth = cmd.strokeWidth * scale
+            strokeCap = if (cmd.roundCap) Paint.Cap.ROUND else Paint.Cap.BUTT
+            if (cmd.dashGap > 0f) {
+              pathEffect = DashPathEffect(
+                floatArrayOf((cmd.dashOn * scale).coerceAtLeast(0.01f), cmd.dashGap * scale),
+                0f,
+              )
+            }
+          }
+          canvas.drawLine(cmd.x1 * scale, cmd.y1 * scale, cmd.x2 * scale, cmd.y2 * scale, p)
+        }
+
+        is PdfDrawCommand.CircleCmd -> {
+          canvas.drawCircle(
+            cmd.cx * scale,
+            cmd.cy * scale,
+            cmd.radius * scale,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = cmd.fillArgb },
+          )
+        }
+
+        is PdfDrawCommand.RadialWashCmd -> {
+          val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+              cmd.cx * scale,
+              cmd.cy * scale,
+              (cmd.radius * scale).coerceAtLeast(1f),
+              cmd.colors,
+              cmd.stops,
+              Shader.TileMode.CLAMP,
+            )
+          }
+          canvas.drawRect(
+            cmd.x * scale,
+            cmd.y * scale,
+            (cmd.x + cmd.width) * scale,
+            (cmd.y + cmd.height) * scale,
+            p,
+          )
+        }
+
+        is PdfDrawCommand.LinearGradientRectCmd -> {
+          val x0 = cmd.x * scale
+          val x1 = (cmd.x + cmd.width) * scale
+          val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(x0, 0f, x1, 0f, cmd.colors, cmd.stops, Shader.TileMode.CLAMP)
+          }
+          canvas.drawRect(x0, cmd.y * scale, x1, (cmd.y + cmd.height) * scale, p)
+        }
+
+        is PdfDrawCommand.DialArcCmd -> {
+          canvas.save()
+          val clip = RectF(
+            cmd.clipX * scale,
+            cmd.clipY * scale,
+            (cmd.clipX + cmd.clipW) * scale,
+            (cmd.clipY + cmd.clipH) * scale,
+          )
+          canvas.clipRect(clip)
+          val arc = RectF(
+            cmd.arcLeft * scale,
+            cmd.arcTop * scale,
+            (cmd.arcLeft + cmd.arcSize) * scale,
+            (cmd.arcTop + cmd.arcSize) * scale,
+          )
+          val layer = canvas.saveLayer(clip, null)
+          val track = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = cmd.trackWidth * scale
+            color = cmd.trackArgb
+            strokeCap = Paint.Cap.BUTT
+            if (cmd.trackDashGap > 0f) {
+              pathEffect = DashPathEffect(
+                floatArrayOf((cmd.trackDashOn * scale).coerceAtLeast(0.5f), cmd.trackDashGap * scale),
+                0f,
+              )
+            }
+          }
+          val path = Path().apply { arcTo(arc, 180f, 180f, false) }
+          canvas.drawPath(path, track)
+          if (cmd.showProgress && cmd.progress > 0f) {
+            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+              style = Paint.Style.STROKE
+              strokeWidth = cmd.fillWidth * scale
+              color = cmd.fillArgb
+              strokeCap = Paint.Cap.ROUND
+            }
+            canvas.drawArc(arc, 180f, 180f * cmd.progress.coerceIn(0f, 1f), false, fillPaint)
+          }
+          val fade = Paint().apply {
+            shader = LinearGradient(
+              0f,
+              cmd.fadeTopY * scale,
+              0f,
+              cmd.fadeBottomY * scale,
+              Color.TRANSPARENT,
+              Color.BLACK,
+              Shader.TileMode.CLAMP,
+            )
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+          }
+          canvas.drawRect(clip.left, clip.top, clip.right, cmd.fadeBottomY * scale, fade)
+          canvas.restoreToCount(layer)
+          canvas.restore()
+        }
+
+        is PdfDrawCommand.ImageCmd -> {
+          val rect = RectF(
+            cmd.x * scale,
+            cmd.y * scale,
+            (cmd.x + cmd.width) * scale,
+            (cmd.y + cmd.height) * scale,
+          )
+          val r = cmd.cornerRadius * scale
+          val shadowArgb = cmd.shadowArgb
+          if (shadowArgb != null && cmd.shadowRadius > 0f) {
+            val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+              color = Color.WHITE
+              setShadowLayer(cmd.shadowRadius * scale, 0f, cmd.shadowOffsetY * scale, shadowArgb)
+            }
+            if (r > 0f) canvas.drawRoundRect(rect, r, r, shadowPaint) else canvas.drawRect(rect, shadowPaint)
+          }
+          val ringArgb = cmd.ringArgb
+          if (ringArgb != null && cmd.ringWidth > 0f) {
+            val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+              style = Paint.Style.STROKE
+              strokeWidth = cmd.ringWidth * scale
+              color = ringArgb
+            }
+            val insetDelta = -(cmd.ringWidth * 0.5f) * scale
+            val ringRect = RectF(rect).apply { inset(insetDelta, insetDelta) }
+            canvas.drawRoundRect(ringRect, r + cmd.ringWidth * 0.5f * scale, r + cmd.ringWidth * 0.5f * scale, ringPaint)
+          }
+          if (r > 0f) {
+            canvas.drawRoundRect(rect, r, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+          }
+          logo?.let { bmp ->
+            if (r > 0f) {
+              canvas.save()
+              val clipPath = Path().apply { addRoundRect(rect, r, r, Path.Direction.CW) }
+              canvas.clipPath(clipPath)
+              val imgRect = RectF(rect).apply { inset(2f * scale, 2f * scale) }
+              canvas.drawBitmap(bmp, null, imgRect, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+              canvas.restore()
+            } else {
+              canvas.drawBitmap(bmp, null, rect, Paint(Paint.FILTER_BITMAP_FLAG))
+            }
+          }
+          val borderArgb = cmd.borderArgb
+          if (borderArgb != null && cmd.borderWidth > 0f) {
+            val borderRect = RectF(rect).apply { inset(scale, scale) }
+            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+              style = Paint.Style.STROKE
+              strokeWidth = cmd.borderWidth * scale
+              color = borderArgb
+            }
+            if (r > 0f) {
+              canvas.drawRoundRect(borderRect, (r - scale).coerceAtLeast(0f), (r - scale).coerceAtLeast(0f), borderPaint)
+            } else {
+              canvas.drawRect(borderRect, borderPaint)
+            }
+          }
+        }
+
+        is PdfDrawCommand.TextCmd -> {
+          val p = paintFor(
+            fonts = fonts,
+            family = cmd.fontFamily,
+            sizePx = cmd.fontSize * scale,
+            argb = cmd.argb,
+            bold = cmd.bold,
+            italic = cmd.italic,
+            weight = cmd.weight,
+            letterSpacingEm = cmd.letterSpacingEm,
+            align = cmd.align,
+            tabularNums = cmd.tabularNums,
+          )
+          val textShadowArgb = cmd.shadowArgb
+          if (textShadowArgb != null && cmd.shadowRadius > 0f) {
+            val glowP = Paint(p).apply {
+              color = textShadowArgb
+              setShadowLayer(cmd.shadowRadius * scale, 0f, 0f, textShadowArgb)
+            }
+            canvas.drawText(cmd.text, cmd.x * scale, cmd.y * scale, glowP)
+          }
+          canvas.drawText(cmd.text, cmd.x * scale, cmd.y * scale, p)
+        }
+      }
+    }
+  }
+}
 
 /**
- * Android port of the web jsPDF statement layout: full-width coloured banner with the brand logo,
- * centred title, info block, accent rule, section label, grid table (22/22/62/24/24/24 mm columns,
- * 2.5 mm padding, 7.5 pt body), a centred summary box and the "Page i of n" footer.
+ * Android renderer for shared [StatementPdfLayoutBuilder] command lists using [PdfDocument].
  */
 object StatementPdf {
-  private const val MM = 72f / 25.4f
-  private fun mm(v: Float) = v * MM
-
-  private const val PAGE_W = 595
-  private const val PAGE_H = 842
-
-  private val GRID = Color.rgb(180, 180, 180)
-  private val INK = Color.rgb(40, 40, 40)
-  private val LABEL = Color.rgb(80, 80, 80)
-  private val OPEN_FILL = Color.rgb(220, 235, 255)
-  private val OPEN_INK = Color.rgb(30, 80, 160)
-
-  private fun paint(size: Float, color: Int, bold: Boolean = false, align: Paint.Align = Paint.Align.LEFT) =
-    Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      textSize = size
-      this.color = color
-      textAlign = align
-      typeface = Typeface.create(Typeface.SANS_SERIF, if (bold) Typeface.BOLD else Typeface.NORMAL)
-    }
-
-  private fun fit(text: String, p: Paint, maxW: Float): String {
-    if (p.measureText(text) <= maxW) return text
-    var t = text
-    while (t.length > 1 && p.measureText("$t…") > maxW) t = t.dropLast(1)
-    return "$t…"
+  interface PdfTarget {
+    fun startPage(width: Int, height: Int, pageNumber: Int): Canvas
+    fun finishPage()
+    fun writeTo(out: FileOutputStream)
+    fun close()
   }
 
-  /** jsPDF `overflow: linebreak`: honour explicit line breaks, then wrap on spaces. */
-  private fun wrap(text: String, p: Paint, maxW: Float): List<String> {
-    val out = mutableListOf<String>()
-    for (para in text.split('\n')) {
-      if (para.isBlank()) { out += ""; continue }
-      var line = ""
-      for (word in para.trim().split(' ')) {
-        val cand = if (line.isEmpty()) word else "$line $word"
-        if (p.measureText(cand) <= maxW) { line = cand; continue }
-        if (line.isNotEmpty()) out += line
-        var w = word
-        while (p.measureText(w) > maxW && w.length > 1) {
-          var n = w.length
-          while (n > 1 && p.measureText(w.substring(0, n)) > maxW) n--
-          out += w.substring(0, n)
-          w = w.substring(n)
-        }
-        line = w
-      }
-      out += line
+  private class RealPdfDocumentTarget : PdfTarget {
+    private val doc = PdfDocument()
+    private var currentPage: PdfDocument.Page? = null
+
+    override fun startPage(width: Int, height: Int, pageNumber: Int): Canvas {
+      val page = doc.startPage(PdfDocument.PageInfo.Builder(width, height, pageNumber).create())
+      currentPage = page
+      return page.canvas
     }
-    return out.ifEmpty { listOf("") }
+
+    override fun finishPage() {
+      currentPage?.let { doc.finishPage(it) }
+      currentPage = null
+    }
+
+    override fun writeTo(out: FileOutputStream) {
+      doc.writeTo(out)
+    }
+
+    override fun close() {
+      doc.close()
+    }
   }
 
-  private class CellStyle(val size: Float, val bold: Boolean, val color: Int, val fill: Int?)
+  fun buildPlan(
+    context: Context,
+    spec: StatementPdfSpec,
+    measurer: DocTextMeasurer? = null,
+  ): PdfDocumentLayout {
+    val fonts = AndroidDocCommandRenderer.loadFonts(context, loadBundledFonts = true)
+    return StatementPdfLayoutBuilder.build(spec, measurer ?: AndroidDocCommandRenderer.measurer(fonts))
+  }
 
-  fun create(context: Context, spec: StatementPdfSpec): Result<File> = runCatching {
-    val padH = mm(2.5f)
-    val padV = mm(2.5f)
-    val marginX = mm(14f)
-    val availW = PAGE_W - 2 * marginX
-    val rawW = spec.columns.map { it.width }
-    val scale = if (rawW.sum() > availW) availW / rawW.sum() else 1f
-    val colW = rawW.map { it * scale }
-    val tableW = colW.sum()
-
-    fun bodyStyle(rowIdx: Int, ci: Int, text: String): CellStyle {
-      val col = spec.columns[ci]
-      if (spec.openingRow && rowIdx == 0) return CellStyle(8f, true, OPEN_INK, OPEN_FILL)
-      val color = col.colorFor?.invoke(text) ?: col.color ?: INK
-      return CellStyle(7.5f, col.bold, color, null)
-    }
-    val headStyle = if (spec.openingRow) CellStyle(8f, true, OPEN_INK, OPEN_FILL) else CellStyle(8.5f, true, Color.WHITE, spec.accent)
-
-    fun linesFor(text: String, st: CellStyle, w: Float) = wrap(text, paint(st.size, st.color, st.bold), w - 2 * padH)
-    fun heightFor(lines: Int, size: Float) = lines * size * 1.15f + 2 * padV
-
-    val headLines = spec.columns.mapIndexed { i, c -> linesFor(c.title, headStyle, colW[i]) }
-    val headH = headLines.maxOf { heightFor(it.size, headStyle.size) }
-
-    val rowLines = spec.rows.mapIndexed { ri, row ->
-      spec.columns.indices.map { ci ->
-        val text = row.getOrElse(ci) { "" }
-        linesFor(text, bodyStyle(ri, ci, text), colW[ci])
-      }
-    }
-    val rowH = spec.rows.indices.map { ri ->
-      val size = bodyStyle(ri, 0, "").size
-      rowLines[ri].maxOf { heightFor(it.size, size) }
-    }
-
-    // ---- pass 1: which rows land on which page, and where the summary goes ----
-    val firstStart = if (spec.sectionLabel != null) mm(66f) else mm(61f)
-    val nextStart = mm(10f)
-    val bottom = mm(285f)
-    val pages = mutableListOf<IntRange>()
-    var y = firstStart + headH
-    var from = 0
-    spec.rows.indices.forEach { i ->
-      if (y + rowH[i] > bottom && i > from) {
-        pages += from until i
-        from = i
-        y = nextStart + headH
-      }
-      y += rowH[i]
-    }
-    pages += from until spec.rows.size
-    val tableEndY = if (spec.rows.isEmpty()) firstStart + mm(15f) else y
-
-    val totals = spec.totals
-    val boxH = when {
-      totals == null -> 0f
-      totals.kv.isNotEmpty() -> mm(4f) + totals.kv.size * 15f + (if (totals.closingKv != null) 26f else 6f)
-      totals.top != null -> mm(28f)
-      else -> mm(20f)
-    }
-    var summaryTop = tableEndY + mm(5f)
-    var summaryPage = pages.lastIndex
-    if (totals != null && summaryTop + boxH > bottom) {
-      pages += IntRange.EMPTY
-      summaryPage = pages.lastIndex
-      summaryTop = mm(20f)
-    }
-
-    val doc = PdfDocument()
+  fun renderPlan(
+    context: Context,
+    plan: PdfDocumentLayout,
+    onPageRendered: ((pageIndex: Int, page: PdfPageLayout) -> Unit)? = null,
+    targetFactory: () -> PdfTarget = { RealPdfDocumentTarget() },
+  ): Result<File> = runCatching {
+    val fonts = AndroidDocCommandRenderer.loadFonts(context, loadBundledFonts = true)
     val logo = runCatching { BitmapFactory.decodeResource(context.resources, R.drawable.brand_logo) }.getOrNull()
-
-    pages.forEachIndexed { pi, range ->
-      val page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_W, PAGE_H, pi + 1).create())
-      val c = page.canvas
-      var ty: Float
-
-      if (pi == 0) {
-        // banner
-        c.drawRect(0f, 0f, PAGE_W.toFloat(), mm(22f), Paint().apply { color = spec.accent; style = Paint.Style.FILL })
-        logo?.let { c.drawBitmap(it, null, RectF(mm(6f), mm(2.5f), mm(6f + 23.72f), mm(2.5f + 17f)), Paint(Paint.FILTER_BITMAP_FLAG)) }
-        c.drawText("GULL AND ZUBAIR NASWAR DEALERS", PAGE_W / 2f, mm(10f) + 5f, paint(16f, Color.WHITE, true, Paint.Align.CENTER))
-        c.drawText("Naswar Manufacturers & Dealers", PAGE_W / 2f, mm(17f) + 3f, paint(9f, Color.WHITE, false, Paint.Align.CENTER))
-        c.drawText(
-          fit("${spec.title} · ${spec.rangeLabel}", paint(12f, Color.rgb(50, 50, 50), true), PAGE_W - 2 * marginX),
-          PAGE_W / 2f, mm(30f) + 4f, paint(12f, Color.rgb(50, 50, 50), true, Paint.Align.CENTER),
+    val target = targetFactory()
+    try {
+      plan.pages.forEachIndexed { pi, pagePlan ->
+        val canvas = target.startPage(pagePlan.width.toInt(), pagePlan.height.toInt(), pi + 1)
+        AndroidDocCommandRenderer.drawPage(
+          canvas = canvas,
+          commands = pagePlan.commands,
+          fonts = fonts,
+          logo = logo,
+          scale = 1f,
         )
-        // info block
-        val lab = paint(9f, LABEL, true)
-        val valP = paint(9f, LABEL)
-        val left = spec.infoLeft
-        val right = spec.infoRight + ("Generated" to spec.generated)
-        val leftOff = maxOf(mm(22f), (left.maxOfOrNull { lab.measureText("${it.first}:") } ?: 0f) + mm(4f))
-        val rightOff = maxOf(mm(22f), right.maxOf { lab.measureText("${it.first}:") } + mm(4f))
-        val infoY = mm(38f)
-        left.forEachIndexed { i, (k, v) ->
-          val by = infoY + i * mm(5f) + 6f
-          c.drawText("$k:", marginX, by, lab)
-          c.drawText(fit(v, valP, PAGE_W / 2f - mm(4f) - (marginX + leftOff)), marginX + leftOff, by, valP)
-        }
-        right.forEachIndexed { i, (k, v) ->
-          val by = infoY + i * mm(5f) + 6f
-          c.drawText("$k:", PAGE_W / 2f, by, lab)
-          c.drawText(fit(v, valP, PAGE_W - marginX - (PAGE_W / 2f + rightOff)), PAGE_W / 2f + rightOff, by, valP)
-        }
-        c.drawLine(marginX, mm(56f), PAGE_W - marginX, mm(56f), Paint().apply { color = spec.accent; strokeWidth = mm(0.5f) })
-        spec.sectionLabel?.let { c.drawText(it, marginX, mm(61f) + 3f, paint(8.5f, spec.accent, true)) }
-        ty = firstStart
-      } else {
-        ty = nextStart
+        onPageRendered?.invoke(pi, pagePlan)
+        target.finishPage()
       }
-
-      if (spec.rows.isEmpty() && pi == 0) {
-        c.drawText(spec.emptyText, PAGE_W / 2f, firstStart + mm(10f), paint(10f, Color.rgb(150, 150, 150), false, Paint.Align.CENTER))
-      } else if (range.count() > 0) {
-        val gridP = Paint().apply { color = GRID; style = Paint.Style.STROKE; strokeWidth = mm(0.15f) }
-        fun drawRow(cells: List<List<String>>, styles: (Int) -> CellStyle, h: Float, isHead: Boolean) {
-          var x = marginX
-          spec.columns.forEachIndexed { ci, col ->
-            val st = styles(ci)
-            val w = colW[ci]
-            st.fill?.let { c.drawRect(x, ty, x + w, ty + h, Paint().apply { color = it; style = Paint.Style.FILL }) }
-            c.drawRect(x, ty, x + w, ty + h, gridP)
-            val align = when {
-              isHead || col.center -> Paint.Align.CENTER
-              col.right -> Paint.Align.RIGHT
-              else -> Paint.Align.LEFT
-            }
-            val p = paint(st.size, st.color, st.bold, align)
-            val tx = when (align) {
-              Paint.Align.CENTER -> x + w / 2f
-              Paint.Align.RIGHT -> x + w - padH
-              else -> x + padH
-            }
-            cells[ci].forEachIndexed { li, line ->
-              c.drawText(line, tx, ty + padV + li * st.size * 1.15f + st.size * 0.85f, p)
-            }
-            x += w
-          }
-          ty += h
-        }
-        drawRow(headLines, { headStyle }, headH, true)
-        range.forEach { ri ->
-          drawRow(rowLines[ri], { ci -> bodyStyle(ri, ci, spec.rows[ri].getOrElse(ci) { "" }) }, rowH[ri], false)
-        }
-      }
-
-      if (totals != null && pi == summaryPage) {
-        val top = summaryTop
-        val r = RectF(marginX, top, PAGE_W - marginX, top + boxH)
-        c.drawRoundRect(r, mm(2f), mm(2f), Paint().apply { color = totals.fill; style = Paint.Style.FILL })
-        c.drawRoundRect(r, mm(2f), mm(2f), Paint().apply { color = spec.accent; style = Paint.Style.STROKE; strokeWidth = mm(0.3f) })
-        if (totals.kv.isNotEmpty()) {
-          val lp = paint(8.5f, Color.DKGRAY)
-          val vp = paint(8.5f, Color.BLACK, true, Paint.Align.RIGHT)
-          var sy = top + mm(4f) + 8f
-          totals.kv.forEach { (k, v) ->
-            c.drawText(fit(k, lp, tableW * 0.62f), marginX + 10f, sy, lp)
-            c.drawText(v, PAGE_W - marginX - 10f, sy, vp)
-            sy += 15f
-          }
-          totals.closingKv?.let { (k, v) ->
-            val cp = paint(10f, spec.accent, true)
-            c.drawText(k, marginX + 10f, sy + 8f, cp)
-            c.drawText(v, PAGE_W - marginX - 10f, sy + 8f, paint(10f, spec.accent, true, Paint.Align.RIGHT))
-          }
-        } else {
-          fun center(t: SummaryText?, cx: Float, by: Float, bold: Boolean = false) {
-            if (t == null || t.text.isBlank()) return
-            c.drawText(t.text, cx, by, paint(8f, t.color, bold, Paint.Align.CENTER))
-          }
-          val hasTop = totals.top != null
-          center(totals.top, PAGE_W / 2f, top + mm(7f) + 3f)
-          val rowY = top + mm(if (hasTop) 15f else 8f) + 3f
-          center(totals.left, PAGE_W / 4f, rowY)
-          center(totals.right, PAGE_W * 3f / 4f, rowY)
-          center(totals.closing, PAGE_W / 2f, top + mm(if (hasTop) 23f else 15f) + 3f, bold = true)
-        }
-      }
-
-      val fp = paint(7f, Color.rgb(160, 160, 160), false, Paint.Align.CENTER)
-      c.drawText("Page ${pi + 1} of ${pages.size}", PAGE_W / 2f, mm(287f), fp)
-      c.drawText("Generated on ${spec.footerStamp} | GULL AND ZUBAIR NASWAR DEALERS", PAGE_W / 2f, mm(291f), fp)
-      doc.finishPage(page)
+      val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+      val safe = plan.fileBaseName.replace(Regex("[^A-Za-z0-9_.\\-]"), "_")
+      val file = File(dir, "$safe.pdf")
+      FileOutputStream(file).use { target.writeTo(it) }
+      file
+    } finally {
+      target.close()
     }
-
-    val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-    val safe = spec.fileBaseName.replace(Regex("[^A-Za-z0-9_.\\-]"), "_")
-    val file = File(dir, "$safe.pdf")
-    FileOutputStream(file).use { doc.writeTo(it) }
-    doc.close()
-    file
   }
+
+  fun create(context: Context, spec: StatementPdfSpec): Result<File> =
+    renderPlan(context, buildPlan(context, spec))
 }
