@@ -297,7 +297,7 @@ fun CustomerDetailsScreen(
           tx.mode == "COLLECTION" -> "COLLECTION"
           tx.mode == "MONEY_OUT" -> "MONEY OUT"
           tx.paymentType == "CASH" -> "PAID"
-          tx.creditReceived -> if (!tx.usedInCalcId.isNullOrBlank()) "CALC SETTLED" else "PAID"
+          tx.creditReceived -> if (!tx.usedInCalcId.isNullOrBlank()) "PAID" else "PAID"
           partialPaid > 0.0 -> "PARTIAL (${SarimFormat.formatRs(remainingDue, privacyHidden = hide)} due)"
           else -> "PENDING"
         }

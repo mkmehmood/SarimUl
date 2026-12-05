@@ -1094,7 +1094,7 @@ fun SalesTab(
           s.isRepTransfer -> "TRANSFER"
           s.mode == "COLLECTION" -> "COLLECTION"
           s.mode == "MONEY_OUT" -> "MONEY OUT"
-          isRepLink -> if (s.creditReceived) "CALC SETTLED" else "REP LINKED"
+          isRepLink -> if (s.creditReceived) "PAID" else "REP LINKED"
           s.paymentType == "CASH" -> "PAID"
           s.creditReceived -> "SETTLED"
           s.partialPaymentReceived > 0.0 -> "PARTIAL"
@@ -1211,7 +1211,7 @@ fun SalesTab(
         s.isRepTransfer -> "TRANSFER"
         s.mode == "SALE" -> when {
           s.paymentType == "CASH" -> "PAID"
-          s.creditReceived -> if (!s.usedInCalcId.isNullOrBlank()) "CALC SETTLED" else "SETTLED"
+          s.creditReceived -> if (!s.usedInCalcId.isNullOrBlank()) "PAID" else "SETTLED"
           s.partialPaymentReceived > 0.0 -> "PARTIAL"
           else -> "PENDING"
         }

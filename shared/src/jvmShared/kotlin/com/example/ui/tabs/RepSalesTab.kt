@@ -677,7 +677,7 @@ fun RepSalesTab(
           chipText = when {
             s.mode == "SALE" -> when {
               s.paymentType == "CASH" -> "PAID"
-              viaCalc -> "CALC SETTLED"
+              viaCalc -> "PAID"
               s.creditReceived -> "SETTLED"
               s.partialPaymentReceived > 0.0 -> "PARTIAL"
               else -> "PENDING"
@@ -771,7 +771,7 @@ fun RepSalesTab(
       badgeText = if (s.mode == "SALE") {
         when {
           s.paymentType == "CASH" -> "PAID"
-          !s.usedInCalcId.isNullOrBlank() -> "CALC SETTLED"
+          !s.usedInCalcId.isNullOrBlank() -> "PAID"
           s.creditReceived -> "SETTLED"
           s.partialPaymentReceived > 0.0 -> "PARTIAL"
           else -> "PENDING"
