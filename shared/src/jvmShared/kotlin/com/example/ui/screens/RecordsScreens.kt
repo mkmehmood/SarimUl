@@ -359,6 +359,15 @@ fun AddRawMaterialScreen(
     newSupplierPhone = ""
   }
 
+  /** After a saved purchase the whole form starts blank: material, unit and weight are cleared too. */
+  fun resetAfterSave() {
+    clearEditForm()
+    selectedMaterialId = null
+    materialName = ""
+    unitName = "bag"
+    weightPerUnitText = "1"
+  }
+
   fun loadLotIntoEditor(p: RawMaterialPurchaseEntity) {
     editingLotId = p.id
     selectedMaterialId = p.materialId.takeIf { it.isNotBlank() }
@@ -533,7 +542,7 @@ fun AddRawMaterialScreen(
                 viewModel.launchSafely(
                   errorTitle = "Purchase Save Failed",
                   successMessage = if (editingLot != null) "Updated purchase ($cleanMat)" else "Saved raw material purchase ($cleanMat)",
-                  onSuccess = { clearEditForm() },
+                  onSuccess = { resetAfterSave() },
                 ) {
                   viewModel.repository.saveRawMaterialPurchase(
                     materialName = cleanMat,
