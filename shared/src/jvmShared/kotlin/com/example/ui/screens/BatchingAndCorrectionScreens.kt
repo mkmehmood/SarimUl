@@ -600,7 +600,7 @@ fun BatchCorrectionScreen(
         )
       }
 
-      if (selectedFormula != null) {
+      if (selectedFormula != null && !lockMode) {
         Row(
           modifier = Modifier
             .fillMaxWidth()
@@ -642,7 +642,8 @@ fun BatchCorrectionScreen(
       } else {
         Text("Required Additions", color = palette.amber, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
-          "Type a new amount in any Add box or in Total to Add – all other ingredients update automatically.",
+          if (lockMode) "Enter what is really in the batch for every ingredient. Locked ones stay as they are; the rest show what to add."
+          else "Type a new amount in any Add box or in Total to Add – all other ingredients update automatically.",
           color = palette.textMuted,
           fontSize = 11.5.sp,
         )
@@ -707,6 +708,14 @@ fun BatchCorrectionScreen(
                   style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
                 )
               }
+              SarimTextField(
+                value = actualAmounts[r.id] ?: "",
+                onValueChange = { actualAmounts[r.id] = it },
+                label = "${r.name} in batch ($unit)",
+                placeholder = "Formula default",
+                keyboardType = KeyboardType.Decimal,
+                modifier = Modifier.testTag("bfLockedActual_${r.id}"),
+              )
               Text(
                 "In batch ${fmtAmt(r.present, unit)} to ${fmtAmt(r.finalAmount, unit)} $unit  ·  per unit ${SarimFormat.formatQty(r.perUnit, 3)} kg",
                 color = palette.textMuted,
