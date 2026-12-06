@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.FormulaEntity
 import com.example.data.local.SavedMixCalcEntity
-import com.example.data.repository.CorrectionManual
 import com.example.data.repository.FormulaCalculator
 import com.example.data.repository.MixIngredient
 import com.example.data.repository.SarimFormulaEngine
@@ -447,17 +446,11 @@ fun BatchCorrectionScreen(
   var usedText by remember { mutableStateOf("") }
   var showActual by remember { mutableStateOf(false) }
   val actualAmounts = remember { mutableStateMapOf<String, String>() }
-  // Manual override: "" none, "total" = typed Total to Add, "add" = typed Add for one ingredient.
-  var manualMode by remember { mutableStateOf("") }
-  var manualId by remember { mutableStateOf("") }
-  var manualText by remember { mutableStateOf("") }
   var saveName by remember { mutableStateOf("") }
   // The batch was mixed with the selected (base) formula. Each ingredient can be locked (stays at its base
   // per-unit amount) or given a new per-unit amount that overrides the base formula for this correction.
   val lockedIds = remember { mutableStateListOf<String>() }
   val newPerUnitText = remember { mutableStateMapOf<String, String>() }
-
-  fun resetManual() { manualMode = ""; manualId = ""; manualText = "" }
 
   val scrollState = rememberScrollState()
   val scope = rememberCoroutineScope()
@@ -484,15 +477,6 @@ fun BatchCorrectionScreen(
       if (key.isNotBlank()) actualAmounts[key] = SarimMixCalcRecords.text(m["v"])
     }
     showActual = actualAmounts.isNotEmpty()
-    resetManual()
-    if (d["manualTotal"] != null) {
-      manualMode = "total"; manualText = SarimMixCalcRecords.text(d["manualTotal"])
-    } else {
-      val mm = d["manual"] as? Map<*, *>
-      if (mm != null) {
-        manualMode = "add"; manualId = mm["i"]?.toString().orEmpty(); manualText = SarimMixCalcRecords.text(mm["v"])
-      }
-    }
     lockedIds.clear()
     (d["locked"] as? List<*>).orEmpty().forEach { id -> id?.toString()?.takeIf { it.isNotBlank() }?.let { lockedIds.add(it) } }
     newPerUnitText.clear()
@@ -522,20 +506,11 @@ fun BatchCorrectionScreen(
   val actualParsed = ings.mapNotNull { i ->
     SarimFormat.parseSafeDouble(actualAmounts[i.id].orEmpty())?.let { i.id to it }
   }.toMap()
-  val manualValue = SarimFormat.parseSafeDouble(manualText)
-  val manual: CorrectionManual? = when {
-    manualValue == null -> null
-    manualMode == "total" -> CorrectionManual.Total(manualValue)
-    manualMode == "add" -> CorrectionManual.Add(manualId, manualValue)
-    else -> null
-  }
   val lockedSet = lockedIds.filter { id -> ings.any { it.id == id } }.toSet()
   val newPerUnitParsed = ings.mapNotNull { i ->
     if (i.id in lockedSet) null else SarimFormat.parseSafeDouble(newPerUnitText[i.id].orEmpty())?.let { i.id to it }
   }.toMap()
-  val lockMode = lockedSet.isNotEmpty() || newPerUnitParsed.isNotEmpty()
-  val plan = SarimFormulaEngine.planCorrection(ings, originalVal, usedVal, actualParsed, if (lockMode) null else manual)
-  val lockedPlan = SarimFormulaEngine.planLockedCorrection(
+  val plan = SarimFormulaEngine.planLockedCorrection(
     ings, originalVal, usedVal, actualParsed, lockedSet, newPerUnitParsed,
     amountFactor = if (unit == "g") 1000.0 else 1.0,
   )
@@ -543,6 +518,8 @@ fun BatchCorrectionScreen(
   val savedList = remember(allCalcs, selectedFormula) {
     allCalcs.filter { it.kind == SarimMixCalcRecords.KIND_FIX && (selectedFormula == null || it.formulaId == selectedFormula.id) }
   }
+  fun clearEdits() { actualAmounts.clear(); lockedIds.clear(); newPerUnitText.clear() }
+  val divider = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
 
   Column(
     modifier = Modifier
@@ -551,38 +528,21 @@ fun BatchCorrectionScreen(
       .padding(SarimLayout.ScreenPadding),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
-    // Card 1: Formula + Batch Correction Inputs + Required Additions + Save Correction
+    // ---- Card 1: what the batch is and what the formula should become
     SarimCard {
-      val fOpts = formulaOptions
       SarimPopoverSelector(
         label = "Formula",
-        selectedText = fOpts.firstOrNull { it.first == selectedFormulaId }?.second ?: "Select formula",
-        options = fOpts.map { it.second },
-        onSelect = { idx, _ -> selectedFormulaId = fOpts.getOrNull(idx)?.first.orEmpty(); actualAmounts.clear(); lockedIds.clear(); newPerUnitText.clear(); resetManual() },
+        selectedText = formulaOptions.firstOrNull { it.first == selectedFormulaId }?.second ?: "Select formula",
+        options = formulaOptions.map { it.second },
+        onSelect = { idx, _ -> selectedFormulaId = formulaOptions.getOrNull(idx)?.first.orEmpty(); clearEdits() },
         testTag = "bf_formula_btn",
-      )
-
-      SarimFieldLabel("Unit")
-      SarimToggleGroup(
-        options = listOf("g", "kg"),
-        selected = unit,
-        labelOf = { it },
-        onSelect = { next ->
-          if (next != unit) {
-            originalText = SarimMixCalcRecords.convertText(originalText, unit, next)
-            usedText = SarimMixCalcRecords.convertText(usedText, unit, next)
-            actualAmounts.keys.toList().forEach { k -> actualAmounts[k] = SarimMixCalcRecords.convertText(actualAmounts[k].orEmpty(), unit, next) }
-            if (manualMode.isNotEmpty()) manualText = SarimMixCalcRecords.convertText(manualText, unit, next)
-            unit = next
-          }
-        },
       )
 
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SarimTextField(
           value = originalText,
-          onValueChange = { originalText = it; resetManual() },
-          label = "Original Batch ($unit)",
+          onValueChange = { originalText = it },
+          label = "Batch made ($unit)",
           placeholder = "0",
           keyboardType = KeyboardType.Decimal,
           modifier = Modifier.weight(1f),
@@ -590,8 +550,8 @@ fun BatchCorrectionScreen(
         )
         SarimTextField(
           value = usedText,
-          onValueChange = { usedText = it; resetManual() },
-          label = "Used / Lost ($unit)",
+          onValueChange = { usedText = it },
+          label = "Used / lost ($unit)",
           placeholder = "0",
           keyboardType = KeyboardType.Decimal,
           modifier = Modifier.weight(1f),
@@ -599,78 +559,43 @@ fun BatchCorrectionScreen(
         )
       }
 
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text("Remaining Batch", color = palette.textMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        Text(
-          "${fmtAmt(remainingShown, unit)} $unit",
-          color = palette.red,
-          style = TabularNumberStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
-          modifier = Modifier.testTag("bfRemaining"),
-        )
-      }
-
-      if (selectedFormula != null && !lockMode) {
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable { showActual = !showActual }
-            .padding(horizontal = 4.dp, vertical = 6.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text("Mixed differently than the formula?", color = palette.cyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-          Icon(if (showActual) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null, tint = palette.cyan)
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Column {
+          Text("REMAINING", color = palette.textMuted, fontSize = 10.5.sp, letterSpacing = 0.8.sp, fontWeight = FontWeight.SemiBold)
+          Text(
+            "${fmtAmt(remainingShown, unit)} $unit",
+            color = palette.textPrimary,
+            style = TabularNumberStyle.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
+            modifier = Modifier.testTag("bfRemaining"),
+          )
         }
-        AnimatedVisibility(visible = showActual) {
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ings.forEach { ing ->
-              SarimTextField(
-                value = actualAmounts[ing.id] ?: "",
-                onValueChange = { actualAmounts[ing.id] = it; resetManual() },
-                label = "${ing.name} ($unit)",
-                placeholder = "Formula default",
-                keyboardType = KeyboardType.Decimal,
-              )
-            }
-          }
+        Box(modifier = Modifier.width(128.dp)) {
+          SarimToggleGroup(
+            options = listOf("g", "kg"),
+            selected = unit,
+            labelOf = { it },
+            onSelect = { next ->
+              if (next != unit) {
+                originalText = SarimMixCalcRecords.convertText(originalText, unit, next)
+                usedText = SarimMixCalcRecords.convertText(usedText, unit, next)
+                actualAmounts.keys.toList().forEach { k -> actualAmounts[k] = SarimMixCalcRecords.convertText(actualAmounts[k].orEmpty(), unit, next) }
+                unit = next
+              }
+            },
+          )
         }
       }
 
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-      if (selectedFormula == null) {
-        Text("Choose a formula above to compute batch additions.", color = palette.textMuted, fontSize = 12.5.sp)
-      } else if (!plan.ok) {
-        Text(
-          if (plan.error == "nothing-left") "Used / Lost must be less than the Original Batch." else "Enter the original batch weight above.",
-          color = if (plan.error == "nothing-left") palette.red else palette.textMuted,
-          fontSize = 12.5.sp,
-        )
-      } else {
-        Text("Required Additions", color = palette.amber, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-        Text(
-          if (lockMode) "Type the new per-unit amount for each ingredient that changes and lock the ones that must not change. The rest adjust automatically to keep the weight per unit."
-          else "Type a new per-unit amount or lock an ingredient, or type a new amount in any Add box or in Total to Add – all other ingredients update automatically.",
-          color = palette.textMuted,
-          fontSize = 11.5.sp,
-        )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-
-        // One line per ingredient: name, per-unit amount (new value, or the formula value when locked), lock.
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-          Text("Ingredient", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-          Text("kg per unit", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(112.dp))
-          Spacer(Modifier.width(8.dp))
-          Spacer(Modifier.width(72.dp))
+      if (selectedFormula != null) {
+        HorizontalDivider(color = divider)
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+          Text("NEW FORMULA", color = palette.textMuted, fontSize = 10.5.sp, letterSpacing = 0.8.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+          Text("kg per unit", color = palette.textMuted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(112.dp))
+          Spacer(Modifier.width(8.dp + 72.dp))
         }
         ings.forEach { ing ->
           val isLocked = ing.id in lockedSet
+          val shown = plan.rows.firstOrNull { it.id == ing.id }?.newPerUnit ?: ing.quantity
           Row(
             modifier = Modifier.fillMaxWidth().testTag("bfIngRow_${ing.id}"),
             verticalAlignment = Alignment.CenterVertically,
@@ -679,9 +604,9 @@ fun BatchCorrectionScreen(
             Text(ing.name, color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             SarimTextField(
               value = if (isLocked) SarimFormat.formatQty(ing.quantity, 3) else newPerUnitText[ing.id].orEmpty(),
-              onValueChange = { newPerUnitText[ing.id] = it; resetManual() },
+              onValueChange = { newPerUnitText[ing.id] = it },
               label = "",
-              placeholder = SarimFormat.formatQty(lockedPlan.rows.firstOrNull { it.id == ing.id }?.newPerUnit ?: ing.quantity, 3),
+              placeholder = SarimFormat.formatQty(shown, 3),
               readOnly = isLocked,
               dashedReadOnly = isLocked,
               keyboardType = KeyboardType.Decimal,
@@ -698,213 +623,175 @@ fun BatchCorrectionScreen(
                 .width(72.dp)
                 .clip(RoundedCornerShape(50))
                 .background((if (isLocked) palette.green else palette.textMuted).copy(alpha = 0.14f))
-                .clickable {
-                  if (isLocked) lockedIds.remove(ing.id) else lockedIds.add(ing.id)
-                  resetManual()
-                }
+                .clickable { if (isLocked) lockedIds.remove(ing.id) else lockedIds.add(ing.id) }
                 .padding(vertical = 8.dp)
                 .testTag("bfLock_${ing.id}"),
             )
           }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-
-        if (lockMode && lockedPlan.ok) {
-          // ---- Locked result: units, per-unit and batch amounts
-          BatchLine("Units", SarimFormat.formatQty(lockedPlan.units, 3), palette.textPrimary, bold = true)
-          BatchLine("Weight per Unit (formula)", "${SarimFormat.formatQty(lockedPlan.unitWeight, 3)} kg", palette.textPrimary)
-          BatchLine("Weight per Unit (new)", "${SarimFormat.formatQty(lockedPlan.newUnitWeight, 3)} kg", palette.green, bold = true)
-          if (lockedPlan.balanced) {
+        if (plan.ok) {
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Weight per unit", color = palette.textMuted, fontSize = 12.sp)
             Text(
-              if (lockedPlan.overflowPerUnit > 0.0)
-                "The locked and typed amounts are ${SarimFormat.formatQty(lockedPlan.overflowPerUnit, 3)} kg per unit over the formula weight, so the other ingredients drop to 0."
-              else "Ingredients you did not type or lock were adjusted automatically to keep the weight per unit.",
-              color = if (lockedPlan.overflowPerUnit > 0.0) palette.red else palette.textMuted,
+              "${SarimFormat.formatQty(plan.unitWeight, 3)} kg" +
+                if (kotlin.math.abs(plan.newUnitWeight - plan.unitWeight) > 0.0005) "  to  ${SarimFormat.formatQty(plan.newUnitWeight, 3)} kg" else "",
+              color = palette.textPrimary,
+              style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+            )
+          }
+          Text(
+            if (plan.overflowPerUnit > 0.0)
+              "Typed and locked amounts are ${SarimFormat.formatQty(plan.overflowPerUnit, 3)} kg per unit over the formula weight, so the rest drop to 0."
+            else "Type a new amount where it changes and lock what must stay. The rest adjust automatically.",
+            color = if (plan.overflowPerUnit > 0.0) palette.red else palette.textMuted,
+            fontSize = 11.sp,
+          )
+        }
+
+        // Only needed when the batch was not mixed exactly to the formula.
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 40.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { showActual = !showActual },
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text("Batch not mixed exactly to the formula?", color = palette.cyan, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+          Icon(if (showActual) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null, tint = palette.cyan)
+        }
+        AnimatedVisibility(visible = showActual) {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Enter what is really in the batch. Blank ingredients count as 0.", color = palette.textMuted, fontSize = 11.sp)
+            ings.forEach { ing ->
+              SarimTextField(
+                value = actualAmounts[ing.id] ?: "",
+                onValueChange = { actualAmounts[ing.id] = it },
+                label = "${ing.name} ($unit)",
+                placeholder = "Formula default",
+                keyboardType = KeyboardType.Decimal,
+              )
+            }
+          }
+        }
+      }
+    }
+
+    // ---- Card 2: the answer, then save
+    if (selectedFormula != null) {
+      SarimCard {
+        if (!plan.ok) {
+          Text(
+            if (plan.error == "nothing-left") "Used / lost must be less than the batch made." else "Enter the batch weight to see what to add.",
+            color = if (plan.error == "nothing-left") palette.red else palette.textMuted,
+            fontSize = 12.5.sp,
+          )
+        } else {
+          val toAdd = plan.rows.filter { it.add > 0.0 }
+          val over = plan.rows.filter { !it.locked && it.diff > 0.0005 * maxOf(1.0, it.wanted) }
+          Text("ADD TO THE REMAINING ${fmtAmt(plan.remaining, unit).uppercase()} ${unit.uppercase()}", color = palette.amber, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 0.8.sp)
+          if (toAdd.isEmpty()) {
+            Text("Nothing to add. Change an ingredient above.", color = palette.textMuted, fontSize = 12.5.sp)
+          } else {
+            toAdd.forEach { r ->
+              Row(modifier = Modifier.fillMaxWidth().testTag("bfAddRow_${r.id}"), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(r.name, color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("+ ${fmtAmt(r.add, unit)} $unit", color = palette.amber, style = TabularNumberStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold))
+              }
+            }
+            HorizontalDivider(color = divider)
+            BatchLine("Total to add", "${fmtAmt(plan.addTotal, unit)} $unit", palette.amber, bold = true)
+            BatchLine("Batch after", "${fmtAmt(plan.finalTotal, unit)} $unit", palette.green, bold = true)
+            BatchLine("Units", SarimFormat.formatQty(plan.units, 3), palette.textPrimary)
+          }
+          if (over.isNotEmpty()) {
+            Text(
+              "Already over the new formula: " + over.joinToString(", ") { "${it.name} +${fmtAmt(it.diff, unit)} $unit" } + ". It cannot be taken out.",
+              color = palette.red,
               fontSize = 11.sp,
             )
           }
-          lockedPlan.rows.forEach { r ->
-            Column(modifier = Modifier.fillMaxWidth().testTag("bfLockedRow_${r.id}"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(if (r.locked) "${r.name} (locked)" else r.name, color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                  if (r.locked) "no change" else "Add ${fmtAmt(r.add, unit)} $unit",
-                  color = if (r.locked) palette.textMuted else palette.amber,
-                  style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
-                )
-              }
-              SarimTextField(
-                value = actualAmounts[r.id] ?: "",
-                onValueChange = { actualAmounts[r.id] = it },
-                label = "${r.name} in batch ($unit)",
-                placeholder = "Formula default",
-                keyboardType = KeyboardType.Decimal,
-                modifier = Modifier.testTag("bfLockedActual_${r.id}"),
-              )
-              Text(
-                "In batch ${fmtAmt(r.present, unit)} to ${fmtAmt(r.finalAmount, unit)} $unit  ·  per unit ${if (r.newPerUnit != r.perUnit) "${SarimFormat.formatQty(r.perUnit, 3)} to ${SarimFormat.formatQty(r.newPerUnit, 3)}" else SarimFormat.formatQty(r.perUnit, 3)} kg",
-                color = palette.textMuted,
-                fontSize = 11.sp,
-              )
-              if (kotlin.math.abs(r.diff) > 0.0005 * maxOf(1.0, r.wanted)) {
-                Text(
-                  if (r.diff > 0) "${fmtAmt(r.diff, unit)} $unit over the formula (${SarimFormat.formatQty(r.effectivePerUnit, 3)} kg per unit)"
-                  else "${fmtAmt(-r.diff, unit)} $unit short of the formula (${SarimFormat.formatQty(r.effectivePerUnit, 3)} kg per unit)",
-                  color = palette.red,
-                  fontSize = 11.sp,
-                )
-              }
-            }
-          }
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-          BatchLine("Total to Add", "${fmtAmt(lockedPlan.addTotal, unit)} $unit", palette.amber, bold = true)
-          BatchLine("Total in Remaining", "${fmtAmt(lockedPlan.remaining, unit)} $unit", palette.textPrimary)
-          BatchLine("Batch After Correction", "${fmtAmt(lockedPlan.finalTotal, unit)} $unit", palette.green, bold = true)
-        } else {
-          plan.rows.forEach { r ->
-            val typingHere = manualMode == "add" && manualId == r.id
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              Column(modifier = Modifier.weight(1.2f)) {
-                Text(r.name, color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                  "In remaining ${fmtAmt(r.present, unit)} to Required ${fmtAmt(r.present + r.add, unit)} $unit",
-                  color = palette.textMuted,
-                  fontSize = 11.sp,
-                )
-              }
-              SarimTextField(
-                value = if (typingHere) manualText else fmtAmt(r.add, unit),
-                onValueChange = { v ->
-                  if (v.isBlank()) resetManual() else { manualMode = "add"; manualId = r.id; manualText = v }
-                },
-                label = "Add ($unit)",
-                placeholder = "0",
-                keyboardType = KeyboardType.Decimal,
-                modifier = Modifier.weight(0.9f),
-                testTag = "bfAdd_${r.id}",
-              )
-            }
-          }
-
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-          SarimTextField(
-            value = if (manualMode == "total") manualText else fmtAmt(plan.addTotal, unit),
-            onValueChange = { v ->
-              if (v.isBlank()) resetManual() else { manualMode = "total"; manualId = ""; manualText = v }
-            },
-            label = "Total to Add ($unit)",
-            keyboardType = KeyboardType.Decimal,
-            testTag = "bfTotalAdd",
-          )
-          BatchLine("Total in Remaining", "${fmtAmt(plan.remaining, unit)} $unit", palette.textPrimary)
-          BatchLine("Total Required", "${fmtAmt(plan.requiredTotal, unit)} $unit", palette.green, bold = true)
-
         }
-      }
 
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-      SarimTextField(
-        value = saveName,
-        onValueChange = { saveName = it },
-        label = "Name (optional)",
-        placeholder = "e.g. Batch #4 recovery",
-        maxLength = 60,
-        testTag = "bf_save_name",
-      )
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (editingCalcId != null) {
-          SarimSecondaryButton(
-            text = "Cancel Edit",
-            modifier = Modifier.weight(1f),
-            onClick = { editingCalcId = null; originalText = ""; usedText = ""; saveName = ""; actualAmounts.clear(); lockedIds.clear(); newPerUnitText.clear(); resetManual() },
-          )
-        }
-        SarimPrimaryButton(
-          text = if (editingCalcId != null) "Update Correction" else "Save Correction",
-          modifier = Modifier.weight(1f),
-          onClick = {
-            if (selectedFormula == null || !plan.ok || (lockMode && !lockedPlan.ok)) {
-              viewModel.showDialog(AppDialogRequest("Incomplete Correction", "Enter the original batch weight first.", tone = DialogTone.ERROR, cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            val editing = editingCalcId?.let { id -> allCalcs.firstOrNull { it.id == id } }
-            if (editing == null && allCalcs.count { it.formulaId == selectedFormula.id } >= SarimFormulaEngine.MAX_SAVED_CALCS) {
-              viewModel.showDialog(AppDialogRequest("Limit Reached", LIMIT_MESSAGE, tone = DialogTone.WARNING, cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            val now = System.currentTimeMillis()
-            val title = saveName.trim().ifBlank { SarimFormulaEngine.defaultCalcName(selectedFormula.name, true, SarimFormat.dateInput(now)) }
-            // Locked corrections save the locked plan's numbers; the usual ones save the scaled plan.
-            val savedRequired = if (lockMode) lockedPlan.finalTotal else plan.requiredTotal
-            val savedAdd = if (lockMode) lockedPlan.addTotal else plan.addTotal
-            val savedRows = if (lockMode) {
-              lockedPlan.rows.map {
-                linkedMapOf<String, Any?>(
-                  "n" to it.name,
-                  "p" to SarimMixCalcRecords.round6(it.present),
-                  "a" to SarimMixCalcRecords.round6(it.add),
-                  "t" to SarimMixCalcRecords.round6(it.finalAmount),
-                )
-              }
-            } else {
-              plan.rows.map {
-                linkedMapOf<String, Any?>(
-                  "n" to it.name,
-                  "p" to SarimMixCalcRecords.round6(it.present),
-                  "a" to SarimMixCalcRecords.round6(it.add),
-                  "t" to SarimMixCalcRecords.round6(it.target),
-                )
-              }
-            }
-            val details = linkedMapOf<String, Any?>(
-              "original" to originalText.trim(),
-              "used" to usedText.trim(),
-              "actual" to actualAmounts.filter { it.value.isNotBlank() }.map { linkedMapOf<String, Any?>("i" to it.key, "v" to it.value) },
-              "remaining" to SarimMixCalcRecords.round6(plan.remaining),
-              "requiredTotal" to SarimMixCalcRecords.round6(savedRequired),
-              "addTotal" to SarimMixCalcRecords.round6(savedAdd),
-              "rows" to savedRows,
-            )
-            if (lockMode) {
-              details["locked"] = lockedSet.toList()
-              details["newPerUnit"] = newPerUnitParsed.map { (k, v) -> linkedMapOf<String, Any?>("i" to k, "v" to SarimMixCalcRecords.round6(v)) }
-              details["units"] = SarimMixCalcRecords.round6(lockedPlan.units)
-            }
-            if (!lockMode) {
-              if (manual is CorrectionManual.Total) details["manualTotal"] = manualText.trim()
-              else if (manual is CorrectionManual.Add) details["manual"] = linkedMapOf<String, Any?>("i" to manualId, "v" to manualText.trim())
-            }
-            viewModel.launchSafely(
-              errorTitle = "Save Correction Failed",
-              successMessage = if (editing != null) "Correction updated" else "Correction saved",
-              onSuccess = {
-                editingCalcId = null
-                saveName = ""
-              },
-            ) {
-              viewModel.repository.saveMixCalc(
-                SavedMixCalcEntity(
-                  id = editing?.id ?: com.example.data.model.SarimUuid.generateUUID(com.example.data.model.SarimUuid.PREFIX_MIX),
-                  kind = SarimMixCalcRecords.KIND_FIX,
-                  name = title,
-                  formulaId = selectedFormula.id,
-                  formulaName = selectedFormula.name,
-                  unit = unit,
-                  mode = "CORRECTION",
-                  inputValue = SarimMixCalcRecords.round6(plan.remaining),
-                  summaryText = SarimMixCalcRecords.summaryOf(true, unit, savedRequired, savedAdd, 0.0) { fmtAmt(it, unit) },
-                  detailsJson = SarimMixCalcRecords.detailsJsonOf(details),
-                  createdAt = editing?.createdAt ?: now,
-                )
-              )
-            }
-          },
+        HorizontalDivider(color = divider)
+        SarimTextField(
+          value = saveName,
+          onValueChange = { saveName = it },
+          label = "Name (optional)",
+          placeholder = "e.g. Batch #4 recovery",
+          maxLength = 60,
+          testTag = "bf_save_name",
         )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          if (editingCalcId != null) {
+            SarimSecondaryButton(
+              text = "Cancel Edit",
+              modifier = Modifier.weight(1f),
+              onClick = { editingCalcId = null; originalText = ""; usedText = ""; saveName = ""; clearEdits() },
+            )
+          }
+          SarimPrimaryButton(
+            text = if (editingCalcId != null) "Update Correction" else "Save Correction",
+            modifier = Modifier.weight(1f),
+            onClick = {
+              if (!plan.ok) {
+                viewModel.showDialog(AppDialogRequest("Incomplete Correction", "Enter the original batch weight first.", tone = DialogTone.ERROR, cancelLabel = null))
+                return@SarimPrimaryButton
+              }
+              val editing = editingCalcId?.let { id -> allCalcs.firstOrNull { it.id == id } }
+              if (editing == null && allCalcs.count { it.formulaId == selectedFormula.id } >= SarimFormulaEngine.MAX_SAVED_CALCS) {
+                viewModel.showDialog(AppDialogRequest("Limit Reached", LIMIT_MESSAGE, tone = DialogTone.WARNING, cancelLabel = null))
+                return@SarimPrimaryButton
+              }
+              val now = System.currentTimeMillis()
+              val title = saveName.trim().ifBlank { SarimFormulaEngine.defaultCalcName(selectedFormula.name, true, SarimFormat.dateInput(now)) }
+              val details = linkedMapOf<String, Any?>(
+                "original" to originalText.trim(),
+                "used" to usedText.trim(),
+                "actual" to actualAmounts.filter { it.value.isNotBlank() }.map { linkedMapOf<String, Any?>("i" to it.key, "v" to it.value) },
+                "remaining" to SarimMixCalcRecords.round6(plan.remaining),
+                "requiredTotal" to SarimMixCalcRecords.round6(plan.finalTotal),
+                "addTotal" to SarimMixCalcRecords.round6(plan.addTotal),
+                "rows" to plan.rows.map {
+                  linkedMapOf<String, Any?>(
+                    "n" to it.name,
+                    "p" to SarimMixCalcRecords.round6(it.present),
+                    "a" to SarimMixCalcRecords.round6(it.add),
+                    "t" to SarimMixCalcRecords.round6(it.finalAmount),
+                  )
+                },
+                "locked" to lockedSet.toList(),
+                "newPerUnit" to newPerUnitParsed.map { (k, v) -> linkedMapOf<String, Any?>("i" to k, "v" to SarimMixCalcRecords.round6(v)) },
+                "units" to SarimMixCalcRecords.round6(plan.units),
+              )
+              viewModel.launchSafely(
+                errorTitle = "Save Correction Failed",
+                successMessage = if (editing != null) "Correction updated" else "Correction saved",
+                onSuccess = {
+                  editingCalcId = null
+                  saveName = ""
+                },
+              ) {
+                viewModel.repository.saveMixCalc(
+                  SavedMixCalcEntity(
+                    id = editing?.id ?: com.example.data.model.SarimUuid.generateUUID(com.example.data.model.SarimUuid.PREFIX_MIX),
+                    kind = SarimMixCalcRecords.KIND_FIX,
+                    name = title,
+                    formulaId = selectedFormula.id,
+                    formulaName = selectedFormula.name,
+                    unit = unit,
+                    mode = "CORRECTION",
+                    inputValue = SarimMixCalcRecords.round6(plan.remaining),
+                    summaryText = SarimMixCalcRecords.summaryOf(true, unit, plan.finalTotal, plan.addTotal, 0.0) { fmtAmt(it, unit) },
+                    detailsJson = SarimMixCalcRecords.detailsJsonOf(details),
+                    createdAt = editing?.createdAt ?: now,
+                  )
+                )
+              }
+            },
+          )
+        }
       }
     }
 
