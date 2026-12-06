@@ -68,6 +68,10 @@ class OwnActionNotifier(context: Context) {
     batcher.notifyStatus(message, target)
   }
 
+  /** Web action toast as one device notification; false = show it in-app instead (see SarimPlatform). */
+  fun tryNotifyStatus(message: String, target: com.example.data.remote.NotificationTarget? = null): Boolean =
+    SarimPush.canPostNotifications(app) && batcher.tryNotifyStatus(message, target)
+
   fun notifyFailure(title: String, body: String, target: com.example.data.remote.NotificationTarget? = null) {
     batcher.notifyFailure(title, body, target)
   }
@@ -102,7 +106,7 @@ class OwnActionNotifier(context: Context) {
         NotificationCompat.BigTextStyle()
           .setBigContentTitle(first.title)
           .bigText(first.body)
-          .setSummaryText(first.category)
+          .setSummaryText(if (first.failed) "The action could not be completed" else "All done")
       )
     } else {
       val inbox = NotificationCompat.InboxStyle()

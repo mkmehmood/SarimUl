@@ -15,6 +15,87 @@ data class SarimActionDescriptor(
   val inferredTarget: NotificationTarget?,
 )
 
+/** Title + body shown on the device for one saved / deleted / updated action (web `notify.js` wording). */
+data class SarimToastNote(val title: String, val body: String)
+
+/**
+ * Port of the web `notify.js` toast rules.
+ * - [isActionToast]: a success message about a save / delete / update. These are shown as ONE device notification
+ *   and no in-app toast ("one surface per action"). Every other message stays an in-app toast only.
+ * - [describe]: friendly title + body (explanation table, otherwise Saved / Deleted / Updated / Record recovered).
+ */
+object SarimToastNotes {
+  private val ACTION_RE = Regex(
+    "\\b(saved?|delet\\w*|remov\\w*|updat\\w*|edit\\w*|record\\w*|added|add|creat\\w*|restor\\w*|recover\\w*|transfer\\w*|settl\\w*|collect\\w*|reconcil\\w*|merg\\w*|clos\\w*|clear\\w*|chang\\w*|submitted|applied)\\b",
+    RegexOption.IGNORE_CASE,
+  )
+  private val NOT_ACTION_RE = Regex(
+    "saved to|saved as|copied|shared|downloaded|uploaded|exported|\\bpdf\\b|\\bimage\\b|loading|syncing|preparing|generating|opening|checking|connecting|welcome|offline|back online",
+    RegexOption.IGNORE_CASE,
+  )
+  private val FAILURE_RE = Regex(
+    "\\b(failed|could not|couldn't|cannot|can't|unable|error|not saved|invalid|denied)\\b",
+    RegexOption.IGNORE_CASE,
+  )
+  private val TAGS_RE = Regex("<[^>]*>")
+  private val SPACES_RE = Regex("\\s+")
+  private val LEADING_JUNK_RE = Regex("^[^\\p{L}\\p{N}\"'(]+")
+
+  fun clean(message: String): String {
+    var t = message.replace(TAGS_RE, " ").replace(SPACES_RE, " ").trim()
+    t = t.replace(LEADING_JUNK_RE, "").trim()
+    return if (t.length > 180) t.take(177) + "\u2026" else t
+  }
+
+  fun isActionToast(message: String): Boolean {
+    val t = clean(message)
+    return t.length >= 4 && ACTION_RE.containsMatchIn(t) && !NOT_ACTION_RE.containsMatchIn(t) && !FAILURE_RE.containsMatchIn(t)
+  }
+
+  private class Row(val re: Regex, val make: (MatchResult) -> SarimToastNote)
+
+  private fun row(pattern: String, make: (MatchResult) -> SarimToastNote) = Row(Regex(pattern, RegexOption.IGNORE_CASE), make)
+
+  // Rows of the web `_EXPLAIN` table that describe successful actions, in the same order.
+  private val ROWS = listOf(
+    row("transaction saved!\\s*(\\d+) sales entries reconciled") { m ->
+      val n = m.groupValues[1]
+      SarimToastNote("Payment saved", "The payment was recorded and $n related sales ${if (n == "1") "entry was" else "entries were"} marked as settled.")
+    },
+    row("material saved successfully") { SarimToastNote("Raw material saved", "Raw material inventory was updated with the new stock and cost.") },
+    row("^(.+?) added as user$") { m -> SarimToastNote("New user added", "${m.groupValues[1]} was added as a user.") },
+    row("^(.+?) added$") { m -> SarimToastNote("New entry added", "${m.groupValues[1]} was added successfully.") },
+    row("location confirmed for (.+?) after") { m -> SarimToastNote("Customer location confirmed", "${m.groupValues[1]}\u2019s location was saved after 3 consistent visits.") },
+    row("unlinked from (.+)") { m -> SarimToastNote("Supplier unlinked", "The material is no longer linked to ${m.groupValues[1]}.") },
+    row("linked to (.+)") { m -> SarimToastNote("Supplier linked", "The material is now linked to ${m.groupValues[1]}.") },
+  )
+
+  fun explain(text: String): SarimToastNote? {
+    for (r in ROWS) {
+      val m = r.re.find(text) ?: continue
+      return runCatching { r.make(m) }.getOrNull() ?: continue
+    }
+    return null
+  }
+
+  fun genericNote(text: String): SarimToastNote {
+    val title = when {
+      Regex("delet|remov|clear", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "Deleted"
+      Regex("updat|edit|chang|apply|applied", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "Updated"
+      Regex("restor|recover", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "Record recovered"
+      else -> "Saved"
+    }
+    return SarimToastNote(title, text.replace(Regex("\\s*[!.]+$"), "") + ".")
+  }
+
+  /** Note for an action toast, or null when [message] is not a save / delete / update confirmation. */
+  fun describe(message: String): SarimToastNote? {
+    if (!isActionToast(message)) return null
+    val t = clean(message)
+    return explain(t) ?: genericNote(t)
+  }
+}
+
 object SarimActionClassifier {
   const val COLOR_GREEN = 0xFF10B981.toInt()
   const val COLOR_CYAN = 0xFF06B6D4.toInt()
@@ -171,16 +252,30 @@ class SarimOwnActionBatcher(
   fun notifyStatus(message: String, target: NotificationTarget? = null) {
     val clean = message.trim()
     if (clean.isEmpty() || !SarimActionClassifier.isActionMessage(clean)) return
+    enqueue(buildStatusItem(clean, target))
+  }
+
+  /**
+   * Like [notifyStatus] for web "action toasts" only (saved / deleted / updated). Returns true when a device
+   * notification is queued (or an identical one was just shown); false means the caller must show the message
+   * in-app instead (not an action toast, startup quiet window, or burst limit).
+   */
+  fun tryNotifyStatus(message: String, target: NotificationTarget? = null): Boolean {
+    val clean = message.trim()
+    if (clean.isEmpty() || !SarimToastNotes.isActionToast(clean)) return false
+    return enqueueChecked(buildStatusItem(clean, target))
+  }
+
+  private fun buildStatusItem(clean: String, target: NotificationTarget?): SarimActionItem {
     val d = SarimActionClassifier.describeAction(clean)
-    enqueue(
-      SarimActionItem(
-        title = d.title,
-        body = d.body,
-        category = d.category,
-        colorHex = d.colorHex,
-        failed = d.failed,
-        target = target ?: d.inferredTarget,
-      )
+    val note = if (d.failed) null else SarimToastNotes.describe(clean)
+    return SarimActionItem(
+      title = note?.title ?: d.title,
+      body = note?.body ?: d.body,
+      category = d.category,
+      colorHex = d.colorHex,
+      failed = d.failed,
+      target = target ?: d.inferredTarget,
     )
   }
 
@@ -199,14 +294,21 @@ class SarimOwnActionBatcher(
   }
 
   fun enqueue(item: SarimActionItem) {
+    enqueueChecked(item)
+  }
+
+  /** Queues [item]; false when it was dropped by the startup-quiet window or the burst limit. */
+  fun enqueueChecked(item: SarimActionItem): Boolean {
     val prevTimer: AutoCloseable?
     val wait: Long
     synchronized(lock) {
       val now = clockMs()
-      if (now - startedAt < STARTUP_QUIET_MS) return
+      if (now - startedAt < STARTUP_QUIET_MS) return false
       recent.entries.removeAll { now - it.value > DEDUPE_MS }
       val dedupeKey = "${item.title}|${item.body}"
-      if (recent.containsKey(dedupeKey)) return
+      if (recent.containsKey(dedupeKey)) return true
+      while (posted.isNotEmpty() && now - posted.first() > BURST_WINDOW_MS) posted.removeFirst()
+      if (posted.size >= BURST_LIMIT) return false
       recent[dedupeKey] = now
       if (queue.isEmpty()) firstQueuedAt = now
       queue[dedupeKey] = item
@@ -223,6 +325,7 @@ class SarimOwnActionBatcher(
         runCatching { nextTimer?.close() }
       }
     }
+    return true
   }
 
   fun flush() {
