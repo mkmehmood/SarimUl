@@ -102,7 +102,10 @@ class AndroidSarimPlatform(private val app: Application) : SarimPlatform {
   override fun setFlag(key: String, value: Boolean) { sharePrefs.edit().putBoolean(key, value).apply() }
 
   override fun dial(phone: String) {
-    runCatching { app.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    // Phones may be stored as "(0300) 123-4567"; the dialer only needs the digits and a leading "+".
+    val dialable = phone.trim().let { p -> (if (p.startsWith("+")) "+" else "") + p.filter { it.isDigit() } }
+    if (dialable.isEmpty()) return
+    runCatching { app.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$dialable")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
   }
   override fun openWhatsAppChat(phone: String?): Boolean = DirectShare.openWhatsAppChat(app, phone)
   override fun sendReport(spec: ReportSpec, format: String): String? = ReportSender.send(app, spec, format)

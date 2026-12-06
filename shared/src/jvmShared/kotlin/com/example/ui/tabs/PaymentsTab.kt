@@ -665,6 +665,7 @@ fun PaymentsTab(
           HealthSection("CURRENT LIABILITIES", palette.red)
           HealthLine("Supplier Payables (Raw Material Invoices):", SarimFormat.formatRs(snap.supplierPayables), palette.red)
           HealthLine("Entity Payables (Payment Entities):", SarimFormat.formatRs(snap.entityPayables), palette.red)
+          HealthLine("TOTAL ACCOUNTS PAYABLE:", SarimFormat.formatRs(snap.supplierPayables + snap.entityPayables), palette.red, bold = true)
           HealthLine("TOTAL CURRENT LIABILITIES:", SarimFormat.formatRs(currentLiabilities), palette.red, bold = true)
 
           HealthSection("ENTERPRISE & RATIOS", palette.purple)

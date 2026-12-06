@@ -174,11 +174,16 @@ object SarimFormat {
     return trimmed.toDoubleOrNull()
   }
 
+  /**
+   * Port of web `input-guards.js::phoneIssue`: an optional leading "+", then only digits, spaces, dashes and
+   * parentheses (so "(0300) 1234567" is accepted), with 7 to 15 digits in total.
+   */
   fun isValidPhone(phone: String): Boolean {
-    val cleaned = phone.trim().replace("-", "").replace(" ", "")
-    if (cleaned.isEmpty()) return false
-    val digits = if (cleaned.startsWith("+")) cleaned.substring(1) else cleaned
-    return digits.length in 7..15 && digits.all { it.isDigit() }
+    val v = phone.trim()
+    if (v.isEmpty()) return false
+    val body = if (v.startsWith("+")) v.substring(1) else v
+    if (body.isEmpty() || !body.all { it.isDigit() || it == ' ' || it == '-' || it == '(' || it == ')' }) return false
+    return body.count { it.isDigit() } in 7..15
   }
 
   fun isFutureDate(epochMillis: Long): Boolean {
