@@ -199,9 +199,6 @@ fun BatchingScreen(
     mode = SarimFormulaEngine.normalizeMode(d["mode"]?.toString() ?: calc.mode)
     selectedIngId = d["ingredientId"]?.toString().orEmpty()
     valueText = SarimMixCalcRecords.text(d["value"] ?: calc.inputValue)
-    lockedIds.clear()
-    (d["locked"] as? List<*>).orEmpty().forEach { id -> id?.toString()?.takeIf { it.isNotBlank() }?.let { lockedIds.add(it) } }
-    lockBasis = if (d["lockBasis"]?.toString() == SarimFormulaEngine.BASIS_LOCKED) SarimFormulaEngine.BASIS_LOCKED else SarimFormulaEngine.BASIS_BATCH
     saveName = calc.name
   }
 
@@ -494,6 +491,9 @@ fun BatchCorrectionScreen(
         manualMode = "add"; manualId = mm["i"]?.toString().orEmpty(); manualText = SarimMixCalcRecords.text(mm["v"])
       }
     }
+    lockedIds.clear()
+    (d["locked"] as? List<*>).orEmpty().forEach { id -> id?.toString()?.takeIf { it.isNotBlank() }?.let { lockedIds.add(it) } }
+    lockBasis = if (d["lockBasis"]?.toString() == SarimFormulaEngine.BASIS_LOCKED) SarimFormulaEngine.BASIS_LOCKED else SarimFormulaEngine.BASIS_BATCH
     saveName = calc.name
   }
 
