@@ -41,13 +41,15 @@ class WebNotificationRulesTest {
     assertEquals("Payment saved", one!!.title)
     assertTrue(one.body.contains("1 related sales entry was marked as settled"))
     assertEquals("Raw material saved", SarimToastNotes.describe("Material saved successfully")!!.title)
-    assertEquals("Supplier unlinked", SarimToastNotes.describe("Flour unlinked from Ali Traders")!!.title)
+    // "unlinked" is not an action word in the web rules, so it stays an in-app toast; the table row still exists.
+    assertNull(SarimToastNotes.describe("Flour unlinked from Ali Traders"))
+    assertEquals("Supplier unlinked", SarimToastNotes.explain("Flour unlinked from Ali Traders")!!.title)
     assertEquals("New entry added", SarimToastNotes.describe("Zubair added")!!.title)
   }
 
   @Test
   fun tryNotifyStatus_deliversActionsOnly_andFallsBackInApp() {
-    var now = 10_000L
+    var now = 0L
     val batches = mutableListOf<com.example.util.SarimBatchedActionNotification>()
     val batcher = SarimOwnActionBatcher(
       clockMs = { now },
