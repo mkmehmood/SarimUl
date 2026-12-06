@@ -76,6 +76,40 @@ data class CorrectionPlan(
   val addTotal: Double = 0.0,
 )
 
+/** One row of a locked correction: locked rows keep what is already in the batch, the rest are topped up. */
+data class LockedRow(
+  val id: String,
+  val name: String,
+  val locked: Boolean,
+  /** Formula amount for one unit. */
+  val perUnit: Double,
+  /** Amount already in the remaining batch. */
+  val present: Double,
+  /** Amount to add (always 0 for locked rows). */
+  val add: Double,
+  /** Amount in the batch after the correction (present + add). */
+  val finalAmount: Double,
+  /** What the formula wants for [LockedPlan.units]. */
+  val wanted: Double,
+  /** finalAmount - wanted: positive = over the formula, negative = still short (only locked rows can be short). */
+  val diff: Double,
+  /** finalAmount / units: the per-unit amount the corrected batch really has. */
+  val effectivePerUnit: Double,
+)
+
+data class LockedPlan(
+  val ok: Boolean,
+  val error: String = "",
+  val basis: String = "",
+  val remaining: Double = 0.0,
+  /** Number of formula units the corrected batch represents. */
+  val units: Double = 0.0,
+  val unitWeight: Double = 0.0,
+  val rows: List<LockedRow> = emptyList(),
+  val addTotal: Double = 0.0,
+  val finalTotal: Double = 0.0,
+)
+
 data class FormRow(
   val label: String,
   val qtyText: String,
@@ -91,6 +125,10 @@ object SarimFormulaEngine {
   const val MODE_TOTAL = "total"
   const val MODE_UNITS = "units"
   const val MODE_INGREDIENT = "ingredient"
+  /** Locked correction: units come from the remaining batch weight. */
+  const val BASIS_BATCH = "batch"
+  /** Locked correction: units come from the locked ingredients (what is already in the batch). */
+  const val BASIS_LOCKED = "locked"
 
   private fun r6(v: Double): Double = Math.round(v * 1e6) / 1e6
 
@@ -280,6 +318,72 @@ object SarimFormulaEngine {
       rows = rows,
       requiredTotal = rows.sumOf { it.target },
       addTotal = rows.sumOf { it.add },
+    )
+  }
+
+  /**
+   * Correction where some ingredients are locked (already right, never touched) and the others are topped up
+   * to the formula per-unit amounts.
+   *
+   * Units are decided by [basis]:
+   *  - [BASIS_BATCH]: remaining batch weight / formula unit weight.
+   *  - [BASIS_LOCKED]: total of the locked amounts / total of their per-unit amounts (falls back to batch
+   *    when nothing is locked).
+   * Unlocked ingredients are raised to perUnit * units. Nothing can be removed from a batch, so an
+   * unlocked ingredient already above its target stays as it is and shows a positive [LockedRow.diff].
+   */
+  fun planLockedCorrection(
+    ings: List<MixIngredient>,
+    original: Double?,
+    used: Double?,
+    actual: Map<String, Double> = emptyMap(),
+    locked: Set<String> = emptySet(),
+    basis: String = BASIS_BATCH,
+  ): LockedPlan {
+    val uw = unitWeight(ings)
+    val orig = num(original)
+    if (ings.isEmpty() || orig <= 0.0 || uw <= 0.0) return LockedPlan(ok = false, error = "empty")
+    val usedKg = maxOf(0.0, used?.takeIf { it.isFinite() } ?: 0.0)
+    val remaining = orig - usedKg
+    if (remaining <= EPS) return LockedPlan(ok = false, error = "nothing-left")
+
+    val actualTotal = ings.sumOf { num(actual[it.id]) }
+    val present = ings.map { i ->
+      if (actualTotal > 0.0) (num(actual[i.id]) / actualTotal) * remaining else (i.quantity / uw) * remaining
+    }
+    val lockedIdx = ings.indices.filter { ings[it].id in locked }
+    val lockedPresent = lockedIdx.sumOf { present[it] }
+    val lockedPerUnit = lockedIdx.sumOf { ings[it].quantity }
+    val useLocked = basis == BASIS_LOCKED && lockedIdx.isNotEmpty() && lockedPresent > EPS && lockedPerUnit > 0.0
+    val units = if (useLocked) lockedPresent / lockedPerUnit else remaining / uw
+
+    val rows = ings.mapIndexed { idx, i ->
+      val isLocked = idx in lockedIdx
+      val wanted = i.quantity * units
+      val add = if (isLocked) 0.0 else maxOf(0.0, wanted - present[idx]).let { if (it < EPS) 0.0 else it }
+      val fin = present[idx] + add
+      LockedRow(
+        id = i.id,
+        name = i.name,
+        locked = isLocked,
+        perUnit = i.quantity,
+        present = present[idx],
+        add = add,
+        finalAmount = fin,
+        wanted = wanted,
+        diff = fin - wanted,
+        effectivePerUnit = if (units > 0.0) fin / units else 0.0,
+      )
+    }
+    return LockedPlan(
+      ok = true,
+      basis = if (useLocked) BASIS_LOCKED else BASIS_BATCH,
+      remaining = remaining,
+      units = units,
+      unitWeight = uw,
+      rows = rows,
+      addTotal = rows.sumOf { it.add },
+      finalTotal = rows.sumOf { it.finalAmount },
     )
   }
 
