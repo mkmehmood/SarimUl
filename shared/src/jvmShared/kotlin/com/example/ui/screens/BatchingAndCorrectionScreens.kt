@@ -13,13 +13,8 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.material.icons.rounded.Calculate
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,61 +69,10 @@ private fun calcRows(calc: SavedMixCalcEntity): List<Triple<String, Double, Bool
   }
 }
 
-private fun savedWhen(ts: Long): String =
-  java.text.SimpleDateFormat("dd MMM yyyy hh:mm a", java.util.Locale.US).format(java.util.Date(ts)).uppercase()
-
-private fun num3(v: Double): String = String.format(java.util.Locale.US, "%.3f", Math.round(v * 1000) / 1000.0)
-
-/** Web `.hc-card` background: dots for batches, diagonal stripes for corrections. */
-private fun Modifier.savedCalcPattern(color: Color, stripes: Boolean): Modifier = drawBehind {
-  if (stripes) {
-    val gap = 16.dp.toPx()
-    var x = -size.height
-    while (x < size.width) {
-      drawLine(color.copy(alpha = 0.16f), Offset(x, size.height), Offset(x + size.height, 0f), strokeWidth = 5.dp.toPx())
-      x += gap
-    }
-  } else {
-    val gap = 18.dp.toPx()
-    var y = gap / 2
-    while (y < size.height) {
-      var x = gap / 2
-      while (x < size.width) {
-        drawCircle(color.copy(alpha = 0.30f), radius = 1.2.dp.toPx(), center = Offset(x, y))
-        x += gap
-      }
-      y += gap
-    }
-  }
-}
-
-@Composable
-private fun SavedCalcTile(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
-  val palette = LocalSarimPalette.current
-  Column(
-    modifier = modifier
-      .clip(RoundedCornerShape(8.dp))
-      .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f))
-      .padding(horizontal = 10.dp, vertical = 8.dp),
-    verticalArrangement = Arrangement.spacedBy(2.dp),
-  ) {
-    Text(label.uppercase(), color = palette.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-    Text(value, color = color, style = TabularNumberStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold), maxLines = 1)
-  }
-}
-
-@Composable
-private fun SavedCalcTileGrid(tiles: List<Triple<String, String, Color>>) {
-  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    tiles.chunked(2).forEach { pair ->
-      Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-        pair.forEach { (l, v, c) -> SavedCalcTile(l, v, c, Modifier.weight(1f)) }
-        if (pair.size == 1) Spacer(Modifier.weight(1f))
-      }
-    }
-  }
-}
-
+/**
+ * Saved batches and corrections use the same year / month / day history ledger as every other history
+ * list in the app: tap a row to open the entry sheet, which carries the Edit and Delete actions.
+ */
 @Composable
 private fun SavedCalcCard(
   title: String,
@@ -142,109 +86,79 @@ private fun SavedCalcCard(
   onDeleted: (String) -> Unit,
 ) {
   val palette = LocalSarimPalette.current
+  val records = calcs.map { calc ->
+    val d = SarimMixCalcRecords.details(calc)
+    val isFix = calc.kind == SarimMixCalcRecords.KIND_FIX
+    val tone = if (isFix) palette.amber else palette.cyan
+    val unit = calc.unit
+    fun amt(v: Any?) = "${fmtAmt(SarimMixCalcRecords.num(v), unit)} $unit"
+    val rows = calcRows(calc)
+    val units = SarimMixCalcRecords.num(d["units"])
+    val locked = (d["locked"] as? List<*>).orEmpty().size
+    val metrics = buildList {
+      if (d.isNotEmpty()) {
+        if (isFix) {
+          add("Remaining batch" to amt(d["remaining"]))
+          add("New total" to amt(d["requiredTotal"]))
+          add("Total to add" to amt(d["addTotal"]))
+          if (units > 0.0) add("Units" to SarimFormat.formatQty(units, 3))
+          if (locked > 0) add("Locked ingredients" to locked.toString())
+        } else {
+          add("Units" to SarimFormat.formatQty(units, 3))
+          add("Total batch weight" to amt(d["totalWeight"] ?: calc.inputValue))
+        }
+        rows.forEach { (n, v, fix) -> add(n to "${if (fix && v > 0.0) "+" else ""}${fmtAmt(v, unit)} $unit") }
+      }
+    }
+    HistoryRecordDisplay(
+      item = calc,
+      dateEpoch = calc.updatedAt,
+      title = calc.name,
+      subtitle = calc.formulaName,
+      amountText = if (isFix) amt(d["addTotal"] ?: 0.0) else amt(d["totalWeight"] ?: calc.inputValue),
+      amountColor = tone,
+      chipText = if (isFix) "CORRECTION" else "BATCH",
+      chipColor = tone,
+      showStripe = isFix,
+      showDots = !isFix,
+      detailMetrics = metrics,
+      detailNote = if (d.isEmpty()) calc.summaryText else "",
+    )
+  }
   SarimCard {
-    Text("${title.uppercase()} ${if (calcs.isEmpty()) "" else "(${calcs.size})"}".trim(), color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp)
+    Text(
+      "${title.uppercase()} ${if (calcs.isEmpty()) "" else "(${calcs.size})"}".trim(),
+      color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp,
+    )
     if (calcs.isEmpty()) {
       Text(emptyText, color = palette.textMuted, fontSize = 12.5.sp)
-    }
-    calcs.forEachIndexed { idx, calc ->
-      if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-      val d = SarimMixCalcRecords.details(calc)
-      val isFix = calc.kind == SarimMixCalcRecords.KIND_FIX
-      val tone = if (isFix) palette.amber else palette.cyan
-      val unit = calc.unit
-      val rows = calcRows(calc)
-      fun amt(v: Any?) = "${fmtAmt(SarimMixCalcRecords.num(v), unit)} $unit"
-      val headAmount = if (isFix) amt(d["addTotal"] ?: 0.0) else amt(d["totalWeight"] ?: calc.inputValue)
-      val tiles: List<Triple<String, String, Color>> = if (isFix) {
-        listOf(
-          Triple("Remaining batch", amt(d["remaining"]), palette.cyan),
-          Triple("New total", amt(d["requiredTotal"]), palette.green),
-          Triple("Total to add", amt(d["addTotal"]), palette.red),
-        )
-      } else {
-        listOf(
-          Triple("Units", num3(SarimMixCalcRecords.num(d["units"])), palette.cyan),
-          Triple("Total batch weight", amt(d["totalWeight"] ?: calc.inputValue), palette.green),
-        )
-      }
-      Column(
-        modifier = Modifier
-          .fillMaxWidth()
-          .clip(RoundedCornerShape(10.dp))
-          .savedCalcPattern(tone, stripes = isFix)
-          .padding(vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          Box(
-            modifier = Modifier
-              .size(40.dp)
-              .clip(RoundedCornerShape(10.dp))
-              .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, tone, 0.16f)),
-            contentAlignment = Alignment.Center,
-          ) {
-            Icon(Icons.Rounded.Calculate, contentDescription = null, tint = tone, modifier = Modifier.size(22.dp))
-          }
-          Column(modifier = Modifier.weight(1f)) {
-            Text(calc.name, color = palette.textPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 15.5.sp, maxLines = 2)
-            Text(savedWhen(calc.updatedAt), color = palette.textMuted, fontSize = 11.5.sp)
-          }
-          Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(headAmount, color = tone, style = TabularNumberStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold), maxLines = 1)
-            SarimChip(if (isFix) "CORRECTION" else "BATCH", tone)
-          }
-        }
-        Box(
-          Modifier.fillMaxWidth().height(1.dp).drawBehind {
-            drawLine(tone.copy(alpha = 0.55f), Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f)))
-          },
-        )
-        if (d.isEmpty()) {
-          if (calc.summaryText.isNotBlank()) Text(calc.summaryText, color = palette.textMuted, fontSize = 12.5.sp)
-        } else {
-          SavedCalcTileGrid(tiles)
-          if (rows.isNotEmpty()) {
-            Row(
-              modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.green, 0.08f))
-                .height(IntrinsicSize.Min),
-            ) {
-              Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.green))
-              Column(modifier = Modifier.weight(1f).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (isFix) "INGREDIENTS TO ADD" else "REQUIRED INGREDIENTS", color = palette.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
-                SavedCalcTileGrid(rows.map { (n, v, fix) -> Triple(n, "${if (fix && v > 0.0) "+" else ""}${fmtAmt(v, unit)} $unit", palette.cyan) })
-              }
-            }
-          }
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          SarimSecondaryButton(text = "Edit", onClick = { onOpen(calc) }, modifier = Modifier.weight(1f), testTag = "saved_calc_edit")
-          SarimDangerButton(
-            text = "Delete",
-            modifier = Modifier.weight(1f),
-            testTag = "saved_calc_delete",
-            onClick = {
-              viewModel.showDialog(
-                AppDialogRequest(
-                  title = deleteTitle,
-                  body = "$deleteBody (${calc.name})?",
-                  tone = DialogTone.PERMANENT,
-                  confirmLabel = "Delete",
-                  onConfirm = {
-                    viewModel.launchSafely(errorTitle = "Delete Failed", successMessage = deletedMessage) {
-                      viewModel.repository.deleteMixCalc(calc.id)
-                      onDeleted(calc.id)
-                    }
-                  },
-                )
+    } else {
+      AccordionHistoryList(
+        records = records,
+        yearSummary = { items -> "${items.size} saved" },
+        monthSummary = { items -> "${items.size} saved" },
+        daySummary = { items -> items.joinToString(" · ") { it.amountText } },
+        itemKey = { it.id },
+        actions = HistoryRecordActions(
+          onEdit = { calc -> onOpen(calc) },
+          onDelete = { calc ->
+            viewModel.showDialog(
+              AppDialogRequest(
+                title = deleteTitle,
+                body = "$deleteBody (${calc.name})?",
+                tone = DialogTone.PERMANENT,
+                confirmLabel = "Delete",
+                onConfirm = {
+                  viewModel.launchSafely(errorTitle = "Delete Failed", successMessage = deletedMessage) {
+                    viewModel.repository.deleteMixCalc(calc.id)
+                    onDeleted(calc.id)
+                  }
+                },
               )
-            },
-          )
-        }
-      }
+            )
+          },
+        ),
+      )
     }
   }
 }
