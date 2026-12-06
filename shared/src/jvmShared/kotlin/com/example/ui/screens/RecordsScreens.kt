@@ -848,38 +848,98 @@ fun AddRawMaterialScreen(
       // Purchase history accordion
       SarimCard {
         SarimFieldLabel("Purchase history")
+        // Web `renderFactoryPurchaseHistory`: a material whose purchases are not tracked (older stock) also gets an
+        // "Opening stock" card. It is display-only, so it is a synthetic lot whose id no real lot can have.
+        val openingRowId = matchedMaterial?.let { "opening:${it.id}" }
         val hist = remember(state.purchases, matchedMaterial) {
-          state.purchases.filter { !it.isDeleted && (matchedMaterial == null || it.materialId == matchedMaterial.id) }
-            .sortedByDescending { it.dateEpoch }
+          val lots = state.purchases.filter { !it.isDeleted && (matchedMaterial == null || it.materialId == matchedMaterial.id) }
+          val opening = if (matchedMaterial != null && !matchedMaterial.purchasesTracked) {
+            listOf(
+              RawMaterialPurchaseEntity(
+                id = "opening:${matchedMaterial.id}",
+                materialId = matchedMaterial.id,
+                materialName = matchedMaterial.name,
+                dateEpoch = matchedMaterial.createdAt,
+                unitName = "kg",
+                unitsBought = matchedMaterial.stockKg,
+                weightPerUnitKg = 1.0,
+                costPerUnit = matchedMaterial.avgCostPerKg,
+                totalKg = matchedMaterial.stockKg,
+                totalAmount = matchedMaterial.stockKg * matchedMaterial.avgCostPerKg,
+                supplierMode = if (matchedMaterial.supplierId.isNullOrBlank()) "NONE" else "EXISTING",
+                supplierId = matchedMaterial.supplierId,
+                supplierName = matchedMaterial.supplierName,
+                paymentStatus = matchedMaterial.paymentStatus,
+                totalPayable = matchedMaterial.pendingSupplierAmount,
+              ),
+            )
+          } else emptyList()
+          (lots + opening).sortedByDescending { it.dateEpoch }
         }
         AccordionHistoryList(
           records = hist.map { p ->
+            val isOpening = p.id == openingRowId
+            val hasSupplier = !p.supplierId.isNullOrBlank()
+            // Web `pendingOf`: nothing is pending without a supplier or once the lot is paid.
+            val pending = if (!hasSupplier || p.paymentStatus == "paid") 0.0 else p.totalPayable.coerceAtLeast(0.0)
+            val owes = hasSupplier && pending > 0.005
+            val supplierLabel = p.supplierName?.takeIf { it.isNotBlank() } ?: if (hasSupplier) "Supplier" else "None"
+            val money = { v: Double -> SarimFormat.formatRs(v, privacyHidden = state.hideMoneyFigures) }
             HistoryRecordDisplay(
               item = p,
               dateEpoch = p.dateEpoch,
-              title = p.materialName,
-              subtitle = "${SarimFormat.formatQty(p.unitsBought, 2)} ${p.unitName} · ${SarimFormat.formatKg(p.totalKg)}",
-              amountText = SarimFormat.formatRs(p.totalAmount, privacyHidden = state.hideMoneyFigures),
+              // With one material open (web view) the card is titled by who it was bought from; the all-materials
+              // list keeps the material name so rows stay identifiable.
+              title = when {
+                isOpening -> "Opening stock"
+                matchedMaterial != null -> if (hasSupplier) supplierLabel else "Cash purchase"
+                else -> p.materialName
+              },
+              subtitle = if (isOpening) "Stock now ${SarimFormat.formatKg(p.totalKg)}"
+              else "${SarimFormat.formatQty(p.unitsBought, 2)} ${p.unitName} · ${SarimFormat.formatKg(p.totalKg)}",
+              amountText = money(if (isOpening && hasSupplier) pending else p.totalAmount),
               amountColor = palette.amber,
-              chipText = p.supplierName ?: p.supplierMode,
-              detailMetrics = listOf(
-                "Units Bought" to "${SarimFormat.formatQty(p.unitsBought, 2)} ${p.unitName}",
-                "Total Weight" to SarimFormat.formatKg(p.totalKg),
-                "Cost / ${p.unitName}" to SarimFormat.formatRs(p.costPerUnit, privacyHidden = state.hideMoneyFigures),
-                "Cost / kg" to SarimFormat.formatRs(if (p.totalKg > 0.0001) p.totalAmount / p.totalKg else 0.0, privacyHidden = state.hideMoneyFigures),
-                "Supplier" to (p.supplierName ?: p.supplierMode),
-                "Date" to SarimFormat.dateInput(p.dateEpoch),
-              ),
+              chipText = when {
+                hasSupplier -> if (owes) "Pending" else "Paid"
+                isOpening -> "Opening"
+                else -> "Cash"
+              },
+              chipColor = when {
+                hasSupplier -> if (owes) palette.amber else palette.green
+                else -> palette.cyan
+              },
+              tone = when {
+                hasSupplier -> if (owes) HistoryTone.WARN else HistoryTone.GOOD
+                else -> HistoryTone.MUTED
+              },
+              detailMetrics = (if (isOpening) {
+                listOf(
+                  "Date" to SarimFormat.dateInput(p.dateEpoch),
+                  "Stock now" to SarimFormat.formatKg(p.totalKg),
+                  "Supplier" to supplierLabel,
+                )
+              } else {
+                listOf(
+                  "Units Bought" to "${SarimFormat.formatQty(p.unitsBought, 2)} ${p.unitName}",
+                  "Total Weight" to SarimFormat.formatKg(p.totalKg),
+                  "Cost / ${p.unitName}" to money(p.costPerUnit),
+                  "Cost / kg" to money(if (p.totalKg > 0.0001) p.totalAmount / p.totalKg else 0.0),
+                  "Supplier" to supplierLabel,
+                  "Date" to SarimFormat.dateInput(p.dateEpoch),
+                )
+              }) + (if (hasSupplier) listOf("Pending" to money(pending)) else emptyList<Pair<String, String>>()),
             )
           },
-          yearSummary = { items -> "Purchased ${SarimFormat.formatRs(items.sumOf { it.item.totalAmount }, showSymbol = false, privacyHidden = state.hideMoneyFigures)}" },
-          monthSummary = { items -> "${SarimFormat.formatKg(items.sumOf { it.item.totalKg })} · ${SarimFormat.formatRs(items.sumOf { it.item.totalAmount }, showSymbol = false, privacyHidden = state.hideMoneyFigures)}" },
-          daySummary = { items -> SarimFormat.formatKg(items.sumOf { it.item.totalKg }) },
+          yearSummary = { items -> "Purchased ${SarimFormat.formatRs(items.filter { it.item.id != openingRowId }.sumOf { it.item.totalAmount }, showSymbol = false, privacyHidden = state.hideMoneyFigures)}" },
+          monthSummary = { items -> "${SarimFormat.formatKg(items.filter { it.item.id != openingRowId }.sumOf { it.item.totalKg })} · ${SarimFormat.formatRs(items.filter { it.item.id != openingRowId }.sumOf { it.item.totalAmount }, showSymbol = false, privacyHidden = state.hideMoneyFigures)}" },
+          daySummary = { items -> SarimFormat.formatKg(items.filter { it.item.id != openingRowId }.sumOf { it.item.totalKg }) },
           itemKey = { it.id },
           emptySubtitle = "No purchases recorded yet.",
           actions = HistoryRecordActions<RawMaterialPurchaseEntity>(
             editLabel = "Edit",
             onEdit = { p -> loadLotIntoEditor(p) },
+            canEdit = { p -> p.id != openingRowId },
+            canDelete = { p -> p.id != openingRowId },
             deleteLabel = "Delete Purchase",
             onDelete = { p ->
               val lotMat = materials.firstOrNull { it.id == p.materialId } ?: matchedMaterial

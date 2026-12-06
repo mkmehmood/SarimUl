@@ -135,6 +135,9 @@ class HistoryRecordActions<T>(
   val editLabel: String = "Edit",
   val onDelete: ((T) -> Unit)? = null,
   val deleteLabel: String = "Delete",
+  /** Per-row switches for rows that are shown but cannot be edited or deleted (e.g. a material's opening-stock card). */
+  val canEdit: (T) -> Boolean = { true },
+  val canDelete: (T) -> Boolean = { true },
   val extraLabel: (T) -> String? = { null },
   val extraIcon: ImageVector? = null,
   val onExtra: ((T) -> Unit)? = null,
@@ -708,9 +711,9 @@ fun <T> AccordionHistoryList(
         }
         expandedContent(rec)
       },
-      onEdit = actions?.onEdit?.let { f -> { f(rec.item) } },
+      onEdit = actions?.let { a -> a.onEdit?.takeIf { a.canEdit(rec.item) }?.let { f -> { f(rec.item) } } },
       editLabel = actions?.editLabel ?: "Edit",
-      onDelete = actions?.onDelete?.let { f -> { f(rec.item) } },
+      onDelete = actions?.let { a -> a.onDelete?.takeIf { a.canDelete(rec.item) }?.let { f -> { f(rec.item) } } },
       deleteLabel = actions?.deleteLabel ?: "Delete",
       extraActionLabel = if (onExtra != null) extraLabel else null,
       extraActionIcon = actions?.extraIcon,
