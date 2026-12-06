@@ -19,6 +19,12 @@ interface SarimPlatform {
   fun showRemoteActivityNotifications(alerts: List<RemoteActivityAlert>)
   fun notifyStatus(message: String)
   fun notifyFailure(title: String, detail: String)
+  /**
+   * Web "one surface per action": show a save / delete / update confirmation as ONE device notification.
+   * Returns true when it was delivered that way, false when the caller must show it in-app instead
+   * (notifications unavailable or denied, quiet window, burst limit, or not an action message).
+   */
+  fun deliverActionNotification(message: String): Boolean = false
   suspend fun currentLocationOrNull(): Pair<Double, Double>?
   /** True when coordinates come from coarse network/IP estimation rather than device GPS. */
   val isApproximateLocation: Boolean get() = false

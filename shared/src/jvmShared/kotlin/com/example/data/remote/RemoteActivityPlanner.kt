@@ -110,7 +110,7 @@ object RemoteActivityPlanner {
       val cust = record.customerName.ifBlank { "customer" }
       return if (record.isCollection) {
         RemoteActivityAlert(
-          title = "Rep Collection Recorded",
+          title = "New collection",
           body = "$rep collected ${formatMoney(record.totalValue)} from $cust",
           targetKey = targetKey,
           targetId = targetId,
@@ -120,8 +120,8 @@ object RemoteActivityPlanner {
         )
       } else {
         RemoteActivityAlert(
-          title = "Rep Sale Recorded",
-          body = "$rep sold ${formatMoney(record.totalValue)} to $cust",
+          title = "New sale",
+          body = "$rep sold to $cust — ${formatMoney(record.totalValue)}",
           targetKey = targetKey,
           targetId = targetId,
           tag = tag,
@@ -137,8 +137,8 @@ object RemoteActivityPlanner {
         return null
       }
       return RemoteActivityAlert(
-        title = "Rep Customer Added",
-        body = "$rep added new customer ${record.name}",
+        title = "New customer",
+        body = "$rep added customer ${record.name}",
         targetKey = targetKey,
         targetId = targetId,
         tag = tag,
@@ -152,7 +152,7 @@ object RemoteActivityPlanner {
       val amtStr = formatMoney(record.amount)
       return when {
         record.type.equals("TRANSFER", ignoreCase = true) -> RemoteActivityAlert(
-          title = "Ledger Transfer Recorded",
+          title = "New ledger entry",
           body = "$who moved $amtStr from ${record.mode} to ${record.toMode}",
           targetKey = targetKey,
           targetId = targetId,
@@ -164,8 +164,8 @@ object RemoteActivityPlanner {
           val catPart = if (record.category.isNotBlank()) " — ${record.category}" else ""
           val partyPart = if (record.party.isNotBlank()) " (${record.party})" else ""
           RemoteActivityAlert(
-            title = "Ledger Cash Out Recorded",
-            body = "$who paid out $amtStr$catPart$partyPart",
+            title = "New ledger entry",
+            body = "$who recorded cash out $amtStr$catPart$partyPart",
             targetKey = targetKey,
             targetId = targetId,
             tag = tag,
@@ -177,8 +177,8 @@ object RemoteActivityPlanner {
           val catPart = if (record.category.isNotBlank()) " — ${record.category}" else ""
           val partyPart = if (record.party.isNotBlank()) " (${record.party})" else ""
           RemoteActivityAlert(
-            title = "Ledger Cash In Recorded",
-            body = "$who received $amtStr$catPart$partyPart",
+            title = "New ledger entry",
+            body = "$who recorded cash in $amtStr$catPart$partyPart",
             targetKey = targetKey,
             targetId = targetId,
             tag = tag,
@@ -194,8 +194,8 @@ object RemoteActivityPlanner {
 
     return when (key) {
       "sales" -> RemoteActivityAlert(
-        title = "Direct Sale Recorded",
-        body = "$who recorded a sale to ${record.customerName.ifBlank { "customer" }} for ${formatMoney(record.totalValue)}",
+        title = "New sale",
+        body = "$who added a sale: ${record.customerName.ifBlank { "customer" }} — ${formatMoney(record.totalValue)}",
         targetKey = targetKey,
         targetId = targetId,
         tag = tag,
@@ -208,8 +208,8 @@ object RemoteActivityPlanner {
           val isIn = record.type.equals("IN", ignoreCase = true) || record.type.equals("PAYMENT_IN", ignoreCase = true)
           val entity = record.entityName.ifBlank { "entity" }
           RemoteActivityAlert(
-            title = if (isIn) "Payment Received Recorded" else "Payment Sent Recorded",
-            body = if (isIn) "$who received ${formatMoney(record.amount)} from $entity" else "$who paid ${formatMoney(record.amount)} to $entity",
+            title = "New payment",
+            body = "$who recorded a payment ${if (isIn) "received from" else "paid to"} $entity — ${formatMoney(record.amount)}",
             targetKey = targetKey,
             targetId = targetId,
             tag = tag,
@@ -219,8 +219,8 @@ object RemoteActivityPlanner {
         }
       }
       "expenses" -> RemoteActivityAlert(
-        title = "Expense Recorded",
-        body = "$who logged ${record.name.ifBlank { record.description }.ifBlank { "expense" }} — ${formatMoney(record.amount)}",
+        title = "New expense",
+        body = "$who added an expense: ${record.name.ifBlank { record.description }.ifBlank { "expense" }} — ${formatMoney(record.amount)}",
         targetKey = targetKey,
         targetId = targetId,
         tag = tag,
@@ -234,8 +234,8 @@ object RemoteActivityPlanner {
           record.isTransfer -> {
             if (record.transferDirection.equals("out", ignoreCase = true)) {
               RemoteActivityAlert(
-                title = "Stock Transfer Recorded",
-                body = "$who transferred $kgFmt kg between stores",
+                title = "Stock transfer",
+                body = "$who transferred $kgFmt kg",
                 targetKey = targetKey,
                 targetId = targetId,
                 tag = tag,
@@ -247,8 +247,8 @@ object RemoteActivityPlanner {
             }
           }
           record.isReturn -> RemoteActivityAlert(
-            title = "Stock Return Recorded",
-            body = "$who recorded a $kgFmt kg stock return",
+            title = "Stock return",
+            body = "$who returned $kgFmt kg",
             targetKey = targetKey,
             targetId = targetId,
             tag = tag,
@@ -256,8 +256,8 @@ object RemoteActivityPlanner {
             colorHex = COLOR_AMBER,
           )
           else -> RemoteActivityAlert(
-            title = "Production Recorded",
-            body = "$who weighed $kgFmt kg into stock",
+            title = "New production",
+            body = "$who recorded $kgFmt kg produced",
             targetKey = targetKey,
             targetId = targetId,
             tag = tag,
@@ -267,8 +267,8 @@ object RemoteActivityPlanner {
         }
       }
       "calculator" -> RemoteActivityAlert(
-        title = "Calculator Settlement Saved",
-        body = "$who saved a settlement${if (record.seller.isNotBlank()) " for ${record.seller}" else ""} — ${formatMoney(record.revenue)}",
+        title = "New calculator entry",
+        body = "$who saved a calculator entry${if (record.seller.isNotBlank()) " for ${record.seller}" else ""} — ${formatMoney(record.revenue)}",
         targetKey = targetKey,
         targetId = targetId,
         tag = tag,
@@ -279,8 +279,8 @@ object RemoteActivityPlanner {
         val unitsStr = if (record.units > 0.0) " — ${SarimFormat.formatQty(record.units, 1)} units" else ""
         val fStr = if (record.formulaName.isNotBlank()) " (${record.formulaName})" else ""
         RemoteActivityAlert(
-          title = "Factory Batch Recorded",
-          body = "$who recorded a factory batch$unitsStr$fStr",
+          title = "New factory entry",
+          body = "$who added a factory entry$unitsStr$fStr",
           targetKey = targetKey,
           targetId = targetId,
           tag = tag,

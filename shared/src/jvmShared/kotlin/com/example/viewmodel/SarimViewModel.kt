@@ -1930,9 +1930,14 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     _uiState.update { it.copy(statusMessage = null) }
   }
 
+  /**
+   * Web `showToast` routing, one surface per action: a save / delete / update confirmation becomes a single
+   * device notification (no snackbar); everything else is an in-app snackbar only and is never mirrored to the
+   * device. If the device notification cannot be delivered the snackbar is the fallback, so nothing is silent.
+   */
   fun postStatus(msg: String) {
-    _uiState.update { it.copy(statusMessage = msg) }
-    runCatching { platform.notifyStatus(msg) }
+    val delivered = runCatching { platform.deliverActionNotification(msg) }.getOrDefault(false)
+    if (!delivered) _uiState.update { it.copy(statusMessage = msg) }
   }
 
   fun launchSafely(

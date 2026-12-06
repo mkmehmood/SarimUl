@@ -197,6 +197,9 @@ class DesktopPlatform(
     actionBatcher.notifyStatus(message)
   }
 
+  override fun deliverActionNotification(message: String): Boolean =
+    !GraphicsEnvironment.isHeadless() && SystemTray.isSupported() && actionBatcher.tryNotifyStatus(message)
+
   override fun notifyFailure(title: String, detail: String) {
     System.err.println("[Sarim] $title: $detail")
     actionBatcher.notifyFailure(title, detail)

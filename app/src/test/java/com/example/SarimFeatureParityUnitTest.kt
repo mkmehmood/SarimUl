@@ -443,9 +443,9 @@ class SarimFeatureParityUnitTest {
       nowMs = now,
     )
     assertNotNull(remoteSale)
-    assertEquals("Direct Sale Recorded", remoteSale!!.title)
+    assertEquals("New sale", remoteSale!!.title)
     assertEquals("Sales", remoteSale.category)
-    assertTrue(remoteSale.body.contains("Bilal recorded a sale to Afridi Store for Rs 1500"))
+    assertTrue(remoteSale.body.contains("Bilal added a sale: Afridi Store — Rs 1500"))
   }
 
   @Test
