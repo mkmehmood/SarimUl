@@ -109,6 +109,10 @@ data class LockedPlan(
   val unitWeight: Double = 0.0,
   /** Weight of one unit of the new formula (sum of the new per-unit amounts). */
   val newUnitWeight: Double = 0.0,
+  /** kg per unit the fixed (locked/typed) ingredients exceed the formula weight by, when no room is left for the rest. */
+  val overflowPerUnit: Double = 0.0,
+  /** True when the unlocked, untyped ingredients were rebalanced to keep the formula's weight per unit. */
+  val balanced: Boolean = false,
   val rows: List<LockedRow> = emptyList(),
   val addTotal: Double = 0.0,
   val finalTotal: Double = 0.0,
@@ -329,9 +333,11 @@ object SarimFormulaEngine {
    * Correction that overrides the base formula with new per-unit amounts.
    *
    * The batch was mixed with the base formula ([ings]), so its units are remaining / base unit weight.
-   * Each ingredient either keeps its base per-unit amount (locked, or no override typed in [newPerUnit])
-   * or gets a new one. Every unlocked ingredient is raised to newPerUnit * units; nothing is ever removed,
-   * so an ingredient already above its target stays and shows a positive [LockedRow.diff].
+   * Locked ingredients keep their base per-unit amount and typed ones ([newPerUnit]) take the new amount.
+   * All other ingredients are rebalanced together so the new formula keeps the base weight per unit
+   * (0.27 to 0.3 and 0.13 to 0.15 pulls calcium carbonate from 1.89 to 1.84). Every unlocked ingredient is
+   * raised to newPerUnit * units; nothing is ever removed, so an ingredient already above its target
+   * stays and shows a positive [LockedRow.diff].
    *
    * [amountFactor] converts a per-unit amount to the batch unit (1 for kg, 1000 for g).
    * [basis] = [BASIS_LOCKED] takes units from the locked amounts instead of the batch weight.
@@ -364,8 +370,22 @@ object SarimFormulaEngine {
     val useLocked = basis == BASIS_LOCKED && lockedIdx.isNotEmpty() && lockedPresent > EPS && lockedPerUnit > 0.0
     val units = if (useLocked) lockedPresent / lockedPerUnit else remaining / (uw * f)
 
+    // Locked ingredients keep the base amount, typed ones take the new amount. Every other ingredient
+    // is rebalanced (scaled together) so the formula keeps its weight per unit.
+    val typed = ings.map { i -> newPerUnit[i.id]?.takeIf { it.isFinite() && it >= 0.0 } }
+    val fixedIdx = ings.indices.filter { it in lockedIdx || typed[it] != null }
+    val freeIdx = ings.indices.filter { it !in fixedIdx }
+    val fixedValue = { idx: Int -> if (idx in lockedIdx) ings[idx].quantity else typed[idx] ?: ings[idx].quantity }
+    val fixedSum = fixedIdx.sumOf { fixedValue(it) }
+    val freeBase = freeIdx.sumOf { ings[it].quantity }
+    val room = uw - fixedSum
+    val balanced = freeIdx.isNotEmpty() && freeBase > 0.0
     val newPer = ings.mapIndexed { idx, i ->
-      if (idx in lockedIdx) i.quantity else newPerUnit[i.id]?.takeIf { it.isFinite() && it >= 0.0 } ?: i.quantity
+      when {
+        idx in fixedIdx -> fixedValue(idx)
+        balanced -> if (room > 0.0) i.quantity * room / freeBase else 0.0
+        else -> i.quantity
+      }
     }
     val rows = ings.mapIndexed { idx, i ->
       val isLocked = idx in lockedIdx
@@ -393,6 +413,8 @@ object SarimFormulaEngine {
       units = units,
       unitWeight = uw,
       newUnitWeight = newPer.sum(),
+      overflowPerUnit = if (balanced && room < 0.0) -room else 0.0,
+      balanced = balanced,
       rows = rows,
       addTotal = rows.sumOf { it.add },
       finalTotal = rows.sumOf { it.finalAmount },

@@ -215,6 +215,33 @@ class SarimFormulaEngineTest {
     near(r.newUnitWeight, 0.3 + 0.15 + 1.89 + 0.002 + 0.7 + 0.01)
   }
 
+  @Test fun otherIngredientsRebalanceToKeepTheUnitWeight() {
+    val r = E.planLockedCorrection(
+      baseFormula, 70.0, 0.0,
+      locked = setOf("menthol", "tobacco", "almunia"),
+      newPerUnit = mapOf("taman" to 0.3, "caoh" to 0.15),
+    )
+    assertTrue(r.balanced)
+    near(r.newUnitWeight, 3.002)
+    near(r.rows.first { it.id == "caco3" }.newPerUnit, 1.84)
+    near(r.rows.first { it.id == "taman" }.add, 0.7, 2e-3)
+    near(r.rows.first { it.id == "caoh" }.add, 0.466, 2e-3)
+    assertEquals(0.0, r.rows.first { it.id == "caco3" }.add, 0.0)
+    near(r.rows.first { it.id == "caco3" }.diff, 0.05 * r.units, 1e-6)
+  }
+
+  @Test fun rebalancingSplitsTheRemainderAcrossSeveralIngredients() {
+    val r = E.planLockedCorrection(baseFormula, 70.0, 0.0, locked = setOf("tobacco"), newPerUnit = mapOf("taman" to 0.3))
+    near(r.newUnitWeight, 3.002)
+    near(r.rows.first { it.id == "caoh" }.newPerUnit / 0.13, r.rows.first { it.id == "caco3" }.newPerUnit / 1.89)
+  }
+
+  @Test fun noRoomLeftIsReportedAsOverflow() {
+    val r = E.planLockedCorrection(baseFormula, 70.0, 0.0, locked = setOf("tobacco"), newPerUnit = mapOf("taman" to 3.0))
+    assertTrue(r.overflowPerUnit > 0.0)
+    assertEquals(0.0, r.rows.first { it.id == "caco3" }.newPerUnit, 0.0)
+  }
+
   @Test fun lockedRowIgnoresATypedOverride() {
     val r = E.planLockedCorrection(baseFormula, 70.0, 0.0, locked = setOf("taman"), newPerUnit = mapOf("taman" to 0.5))
     val row = r.rows.first { it.id == "taman" }

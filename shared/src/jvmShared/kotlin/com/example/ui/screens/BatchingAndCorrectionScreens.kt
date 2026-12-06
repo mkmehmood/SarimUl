@@ -655,7 +655,7 @@ fun BatchCorrectionScreen(
       } else {
         Text("Required Additions", color = palette.amber, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(
-          if (lockMode) "Type the new per-unit amount for each ingredient that changes. Lock the ones that stay as the formula has them."
+          if (lockMode) "Type the new per-unit amount for each ingredient that changes and lock the ones that must not change. The rest adjust automatically to keep the weight per unit."
           else "Type a new per-unit amount or lock an ingredient, or type a new amount in any Add box or in Total to Add – all other ingredients update automatically.",
           color = palette.textMuted,
           fontSize = 11.5.sp,
@@ -681,7 +681,7 @@ fun BatchCorrectionScreen(
               value = if (isLocked) SarimFormat.formatQty(ing.quantity, 3) else newPerUnitText[ing.id].orEmpty(),
               onValueChange = { newPerUnitText[ing.id] = it; resetManual() },
               label = "",
-              placeholder = SarimFormat.formatQty(ing.quantity, 3),
+              placeholder = SarimFormat.formatQty(lockedPlan.rows.firstOrNull { it.id == ing.id }?.newPerUnit ?: ing.quantity, 3),
               readOnly = isLocked,
               dashedReadOnly = isLocked,
               keyboardType = KeyboardType.Decimal,
@@ -714,6 +714,15 @@ fun BatchCorrectionScreen(
           BatchLine("Units", SarimFormat.formatQty(lockedPlan.units, 3), palette.textPrimary, bold = true)
           BatchLine("Weight per Unit (formula)", "${SarimFormat.formatQty(lockedPlan.unitWeight, 3)} kg", palette.textPrimary)
           BatchLine("Weight per Unit (new)", "${SarimFormat.formatQty(lockedPlan.newUnitWeight, 3)} kg", palette.green, bold = true)
+          if (lockedPlan.balanced) {
+            Text(
+              if (lockedPlan.overflowPerUnit > 0.0)
+                "The locked and typed amounts are ${SarimFormat.formatQty(lockedPlan.overflowPerUnit, 3)} kg per unit over the formula weight, so the other ingredients drop to 0."
+              else "Ingredients you did not type or lock were adjusted automatically to keep the weight per unit.",
+              color = if (lockedPlan.overflowPerUnit > 0.0) palette.red else palette.textMuted,
+              fontSize = 11.sp,
+            )
+          }
           lockedPlan.rows.forEach { r ->
             Column(modifier = Modifier.fillMaxWidth().testTag("bfLockedRow_${r.id}"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
               Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
