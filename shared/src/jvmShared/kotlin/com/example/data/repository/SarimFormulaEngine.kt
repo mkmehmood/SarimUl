@@ -81,8 +81,10 @@ data class LockedRow(
   val id: String,
   val name: String,
   val locked: Boolean,
-  /** Formula amount for one unit. */
+  /** Formula amount for one unit the batch was mixed with (the base formula). */
   val perUnit: Double,
+  /** Per-unit amount the batch should end up with: the typed override, or [perUnit] when locked/blank. */
+  val newPerUnit: Double,
   /** Amount already in the remaining batch. */
   val present: Double,
   /** Amount to add (always 0 for locked rows). */
@@ -105,6 +107,8 @@ data class LockedPlan(
   /** Number of formula units the corrected batch represents. */
   val units: Double = 0.0,
   val unitWeight: Double = 0.0,
+  /** Weight of one unit of the new formula (sum of the new per-unit amounts). */
+  val newUnitWeight: Double = 0.0,
   val rows: List<LockedRow> = emptyList(),
   val addTotal: Double = 0.0,
   val finalTotal: Double = 0.0,
@@ -322,15 +326,15 @@ object SarimFormulaEngine {
   }
 
   /**
-   * Correction where some ingredients are locked (already right, never touched) and the others are topped up
-   * to the formula per-unit amounts.
+   * Correction that overrides the base formula with new per-unit amounts.
    *
-   * Units are decided by [basis]:
-   *  - [BASIS_BATCH]: remaining batch weight / formula unit weight.
-   *  - [BASIS_LOCKED]: total of the locked amounts / total of their per-unit amounts (falls back to batch
-   *    when nothing is locked).
-   * Unlocked ingredients are raised to perUnit * units. Nothing can be removed from a batch, so an
-   * unlocked ingredient already above its target stays as it is and shows a positive [LockedRow.diff].
+   * The batch was mixed with the base formula ([ings]), so its units are remaining / base unit weight.
+   * Each ingredient either keeps its base per-unit amount (locked, or no override typed in [newPerUnit])
+   * or gets a new one. Every unlocked ingredient is raised to newPerUnit * units; nothing is ever removed,
+   * so an ingredient already above its target stays and shows a positive [LockedRow.diff].
+   *
+   * [amountFactor] converts a per-unit amount to the batch unit (1 for kg, 1000 for g).
+   * [basis] = [BASIS_LOCKED] takes units from the locked amounts instead of the batch weight.
    */
   fun planLockedCorrection(
     ings: List<MixIngredient>,
@@ -338,7 +342,9 @@ object SarimFormulaEngine {
     used: Double?,
     actual: Map<String, Double> = emptyMap(),
     locked: Set<String> = emptySet(),
+    newPerUnit: Map<String, Double> = emptyMap(),
     basis: String = BASIS_BATCH,
+    amountFactor: Double = 1.0,
   ): LockedPlan {
     val uw = unitWeight(ings)
     val orig = num(original)
@@ -346,6 +352,7 @@ object SarimFormulaEngine {
     val usedKg = maxOf(0.0, used?.takeIf { it.isFinite() } ?: 0.0)
     val remaining = orig - usedKg
     if (remaining <= EPS) return LockedPlan(ok = false, error = "nothing-left")
+    val f = if (amountFactor > 0.0) amountFactor else 1.0
 
     val actualTotal = ings.sumOf { num(actual[it.id]) }
     val present = ings.map { i ->
@@ -353,13 +360,16 @@ object SarimFormulaEngine {
     }
     val lockedIdx = ings.indices.filter { ings[it].id in locked }
     val lockedPresent = lockedIdx.sumOf { present[it] }
-    val lockedPerUnit = lockedIdx.sumOf { ings[it].quantity }
+    val lockedPerUnit = lockedIdx.sumOf { ings[it].quantity } * f
     val useLocked = basis == BASIS_LOCKED && lockedIdx.isNotEmpty() && lockedPresent > EPS && lockedPerUnit > 0.0
-    val units = if (useLocked) lockedPresent / lockedPerUnit else remaining / uw
+    val units = if (useLocked) lockedPresent / lockedPerUnit else remaining / (uw * f)
 
+    val newPer = ings.mapIndexed { idx, i ->
+      if (idx in lockedIdx) i.quantity else newPerUnit[i.id]?.takeIf { it.isFinite() && it >= 0.0 } ?: i.quantity
+    }
     val rows = ings.mapIndexed { idx, i ->
       val isLocked = idx in lockedIdx
-      val wanted = i.quantity * units
+      val wanted = newPer[idx] * units * f
       val add = if (isLocked) 0.0 else maxOf(0.0, wanted - present[idx]).let { if (it < EPS) 0.0 else it }
       val fin = present[idx] + add
       LockedRow(
@@ -367,12 +377,13 @@ object SarimFormulaEngine {
         name = i.name,
         locked = isLocked,
         perUnit = i.quantity,
+        newPerUnit = newPer[idx],
         present = present[idx],
         add = add,
         finalAmount = fin,
         wanted = wanted,
         diff = fin - wanted,
-        effectivePerUnit = if (units > 0.0) fin / units else 0.0,
+        effectivePerUnit = if (units > 0.0) fin / (units * f) else 0.0,
       )
     }
     return LockedPlan(
@@ -381,6 +392,7 @@ object SarimFormulaEngine {
       remaining = remaining,
       units = units,
       unitWeight = uw,
+      newUnitWeight = newPer.sum(),
       rows = rows,
       addTotal = rows.sumOf { it.add },
       finalTotal = rows.sumOf { it.finalAmount },

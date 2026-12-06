@@ -194,51 +194,61 @@ class SarimFormulaEngineTest {
     assertEquals("ingredient", E.normalizeMode("INGREDIENT"))
   }
 
-  // ---- planLockedCorrection
+  // ---- planLockedCorrection (override the base formula with new per-unit amounts)
 
-  private val newFormula = mix(
-    "taman" to 0.3, "caoh" to 0.15, "caco3" to 1.84, "menthol" to 0.002, "tobacco" to 0.7, "almunia" to 0.01,
-  )
-  private val oldMix = mapOf(
-    "taman" to 6.297, "caoh" to 3.032, "caco3" to 44.078, "menthol" to 0.035, "tobacco" to 16.325, "almunia" to 0.233,
+  private val baseFormula = mix(
+    "taman" to 0.27, "caoh" to 0.13, "caco3" to 1.89, "menthol" to 0.002, "tobacco" to 0.7, "almunia" to 0.01,
   )
 
-  @Test fun lockedCorrectionOnlyTopsUpUnlockedIngredients() {
+  @Test fun overridingTwoIngredientsAddsOnlyThose() {
     val r = E.planLockedCorrection(
-      newFormula, 70.0, 0.0, oldMix, locked = setOf("caco3", "menthol", "tobacco", "almunia"),
+      baseFormula, 70.0, 0.0,
+      locked = setOf("caco3", "menthol", "tobacco", "almunia"),
+      newPerUnit = mapOf("taman" to 0.3, "caoh" to 0.15),
     )
     assertTrue(r.ok)
     near(r.units, 70.0 / 3.002, 1e-9)
+    near(r.rows.first { it.id == "taman" }.add, 0.03 * r.units, 1e-9)
     near(r.rows.first { it.id == "taman" }.add, 0.7, 2e-3)
     near(r.rows.first { it.id == "caoh" }.add, 0.466, 2e-3)
-    assertEquals(0.0, r.rows.first { it.id == "caco3" }.add, 0.0)
-    assertTrue(r.rows.filter { it.locked }.all { it.add == 0.0 && Math.abs(it.finalAmount - it.present) < 1e-9 })
-    near(r.finalTotal, r.rows.sumOf { it.present + it.add })
+    assertTrue(r.rows.filter { it.locked }.all { it.add == 0.0 && it.newPerUnit == it.perUnit })
+    near(r.newUnitWeight, 0.3 + 0.15 + 1.89 + 0.002 + 0.7 + 0.01)
+  }
+
+  @Test fun lockedRowIgnoresATypedOverride() {
+    val r = E.planLockedCorrection(baseFormula, 70.0, 0.0, locked = setOf("taman"), newPerUnit = mapOf("taman" to 0.5))
+    val row = r.rows.first { it.id == "taman" }
+    assertEquals(0.0, row.add, 0.0)
+    near(row.newPerUnit, 0.27)
+  }
+
+  @Test fun blankOverrideChangesNothing() {
+    val r = E.planLockedCorrection(baseFormula, 70.0, 0.0, locked = setOf("caco3"))
+    assertEquals(0.0, r.addTotal, 1e-9)
+  }
+
+  @Test fun loweringAPerUnitNeverRemovesMaterial() {
+    val r = E.planLockedCorrection(baseFormula, 70.0, 0.0, newPerUnit = mapOf("taman" to 0.2))
+    val row = r.rows.first { it.id == "taman" }
+    assertEquals(0.0, row.add, 0.0)
+    assertTrue(row.diff > 0.0)
+  }
+
+  @Test fun gramBatchesScaleThePerUnitAmounts() {
+    val r = E.planLockedCorrection(baseFormula, 70000.0, 0.0, newPerUnit = mapOf("taman" to 0.3), amountFactor = 1000.0)
+    near(r.units, 70.0 / 3.002, 1e-9)
+    near(r.rows.first { it.id == "taman" }.add, 700.0, 2.0)
   }
 
   @Test fun lockedBasisUsesLockedAmounts() {
-    val r = E.planLockedCorrection(newFormula, 70.0, 0.0, oldMix, setOf("tobacco"), E.BASIS_LOCKED)
+    val actual = mapOf("taman" to 6.297, "caoh" to 3.032, "caco3" to 44.078, "menthol" to 0.035, "tobacco" to 16.325, "almunia" to 0.233)
+    val r = E.planLockedCorrection(baseFormula, 70.0, 0.0, actual, setOf("tobacco"), basis = E.BASIS_LOCKED)
     assertEquals(E.BASIS_LOCKED, r.basis)
     near(r.units, 16.325 / 0.7, 1e-6)
-    near(r.rows.first { it.id == "taman" }.finalAmount, 0.3 * r.units, 1e-6)
-    near(r.rows.first { it.id == "tobacco" }.diff, 0.0, 1e-6)
-  }
-
-  @Test fun lockedBasisFallsBackToBatchWhenNothingLocked() {
-    val r = E.planLockedCorrection(newFormula, 70.0, 0.0, oldMix, emptySet(), E.BASIS_LOCKED)
-    assertEquals(E.BASIS_BATCH, r.basis)
-    near(r.units, 70.0 / 3.002, 1e-9)
-  }
-
-  @Test fun unlockedIngredientAboveTargetIsNeverReduced() {
-    val r = E.planLockedCorrection(newFormula, 70.0, 0.0, oldMix, setOf("tobacco"), E.BASIS_LOCKED)
-    val row = r.rows.first { it.id == "caco3" }
-    assertTrue(row.add >= 0.0)
-    assertTrue(row.finalAmount >= row.present - 1e-9)
   }
 
   @Test fun lockedCorrectionRejectsEmptyAndNothingLeft() {
-    assertEquals("empty", E.planLockedCorrection(newFormula, null, 0.0).error)
-    assertEquals("nothing-left", E.planLockedCorrection(newFormula, 10.0, 10.0).error)
+    assertEquals("empty", E.planLockedCorrection(baseFormula, null, 0.0).error)
+    assertEquals("nothing-left", E.planLockedCorrection(baseFormula, 10.0, 10.0).error)
   }
 }
