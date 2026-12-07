@@ -102,6 +102,7 @@ class MainActivity : ComponentActivity() {
     com.example.ui.theme.installSarimWindowEffects()
     com.example.ui.components.installSarimPhotoAttachments()
     com.example.ui.components.installAndroidPlatformUiHooks(applicationContext)
+    com.example.util.AppUpdater.platform = com.example.util.AndroidUpdatePlatform(applicationContext)
     val appCtx = applicationContext
     com.example.util.SarimProductionPhotoShare.handler = { entries, hidden, resolve ->
       com.example.util.ProductionPhotoSharer.shareCaptionedPhotos(appCtx, entries, hidden, resolve)
@@ -110,6 +111,7 @@ class MainActivity : ComponentActivity() {
     setContent {
       val viewModel: SarimViewModel = viewModel(factory = com.example.viewmodel.SarimViewModelFactory(application))
       val state by viewModel.uiState.collectAsStateWithLifecycle()
+      com.example.ui.components.AppUpdateAutoCheck(state.isAuthenticated, viewModel)
       val context = LocalContext.current
       val scope = rememberCoroutineScope()
       val credentialManager = remember(context) { CredentialManager.create(context) }

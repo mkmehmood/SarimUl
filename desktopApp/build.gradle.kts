@@ -23,7 +23,21 @@ sourceSets.test {
   kotlin.srcDir("../shared/src/contractTest/kotlin")
 }
 
+// Commit this build was made from; the in-app updater compares it with the latest GitHub release.
+val buildInfoDir = layout.buildDirectory.dir("generated/buildinfo")
+val generateBuildInfo by tasks.registering {
+  val sha = System.getenv("GITHUB_SHA") ?: "dev"
+  inputs.property("sha", sha)
+  outputs.dir(buildInfoDir)
+  doLast {
+    val dir = buildInfoDir.get().asFile.apply { mkdirs() }
+    dir.resolve("build-info.properties").writeText("gitSha=$sha\n")
+  }
+}
+
 tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") {
+  dependsOn(generateBuildInfo)
+  from(buildInfoDir)
   duplicatesStrategy = DuplicatesStrategy.INCLUDE
   val gsFile = file("../app/google-services.json")
   if (gsFile.exists()) {
