@@ -6,11 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FactCheck
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -706,7 +701,7 @@ fun ApprovalsScreen(
           onValueChange = { searchQuery = it },
           label = "",
           placeholder = "Search by name, item or amount",
-          leadingIcon = Icons.Rounded.Search,
+          leadingIcon = SolarIcons.Search,
           testTag = "approvals_search",
         )
 
@@ -750,7 +745,7 @@ fun ApprovalsScreen(
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SarimSecondaryButton(
               text = "Approve all (${groups.size})",
-              icon = Icons.Rounded.Check,
+              icon = SolarIcons.Check,
               modifier = Modifier.weight(1f),
               onClick = {
                 if (!state.isOnline) {
@@ -783,7 +778,7 @@ fun ApprovalsScreen(
             )
             SarimDangerButton(
               text = "Discard all (${groups.size})",
-              icon = Icons.Rounded.Close,
+              icon = SolarIcons.Close,
               modifier = Modifier.weight(1f),
               onClick = {
                 if (!state.isOnline) {
@@ -885,7 +880,7 @@ fun ApprovalsScreen(
                   Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SarimSecondaryButton(
                       text = "Approve",
-                      icon = Icons.Rounded.Check,
+                      icon = SolarIcons.Check,
                       modifier = Modifier.weight(1f),
                       onClick = {
                         if (!state.isOnline) {
@@ -902,7 +897,7 @@ fun ApprovalsScreen(
                     )
                     SarimDangerButton(
                       text = "Discard",
-                      icon = Icons.Rounded.Close,
+                      icon = SolarIcons.Close,
                       modifier = Modifier.weight(1f),
                       onClick = {
                         if (!state.isOnline) {
@@ -944,7 +939,7 @@ fun ApprovalsScreen(
     }
     SarimGlassDialogShell(
       tone = if (group.main.action == "delete") DialogTone.PERMANENT else DialogTone.CONFIRM,
-      icon = Icons.Rounded.FactCheck,
+      icon = SolarIcons.FactCheck,
       title = sheet.title,
       chipLabel = sheet.stripLabel,
       subtitle = sheet.typeLine.takeIf { it.isNotBlank() },
@@ -954,7 +949,7 @@ fun ApprovalsScreen(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           SarimDangerButton(
             text = "Discard",
-            icon = Icons.Rounded.Close,
+            icon = SolarIcons.Close,
             modifier = Modifier.weight(1f),
             onClick = {
               if (!state.isOnline) {
