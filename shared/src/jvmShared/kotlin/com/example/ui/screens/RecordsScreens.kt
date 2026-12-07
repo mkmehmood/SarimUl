@@ -8,7 +8,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AddBusiness
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContactPhone
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.LocalShipping
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -88,7 +99,12 @@ fun AddEntityScreen(
   ) {
     // Consolidated Identity + Contact & payment + Account card
     SarimCard {
-      SarimFieldLabel("Identity")
+      SarimSectionHeader(
+        title = "Identity",
+        icon = Icons.Outlined.AccountBalance,
+        accent = palette.green,
+        uppercase = true,
+      )
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -140,7 +156,12 @@ fun AddEntityScreen(
 
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-      SarimFieldLabel("Contact and payment details")
+      SarimSectionHeader(
+        title = "Contact and payment details",
+        icon = Icons.Outlined.ContactPhone,
+        accent = palette.cyan,
+        uppercase = true,
+      )
       SarimTextField(
         value = phone,
         onValueChange = { phone = it },
@@ -169,7 +190,12 @@ fun AddEntityScreen(
 
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-      SarimFieldLabel("Account")
+      SarimSectionHeader(
+        title = "Account",
+        icon = Icons.Outlined.AccountBalanceWallet,
+        accent = palette.amber,
+        uppercase = true,
+      )
       SarimPopoverSelector(
         label = "Old balance (already credit or debit)",
         selectedText = openingOptions.firstOrNull { it.first == openingType }?.second ?: openingOptions.first().second,
@@ -202,6 +228,7 @@ fun AddEntityScreen(
       if (editingEntity != null) {
         SarimDangerButton(
           text = "Delete",
+          icon = Icons.Outlined.DeleteOutline,
           modifier = Modifier.weight(1f),
           onClick = {
             val blockReason = SarimLinkEngine.getEntityDeleteBlockReason(
@@ -252,6 +279,7 @@ fun AddEntityScreen(
       }
       SarimPrimaryButton(
         text = if (editingEntity == null) "Save Entity" else "Update Entity",
+        icon = if (editingEntity == null) Icons.Outlined.AddBusiness else Icons.Outlined.Save,
         modifier = Modifier.weight(1f),
         testTag = "save_entity_btn",
         onClick = {
@@ -527,6 +555,7 @@ fun AddRawMaterialScreen(
           if (editingLot != null) {
             SarimSecondaryButton(
               text = "Cancel Edit",
+              icon = Icons.Outlined.Close,
               modifier = Modifier.weight(1f),
               onClick = {
                 viewModel.requestCancelEdit(hasChanges = true) {
@@ -537,6 +566,7 @@ fun AddRawMaterialScreen(
           } else if (matchedMaterial != null) {
             SarimDangerButton(
               text = "Delete Material",
+              icon = Icons.Outlined.DeleteOutline,
               modifier = Modifier.weight(1f),
               onClick = {
                 val usedFormulas = state.formulas.filter { f ->
@@ -583,6 +613,7 @@ fun AddRawMaterialScreen(
           }
           SarimPrimaryButton(
             text = if (editingLot != null) "Update Purchase" else "Save Purchase",
+            icon = Icons.Outlined.Save,
             modifier = Modifier.weight(1f),
             testTag = "save_purchase_btn",
             onClick = {
@@ -717,7 +748,12 @@ fun AddRawMaterialScreen(
     ) {
       // Card 1: Material + New purchase + Supplier consolidated
       SarimCard {
-        SarimFieldLabel("Material")
+        SarimSectionHeader(
+          title = "Material",
+          icon = Icons.Outlined.Inventory2,
+          accent = palette.green,
+          uppercase = true,
+        )
         // Web .pf-inline-row: material search grows, date sits beside it
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
           Box(modifier = Modifier.weight(1.4f)) {
@@ -767,7 +803,12 @@ fun AddRawMaterialScreen(
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-        SarimFieldLabel("New purchase")
+        SarimSectionHeader(
+          title = "New purchase",
+          icon = Icons.Outlined.ShoppingCart,
+          accent = palette.cyan,
+          uppercase = true,
+        )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           SarimTextField(
             value = unitName,
@@ -818,7 +859,12 @@ fun AddRawMaterialScreen(
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-        SarimFieldLabel("Supplier")
+        SarimSectionHeader(
+          title = "Supplier",
+          icon = Icons.Outlined.LocalShipping,
+          accent = palette.amber,
+          uppercase = true,
+        )
         SarimToggleGroup(
           options = listOf("NONE", "EXISTING", "NEW"),
           selected = supplierMode,
@@ -918,6 +964,7 @@ fun AddRawMaterialScreen(
               }
               SarimDangerButton(
                 text = "Unlink Supplier & Reverse",
+                icon = Icons.Outlined.LinkOff,
                 modifier = Modifier.fillMaxWidth(),
                 testTag = "unlink_supplier_btn",
                 onClick = {
@@ -952,7 +999,11 @@ fun AddRawMaterialScreen(
 
       // Purchase history accordion
       SarimCard {
-        SarimFieldLabel("Purchase history")
+        SarimSectionHeader(
+          title = "Purchase history",
+          icon = Icons.Outlined.History,
+          accent = palette.purple,
+        )
         // Web `renderFactoryPurchaseHistory`: a material whose purchases are not tracked (older stock) also gets an
         // "Opening stock" card. It is display-only, so it is a synthetic lot whose id no real lot can have.
         val openingRowId = matchedMaterial?.let { "opening:${it.id}" }
@@ -1039,6 +1090,7 @@ fun AddRawMaterialScreen(
           monthSummary = { items -> "${SarimFormat.formatKg(items.filter { it.item.id != openingRowId }.sumOf { it.item.totalKg })} · ${SarimFormat.formatRs(items.filter { it.item.id != openingRowId }.sumOf { it.item.totalAmount }, showSymbol = false, privacyHidden = state.hideMoneyFigures)}" },
           daySummary = { items -> SarimFormat.formatKg(items.filter { it.item.id != openingRowId }.sumOf { it.item.totalKg }) },
           itemKey = { it.id },
+          emptyIcon = Icons.Outlined.Inventory2,
           emptySubtitle = "No purchases recorded yet.",
           actions = HistoryRecordActions<RawMaterialPurchaseEntity>(
             editLabel = "Edit",

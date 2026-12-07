@@ -110,12 +110,12 @@ data class BusinessSnapshot(
 
 object SarimMetricsEngine {
   private val trendPaletteHex = listOf(
-    0xFF34D399L,
-    0xFF38BDF8L,
-    0xFFF59E0BL,
-    0xFFA78BFAL,
-    0xFFF87171L,
-    0xFF2DD4BFL,
+    0xFF67C49CL,
+    0xFF70C2B8L,
+    0xFFE5B454L,
+    0xFFC4A1E3L,
+    0xFFEB8575L,
+    0xFF75C982L,
   )
 
   fun periodStart(period: TimePeriod, now: Long = System.currentTimeMillis()): Long {
@@ -798,7 +798,7 @@ object SarimMetricsEngine {
               title = s.customerName.ifBlank { "Sale" },
               subtitle = "Sale · ${s.storeName.ifBlank { s.storeKey }} · ${SarimFormat.formatKg(s.quantityKg)}",
               amountText = SarimFormat.formatRs(s.totalValue),
-              toneHex = 0xFF34D399L,
+              toneHex = 0xFF67C49CL,
               dateEpoch = s.dateEpoch,
             ),
           )
@@ -813,7 +813,7 @@ object SarimMetricsEngine {
               title = p.storeName.ifBlank { p.storeKey },
               subtitle = "${if (p.isReturn) "Return" else "Production"} · ${p.formulaName}",
               amountText = SarimFormat.formatKg(p.netWeightKg),
-              toneHex = 0xFF38BDF8L,
+              toneHex = 0xFF70C2B8L,
               dateEpoch = p.dateEpoch,
             ),
           )
@@ -837,9 +837,9 @@ object SarimMetricsEngine {
               } + if (p.description.isNotBlank()) " · ${p.description}" else "",
               amountText = (if (isIn && !isCreditPurchase) "+" else "-") + SarimFormat.formatRs(p.amount),
               toneHex = when {
-                isIn -> 0xFF34D399L
-                isExp -> 0xFFF59E0BL
-                else -> 0xFFF87171L
+                isIn -> 0xFF67C49CL
+                isExp -> 0xFFE5B454L
+                else -> 0xFFEB8575L
               },
               dateEpoch = p.dateEpoch,
             ),
@@ -855,7 +855,7 @@ object SarimMetricsEngine {
               title = e.name.ifBlank { e.category.ifBlank { "Expense" } },
               subtitle = "Expense" + if (e.category.isNotBlank() && !e.category.equals("operating", true)) " · ${e.category}" else "",
               amountText = "-" + SarimFormat.formatRs(e.amount),
-              toneHex = 0xFFF59E0BL,
+              toneHex = 0xFFE5B454L,
               dateEpoch = e.dateEpoch,
             ),
           )
@@ -871,9 +871,9 @@ object SarimMetricsEngine {
               subtitle = "Ledger ${l.type} · ${l.mode}",
               amountText = SarimFormat.formatRs(l.amount),
               toneHex = when (l.type) {
-                "IN" -> 0xFF34D399L
-                "OUT" -> 0xFFF87171L
-                else -> 0xFFA78BFAL
+                "IN" -> 0xFF67C49CL
+                "OUT" -> 0xFFEB8575L
+                else -> 0xFFC4A1E3L
               },
               dateEpoch = l.dateEpoch,
             ),

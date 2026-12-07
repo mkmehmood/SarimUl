@@ -125,21 +125,21 @@ private class SplashInk(
 )
 
 private val SplashDark = SplashInk(
-  bg = Color(0xFF000000),
-  text = Color(0xFFFFFFFF),
-  muted = Color(0xFFFFFFFF),
-  track = Color(0xFFFFFFFF).copy(alpha = 0.30f),
-  ink = Color(0xFF4ADE80),
-  soft = Color(0xFF4ADE80).copy(alpha = 0.16f),
+  bg = Color(0xFF0E120F),
+  text = Color(0xFFF2EFE9),
+  muted = Color(0xFFB5BDB0),
+  track = Color(0xFFF2EFE9).copy(alpha = 0.28f),
+  ink = Color(0xFF75C982),
+  soft = Color(0xFF75C982).copy(alpha = 0.16f),
 )
 
 private val SplashLight = SplashInk(
-  bg = Color(0xFFFFFFFF),
-  text = Color(0xFF000000),
-  muted = Color(0xFF000000),
-  track = Color(0xFF000000).copy(alpha = 0.30f),
-  ink = Color(0xFF059669),
-  soft = Color(0xFF10B981).copy(alpha = 0.16f),
+  bg = Color(0xFFFAF7F2),
+  text = Color(0xFF1B1F1A),
+  muted = Color(0xFF4B5146),
+  track = Color(0xFF1B1F1A).copy(alpha = 0.24f),
+  ink = Color(0xFF1A5E39),
+  soft = Color(0xFF1A5E39).copy(alpha = 0.14f),
 )
 
 private const val SPLASH_HOLD_MS = 2800L
@@ -148,11 +148,11 @@ private const val SPLASH_FADE_MS = 550
 private class SplashPeriod(val g1: Color, val g2: Color, val dot: Color)
 
 private fun splashPeriodFor(h: Float): SplashPeriod = when {
-  h < 5f -> SplashPeriod(Color(0x4D6366F1), Color(0x1F10B981), Color(0xFFE2E8F0))
-  h < 8f -> SplashPeriod(Color(0x57FBBF24), Color(0x2910B981), Color(0xFFF59E0B))
-  h < 16f -> SplashPeriod(Color(0x4210B981), Color(0x240891B2), Color(0xFFF59E0B))
-  h < 18f -> SplashPeriod(Color(0x52FB923C), Color(0x290891B2), Color(0xFFF97316))
-  else -> SplashPeriod(Color(0x4D6366F1), Color(0x1F10B981), Color(0xFFE2E8F0))
+  h < 5f -> SplashPeriod(Color(0x4D4D6B67), Color(0x243B8C66), Color(0xFFE7E2D8)) // Night moon & pine mist
+  h < 8f -> SplashPeriod(Color(0x57D69A4E), Color(0x2967C49C), Color(0xFFE5B454)) // Dawn honey & eucalyptus
+  h < 16f -> SplashPeriod(Color(0x4267C49C), Color(0x2470C2B8), Color(0xFFE5B454)) // Midday meadow & river
+  h < 18f -> SplashPeriod(Color(0x52D9805B), Color(0x2970C2B8), Color(0xFFD9805B)) // Dusk terracotta & twilight
+  else -> SplashPeriod(Color(0x4D4D6B67), Color(0x243B8C66), Color(0xFFE7E2D8)) // Evening moon & forest
 }
 
 /**

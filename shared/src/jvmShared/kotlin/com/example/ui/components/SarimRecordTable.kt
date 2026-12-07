@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,13 +90,15 @@ fun SarimRecordTable(
   emptyHint: String,
   modifier: Modifier = Modifier,
   maxListHeight: Dp = 460.dp,
+  emptyIcon: ImageVector = Icons.Outlined.Inbox,
+  emptyAccent: Color? = null,
 ) {
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
   Column(modifier = modifier.fillMaxWidth()) {
     Box(Modifier.fillMaxWidth().height(1.dp).background(scheme.outlineVariant.copy(alpha = 0.4f)))
     if (rows.isEmpty()) {
-      SarimEmptyState(emptyTitle, emptyHint)
+      SarimEmptyState(emptyTitle, emptyHint, icon = emptyIcon, accent = emptyAccent)
     } else {
       val scroll = rememberScrollState()
       Column(

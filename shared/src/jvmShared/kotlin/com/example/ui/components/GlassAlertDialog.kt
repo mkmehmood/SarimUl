@@ -79,6 +79,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.SarimPalette
 import com.example.ui.theme.TabularNumberStyle
+import com.example.ui.theme.contrastInkOn
 import com.example.util.AppDialogRequest
 import com.example.util.CalloutKind
 import com.example.util.DialogBlock
@@ -90,14 +91,12 @@ import com.example.util.inferDialogTone
 /** Web `.dlg-overlay[data-tone]` gradient pair (--g1 → --g2) for each tone, per theme. */
 private data class DlgTone(val g1: Color, val g2: Color)
 
-private val DlgInk = Color(0xFF03170B)
-private val DlgLime = Color(0xFFA3E635)
-
 private fun toneStyle(tone: DialogTone, palette: SarimPalette): DlgTone {
+  val leafGold = lerp(palette.green, palette.amber, 0.30f)
   return when (tone) {
-    DialogTone.CONFIRM -> DlgTone(palette.cyan, DlgLime)
-    DialogTone.SUCCESS -> DlgTone(palette.green, DlgLime)
-    DialogTone.WARNING -> DlgTone(palette.amber, palette.amber)
+    DialogTone.CONFIRM -> DlgTone(palette.cyan, palette.emerald)
+    DialogTone.SUCCESS -> DlgTone(palette.green, leafGold)
+    DialogTone.WARNING -> DlgTone(palette.amber, lerp(palette.amber, palette.red, 0.25f))
     DialogTone.PERMANENT -> DlgTone(palette.red, palette.amber)
     DialogTone.ERROR -> DlgTone(palette.red, palette.red)
   }
@@ -232,7 +231,7 @@ fun SarimGlassDialogShell(
               .background(Brush.linearGradient(listOf(style.g1, style.g2))),
             contentAlignment = Alignment.Center,
           ) {
-            Icon(icon, contentDescription = null, tint = DlgInk, modifier = Modifier.size(26.dp))
+            Icon(icon, contentDescription = null, tint = contrastInkOn(lerp(style.g1, style.g2, 0.5f)), modifier = Modifier.size(26.dp))
           }
           if (!headerCaption.isNullOrBlank()) {
             Text(
@@ -659,7 +658,7 @@ private fun DlgButton(
   ) {
     Text(
       text,
-      color = if (solid) DlgInk else scheme.onSecondaryContainer,
+      color = if (solid) contrastInkOn(lerp(style.g1, style.g2, 0.5f)) else scheme.onSecondaryContainer,
       fontSize = 15.sp,
       fontWeight = FontWeight.Bold,
       maxLines = 1,

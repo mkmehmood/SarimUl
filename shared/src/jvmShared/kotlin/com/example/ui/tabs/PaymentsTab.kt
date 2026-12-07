@@ -7,10 +7,20 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AddBusiness
+import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CurrencyExchange
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -307,23 +317,27 @@ fun PaymentsTab(
     // 1. Transaction Manager
     item {
       SarimCard {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-          Text(if (editingTxId == null) "Transaction Manager" else "Edit Transaction", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-          TextButton(onClick = {
-            if (editingTxId != null) {
-              val hasEdits = editingOriginal == null ||
-                nameText.trim() != editingOriginal.entityOrExpenseName ||
-                (SarimFormat.parseSafeDouble(amountText) ?: 0.0) != editingOriginal.amount ||
-                descriptionText.trim() != editingOriginal.description ||
-                SarimFormat.dateInput(dateEpoch) != SarimFormat.dateInput(editingOriginal.dateEpoch) ||
-                (photoUris.firstOrNull() ?: "") != editingOriginal.photoUri ||
-                addToLedger != editingOriginal.addToLedger
-              viewModel.requestCancelEdit(hasEdits) { resetForm() }
-            } else {
-              resetForm()
-            }
-          }) { Text(if (editingTxId == null) "Clear" else "Cancel Edit", color = if (editingTxId == null) palette.cyan else palette.amber) }
-        }
+        SarimSectionHeader(
+          title = if (editingTxId == null) "Transaction Manager" else "Edit Transaction",
+          icon = Icons.Outlined.AccountBalanceWallet,
+          accent = palette.green,
+          trailing = {
+            TextButton(onClick = {
+              if (editingTxId != null) {
+                val hasEdits = editingOriginal == null ||
+                  nameText.trim() != editingOriginal.entityOrExpenseName ||
+                  (SarimFormat.parseSafeDouble(amountText) ?: 0.0) != editingOriginal.amount ||
+                  descriptionText.trim() != editingOriginal.description ||
+                  SarimFormat.dateInput(dateEpoch) != SarimFormat.dateInput(editingOriginal.dateEpoch) ||
+                  (photoUris.firstOrNull() ?: "") != editingOriginal.photoUri ||
+                  addToLedger != editingOriginal.addToLedger
+                viewModel.requestCancelEdit(hasEdits) { resetForm() }
+              } else {
+                resetForm()
+              }
+            }) { Text(if (editingTxId == null) "Clear" else "Cancel Edit", color = if (editingTxId == null) palette.cyan else palette.amber) }
+          },
+        )
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
           SarimDatePickerField(
@@ -430,8 +444,19 @@ fun PaymentsTab(
               Column(
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
+                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
               ) {
+                val typeIcon = when (t) {
+                  PayTxType.EXPENSE -> Icons.Outlined.ReceiptLong
+                  PayTxType.PAYMENT_IN -> Icons.Outlined.ArrowDownward
+                  PayTxType.PAYMENT_OUT -> Icons.Outlined.ArrowUpward
+                }
+                Icon(
+                  imageVector = typeIcon,
+                  contentDescription = null,
+                  tint = if (sel) c else palette.textMuted,
+                  modifier = Modifier.size(16.dp),
+                )
                 Text(
                   t.title,
                   color = if (sel) c else palette.textMuted,
@@ -455,6 +480,7 @@ fun PaymentsTab(
 
         SarimPrimaryButton(
           text = if (editingTxId == null) "Save Transaction" else "Update Transaction",
+          icon = if (editingTxId == null) Icons.Outlined.Save else Icons.Outlined.Check,
           onClick = {
             if (SarimFormat.isFutureDate(dateEpoch)) {
               viewModel.showDialog(AppDialogRequest("Invalid Date", "Future dates are not allowed.", confirmLabel = "OK", cancelLabel = null))
@@ -634,7 +660,7 @@ fun PaymentsTab(
         val salesTabCash = windowedCash.salesCash + windowedCash.collectionsCash - windowedCash.moneyOutCash
 
         SarimCard(tonalAccent = palette.green) {
-          Text("ECONOMIC HEALTH DASHBOARD", color = palette.green, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp)
+          SarimSectionHeader("Economic Health Dashboard", icon = Icons.Outlined.Analytics, accent = palette.green, uppercase = true)
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -679,7 +705,7 @@ fun PaymentsTab(
         }
 
         SarimCard(tonalAccent = palette.cyan) {
-          Text("CASH FLOW & CREDITS", color = palette.cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp)
+          SarimSectionHeader("Cash Flow & Credits", icon = Icons.Outlined.CurrencyExchange, accent = palette.cyan, uppercase = true)
           SarimToggleGroup(
             TimePeriod.entries,
             trackerPeriod,
@@ -766,45 +792,49 @@ fun PaymentsTab(
           .sortedByDescending { it.third }
 
         SarimCard {
-          Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Column {
-              Text("UNIFIED RECORDS", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 0.8.sp)
-              Text(
-                if (unifiedMode == UnifiedViewMode.ENTITIES) "${entityRows.size} entities" else "${expenseGroups.size} expenses",
-                color = palette.textMuted,
-                fontSize = 11.5.sp,
+          SarimSectionHeader(
+            title = "Unified Records",
+            icon = if (unifiedMode == UnifiedViewMode.ENTITIES) Icons.Outlined.AccountBalance else Icons.Outlined.ReceiptLong,
+            accent = palette.green,
+            subtitle = if (unifiedMode == UnifiedViewMode.ENTITIES) "${entityRows.size} entities" else "${expenseGroups.size} expenses",
+            uppercase = true,
+            trailing = {
+              SarimTonalIconButton(
+                icon = Icons.Outlined.PictureAsPdf,
+                contentDescription = "Download PDF",
+                accent = palette.cyan,
+                testTag = "unified_records_pdf_btn",
+                onClick = {
+                  val spec = if (unifiedMode == UnifiedViewMode.ENTITIES) {
+                    val exportEntities = liveEntities.filter(::entityMatchesQuery)
+                    ReportSpecs.unifiedEntitiesSpec(
+                      periodLabel = unifiedPeriod.label,
+                      entities = exportEntities,
+                      materials = state.rawMaterials,
+                      transactions = state.paymentTransactions,
+                      privacyHidden = hideMoney,
+                      purchases = state.purchases,
+                    )
+                  } else {
+                    val exportExpenses = periodExpenses.filter { q.isBlank() || it.entityOrExpenseName.lowercase().contains(q) }
+                    ReportSpecs.unifiedExpensesSpec(
+                      periodLabel = unifiedPeriod.label,
+                      expenses = exportExpenses,
+                      privacyHidden = hideMoney,
+                    )
+                  }
+                  com.example.ui.components.shareReportChoices(viewModel, spec)
+                },
               )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            IconButton(
-              onClick = {
-                val spec = if (unifiedMode == UnifiedViewMode.ENTITIES) {
-                  val exportEntities = liveEntities.filter(::entityMatchesQuery)
-                  ReportSpecs.unifiedEntitiesSpec(
-                    periodLabel = unifiedPeriod.label,
-                    entities = exportEntities,
-                    materials = state.rawMaterials,
-                    transactions = state.paymentTransactions,
-                    privacyHidden = hideMoney,
-                    purchases = state.purchases,
-                  )
-                } else {
-                  val exportExpenses = periodExpenses.filter { q.isBlank() || it.entityOrExpenseName.lowercase().contains(q) }
-                  ReportSpecs.unifiedExpensesSpec(
-                    periodLabel = unifiedPeriod.label,
-                    expenses = exportExpenses,
-                    privacyHidden = hideMoney,
-                  )
-                }
-                com.example.ui.components.shareReportChoices(viewModel, spec)
-              },
-              modifier = Modifier.size(48.dp).testTag("unified_records_pdf_btn"),
-            ) { Icon(Icons.Outlined.PictureAsPdf, contentDescription = "Download PDF", tint = palette.cyan) }
-            IconButton(onClick = { viewModel.openStandalone(StandaloneScreen.AddEntity(null)) }, modifier = Modifier.testTag("unified_add_entity_btn")) {
-              Icon(Icons.Outlined.Add, contentDescription = "Add entity", tint = palette.green)
-            }
-            }
-          }
+              SarimTonalIconButton(
+                icon = Icons.Outlined.AddBusiness,
+                contentDescription = "Add entity",
+                accent = palette.green,
+                testTag = "unified_add_entity_btn",
+                onClick = { viewModel.openStandalone(StandaloneScreen.AddEntity(null)) },
+              )
+            },
+          )
           SarimTextField(
             value = unifiedSearch,
             onValueChange = { unifiedSearch = it },
@@ -881,6 +911,8 @@ fun PaymentsTab(
               ),
               emptyTitle = if (q.isBlank()) "No entities yet" else "No entities match your search",
               emptyHint = if (q.isBlank()) "Add an entity using + Add Entity first." else "Try a different name.",
+              emptyIcon = Icons.Outlined.AccountBalance,
+              emptyAccent = palette.green,
             )
           } else {
             val netTotal = -expenseGroups.sumOf { g -> g.second.sumOf { it.amount } }
@@ -901,6 +933,8 @@ fun PaymentsTab(
               ),
               emptyTitle = if (q.isBlank()) "No expenses in this period" else "No expenses match your search",
               emptyHint = if (q.isBlank()) "Change the period to see more." else "Try a different name.",
+              emptyIcon = Icons.Outlined.ReceiptLong,
+              emptyAccent = palette.amber,
             )
           }
 
@@ -918,7 +952,7 @@ fun PaymentsTab(
 
       // 5. Payment History (web `refreshPaymentTab` cards, filtered by the Name/Entity box)
       item {
-        Text("Payment History", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        SarimSectionHeader("Payment History", icon = Icons.Outlined.History, accent = palette.cyan)
         Spacer(Modifier.height(6.dp))
         val typed = nameText.trim().lowercase()
         val exactPick = pickedKind != null
@@ -992,6 +1026,7 @@ fun PaymentsTab(
           itemKey = { it.id },
           emptyTitle = if (typed.isEmpty()) "No payment transactions found." else "No matching payments",
           emptySubtitle = if (typed.isEmpty()) "Saved payments and expenses will list here." else "No matching payments. Clear the name to see all.",
+          emptyIcon = Icons.Outlined.AccountBalanceWallet,
           onItemClick = { rec -> sheetPayment = rec.item },
         )
       }
@@ -1035,6 +1070,7 @@ fun PaymentsTab(
       },
       onDismiss = { sheetPayment = null },
       extraActionLabel = if (p.photoUri.isNotBlank()) "View Attached Photo" else null,
+      extraActionIcon = if (p.photoUri.isNotBlank()) Icons.Outlined.Visibility else null,
       onExtraAction = if (p.photoUri.isNotBlank()) { { viewModel.openPhotoViewer(listOf(p.photoUri), 0) } } else null,
       onEdit = { startEdit(p) },
       onDelete = {

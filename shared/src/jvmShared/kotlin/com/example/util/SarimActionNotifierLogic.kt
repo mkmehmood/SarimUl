@@ -97,10 +97,10 @@ object SarimToastNotes {
 }
 
 object SarimActionClassifier {
-  const val COLOR_GREEN = 0xFF10B981.toInt()
-  const val COLOR_CYAN = 0xFF06B6D4.toInt()
-  const val COLOR_AMBER = 0xFFF59E0B.toInt()
-  const val COLOR_RED = 0xFFEF4444.toInt()
+  const val COLOR_GREEN = 0xFF2E7D5B.toInt()
+  const val COLOR_CYAN = 0xFF2D7A85.toInt()
+  const val COLOR_AMBER = 0xFFC4822B.toInt()
+  const val COLOR_RED = 0xFFC75446.toInt()
 
   private val ACTION_WORDS = listOf(
     "saved", "added", "deleted", "removed", "updated", "recorded", "created",

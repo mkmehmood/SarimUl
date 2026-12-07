@@ -11,9 +11,23 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CompareArrows
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.Percent
+import androidx.compose.material.icons.outlined.PieChart
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -228,7 +242,7 @@ fun CalculatorTab(
           renderTopControls()
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-          Text("Comparison", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+          SarimSectionHeader("Comparison", icon = Icons.Outlined.CompareArrows, accent = palette.cyan)
           SarimToggleGroup(
             listOf(TimePeriod.WEEKLY, TimePeriod.MONTHLY, TimePeriod.YEARLY, TimePeriod.ALL_TIME),
             compPeriod,
@@ -246,7 +260,12 @@ fun CalculatorTab(
 
           Text("COMPETITION", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
           if (compReps.isEmpty()) {
-            SarimEmptyState("No data yet", "Add a Sales Representative account or save a settlement to compare.")
+            SarimEmptyState(
+              title = "No data yet",
+              subtitle = "Add a Sales Representative account or save a settlement to compare.",
+              icon = Icons.Outlined.Groups,
+              accent = palette.cyan,
+            )
           } else {
             val vals = compReps.map { r ->
               val list = periodSettlements.filter { it.repName == r }
@@ -263,7 +282,12 @@ fun CalculatorTab(
 
           Text("MARKET COMPOSITION", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
           if (compReps.isEmpty() || periodSettlements.isEmpty()) {
-            SarimEmptyState("No composition", "Nothing recorded in this period")
+            SarimEmptyState(
+              title = "No composition",
+              subtitle = "Nothing recorded in this period",
+              icon = Icons.Outlined.PieChart,
+              accent = palette.purple,
+            )
           } else {
             val sliceColors = listOf(palette.green, palette.cyan, palette.purple, palette.amber)
             DonutShareChart(
@@ -279,7 +303,7 @@ fun CalculatorTab(
       if (compReps.isNotEmpty()) {
         item {
           SarimCard {
-            Text("Representative Metrics", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Representative Metrics", icon = Icons.Outlined.Analytics, accent = palette.green)
             Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
               Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -396,44 +420,48 @@ fun CalculatorTab(
         SarimCard {
           renderTopControls()
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(if (editingSettlementId == null) "Product Quantities" else "Edit Settlement", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            if (editingSettlementId != null) {
-              val origSettle = state.settlements.firstOrNull { it.id == editingSettlementId }
-              val origRetMode = if (origSettle?.returnType.equals("TRANSFER", true)) ReturnTargetMode.TRANSFER else ReturnTargetMode.RETURN
-              val hasEdits = origSettle == null ||
-                sharedNum != origSettle.sharedDeductionKg ||
-                creditQtyNum != origSettle.creditSalesQty ||
-                recoveredNum != origSettle.recoveredCredit ||
-                receivedNum != origSettle.receivedCash ||
-                commPerUnit != origSettle.commissionPerUnit ||
-                commPaidTotal != origSettle.commissionPaid ||
-                fieldExpTotal != origSettle.fieldExpenses ||
-                addToLedger != origSettle.addToLedger ||
-                returnTargetMode != origRetMode ||
-                SarimFormat.dateInput(fromDate) != SarimFormat.dateInput(origSettle.fromDateEpoch) ||
-                SarimFormat.dateInput(toDate) != SarimFormat.dateInput(origSettle.toDateEpoch) ||
-                (returnTargetMode == ReturnTargetMode.TRANSFER && !transferTargetRep.equals(origSettle.returnRep.orEmpty(), true)) ||
-                (returnTargetMode == ReturnTargetMode.RETURN && origSettle.returnedKg > 0.0 && !returnStoreKey.equals(origSettle.returnStoreKey, true))
-              TextButton(
-                onClick = {
-                  viewModel.requestCancelEdit(hasEdits) {
-                    editingSettlementId = null
-                    manualFromOverride = false
-                    sharedQtyText = "0"
-                    returnTargetMode = ReturnTargetMode.RETURN
-                    transferTargetRep = reps.firstOrNull { !it.equals(selectedRepOption, ignoreCase = true) } ?: ""
-                    commissionPerUnitText = "0"
-                    commissionItems = emptyList()
-                    expenseItems = emptyList()
-                    receivedCashText = ""
-                    addToLedger = true
-                  }
-                },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("btn_cancel_edit_calc"),
-              ) { Text("Cancel Edit", color = palette.amber) }
-            }
-          }
+          SarimSectionHeader(
+            title = if (editingSettlementId == null) "Product Quantities" else "Edit Settlement",
+            icon = Icons.Outlined.Calculate,
+            accent = palette.green,
+            trailing = if (editingSettlementId != null) {
+              {
+                val origSettle = state.settlements.firstOrNull { it.id == editingSettlementId }
+                val origRetMode = if (origSettle?.returnType.equals("TRANSFER", true)) ReturnTargetMode.TRANSFER else ReturnTargetMode.RETURN
+                val hasEdits = origSettle == null ||
+                  sharedNum != origSettle.sharedDeductionKg ||
+                  creditQtyNum != origSettle.creditSalesQty ||
+                  recoveredNum != origSettle.recoveredCredit ||
+                  receivedNum != origSettle.receivedCash ||
+                  commPerUnit != origSettle.commissionPerUnit ||
+                  commPaidTotal != origSettle.commissionPaid ||
+                  fieldExpTotal != origSettle.fieldExpenses ||
+                  addToLedger != origSettle.addToLedger ||
+                  returnTargetMode != origRetMode ||
+                  SarimFormat.dateInput(fromDate) != SarimFormat.dateInput(origSettle.fromDateEpoch) ||
+                  SarimFormat.dateInput(toDate) != SarimFormat.dateInput(origSettle.toDateEpoch) ||
+                  (returnTargetMode == ReturnTargetMode.TRANSFER && !transferTargetRep.equals(origSettle.returnRep.orEmpty(), true)) ||
+                  (returnTargetMode == ReturnTargetMode.RETURN && origSettle.returnedKg > 0.0 && !returnStoreKey.equals(origSettle.returnStoreKey, true))
+                TextButton(
+                  onClick = {
+                    viewModel.requestCancelEdit(hasEdits) {
+                      editingSettlementId = null
+                      manualFromOverride = false
+                      sharedQtyText = "0"
+                      returnTargetMode = ReturnTargetMode.RETURN
+                      transferTargetRep = reps.firstOrNull { !it.equals(selectedRepOption, ignoreCase = true) } ?: ""
+                      commissionPerUnitText = "0"
+                      commissionItems = emptyList()
+                      expenseItems = emptyList()
+                      receivedCashText = ""
+                      addToLedger = true
+                    }
+                  },
+                  modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("btn_cancel_edit_calc"),
+                ) { Text("Cancel Edit", color = palette.amber) }
+              }
+            } else null,
+          )
           if (cycle != null) {
             SarimCallout(
               "Pending cycle: ${cycle.selectedDeliveries.size} deliveries · ${cycle.pendingReturns.size} rep returns · ${cycle.pendingRepSales.size} rep tx",
@@ -494,7 +522,7 @@ fun CalculatorTab(
           SarimTextField(creditSalesQtyText, { creditSalesQtyText = it }, "Credit Sales Qty", suffixText = "kg", keyboardType = KeyboardType.Decimal, testTag = "calc_credit_qty", modifier = Modifier.tripleTapTo { viewModel.selectTab(MainTab.REP_SALES) })
 
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-          Text("Commission", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+          SarimSectionHeader("Commission", icon = Icons.Outlined.Percent, accent = palette.purple)
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SarimTextField(commissionPerUnitText, { commissionPerUnitText = it }, "Commission / Unit", prefixText = "Rs", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
             SarimTextField(
@@ -509,7 +537,7 @@ fun CalculatorTab(
           }
 
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-          Text("Collections & Handover Cash", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+          SarimSectionHeader("Collections & Handover Cash", icon = Icons.Outlined.Payments, accent = palette.cyan)
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SarimTextField(recoveredCreditText, { recoveredCreditText = it }, "Recovered Credit", prefixText = "Rs", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f).tripleTapTo { viewModel.selectTab(MainTab.REP_SALES) }, testTag = "calc_recovered_credit")
             SarimTextField(
@@ -550,6 +578,7 @@ fun CalculatorTab(
 
           SarimPrimaryButton(
             text = if (editingSettlementId == null) "Save Transaction" else "Update Settlement",
+            icon = if (editingSettlementId == null) Icons.Outlined.Save else Icons.Outlined.Check,
             testTag = "btn_save_calc_settlement",
             onClick = {
               if (SarimFormat.isFutureDate(toDate)) {
@@ -717,7 +746,7 @@ fun CalculatorTab(
           else -> palette.amber
         }
         SarimCard {
-          Text("Performance Overview ($selectedRepOption)", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+          SarimSectionHeader("Performance Overview ($selectedRepOption)", icon = Icons.Outlined.Analytics, accent = palette.green)
           SarimToggleGroup(TimePeriod.entries, overviewPeriod, { it.label }, { overviewPeriod = it })
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SarimStatTile("Total Sold", SarimFormat.formatKg(periodFiltered.sumOf { it.totalSoldKg }), Modifier.weight(1f), palette.cyan)
@@ -759,6 +788,13 @@ fun CalculatorTab(
             onClick = { showExpensesBreakdown = !showExpensesBreakdown },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
           ) {
+            Icon(
+              imageVector = if (showExpensesBreakdown) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+              contentDescription = null,
+              tint = palette.cyan,
+              modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(4.dp))
             Text(if (showExpensesBreakdown) "Hide Expenses breakdown" else "Expenses breakdown", color = palette.cyan, fontWeight = FontWeight.Bold)
           }
           AnimatedVisibility(visible = showExpensesBreakdown) {
@@ -786,6 +822,13 @@ fun CalculatorTab(
             onClick = { showCommissionBreakdown = !showCommissionBreakdown },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
           ) {
+            Icon(
+              imageVector = if (showCommissionBreakdown) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+              contentDescription = null,
+              tint = palette.green,
+              modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(4.dp))
             Text(if (showCommissionBreakdown) "Hide Commission breakdown" else "Commission breakdown", color = palette.green, fontWeight = FontWeight.Bold)
           }
           AnimatedVisibility(visible = showCommissionBreakdown) {
@@ -820,7 +863,7 @@ fun CalculatorTab(
                 referenceDateEpoch = toDate,
               )
             }
-            Text("Performance Chart ($selectedRepOption)", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Performance Chart ($selectedRepOption)", icon = Icons.Outlined.BarChart, accent = palette.cyan)
             SarimPopoverSelector(
               label = "Chart Metric",
               selectedText = indChartMetric.label,
@@ -829,7 +872,12 @@ fun CalculatorTab(
               testTag = "calc_ind_metric_btn",
             )
             if (indLabels.isEmpty() || indValues.all { it <= 0.0 }) {
-              SarimEmptyState("No chart activity", "No recorded settlements match this period yet.")
+              SarimEmptyState(
+                title = "No chart activity",
+                subtitle = "No recorded settlements match this period yet.",
+                icon = Icons.Outlined.BarChart,
+                accent = palette.cyan,
+              )
             } else {
               val barColor = when (indChartMetric) {
                 CalcIndMetric.NET_PROFIT -> palette.green
@@ -851,14 +899,14 @@ fun CalculatorTab(
         val totalRec = repSettlements.sumOf { it.recoveredCredit }
         val debt = (totalIssued - totalRec).coerceAtLeast(0.0)
         SarimCard {
-          Text("Market Debt Tracker", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+          SarimSectionHeader("Market Debt Tracker", icon = Icons.Outlined.AccountBalanceWallet, accent = palette.red)
           Text(SarimFormat.formatRs(debt, true, hideMoney), color = palette.red, style = TabularNumberStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold))
           SplitRatioBar("Recovered", totalRec, palette.green, "Outstanding", debt, palette.red, privacyHidden = hideMoney)
         }
       }
 
       item {
-        Text("Calculator History", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        SarimSectionHeader("Calculator History", icon = Icons.Outlined.History, accent = palette.cyan)
         Spacer(Modifier.height(6.dp))
         SarimTextField(
           value = calcHistSearch,
@@ -917,6 +965,7 @@ fun CalculatorTab(
           yearSummary = { "" },
           monthSummary = { items -> "Cash ${SarimFormat.formatRs(items.sumOf { it.item.receivedCash }, false, hideMoney)}" },
           daySummary = { items -> "Cash ${SarimFormat.formatRs(items.sumOf { it.item.receivedCash }, false, hideMoney)}" },
+          emptyIcon = Icons.Outlined.Calculate,
           itemKey = { it.id },
           focusRecordKey = focusCalcId,
           onFocusConsumed = { viewModel.consumePendingRecordFocus() },
@@ -1149,12 +1198,13 @@ private fun LineItemsPopupDialog(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           SarimChip(chip, palette.green)
-          IconButton(
+          SarimTonalIconButton(
+            icon = Icons.Outlined.Close,
+            contentDescription = "Close popup",
+            accent = palette.textMuted,
             onClick = onDismiss,
-            modifier = Modifier.size(48.dp).testTag("popup_close_btn"),
-          ) {
-            Icon(Icons.Outlined.Close, contentDescription = "Close popup", tint = palette.textMuted, modifier = Modifier.size(18.dp))
-          }
+            testTag = "popup_close_btn",
+          )
         }
         Text(caption, color = palette.textMuted, fontSize = 12.sp)
         SarimSearchFieldWithDropdown(
@@ -1164,6 +1214,7 @@ private fun LineItemsPopupDialog(
           placeholder = categoryPlaceholder,
           suggestions = knownCategories,
           onSuggestionSelected = { catText = it },
+          leadingIcon = Icons.Outlined.Category,
           testTag = "popup_category_dropdown",
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
@@ -1176,7 +1227,11 @@ private fun LineItemsPopupDialog(
             modifier = Modifier.weight(1f),
             testTag = "popup_amount_input",
           )
-          IconButton(
+          SarimTonalIconButton(
+            icon = Icons.Outlined.Add,
+            contentDescription = "Add line item",
+            accent = palette.green,
+            testTag = "popup_add_item_btn",
             onClick = {
               val amt = SarimFormat.parseSafeDouble(amtText) ?: 0.0
               if (catText.isNotBlank() && amt > 0.0) {
@@ -1184,10 +1239,7 @@ private fun LineItemsPopupDialog(
                 catText = ""; amtText = ""
               }
             },
-            modifier = Modifier.size(48.dp).testTag("popup_add_item_btn"),
-          ) {
-            Icon(Icons.Outlined.Add, contentDescription = "Add line item", tint = palette.green)
-          }
+          )
         }
         items.forEachIndexed { idx, row ->
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1213,6 +1265,7 @@ private fun LineItemsPopupDialog(
           SarimSecondaryButton("Cancel", onClick = onDismiss, modifier = Modifier.weight(1f), testTag = "popup_cancel_btn")
           SarimPrimaryButton(
             text = if (unsavedWarning != null) "Save Anyway" else "Save",
+            icon = Icons.Outlined.Check,
             onClick = {
               val pendingAmt = SarimFormat.parseSafeDouble(amtText) ?: 0.0
               if (unsavedWarning == null && catText.isNotBlank() && pendingAmt > 0.0) {

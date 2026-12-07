@@ -13,12 +13,40 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.FactCheck
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.ArrowDropUp
-import androidx.compose.material.icons.outlined.Build
-import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Factory
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.PieChart
+import androidx.compose.material.icons.outlined.PointOfSale
+import androidx.compose.material.icons.outlined.PrecisionManufacturing
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Scale
+import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.ShowChart
+import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material.icons.outlined.Tag
+import androidx.compose.material.icons.outlined.TrendingDown
+import androidx.compose.material.icons.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.Verified
+import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.outlined.Warehouse
 import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -143,6 +172,7 @@ fun OverviewTab(
             } else "",
             wave = profitWave,
             accent = if (snap.netProfit < 0.0) palette.red else palette.green,
+            icon = Icons.Outlined.TrendingUp,
             highlighted = true,
             modifier = Modifier.weight(1f).padding(end = 6.dp),
           )
@@ -153,6 +183,7 @@ fun OverviewTab(
             subLine = "${snap.salesCount} sale${if (snap.salesCount == 1) "" else "s"}",
             wave = salesWave,
             accent = palette.cyan,
+            icon = Icons.Outlined.PointOfSale,
             modifier = Modifier.weight(1f).padding(start = 8.dp),
             testTag = "kpi_sales_tile",
           )
@@ -169,6 +200,7 @@ fun OverviewTab(
             },
             wave = prodWave,
             accent = palette.purple,
+            icon = Icons.Outlined.PrecisionManufacturing,
             modifier = Modifier.weight(1f).padding(end = 6.dp),
             testTag = "kpi_production_tile",
           )
@@ -179,6 +211,7 @@ fun OverviewTab(
             subLine = "${SarimFormat.formatQty(snap.rangeInKg, 1)} in · ${SarimFormat.formatQty(snap.rangeSoldKg, 1)} sold",
             wave = emptyList(),
             accent = if (snap.remainingKg < 0.0) palette.red else palette.amber,
+            icon = Icons.Outlined.Inventory2,
             modifier = Modifier.weight(1f).padding(start = 8.dp),
             testTag = "kpi_remaining_tile",
           )
@@ -191,6 +224,7 @@ fun OverviewTab(
             subLine = "In ${SarimFormat.formatRs(snap.cashIn, false, hideMoney)} · Out ${SarimFormat.formatRs(snap.cashOut, false, hideMoney)}",
             wave = netCashWave,
             accent = if (netCash < 0.0) palette.red else palette.green,
+            icon = Icons.Outlined.AccountBalanceWallet,
             modifier = Modifier.weight(1f).padding(end = 6.dp),
             testTag = "kpi_ledger_tile",
           )
@@ -201,6 +235,7 @@ fun OverviewTab(
             subLine = "",
             wave = monthly.map { it.expenses },
             accent = palette.amber,
+            icon = Icons.Outlined.ReceiptLong,
             modifier = Modifier.weight(1f).padding(start = 8.dp),
             testTag = "kpi_expenses_tile",
           )
@@ -213,6 +248,7 @@ fun OverviewTab(
             subLine = "${snap.unpaidSalesCount} unreceived",
             wave = emptyList(),
             accent = palette.amber,
+            icon = Icons.Outlined.Payments,
             modifier = Modifier.weight(1f).padding(end = 6.dp),
             testTag = "kpi_owed_tile",
           )
@@ -223,6 +259,7 @@ fun OverviewTab(
             subLine = "${snap.stockItemsCount} material${if (snap.stockItemsCount == 1) "" else "s"}${if (snap.outOfStockCount > 0) " · ${snap.outOfStockCount} out" else ""}",
             wave = emptyList(),
             accent = palette.purple,
+            icon = Icons.Outlined.Warehouse,
             modifier = Modifier.weight(1f).padding(start = 8.dp),
             testTag = "kpi_inventory_tile",
           )
@@ -252,6 +289,14 @@ fun OverviewTab(
       ) {
         OverviewPanel.entries.forEach { panel ->
           val active = state.prefs.activeOverviewPanel == panel
+          val panelIcon = when (panel) {
+            OverviewPanel.SALES -> Icons.Outlined.Analytics
+            OverviewPanel.PRODUCTION -> Icons.Outlined.PrecisionManufacturing
+            OverviewPanel.MONEY -> Icons.Outlined.AccountBalanceWallet
+            OverviewPanel.STOCK -> Icons.Outlined.Inventory2
+            OverviewPanel.CHECKS -> Icons.Outlined.VerifiedUser
+            OverviewPanel.ACTIVITY -> Icons.Outlined.History
+          }
           Surface(
             shape = RoundedCornerShape(50),
             color = if (active) lerp(scheme.surfaceContainerHigh, palette.green, 0.22f) else scheme.surfaceContainer,
@@ -265,6 +310,12 @@ fun OverviewTab(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+              Icon(
+                imageVector = panelIcon,
+                contentDescription = null,
+                tint = if (active) palette.green else palette.textMuted,
+                modifier = Modifier.size(16.dp),
+              )
               Text(
                 panel.label,
                 color = if (active) palette.green else palette.textPrimary,
@@ -292,23 +343,23 @@ fun OverviewTab(
         when (state.prefs.activeOverviewPanel) {
           OverviewPanel.SALES -> {
             val labels = snap.monthlyRows.map { it.monthLabel.take(3) }
-            Text("Money trends", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Money trends", icon = Icons.Outlined.ShowChart, accent = palette.cyan)
             MultiLineTrendChart(
               labels = labels,
               seriesList = listOf(
-                ChartSeries("Sales", snap.monthlyRows.map { it.salesValue }, 0xFF38BDF8L),
-                ChartSeries("Net profit", snap.monthlyRows.map { it.netProfit }, 0xFF34D399L),
-                ChartSeries("Sales profit", snap.monthlyRows.map { it.salesProfit }, 0xFFA78BFAL),
-                ChartSeries("Cash in", snap.monthlyRows.map { it.cashIn }, 0xFF2DD4BFL),
-                ChartSeries("Cash out", snap.monthlyRows.map { it.cashOut }, 0xFFF59E0BL),
-                ChartSeries("Expenses", snap.monthlyRows.map { it.expenses }, 0xFFF87171L),
+                ChartSeries("Sales", snap.monthlyRows.map { it.salesValue }, 0xFF70C2B8L),
+                ChartSeries("Net profit", snap.monthlyRows.map { it.netProfit }, 0xFF67C49CL),
+                ChartSeries("Sales profit", snap.monthlyRows.map { it.salesProfit }, 0xFFC4A1E3L),
+                ChartSeries("Cash in", snap.monthlyRows.map { it.cashIn }, 0xFF75C982L),
+                ChartSeries("Cash out", snap.monthlyRows.map { it.cashOut }, 0xFFE5B454L),
+                ChartSeries("Expenses", snap.monthlyRows.map { it.expenses }, 0xFFEB8575L),
               ),
               privacyHidden = hideMoney,
             )
 
             if (snap.monthlyRows.any { abs(it.netProfit) > 0.01 }) {
               HorizontalDivider(color = divColor)
-              Text("Net profit by month", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+              SarimSectionHeader("Net profit by month", icon = Icons.Outlined.BarChart, accent = palette.green)
               ColumnBarChart(
                 labels = snap.monthlyRows.map { it.monthLabel.take(3) },
                 values = snap.monthlyRows.map { it.netProfit },
@@ -317,7 +368,7 @@ fun OverviewTab(
             }
 
             HorizontalDivider(color = divColor)
-            Text("Sales by customer over time", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Sales by customer over time", icon = Icons.Outlined.Groups, accent = palette.green)
             val (cLabels, cSeries) = snap.salesByCustomerTrend
             if (cSeries.none { s -> s.values.any { abs(it) > 0.001 } }) {
               Text("No customer sales trends in this range.", color = palette.textMuted, fontSize = 12.5.sp)
@@ -326,7 +377,7 @@ fun OverviewTab(
             }
 
             HorizontalDivider(color = divColor)
-            Text("Sales by store over time", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Sales by store over time", icon = Icons.Outlined.Storefront, accent = palette.cyan)
             val (sLabels, sSeries) = snap.salesByStoreTrend
             if (sSeries.none { s -> s.values.any { abs(it) > 0.001 } }) {
               Text("No store sales trends in this range.", color = palette.textMuted, fontSize = 12.5.sp)
@@ -335,7 +386,7 @@ fun OverviewTab(
             }
 
             HorizontalDivider(color = divColor)
-            Text("Stock movement (kg)", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Stock movement (kg)", icon = Icons.Outlined.SwapVert, accent = palette.amber)
             val movementBars = listOf(
               RankedBarItem("Sold", snap.rangeSoldKg, SarimFormat.formatKg(snap.rangeSoldKg)),
               RankedBarItem("Remaining", snap.remainingKg.coerceAtLeast(0.0), SarimFormat.formatKg(snap.remainingKg.coerceAtLeast(0.0))),
@@ -344,7 +395,7 @@ fun OverviewTab(
             RankedHorizontalBars(items = movementBars, barColor = palette.amber, emptyMessage = "No stock movement recorded in this range.")
 
             HorizontalDivider(color = divColor)
-            Text("Sold by customer (kg)", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Sold by customer (kg)", icon = Icons.Outlined.Scale, accent = palette.amber)
             val custKgBars = remember(snap.soldByCustomerKg, hideMoney) {
               if (!hideMoney) snap.soldByCustomerKg
               else snap.soldByCustomerKg.map { it.copy(secondaryText = "${SarimFormat.formatKg(it.value)} · ${SarimFormat.formatRs(0.0, false, true)}") }
@@ -352,7 +403,7 @@ fun OverviewTab(
             RankedHorizontalBars(items = custKgBars, barColor = palette.amber, emptyMessage = "No customer quantities recorded in this range.")
 
             HorizontalDivider(color = divColor)
-            Text("Who owes you", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Who owes you", icon = Icons.Outlined.Payments, accent = palette.amber)
             val owedSub = if (snap.unpaidSalesCount > 0) {
               "${snap.unpaidSalesCount} sale${if (snap.unpaidSalesCount == 1) "" else "s"}" +
                 if (snap.owedOldestDays > 0) " · oldest ${snap.owedOldestDays}d" else ""
@@ -375,7 +426,7 @@ fun OverviewTab(
             RankedHorizontalBars(items = debtorBars, barColor = palette.amber, emptyMessage = "No outstanding customer balances.")
 
             HorizontalDivider(color = divColor)
-            Text("Top customers", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Top customers", icon = Icons.Outlined.EmojiEvents, accent = palette.green)
             val topCustBars = remember(snap.topCustomers, hideMoney) {
               if (!hideMoney) snap.topCustomers
               else snap.topCustomers.map { it.copy(secondaryText = SarimFormat.formatRs(it.value, false, true)) }
@@ -383,11 +434,11 @@ fun OverviewTab(
             RankedHorizontalBars(items = topCustBars, barColor = palette.green, emptyMessage = "No customer sales recorded in this range.")
 
             HorizontalDivider(color = divColor)
-            Text("Sales by store", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Sales by store", icon = Icons.Outlined.Storefront, accent = palette.green)
             RankedHorizontalBars(snap.salesByStore, palette.green, emptyMessage = "No store sales recorded in this range.")
 
             HorizontalDivider(color = divColor)
-            Text("Cash and credit sales", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Cash and credit sales", icon = Icons.Outlined.PieChart, accent = palette.green)
             DonutShareChart(
               slices = listOf(
                 Triple("Cash", snap.rangeCashSalesTotal, palette.green),
@@ -398,7 +449,7 @@ fun OverviewTab(
           }
 
           OverviewPanel.PRODUCTION -> {
-            Text("Production (kg)", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Production (kg)", icon = Icons.Outlined.BarChart, accent = palette.purple)
             ColumnBarChart(
               labels = snap.monthlyRows.map { it.monthLabel.take(3) },
               values = snap.monthlyRows.map { it.producedKg },
@@ -406,7 +457,7 @@ fun OverviewTab(
             )
 
             HorizontalDivider(color = divColor)
-            Text("Production by formula over time", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Production by formula over time", icon = Icons.Outlined.Science, accent = palette.purple)
             val (pfLabels, pfSeries) = snap.prodByFormulaTrend
             if (pfSeries.none { s -> s.values.any { abs(it) > 0.001 } }) {
               Text("No formula production trends in this range.", color = palette.textMuted, fontSize = 12.5.sp)
@@ -415,7 +466,7 @@ fun OverviewTab(
             }
 
             HorizontalDivider(color = divColor)
-            Text("Production by store over time", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Production by store over time", icon = Icons.Outlined.Factory, accent = palette.cyan)
             val (psLabels, psSeries) = snap.prodByStoreTrend
             if (psSeries.none { s -> s.values.any { abs(it) > 0.001 } }) {
               Text("No store production trends in this range.", color = palette.textMuted, fontSize = 12.5.sp)
@@ -424,7 +475,7 @@ fun OverviewTab(
             }
 
             HorizontalDivider(color = divColor)
-            Text("Factory output (units)", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Factory output (units)", icon = Icons.Outlined.Factory, accent = palette.purple)
             if (snap.factoryOutputByMonth.any { it > 0.0 }) {
               ColumnBarChart(
                 labels = snap.monthlyRows.map { it.monthLabel.take(3) },
@@ -436,19 +487,19 @@ fun OverviewTab(
             }
 
             HorizontalDivider(color = divColor)
-            Text("Production by formula", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Production by formula", icon = Icons.Outlined.Science, accent = palette.cyan)
             RankedHorizontalBars(snap.prodByFormula + snap.prodFormulaMoves, palette.cyan, emptyMessage = "No formula production recorded.")
 
             HorizontalDivider(color = divColor)
-            Text("Production by store", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Production by store", icon = Icons.Outlined.Storefront, accent = palette.cyan)
             RankedHorizontalBars(snap.prodByStore + snap.prodStoreMoves, palette.cyan, emptyMessage = "No store production recorded in this range.")
 
             HorizontalDivider(color = divColor)
-            Text("Factory output by formula", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Factory output by formula", icon = Icons.Outlined.Science, accent = palette.purple)
             RankedHorizontalBars(snap.factoryOutputByFormula, palette.purple, emptyMessage = "No factory output recorded.")
 
             HorizontalDivider(color = divColor)
-            Text("Formula cost per kg", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Formula cost per kg", icon = Icons.Outlined.Science, accent = palette.purple)
             val fBars = state.formulas
               .filter { !it.isDeleted }
               .mapNotNull { f ->
@@ -464,19 +515,19 @@ fun OverviewTab(
           }
 
           OverviewPanel.MONEY -> {
-            Text("Cash in and out", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Cash in and out", icon = Icons.Outlined.ShowChart, accent = palette.green)
             MultiLineTrendChart(
               labels = snap.monthlyRows.map { it.monthLabel.take(3) },
               seriesList = listOf(
-                ChartSeries("Cash In", snap.monthlyRows.map { it.cashIn }, 0xFF4ADE80),
-                ChartSeries("Cash Out", snap.monthlyRows.map { it.cashOut }, 0xFFF87171),
-                ChartSeries("Expenses", snap.monthlyRows.map { it.expenses }, 0xFFFBBF24),
+                ChartSeries("Cash In", snap.monthlyRows.map { it.cashIn }, 0xFF75C982L),
+                ChartSeries("Cash Out", snap.monthlyRows.map { it.cashOut }, 0xFFEB8575L),
+                ChartSeries("Expenses", snap.monthlyRows.map { it.expenses }, 0xFFE5B454L),
               ),
               privacyHidden = hideMoney,
             )
 
             HorizontalDivider(color = divColor)
-            Text("Expenses by category", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Expenses by category", icon = Icons.Outlined.ReceiptLong, accent = palette.amber)
             val expBars = remember(snap.expensesByCategory, hideMoney) {
               if (!hideMoney) snap.expensesByCategory
               else snap.expensesByCategory.map { it.copy(secondaryText = SarimFormat.formatRs(it.value, true, true)) }
@@ -485,7 +536,7 @@ fun OverviewTab(
           }
 
           OverviewPanel.STOCK -> {
-            Text("Stock by value", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Stock by value", icon = Icons.Outlined.Inventory2, accent = palette.purple)
             val stockBars = remember(snap.stockByValue, hideMoney) {
               if (!hideMoney) snap.stockByValue
               else snap.stockByValue.map { it.copy(secondaryText = SarimFormat.formatRs(it.value, false, true)) }
@@ -494,7 +545,7 @@ fun OverviewTab(
 
             HorizontalDivider(color = divColor)
             val oos = state.rawMaterials.filter { !it.isDeleted && !it.name.equals("CHORA", ignoreCase = true) && it.stockKg <= 0.001 }
-            Text("Out of stock", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Out of stock", icon = Icons.Outlined.WarningAmber, accent = if (oos.isEmpty()) palette.green else palette.red)
             if (oos.isEmpty()) {
               Text("All active raw materials have stock.", color = palette.green, fontSize = 13.sp)
             } else {
@@ -508,13 +559,17 @@ fun OverviewTab(
             val pa = snap.profitAudit
             if (pa != null) {
               val isLoss = pa.netProfit < 0.0
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Profit check", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                SarimChip(
-                  if (pa.losingCount > 0) "${pa.losingCount} at a loss" else "All profitable",
-                  if (pa.losingCount > 0) palette.red else palette.green,
-                )
-              }
+              SarimSectionHeader(
+                title = "Profit check",
+                icon = Icons.Outlined.Verified,
+                accent = if (pa.losingCount > 0) palette.red else palette.green,
+                trailing = {
+                  SarimChip(
+                    if (pa.losingCount > 0) "${pa.losingCount} at a loss" else "All profitable",
+                    if (pa.losingCount > 0) palette.red else palette.green,
+                  )
+                },
+              )
               Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SarimStatTile(
                   "Net profit",
@@ -554,7 +609,7 @@ fun OverviewTab(
               }
 
               HorizontalDivider(color = divColor)
-              Text("Profit by month", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+              SarimSectionHeader("Profit by month", icon = Icons.Outlined.BarChart, accent = palette.green)
               ColumnBarChart(
                 labels = pa.monthlyLabels,
                 values = pa.monthlyProfits,
@@ -563,17 +618,16 @@ fun OverviewTab(
 
               if (pa.lossByCustomer.isNotEmpty() || pa.lossByStore.isNotEmpty()) {
                 HorizontalDivider(color = divColor)
-                Text("Loss by customer", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                SarimSectionHeader("Loss by customer", icon = Icons.Outlined.TrendingDown, accent = palette.red)
                 RankedHorizontalBars(items = pa.lossByCustomer, barColor = palette.red, emptyMessage = "No customer losses in this period.")
                 HorizontalDivider(color = divColor)
-                Text("Loss by store", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                SarimSectionHeader("Loss by store", icon = Icons.Outlined.Storefront, accent = palette.amber)
                 RankedHorizontalBars(items = pa.lossByStore, barColor = palette.amber, emptyMessage = "No store losses in this period.")
               }
 
               if (pa.worstSales.isNotEmpty()) {
                 HorizontalDivider(color = divColor)
-                Text("Biggest losses", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Text("Tap a losing sale to adjust its unit price.", color = palette.textMuted, fontSize = 11.5.sp)
+                SarimSectionHeader("Biggest losses", icon = Icons.Outlined.TrendingDown, accent = palette.red, subtitle = "Tap a losing sale to adjust its unit price.")
                 Column(modifier = Modifier.fillMaxWidth()) {
                   pa.worstSales.forEachIndexed { idx, w ->
                     if (idx > 0) HorizontalDivider(color = divColor)
@@ -651,22 +705,17 @@ fun OverviewTab(
               warns > 0 -> palette.amber
               else -> palette.green
             }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Data check", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Text(
-                  if (snap.auditFindings.isNotEmpty()) {
-                    "${snap.auditFindings.size} of ${snap.auditScannedCount} records need attention: $errs error(s) and $warns warning(s)."
-                  } else {
-                    "No problems found in ${snap.auditScannedCount} records."
-                  },
-                  color = palette.textMuted,
-                  fontSize = 11.5.sp,
-                )
-              }
-              Spacer(Modifier.width(8.dp))
-              SarimChip(chipText, chipColor)
-            }
+            SarimSectionHeader(
+              title = "Data check",
+              icon = Icons.AutoMirrored.Outlined.FactCheck,
+              accent = chipColor,
+              subtitle = if (snap.auditFindings.isNotEmpty()) {
+                "${snap.auditFindings.size} of ${snap.auditScannedCount} records need attention: $errs error(s) and $warns warning(s)."
+              } else {
+                "No problems found in ${snap.auditScannedCount} records."
+              },
+              trailing = { SarimChip(chipText, chipColor) },
+            )
 
             if (snap.auditByCheck.isNotEmpty()) {
               Text("What was found", color = palette.textMuted, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
@@ -733,6 +782,7 @@ fun OverviewTab(
             if (linkFindings.isNotEmpty()) {
               SarimSecondaryButton(
                 text = "Repair All Sale / Collection Links (${linkFindings.size})",
+                icon = Icons.Outlined.Link,
                 onClick = {
                   viewModel.showDialog(
                     AppDialogRequest(
@@ -752,6 +802,7 @@ fun OverviewTab(
             if (nonLinkFindings.isNotEmpty()) {
               SarimPrimaryButton(
                 text = "Fix one by one (${nonLinkFindings.size})",
+                icon = Icons.Outlined.AutoFixHigh,
                 onClick = { startQueueFix(nonLinkFindings) },
                 modifier = Modifier.fillMaxWidth(),
                 testTag = "overview_fix_all_btn",
@@ -805,7 +856,7 @@ fun OverviewTab(
           }
 
           OverviewPanel.ACTIVITY -> {
-            Text("Recent activity", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Recent activity", icon = Icons.Outlined.History, accent = palette.cyan)
             if (snap.recentActivity.isEmpty()) {
               Text("No activity recorded in this period.", color = palette.textMuted, fontSize = 12.5.sp)
             } else {
@@ -836,7 +887,7 @@ fun OverviewTab(
             }
 
             HorizontalDivider(color = divColor)
-            Text("Monthly summary", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimSectionHeader("Monthly summary", icon = Icons.Outlined.CalendarMonth, accent = palette.green)
             Column(modifier = Modifier.fillMaxWidth()) {
               snap.monthlyRows.reversed().forEachIndexed { idx, row ->
                 if (idx > 0) HorizontalDivider(color = divColor)
@@ -893,9 +944,13 @@ fun OverviewTab(
       else -> DialogTone.WARNING
     }
     val fixIcon = when (fixTone) {
-      DialogTone.PERMANENT -> Icons.Outlined.Delete
+      DialogTone.PERMANENT -> Icons.Outlined.DeleteOutline
       DialogTone.ERROR -> Icons.Outlined.ErrorOutline
-      DialogTone.CONFIRM -> Icons.Outlined.Build
+      DialogTone.CONFIRM -> when (finding.fixKind) {
+        AuditFixKind.LINK_REPAIR -> Icons.Outlined.Link
+        AuditFixKind.NEW_ID -> Icons.Outlined.Tag
+        else -> Icons.Outlined.AutoFixHigh
+      }
       else -> Icons.Outlined.Warning
     }
     val fixChip = when {
@@ -936,6 +991,7 @@ fun OverviewTab(
           SarimDangerButton(
             text = if (isApplyingFix) "Deleting..." else "Delete Record Instead",
             enabled = !isApplyingFix,
+            icon = Icons.Outlined.DeleteOutline,
             onClick = {
               if (!isApplyingFix) {
                 isApplyingFix = true
@@ -1087,6 +1143,7 @@ private fun KpiWaveTile(
   wave: List<Double>,
   accent: Color,
   modifier: Modifier = Modifier,
+  icon: ImageVector? = null,
   highlighted: Boolean = false,
   testTag: String? = null,
   onClick: (() -> Unit)? = null,
@@ -1108,7 +1165,16 @@ private fun KpiWaveTile(
   ) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
       Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        Box(Modifier.width(3.dp).height(11.dp).clip(RoundedCornerShape(50)).background(accent))
+        if (icon != null) {
+          Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(14.dp),
+          )
+        } else {
+          Box(Modifier.width(3.dp).height(11.dp).clip(RoundedCornerShape(50)).background(accent))
+        }
         Text(title, color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
       if (deltaPct != 0.0) {

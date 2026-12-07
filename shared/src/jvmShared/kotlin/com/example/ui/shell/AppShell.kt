@@ -10,13 +10,22 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Analytics
+import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.Factory
+import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.PointOfSale
+import androidx.compose.material.icons.filled.PrecisionManufacturing
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.Calculate
-import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Factory
+import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PointOfSale
 import androidx.compose.material.icons.outlined.PrecisionManufacturing
@@ -242,10 +251,11 @@ fun AppShell(
                   onClick = { viewModel.openStandalone(StandaloneScreen.Settings) },
                   modifier = Modifier.size(48.dp).testTag("header_settings_btn"),
                 ) {
+                  val onSettings = currentRoute == SarimRoute.Settings.route
                   Icon(
-                    Icons.Outlined.Settings,
+                    if (onSettings) Icons.Filled.Settings else Icons.Outlined.Settings,
                     contentDescription = "Open settings",
-                    tint = if (currentRoute == SarimRoute.Settings.route) palette.green else palette.textMuted,
+                    tint = if (onSettings) palette.green else palette.textMuted,
                   )
                 }
               }
@@ -405,11 +415,12 @@ private fun SarimNavigationRail(
   ) {
     visibleTabs.forEach { tab ->
       val route = SarimRoute.routeForTab(tab)
+      val selected = currentRoute == route
       val label = if (tab == MainTab.PRODUCTION) "Prod." else tab.title
       NavigationRailItem(
-        selected = currentRoute == route,
+        selected = selected,
         onClick = { onSelectTab(tab) },
-        icon = { Icon(tab.railIcon(), contentDescription = tab.title) },
+        icon = { Icon(tab.railIcon(selected), contentDescription = tab.title) },
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.testTag("rail_tab_${tab.name.lowercase()}"),
       )
@@ -420,10 +431,16 @@ private fun SarimNavigationRail(
         color = scheme.outlineVariant.copy(alpha = 0.4f),
         modifier = Modifier.widthIn(max = 48.dp).padding(vertical = 4.dp),
       )
+      val ledgerSelected = currentRoute == SarimRoute.Ledger.route
       NavigationRailItem(
-        selected = currentRoute == SarimRoute.Ledger.route,
+        selected = ledgerSelected,
         onClick = onOpenLedger,
-        icon = { Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = "Daily Ledger") },
+        icon = {
+          Icon(
+            if (ledgerSelected) Icons.AutoMirrored.Filled.MenuBook else Icons.AutoMirrored.Outlined.MenuBook,
+            contentDescription = "Daily Ledger",
+          )
+        },
         label = { Text("Ledger", maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.testTag("rail_ledger"),
       )
@@ -431,14 +448,14 @@ private fun SarimNavigationRail(
   }
 }
 
-private fun MainTab.railIcon(): ImageVector = when (this) {
-  MainTab.OVERVIEW -> Icons.Outlined.Dashboard
-  MainTab.PRODUCTION -> Icons.Outlined.PrecisionManufacturing
-  MainTab.SALES -> Icons.Outlined.PointOfSale
-  MainTab.CALCULATOR -> Icons.Outlined.Calculate
-  MainTab.FACTORY -> Icons.Outlined.Factory
-  MainTab.PAYMENTS -> Icons.Outlined.AccountBalanceWallet
-  MainTab.REP_SALES -> Icons.Outlined.Badge
+private fun MainTab.railIcon(selected: Boolean): ImageVector = when (this) {
+  MainTab.OVERVIEW -> if (selected) Icons.Filled.Analytics else Icons.Outlined.Analytics
+  MainTab.PRODUCTION -> if (selected) Icons.Filled.PrecisionManufacturing else Icons.Outlined.PrecisionManufacturing
+  MainTab.SALES -> if (selected) Icons.Filled.PointOfSale else Icons.Outlined.PointOfSale
+  MainTab.CALCULATOR -> if (selected) Icons.Filled.Calculate else Icons.Outlined.Calculate
+  MainTab.FACTORY -> if (selected) Icons.Filled.Factory else Icons.Outlined.Factory
+  MainTab.PAYMENTS -> if (selected) Icons.Filled.AccountBalanceWallet else Icons.Outlined.AccountBalanceWallet
+  MainTab.REP_SALES -> if (selected) Icons.Filled.LocalShipping else Icons.Outlined.LocalShipping
 }
 
 

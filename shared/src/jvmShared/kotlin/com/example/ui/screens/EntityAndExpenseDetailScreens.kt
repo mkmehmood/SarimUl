@@ -15,9 +15,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -66,7 +71,12 @@ fun EntityDetailsScreen(
   val entity = remember(entityId, state.paymentEntities) { state.paymentEntities.firstOrNull { !it.isDeleted && it.id == entityId } }
 
   if (entity == null) {
-    SarimEmptyState("Entity not found", "Return to Payments to select a valid entity.")
+    SarimEmptyState(
+      title = "Entity not found",
+      subtitle = "Return to Payments to select a valid entity.",
+      icon = Icons.Outlined.AccountBalance,
+      accent = palette.red,
+    )
     return
   }
 
@@ -210,12 +220,13 @@ fun EntityDetailsScreen(
           }
         }
         Box {
-          IconButton(
+          SarimTonalIconButton(
+            icon = Icons.Outlined.MoreVert,
+            contentDescription = "More actions",
+            accent = palette.textPrimary,
             onClick = { menuExpanded = !menuExpanded },
-            modifier = Modifier.size(48.dp).testTag("entity_options_btn"),
-          ) {
-            Icon(Icons.Outlined.MoreVert, contentDescription = "More actions", tint = palette.textPrimary)
-          }
+            testTag = "entity_options_btn",
+          )
           DropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
@@ -291,15 +302,15 @@ fun EntityDetailsScreen(
       // Web empty ledger: "No payments yet" + "Record first payment".
       SarimCard {
         Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text("No payments yet", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-          Text(
-            "Payments in, payments out and transfers for ${entity.name} will appear here.",
-            color = palette.textMuted,
-            fontSize = 12.5.sp,
-            textAlign = TextAlign.Center,
+          SarimEmptyState(
+            title = "No payments yet",
+            subtitle = "Payments in, payments out and transfers for ${entity.name} will appear here.",
+            icon = Icons.Outlined.AccountBalanceWallet,
+            accent = palette.green,
           )
           SarimPrimaryButton(
             text = "Record first payment",
+            icon = Icons.Outlined.Payments,
             onClick = { viewModel.openEntityPaymentFromDetails(entity.id) },
             testTag = "entity_record_first_payment",
           )
@@ -352,6 +363,7 @@ fun EntityDetailsScreen(
           daySummary = { "" },
           emptyTitle = "No matching history",
           emptySubtitle = "No matching history. Clear the search or pick All.",
+          emptyIcon = Icons.Outlined.AccountBalanceWallet,
           itemKey = { it.id },
           focusRecordKey = focusEntityTxId,
           onFocusConsumed = { viewModel.consumePendingRecordFocus() },
@@ -630,12 +642,13 @@ fun ExpenseDetailsScreen(
           Text("Operating expense", color = palette.textMuted, fontSize = 13.sp)
         }
         Box {
-          IconButton(
+          SarimTonalIconButton(
+            icon = Icons.Outlined.MoreVert,
+            contentDescription = "More actions",
+            accent = palette.textPrimary,
             onClick = { menuExpanded = !menuExpanded },
-            modifier = Modifier.size(48.dp).testTag("expense_options_btn"),
-          ) {
-            Icon(Icons.Outlined.MoreVert, contentDescription = "More actions", tint = palette.textPrimary)
-          }
+            testTag = "expense_options_btn",
+          )
           DropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
@@ -693,7 +706,11 @@ fun ExpenseDetailsScreen(
     }
 
     SarimCard {
-      Text("Quick Add Expense", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+      SarimSectionHeader(
+        title = "Quick Add Expense",
+        icon = Icons.Outlined.ReceiptLong,
+        accent = palette.red,
+      )
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
         SarimTextField(
           value = quickAmount,
@@ -715,6 +732,7 @@ fun ExpenseDetailsScreen(
       }
       SarimPrimaryButton(
         text = "Save Expense",
+        icon = Icons.Outlined.Save,
         onClick = {
           val amt = SarimFormat.parseSafeDouble(quickAmount)
           if (amt == null || amt <= 0.0) {
@@ -822,6 +840,7 @@ fun ExpenseDetailsScreen(
       daySummary = { "" },
       emptyTitle = "No expense records",
       emptySubtitle = "No expense records found for selected period",
+      emptyIcon = Icons.Outlined.ReceiptLong,
       itemKey = { it.id },
       focusRecordKey = focusExpenseTxId,
       onFocusConsumed = { viewModel.consumePendingRecordFocus() },

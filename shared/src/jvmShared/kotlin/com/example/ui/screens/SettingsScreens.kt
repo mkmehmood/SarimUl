@@ -112,7 +112,7 @@ fun SettingsScreen(
 
       SarimFieldLabel("Danger Zone")
       SarimCard(contentPadding = 4.dp, tonalAccent = palette.red) {
-        SettingsRow("CLOSE FINANCIAL YEAR", Icons.Outlined.Warning, palette.red, textColor = palette.red) {
+        SettingsRow("CLOSE FINANCIAL YEAR", Icons.Outlined.EventRepeat, palette.red, textColor = palette.red) {
           viewModel.openStandalone(StandaloneScreen.CloseFinancialYear)
         }
       }
@@ -139,7 +139,13 @@ private fun SettingsRow(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(14.dp),
   ) {
-    Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(22.dp))
+    SarimTonalIconBadge(
+      icon = icon,
+      accent = iconColor,
+      size = 36.dp,
+      iconSize = 19.dp,
+      cornerRadius = 11.dp,
+    )
     Text(
       text = label,
       color = textColor ?: palette.textPrimary,
@@ -156,6 +162,7 @@ private fun SettingsRow(
 fun BackupRestoreScreen(
   viewModel: SarimViewModel,
 ) {
+  val palette = LocalSarimPalette.current
   val uiState by viewModel.uiState.collectAsState()
   val scope = rememberCoroutineScope()
 
@@ -336,9 +343,15 @@ fun BackupRestoreScreen(
     verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
     SarimCard {
-      SarimFieldLabel("Backup")
+      SarimSectionHeader(
+        title = "Backup",
+        icon = Icons.Outlined.Backup,
+        accent = palette.cyan,
+        uppercase = true,
+      )
       SarimPrimaryButton(
         text = "Backup to Device",
+        icon = Icons.Outlined.Backup,
         testTag = "backup_save_btn",
         onClick = {
           if (uiState.isOnline && !uiState.isOfflineSession) {
@@ -371,6 +384,7 @@ fun BackupRestoreScreen(
       )
       SarimSecondaryButton(
         text = "Quick Share Backup File",
+        icon = Icons.Outlined.Share,
         modifier = Modifier.fillMaxWidth(),
         testTag = "backup_share_btn",
         onClick = { askPasswordAndBackup(share = true) },
@@ -378,7 +392,12 @@ fun BackupRestoreScreen(
     }
 
     SarimCard {
-      SarimFieldLabel("Restore")
+      SarimSectionHeader(
+        title = "Restore",
+        icon = Icons.Outlined.Restore,
+        accent = palette.green,
+        uppercase = true,
+      )
       SarimSecondaryButton(
         text = "Restore from File",
         icon = Icons.Outlined.FolderOpen,
@@ -474,6 +493,8 @@ fun RecycleBinScreen(
         SarimEmptyState(
           title = "Recycle Bin is empty.",
           subtitle = "Deleted transactions will appear here and can be restored within 90 days.",
+          icon = Icons.Outlined.RestoreFromTrash,
+          accent = palette.green,
         )
       } else {
         items.forEachIndexed { idx, rec ->
@@ -498,6 +519,7 @@ fun RecycleBinScreen(
               Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SarimSecondaryButton(
                   text = "Restore",
+                  icon = Icons.Outlined.RestoreFromTrash,
                   modifier = Modifier.weight(1f),
                   onClick = {
                     val displayAmount = RecycleBinScope.redactRecycleAmount(rec.amountText, state.hideMoneyFigures)
@@ -546,6 +568,7 @@ fun RecycleBinScreen(
                 )
                 SarimDangerButton(
                   text = "Delete Forever",
+                  icon = Icons.Outlined.DeleteForever,
                   modifier = Modifier.weight(1f),
                   onClick = {
                     viewModel.showDialog(
@@ -625,14 +648,13 @@ fun DatabaseStructureScreen(
           }
         }
       }
-      IconButton(
+      SarimTonalIconButton(
+        icon = Icons.Outlined.Refresh,
+        contentDescription = "Refresh structure and cloud diagnostics",
+        accent = palette.cyan,
         onClick = { viewModel.refreshDiagnostics(includeCloudDiagnostics = true) },
-        modifier = Modifier
-          .minimumInteractiveComponentSize()
-          .testTag("db_struct_refresh_btn"),
-      ) {
-        Icon(Icons.Outlined.Refresh, contentDescription = "Refresh structure and cloud diagnostics", tint = palette.cyan)
-      }
+        testTag = "db_struct_refresh_btn",
+      )
     }
 
     SarimToggleGroup(
@@ -668,7 +690,12 @@ fun DatabaseStructureScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Text("24h Firestore Quota", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            SarimSectionHeader(
+              title = "24h Firestore Quota",
+              icon = Icons.Outlined.Speed,
+              accent = palette.cyan,
+              modifier = Modifier.weight(1f),
+            )
             Text(
               text = if (quota.lastReset > 0L) "Since ${SarimFormat.formatTime(quota.lastReset)}" else "Today",
               color = palette.textMuted,
@@ -728,7 +755,11 @@ fun DatabaseStructureScreen(
         val totalUp = snap?.totalUploaded ?: collections.sumOf { it.uploadedCount }
         val totalDown = snap?.totalDownloaded ?: collections.sumOf { it.downloadedCount }
 
-        Text("Database Summary", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+        SarimSectionHeader(
+          title = "Database Summary",
+          icon = Icons.Outlined.Storage,
+          accent = palette.green,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           SarimStatTile("Collections", collections.size.toString(), Modifier.weight(1f), palette.cyan)
           SarimStatTile("Active Docs", activeSum.toString(), Modifier.weight(1f), palette.green)
@@ -744,7 +775,11 @@ fun DatabaseStructureScreen(
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-        Text("Financial Year Status", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        SarimSectionHeader(
+          title = "Financial Year Status",
+          icon = Icons.Outlined.CalendarMonth,
+          accent = palette.purple,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           SarimStatTile("FY Close Count", (snap?.fyCloseCount ?: 0).toString(), Modifier.weight(1f), palette.purple)
           SarimStatTile("Last Closed", snap?.lastYearClosedDate ?: "Never", Modifier.weight(1.4f), palette.amber)
@@ -760,14 +795,20 @@ fun DatabaseStructureScreen(
       // Card 2: Admin Verification & Maintenance Actions
       if (state.isAdmin) {
         SarimCard {
-          Text("Database Integrity Checks", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+          SarimSectionHeader(
+            title = "Database Integrity Checks",
+            icon = Icons.Outlined.VerifiedUser,
+            accent = palette.cyan,
+          )
           SarimPrimaryButton(
             text = "Verify Timestamps",
+            icon = Icons.Outlined.Verified,
             modifier = Modifier.fillMaxWidth(),
             onClick = { viewModel.runTimestampCheck() },
           )
           SarimPrimaryButton(
             text = "Verify Balances",
+            icon = Icons.Outlined.Verified,
             modifier = Modifier.fillMaxWidth(),
             onClick = { viewModel.runBalanceCheck() },
           )
@@ -792,9 +833,18 @@ fun DatabaseStructureScreen(
 
       // Card 3: Synced Collections
       SarimCard {
-        Text("Synced Collections", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        SarimSectionHeader(
+          title = "Synced Collections",
+          icon = Icons.Outlined.Schema,
+          accent = palette.cyan,
+        )
         if (collections.isEmpty()) {
-          SarimEmptyState("Loading database structure…", "Inspecting Room tables and Firestore sync state.")
+          SarimEmptyState(
+            title = "Loading database structure…",
+            subtitle = "Inspecting Room tables and Firestore sync state.",
+            icon = Icons.Outlined.Schema,
+            accent = palette.cyan,
+          )
         } else {
           collections.forEachIndexed { idx, col ->
             if (idx > 0) {
@@ -892,7 +942,12 @@ fun DatabaseStructureScreen(
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Text("Config Docs", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+          SarimSectionHeader(
+            title = "Config Docs",
+            icon = Icons.Outlined.Settings,
+            accent = palette.cyan,
+            modifier = Modifier.weight(1f),
+          )
           SarimChip(
             text = if (snap?.isCloudLive == true) "Live Cloud Data" else "Local Schema Only",
             color = if (snap?.isCloudLive == true) palette.green else palette.amber,
@@ -908,7 +963,12 @@ fun DatabaseStructureScreen(
 
         val configDocs = snap?.configDocs.orEmpty()
         if (configDocs.isEmpty()) {
-          SarimEmptyState("Loading config docs…", "Inspecting singleton configuration documents.")
+          SarimEmptyState(
+            title = "Loading config docs…",
+            subtitle = "Inspecting singleton configuration documents.",
+            icon = Icons.Outlined.Settings,
+            accent = palette.cyan,
+          )
         } else {
           configDocs.forEachIndexed { idx, doc ->
             if (idx > 0) {
@@ -1007,7 +1067,12 @@ fun DatabaseStructureScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Text("${listeners.size} Active Realtime Listeners", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+            SarimSectionHeader(
+              title = "${listeners.size} Active Realtime Listeners",
+              icon = Icons.Outlined.Sensors,
+              accent = palette.green,
+              modifier = Modifier.weight(1f),
+            )
             SarimChip(
               text = if (state.isOfflineSession) "Offline Cache" else "Live Sync",
               color = if (state.isOfflineSession) palette.amber else palette.green,
@@ -1066,7 +1131,11 @@ fun DatabaseStructureScreen(
 
       // Card 3: Collection Mapping Table & Firestore Schema Tree
       SarimCard {
-        Text("Collection Mapping Table", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+        SarimSectionHeader(
+          title = "Collection Mapping Table",
+          icon = Icons.Outlined.Storage,
+          accent = palette.cyan,
+        )
         Row(modifier = Modifier.fillMaxWidth()) {
           Text("Firestore", color = palette.textMuted, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.1f))
           Text("SQLite", color = palette.textMuted, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.1f))
@@ -1090,13 +1159,11 @@ fun DatabaseStructureScreen(
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-        Row(
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Icon(Icons.Outlined.AccountTree, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(17.dp))
-          Text("Firestore Schema Tree", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
-        }
+        SarimSectionHeader(
+          title = "Firestore Schema Tree",
+          icon = Icons.Outlined.AccountTree,
+          accent = palette.cyan,
+        )
         val schemaNodes = remember {
           listOf(
             0 to "users/{uid} (root workspace doc: roles, approved, ownerUid, lastWrite)",
@@ -1167,6 +1234,7 @@ fun SoundHapticsScreen(
       SoundHapticsDropdownSection(
         title = "Haptic Feedback Intensity",
         subtitle = "Tactile vibration for taps and toggles.",
+        icon = Icons.Outlined.Vibration,
         buttonText = "Test",
         onButtonClick = { hapticStatus = viewModel.platform.triggerHapticTest(state.prefs.hapticIntensity) },
         selectedLabel = state.prefs.hapticIntensity.label,
@@ -1190,6 +1258,7 @@ fun SoundHapticsScreen(
       SoundHapticsDropdownSection(
         title = "Sound Feedback Intensity",
         subtitle = "Crisp confirmation tone on UI interactions.",
+        icon = Icons.Outlined.VolumeUp,
         buttonText = "Play",
         onButtonClick = { soundStatus = viewModel.platform.triggerSoundTest(state.prefs.soundIntensity) },
         selectedLabel = state.prefs.soundIntensity.label,
@@ -1223,6 +1292,7 @@ fun SoundHapticsScreen(
 private fun SoundHapticsDropdownSection(
   title: String,
   subtitle: String,
+  icon: ImageVector,
   buttonText: String,
   onButtonClick: () -> Unit,
   selectedLabel: String,
@@ -1238,12 +1308,27 @@ private fun SoundHapticsDropdownSection(
 ) {
   val palette = LocalSarimPalette.current
   Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      SarimTonalIconBadge(
+        icon = icon,
+        accent = accentColor,
+        size = 34.dp,
+        iconSize = 18.dp,
+      )
       Column(modifier = Modifier.weight(1f)) {
         Text(title, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Text(subtitle, color = palette.textMuted, fontSize = 12.sp)
       }
-      SarimSecondaryButton(text = buttonText, onClick = onButtonClick, testTag = "${testTag}_test")
+      SarimSecondaryButton(
+        text = buttonText,
+        icon = Icons.Outlined.PlayArrow,
+        onClick = onButtonClick,
+        testTag = "${testTag}_test",
+      )
     }
     val density = LocalDensity.current
     var anchorWidthPx by remember { mutableIntStateOf(0) }

@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.ui.theme.LocalSarimPalette
+import com.example.ui.theme.contrastInkOn
 import com.example.util.DialogTone
 import com.example.util.SarimFormat
 import java.text.SimpleDateFormat
@@ -240,7 +241,7 @@ fun CustomCalendarDialog(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                           Text(
                             text = dayNum.toString(),
-                            color = if (isSelected) Color(0xFF03170B) else palette.textPrimary,
+                            color = if (isSelected) contrastInkOn(palette.green) else palette.textPrimary,
                             fontSize = 13.sp,
                             fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Normal,
                           )

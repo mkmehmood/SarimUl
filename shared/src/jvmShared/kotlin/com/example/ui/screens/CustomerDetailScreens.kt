@@ -61,7 +61,12 @@ fun CustomerDetailsScreen(
   val customer = remember(customerId, state.customers) { state.customers.firstOrNull { it.id == customerId } }
 
   if (customer == null) {
-    SarimEmptyState("Customer not found", "Return to the list and pick a valid customer.")
+    SarimEmptyState(
+      title = "Customer not found",
+      subtitle = "Return to the list and pick a valid customer.",
+      icon = Icons.Outlined.PersonOff,
+      accent = palette.red,
+    )
     return
   }
 
@@ -159,12 +164,13 @@ fun CustomerDetailsScreen(
           }
         }
         Box {
-          IconButton(
+          SarimTonalIconButton(
+            icon = Icons.Outlined.MoreVert,
+            contentDescription = "Customer menu",
+            accent = palette.textPrimary,
             onClick = { menuExpanded = !menuExpanded },
-            modifier = Modifier.size(48.dp).testTag("customer_options_btn"),
-          ) {
-            Icon(Icons.Outlined.MoreVert, contentDescription = "Customer menu", tint = palette.textPrimary)
-          }
+            testTag = "customer_options_btn",
+          )
           DropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
@@ -249,6 +255,7 @@ fun CustomerDetailsScreen(
       if (!isRep) {
         SarimSecondaryButton(
           text = "Money Out −",
+          icon = Icons.Outlined.ArrowUpward,
           onClick = { showMoneyOutDialog = true },
           testTag = "cust_money_out_btn",
         )
@@ -382,6 +389,7 @@ fun CustomerDetailsScreen(
       daySummary = { "" },
       emptyTitle = "No customer history",
       emptySubtitle = "Transactions with ${customer.name} appear here.",
+      emptyIcon = Icons.Outlined.ReceiptLong,
       itemKey = { it.id },
       focusRecordKey = focusRecordId,
       onFocusConsumed = { viewModel.consumePendingRecordFocus() },
@@ -551,6 +559,7 @@ fun CustomerDetailsScreen(
             SarimSecondaryButton("Cancel", onClick = { showMoneyOutDialog = false }, modifier = Modifier.weight(1f))
             SarimPrimaryButton(
               text = "Record Payout",
+              icon = Icons.Outlined.Payments,
               onClick = {
                 val amt = SarimFormat.parseSafeDouble(moAmountText)
                 if (amt == null || amt <= 0.0) {
@@ -664,7 +673,12 @@ fun CustomerEditScreen(
   ) {
     // Customer Form (Identity + Contact + Account consolidated into 1 wide card)
     SarimCard {
-      SarimFieldLabel("Identity")
+      SarimSectionHeader(
+        title = "Identity",
+        icon = Icons.Outlined.Badge,
+        accent = palette.green,
+        uppercase = true,
+      )
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         val curPhoto = photoUris.firstOrNull()
         val renderer = LocalSarimPhotoRenderer.current
@@ -711,7 +725,12 @@ fun CustomerEditScreen(
 
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-      SarimFieldLabel("Contact")
+      SarimSectionHeader(
+        title = "Contact",
+        icon = Icons.Outlined.ContactPhone,
+        accent = palette.cyan,
+        uppercase = true,
+      )
       SarimTextField(
         value = phone,
         onValueChange = { phone = it },
@@ -765,7 +784,12 @@ fun CustomerEditScreen(
 
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-      SarimFieldLabel("Account")
+      SarimSectionHeader(
+        title = "Account",
+        icon = Icons.Outlined.AccountBalanceWallet,
+        accent = palette.amber,
+        uppercase = true,
+      )
       SarimTextField(
         value = oldDebitText,
         onValueChange = { oldDebitText = it },
@@ -815,6 +839,7 @@ fun CustomerEditScreen(
       if (existing != null) {
         SarimDangerButton(
           text = "Delete",
+          icon = Icons.Outlined.DeleteOutline,
           modifier = Modifier.weight(1f),
           onClick = {
             val custTxs = state.sales.filter {
@@ -870,6 +895,7 @@ fun CustomerEditScreen(
       }
       SarimPrimaryButton(
         text = if (existing == null) "Add Customer" else "Update Customer",
+        icon = if (existing == null) Icons.Outlined.PersonAdd else Icons.Outlined.Save,
         modifier = Modifier.weight(1f),
         testTag = "save_customer_btn",
         onClick = {

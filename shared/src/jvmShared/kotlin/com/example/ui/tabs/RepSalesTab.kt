@@ -8,10 +8,17 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.LocalShipping
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
@@ -160,12 +167,11 @@ fun RepSalesTab(
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Column {
-            Text(
-              if (editingRepTxId == null) "New Transaction" else "Edit Transaction",
-              color = palette.textPrimary,
-              fontWeight = FontWeight.Bold,
-              fontSize = 16.sp,
+          Column(modifier = Modifier.weight(1f)) {
+            SarimSectionHeader(
+              title = if (editingRepTxId == null) "New Transaction" else "Edit Transaction",
+              icon = Icons.Outlined.LocalShipping,
+              accent = palette.green,
             )
             if (editingRepTxId != null) {
               val origRep = state.sales.firstOrNull { it.id == editingRepTxId }
@@ -297,6 +303,7 @@ fun RepSalesTab(
         }
         SarimPrimaryButton(
           text = if (editingRepTxId == null) "Save Transaction" else "Update Transaction",
+          icon = if (editingRepTxId == null) Icons.Outlined.Save else Icons.Outlined.Check,
           onClick = {
             if (SarimFormat.isFutureDate(dateEpoch) || customerName.isBlank()) {
               viewModel.showDialog(AppDialogRequest("Invalid Input", "Enter a valid non-future date and customer name.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
@@ -477,15 +484,17 @@ fun RepSalesTab(
         val selectedPin = mappedPins.firstOrNull { it.id == selectedMapPinId } ?: mappedPins.lastOrNull()
 
         SarimCard {
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Admin View", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+          SarimSectionHeader(
+            title = "Admin View",
+            icon = Icons.Outlined.Map,
+            accent = palette.cyan,
+            trailing = {
               if (SarimPlatformUiHooks.locationIsApproximate) {
                 SarimChip("Approximate (IP)", palette.amber, modifier = Modifier.testTag("rep_map_approx_badge"))
               }
               SarimChip("${mappedPins.size}/${dayPins.size} GPS", if (mappedPins.isNotEmpty()) palette.green else palette.textMuted)
-            }
-          }
+            },
+          )
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SarimPopoverSelector("View For:", activeAdminFilterRep ?: "All Reps", repOpts, { _, o -> adminViewRep = o }, modifier = Modifier.weight(1f), testTag = "rep_admin_selector")
             SarimDatePickerField("Select Date", adminMapDate, onDateSelected = { adminMapDate = it }, modifier = Modifier.weight(1f), testTag = "rep_admin_map_date")
@@ -527,16 +536,17 @@ fun RepSalesTab(
                   )
                   Text(String.format(Locale.US, "%.5f, %.5f", lat, lng), color = palette.cyan, fontSize = 11.sp)
                 }
-                IconButton(
+                SarimTonalIconButton(
+                  icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                  contentDescription = "Open in Maps",
+                  accent = palette.green,
+                  testTag = "rep_map_open_external_btn",
                   onClick = {
                     if (!viewModel.platform.openGeoLocation(lat, lng, selectedPin.customerName)) {
                       viewModel.postStatus("No maps app installed")
                     }
                   },
-                  modifier = Modifier.size(48.dp).testTag("rep_map_open_external_btn"),
-                ) {
-                  Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = "Open in Maps", tint = palette.green)
-                }
+                )
               }
             }
           }
@@ -558,11 +568,10 @@ fun RepSalesTab(
         val moneyIn = cashSales + paidCredits + colls
 
         SarimCard {
-          Text(
-            if (activeAdminFilterRep != null) "Rep Analytics ($activeAdminFilterRep)" else "Rep Analytics",
-            color = palette.textPrimary,
-            fontWeight = FontWeight.Bold,
-            fontSize = 15.sp,
+          SarimSectionHeader(
+            title = if (activeAdminFilterRep != null) "Rep Analytics ($activeAdminFilterRep)" else "Rep Analytics",
+            icon = Icons.Outlined.Analytics,
+            accent = palette.green,
           )
           SarimToggleGroup(TimePeriod.entries, analyticsPeriod, { it.label }, { analyticsPeriod = it })
           Text("Money in: ${SarimFormat.formatRs(moneyIn)}", color = palette.green, style = TabularNumberStyle.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold))
@@ -581,10 +590,15 @@ fun RepSalesTab(
       val filtered = repCustomers.filter { custFilter.isBlank() || it.name.contains(custFilter, ignoreCase = true) }
         .sortedWith(compareByDescending<com.example.data.local.CustomerEntity> { it.currentCredit }.thenBy { it.name.lowercase() })
       SarimCard {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-          Text("Customer List", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-          Row {
-            IconButton(
+        SarimSectionHeader(
+          title = "Customer List",
+          icon = Icons.Outlined.Groups,
+          accent = palette.green,
+          trailing = {
+            SarimTonalIconButton(
+              icon = Icons.Outlined.PictureAsPdf,
+              contentDescription = "Export rep customers PDF",
+              accent = palette.cyan,
               onClick = {
                 val repLabel = (activeAdminFilterRep ?: state.signedInDisplayName).ifBlank { "Rep" }
                 val listRows = com.example.util.CustomerListPdf.rowsFor(repCustomers, state.sales)
@@ -603,12 +617,15 @@ fun RepSalesTab(
                   )
                 }
               },
-            ) { Icon(Icons.Outlined.PictureAsPdf, contentDescription = "Export rep customers PDF", tint = palette.cyan) }
-            IconButton(onClick = { viewModel.openStandalone(StandaloneScreen.RepCustomerEdit(null)) }) {
-              Icon(Icons.Outlined.Add, contentDescription = "Add rep customer", tint = palette.green)
-            }
-          }
-        }
+            )
+            SarimTonalIconButton(
+              icon = Icons.Outlined.PersonAdd,
+              contentDescription = "Add rep customer",
+              accent = palette.green,
+              onClick = { viewModel.openStandalone(StandaloneScreen.RepCustomerEdit(null)) },
+            )
+          },
+        )
         SarimTextField(value = custFilter, onValueChange = { custFilter = it }, label = "", placeholder = "Search customers...", leadingIcon = Icons.Outlined.Search)
         SarimRecordTable(
           rows = filtered.map { c ->
@@ -650,13 +667,15 @@ fun RepSalesTab(
           ),
           emptyTitle = if (custFilter.isBlank()) "No customers yet" else "No customers match your search",
           emptyHint = if (custFilter.isBlank()) "Save a rep transaction or tap + to add a rep customer." else "Try a different name.",
+          emptyIcon = Icons.Outlined.Groups,
+          emptyAccent = palette.green,
         )
       }
     }
 
     // 4. Rep History Accordion
     item {
-      Text("Rep Sales History", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+      SarimSectionHeader("Rep Sales History", icon = Icons.Outlined.History, accent = palette.cyan)
       Spacer(Modifier.height(6.dp))
       val repHistory = state.sales.filter {
         it.isRepSale && (activeAdminFilterRep == null || it.repName.equals(activeAdminFilterRep, ignoreCase = true))
@@ -720,6 +739,7 @@ fun RepSalesTab(
         yearSummary = { "" },
         monthSummary = { "" },
         daySummary = { "" },
+        emptyIcon = Icons.Outlined.LocalShipping,
         itemKey = { it.id },
         onItemClick = { rec -> sheetRepSale = rec.item },
       )

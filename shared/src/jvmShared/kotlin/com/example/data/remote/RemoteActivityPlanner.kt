@@ -49,16 +49,16 @@ data class RemoteActivityAlert(
   val targetId: String,
   val tag: String,
   val category: String = "Team Activity",
-  val colorHex: Int = 0xFF10B981.toInt(),
+  val colorHex: Int = 0xFF2E7D5B.toInt(),
 )
 
 object RemoteActivityPlanner {
   const val REMOTE_WINDOW_MS: Long = 24L * 60L * 60L * 1000L
   const val REMOTE_MAX_NOTIFICATIONS: Int = 5
 
-  private const val COLOR_GREEN = 0xFF10B981.toInt()
-  private const val COLOR_CYAN = 0xFF06B6D4.toInt()
-  private const val COLOR_AMBER = 0xFFF59E0B.toInt()
+  private const val COLOR_GREEN = 0xFF2E7D5B.toInt()
+  private const val COLOR_CYAN = 0xFF2D7A85.toInt()
+  private const val COLOR_AMBER = 0xFFC4822B.toInt()
 
   val REMOTE_KEYS = listOf(
     "rep",

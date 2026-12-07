@@ -99,6 +99,144 @@ fun ShimmerHeading(
 fun sarimTonalSurface(base: Color, accent: Color?, tintAmount: Float = 0.10f): Color =
   if (accent != null) lerp(base, accent, tintAmount) else base
 
+/**
+ * Absorbed tonal icon container: softly blends [accent] into the elevated surface so icons feel
+ * seated inside the UI rather than floating harshly.
+ */
+@Composable
+fun SarimTonalIconBadge(
+  icon: ImageVector,
+  accent: Color,
+  modifier: Modifier = Modifier,
+  size: Dp = 34.dp,
+  iconSize: Dp = 18.dp,
+  cornerRadius: Dp = 10.dp,
+  tint: Color? = null,
+  contentDescription: String? = null,
+) {
+  val scheme = MaterialTheme.colorScheme
+  val bg = lerp(scheme.surfaceContainerHigh, accent, 0.16f)
+  val resolvedTint = tint ?: accent.readableOn(bg)
+  Surface(
+    modifier = modifier.size(size),
+    shape = RoundedCornerShape(cornerRadius),
+    color = bg,
+  ) {
+    Box(contentAlignment = Alignment.Center) {
+      Icon(
+        imageVector = icon,
+        contentDescription = contentDescription,
+        tint = resolvedTint,
+        modifier = Modifier.size(iconSize),
+      )
+    }
+  }
+}
+
+/**
+ * Absorbed 48.dp-minimum tonal action icon button matching Material 3 touch targets.
+ */
+@Composable
+fun SarimTonalIconButton(
+  icon: ImageVector,
+  contentDescription: String,
+  accent: Color,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  testTag: String? = null,
+) {
+  val scheme = MaterialTheme.colorScheme
+  val bg = lerp(scheme.surfaceContainerHigh, accent, 0.16f)
+  val fg = accent.readableOn(bg)
+  Surface(
+    modifier = modifier
+      .size(48.dp)
+      .clip(RoundedCornerShape(14.dp))
+      .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+      .clickable(onClick = onClick),
+    shape = RoundedCornerShape(14.dp),
+    color = bg,
+  ) {
+    Box(contentAlignment = Alignment.Center) {
+      Icon(
+        imageVector = icon,
+        contentDescription = contentDescription,
+        tint = fg,
+        modifier = Modifier.size(21.dp),
+      )
+    }
+  }
+}
+
+/**
+ * Consistent absorbed card/section header pairing a tonal icon badge, title, optional subtitle/badge,
+ * and optional trailing controls.
+ */
+@Composable
+fun SarimSectionHeader(
+  title: String,
+  icon: ImageVector? = null,
+  accent: Color? = null,
+  subtitle: String? = null,
+  badge: String? = null,
+  uppercase: Boolean = false,
+  modifier: Modifier = Modifier,
+  trailing: (@Composable RowScope.() -> Unit)? = null,
+) {
+  val palette = LocalSarimPalette.current
+  val resolvedAccent = accent ?: palette.green
+  Row(
+    modifier = modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    if (icon != null) {
+      SarimTonalIconBadge(
+        icon = icon,
+        accent = resolvedAccent,
+        size = 32.dp,
+        iconSize = 17.dp,
+        cornerRadius = 10.dp,
+      )
+    }
+    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Text(
+          text = if (uppercase) title.uppercase() else title,
+          color = if (uppercase) palette.textMuted else palette.textPrimary,
+          fontSize = if (uppercase) 11.5.sp else 14.5.sp,
+          fontWeight = FontWeight.Bold,
+          letterSpacing = if (uppercase) 0.8.sp else 0.sp,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        if (!badge.isNullOrBlank()) {
+          SarimChip(badge, resolvedAccent)
+        }
+      }
+      if (!subtitle.isNullOrBlank()) {
+        Text(
+          text = subtitle,
+          color = palette.textMuted,
+          fontSize = 11.5.sp,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+    if (trailing != null) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        content = trailing,
+      )
+    }
+  }
+}
+
 object SarimLayout {
   val ScreenHorizontal = 6.dp
   val ScreenVertical = 8.dp
@@ -715,12 +853,14 @@ fun SarimPrimaryButton(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   enabled: Boolean = true,
+  icon: ImageVector? = null,
   testTag: String = "primary_button",
 ) {
   val scheme = MaterialTheme.colorScheme
   val source = remember { MutableInteractionSource() }
   val (scale, corner) = rememberExpressivePress(source, restCorner = SarimButtonDefaults.CornerRadius, pressedCorner = 12.dp)
   val shape = RoundedCornerShape(corner)
+  val contentColor = if (enabled) scheme.onPrimary else scheme.onSurface.copy(alpha = 0.38f)
   Box(
     modifier = modifier
       .fillMaxWidth()
@@ -737,15 +877,24 @@ fun SarimPrimaryButton(
       ),
     contentAlignment = Alignment.Center,
   ) {
-    Text(
-      text = text,
-      color = if (enabled) scheme.onPrimary else scheme.onSurface.copy(alpha = 0.38f),
-      fontWeight = FontWeight.Bold,
-      fontSize = SarimButtonDefaults.TextSize,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
+    Row(
       modifier = Modifier.padding(horizontal = SarimButtonDefaults.HorizontalPadding),
-    )
+      horizontalArrangement = Arrangement.Center,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      if (icon != null) {
+        Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+      }
+      Text(
+        text = text,
+        color = contentColor,
+        fontWeight = FontWeight.Bold,
+        fontSize = SarimButtonDefaults.TextSize,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
   }
 }
 
@@ -964,7 +1113,7 @@ fun SarimCheckboxRow(
       colors = CheckboxDefaults.colors(
         checkedColor = palette.green,
         uncheckedColor = palette.textMuted,
-        checkmarkColor = Color(0xFF03210E),
+        checkmarkColor = contrastInkOn(palette.green),
       ),
     )
     Text(label, color = palette.textPrimary, fontSize = 13.5.sp)
@@ -976,9 +1125,14 @@ fun SarimEmptyState(
   title: String,
   subtitle: String,
   modifier: Modifier = Modifier,
+  icon: ImageVector = Icons.Outlined.Inbox,
+  accent: Color? = null,
 ) {
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
+  val resolvedAccent = accent ?: palette.textMuted
+  val bg = if (accent != null) lerp(scheme.surfaceContainerHigh, accent, 0.14f) else scheme.surfaceContainerHigh
+  val fg = if (accent != null) resolvedAccent.readableOn(bg) else palette.textMuted
   Column(
     modifier = modifier
       .fillMaxWidth()
@@ -987,16 +1141,16 @@ fun SarimEmptyState(
     verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
     Surface(
-      shape = CircleShape,
-      color = scheme.surfaceContainerHigh,
-      modifier = Modifier.size(38.dp),
+      shape = RoundedCornerShape(14.dp),
+      color = bg,
+      modifier = Modifier.size(42.dp),
     ) {
       Box(contentAlignment = Alignment.Center) {
         Icon(
-          imageVector = Icons.Outlined.Inbox,
+          imageVector = icon,
           contentDescription = null,
-          tint = palette.textMuted,
-          modifier = Modifier.size(18.dp),
+          tint = fg,
+          modifier = Modifier.size(20.dp),
         )
       }
     }

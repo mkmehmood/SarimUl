@@ -7,10 +7,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.FactCheck
+import androidx.compose.material.icons.outlined.CurrencyExchange
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -73,7 +77,11 @@ fun StockTransferScreen(
     verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
     SarimCard {
-      SarimFieldLabel("Move Stock Between Stores")
+      SarimSectionHeader(
+        title = "Move Stock Between Stores",
+        icon = Icons.Outlined.LocalShipping,
+        accent = palette.cyan,
+      )
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
           val fromOpts = storeOptions
@@ -139,6 +147,7 @@ fun StockTransferScreen(
 
       SarimPrimaryButton(
         text = "Transfer Stock",
+        icon = Icons.Outlined.SwapHoriz,
         testTag = "stock_transfer_save_btn",
         onClick = {
           if (fromStore == null || toStore == null) {
@@ -188,11 +197,10 @@ viewModel.launchSafely(
       )
     }
 
-    Text(
-      "Transfer History",
-      color = palette.textPrimary,
-      fontWeight = FontWeight.Bold,
-      fontSize = 16.sp,
+    SarimSectionHeader(
+      title = "Transfer History",
+      icon = Icons.Outlined.History,
+      accent = palette.cyan,
       modifier = Modifier.padding(horizontal = 4.dp),
     )
     val transfers = remember(state.stockTransfers) {
@@ -219,6 +227,7 @@ viewModel.launchSafely(
         yearSummary = { items -> SarimFormat.formatKg(items.sumOf { it.item.quantityKg }) },
         monthSummary = { items -> SarimFormat.formatKg(items.sumOf { it.item.quantityKg }) },
         daySummary = { items -> SarimFormat.formatKg(items.sumOf { it.item.quantityKg }) },
+        emptyIcon = Icons.Outlined.LocalShipping,
         emptySubtitle = "No stock transfers recorded yet.",
         itemKey = { it.id },
         focusRecordKey = state.pendingRecordFocus?.takeIf { it.targetKey == "stock_transfer" }?.recordId,
@@ -359,7 +368,12 @@ fun PaymentTransferScreen(
   ) {
     SarimCard {
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        SarimFieldLabel(if (editingTransferId == null) "Move Balance Between Entities" else "Edit Balance Transfer")
+        SarimSectionHeader(
+          title = if (editingTransferId == null) "Move Balance Between Entities" else "Edit Balance Transfer",
+          icon = Icons.Outlined.CurrencyExchange,
+          accent = palette.purple,
+          modifier = Modifier.weight(1f),
+        )
         TextButton(
           onClick = {
             if (editingTransferId != null) {
@@ -472,6 +486,7 @@ fun PaymentTransferScreen(
 
       SarimPrimaryButton(
         text = if (editingTransferId == null) "Transfer Payment" else "Update Transfer",
+        icon = Icons.Outlined.SwapHoriz,
         testTag = "payment_transfer_save_btn",
         onClick = {
           if (fromEntity == null || toEntity == null) {
@@ -568,11 +583,10 @@ fun PaymentTransferScreen(
       )
     }
 
-    Text(
-      "Transfer History",
-      color = palette.textPrimary,
-      fontWeight = FontWeight.Bold,
-      fontSize = 16.sp,
+    SarimSectionHeader(
+      title = "Transfer History",
+      icon = Icons.Outlined.History,
+      accent = palette.purple,
       modifier = Modifier.padding(horizontal = 4.dp),
     )
     val list = remember(state.paymentTransfers) {
@@ -599,6 +613,7 @@ fun PaymentTransferScreen(
         yearSummary = { items -> SarimFormat.formatRs(items.sumOf { it.item.amount }, privacyHidden = state.hideMoneyFigures) },
         monthSummary = { items -> SarimFormat.formatRs(items.sumOf { it.item.amount }, privacyHidden = state.hideMoneyFigures) },
         daySummary = { items -> SarimFormat.formatRs(items.sumOf { it.item.amount }, privacyHidden = state.hideMoneyFigures) },
+        emptyIcon = Icons.Outlined.CurrencyExchange,
         emptySubtitle = "No payment transfers recorded yet.",
         itemKey = { it.id },
         focusRecordKey = state.pendingRecordFocus?.takeIf { it.targetKey == "payment_transfer" }?.recordId,
@@ -944,7 +959,7 @@ fun ApprovalsScreen(
     }
     SarimGlassDialogShell(
       tone = if (group.main.action == "delete") DialogTone.PERMANENT else DialogTone.CONFIRM,
-      icon = Icons.Outlined.FactCheck,
+      icon = Icons.AutoMirrored.Outlined.FactCheck,
       title = sheet.title,
       chipLabel = sheet.stripLabel,
       subtitle = sheet.typeLine.takeIf { it.isNotBlank() },
@@ -969,6 +984,7 @@ fun ApprovalsScreen(
           )
           SarimPrimaryButton(
             text = "Approve",
+            icon = Icons.Outlined.Check,
             modifier = Modifier.weight(1.3f),
             onClick = {
               if (!state.isOnline) {

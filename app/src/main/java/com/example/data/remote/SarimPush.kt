@@ -130,7 +130,7 @@ object SarimPush {
       .setContentTitle(title)
       .setContentText(body)
       .setSubText("Pending Approval")
-      .setColor(0xFFF59E0B.toInt())
+      .setColor(0xFFC4822B.toInt())
       .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
       .setStyle(
         NotificationCompat.BigTextStyle()
@@ -153,7 +153,7 @@ object SarimPush {
     target: NotificationTarget?,
     tag: String = "",
     subText: String = "Team Activity",
-    accentColor: Int = 0xFF10B981.toInt(),
+    accentColor: Int = 0xFF2E7D5B.toInt(),
   ) {
     if (!canPostNotifications(context)) return
     ensureChannel(context)

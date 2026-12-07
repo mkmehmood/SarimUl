@@ -13,10 +13,18 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.automirrored.outlined.AssignmentReturn
+import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.LocalShipping
+import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.PointOfSale
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
@@ -246,40 +254,49 @@ fun SalesTab(
     // 1. New Sale / Collection / Rep Return Card
     item {
       SarimCard {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-          Text(
-            text = when {
-              editingSaleId == null && mode == SalesMode.REP_RETURN -> "Rep Return ($selectedRep)"
-              editingSaleId == null && isRepSelected -> "Deliver to Rep ($selectedRep)"
-              editingSaleId == null -> "New Sale"
-              mode == SalesMode.COLLECTION -> "Edit Collection"
-              mode == SalesMode.REP_RETURN -> "Edit Rep Return"
-              else -> "Edit Sale"
-            },
-            color = palette.textPrimary,
-            fontWeight = FontWeight.Bold,
-            fontSize = 16.sp,
-          )
-          if (editingSaleId != null) {
-            val origSale = state.sales.firstOrNull { it.id == editingSaleId }
-            val hasEdits = origSale == null ||
-              customerName.trim() != origSale.customerName ||
-              quantityText != origSale.quantityKg.toString() ||
-              (SarimFormat.parseSafeDouble(amountReceivedText) ?: 0.0) != displaySaleAmount(origSale) ||
-              (SarimFormat.parseSafeDouble(expiredQtyText) ?: 0.0) != origSale.expiredQtyKg ||
-              (SarimFormat.parseSafeDouble(repExpiredQtyText) ?: 0.0) != origSale.expiredQtyKg ||
-              (SarimFormat.parseSafeDouble(repReturnedQtyText) ?: 0.0) != origSale.returnedQtyKg
-            TextButton(
-              onClick = {
-                viewModel.requestCancelEdit(hasEdits) {
-                  editingSaleId = null; selectedCustomerId = null; customerName = ""; newCustPhone = ""; quantityText = ""
-                  amountReceivedText = ""; expiredQtyText = ""; repExpiredQtyText = ""; repReturnedQtyText = ""
-                }
-              },
-              modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("btn_cancel_edit_sale"),
-            ) { Text("Cancel Edit", color = palette.amber) }
-          }
+        val formHeaderIcon = when {
+          mode == SalesMode.REP_RETURN -> Icons.AutoMirrored.Outlined.AssignmentReturn
+          isRepSelected -> Icons.Outlined.LocalShipping
+          else -> Icons.Outlined.PointOfSale
         }
+        val formHeaderAccent = when {
+          mode == SalesMode.REP_RETURN -> palette.amber
+          isRepSelected -> palette.cyan
+          else -> palette.green
+        }
+        SarimSectionHeader(
+          title = when {
+            editingSaleId == null && mode == SalesMode.REP_RETURN -> "Rep Return ($selectedRep)"
+            editingSaleId == null && isRepSelected -> "Deliver to Rep ($selectedRep)"
+            editingSaleId == null -> "New Sale"
+            mode == SalesMode.COLLECTION -> "Edit Collection"
+            mode == SalesMode.REP_RETURN -> "Edit Rep Return"
+            else -> "Edit Sale"
+          },
+          icon = formHeaderIcon,
+          accent = formHeaderAccent,
+          trailing = if (editingSaleId != null) {
+            {
+              val origSale = state.sales.firstOrNull { it.id == editingSaleId }
+              val hasEdits = origSale == null ||
+                customerName.trim() != origSale.customerName ||
+                quantityText != origSale.quantityKg.toString() ||
+                (SarimFormat.parseSafeDouble(amountReceivedText) ?: 0.0) != displaySaleAmount(origSale) ||
+                (SarimFormat.parseSafeDouble(expiredQtyText) ?: 0.0) != origSale.expiredQtyKg ||
+                (SarimFormat.parseSafeDouble(repExpiredQtyText) ?: 0.0) != origSale.expiredQtyKg ||
+                (SarimFormat.parseSafeDouble(repReturnedQtyText) ?: 0.0) != origSale.returnedQtyKg
+              TextButton(
+                onClick = {
+                  viewModel.requestCancelEdit(hasEdits) {
+                    editingSaleId = null; selectedCustomerId = null; customerName = ""; newCustPhone = ""; quantityText = ""
+                    amountReceivedText = ""; expiredQtyText = ""; repExpiredQtyText = ""; repReturnedQtyText = ""
+                  }
+                },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("btn_cancel_edit_sale"),
+              ) { Text("Cancel Edit", color = palette.amber) }
+            }
+          } else null,
+        )
 
         val lockRepReturnIdentity = editingSaleId != null && mode == SalesMode.REP_RETURN
         SarimToggleGroup(
@@ -679,6 +696,7 @@ fun SalesTab(
 
         SarimPrimaryButton(
           text = if (editingSaleId == null) "Save Transaction" else "Update Transaction",
+          icon = if (editingSaleId == null) Icons.Outlined.Save else Icons.Outlined.Check,
           testTag = "btn_save_cust_transaction",
           onClick = {
             if (SarimFormat.isFutureDate(dateEpoch)) {
@@ -927,13 +945,17 @@ fun SalesTab(
         custSearchFilter.isBlank() || it.name.contains(custSearchFilter, ignoreCase = true) || it.phone.contains(custSearchFilter)
       }.sortedWith(compareByDescending<com.example.data.local.CustomerEntity> { it.currentCredit }.thenBy { it.name.lowercase() })
       SarimCard {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-          Column {
-            Text("CUSTOMERS", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 0.8.sp)
-            Text("${directCustomers.size} active", color = palette.textMuted, fontSize = 11.5.sp)
-          }
-          Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            IconButton(
+        SarimSectionHeader(
+          title = "Customers",
+          icon = Icons.Outlined.Groups,
+          accent = palette.green,
+          subtitle = "${directCustomers.size} active",
+          uppercase = true,
+          trailing = {
+            SarimTonalIconButton(
+              icon = Icons.Outlined.PictureAsPdf,
+              contentDescription = "Export customers PDF",
+              accent = palette.cyan,
               onClick = {
                 val listRows = com.example.util.CustomerListPdf.rowsFor(directCustomers, state.sales)
                 if (listRows.isEmpty()) {
@@ -951,12 +973,15 @@ fun SalesTab(
                   )
                 }
               },
-            ) { Icon(Icons.Outlined.PictureAsPdf, contentDescription = "Export customers PDF", tint = palette.cyan) }
-            IconButton(onClick = { viewModel.openStandalone(StandaloneScreen.CustomerEdit(null)) }) {
-              Icon(Icons.Outlined.Add, contentDescription = "Add customer", tint = palette.green)
-            }
-          }
-        }
+            )
+            SarimTonalIconButton(
+              icon = Icons.Outlined.PersonAdd,
+              contentDescription = "Add customer",
+              accent = palette.green,
+              onClick = { viewModel.openStandalone(StandaloneScreen.CustomerEdit(null)) },
+            )
+          },
+        )
         SarimTextField(
           value = custSearchFilter,
           onValueChange = { custSearchFilter = it },
@@ -1005,6 +1030,8 @@ fun SalesTab(
           ),
           emptyTitle = if (custSearchFilter.isBlank()) "No customers yet" else "No customers match your search",
           emptyHint = if (custSearchFilter.isBlank()) "Add a customer or save a sale to create one." else "Try a different name.",
+          emptyIcon = Icons.Outlined.Groups,
+          emptyAccent = palette.green,
         )
       }
     }
@@ -1065,11 +1092,13 @@ fun SalesTab(
       }
 
       SarimCard {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-          Text("${summaryPeriod.label} Direct Sales", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-          val margin = if (totalVal > 0.01) ((totalProfit / totalVal) * 100.0).toInt() else 0
-          SarimChip("$margin% margin", palette.green)
-        }
+        val margin = if (totalVal > 0.01) ((totalProfit / totalVal) * 100.0).toInt() else 0
+        SarimSectionHeader(
+          title = "${summaryPeriod.label} Direct Sales",
+          icon = Icons.Outlined.Analytics,
+          accent = palette.green,
+          badge = "$margin% margin",
+        )
         SarimToggleGroup(TimePeriod.entries, summaryPeriod, { it.label }, { summaryPeriod = it })
         Text(
           SarimFormat.formatRs(totalVal, true, hideMoney),
@@ -1094,7 +1123,7 @@ fun SalesTab(
 
     // 4. Sales History Accordion
     item {
-      Text("Sales History", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+      SarimSectionHeader("Sales History", icon = Icons.Outlined.History, accent = palette.cyan)
       Spacer(Modifier.height(6.dp))
       val directTx = state.sales.filter { !it.isRepSale }
       val records = directTx.map { s ->
@@ -1149,6 +1178,7 @@ fun SalesTab(
         daySummary = { items ->
           "${SarimFormat.formatKg(items.sumOf { it.item.quantityKg })} sold · ${SarimFormat.formatRs(items.sumOf { displaySaleAmount(it.item) }, false, hideMoney)}"
         },
+        emptyIcon = Icons.Outlined.ReceiptLong,
         itemKey = { it.id },
         onItemClick = { rec -> sheetSale = rec.item },
       )

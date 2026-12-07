@@ -4,6 +4,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.CompareArrows
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.HistoryToggleOff
+import androidx.compose.material.icons.outlined.LocalShipping
+import androidx.compose.material.icons.outlined.MergeType
+import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.SupervisorAccount
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,18 +38,22 @@ fun recordBadges(
   isOldDebt: Boolean = false,
   isSettled: Boolean = false,
 ): List<RecordBadge> = buildList {
-  if (isOldDebt) add(RecordBadge("OLD DEBT", RecordBadgeKind.OLD_DEBT))
-  if (isMerged) add(RecordBadge("MERGED", RecordBadgeKind.MERGED))
-  managedBy?.trim()?.takeIf { it.isNotBlank() }?.let { add(RecordBadge(it, RecordBadgeKind.MANAGER)) }
-  createdBy?.trim()?.takeIf { it.isNotBlank() }?.let { add(RecordBadge(it, RecordBadgeKind.CREATOR)) }
+  if (isOldDebt) add(RecordBadge("OLD DEBT", RecordBadgeKind.OLD_DEBT, Icons.Outlined.HistoryToggleOff))
+  if (isMerged) add(RecordBadge("MERGED", RecordBadgeKind.MERGED, Icons.Outlined.MergeType))
+  managedBy?.trim()?.takeIf { it.isNotBlank() }?.let {
+    add(RecordBadge(it, RecordBadgeKind.MANAGER, Icons.Outlined.SupervisorAccount))
+  }
+  createdBy?.trim()?.takeIf { it.isNotBlank() }?.let {
+    add(RecordBadge(it, RecordBadgeKind.CREATOR, Icons.Outlined.PersonOutline))
+  }
   // Web: first word of the rep name; "Direct" / admin sales carry no rep badge.
   salesRep?.trim()?.takeIf { it.isNotBlank() && !it.equals("Direct", true) && !it.equals("NONE", true) && !it.equals("ADMIN", true) }
-    ?.let { add(RecordBadge(it.substringBefore(' '), RecordBadgeKind.REP)) }
+    ?.let { add(RecordBadge(it.substringBefore(' '), RecordBadgeKind.REP, Icons.Outlined.LocalShipping)) }
   transferFrom?.trim()?.takeIf { it.isNotBlank() }?.let {
     add(RecordBadge("from ${it.substringBefore(' ')}", RecordBadgeKind.TRANSFER, Icons.AutoMirrored.Outlined.CompareArrows))
   }
-  if (isSettled) add(RecordBadge("Settled", RecordBadgeKind.SETTLED))
-  if (isEdited) add(RecordBadge("edited", RecordBadgeKind.EDITED))
+  if (isSettled) add(RecordBadge("Settled", RecordBadgeKind.SETTLED, Icons.Outlined.CheckCircle))
+  if (isEdited) add(RecordBadge("edited", RecordBadgeKind.EDITED, Icons.Outlined.Edit))
 }
 
 @Composable

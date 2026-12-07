@@ -385,6 +385,9 @@ fun SarimOsmMapCard(
         }
       }
 
+      val mapControlBg = Color(0xFF141915)
+      val mapControlFg = Color(0xFFF2EFE9)
+      val mapSubtleFg = Color(0xFFB5BDB0)
       Column(
         modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -393,25 +396,25 @@ fun SarimOsmMapCard(
           onClick = { zoomLevel = (zoomLevel + 1).coerceAtMost(18) },
           modifier = Modifier
             .size(48.dp)
-            .background(Color(0xFF0F172A).copy(alpha = 0.82f), CircleShape)
+            .background(mapControlBg.copy(alpha = 0.84f), CircleShape)
             .testTag("osm_zoom_in_btn"),
         ) {
-          Icon(Icons.Outlined.Add, contentDescription = "Zoom in map", tint = Color.White)
+          Icon(Icons.Outlined.Add, contentDescription = "Zoom in map", tint = mapControlFg)
         }
         IconButton(
           onClick = { zoomLevel = (zoomLevel - 1).coerceAtLeast(4) },
           modifier = Modifier
             .size(48.dp)
-            .background(Color(0xFF0F172A).copy(alpha = 0.82f), CircleShape)
+            .background(mapControlBg.copy(alpha = 0.84f), CircleShape)
             .testTag("osm_zoom_out_btn"),
         ) {
-          Icon(Icons.Outlined.Remove, contentDescription = "Zoom out map", tint = Color.White)
+          Icon(Icons.Outlined.Remove, contentDescription = "Zoom out map", tint = mapControlFg)
         }
         IconButton(
           onClick = { fitToPins() },
           modifier = Modifier
             .size(48.dp)
-            .background(Color(0xFF0F172A).copy(alpha = 0.82f), CircleShape)
+            .background(mapControlBg.copy(alpha = 0.84f), CircleShape)
             .testTag("osm_fit_btn"),
         ) {
           Icon(Icons.Outlined.FitScreen, contentDescription = "Fit route bounds", tint = palette.cyan)
@@ -431,7 +434,7 @@ fun SarimOsmMapCard(
         }
         Surface(
           shape = RoundedCornerShape(16.dp),
-          color = Color(0xFF0F172A).copy(alpha = 0.94f),
+          color = mapControlBg.copy(alpha = 0.94f),
           tonalElevation = 4.dp,
           modifier = Modifier
             .align(Alignment.BottomStart)
@@ -444,21 +447,21 @@ fun SarimOsmMapCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-              Text(selectedPin.customerName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+              Text(selectedPin.customerName, color = mapControlFg, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
               Text(
                 "$typeText · ${if (selectedPin.mode == "SALE") SarimFormat.formatKg(selectedPin.quantityKg) else ""} ${SarimFormat.formatRs(dispVal, false, hideMoney)}".trim(),
                 color = palette.green,
                 fontSize = 11.5.sp,
               )
               if (selectedPin.timeStr.isNotBlank()) {
-                Text(selectedPin.timeStr, color = Color(0xFF94A3B8), fontSize = 10.5.sp)
+                Text(selectedPin.timeStr, color = mapSubtleFg, fontSize = 10.5.sp)
               }
             }
             IconButton(
               onClick = { showPopup = false },
               modifier = Modifier.size(48.dp),
             ) {
-              Icon(Icons.Outlined.Close, contentDescription = "Close map popup", tint = Color.White, modifier = Modifier.size(16.dp))
+              Icon(Icons.Outlined.Close, contentDescription = "Close map popup", tint = mapControlFg, modifier = Modifier.size(16.dp))
             }
           }
         }
@@ -466,12 +469,12 @@ fun SarimOsmMapCard(
 
       Surface(
         shape = RoundedCornerShape(topStart = 10.dp),
-        color = Color(0xFF0F172A).copy(alpha = 0.72f),
+        color = mapControlBg.copy(alpha = 0.74f),
         modifier = Modifier.align(Alignment.BottomEnd),
       ) {
         Text(
           "© OpenStreetMap contributors",
-          color = Color(0xFFE2E8F0),
+          color = Color(0xFFE4E1D8),
           fontSize = 9.5.sp,
           modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
         )

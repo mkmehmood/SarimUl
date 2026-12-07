@@ -9,11 +9,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,6 +46,7 @@ import com.example.data.repository.SarimLinkEngine
 import com.example.ui.components.*
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
+import com.example.ui.theme.contrastInkOn
 import com.example.util.*
 import com.example.viewmodel.BaseLedgerViewModel
 import com.example.viewmodel.SarimUiState
@@ -158,17 +167,18 @@ fun DailyLedgerScreen(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
               if (!state.isOfflineSession) {
-                IconButton(
+                SarimTonalIconButton(
+                  icon = Icons.Outlined.Sync,
+                  contentDescription = "Sync ledger with Firestore",
+                  accent = palette.cyan,
                   onClick = { viewModel.syncDataNow() },
-                  modifier = Modifier.size(44.dp).testTag("dl_sync_btn"),
-                ) {
-                  Icon(Icons.Outlined.Sync, contentDescription = "Sync ledger with Firestore", tint = palette.cyan)
-                }
+                  testTag = "dl_sync_btn",
+                )
               }
               Box(
                 modifier = Modifier
-                  .size(44.dp)
-                  .clip(RoundedCornerShape(12.dp))
+                  .size(48.dp)
+                  .clip(RoundedCornerShape(14.dp))
                   .background(Brush.linearGradient(listOf(palette.gradientStart, palette.gradientEnd)))
                   .testTag("dl_pdf_btn")
                   .clickable {
@@ -205,7 +215,12 @@ fun DailyLedgerScreen(
                   },
                 contentAlignment = Alignment.Center,
               ) {
-                Icon(Icons.Outlined.PictureAsPdf, contentDescription = "Export Daily Ledger PDF", tint = Color(0xFF022112), modifier = Modifier.size(20.dp))
+                Icon(
+                  Icons.Outlined.PictureAsPdf,
+                  contentDescription = "Export Daily Ledger PDF",
+                  tint = contrastInkOn(lerp(palette.gradientStart, palette.gradientEnd, 0.5f)),
+                  modifier = Modifier.size(20.dp),
+                )
               }
             }
           }
@@ -258,7 +273,11 @@ fun DailyLedgerScreen(
 
         // Card 2: Payment Channels & Category Breakdown
         SarimCard {
-          Text("Payment Channels", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+          SarimSectionHeader(
+            title = "Payment Channels",
+            icon = Icons.Outlined.AccountBalanceWallet,
+            accent = palette.cyan,
+          )
           if (channelBalances.isEmpty()) {
             Text("No channel movements yet.", color = palette.textMuted, fontSize = 12.5.sp)
           } else {
@@ -284,7 +303,11 @@ fun DailyLedgerScreen(
 
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-          Text("Category Summary", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+          SarimSectionHeader(
+            title = "Category Summary",
+            icon = Icons.Outlined.Category,
+            accent = palette.amber,
+          )
           if (categorySummary.isEmpty()) {
             Text("No expense categories recorded yet.", color = palette.textMuted, fontSize = 12.5.sp)
           } else {
@@ -315,15 +338,19 @@ fun DailyLedgerScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Text(
-              text = when {
+            SarimSectionHeader(
+              title = when {
                 editingId != null -> "Edit Entry"
                 entryType == "TRANSFER" -> "Transfer Between Channels"
                 else -> "Add Entry"
               },
-              color = palette.textPrimary,
-              fontWeight = FontWeight.Bold,
-              fontSize = 15.5.sp,
+              icon = when {
+                editingId != null -> Icons.Outlined.Edit
+                entryType == "TRANSFER" -> Icons.Outlined.SwapHoriz
+                else -> Icons.Outlined.MenuBook
+              },
+              accent = palette.green,
+              modifier = Modifier.weight(1f),
             )
             if (editingId != null) {
               SarimChip("Editing", palette.amber)
@@ -346,6 +373,13 @@ fun DailyLedgerScreen(
                 "IN" -> palette.green
                 "OUT" -> palette.red
                 else -> palette.cyan
+              }
+            },
+            trailingIconOf = {
+              when (it) {
+                "IN" -> Icons.Outlined.ArrowDownward
+                "OUT" -> Icons.Outlined.ArrowUpward
+                else -> Icons.Outlined.SwapHoriz
               }
             },
             onSelect = { entryType = it },
@@ -475,6 +509,7 @@ fun DailyLedgerScreen(
                 noteText.trim() != origEntry.note
               SarimSecondaryButton(
                 text = "Cancel Edit",
+                icon = Icons.Outlined.Close,
                 onClick = { viewModel.requestCancelEdit(hasEdits) { resetForm() } },
                 modifier = Modifier.weight(1f),
                 testTag = "dl_cancel_edit",
@@ -485,6 +520,11 @@ fun DailyLedgerScreen(
                 "IN" -> "Add Cash In"
                 "OUT" -> "Add Cash Out"
                 else -> "Record Transfer"
+              },
+              icon = when (entryType) {
+                "IN" -> Icons.Outlined.ArrowDownward
+                "OUT" -> Icons.Outlined.ArrowUpward
+                else -> Icons.Outlined.SwapHoriz
               },
               modifier = Modifier.weight(1f),
               testTag = "dl_save_btn",
@@ -556,11 +596,10 @@ fun DailyLedgerScreen(
           modifier = Modifier.fillMaxWidth(),
           verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-          Text(
-            "Cashbook Log & History",
-            color = palette.textPrimary,
-            fontWeight = FontWeight.Bold,
-            fontSize = 16.sp,
+          SarimSectionHeader(
+            title = "Cashbook Log & History",
+            icon = Icons.Outlined.History,
+            accent = palette.cyan,
             modifier = Modifier.padding(horizontal = 4.dp),
           )
           SarimToggleGroup(
@@ -620,6 +659,7 @@ fun DailyLedgerScreen(
               val dOut = items.filter { it.item.type == "OUT" }.sumOf { it.item.amount }
               "In ${SarimFormat.formatRs(dIn, privacyHidden = state.hideMoneyFigures)} · Out ${SarimFormat.formatRs(dOut, privacyHidden = state.hideMoneyFigures)}"
             },
+            emptyIcon = Icons.Outlined.MenuBook,
             emptySubtitle = "No cashbook entries match your search.",
             itemKey = { it.id },
             focusRecordKey = focusLedgerId,

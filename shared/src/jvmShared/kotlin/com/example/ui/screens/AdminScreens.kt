@@ -5,15 +5,27 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddBusiness
 import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.EventRepeat
+import androidx.compose.material.icons.outlined.LockClock
+import androidx.compose.material.icons.outlined.ManageAccounts
+import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Store
+import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.VpnKey
-import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -72,7 +84,12 @@ fun AppAccountsScreen(
     verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
     SarimCard {
-      SarimFieldLabel("Add Account")
+      SarimSectionHeader(
+        title = "Add Account",
+        icon = Icons.Outlined.PersonAdd,
+        accent = palette.green,
+        uppercase = true,
+      )
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -139,6 +156,7 @@ fun AppAccountsScreen(
 
       SarimPrimaryButton(
         text = if (state.isAccountActionBusy) "Working..." else "Add Account",
+        icon = Icons.Outlined.PersonAdd,
         enabled = !state.isAccountActionBusy,
         testTag = "acct_add_btn",
         onClick = {
@@ -172,7 +190,13 @@ fun AppAccountsScreen(
 
     SarimCard {
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text("Registered Accounts (${state.accounts.size})", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        SarimSectionHeader(
+          title = "Registered Accounts",
+          icon = Icons.Outlined.ManageAccounts,
+          accent = palette.cyan,
+          badge = "${state.accounts.size}",
+          modifier = Modifier.weight(1f),
+        )
         SarimSecondaryButton(
           text = "Refresh",
           icon = Icons.Outlined.Refresh,
@@ -339,6 +363,7 @@ private fun RegisteredAccountPasswordDialog(
     footerContent = {
       SarimSecondaryButton(
         text = "Send Reset Email",
+        icon = Icons.Outlined.Email,
         modifier = Modifier.fillMaxWidth(),
         testTag = "acct_pwd_reset_email_btn",
         onClick = {
@@ -492,11 +517,10 @@ fun StoreManagerScreen(
     verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
   ) {
     SarimCard {
-      Text(
-        text = if (editingStoreKey == null) "New Store" else storeName.uppercase(),
-        color = palette.green,
-        fontWeight = FontWeight.Bold,
-        fontSize = 15.5.sp,
+      SarimSectionHeader(
+        title = if (editingStoreKey == null) "New Store" else storeName.uppercase(),
+        icon = Icons.Outlined.Storefront,
+        accent = palette.green,
         modifier = Modifier.testTag("store_form_heading"),
       )
       SarimTextField(
@@ -549,6 +573,7 @@ fun StoreManagerScreen(
             kotlin.math.abs(currentPrice - origStore.salePricePerKg) > 1e-6
           SarimSecondaryButton(
             text = "Cancel",
+            icon = Icons.Outlined.Close,
             modifier = Modifier.weight(1f),
             onClick = {
               viewModel.requestCancelEdit(hasEdits) {
@@ -559,6 +584,7 @@ fun StoreManagerScreen(
         }
         SarimPrimaryButton(
           text = if (editingStoreKey == null) "Add Store" else "Update",
+          icon = if (editingStoreKey == null) Icons.Outlined.AddBusiness else Icons.Outlined.Save,
           modifier = Modifier.weight(1f),
           onClick = {
             val clean = storeName.trim()
@@ -626,7 +652,12 @@ fun StoreManagerScreen(
     }
 
     SarimCard {
-      Text("Existing Stores (${stores.size})", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+      SarimSectionHeader(
+        title = "Existing Stores",
+        icon = Icons.Outlined.Store,
+        accent = palette.cyan,
+        badge = "${stores.size}",
+      )
       stores.forEachIndexed { idx, st ->
         if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
         val linkedFormula = formulas.firstOrNull { it.id == st.formulaId }
@@ -757,7 +788,13 @@ fun CloseFinancialYearScreen(
   ) {
     SarimCard(tonalAccent = if (isComplete) palette.green else palette.red) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(Icons.Outlined.Warning, contentDescription = null, tint = palette.red, modifier = Modifier.size(28.dp))
+        SarimTonalIconBadge(
+          icon = Icons.Outlined.EventRepeat,
+          accent = if (isComplete) palette.green else palette.red,
+          size = 42.dp,
+          iconSize = 22.dp,
+          cornerRadius = 12.dp,
+        )
         Column(modifier = Modifier.weight(1f)) {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("CLOSE FINANCIAL YEAR", color = palette.red, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -796,11 +833,13 @@ fun CloseFinancialYearScreen(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           SarimSecondaryButton(
             text = "Cancel",
+            icon = Icons.Outlined.Close,
             modifier = Modifier.weight(1f),
             onClick = { viewModel.closeStandalone() },
           )
           SarimDangerButton(
             text = "Close Financial Year",
+            icon = Icons.Outlined.LockClock,
             enabled = password.isNotBlank(),
             modifier = Modifier.weight(1f),
             onClick = {
@@ -892,11 +931,13 @@ fun CloseFinancialYearScreen(
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SarimSecondaryButton(
               text = "Save Copy",
+              icon = Icons.Outlined.Download,
               modifier = Modifier.weight(1f),
               onClick = { saveCopy(name, bytes) },
             )
             SarimSecondaryButton(
               text = "Share",
+              icon = Icons.Outlined.Share,
               modifier = Modifier.weight(1f),
               onClick = {
                 SarimPlatformUiHooks.shareBackupBytes(name, bytes, "Share Year-End Backup").fold(
@@ -916,7 +957,7 @@ fun CloseFinancialYearScreen(
         closeResult?.warnings?.takeIf { it.isNotEmpty() }?.let { w ->
           Text("Notes: ${w.joinToString("; ")}", color = palette.amber, fontSize = 12.sp)
         }
-        SarimPrimaryButton(text = "Done", onClick = { viewModel.closeStandalone() })
+        SarimPrimaryButton(text = "Done", icon = Icons.Outlined.Check, onClick = { viewModel.closeStandalone() })
       }
     }
   }

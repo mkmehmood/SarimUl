@@ -23,20 +23,27 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.PrecisionManufacturing
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Scale
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -52,6 +59,7 @@ import com.example.data.repository.SarimLinkEngine
 import com.example.ui.components.*
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
+import com.example.ui.theme.contrastInkOn
 import com.example.ui.theme.storeColorForKey
 import com.example.util.AppDialogRequest
 import com.example.util.DialogTone
@@ -207,21 +215,25 @@ fun ProductionTab(
     if (topView == ProdTopView.STORE_ENTRY || !state.isAdmin) {
       item {
         SarimCard {
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(if (editingEntryId == null) "New Entry" else "Edit Production Entry", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            if (editingEntryId != null) {
-              val hasEdits = editingOriginal == null ||
-                grossWeight != editingOriginal.grossWeightKg.toString() ||
-                containerWeight != editingOriginal.containerWeightKg.toString() ||
-                formulaUnits != editingOriginal.formulaUnitsUsed.toString() ||
-                selectedStoreKey != editingOriginal.storeKey
-              TextButton(onClick = {
-                viewModel.requestCancelEdit(hasEdits) {
-                  editingEntryId = null; grossWeight = ""; containerWeight = "0"; formulaUnits = "1"; attachedPhotos = emptyList()
-                }
-              }) { Text("Cancel Edit", color = palette.amber) }
-            }
-          }
+          SarimSectionHeader(
+            title = if (editingEntryId == null) "New Entry" else "Edit Production Entry",
+            icon = Icons.Outlined.PrecisionManufacturing,
+            accent = palette.green,
+            trailing = if (editingEntryId != null) {
+              {
+                val hasEdits = editingOriginal == null ||
+                  grossWeight != editingOriginal.grossWeightKg.toString() ||
+                  containerWeight != editingOriginal.containerWeightKg.toString() ||
+                  formulaUnits != editingOriginal.formulaUnitsUsed.toString() ||
+                  selectedStoreKey != editingOriginal.storeKey
+                TextButton(onClick = {
+                  viewModel.requestCancelEdit(hasEdits) {
+                    editingEntryId = null; grossWeight = ""; containerWeight = "0"; formulaUnits = "1"; attachedPhotos = emptyList()
+                  }
+                }) { Text("Cancel Edit", color = palette.amber) }
+              }
+            } else null,
+          )
 
           // 1. Formula Units Available
           // Web badge colours: good >= 10, warning < 10, danger <= 0
@@ -392,6 +404,7 @@ fun ProductionTab(
 
           SarimPrimaryButton(
             text = if (editingEntryId == null) "Save Production" else "Update Production",
+            icon = if (editingEntryId == null) Icons.Outlined.Save else Icons.Outlined.Check,
             testTag = "btn_save_production",
             onClick = {
               if (SarimFormat.isFutureDate(selectedDate)) {
@@ -479,13 +492,19 @@ viewModel.launchSafely(
         item {
          Column {
           val dayRows = SarimStoreSummary.storeDayHistory(storeEntries, selectedStoreKey, selectedDate)
-          Text(
-            "${selectedStore?.name ?: "Store"} · ${SarimFormat.formatDate(selectedDate)}",
-            color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp,
+          SarimSectionHeader(
+            title = "${selectedStore?.name ?: "Store"} · ${SarimFormat.formatDate(selectedDate)}",
+            icon = Icons.Outlined.Storefront,
+            accent = palette.purple,
           )
           Spacer(Modifier.height(6.dp))
           if (dayRows.isEmpty()) {
-            SarimEmptyState("No records found for this selection.", "Production saved for this store on this date will appear here.")
+            SarimEmptyState(
+              title = "No records found for this selection.",
+              subtitle = "Production saved for this store on this date will appear here.",
+              icon = Icons.Outlined.PrecisionManufacturing,
+              accent = palette.purple,
+            )
           } else {
             val recs = displayRecords(dayRows)
             recs.forEachIndexed { idx, rec ->
@@ -501,8 +520,12 @@ viewModel.launchSafely(
       // Combined View (2 consolidated wide cards: All Stores Overview + Store Comparison & Analytics)
       item {
         SarimCard {
-          Text("All Stores Overview", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-          Text("Date: ${SarimFormat.formatDate(selectedDate)} (change it in Store Entry)", color = palette.textMuted, fontSize = 12.sp)
+          SarimSectionHeader(
+            title = "All Stores Overview",
+            icon = Icons.Outlined.Storefront,
+            accent = palette.purple,
+            subtitle = "Date: ${SarimFormat.formatDate(selectedDate)} (change it in Store Entry)",
+          )
           SarimToggleGroup(SarimStoreSummary.Period.entries, combinedPeriod, { it.label }, { combinedPeriod = it })
           overview?.stores?.forEach { sum ->
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
@@ -530,7 +553,7 @@ viewModel.launchSafely(
       item {
         val filteredProd = state.productionEntries.filter { !it.isDeleted && SarimStoreSummary.inPeriod(it.dateEpoch, combinedPeriod, selectedDate) }
         SarimCard {
-          Text("Compare Stores & Analytics", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+          SarimSectionHeader("Compare Stores & Analytics", icon = Icons.Outlined.BarChart, accent = palette.cyan)
           SarimToggleGroup(CompareMetric.entries, compareMetric, { it.label }, { compareMetric = it })
           val labels = activeStores.map { it.name }
           val vals = activeStores.map { store ->
@@ -580,7 +603,7 @@ viewModel.launchSafely(
           )
         }
       }
-      Text("Production History", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+      SarimSectionHeader("Production History", icon = Icons.Outlined.History, accent = palette.purple)
       // Web share bar: appears once entries are marked; Clear / Share.
       if (selectedPhotoIds.isNotEmpty()) {
         Spacer(Modifier.height(6.dp))
@@ -598,12 +621,14 @@ viewModel.launchSafely(
           )
           SarimSecondaryButton(
             text = "Clear",
+            icon = Icons.Outlined.Close,
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             testTag = "prod_clear_selected_photos_btn",
             onClick = { selectedPhotoIds = emptySet() },
           )
           SarimPrimaryButton(
             text = "Share",
+            icon = Icons.Outlined.Share,
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             testTag = "prod_share_selected_photos_btn",
             onClick = { triggerMultiPhotoShare(entriesWithPhotos.filter { it.id in selectedPhotoIds }) },
@@ -674,6 +699,7 @@ viewModel.launchSafely(
         yearSummary = { items -> SarimFormat.formatKg(items.sumOf { it.item.netWeightKg }) },
         monthSummary = { items -> SarimFormat.formatKg(items.sumOf { it.item.netWeightKg }) },
         daySummary = { items -> SarimFormat.formatKg(items.sumOf { it.item.netWeightKg }) },
+        emptyIcon = Icons.Outlined.PrecisionManufacturing,
         itemKey = { it.id },
         focusRecordKey = state.pendingRecordFocus?.takeIf { it.targetKey == "production" }?.recordId?.let { rid ->
           groups.firstOrNull { g -> g.entries.any { it.id == rid } }?.id ?: rid
@@ -1168,6 +1194,13 @@ private fun ProdPhotoMarkBox(marked: Boolean, onToggle: () -> Unit, onHoldShare:
         )
       }
     }
-    if (marked) Text("✓", color = Color(0xFF04160B), fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+    if (marked) {
+      Icon(
+        imageVector = Icons.Outlined.Check,
+        contentDescription = "Marked",
+        tint = contrastInkOn(ring),
+        modifier = Modifier.size(20.dp),
+      )
+    }
   }
 }

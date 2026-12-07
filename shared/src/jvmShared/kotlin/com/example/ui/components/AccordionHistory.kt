@@ -18,8 +18,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Share
@@ -48,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.SarimPalette
 import com.example.ui.theme.TabularNumberStyle
+import com.example.ui.theme.contrastInkOn
 import com.example.util.SarimFormat
 
 /**
@@ -133,8 +137,10 @@ fun BalanceAfterStrip(text: String, tone: BalanceAfterTone, label: String = "Bal
 class HistoryRecordActions<T>(
   val onEdit: ((T) -> Unit)? = null,
   val editLabel: String = "Edit",
+  val editIcon: ImageVector? = Icons.Outlined.Edit,
   val onDelete: ((T) -> Unit)? = null,
   val deleteLabel: String = "Delete",
+  val deleteIcon: ImageVector? = Icons.Outlined.DeleteOutline,
   /** Per-row switches for rows that are shown but cannot be edited or deleted (e.g. a material's opening-stock card). */
   val canEdit: (T) -> Boolean = { true },
   val canDelete: (T) -> Boolean = { true },
@@ -286,7 +292,11 @@ fun HistorySheetButton(
     SheetButtonKind.DANGER -> Modifier.background(Brush.horizontalGradient(listOf(palette.red, palette.amber)), shape)
     SheetButtonKind.SECONDARY -> Modifier.background(scheme.secondaryContainer, shape)
   }
-  val fg = if (kind == SheetButtonKind.SECONDARY) scheme.onSecondaryContainer else Color(0xFF04160B)
+  val fg = when (kind) {
+    SheetButtonKind.SECONDARY -> scheme.onSecondaryContainer
+    SheetButtonKind.PRIMARY -> contrastInkOn(lerp(palette.gradientStart, palette.gradientEnd, 0.5f))
+    SheetButtonKind.DANGER -> contrastInkOn(lerp(palette.red, palette.amber, 0.5f))
+  }
   val tag = testTag ?: when (kind) {
     SheetButtonKind.PRIMARY -> "primary_button"
     SheetButtonKind.DANGER -> "danger_button"
@@ -489,6 +499,7 @@ fun <T> AccordionHistoryList(
   daySummary: (List<HistoryRecordDisplay<T>>) -> String,
   emptyTitle: String = "No records found",
   emptySubtitle: String = "No records found for this selection.",
+  emptyIcon: ImageVector = Icons.Outlined.History,
   @Suppress("UNUSED_PARAMETER") hasDropdownDetails: Boolean = false,
   onItemClick: ((HistoryRecordDisplay<T>) -> Unit)? = null,
   actions: HistoryRecordActions<T>? = null,
@@ -501,7 +512,7 @@ fun <T> AccordionHistoryList(
 ) {
   val palette = LocalSarimPalette.current
   if (records.isEmpty()) {
-    SarimEmptyState(emptyTitle, emptySubtitle)
+    SarimEmptyState(emptyTitle, emptySubtitle, icon = emptyIcon)
     return
   }
 
@@ -713,8 +724,10 @@ fun <T> AccordionHistoryList(
       },
       onEdit = actions?.let { a -> a.onEdit?.takeIf { a.canEdit(rec.item) }?.let { f -> { f(rec.item) } } },
       editLabel = actions?.editLabel ?: "Edit",
+      editIcon = actions?.editIcon,
       onDelete = actions?.let { a -> a.onDelete?.takeIf { a.canDelete(rec.item) }?.let { f -> { f(rec.item) } } },
       deleteLabel = actions?.deleteLabel ?: "Delete",
+      deleteIcon = actions?.deleteIcon,
       extraActionLabel = if (onExtra != null) extraLabel else null,
       extraActionIcon = actions?.extraIcon,
       onExtraAction = if (onExtra != null && extraLabel != null) { { onExtra(rec.item) } } else null,
@@ -859,11 +872,11 @@ fun HistoryKeyValueRow(
 }
 
 private fun sheetToneGradient(tone: HistoryTone, palette: SarimPalette): Pair<Color, Color> = when (tone) {
-  HistoryTone.GOOD -> palette.green to Color(0xFFA3E635)
+  HistoryTone.GOOD -> palette.green to lerp(palette.green, palette.amber, 0.30f)
   HistoryTone.BAD -> palette.red to palette.amber
-  HistoryTone.WARN -> palette.amber to palette.amber
+  HistoryTone.WARN -> palette.amber to lerp(palette.amber, palette.green, 0.25f)
   HistoryTone.INFO -> palette.cyan to palette.green
-  HistoryTone.MUTED -> palette.cyan to Color(0xFFA3E635)
+  HistoryTone.MUTED -> palette.cyan to palette.emerald
 }
 
 private fun sheetToneIcon(tone: HistoryTone): ImageVector = when (tone) {
@@ -893,8 +906,10 @@ fun SarimRecordBottomSheet(
   extraContent: (@Composable ColumnScope.() -> Unit)? = null,
   onEdit: (() -> Unit)? = null,
   editLabel: String = "Edit",
+  editIcon: ImageVector? = Icons.Outlined.Edit,
   onDelete: (() -> Unit)? = null,
   deleteLabel: String = "Delete",
+  deleteIcon: ImageVector? = Icons.Outlined.DeleteOutline,
   extraActionLabel: String? = null,
   extraActionIcon: ImageVector? = null,
   onExtraAction: (() -> Unit)? = null,
@@ -971,7 +986,7 @@ fun SarimRecordBottomSheet(
           Icon(
             imageVector = sheetToneIcon(resolved),
             contentDescription = null,
-            tint = Color(0xFF03170B),
+            tint = contrastInkOn(lerp(g1, g2, 0.5f)),
             modifier = Modifier.size(22.dp),
           )
         }
@@ -1092,6 +1107,7 @@ fun SarimRecordBottomSheet(
                     HistorySheetButton(
                       text = deleteLabel,
                       kind = SheetButtonKind.DANGER,
+                      icon = deleteIcon,
                       onClick = { onDismiss(); onDelete() },
                       modifier = Modifier.weight(1f),
                     )
@@ -1100,6 +1116,7 @@ fun SarimRecordBottomSheet(
                     HistorySheetButton(
                       text = editLabel,
                       kind = SheetButtonKind.PRIMARY,
+                      icon = editIcon,
                       onClick = { onDismiss(); onEdit() },
                       modifier = Modifier.weight(2f),
                     )
@@ -1116,6 +1133,7 @@ fun SarimRecordBottomSheet(
                 HistorySheetButton(
                   text = deleteLabel,
                   kind = SheetButtonKind.DANGER,
+                  icon = deleteIcon,
                   onClick = { onDismiss(); onDelete() },
                   modifier = Modifier.weight(1f),
                 )
@@ -1142,6 +1160,7 @@ fun SarimRecordBottomSheet(
                 HistorySheetButton(
                   text = editLabel,
                   kind = SheetButtonKind.PRIMARY,
+                  icon = editIcon,
                   onClick = { onDismiss(); onEdit() },
                   modifier = Modifier.weight(3f),
                 )

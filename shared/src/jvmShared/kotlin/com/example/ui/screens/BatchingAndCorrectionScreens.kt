@@ -8,9 +8,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Scale
+import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
@@ -124,12 +130,19 @@ private fun SavedCalcCard(
     )
   }
   SarimCard {
-    Text(
-      "${title.uppercase()} ${if (calcs.isEmpty()) "" else "(${calcs.size})"}".trim(),
-      color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp,
+    SarimSectionHeader(
+      title = title,
+      icon = Icons.Outlined.History,
+      accent = palette.cyan,
+      badge = if (calcs.isNotEmpty()) "${calcs.size}" else null,
+      uppercase = true,
     )
     if (calcs.isEmpty()) {
-      Text(emptyText, color = palette.textMuted, fontSize = 12.5.sp)
+      SarimEmptyState(
+        title = emptyText,
+        subtitle = "Saved calculations will appear here.",
+        icon = Icons.Outlined.Scale,
+      )
     } else {
       AccordionHistoryList(
         records = records,
@@ -300,7 +313,11 @@ fun BatchingScreen(
       } else if (plan.units <= 0.0) {
         Text("Enter a value above to build the batch.", color = palette.textMuted, fontSize = 12.5.sp)
       } else {
-        Text("Weigh Amounts", color = palette.green, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        SarimSectionHeader(
+          title = "Weigh Amounts",
+          icon = Icons.Outlined.Scale,
+          accent = palette.green,
+        )
         BatchLine("Units", String.format(java.util.Locale.US, "%.3f", plan.units), palette.textPrimary)
         BatchLine("Weight per Unit", "${fmtAmt(plan.unitWeight * mult, unit)} $unit", palette.textPrimary)
         BatchLine("Total Batch Weight", "${fmtAmt(plan.totalWeight * mult, unit)} $unit", palette.green, bold = true)
@@ -334,12 +351,14 @@ fun BatchingScreen(
         if (editingCalcId != null) {
           SarimSecondaryButton(
             text = "Cancel Edit",
+            icon = Icons.Outlined.Close,
             modifier = Modifier.weight(1f),
             onClick = { editingCalcId = null; valueText = ""; saveName = "" },
           )
         }
         SarimPrimaryButton(
           text = if (editingCalcId != null) "Update Calculation" else "Save Calculation",
+          icon = Icons.Outlined.Save,
           modifier = Modifier.weight(1f),
           onClick = {
             if (selectedFormula == null || plan.units <= 0.0) {
@@ -529,6 +548,11 @@ fun BatchCorrectionScreen(
   ) {
     // ---- Card 1: what the batch is and what the formula should become
     SarimCard {
+      SarimSectionHeader(
+        title = "Batch Adjustment",
+        icon = Icons.Outlined.Tune,
+        accent = palette.amber,
+      )
       SarimPopoverSelector(
         label = "Formula",
         selectedText = formulaOptions.firstOrNull { it.first == selectedFormulaId }?.second ?: "Select formula",
@@ -697,7 +721,12 @@ fun BatchCorrectionScreen(
         } else {
           val toAdd = plan.rows.filter { it.add > 0.0 }
           val binding = plan.rows.firstOrNull { it.isBinding }
-          Text("ADD TO THE REMAINING ${fmtAmt(plan.remaining, unit).uppercase()} ${unit.uppercase()}", color = palette.amber, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 0.8.sp)
+          SarimSectionHeader(
+            title = "Add to Remaining ${fmtAmt(plan.remaining, unit)} $unit",
+            icon = Icons.Outlined.Science,
+            accent = palette.amber,
+            uppercase = true,
+          )
           if (toAdd.isEmpty()) {
             Text("Nothing to add. Type a new per-unit amount above.", color = palette.textMuted, fontSize = 12.5.sp)
           } else {
@@ -730,12 +759,14 @@ fun BatchCorrectionScreen(
           if (editingCalcId != null) {
             SarimSecondaryButton(
               text = "Cancel Edit",
+              icon = Icons.Outlined.Close,
               modifier = Modifier.weight(1f),
               onClick = { editingCalcId = null; originalText = ""; usedText = ""; saveName = ""; clearEdits() },
             )
           }
           SarimPrimaryButton(
             text = if (editingCalcId != null) "Update Correction" else "Save Correction",
+            icon = Icons.Outlined.Save,
             modifier = Modifier.weight(1f),
             onClick = {
               if (!plan.ok) {

@@ -8,8 +8,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Factory
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -173,20 +182,24 @@ fun FactoryTab(
     // 1. New Production Entry
     item {
       SarimCard {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-          Text(if (editingBatchId == null) "New Production Entry" else "Edit Factory Batch", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-          if (editingBatchId != null) {
-            val origBatch = state.factoryBatches.firstOrNull { it.id == editingBatchId }
-            val hasEdits = origBatch == null ||
-              selectedFormulaId != origBatch.formulaId ||
-              unitsInt != origBatch.unitsProduced.toInt().coerceAtLeast(1)
-            TextButton(onClick = {
-              viewModel.requestCancelEdit(hasEdits) { editingBatchId = null; unitsText = "1" }
-            }) {
-              Text("Cancel Edit", color = palette.amber)
+        SarimSectionHeader(
+          title = if (editingBatchId == null) "New Production Entry" else "Edit Factory Batch",
+          icon = Icons.Outlined.Factory,
+          accent = palette.green,
+          trailing = if (editingBatchId != null) {
+            {
+              val origBatch = state.factoryBatches.firstOrNull { it.id == editingBatchId }
+              val hasEdits = origBatch == null ||
+                selectedFormulaId != origBatch.formulaId ||
+                unitsInt != origBatch.unitsProduced.toInt().coerceAtLeast(1)
+              TextButton(onClick = {
+                viewModel.requestCancelEdit(hasEdits) { editingBatchId = null; unitsText = "1" }
+              }) {
+                Text("Cancel Edit", color = palette.amber)
+              }
             }
-          }
-        }
+          } else null,
+        )
         SarimDatePickerField("Date", factoryDate, onDateSelected = { factoryDate = it }, testTag = "factory_date")
 
         SarimFieldLabel("Formula")
@@ -283,6 +296,7 @@ fun FactoryTab(
 
         SarimPrimaryButton(
           text = if (editingBatchId == null) "Save Factory Production" else "Update Factory Production",
+          icon = if (editingBatchId == null) Icons.Outlined.Save else Icons.Outlined.Check,
           testTag = "btn_save_factory",
           onClick = {
             if (SarimFormat.isFutureDate(factoryDate)) {
@@ -359,7 +373,7 @@ fun FactoryTab(
           ?: availFormulas.firstOrNull()
 
         SarimCard {
-          Text("Units Available", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+          SarimSectionHeader("Units Available", icon = Icons.Outlined.Science, accent = palette.green)
           if (availFormula == null) {
             FormulaChoice(emptyList(), null, testTagPrefix = "factory_avail_formula") {}
           } else {
@@ -400,7 +414,7 @@ fun FactoryTab(
         }
 
         SarimCard {
-          Text("Raw Material Inventory", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+          SarimSectionHeader("Raw Material Inventory", icon = Icons.Outlined.Inventory2, accent = palette.cyan)
           SarimToggleGroup(
             options = InventorySort.entries,
             selected = invSort,
@@ -441,6 +455,8 @@ fun FactoryTab(
             ),
             emptyTitle = "No raw materials yet",
             emptyHint = "Add a material from the menu to start tracking stock.",
+            emptyIcon = Icons.Outlined.Inventory2,
+            emptyAccent = palette.cyan,
           )
         }
       }
@@ -450,7 +466,7 @@ fun FactoryTab(
         val batches = state.factoryBatches.filter { it.dateEpoch >= cutoff }
 
         SarimCard {
-          Text("Performance Summary", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+          SarimSectionHeader("Performance Summary", icon = Icons.Outlined.Analytics, accent = palette.purple)
           SarimToggleGroup(TimePeriod.entries, summaryPeriod, { it.label }, { summaryPeriod = it })
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SarimStatTile("Total Cost", SarimFormat.formatRs(batches.sumOf { it.totalCost }, false, hideMoney), Modifier.weight(1f), palette.red)
@@ -464,6 +480,13 @@ fun FactoryTab(
             onClick = { showMaterialsBreakdown = !showMaterialsBreakdown },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
           ) {
+            Icon(
+              imageVector = if (showMaterialsBreakdown) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+              contentDescription = null,
+              tint = palette.cyan,
+              modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(4.dp))
             Text("MATERIALS BREAKDOWN (${state.rawMaterials.size})", color = palette.cyan, fontWeight = FontWeight.Bold)
           }
           AnimatedVisibility(visible = showMaterialsBreakdown) {
@@ -491,7 +514,7 @@ fun FactoryTab(
 
       // 5. Recent Production Activity Accordion
       item {
-        Text("Recent Production Activity", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        SarimSectionHeader("Recent Production Activity", icon = Icons.Outlined.History, accent = palette.amber)
         Spacer(Modifier.height(6.dp))
         val records = state.factoryBatches.map { b ->
           HistoryRecordDisplay(
@@ -517,6 +540,7 @@ fun FactoryTab(
           yearSummary = { items -> "Cost ${SarimFormat.formatRs(items.sumOf { it.item.totalCost }, false, hideMoney)}" },
           monthSummary = { items -> "Cost ${SarimFormat.formatRs(items.sumOf { it.item.totalCost }, false, hideMoney)}" },
           daySummary = { items -> "Cost ${SarimFormat.formatRs(items.sumOf { it.item.totalCost }, false, hideMoney)}" },
+          emptyIcon = Icons.Outlined.Factory,
           itemKey = { it.id },
           focusRecordKey = state.pendingRecordFocus?.takeIf { it.targetKey == "factory" }?.recordId,
           onFocusConsumed = { viewModel.consumePendingRecordFocus() },
