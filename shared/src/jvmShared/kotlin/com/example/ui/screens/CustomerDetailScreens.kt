@@ -9,6 +9,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -161,7 +163,7 @@ fun CustomerDetailsScreen(
             onClick = { menuExpanded = !menuExpanded },
             modifier = Modifier.size(48.dp).testTag("customer_options_btn"),
           ) {
-            Icon(IosIcons.MoreVert, contentDescription = "Customer menu", tint = palette.textPrimary)
+            Icon(Icons.Rounded.MoreVert, contentDescription = "Customer menu", tint = palette.textPrimary)
           }
           DropdownMenu(
             expanded = menuExpanded,
@@ -176,7 +178,7 @@ fun CustomerDetailsScreen(
                 title = "Edit customer",
                 index = 0,
                 count = 2,
-                leadingIcon = IosIcons.Edit,
+                leadingIcon = Icons.Rounded.Edit,
                 iconTint = palette.cyan,
                 testTag = "customer_menu_edit",
                 onClick = {
@@ -188,7 +190,7 @@ fun CustomerDetailsScreen(
                 title = "Share statement",
                 index = 1,
                 count = 2,
-                leadingIcon = IosIcons.PictureAsPdf,
+                leadingIcon = Icons.Rounded.PictureAsPdf,
                 iconTint = palette.green,
                 testTag = "customer_menu_pdf",
                 onClick = {
@@ -241,7 +243,7 @@ fun CustomerDetailsScreen(
           onValueChange = { searchQuery = it },
           label = "",
           placeholder = "Search history...",
-          leadingIcon = IosIcons.Search,
+          leadingIcon = Icons.Rounded.Search,
         )
       }
       if (!isRep) {
@@ -389,7 +391,7 @@ fun CustomerDetailsScreen(
             if (tx.creditReceived) "Mark Unpaid" else "Mark Paid"
           } else null
         },
-        extraIcon = IosIcons.CheckCircle,
+        extraIcon = Icons.Rounded.CheckCircle,
         onExtra = { tx ->
           val reason = SarimLinkEngine.getSettleToggleBlockReason(tx, state.sales, state.settlements)
           if (reason != null) {
@@ -728,7 +730,7 @@ fun CustomerEditScreen(
         }
         SarimSecondaryButton(
           text = "Locate",
-          icon = IosIcons.MyLocation,
+          icon = Icons.Rounded.MyLocation,
           onClick = locateAddress,
         )
       }

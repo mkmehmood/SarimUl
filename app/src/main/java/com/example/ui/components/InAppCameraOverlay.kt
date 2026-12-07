@@ -23,6 +23,14 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cameraswitch
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FlashOff
+import androidx.compose.material.icons.rounded.FlashOn
+import androidx.compose.material.icons.rounded.GridOff
+import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -261,7 +269,7 @@ fun InAppCameraOverlay(
               .background(Color.Black.copy(alpha = 0.55f), CircleShape)
               .testTag("camera_close_btn"),
           ) {
-            Icon(IosIcons.Close, contentDescription = "Close camera", tint = Color.White)
+            Icon(Icons.Rounded.Close, contentDescription = "Close camera", tint = Color.White)
           }
           Surface(shape = RoundedCornerShape(50), color = Color.Black.copy(alpha = 0.55f)) {
             Text(
@@ -286,7 +294,7 @@ fun InAppCameraOverlay(
               .testTag("camera_grid_btn"),
           ) {
             Icon(
-              if (gridEnabled) IosIcons.GridOn else IosIcons.GridOff,
+              if (gridEnabled) Icons.Rounded.GridOn else Icons.Rounded.GridOff,
               contentDescription = if (gridEnabled) "Hide 3x3 grid" else "Show 3x3 grid",
               tint = Color.White,
             )
@@ -307,7 +315,7 @@ fun InAppCameraOverlay(
                 .testTag("camera_torch_btn"),
             ) {
               Icon(
-                if (torchEnabled) IosIcons.FlashOn else IosIcons.FlashOff,
+                if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
                 contentDescription = if (torchEnabled) "Turn flashlight off" else "Turn flashlight on",
                 tint = Color.White,
               )
@@ -323,7 +331,7 @@ fun InAppCameraOverlay(
               .background(Color.Black.copy(alpha = 0.55f), CircleShape)
               .testTag("camera_flip_btn"),
           ) {
-            Icon(IosIcons.Cameraswitch, contentDescription = "Switch front/back camera", tint = Color.White)
+            Icon(Icons.Rounded.Cameraswitch, contentDescription = "Switch front/back camera", tint = Color.White)
           }
         }
       }
@@ -392,7 +400,7 @@ fun InAppCameraOverlay(
               .background(Color.Black.copy(alpha = 0.55f), CircleShape)
               .testTag("camera_gallery_btn"),
           ) {
-            Icon(IosIcons.PhotoLibrary, contentDescription = "Choose photo from gallery", tint = Color.White)
+            Icon(Icons.Rounded.PhotoLibrary, contentDescription = "Choose photo from gallery", tint = Color.White)
           }
 
           Box(

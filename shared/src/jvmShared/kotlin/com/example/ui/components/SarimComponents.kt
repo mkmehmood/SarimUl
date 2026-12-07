@@ -15,6 +15,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -902,7 +908,7 @@ fun SarimCallout(
   text: String,
   toneColor: Color,
   modifier: Modifier = Modifier,
-  icon: ImageVector? = IosIcons.Warning,
+  icon: ImageVector? = Icons.Rounded.Warning,
 ) {
   val palette = LocalSarimPalette.current
   val tint = toneColor.copy(alpha = 0.10f)
@@ -987,7 +993,7 @@ fun SarimEmptyState(
     ) {
       Box(contentAlignment = Alignment.Center) {
         Icon(
-          imageVector = IosIcons.Inbox,
+          imageVector = Icons.Rounded.Inbox,
           contentDescription = null,
           tint = palette.textMuted,
           modifier = Modifier.size(18.dp),

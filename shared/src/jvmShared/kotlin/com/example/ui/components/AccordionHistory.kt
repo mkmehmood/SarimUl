@@ -17,6 +17,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -329,7 +337,7 @@ private fun HistoryChevron(open: Boolean, modifier: Modifier = Modifier) {
     contentAlignment = Alignment.Center,
   ) {
     Icon(
-      imageVector = IosIcons.ExpandMore,
+      imageVector = Icons.Rounded.ExpandMore,
       contentDescription = null,
       tint = if (open) palette.green else palette.textMuted,
       modifier = Modifier.size(20.dp).rotate(rot),
@@ -655,7 +663,7 @@ fun <T> AccordionHistoryList(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                   ) {
-                                    Icon(IosIcons.Share, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.Share, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(16.dp))
                                     Text(actions?.dayActionLabel ?: "Invoice", color = palette.cyan, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                                   }
                                 }
@@ -859,11 +867,11 @@ private fun sheetToneGradient(tone: HistoryTone, palette: SarimPalette): Pair<Co
 }
 
 private fun sheetToneIcon(tone: HistoryTone): ImageVector = when (tone) {
-  HistoryTone.GOOD -> IosIcons.TrendingUp
-  HistoryTone.BAD -> IosIcons.WarningAmber
-  HistoryTone.WARN -> IosIcons.Schedule
-  HistoryTone.INFO -> IosIcons.ReceiptLong
-  HistoryTone.MUTED -> IosIcons.Description
+  HistoryTone.GOOD -> Icons.Rounded.TrendingUp
+  HistoryTone.BAD -> Icons.Rounded.WarningAmber
+  HistoryTone.WARN -> Icons.Rounded.Schedule
+  HistoryTone.INFO -> Icons.Rounded.ReceiptLong
+  HistoryTone.MUTED -> Icons.Rounded.Description
 }
 
 /**

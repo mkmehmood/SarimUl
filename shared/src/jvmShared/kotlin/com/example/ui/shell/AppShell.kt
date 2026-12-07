@@ -9,6 +9,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Factory
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PointOfSale
+import androidx.compose.material.icons.rounded.PrecisionManufacturing
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.MainTab
 import com.example.data.model.StandaloneScreen
-import com.example.ui.components.IosIcons
 import com.example.ui.components.LocalTopBarInset
 import com.example.ui.components.SarimPlatformUiHooks
 import com.example.ui.components.SarimToastHost
@@ -179,7 +191,7 @@ fun AppShell(
                     onClick = { viewModel.closeStandalone() },
                     modifier = Modifier.size(48.dp).testTag("header_back_btn"),
                   ) {
-                    Icon(IosIcons.ArrowBack, contentDescription = "Navigate back", tint = palette.textPrimary)
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Navigate back", tint = palette.textPrimary)
                   }
                 }
 
@@ -211,7 +223,7 @@ fun AppShell(
                     onClick = { viewModel.syncDataNow() },
                     modifier = Modifier.size(48.dp).testTag("header_sync_btn"),
                   ) {
-                    Icon(IosIcons.Sync, contentDescription = "Sync pending data", tint = palette.green)
+                    Icon(Icons.Rounded.Sync, contentDescription = "Sync pending data", tint = palette.green)
                   }
                 }
 
@@ -220,7 +232,7 @@ fun AppShell(
                   modifier = Modifier.size(48.dp).testTag("header_theme_toggle"),
                 ) {
                   Icon(
-                    IosIcons.Palette,
+                    Icons.Rounded.Palette,
                     contentDescription = "Cycle color theme (${state.prefs.themeMode.name.lowercase()})",
                     tint = palette.textMuted,
                   )
@@ -231,7 +243,7 @@ fun AppShell(
                   modifier = Modifier.size(48.dp).testTag("header_settings_btn"),
                 ) {
                   Icon(
-                    IosIcons.Settings,
+                    Icons.Rounded.Settings,
                     contentDescription = "Open settings",
                     tint = if (currentRoute == SarimRoute.Settings.route) palette.green else palette.textMuted,
                   )
@@ -271,7 +283,7 @@ fun AppShell(
                       .size(48.dp)
                       .testTag("header_sync_btn"),
                   ) {
-                    Icon(IosIcons.Sync, contentDescription = "Sync pending data", tint = palette.green)
+                    Icon(Icons.Rounded.Sync, contentDescription = "Sync pending data", tint = palette.green)
                   }
                 }
               }
@@ -292,7 +304,7 @@ fun AppShell(
                     modifier = Modifier.size(48.dp).testTag("header_back_btn"),
                   ) {
                     Icon(
-                      imageVector = IosIcons.ArrowBack,
+                      imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                       contentDescription = "Navigate back",
                       tint = palette.textPrimary,
                     )
@@ -411,7 +423,7 @@ private fun SarimNavigationRail(
       NavigationRailItem(
         selected = currentRoute == SarimRoute.Ledger.route,
         onClick = onOpenLedger,
-        icon = { Icon(IosIcons.MenuBook, contentDescription = "Daily Ledger") },
+        icon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = "Daily Ledger") },
         label = { Text("Ledger", maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.testTag("rail_ledger"),
       )
@@ -420,13 +432,13 @@ private fun SarimNavigationRail(
 }
 
 private fun MainTab.railIcon(): ImageVector = when (this) {
-  MainTab.OVERVIEW -> IosIcons.Dashboard
-  MainTab.PRODUCTION -> IosIcons.PrecisionManufacturing
-  MainTab.SALES -> IosIcons.PointOfSale
-  MainTab.CALCULATOR -> IosIcons.Calculate
-  MainTab.FACTORY -> IosIcons.Factory
-  MainTab.PAYMENTS -> IosIcons.AccountBalanceWallet
-  MainTab.REP_SALES -> IosIcons.Badge
+  MainTab.OVERVIEW -> Icons.Rounded.Dashboard
+  MainTab.PRODUCTION -> Icons.Rounded.PrecisionManufacturing
+  MainTab.SALES -> Icons.Rounded.PointOfSale
+  MainTab.CALCULATOR -> Icons.Rounded.Calculate
+  MainTab.FACTORY -> Icons.Rounded.Factory
+  MainTab.PAYMENTS -> Icons.Rounded.AccountBalanceWallet
+  MainTab.REP_SALES -> Icons.Rounded.Badge
 }
 
 

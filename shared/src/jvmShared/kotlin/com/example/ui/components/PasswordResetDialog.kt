@@ -8,6 +8,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AlternateEmail
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockReset
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,9 +67,9 @@ fun PasswordResetDialog(
     else -> DialogTone.CONFIRM
   }
   val icon = when (state.stage) {
-    PasswordResetStage.ERROR -> IosIcons.ErrorOutline
-    PasswordResetStage.DONE -> IosIcons.CheckCircle
-    else -> IosIcons.LockReset
+    PasswordResetStage.ERROR -> Icons.Rounded.ErrorOutline
+    PasswordResetStage.DONE -> Icons.Rounded.CheckCircle
+    else -> Icons.Rounded.LockReset
   }
 
   SarimGlassDialogShell(
@@ -181,7 +191,7 @@ fun PasswordResetDialog(
               horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
               Icon(
-                imageVector = IosIcons.AlternateEmail,
+                imageVector = Icons.Rounded.AlternateEmail,
                 contentDescription = null,
                 tint = palette.green,
                 modifier = Modifier.size(18.dp),
@@ -208,7 +218,7 @@ fun PasswordResetDialog(
           onValueChange = { password = it },
           label = "New password",
           placeholder = "At least 6 characters",
-          leadingIcon = IosIcons.Lock,
+          leadingIcon = Icons.Rounded.Lock,
           keyboardType = KeyboardType.Password,
           isPassword = true,
           passwordVisible = visible,
@@ -220,7 +230,7 @@ fun PasswordResetDialog(
                 .testTag("password_reset_toggle"),
             ) {
               Icon(
-                imageVector = if (visible) IosIcons.VisibilityOff else IosIcons.Visibility,
+                imageVector = if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                 contentDescription = if (visible) "Hide password" else "Show password",
                 tint = palette.textMuted,
               )
@@ -234,7 +244,7 @@ fun PasswordResetDialog(
           onValueChange = { confirm = it },
           label = "Confirm new password",
           placeholder = "Repeat the password",
-          leadingIcon = IosIcons.Lock,
+          leadingIcon = Icons.Rounded.Lock,
           keyboardType = KeyboardType.Password,
           isPassword = true,
           passwordVisible = visible,
@@ -270,7 +280,7 @@ fun ForgotPasswordDialog(
 
   SarimGlassDialogShell(
     tone = DialogTone.CONFIRM,
-    icon = IosIcons.Email,
+    icon = Icons.Rounded.Email,
     title = "Reset Password",
     chipLabel = "Email Link",
     subtitle = "Receive a reset link that opens right inside Gull & Zubair",
@@ -336,7 +346,7 @@ fun ForgotPasswordDialog(
       onValueChange = { email = it; inlineError = "" },
       label = "Email address",
       placeholder = "name@example.com",
-      leadingIcon = IosIcons.Email,
+      leadingIcon = Icons.Rounded.Email,
       keyboardType = KeyboardType.Email,
       testTag = "forgot_pwd_email_input",
     )
@@ -367,7 +377,7 @@ fun ForgotPasswordDialog(
             onValueChange = { pastedLink = it; inlineError = "" },
             label = "Paste password reset URL",
             placeholder = "https://.../resetPassword?oobCode=...",
-            leadingIcon = IosIcons.Link,
+            leadingIcon = Icons.Rounded.Link,
             keyboardType = KeyboardType.Uri,
             testTag = "forgot_pwd_paste_input",
           )

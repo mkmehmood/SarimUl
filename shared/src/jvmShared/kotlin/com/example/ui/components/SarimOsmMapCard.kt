@@ -7,6 +7,11 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FitScreen
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -391,7 +396,7 @@ fun SarimOsmMapCard(
             .background(Color(0xFF0F172A).copy(alpha = 0.82f), CircleShape)
             .testTag("osm_zoom_in_btn"),
         ) {
-          Icon(IosIcons.Add, contentDescription = "Zoom in map", tint = Color.White)
+          Icon(Icons.Rounded.Add, contentDescription = "Zoom in map", tint = Color.White)
         }
         IconButton(
           onClick = { zoomLevel = (zoomLevel - 1).coerceAtLeast(4) },
@@ -400,7 +405,7 @@ fun SarimOsmMapCard(
             .background(Color(0xFF0F172A).copy(alpha = 0.82f), CircleShape)
             .testTag("osm_zoom_out_btn"),
         ) {
-          Icon(IosIcons.Remove, contentDescription = "Zoom out map", tint = Color.White)
+          Icon(Icons.Rounded.Remove, contentDescription = "Zoom out map", tint = Color.White)
         }
         IconButton(
           onClick = { fitToPins() },
@@ -409,7 +414,7 @@ fun SarimOsmMapCard(
             .background(Color(0xFF0F172A).copy(alpha = 0.82f), CircleShape)
             .testTag("osm_fit_btn"),
         ) {
-          Icon(IosIcons.FitScreen, contentDescription = "Fit route bounds", tint = palette.cyan)
+          Icon(Icons.Rounded.FitScreen, contentDescription = "Fit route bounds", tint = palette.cyan)
         }
       }
 
@@ -453,7 +458,7 @@ fun SarimOsmMapCard(
               onClick = { showPopup = false },
               modifier = Modifier.size(48.dp),
             ) {
-              Icon(IosIcons.Close, contentDescription = "Close map popup", tint = Color.White, modifier = Modifier.size(16.dp))
+              Icon(Icons.Rounded.Close, contentDescription = "Close map popup", tint = Color.White, modifier = Modifier.size(16.dp))
             }
           }
         }

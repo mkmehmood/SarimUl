@@ -7,6 +7,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
@@ -662,7 +666,7 @@ fun BatchCorrectionScreen(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text("Batch not mixed exactly to the formula?", color = palette.cyan, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-          Icon(if (showActual) IosIcons.ExpandLess else IosIcons.ExpandMore, contentDescription = null, tint = palette.cyan)
+          Icon(if (showActual) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null, tint = palette.cyan)
         }
         AnimatedVisibility(visible = showActual) {
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -7,6 +7,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,7 +31,6 @@ import com.example.data.remote.CloudBackend
 import com.example.data.remote.SyncUser
 import com.example.ui.components.AuthSignInOutcome
 import com.example.ui.components.ForgotPasswordDialog
-import com.example.ui.components.IosIcons
 import com.example.ui.components.SarimCallout
 import com.example.ui.components.SarimLayout
 import com.example.ui.components.SarimPlatformUiHooks
@@ -222,7 +226,7 @@ fun AuthScreen(
             onValueChange = { email = it; onClearAuthError() },
             label = "Email address",
             placeholder = "name@example.com",
-            leadingIcon = IosIcons.Email,
+            leadingIcon = Icons.Rounded.Email,
             keyboardType = KeyboardType.Email,
             testTag = "auth_email",
           )
@@ -232,7 +236,7 @@ fun AuthScreen(
             onValueChange = { password = it; onClearAuthError() },
             label = "Password",
             placeholder = "Enter your password",
-            leadingIcon = IosIcons.Lock,
+            leadingIcon = Icons.Rounded.Lock,
             keyboardType = KeyboardType.Password,
             isPassword = true,
             passwordVisible = passwordVisible,
@@ -242,7 +246,7 @@ fun AuthScreen(
                 modifier = Modifier.minimumInteractiveComponentSize().testTag("auth_toggle_password"),
               ) {
                 Icon(
-                  imageVector = if (passwordVisible) IosIcons.VisibilityOff else IosIcons.Visibility,
+                  imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                   contentDescription = if (passwordVisible) "Hide password" else "Show password",
                   tint = palette.textMuted,
                 )

@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -58,7 +62,7 @@ fun SettingsScreen(
     if (!state.isLockedAccount) {
       SarimFieldLabel("Data & Sync")
       SarimCard(contentPadding = 4.dp) {
-        SettingsRow("SYNC DATA", IosIcons.Sync, palette.green) {
+        SettingsRow("SYNC DATA", Icons.Rounded.Sync, palette.green) {
           viewModel.showDialog(
             AppDialogRequest(
               title = "Sync from Cloud",
@@ -69,19 +73,19 @@ fun SettingsScreen(
           )
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-        SettingsRow("BACKUP & RESTORE", IosIcons.Backup, palette.cyan) { viewModel.openStandalone(StandaloneScreen.BackupRestore) }
+        SettingsRow("BACKUP & RESTORE", Icons.Rounded.Backup, palette.cyan) { viewModel.openStandalone(StandaloneScreen.BackupRestore) }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-        SettingsRow("RECYCLE BIN", IosIcons.DeleteOutline, palette.red) { viewModel.openStandalone(StandaloneScreen.RecycleBin) }
+        SettingsRow("RECYCLE BIN", Icons.Rounded.DeleteOutline, palette.red) { viewModel.openStandalone(StandaloneScreen.RecycleBin) }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-        SettingsRow("DATABASE STRUCTURE", IosIcons.Storage, palette.purple) { viewModel.openStandalone(StandaloneScreen.DatabaseStructure) }
+        SettingsRow("DATABASE STRUCTURE", Icons.Rounded.Storage, palette.purple) { viewModel.openStandalone(StandaloneScreen.DatabaseStructure) }
       }
     }
 
     SarimFieldLabel("Appearance & Device")
     SarimCard(contentPadding = 4.dp) {
-      SettingsRow(state.prefs.themeMode.label, IosIcons.Palette, palette.amber) { viewModel.cycleTheme() }
+      SettingsRow(state.prefs.themeMode.label, Icons.Rounded.Palette, palette.amber) { viewModel.cycleTheme() }
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-      SettingsRow("SOUND & HAPTICS", IosIcons.Vibration, palette.cyan) { viewModel.openStandalone(StandaloneScreen.SoundHaptics) }
+      SettingsRow("SOUND & HAPTICS", Icons.Rounded.Vibration, palette.cyan) { viewModel.openStandalone(StandaloneScreen.SoundHaptics) }
     }
 
     SarimFieldLabel("App Update")
@@ -91,24 +95,24 @@ fun SettingsScreen(
     SarimCard(contentPadding = 4.dp) {
       SettingsRow(
         label = if (state.prefs.fingerprintLockEnabled) "DISABLE FINGERPRINT LOCK" else "ENABLE FINGERPRINT LOCK",
-        icon = IosIcons.Fingerprint,
+        icon = Icons.Rounded.Fingerprint,
         iconColor = palette.green,
       ) { viewModel.toggleFingerprintLock() }
       if (state.isAdmin) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-        SettingsRow("APP ACCOUNTS", IosIcons.ManageAccounts, palette.purple) { viewModel.openStandalone(StandaloneScreen.AppAccounts) }
+        SettingsRow("APP ACCOUNTS", Icons.Rounded.ManageAccounts, palette.purple) { viewModel.openStandalone(StandaloneScreen.AppAccounts) }
       }
     }
 
     if (state.isAdmin) {
       SarimFieldLabel("Business")
       SarimCard(contentPadding = 4.dp) {
-        SettingsRow("STORE MANAGER", IosIcons.Storefront, palette.green) { viewModel.openStandalone(StandaloneScreen.StoreManager) }
+        SettingsRow("STORE MANAGER", Icons.Rounded.Storefront, palette.green) { viewModel.openStandalone(StandaloneScreen.StoreManager) }
       }
 
       SarimFieldLabel("Danger Zone")
       SarimCard(contentPadding = 4.dp, tonalAccent = palette.red) {
-        SettingsRow("CLOSE FINANCIAL YEAR", IosIcons.Warning, palette.red, textColor = palette.red) {
+        SettingsRow("CLOSE FINANCIAL YEAR", Icons.Rounded.Warning, palette.red, textColor = palette.red) {
           viewModel.openStandalone(StandaloneScreen.CloseFinancialYear)
         }
       }
@@ -144,7 +148,7 @@ private fun SettingsRow(
       letterSpacing = 0.5.sp,
       modifier = Modifier.weight(1f),
     )
-    Icon(IosIcons.KeyboardArrowRight, contentDescription = null, tint = palette.textMuted)
+    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = palette.textMuted)
   }
 }
 
@@ -377,7 +381,7 @@ fun BackupRestoreScreen(
       SarimFieldLabel("Restore")
       SarimSecondaryButton(
         text = "Restore from File",
-        icon = IosIcons.FolderOpen,
+        icon = Icons.Rounded.FolderOpen,
         modifier = Modifier.fillMaxWidth(),
         testTag = "backup_restore_btn",
         onClick = pickBackupFile,
@@ -438,7 +442,7 @@ fun RecycleBinScreen(
         }
         SarimDangerButton(
           text = "Empty Bin",
-          icon = IosIcons.DeleteForever,
+          icon = Icons.Rounded.DeleteForever,
           enabled = items.isNotEmpty(),
           modifier = Modifier.weight(1f),
           onClick = {
@@ -612,9 +616,9 @@ fun DatabaseStructureScreen(
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalAlignment = Alignment.CenterVertically,
               ) {
-                Icon(IosIcons.ArrowUpward, contentDescription = "Uploaded", tint = palette.cyan, modifier = Modifier.size(11.dp))
+                Icon(Icons.Rounded.ArrowUpward, contentDescription = "Uploaded", tint = palette.cyan, modifier = Modifier.size(11.dp))
                 Text("${snap.totalUploaded} /", color = palette.cyan, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
-                Icon(IosIcons.ArrowDownward, contentDescription = "Downloaded", tint = palette.cyan, modifier = Modifier.size(11.dp))
+                Icon(Icons.Rounded.ArrowDownward, contentDescription = "Downloaded", tint = palette.cyan, modifier = Modifier.size(11.dp))
                 Text("${snap.totalDownloaded}", color = palette.cyan, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
               }
             }
@@ -627,7 +631,7 @@ fun DatabaseStructureScreen(
           .minimumInteractiveComponentSize()
           .testTag("db_struct_refresh_btn"),
       ) {
-        Icon(IosIcons.Refresh, contentDescription = "Refresh structure and cloud diagnostics", tint = palette.cyan)
+        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh structure and cloud diagnostics", tint = palette.cyan)
       }
     }
 
@@ -769,7 +773,7 @@ fun DatabaseStructureScreen(
           )
           SarimDangerButton(
             text = "Deduplicate All Data",
-            icon = IosIcons.DeleteSweep,
+            icon = Icons.Rounded.DeleteSweep,
             modifier = Modifier.fillMaxWidth(),
             onClick = {
               viewModel.showDialog(
@@ -851,13 +855,13 @@ fun DatabaseStructureScreen(
                 verticalArrangement = Arrangement.Center,
                 itemVerticalAlignment = Alignment.CenterVertically,
               ) {
-                Icon(IosIcons.ArrowUpward, contentDescription = "Uploaded", tint = palette.textMuted, modifier = Modifier.size(13.dp))
+                Icon(Icons.Rounded.ArrowUpward, contentDescription = "Uploaded", tint = palette.textMuted, modifier = Modifier.size(13.dp))
                 Text(
                   text = "${col.uploadedCount} /",
                   color = palette.textMuted,
                   style = TabularNumberStyle.copy(fontSize = 11.5.sp),
                 )
-                Icon(IosIcons.ArrowDownward, contentDescription = "Downloaded", tint = palette.textMuted, modifier = Modifier.size(13.dp))
+                Icon(Icons.Rounded.ArrowDownward, contentDescription = "Downloaded", tint = palette.textMuted, modifier = Modifier.size(13.dp))
                 Text(
                   text = "${col.downloadedCount} · Dirty: ${col.dirtyUuidCount} · Syncs: ${col.syncCount} · Last: ${if (col.lastSyncMs > 0L) SarimFormat.formatTime(col.lastSyncMs) else "Never"}",
                   color = palette.textMuted,
@@ -870,7 +874,7 @@ fun DatabaseStructureScreen(
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 Text(col.sqliteKey, color = palette.cyan, fontSize = 11.sp, fontFamily = JetBrainsMonoFontFamily)
-                Icon(IosIcons.ArrowForward, contentDescription = "maps to", tint = palette.cyan, modifier = Modifier.size(12.dp))
+                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "maps to", tint = palette.cyan, modifier = Modifier.size(12.dp))
                 Text(col.jsVar, color = palette.cyan, fontSize = 11.sp, fontFamily = JetBrainsMonoFontFamily)
               }
               if (col.description.isNotBlank()) {
@@ -963,7 +967,7 @@ fun DatabaseStructureScreen(
                         verticalAlignment = Alignment.CenterVertically,
                       ) {
                         Text(sqliteK, color = palette.purple, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
-                        Icon(IosIcons.ArrowForward, contentDescription = "maps to", tint = palette.purple, modifier = Modifier.size(11.dp))
+                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "maps to", tint = palette.purple, modifier = Modifier.size(11.dp))
                         Text(fsK, color = palette.purple, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
                       }
                     }
@@ -1090,7 +1094,7 @@ fun DatabaseStructureScreen(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Icon(IosIcons.AccountTree, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(17.dp))
+          Icon(Icons.Rounded.AccountTree, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(17.dp))
           Text("Firestore Schema Tree", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
         }
         val schemaNodes = remember {
@@ -1118,7 +1122,7 @@ fun DatabaseStructureScreen(
             ) {
               if (depth > 0) {
                 Icon(
-                  imageVector = IosIcons.SubdirectoryArrowRight,
+                  imageVector = Icons.Rounded.SubdirectoryArrowRight,
                   contentDescription = null,
                   tint = palette.textMuted,
                   modifier = Modifier.padding(top = 2.dp).size(13.dp),
