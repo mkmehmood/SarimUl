@@ -20,7 +20,8 @@ class AndroidUpdatePlatform(private val context: Context) : UpdatePlatform {
   override val assetName: String =
     if (BuildConfig.DEBUG) "GullZubair-Sarim-debug.apk" else "GullZubair-Sarim-release.apk"
   override val checksumsName: String = "SHA256SUMS.txt"
-  override val cacheDir: File = context.cacheDir
+  // filesDir, not cacheDir: Android empties cache folders when storage is low, which killed downloads half way.
+  override val cacheDir: File = context.filesDir
 
   /** Read-only token for a private repository (GitHub secret UPDATE_READ_TOKEN), empty for a public one. */
   override val authToken: String? = BuildConfig.UPDATE_TOKEN.takeIf { it.isNotBlank() }
