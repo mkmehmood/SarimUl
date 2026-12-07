@@ -448,6 +448,8 @@ fun BatchCorrectionScreen(
   // The batch was mixed with the selected (base) formula. A typed per-unit amount overrides the base one for
   // this correction; the biggest untyped ingredient adjusts itself to keep the formula's weight per unit.
   val newPerUnitText = remember { mutableStateMapOf<String, String>() }
+  // Ingredients picked to adjust automatically. Empty = the biggest ingredient left blank adjusts.
+  val autoIds = remember { mutableStateListOf<String>() }
 
   val scrollState = rememberScrollState()
   val scope = rememberCoroutineScope()
@@ -474,6 +476,8 @@ fun BatchCorrectionScreen(
       if (key.isNotBlank()) actualAmounts[key] = SarimMixCalcRecords.text(m["v"])
     }
     showActual = actualAmounts.isNotEmpty()
+    autoIds.clear()
+    (d["auto"] as? List<*>).orEmpty().forEach { id -> id?.toString()?.takeIf { it.isNotBlank() }?.let { autoIds.add(it) } }
     newPerUnitText.clear()
     (d["newPerUnit"] as? List<*>).orEmpty().forEach { r ->
       val m = r as? Map<*, *> ?: return@forEach
@@ -501,18 +505,19 @@ fun BatchCorrectionScreen(
   val actualParsed = ings.mapNotNull { i ->
     SarimFormat.parseSafeDouble(actualAmounts[i.id].orEmpty())?.let { i.id to it }
   }.toMap()
+  val autoSet = autoIds.filter { id -> ings.any { it.id == id } }.toSet()
   val newPerUnitParsed = ings.mapNotNull { i ->
-    SarimFormat.parseSafeDouble(newPerUnitText[i.id].orEmpty())?.let { i.id to it }
+    if (i.id in autoSet) null else SarimFormat.parseSafeDouble(newPerUnitText[i.id].orEmpty())?.let { i.id to it }
   }.toMap()
   val plan = SarimFormulaEngine.planUpgrade(
-    ings, originalVal, usedVal, actualParsed, newPerUnitParsed,
+    ings, originalVal, usedVal, actualParsed, newPerUnitParsed, autoSet,
     amountFactor = if (unit == "g") 1000.0 else 1.0,
   )
   val remainingShown = if ((originalVal ?: 0.0) > 0.0) maxOf(0.0, (originalVal ?: 0.0) - usedVal) else 0.0
   val savedList = remember(allCalcs, selectedFormula) {
     allCalcs.filter { it.kind == SarimMixCalcRecords.KIND_FIX && (selectedFormula == null || it.formulaId == selectedFormula.id) }
   }
-  fun clearEdits() { actualAmounts.clear(); newPerUnitText.clear() }
+  fun clearEdits() { actualAmounts.clear(); newPerUnitText.clear(); autoIds.clear() }
   val divider = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
 
   Column(
@@ -584,11 +589,13 @@ fun BatchCorrectionScreen(
         HorizontalDivider(color = divider)
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
           Text("NEW FORMULA", color = palette.textMuted, fontSize = 10.5.sp, letterSpacing = 0.8.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-          Text("kg per unit", color = palette.textMuted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(128.dp))
+          Text("kg per unit", color = palette.textMuted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(112.dp))
+          Spacer(Modifier.width(8.dp + 60.dp))
         }
         ings.forEach { ing ->
           val row = plan.rows.firstOrNull { it.id == ing.id }
           val isAuto = row?.isAuto == true
+          val picked = ing.id in autoSet
           Row(
             modifier = Modifier.fillMaxWidth().testTag("bfIngRow_${ing.id}"),
             verticalAlignment = Alignment.CenterVertically,
@@ -603,13 +610,29 @@ fun BatchCorrectionScreen(
               )
             }
             SarimTextField(
-              value = newPerUnitText[ing.id].orEmpty(),
+              value = if (picked) SarimFormat.formatQty(row?.newPerUnit ?: ing.quantity, 3) else newPerUnitText[ing.id].orEmpty(),
               onValueChange = { newPerUnitText[ing.id] = it },
               label = "",
               placeholder = SarimFormat.formatQty(row?.newPerUnit ?: ing.quantity, 3),
+              readOnly = picked,
+              dashedReadOnly = picked,
               keyboardType = KeyboardType.Decimal,
-              modifier = Modifier.width(128.dp),
+              modifier = Modifier.width(112.dp),
               testTag = "bfPerUnit_${ing.id}",
+            )
+            Text(
+              "Auto",
+              color = if (picked) palette.cyan else palette.textMuted,
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Bold,
+              textAlign = TextAlign.Center,
+              modifier = Modifier
+                .width(60.dp)
+                .clip(RoundedCornerShape(50))
+                .background((if (picked) palette.cyan else palette.textMuted).copy(alpha = 0.14f))
+                .clickable { if (picked) autoIds.remove(ing.id) else autoIds.add(ing.id) }
+                .padding(vertical = 8.dp)
+                .testTag("bfAuto_${ing.id}"),
             )
           }
         }
@@ -625,8 +648,8 @@ fun BatchCorrectionScreen(
           }
           Text(
             if (plan.overflowPerUnit > 0.0)
-              "The typed amounts are ${SarimFormat.formatQty(plan.overflowPerUnit, 3)} kg per unit over the formula weight, so the automatic ingredient drops to 0."
-            else "Type the new amount only where it changes. The biggest ingredient you leave blank adjusts to keep the weight per unit.",
+              "The typed amounts are ${SarimFormat.formatQty(plan.overflowPerUnit, 3)} kg per unit over the formula weight, so the automatic ingredients drop to 0."
+            else "Type the new amount where it changes. Tap Auto on the ingredients that should adjust to keep the weight per unit; with none picked, the biggest one left blank adjusts.",
             color = if (plan.overflowPerUnit > 0.0) palette.red else palette.textMuted,
             fontSize = 11.sp,
           )
@@ -743,6 +766,7 @@ fun BatchCorrectionScreen(
                 },
                 "newPerUnit" to newPerUnitParsed.map { (k, v) -> linkedMapOf<String, Any?>("i" to k, "v" to SarimMixCalcRecords.round6(v)) },
                 "units" to SarimMixCalcRecords.round6(plan.units),
+                "auto" to autoSet.toList(),
                 "binding" to plan.rows.firstOrNull { it.isBinding }?.name,
               )
               viewModel.launchSafely(

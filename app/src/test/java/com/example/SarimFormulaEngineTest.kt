@@ -240,6 +240,30 @@ class SarimFormulaEngineTest {
     near(r.units, r.unitsBefore, 1e-9)
   }
 
+  @Test fun aPickedIngredientAbsorbsTheDifferenceInsteadOfTheBiggest() {
+    val r = E.planUpgrade(baseFormula, 70.0, 0.0, newPerUnit = upgrade, autoIds = setOf("tobacco"))
+    near(r.newUnitWeight, 3.002)
+    near(r.rows.first { it.id == "tobacco" }.newPerUnit, 0.7 - 0.05)
+    near(r.rows.first { it.id == "caco3" }.newPerUnit, 1.89)
+    assertTrue(r.rows.first { it.id == "tobacco" }.isAuto)
+    assertTrue(r.rows.none { it.id == "caco3" && it.isAuto })
+  }
+
+  @Test fun severalPickedIngredientsShareTheDifferenceByTheirOldAmounts() {
+    val r = E.planUpgrade(baseFormula, 70.0, 0.0, newPerUnit = upgrade, autoIds = setOf("caco3", "tobacco"))
+    near(r.newUnitWeight, 3.002)
+    val c = r.rows.first { it.id == "caco3" }
+    val t = r.rows.first { it.id == "tobacco" }
+    near(c.newPerUnit / 1.89, t.newPerUnit / 0.7)
+    near(c.newPerUnit + t.newPerUnit, 1.89 + 0.7 - 0.05)
+    assertTrue(r.rows.all { it.add >= 0.0 })
+  }
+
+  @Test fun aPickedIngredientIgnoresAnythingTypedForIt() {
+    val r = E.planUpgrade(baseFormula, 70.0, 0.0, newPerUnit = upgrade + ("caco3" to 0.1), autoIds = setOf("caco3"))
+    near(r.rows.first { it.id == "caco3" }.newPerUnit, 1.84)
+  }
+
   @Test fun typingEveryIngredientLeavesNoAutoIngredient() {
     val all = baseFormula.associate { it.id to it.quantity }
     val r = E.planUpgrade(baseFormula, 70.0, 0.0, newPerUnit = all + ("taman" to 0.3))

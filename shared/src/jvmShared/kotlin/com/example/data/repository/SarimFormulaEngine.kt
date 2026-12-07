@@ -325,8 +325,8 @@ object SarimFormulaEngine {
    * Upgrade a part-used batch to a changed formula without removing anything from it.
    *
    * The batch was mixed with the base formula [ings]. Ingredients typed in [newPerUnit] take their new
-   * per-unit amount; every other ingredient keeps its old amount except the biggest one, which absorbs the
-   * difference so the formula keeps its weight per unit (0.27 to 0.3 and 0.13 to 0.15 pulls calcium
+   * per-unit amount; every other ingredient keeps its old amount except the automatic ones ([autoIds], or the
+   * biggest untyped one when none is picked), which share the difference so the formula keeps its weight per unit (0.27 to 0.3 and 0.13 to 0.15 pulls calcium
    * carbonate from 1.89 to 1.84).
    *
    * Nothing can be taken out, so the batch can only grow to the size where no ingredient is over:
@@ -341,6 +341,7 @@ object SarimFormulaEngine {
     used: Double?,
     actual: Map<String, Double> = emptyMap(),
     newPerUnit: Map<String, Double> = emptyMap(),
+    autoIds: Set<String> = emptySet(),
     amountFactor: Double = 1.0,
   ): UpgradePlan {
     val uw = unitWeight(ings)
@@ -356,14 +357,21 @@ object SarimFormulaEngine {
       if (actualTotal > 0.0) (num(actual[i.id]) / actualTotal) * remaining else (i.quantity / uw) * remaining
     }
 
-    // New per-unit amounts: typed ones as given, the biggest untyped one absorbs the difference.
+    // New per-unit amounts. Typed ingredients take what was typed. The automatic ingredients (picked ones, or
+    // the biggest untyped one when none is picked) share what is left of the formula weight, in proportion to
+    // their old amounts, so the formula keeps its weight per unit.
     val typed = ings.map { i -> newPerUnit[i.id]?.takeIf { it.isFinite() && it >= 0.0 } }
-    val autoIdx = ings.indices.filter { typed[it] == null }.maxByOrNull { ings[it].quantity }
-    val othersSum = ings.indices.filter { it != autoIdx }.sumOf { typed[it] ?: ings[it].quantity }
+    val picked = ings.indices.filter { ings[it].id in autoIds }
+    val autoIdx: Set<Int> = when {
+      picked.isNotEmpty() -> picked.toSet()
+      else -> setOfNotNull(ings.indices.filter { typed[it] == null }.maxByOrNull { ings[it].quantity })
+    }
+    val othersSum = ings.indices.filter { it !in autoIdx }.sumOf { typed[it] ?: ings[it].quantity }
+    val autoBase = autoIdx.sumOf { ings[it].quantity }
     val room = uw - othersSum
     val newPer = ings.mapIndexed { idx, i ->
       when {
-        idx == autoIdx -> maxOf(0.0, room)
+        idx in autoIdx -> if (room > 0.0 && autoBase > 0.0) i.quantity * room / autoBase else 0.0
         else -> typed[idx] ?: i.quantity
       }
     }
@@ -385,7 +393,7 @@ object SarimFormulaEngine {
         add = add,
         finalAmount = present[idx] + add,
         isBinding = idx == bindIdx,
-        isAuto = idx == autoIdx && typed[idx] == null,
+        isAuto = idx in autoIdx,
       )
     }
     return UpgradePlan(
@@ -395,7 +403,7 @@ object SarimFormulaEngine {
       units = units,
       unitWeight = uw,
       newUnitWeight = newPer.sum(),
-      overflowPerUnit = if (autoIdx != null && room < 0.0) -room else 0.0,
+      overflowPerUnit = if (autoIdx.isNotEmpty() && room < 0.0) -room else 0.0,
       rows = rows,
       addTotal = rows.sumOf { it.add },
       finalTotal = rows.sumOf { it.finalAmount },
