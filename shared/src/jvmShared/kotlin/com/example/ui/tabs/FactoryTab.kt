@@ -65,7 +65,7 @@ private fun FormulaChoice(
   val palette = LocalSarimPalette.current
   when {
     options.isEmpty() || selected == null -> Text("No formula", color = palette.textMuted, fontSize = 13.sp)
-    options.size == 1 -> Text(options.first().name, color = palette.green, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+    options.size == 1 -> Text(options.first().name, color = palette.accentText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
     else -> SarimToggleGroup(
       options = options,
       selected = selected,
@@ -232,7 +232,7 @@ fun FactoryTab(
             } else {
               Text(
                 "${selectedFormula.name} Formula ($previewUnits ${if (previewUnits == 1) "Unit" else "Units"})",
-                color = palette.green,
+                color = palette.accentText,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp,
               )

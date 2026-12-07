@@ -493,7 +493,7 @@ fun StoreManagerScreen(
     SarimCard {
       Text(
         text = if (editingStoreKey == null) "New Store" else storeName.uppercase(),
-        color = palette.green,
+        color = palette.accentText,
         fontWeight = FontWeight.Bold,
         fontSize = 15.5.sp,
         modifier = Modifier.testTag("store_form_heading"),

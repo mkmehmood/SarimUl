@@ -918,7 +918,7 @@ fun CalculatorTab(
           if (commLines.isNotEmpty()) {
             SarimCollapsibleDropdownSection(
               title = "COMMISSION BREAKDOWN",
-              accentColor = palette.green,
+              accentColor = palette.accent,
               countText = "${commLines.size}",
             ) {
               commLines.forEach {

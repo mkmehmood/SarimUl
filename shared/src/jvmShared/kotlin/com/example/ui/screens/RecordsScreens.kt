@@ -110,10 +110,10 @@ fun AddEntityScreen(
             if (photoRenderer != null && photoModel != null) {
               photoRenderer.Image(photoModel, "Entity photo", Modifier.fillMaxSize())
             } else {
-              Text(SarimFormat.initials(name.ifBlank { "EN" }), color = palette.green, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+              Text(SarimFormat.initials(name.ifBlank { "EN" }), color = palette.accentText, fontWeight = FontWeight.Bold, fontSize = 20.sp)
             }
           } else {
-            Text(SarimFormat.initials(name.ifBlank { "EN" }), color = palette.green, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Text(SarimFormat.initials(name.ifBlank { "EN" }), color = palette.accentText, fontWeight = FontWeight.Bold, fontSize = 20.sp)
           }
         }
         Column(modifier = Modifier.weight(1f)) {

@@ -191,7 +191,7 @@ fun CustomerDetailsScreen(
                 index = 1,
                 count = 2,
                 leadingIcon = Icons.Outlined.PictureAsPdf,
-                iconTint = palette.green,
+                iconTint = palette.accentText,
                 testTag = "customer_menu_pdf",
                 onClick = {
                   menuExpanded = false
@@ -627,7 +627,7 @@ fun CustomerEditScreen(
               contentScale = ContentScale.Crop,
             )
           } else {
-            Text(SarimFormat.initials(name.ifBlank { "CU" }), color = palette.green, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Text(SarimFormat.initials(name.ifBlank { "CU" }), color = palette.accentText, fontWeight = FontWeight.Bold, fontSize = 20.sp)
           }
         }
         Column(modifier = Modifier.weight(1f)) {

@@ -160,7 +160,7 @@ fun PasswordResetDialog(
           CircularProgressIndicator(
             modifier = Modifier.size(22.dp),
             strokeWidth = 2.4.dp,
-            color = palette.green,
+            color = palette.accent,
           )
           Text("Checking your reset link…", color = palette.textMuted, fontSize = 14.sp)
         }
@@ -193,7 +193,7 @@ fun PasswordResetDialog(
               Icon(
                 imageVector = Icons.Outlined.AlternateEmail,
                 contentDescription = null,
-                tint = palette.green,
+                tint = palette.accentText,
                 modifier = Modifier.size(18.dp),
               )
               Text(
@@ -366,7 +366,7 @@ fun ForgotPasswordDialog(
         ) {
           Text(
             text = if (showPasteLink) "Hide reset link field" else "Already have a reset link from email? Paste link",
-            color = palette.green,
+            color = palette.accentText,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
           )

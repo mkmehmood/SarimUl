@@ -170,7 +170,7 @@ fun CustomCalendarDialog(
           }
           Text(
             text = headerLabel,
-            color = palette.green,
+            color = palette.accentText,
             fontWeight = FontWeight.Bold,
             fontSize = 15.5.sp,
             modifier = Modifier
@@ -267,7 +267,7 @@ fun CustomCalendarDialog(
                 val isCur = mIdx == displayMonth
                 Surface(
                   shape = RoundedCornerShape(16.dp),
-                  color = if (isCur) palette.green.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                  color = if (isCur) palette.accent.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh,
                   modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(RoundedCornerShape(16.dp))
@@ -277,7 +277,7 @@ fun CustomCalendarDialog(
                     },
                 ) {
                   Box(Modifier.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                    Text(monthShortNames[mIdx], color = if (isCur) palette.green else palette.textPrimary, fontWeight = FontWeight.SemiBold)
+                    Text(monthShortNames[mIdx], color = if (isCur) palette.accentText else palette.textPrimary, fontWeight = FontWeight.SemiBold)
                   }
                 }
               }
@@ -296,7 +296,7 @@ fun CustomCalendarDialog(
                 val isCur = yr == displayYear
                 Surface(
                   shape = RoundedCornerShape(16.dp),
-                  color = if (isCur) palette.green.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                  color = if (isCur) palette.accent.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh,
                   modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(RoundedCornerShape(16.dp))
@@ -306,7 +306,7 @@ fun CustomCalendarDialog(
                     },
                 ) {
                   Box(Modifier.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                    Text(yr.toString(), color = if (isCur) palette.green else palette.textPrimary, fontWeight = FontWeight.SemiBold)
+                    Text(yr.toString(), color = if (isCur) palette.accentText else palette.textPrimary, fontWeight = FontWeight.SemiBold)
                   }
                 }
               }

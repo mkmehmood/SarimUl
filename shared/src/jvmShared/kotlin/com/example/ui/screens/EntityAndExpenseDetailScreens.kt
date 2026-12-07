@@ -242,7 +242,7 @@ fun EntityDetailsScreen(
                 index = 1,
                 count = 2,
                 leadingIcon = Icons.Outlined.PictureAsPdf,
-                iconTint = palette.green,
+                iconTint = palette.accentText,
                 testTag = "entity_menu_pdf",
                 onClick = {
                   menuExpanded = false
@@ -651,7 +651,7 @@ fun ExpenseDetailsScreen(
                 index = 0,
                 count = menuCount,
                 leadingIcon = Icons.Outlined.PictureAsPdf,
-                iconTint = palette.green,
+                iconTint = palette.accentText,
                 testTag = "expense_export_pdf_btn",
                 onClick = {
                   menuExpanded = false

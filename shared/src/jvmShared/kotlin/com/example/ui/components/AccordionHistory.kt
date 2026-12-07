@@ -326,7 +326,7 @@ private fun HistoryChevron(open: Boolean, modifier: Modifier = Modifier) {
     label = "historyChevronCorner",
   )
   val bg by animateColorAsState(
-    targetValue = if (open) palette.green.copy(alpha = 0.18f) else scheme.surfaceContainerHighest,
+    targetValue = if (open) palette.accent.copy(alpha = 0.18f) else scheme.surfaceContainerHighest,
     label = "historyChevronBg",
   )
   Box(
@@ -336,7 +336,7 @@ private fun HistoryChevron(open: Boolean, modifier: Modifier = Modifier) {
     Icon(
       imageVector = Icons.Outlined.ExpandMore,
       contentDescription = null,
-      tint = if (open) palette.green else palette.textMuted,
+      tint = if (open) palette.accentText else palette.textMuted,
       modifier = Modifier.size(20.dp).rotate(rot),
     )
   }
@@ -435,7 +435,7 @@ private fun LedgerGroupHeader(name: String, count: String, sum: String, open: Bo
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
   val headerBg by animateColorAsState(
-    targetValue = if (open) lerp(scheme.surfaceContainerHigh, palette.green, 0.10f) else scheme.surfaceContainerLow,
+    targetValue = if (open) lerp(scheme.surfaceContainerHigh, palette.accent, 0.10f) else scheme.surfaceContainerLow,
     label = "ledgerGroupBg",
   )
   val source = remember { MutableInteractionSource() }
@@ -461,7 +461,7 @@ private fun LedgerGroupHeader(name: String, count: String, sum: String, open: Bo
       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(name, color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-          HistoryStatusBadge(count, if (open) palette.green else palette.textMuted)
+          HistoryStatusBadge(count, if (open) palette.accentText else palette.textMuted)
         }
         if (sum.isNotBlank()) {
           Text(sum, color = palette.textMuted, fontSize = 11.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)

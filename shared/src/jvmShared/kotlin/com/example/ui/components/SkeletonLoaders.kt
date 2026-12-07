@@ -44,7 +44,7 @@ fun rememberSkeletonShimmerBrush(): Brush {
     colors = listOf(
       palette.surfaceElevated,
       palette.border.copy(alpha = 0.78f),
-      palette.green.copy(alpha = 0.16f),
+      palette.accent.copy(alpha = 0.16f),
       palette.border.copy(alpha = 0.78f),
       palette.surfaceElevated,
     ),
@@ -120,7 +120,7 @@ fun LedgerSkeletonContent(
     )
 
     // Wide Summary Card Skeleton (combines hero + summary tiles without nested cards)
-    SarimCard(tonalAccent = palette.green) {
+    SarimCard(tonalAccent = palette.accent) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,

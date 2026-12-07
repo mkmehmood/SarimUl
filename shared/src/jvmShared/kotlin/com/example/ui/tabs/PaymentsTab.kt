@@ -633,7 +633,7 @@ fun PaymentsTab(
         }
         val salesTabCash = windowedCash.salesCash + windowedCash.collectionsCash - windowedCash.moneyOutCash
 
-        SarimCard(tonalAccent = palette.green) {
+        SarimCard(tonalAccent = palette.accent) {
           Text("ECONOMIC HEALTH DASHBOARD", color = palette.green, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp)
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -831,7 +831,7 @@ fun PaymentsTab(
 
           fun phoneDetail(phone: String) = RecordDetail(
             text = phone,
-            color = palette.green,
+            color = palette.accentText,
             underline = true,
             onClick = {
               runCatching {

@@ -82,7 +82,7 @@ fun SarimMenuItem(
 ) {
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
-  val accentColor = accent ?: palette.green
+  val accentColor = accent ?: palette.accent
   val source = remember { MutableInteractionSource() }
   val pressed by source.collectIsPressedAsState()
   val outer = SarimMenuDefaults.OuterCorner

@@ -1110,7 +1110,7 @@ private fun ProdPhotoMarkBox(marked: Boolean, onToggle: () -> Unit, onHoldShare:
   val progress = remember { Animatable(0f) }
   val currentToggle by rememberUpdatedState(onToggle)
   val currentHold by rememberUpdatedState(onHoldShare)
-  val ring = palette.green
+  val ring = palette.accent
   val track = palette.textMuted.copy(alpha = 0.5f)
   Box(
     modifier = Modifier

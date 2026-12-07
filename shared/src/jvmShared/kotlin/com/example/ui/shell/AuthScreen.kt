@@ -111,7 +111,7 @@ fun AuthScreen(
     Canvas(modifier = Modifier.fillMaxSize()) {
       drawCircle(
         brush = Brush.radialGradient(
-          listOf(palette.green.copy(alpha = 0.22f), Color.Transparent),
+          listOf(palette.accent.copy(alpha = 0.22f), Color.Transparent),
           center = Offset(size.width * (0.2f + orbShift * 0.25f), size.height * 0.16f),
           radius = size.width * 0.6f,
         ),
@@ -182,7 +182,7 @@ fun AuthScreen(
       Spacer(Modifier.height(4.dp))
       Text(
         text = "NASWAR DEALERS",
-        color = palette.green,
+        color = palette.accentText,
         fontSize = 11.5.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 2.2.sp,

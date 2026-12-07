@@ -141,7 +141,7 @@ fun DailyLedgerScreen(
         verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
       ) {
         // Card 1: Cash In Hand Hero + Flow Summary
-        SarimCard(tonalAccent = palette.green) {
+        SarimCard(tonalAccent = palette.accent) {
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

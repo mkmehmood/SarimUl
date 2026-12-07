@@ -611,7 +611,7 @@ fun RepSalesTab(
                 listOf(
                   RecordDetail(
                     text = c.phone,
-                    color = palette.green,
+                    color = palette.accentText,
                     underline = true,
                     onClick = {
                       runCatching {

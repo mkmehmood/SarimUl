@@ -1168,7 +1168,7 @@ fun SoundHapticsScreen(
         onButtonClick = { hapticStatus = viewModel.platform.triggerHapticTest(state.prefs.hapticIntensity) },
         selectedLabel = state.prefs.hapticIntensity.label,
         selectedDescription = state.prefs.hapticIntensity.description,
-        accentColor = palette.green,
+        accentColor = palette.accent,
         expanded = hapticMenu,
         onExpandedChange = { hapticMenu = it },
         options = HapticIntensity.entries.map { it.label to it.description },

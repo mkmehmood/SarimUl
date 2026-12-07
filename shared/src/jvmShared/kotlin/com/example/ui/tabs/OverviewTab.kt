@@ -133,7 +133,7 @@ fun OverviewTab(
       val netCash = snap.cashIn - snap.cashOut
       val netCashWave = monthly.map { it.cashIn - it.cashOut }
 
-      SarimCard(tonalAccent = palette.green) {
+      SarimCard(tonalAccent = palette.accent) {
         Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
           KpiWaveTile(
             title = "Net profit",

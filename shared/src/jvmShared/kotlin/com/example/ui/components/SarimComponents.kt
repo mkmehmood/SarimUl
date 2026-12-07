@@ -65,7 +65,7 @@ fun ShimmerHeading(
   tint: Color? = null,
 ) {
   val palette = LocalSarimPalette.current
-  val baseColor = tint ?: palette.green
+  val baseColor = tint ?: palette.accentText
   val infiniteTransition = rememberInfiniteTransition(label = "shimmer")
   val shift by infiniteTransition.animateFloat(
     initialValue = -200f,
