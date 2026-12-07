@@ -250,7 +250,7 @@ class SarimOwnActionBatcher(
   private val posted = ArrayDeque<Long>()
   private var firstQueuedAt = 0L
   private var pendingTimer: AutoCloseable? = null
-  private var lastExplicitAt = Long.MIN_VALUE
+  private var lastExplicitAt: Long? = null
 
   fun notifyStatus(message: String, target: NotificationTarget? = null) {
     val clean = message.trim()
@@ -260,7 +260,10 @@ class SarimOwnActionBatcher(
   }
 
   /** Web: an explaining event notification already told the story, so the generic toast adds nothing (6 s window). */
-  private fun explainedRecently(): Boolean = synchronized(lock) { clockMs() - lastExplicitAt < EXPLICIT_SUPPRESS_MS }
+  private fun explainedRecently(): Boolean = synchronized(lock) {
+    val at = lastExplicitAt
+    at != null && clockMs() - at < EXPLICIT_SUPPRESS_MS
+  }
 
   /**
    * Web `sendDeviceNotification` event for a transaction saved on this device ("Sale recorded", "Payment updated").
