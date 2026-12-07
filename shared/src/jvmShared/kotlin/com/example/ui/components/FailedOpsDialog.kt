@@ -11,7 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,7 +36,7 @@ fun FailedOpsDialog(ops: List<FailedOp>, viewModel: SarimViewModel) {
 
   SarimGlassDialogShell(
     tone = DialogTone.ERROR,
-    icon = Icons.Rounded.CloudOff,
+    icon = Icons.Outlined.CloudOff,
     title = "Failed Uploads",
     chipLabel = "${ops.size} Failed",
     subtitle = "These operations exhausted all ${FailedOpsQueue.MAX_RETRIES} retry attempts. Retry to re-attempt upload, or dismiss to discard.",

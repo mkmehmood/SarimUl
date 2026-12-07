@@ -16,11 +16,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Inbox
-import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -65,7 +65,7 @@ fun ShimmerHeading(
   tint: Color? = null,
 ) {
   val palette = LocalSarimPalette.current
-  val baseColor = tint ?: palette.green
+  val baseColor = tint ?: palette.accentText
   val infiniteTransition = rememberInfiniteTransition(label = "shimmer")
   val shift by infiniteTransition.animateFloat(
     initialValue = -200f,
@@ -104,8 +104,8 @@ object SarimLayout {
   val ScreenVertical = 8.dp
   val ScreenPadding = PaddingValues(horizontal = ScreenHorizontal, vertical = ScreenVertical)
   val SectionGap = 10.dp
-  val CardCorner = 14.dp
-  val CardHorizontalPadding = 12.dp
+  val CardCorner = 26.dp
+  val CardHorizontalPadding = 14.dp
 }
 
 /** Height of the translucent top bar that content scrolls underneath; 0.dp when the bar is not an overlay. */
@@ -131,12 +131,16 @@ fun SarimCard(
 ) {
   val scheme = MaterialTheme.colorScheme
   val resolvedColor = containerColor ?: sarimTonalSurface(scheme.surfaceContainer, tonalAccent, 0.10f)
+  val palette = LocalSarimPalette.current
+  // Soft-UI card: a faint "glass" highlight edge and (light theme) a gentle drop shadow, like the reference.
+  val glassEdge = if (palette.isDark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.95f)
   Surface(
     modifier = modifier.fillMaxWidth(),
     shape = RoundedCornerShape(SarimLayout.CardCorner),
     color = resolvedColor,
-    border = borderColor?.let { BorderStroke(1.5.dp, it) },
+    border = borderColor?.let { BorderStroke(1.5.dp, it) } ?: BorderStroke(1.dp, glassEdge),
     tonalElevation = 0.dp,
+    shadowElevation = if (palette.isDark) 0.dp else 3.dp,
   ) {
     Column(
       modifier = Modifier.padding(horizontal = contentPadding, vertical = contentPadding),
@@ -192,7 +196,7 @@ fun <T> SarimToggleGroup(
     ) {
       options.forEach { opt ->
         val isSelected = opt == selected
-        val accent = colorOf?.invoke(opt) ?: palette.green
+        val accent = colorOf?.invoke(opt) ?: palette.accent
         val trailingIcon = trailingIconOf?.invoke(opt)
         val source = remember { MutableInteractionSource() }
         val (scale, corner) = rememberExpressivePress(source, restCorner = 24.dp, pressedCorner = 14.dp)
@@ -718,6 +722,7 @@ fun SarimPrimaryButton(
   testTag: String = "primary_button",
 ) {
   val scheme = MaterialTheme.colorScheme
+  val palette = LocalSarimPalette.current
   val source = remember { MutableInteractionSource() }
   val (scale, corner) = rememberExpressivePress(source, restCorner = SarimButtonDefaults.CornerRadius, pressedCorner = 12.dp)
   val shape = RoundedCornerShape(corner)
@@ -727,7 +732,7 @@ fun SarimPrimaryButton(
       .height(SarimButtonDefaults.Height)
       .graphicsLayer { scaleX = scale; scaleY = scale }
       .clip(shape)
-      .background(if (enabled) scheme.primary else scheme.onSurface.copy(alpha = 0.12f), shape)
+      .background(if (enabled) palette.accent else scheme.onSurface.copy(alpha = 0.12f), shape)
       .testTag(testTag)
       .clickable(
         interactionSource = source,
@@ -739,7 +744,7 @@ fun SarimPrimaryButton(
   ) {
     Text(
       text = text,
-      color = if (enabled) scheme.onPrimary else scheme.onSurface.copy(alpha = 0.38f),
+      color = if (enabled) palette.onAccent else scheme.onSurface.copy(alpha = 0.38f),
       fontWeight = FontWeight.Bold,
       fontSize = SarimButtonDefaults.TextSize,
       maxLines = 1,
@@ -908,7 +913,7 @@ fun SarimCallout(
   text: String,
   toneColor: Color,
   modifier: Modifier = Modifier,
-  icon: ImageVector? = Icons.Rounded.Warning,
+  icon: ImageVector? = Icons.Outlined.Warning,
 ) {
   val palette = LocalSarimPalette.current
   val tint = toneColor.copy(alpha = 0.10f)
@@ -993,7 +998,7 @@ fun SarimEmptyState(
     ) {
       Box(contentAlignment = Alignment.Center) {
         Icon(
-          imageVector = Icons.Rounded.Inbox,
+          imageVector = Icons.Outlined.Inbox,
           contentDescription = null,
           tint = palette.textMuted,
           modifier = Modifier.size(18.dp),

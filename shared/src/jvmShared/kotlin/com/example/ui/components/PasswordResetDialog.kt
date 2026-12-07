@@ -9,15 +9,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AlternateEmail
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.LockReset
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.outlined.AlternateEmail
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockReset
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,9 +67,9 @@ fun PasswordResetDialog(
     else -> DialogTone.CONFIRM
   }
   val icon = when (state.stage) {
-    PasswordResetStage.ERROR -> Icons.Rounded.ErrorOutline
-    PasswordResetStage.DONE -> Icons.Rounded.CheckCircle
-    else -> Icons.Rounded.LockReset
+    PasswordResetStage.ERROR -> Icons.Outlined.ErrorOutline
+    PasswordResetStage.DONE -> Icons.Outlined.CheckCircle
+    else -> Icons.Outlined.LockReset
   }
 
   SarimGlassDialogShell(
@@ -160,7 +160,7 @@ fun PasswordResetDialog(
           CircularProgressIndicator(
             modifier = Modifier.size(22.dp),
             strokeWidth = 2.4.dp,
-            color = palette.green,
+            color = palette.accent,
           )
           Text("Checking your reset link…", color = palette.textMuted, fontSize = 14.sp)
         }
@@ -191,9 +191,9 @@ fun PasswordResetDialog(
               horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
               Icon(
-                imageVector = Icons.Rounded.AlternateEmail,
+                imageVector = Icons.Outlined.AlternateEmail,
                 contentDescription = null,
-                tint = palette.green,
+                tint = palette.accentText,
                 modifier = Modifier.size(18.dp),
               )
               Text(
@@ -218,7 +218,7 @@ fun PasswordResetDialog(
           onValueChange = { password = it },
           label = "New password",
           placeholder = "At least 6 characters",
-          leadingIcon = Icons.Rounded.Lock,
+          leadingIcon = Icons.Outlined.Lock,
           keyboardType = KeyboardType.Password,
           isPassword = true,
           passwordVisible = visible,
@@ -230,7 +230,7 @@ fun PasswordResetDialog(
                 .testTag("password_reset_toggle"),
             ) {
               Icon(
-                imageVector = if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                imageVector = if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                 contentDescription = if (visible) "Hide password" else "Show password",
                 tint = palette.textMuted,
               )
@@ -244,7 +244,7 @@ fun PasswordResetDialog(
           onValueChange = { confirm = it },
           label = "Confirm new password",
           placeholder = "Repeat the password",
-          leadingIcon = Icons.Rounded.Lock,
+          leadingIcon = Icons.Outlined.Lock,
           keyboardType = KeyboardType.Password,
           isPassword = true,
           passwordVisible = visible,
@@ -280,7 +280,7 @@ fun ForgotPasswordDialog(
 
   SarimGlassDialogShell(
     tone = DialogTone.CONFIRM,
-    icon = Icons.Rounded.Email,
+    icon = Icons.Outlined.Email,
     title = "Reset Password",
     chipLabel = "Email Link",
     subtitle = "Receive a reset link that opens right inside Gull & Zubair",
@@ -346,7 +346,7 @@ fun ForgotPasswordDialog(
       onValueChange = { email = it; inlineError = "" },
       label = "Email address",
       placeholder = "name@example.com",
-      leadingIcon = Icons.Rounded.Email,
+      leadingIcon = Icons.Outlined.Email,
       keyboardType = KeyboardType.Email,
       testTag = "forgot_pwd_email_input",
     )
@@ -366,7 +366,7 @@ fun ForgotPasswordDialog(
         ) {
           Text(
             text = if (showPasteLink) "Hide reset link field" else "Already have a reset link from email? Paste link",
-            color = palette.green,
+            color = palette.accentText,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
           )
@@ -377,7 +377,7 @@ fun ForgotPasswordDialog(
             onValueChange = { pastedLink = it; inlineError = "" },
             label = "Paste password reset URL",
             placeholder = "https://.../resetPassword?oobCode=...",
-            leadingIcon = Icons.Rounded.Link,
+            leadingIcon = Icons.Outlined.Link,
             keyboardType = KeyboardType.Uri,
             testTag = "forgot_pwd_paste_input",
           )

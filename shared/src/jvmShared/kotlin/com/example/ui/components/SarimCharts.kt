@@ -243,7 +243,7 @@ fun ColumnBarChart(
       }
       safeValues.forEachIndexed { i, v ->
         val x = i * slotW + (slotW - barW) / 2f
-        val c = colors.getOrElse(i) { palette.green }
+        val c = colors.getOrElse(i) { palette.accent }
         val drawColor = if (selectedIdx == null || selectedIdx == i) c else c.copy(alpha = 0.45f)
         if (!hasNeg) {
           val h = ((v / totalSpan).toFloat().coerceIn(0f, 1f)) * (size.height * 0.9f)

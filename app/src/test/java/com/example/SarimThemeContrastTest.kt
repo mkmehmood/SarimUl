@@ -16,6 +16,7 @@ class SarimThemeContrastTest {
   private fun accents(p: SarimPalette) = mapOf(
     "green" to p.green, "emerald" to p.emerald, "amber" to p.amber,
     "red" to p.red, "purple" to p.purple, "cyan" to p.cyan,
+    "accentText" to p.accentText,
   )
 
   private fun check(name: String, p: SarimPalette) {
@@ -39,6 +40,9 @@ class SarimThemeContrastTest {
     }
     assertTrue("$name muted text", contrastRatio(p.textMuted, p.surfaceElevated) >= 4.5f)
     assertTrue("$name primary text", contrastRatio(p.textPrimary, p.surface) >= 7f)
+    // Brand fill (orange) must carry its dark label, and the black/white "ink" button its own label.
+    assertTrue("$name onAccent on accent", contrastRatio(p.onAccent, p.accent) >= 4.5f)
+    assertTrue("$name onInk on ink", contrastRatio(p.onInk, p.ink) >= 7f)
   }
 
   @Test fun lightThemeAccentsAreReadable() = check("light", LightSarimPalette)

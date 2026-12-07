@@ -13,12 +13,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.ArrowDropUp
-import androidx.compose.material.icons.rounded.Build
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.ArrowDropUp
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -133,7 +133,7 @@ fun OverviewTab(
       val netCash = snap.cashIn - snap.cashOut
       val netCashWave = monthly.map { it.cashIn - it.cashOut }
 
-      SarimCard(tonalAccent = palette.green) {
+      SarimCard(tonalAccent = palette.accent) {
         Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
           KpiWaveTile(
             title = "Net profit",
@@ -893,10 +893,10 @@ fun OverviewTab(
       else -> DialogTone.WARNING
     }
     val fixIcon = when (fixTone) {
-      DialogTone.PERMANENT -> Icons.Rounded.Delete
-      DialogTone.ERROR -> Icons.Rounded.ErrorOutline
-      DialogTone.CONFIRM -> Icons.Rounded.Build
-      else -> Icons.Rounded.Warning
+      DialogTone.PERMANENT -> Icons.Outlined.Delete
+      DialogTone.ERROR -> Icons.Outlined.ErrorOutline
+      DialogTone.CONFIRM -> Icons.Outlined.Build
+      else -> Icons.Outlined.Warning
     }
     val fixChip = when {
       finding.fixKind == AuditFixKind.DELETE_ONLY -> "Duplicate"
@@ -1123,7 +1123,7 @@ private fun KpiWaveTile(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Icon(
-              imageVector = if (up) Icons.Rounded.ArrowDropUp else Icons.Rounded.ArrowDropDown,
+              imageVector = if (up) Icons.Outlined.ArrowDropUp else Icons.Outlined.ArrowDropDown,
               contentDescription = if (up) "Up" else "Down",
               tint = deltaColor,
               modifier = Modifier.size(13.dp),
