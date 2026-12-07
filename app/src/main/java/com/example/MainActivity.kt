@@ -95,6 +95,12 @@ class MainActivity : ComponentActivity() {
     readBackupIntent(intent)
   }
 
+  override fun onResume() {
+    super.onResume()
+    // Back from the "install unknown apps" screen: carry on with the downloaded update.
+    com.example.util.AppUpdater.resumePendingInstall()
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()

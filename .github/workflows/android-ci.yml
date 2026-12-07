@@ -104,6 +104,8 @@ jobs:
 
       - name: Compile Kotlin, Build Debug APK & Run Tests
         shell: bash
+        env:
+          UPDATE_READ_TOKEN: ${{ secrets.UPDATE_READ_TOKEN }}
         run: |
           set -o pipefail
           gradle :app:compileDebugKotlin :app:assembleDebug :app:testDebugUnitTest --no-daemon --console=plain 2>&1 | tee build.log

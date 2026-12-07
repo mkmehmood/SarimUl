@@ -71,6 +71,11 @@ fun AppUpdateCard() {
         )
         if (s.total > 0) LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth(), color = palette.cyan)
         else LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = palette.cyan)
+        if (s.waiting.isNotBlank()) {
+          Text(s.waiting, color = palette.amber, fontSize = 12.sp)
+        } else {
+          Text("Safe on a weak signal: if the connection drops, the download carries on from where it stopped.", color = palette.textMuted, fontSize = 11.5.sp)
+        }
       }
       is UpdateState.Ready -> {
         Text(
@@ -81,6 +86,9 @@ fun AppUpdateCard() {
       }
       is UpdateState.Failed -> {
         Text(s.message, color = MaterialTheme.colorScheme.error, fontSize = 12.5.sp)
+        s.resumeInfo?.let { info ->
+          SarimPrimaryButton(text = "Resume download", onClick = { AppUpdater.resumeDownload(info) }, modifier = Modifier.fillMaxWidth(), testTag = "update_resume")
+        }
         SarimSecondaryButton(text = "Try again", onClick = { AppUpdater.reset(); check() }, modifier = Modifier.fillMaxWidth(), testTag = "update_check")
       }
     }
