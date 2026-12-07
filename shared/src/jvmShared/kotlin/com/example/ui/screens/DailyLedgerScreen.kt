@@ -205,7 +205,7 @@ fun DailyLedgerScreen(
                   },
                 contentAlignment = Alignment.Center,
               ) {
-                SarimIcon(SarimIcons.Pdf, contentDescription = "Export Daily Ledger PDF", tint = Color(0xFF022112), modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.PictureAsPdf, contentDescription = "Export Daily Ledger PDF", tint = Color(0xFF022112), modifier = Modifier.size(20.dp))
               }
             }
           }

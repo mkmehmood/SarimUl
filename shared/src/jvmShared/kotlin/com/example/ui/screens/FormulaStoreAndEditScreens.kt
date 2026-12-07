@@ -490,7 +490,7 @@ fun FormulaEditScreen(
                 },
                 modifier = Modifier.size(48.dp),
               ) {
-                SarimIcon(SarimIcons.Trash, contentDescription = "Remove row", tint = palette.red, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Delete, contentDescription = "Remove row", tint = palette.red, modifier = Modifier.size(18.dp))
               }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))

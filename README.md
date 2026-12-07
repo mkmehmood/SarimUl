@@ -2,15 +2,6 @@
 
 Naswar dealer ledger app: customers, sales, production, payments, factory/store stock, calculator reconciliation, reports and cloud sync. One Kotlin codebase runs on **Android** and **Desktop (JVM)**.
 
-## Icons
-
-The in-app icon set is ported 1:1 from the web app (`mkmehmood/Sarim`): duotone 36x36 SVG icons (accent + gold) plus the
-24x24 mono UI glyphs. They live in `shared/.../ui/components/SarimIcons.kt` (generated) and are drawn with `SarimIcon(...)`
-using the Android theme palette (accent -> `green`, gold -> `amber`, danger -> `red`), so they follow light/dark themes.
-Regenerate after a web icon change with `python3 scripts/port_web_icons.py /path/to/Sarim`
-(template: `scripts/SarimIcons.kt.tpl`). Navigation drawer, rail, top bar, toasts and sign-in fields use them; the
-launcher icons are already identical to the web build's.
-
 ## Project structure
 
 | Module | What it is |

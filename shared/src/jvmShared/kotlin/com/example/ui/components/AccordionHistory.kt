@@ -663,7 +663,7 @@ fun <T> AccordionHistoryList(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                   ) {
-                                    SarimIcon(SarimIcons.ShareNode, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.Share, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(16.dp))
                                     Text(actions?.dayActionLabel ?: "Invoice", color = palette.cyan, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                                   }
                                 }

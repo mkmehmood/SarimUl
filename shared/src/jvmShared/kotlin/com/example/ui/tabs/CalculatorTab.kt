@@ -1153,7 +1153,7 @@ private fun LineItemsPopupDialog(
             onClick = onDismiss,
             modifier = Modifier.size(48.dp).testTag("popup_close_btn"),
           ) {
-            SarimIcon(SarimIcons.Close, contentDescription = "Close popup", tint = palette.textMuted, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.Close, contentDescription = "Close popup", tint = palette.textMuted, modifier = Modifier.size(18.dp))
           }
         }
         Text(caption, color = palette.textMuted, fontSize = 12.sp)
@@ -1186,7 +1186,7 @@ private fun LineItemsPopupDialog(
             },
             modifier = Modifier.size(48.dp).testTag("popup_add_item_btn"),
           ) {
-            SarimIcon(SarimIcons.Plus, contentDescription = "Add line item", tint = palette.green)
+            Icon(Icons.Rounded.Add, contentDescription = "Add line item", tint = palette.green)
           }
         }
         items.forEachIndexed { idx, row ->
@@ -1201,7 +1201,7 @@ private fun LineItemsPopupDialog(
               },
               modifier = Modifier.size(40.dp).testTag("popup_remove_item_$idx"),
             ) {
-              SarimIcon(SarimIcons.Close, contentDescription = "Remove item", tint = palette.red, modifier = Modifier.size(16.dp))
+              Icon(Icons.Rounded.Close, contentDescription = "Remove item", tint = palette.red, modifier = Modifier.size(16.dp))
             }
           }
         }

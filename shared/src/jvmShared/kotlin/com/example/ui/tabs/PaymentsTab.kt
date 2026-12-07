@@ -799,9 +799,9 @@ fun PaymentsTab(
                 com.example.ui.components.shareReportChoices(viewModel, spec)
               },
               modifier = Modifier.size(48.dp).testTag("unified_records_pdf_btn"),
-            ) { SarimIcon(SarimIcons.Pdf, contentDescription = "Download PDF", tint = palette.cyan) }
+            ) { Icon(Icons.Rounded.PictureAsPdf, contentDescription = "Download PDF", tint = palette.cyan) }
             IconButton(onClick = { viewModel.openStandalone(StandaloneScreen.AddEntity(null)) }, modifier = Modifier.testTag("unified_add_entity_btn")) {
-              SarimIcon(SarimIcons.Plus, contentDescription = "Add entity", tint = palette.green)
+              Icon(Icons.Rounded.Add, contentDescription = "Add entity", tint = palette.green)
             }
             }
           }

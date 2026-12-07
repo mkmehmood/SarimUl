@@ -128,7 +128,7 @@ fun FullScreenPhotoViewer(
             .size(48.dp)
             .background(Color.Black.copy(alpha = 0.65f), CircleShape),
         ) {
-          SarimIcon(SarimIcons.Close, contentDescription = "Close viewer", tint = Color.White)
+          Icon(Icons.Rounded.Close, contentDescription = "Close viewer", tint = Color.White)
         }
       }
 

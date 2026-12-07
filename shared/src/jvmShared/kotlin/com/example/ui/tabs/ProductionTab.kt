@@ -1087,7 +1087,7 @@ private fun ProdPhotoActions(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        SarimIcon(SarimIcons.Eye, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(16.dp))
+        Icon(Icons.Rounded.Visibility, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(16.dp))
         Text(
           if (photoCount > 1) "Photo ×$photoCount" else "Photo",
           color = palette.cyan,
