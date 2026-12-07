@@ -10,12 +10,12 @@ import kotlin.math.max
 import kotlin.math.min
 
 // Brand & Semantic Palette (from Sarim App UI Spec Section 3.1)
-val DarkBackground = Color(0xFF0E0E10)
-val DarkSurface = Color(0xFF18181B)
-val DarkSurfaceElevated = Color(0xFF222226)
-val DarkTextPrimary = Color(0xFFF2F2F4)
-val DarkTextMuted = Color(0xFFB4B4BD)
-val DarkBorder = Color(0xFF34343A) // subtle outline variant
+val DarkBackground = Color(0xFF0C120E)
+val DarkSurface = Color(0xFF141D17)
+val DarkSurfaceElevated = Color(0xFF1E2922)
+val DarkTextPrimary = Color(0xFFE2E6E0)
+val DarkTextMuted = Color(0xFFB8C4BC)
+val DarkBorder = Color(0xFF39443E) // subtle outline variant
 val DarkGreen = Color(0xFF4ADE80)
 val DarkEmerald = Color(0xFF34D399)
 val DarkAmber = Color(0xFFFBBF24)
@@ -23,31 +23,18 @@ val DarkRed = Color(0xFFF87171)
 val DarkPurple = Color(0xFFC084FC)
 val DarkCyan = Color(0xFF67E8F9)
 
-val LightBackground = Color(0xFFEFEFF1)
-val LightSurface = Color(0xFFF7F7F8)
-val LightSurfaceElevated = Color(0xFFFFFFFF)
-val LightTextPrimary = Color(0xFF0B0B0D)
-val LightTextMuted = Color(0xFF5E5E68)
-val LightBorder = Color(0xFFE2E2E6)
+val LightBackground = Color(0xFFF9FCF8)
+val LightSurface = Color(0xFFEEF5ED)
+val LightSurfaceElevated = Color(0xFFE1EBE0)
+val LightTextPrimary = Color(0xFF171B17)
+val LightTextMuted = Color(0xFF434D46)
+val LightBorder = Color(0xFFC3CCC3)
 val LightGreen = Color(0xFF046D4F)
 val LightEmerald = Color(0xFF065F46)
 val LightAmber = Color(0xFF92400E)
 val LightRed = Color(0xFFB91C1C)
 val LightPurple = Color(0xFF6D28D9)
 val LightCyan = Color(0xFF0D6882)
-
-// Brand accent (soft-UI orange) and "ink" (the high-contrast pill / FAB colour).
-// accent = fills; accentText = orange that is AA-readable as text/icons on the surfaces.
-val DarkAccent = Color(0xFFF5973F)
-val DarkAccentText = Color(0xFFFFA24D)
-val DarkOnAccent = Color(0xFF241100)
-val DarkInk = Color(0xFFF2F2F4)
-val DarkOnInk = Color(0xFF0E0E10)
-val LightAccent = Color(0xFFF28A2E)
-val LightAccentText = Color(0xFF9A4A08)
-val LightOnAccent = Color(0xFF1B0D00)
-val LightInk = Color(0xFF0B0B0D)
-val LightOnInk = Color(0xFFFFFFFF)
 
 // Store fixed colours
 val StoreZubairDark = DarkGreen
@@ -75,11 +62,6 @@ data class SarimPalette(
   val gradientStart: Color,
   val gradientEnd: Color,
   val cardGlow: Color,
-  val accent: Color,
-  val accentText: Color,
-  val onAccent: Color,
-  val ink: Color,
-  val onInk: Color,
 )
 
 val DarkSarimPalette = SarimPalette(
@@ -96,14 +78,9 @@ val DarkSarimPalette = SarimPalette(
   red = DarkRed,
   purple = DarkPurple,
   cyan = DarkCyan,
-  gradientStart = Color(0xFFFFB066),
-  gradientEnd = Color(0xFFF5973F),
-  cardGlow = Color(0x14F5973F),
-  accent = DarkAccent,
-  accentText = DarkAccentText,
-  onAccent = DarkOnAccent,
-  ink = DarkInk,
-  onInk = DarkOnInk,
+  gradientStart = Color(0xFF67E8F9),
+  gradientEnd = Color(0xFF4ADE80),
+  cardGlow = Color(0x144ADE80),
 )
 
 val LightSarimPalette = SarimPalette(
@@ -120,14 +97,9 @@ val LightSarimPalette = SarimPalette(
   red = LightRed,
   purple = LightPurple,
   cyan = LightCyan,
-  gradientStart = Color(0xFFF59E3C),
-  gradientEnd = Color(0xFFE8731A),
-  cardGlow = Color(0x14F28A2E),
-  accent = LightAccent,
-  accentText = LightAccentText,
-  onAccent = LightOnAccent,
-  ink = LightInk,
-  onInk = LightOnInk,
+  gradientStart = Color(0xFF06B6D4),
+  gradientEnd = Color(0xFF10B981),
+  cardGlow = Color(0x1410B981),
 )
 
 val LocalSarimPalette = staticCompositionLocalOf { DarkSarimPalette }

@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,7 +46,7 @@ fun StatementRangeDialog(
 
   SarimGlassDialogShell(
     tone = DialogTone.CONFIRM,
-    icon = Icons.Outlined.DateRange,
+    icon = Icons.Rounded.DateRange,
     title = title,
     chipLabel = "Date Range",
     subtitle = "Pick the dates to include",

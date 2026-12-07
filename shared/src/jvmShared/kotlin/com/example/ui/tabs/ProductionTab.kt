@@ -23,20 +23,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.Scale
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Scale
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -694,7 +694,7 @@ viewModel.launchSafely(
   pickGroup?.let { g ->
     SarimGlassDialogShell(
       tone = DialogTone.CONFIRM,
-      icon = Icons.Outlined.Scale,
+      icon = Icons.Rounded.Scale,
       title = g.entries.first().storeName,
       chipLabel = "Entries",
       subtitle = "${SarimFormat.formatDate(g.dateEpoch)} · ${g.entries.size} records",
@@ -769,7 +769,7 @@ viewModel.launchSafely(
                   fontSize = 12.sp,
                 )
               }
-              Icon(Icons.Outlined.ChevronRight, contentDescription = "Open entry", tint = palette.textMuted, modifier = Modifier.size(18.dp))
+              Icon(Icons.Rounded.ChevronRight, contentDescription = "Open entry", tint = palette.textMuted, modifier = Modifier.size(18.dp))
             }
           }
         }
@@ -809,7 +809,7 @@ viewModel.launchSafely(
             HistorySheetButton(
               text = "View ${photos.size}",
               kind = SheetButtonKind.SECONDARY,
-              icon = Icons.Outlined.Visibility,
+              icon = Icons.Rounded.Visibility,
               modifier = Modifier.weight(1f),
               testTag = "prod_view_photos_btn",
               onClick = {
@@ -820,7 +820,7 @@ viewModel.launchSafely(
             HistorySheetButton(
               text = "Share ${photos.size}",
               kind = SheetButtonKind.SECONDARY,
-              icon = Icons.Outlined.Share,
+              icon = Icons.Rounded.Share,
               modifier = Modifier.weight(1f),
               testTag = "prod_share_captioned_btn",
               onClick = {
@@ -954,7 +954,7 @@ private fun SoldByCustomerBreakdown(
       ) {
         Text("${entries.size}", color = palette.textMuted, fontSize = 12.sp)
         Icon(
-          imageVector = if (open) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+          imageVector = if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
           contentDescription = if (open) "Collapse" else "Expand",
           tint = palette.textMuted,
           modifier = Modifier.size(16.dp),
@@ -1087,7 +1087,7 @@ private fun ProdPhotoActions(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        Icon(Icons.Outlined.Visibility, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(16.dp))
+        Icon(Icons.Rounded.Visibility, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(16.dp))
         Text(
           if (photoCount > 1) "Photo ×$photoCount" else "Photo",
           color = palette.cyan,
@@ -1110,7 +1110,7 @@ private fun ProdPhotoMarkBox(marked: Boolean, onToggle: () -> Unit, onHoldShare:
   val progress = remember { Animatable(0f) }
   val currentToggle by rememberUpdatedState(onToggle)
   val currentHold by rememberUpdatedState(onHoldShare)
-  val ring = palette.accent
+  val ring = palette.green
   val track = palette.textMuted.copy(alpha = 0.5f)
   Box(
     modifier = Modifier

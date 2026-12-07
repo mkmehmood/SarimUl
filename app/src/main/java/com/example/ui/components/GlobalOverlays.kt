@@ -14,8 +14,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -127,7 +127,7 @@ fun AndroidPhotoAttachmentBar(
           .clickable { if (photoUris.isEmpty()) openCamera() else menuOpen = true },
       ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-          Icon(Icons.Outlined.PhotoCamera, contentDescription = "Take photo", tint = palette.textPrimary, modifier = Modifier.size(22.dp))
+          Icon(Icons.Rounded.PhotoCamera, contentDescription = "Take photo", tint = palette.textPrimary, modifier = Modifier.size(22.dp))
           if (photoUris.isNotEmpty()) {
             Box(
               Modifier
@@ -177,7 +177,7 @@ fun AndroidPhotoAttachmentBar(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         Box {
-          Icon(Icons.Outlined.PhotoCamera, contentDescription = "Take photo", tint = palette.textPrimary, modifier = Modifier.size(20.dp))
+          Icon(Icons.Rounded.PhotoCamera, contentDescription = "Take photo", tint = palette.textPrimary, modifier = Modifier.size(20.dp))
           if (photoUris.isNotEmpty()) {
             Box(
               Modifier
@@ -205,7 +205,7 @@ fun AndroidPhotoAttachmentBar(
         Text("View", color = palette.green, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
       }
       IconButton(onClick = onClearAll, modifier = Modifier.size(48.dp).testTag("photo_clear_btn")) {
-        Icon(Icons.Outlined.Close, contentDescription = "Remove attached photos", tint = palette.red, modifier = Modifier.size(18.dp))
+        Icon(Icons.Rounded.Close, contentDescription = "Remove attached photos", tint = palette.red, modifier = Modifier.size(18.dp))
       }
     }
   }

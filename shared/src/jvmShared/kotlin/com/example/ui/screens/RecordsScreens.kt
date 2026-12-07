@@ -8,7 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -110,10 +110,10 @@ fun AddEntityScreen(
             if (photoRenderer != null && photoModel != null) {
               photoRenderer.Image(photoModel, "Entity photo", Modifier.fillMaxSize())
             } else {
-              Text(SarimFormat.initials(name.ifBlank { "EN" }), color = palette.accentText, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+              Text(SarimFormat.initials(name.ifBlank { "EN" }), color = palette.green, fontWeight = FontWeight.Bold, fontSize = 20.sp)
             }
           } else {
-            Text(SarimFormat.initials(name.ifBlank { "EN" }), color = palette.accentText, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Text(SarimFormat.initials(name.ifBlank { "EN" }), color = palette.green, fontWeight = FontWeight.Bold, fontSize = 20.sp)
           }
         }
         Column(modifier = Modifier.weight(1f)) {
@@ -641,7 +641,7 @@ fun AddRawMaterialScreen(
                   weightPerUnitText = m.conversionFactorKg.toString()
                 }
               },
-              leadingIcon = Icons.Outlined.Inventory2,
+              leadingIcon = Icons.Rounded.Inventory2,
               testTag = "factoryMaterialName",
             )
           }

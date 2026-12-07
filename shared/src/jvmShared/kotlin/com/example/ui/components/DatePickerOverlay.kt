@@ -11,9 +11,9 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -77,7 +77,7 @@ fun SarimDatePickerField(
           fontWeight = FontWeight.SemiBold,
           modifier = Modifier.weight(1f),
         )
-        Icon(Icons.Outlined.CalendarMonth, contentDescription = "Select date", tint = palette.green, modifier = Modifier.size(18.dp))
+        Icon(Icons.Rounded.CalendarMonth, contentDescription = "Select date", tint = palette.green, modifier = Modifier.size(18.dp))
       }
     }
   }
@@ -157,7 +157,7 @@ fun CustomCalendarDialog(
             },
             modifier = Modifier.minimumInteractiveComponentSize(),
           ) {
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, contentDescription = "Previous", tint = palette.textPrimary)
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Previous", tint = palette.textPrimary)
           }
 
           val headerLabel = when (mode) {
@@ -170,7 +170,7 @@ fun CustomCalendarDialog(
           }
           Text(
             text = headerLabel,
-            color = palette.accentText,
+            color = palette.green,
             fontWeight = FontWeight.Bold,
             fontSize = 15.5.sp,
             modifier = Modifier
@@ -197,7 +197,7 @@ fun CustomCalendarDialog(
             },
             modifier = Modifier.minimumInteractiveComponentSize(),
           ) {
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = "Next", tint = palette.textPrimary)
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Next", tint = palette.textPrimary)
           }
         }
 
@@ -267,7 +267,7 @@ fun CustomCalendarDialog(
                 val isCur = mIdx == displayMonth
                 Surface(
                   shape = RoundedCornerShape(16.dp),
-                  color = if (isCur) palette.accent.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                  color = if (isCur) palette.green.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh,
                   modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(RoundedCornerShape(16.dp))
@@ -277,7 +277,7 @@ fun CustomCalendarDialog(
                     },
                 ) {
                   Box(Modifier.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                    Text(monthShortNames[mIdx], color = if (isCur) palette.accentText else palette.textPrimary, fontWeight = FontWeight.SemiBold)
+                    Text(monthShortNames[mIdx], color = if (isCur) palette.green else palette.textPrimary, fontWeight = FontWeight.SemiBold)
                   }
                 }
               }
@@ -296,7 +296,7 @@ fun CustomCalendarDialog(
                 val isCur = yr == displayYear
                 Surface(
                   shape = RoundedCornerShape(16.dp),
-                  color = if (isCur) palette.accent.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                  color = if (isCur) palette.green.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh,
                   modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(RoundedCornerShape(16.dp))
@@ -306,7 +306,7 @@ fun CustomCalendarDialog(
                     },
                 ) {
                   Box(Modifier.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                    Text(yr.toString(), color = if (isCur) palette.accentText else palette.textPrimary, fontWeight = FontWeight.SemiBold)
+                    Text(yr.toString(), color = if (isCur) palette.green else palette.textPrimary, fontWeight = FontWeight.SemiBold)
                   }
                 }
               }

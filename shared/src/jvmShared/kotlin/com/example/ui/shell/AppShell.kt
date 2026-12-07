@@ -10,24 +10,23 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.Badge
-import androidx.compose.material.icons.outlined.Calculate
-import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.Factory
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.PointOfSale
-import androidx.compose.material.icons.outlined.PrecisionManufacturing
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Factory
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PointOfSale
+import androidx.compose.material.icons.rounded.PrecisionManufacturing
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -133,14 +132,6 @@ fun AppShell(
     viewModel.closeStandalone()
   }
 
-  val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-  val visibleTabs = state.visibleTabs()
-  val showBottomBar = !showDesktopHeaderActions &&
-    isPrimaryHeader &&
-    currentRoute != SarimRoute.Ledger.route &&
-    visibleTabs.size > 1 &&
-    !imeVisible
-
   ModalNavigationDrawer(
     drawerState = drawerState,
     gesturesEnabled = isPrimaryHeader || showDesktopHeaderActions,
@@ -170,21 +161,12 @@ fun AppShell(
       Scaffold(
         containerColor = palette.background,
         contentWindowInsets = WindowInsets.safeDrawing,
-        bottomBar = {
-          if (showBottomBar) {
-            SarimBottomBar(
-              visibleTabs = visibleTabs,
-              currentRoute = currentRoute,
-              onSelectTab = { viewModel.selectTab(it) },
-            )
-          }
-        },
         topBar = {
           val topBarShape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
           Column(
             modifier = Modifier
               .fillMaxWidth()
-              .shadow(6.dp, topBarShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.10f))
+              .shadow(6.dp, topBarShape, clip = false, ambientColor = palette.green.copy(alpha = 0.12f), spotColor = palette.green.copy(alpha = 0.12f))
               .clip(topBarShape)
               .background(palette.background.copy(alpha = 0.55f)),
           ) {
@@ -201,7 +183,7 @@ fun AppShell(
                   onClick = { scope.launch { drawerState.open() } },
                   modifier = Modifier.size(48.dp).testTag("hamburger_btn"),
                 ) {
-                  SarimHamburgerIcon(tint = palette.textPrimary)
+                  SarimHamburgerIcon(tint = palette.green)
                 }
 
                 if (canNavigateBack) {
@@ -209,7 +191,7 @@ fun AppShell(
                     onClick = { viewModel.closeStandalone() },
                     modifier = Modifier.size(48.dp).testTag("header_back_btn"),
                   ) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Navigate back", tint = palette.textPrimary)
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Navigate back", tint = palette.textPrimary)
                   }
                 }
 
@@ -241,7 +223,7 @@ fun AppShell(
                     onClick = { viewModel.syncDataNow() },
                     modifier = Modifier.size(48.dp).testTag("header_sync_btn"),
                   ) {
-                    Icon(Icons.Outlined.Sync, contentDescription = "Sync pending data", tint = palette.accentText)
+                    Icon(Icons.Rounded.Sync, contentDescription = "Sync pending data", tint = palette.green)
                   }
                 }
 
@@ -250,7 +232,7 @@ fun AppShell(
                   modifier = Modifier.size(48.dp).testTag("header_theme_toggle"),
                 ) {
                   Icon(
-                    Icons.Outlined.Palette,
+                    Icons.Rounded.Palette,
                     contentDescription = "Cycle color theme (${state.prefs.themeMode.name.lowercase()})",
                     tint = palette.textMuted,
                   )
@@ -261,9 +243,9 @@ fun AppShell(
                   modifier = Modifier.size(48.dp).testTag("header_settings_btn"),
                 ) {
                   Icon(
-                    Icons.Outlined.Settings,
+                    Icons.Rounded.Settings,
                     contentDescription = "Open settings",
-                    tint = if (currentRoute == SarimRoute.Settings.route) palette.accentText else palette.textMuted,
+                    tint = if (currentRoute == SarimRoute.Settings.route) palette.green else palette.textMuted,
                   )
                 }
               }
@@ -282,7 +264,7 @@ fun AppShell(
                     .size(48.dp)
                     .testTag("hamburger_btn"),
                 ) {
-                  SarimHamburgerIcon(tint = palette.textPrimary)
+                  SarimHamburgerIcon(tint = palette.green)
                 }
 
                 ShimmerHeading(
@@ -301,7 +283,7 @@ fun AppShell(
                       .size(48.dp)
                       .testTag("header_sync_btn"),
                   ) {
-                    Icon(Icons.Outlined.Sync, contentDescription = "Sync pending data", tint = palette.accentText)
+                    Icon(Icons.Rounded.Sync, contentDescription = "Sync pending data", tint = palette.green)
                   }
                 }
               }
@@ -322,7 +304,7 @@ fun AppShell(
                     modifier = Modifier.size(48.dp).testTag("header_back_btn"),
                   ) {
                     Icon(
-                      imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                      imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                       contentDescription = "Navigate back",
                       tint = palette.textPrimary,
                     )
@@ -441,7 +423,7 @@ private fun SarimNavigationRail(
       NavigationRailItem(
         selected = currentRoute == SarimRoute.Ledger.route,
         onClick = onOpenLedger,
-        icon = { Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = "Daily Ledger") },
+        icon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = "Daily Ledger") },
         label = { Text("Ledger", maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.testTag("rail_ledger"),
       )
@@ -449,7 +431,15 @@ private fun SarimNavigationRail(
   }
 }
 
-private fun MainTab.railIcon(): ImageVector = navIcon()
+private fun MainTab.railIcon(): ImageVector = when (this) {
+  MainTab.OVERVIEW -> Icons.Rounded.Dashboard
+  MainTab.PRODUCTION -> Icons.Rounded.PrecisionManufacturing
+  MainTab.SALES -> Icons.Rounded.PointOfSale
+  MainTab.CALCULATOR -> Icons.Rounded.Calculate
+  MainTab.FACTORY -> Icons.Rounded.Factory
+  MainTab.PAYMENTS -> Icons.Rounded.AccountBalanceWallet
+  MainTab.REP_SALES -> Icons.Rounded.Badge
+}
 
 
 /** Three rounded gradient bars (long, shorter, shortest) that fade from solid to soft, replacing the stock Menu icon. */

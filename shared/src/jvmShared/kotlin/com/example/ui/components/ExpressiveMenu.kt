@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -82,7 +82,7 @@ fun SarimMenuItem(
 ) {
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
-  val accentColor = accent ?: palette.accent
+  val accentColor = accent ?: palette.green
   val source = remember { MutableInteractionSource() }
   val pressed by source.collectIsPressedAsState()
   val outer = SarimMenuDefaults.OuterCorner
@@ -152,7 +152,7 @@ fun SarimMenuItem(
         }
       }
       if (selected) {
-        Icon(Icons.Outlined.Check, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
+        Icon(Icons.Rounded.Check, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
       }
     }
   }

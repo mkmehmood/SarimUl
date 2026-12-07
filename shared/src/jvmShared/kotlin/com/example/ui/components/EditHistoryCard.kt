@@ -4,9 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.*
@@ -50,7 +50,7 @@ fun EditHistoryCard(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         Icon(
-          Icons.Outlined.History,
+          Icons.Rounded.History,
           contentDescription = null,
           tint = palette.cyan,
           modifier = Modifier.size(16.dp),
@@ -124,7 +124,7 @@ fun EditHistoryCard(
                       fontWeight = FontWeight.Medium,
                     )
                     Icon(
-                      imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                      imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                       contentDescription = "to",
                       tint = palette.textMuted,
                       modifier = Modifier.size(14.dp),
@@ -152,7 +152,7 @@ fun EditHistoryCard(
                 .testTag("edit_history_delete_$idx"),
             ) {
               Icon(
-                Icons.Outlined.DeleteOutline,
+                Icons.Rounded.DeleteOutline,
                 contentDescription = "Delete history entry",
                 tint = palette.red,
                 modifier = Modifier.size(18.dp),
@@ -177,7 +177,7 @@ fun EditHistoryCard(
   confirmDelete?.let { (targetIdx, targetEntry) ->
     SarimGlassDialogShell(
       tone = DialogTone.PERMANENT,
-      icon = Icons.Outlined.DeleteOutline,
+      icon = Icons.Rounded.DeleteOutline,
       title = "Delete Edit Entry",
       dismissOnClickOutside = false,
       onDismiss = { confirmDelete = null },

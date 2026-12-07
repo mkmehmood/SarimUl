@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -157,7 +157,7 @@ class MainActivity : ComponentActivity() {
               horizontalAlignment = Alignment.CenterHorizontally,
             ) {
               Icon(
-                imageVector = Icons.Outlined.Security,
+                imageVector = Icons.Rounded.Security,
                 contentDescription = "Security verification alert",
                 tint = MaterialTheme.colorScheme.error,
                 modifier = Modifier.size(56.dp),

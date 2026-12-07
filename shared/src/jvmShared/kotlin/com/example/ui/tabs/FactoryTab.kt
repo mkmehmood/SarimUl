@@ -8,9 +8,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material.icons.outlined.ArrowUpward
-import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -65,7 +65,7 @@ private fun FormulaChoice(
   val palette = LocalSarimPalette.current
   when {
     options.isEmpty() || selected == null -> Text("No formula", color = palette.textMuted, fontSize = 13.sp)
-    options.size == 1 -> Text(options.first().name, color = palette.accentText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+    options.size == 1 -> Text(options.first().name, color = palette.green, fontWeight = FontWeight.Bold, fontSize = 14.sp)
     else -> SarimToggleGroup(
       options = options,
       selected = selected,
@@ -232,7 +232,7 @@ fun FactoryTab(
             } else {
               Text(
                 "${selectedFormula.name} Formula ($previewUnits ${if (previewUnits == 1) "Unit" else "Units"})",
-                color = palette.accentText,
+                color = palette.green,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp,
               )
@@ -410,9 +410,9 @@ fun FactoryTab(
             },
             trailingIconOf = { s ->
               if (s == invSort) {
-                if (invAsc) Icons.Outlined.ArrowUpward else Icons.Outlined.ArrowDownward
+                if (invAsc) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward
               } else {
-                Icons.Outlined.SwapVert
+                Icons.Rounded.SwapVert
               }
             },
           )
