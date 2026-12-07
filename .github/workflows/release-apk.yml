@@ -316,7 +316,9 @@ jobs:
 
       - name: Run shared desktop tests
         if: matrix.label == 'linux'
-        run: gradle :shared:desktopTest --no-daemon --console=plain
+        run: |
+          set -o pipefail
+          gradle :shared:desktopTest --no-daemon --console=plain 2>&1 | tee desktop-build.log
 
       - name: Package installers (${{ matrix.formats }})
         run: |

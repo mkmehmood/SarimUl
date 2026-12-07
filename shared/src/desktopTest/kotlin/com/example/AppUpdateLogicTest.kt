@@ -1,12 +1,11 @@
 package com.example
 
 import com.example.util.AppUpdateLogic as L
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 class AppUpdateLogicTest {
   private val sha = "da9ebf0b53bb1d63c038de1e7737a75caa5b3cec"
@@ -26,10 +25,10 @@ class AppUpdateLogicTest {
   }
 
   @Test fun parsesLightweightAndAnnotatedTagRefs() {
-    val light = L.parseTagRef("""{"ref":"refs/tags/latest","object":{"sha":"$sha","type":"commit","url":"u"}}""")
-    assertNotNull(light); assertEquals(sha, light.sha); assertFalse(light.isAnnotatedTag)
-    val tag = L.parseTagRef("""{"object":{"sha":"abc1234","type":"tag","url":"https://x/tags/abc"}}""")
-    assertNotNull(tag); assertTrue(tag.isAnnotatedTag); assertEquals("https://x/tags/abc", tag.objectUrl)
+    val light = L.parseTagRef("""{"ref":"refs/tags/latest","object":{"sha":"$sha","type":"commit","url":"u"}}""")!!
+    assertEquals(sha, light.sha); assertFalse(light.isAnnotatedTag)
+    val tag = L.parseTagRef("""{"object":{"sha":"abc1234","type":"tag","url":"https://x/tags/abc"}}""")!!
+    assertTrue(tag.isAnnotatedTag); assertEquals("https://x/tags/abc", tag.objectUrl)
     assertEquals(sha, L.parseTagObjectCommit("""{"object":{"sha":"$sha","type":"commit"}}"""))
     assertNull(L.parseTagRef("not json"))
   }
