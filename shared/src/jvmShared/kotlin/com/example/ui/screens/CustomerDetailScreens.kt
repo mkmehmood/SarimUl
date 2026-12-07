@@ -375,7 +375,7 @@ fun CustomerDetailsScreen(
       yearSummary = { "" },
       monthSummary = { list ->
         val raw = list.map { it.item }
-        val sold = raw.sumOf { it.quantityKg }
+        val sold = SarimLinkEngine.periodQuantity(raw)
         val (soldVal, recVal, _) = SarimLinkEngine.periodTotals(raw)
         "${SarimFormat.formatKg(sold)} sold · Sold ${SarimFormat.formatRs(soldVal, privacyHidden = hide)} · Received ${SarimFormat.formatRs(recVal, privacyHidden = hide)}"
       },

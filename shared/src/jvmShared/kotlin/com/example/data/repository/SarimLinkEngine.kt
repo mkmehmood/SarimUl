@@ -457,6 +457,39 @@ object SarimLinkEngine {
     return Triple(round2(sale), round2(received), round2(moneyOut))
   }
 
+  private fun isOpeningRow(t: SaleTransactionEntity): Boolean =
+    t.isMerged || t.mode == "OLD_DEBT" || t.transactionType == "OLD_DEBT"
+
+  private fun isRepReturnRow(t: SaleTransactionEntity): Boolean = t.isRepReturn || t.paymentType == "REP_RETURN"
+
+  private fun isMoneyOutRow(t: SaleTransactionEntity): Boolean =
+    t.mode == "MONEY_OUT" || t.isMoneyOut || t.paymentType == "MONEY_OUT"
+
+  /** Port of web `finance.js::soldQuantity`: kg a row sold. Opening rows, returns, money-out and collections sold nothing. */
+  fun soldQuantity(t: SaleTransactionEntity): Double {
+    if (isOpeningRow(t)) return 0.0
+    if (isRepReturnRow(t) || isMoneyOutRow(t) || isCollectionRow(t) || t.paymentType == "PARTIAL_PAYMENT") return 0.0
+    return t.quantityKg.coerceAtLeast(0.0)
+  }
+
+  /** Port of web `finance.js::returnedQuantity`: kg a rep return took back, or the expired kg a collection settled. */
+  fun returnedQuantity(t: SaleTransactionEntity): Double {
+    if (isOpeningRow(t)) return 0.0
+    if (isRepReturnRow(t)) return t.returnedQtyKg.coerceAtLeast(0.0) + t.expiredQtyKg.coerceAtLeast(0.0)
+    if (isCollectionRow(t) || t.paymentType == "PARTIAL_PAYMENT") return t.expiredQtyKg.coerceAtLeast(0.0)
+    return 0.0
+  }
+
+  /** Port of web `finance.js::netSoldQuantity`. */
+  fun netSoldQuantity(t: SaleTransactionEntity): Double = round2(soldQuantity(t) - returnedQuantity(t))
+
+  /**
+   * Port of web `finance.js::periodQuantity`: the "kg sold" the customer and rep ledgers show for a period, net of
+   * returned and expired goods and never below zero. Deleted rows are skipped (the web filters them before this point).
+   */
+  fun periodQuantity(rows: List<SaleTransactionEntity>): Double =
+    round2(rows.filterNot { it.isDeleted }.sumOf { netSoldQuantity(it) }).coerceAtLeast(0.0)
+
   fun liveKey(name: String, isRep: Boolean): String = "$isRep|${name.trim().lowercase()}"
 
   /** Signed party balance: > 0 debt, ~0 settled, < 0 credit. Unlike [partyOutstanding] it is never floored at zero. */

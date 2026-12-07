@@ -51,6 +51,7 @@ import kotlinx.coroutines.delay
  */
 fun main(args: Array<String>) {
   DesktopFonts.install()
+  com.example.util.AppUpdater.platform = DesktopUpdatePlatform()
   val initialBackupArg = args.firstOrNull { arg ->
     val f = File(arg)
     f.isFile && f.canRead() && BackupNames.hasBackupExtension(f.name)
@@ -187,6 +188,8 @@ fun main(args: Array<String>) {
         window.addWindowFocusListener(listener)
         onDispose { window.removeWindowFocusListener(listener) }
       }
+
+      com.example.ui.components.AppUpdateAutoCheck(state.isAuthenticated, viewModel)
 
       SarimTheme(
         themeMode = state.prefs.themeMode,

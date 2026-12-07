@@ -88,6 +88,9 @@ fun SettingsScreen(
       SettingsRow("SOUND & HAPTICS", Icons.Rounded.Vibration, palette.cyan) { viewModel.openStandalone(StandaloneScreen.SoundHaptics) }
     }
 
+    SarimFieldLabel("App Update")
+    AppUpdateCard()
+
     SarimFieldLabel("Security")
     SarimCard(contentPadding = 4.dp) {
       SettingsRow(

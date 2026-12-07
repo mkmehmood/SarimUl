@@ -15,8 +15,11 @@ android {
     applicationId = "com.gullzubair.sarim"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
+    // CI numbers every release build so each one installs over the previous one.
+    versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
     versionName = "1.0"
+    // Commit this build was made from; the in-app updater compares it with the latest GitHub release.
+    buildConfigField("String", "GIT_SHA", "\"${System.getenv("GITHUB_SHA") ?: "dev"}\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
