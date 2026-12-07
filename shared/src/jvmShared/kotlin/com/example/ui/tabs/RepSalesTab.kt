@@ -6,6 +6,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -509,7 +517,7 @@ fun RepSalesTab(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
               ) {
-                Icon(SolarIcons.MyLocation, contentDescription = "Selected GPS visit", tint = palette.cyan, modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.MyLocation, contentDescription = "Selected GPS visit", tint = palette.cyan, modifier = Modifier.size(20.dp))
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                   Text("${selectedPin.customerName} (${selectedPin.mode})", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                   Text(
@@ -527,7 +535,7 @@ fun RepSalesTab(
                   },
                   modifier = Modifier.size(48.dp).testTag("rep_map_open_external_btn"),
                 ) {
-                  Icon(SolarIcons.OpenInNew, contentDescription = "Open in Maps", tint = palette.green)
+                  Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open in Maps", tint = palette.green)
                 }
               }
             }
@@ -595,13 +603,13 @@ fun RepSalesTab(
                   )
                 }
               },
-            ) { Icon(SolarIcons.PictureAsPdf, contentDescription = "Export rep customers PDF", tint = palette.cyan) }
+            ) { Icon(Icons.Rounded.PictureAsPdf, contentDescription = "Export rep customers PDF", tint = palette.cyan) }
             IconButton(onClick = { viewModel.openStandalone(StandaloneScreen.RepCustomerEdit(null)) }) {
-              Icon(SolarIcons.Add, contentDescription = "Add rep customer", tint = palette.green)
+              Icon(Icons.Rounded.Add, contentDescription = "Add rep customer", tint = palette.green)
             }
           }
         }
-        SarimTextField(value = custFilter, onValueChange = { custFilter = it }, label = "", placeholder = "Search customers...", leadingIcon = SolarIcons.Search)
+        SarimTextField(value = custFilter, onValueChange = { custFilter = it }, label = "", placeholder = "Search customers...", leadingIcon = Icons.Rounded.Search)
         SarimRecordTable(
           rows = filtered.map { c ->
             RecordRow(
@@ -798,7 +806,7 @@ fun RepSalesTab(
       },
       onDismiss = { sheetRepSale = null },
       extraActionLabel = "Invoice",
-      extraActionIcon = SolarIcons.Share,
+      extraActionIcon = Icons.Rounded.Share,
       onExtraAction = {
         val cust = state.customers.firstOrNull { !it.isDeleted && it.isRepCustomer && (it.id == s.customerId || it.name.equals(s.customerName, ignoreCase = true)) }
         val data = cust?.let { StatementData.salesDayInvoice(StatementKind.REP, it, customerSalesOf(state, it), SarimFormat.dateInput(s.dateEpoch), state.hideMoneyFigures, state.settlements) }
@@ -806,7 +814,7 @@ fun RepSalesTab(
         else viewModel.platform.shareDayInvoice(data)?.let { viewModel.postStatus(it) }
       },
       secondaryActionLabel = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) (if (s.creditReceived) "Mark Unpaid" else "Mark Paid") else null,
-      secondaryActionIcon = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) SolarIcons.CheckCircle else null,
+      secondaryActionIcon = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) Icons.Rounded.CheckCircle else null,
       onSecondaryAction = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) {
         {
           val reason = SarimLinkEngine.getSettleToggleBlockReason(s, state.sales, state.settlements)

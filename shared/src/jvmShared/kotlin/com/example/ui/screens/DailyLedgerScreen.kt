@@ -8,6 +8,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -155,7 +162,7 @@ fun DailyLedgerScreen(
                   onClick = { viewModel.syncDataNow() },
                   modifier = Modifier.size(44.dp).testTag("dl_sync_btn"),
                 ) {
-                  Icon(SolarIcons.Sync, contentDescription = "Sync ledger with Firestore", tint = palette.cyan)
+                  Icon(Icons.Rounded.Sync, contentDescription = "Sync ledger with Firestore", tint = palette.cyan)
                 }
               }
               Box(
@@ -198,7 +205,7 @@ fun DailyLedgerScreen(
                   },
                 contentAlignment = Alignment.Center,
               ) {
-                Icon(SolarIcons.PictureAsPdf, contentDescription = "Export Daily Ledger PDF", tint = Color(0xFF022112), modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.PictureAsPdf, contentDescription = "Export Daily Ledger PDF", tint = Color(0xFF022112), modifier = Modifier.size(20.dp))
               }
             }
           }
@@ -568,7 +575,7 @@ fun DailyLedgerScreen(
             onValueChange = { ledgerViewModel.setSearchQuery(it) },
             label = "",
             placeholder = "Search by party, category, mode, amount...",
-            leadingIcon = SolarIcons.Search,
+            leadingIcon = Icons.Rounded.Search,
             testTag = "dl_search",
           )
 
@@ -636,7 +643,7 @@ fun DailyLedgerScreen(
     val dlgTone = if (entryType == "IN") DialogTone.SUCCESS else DialogTone.WARNING
     SarimGlassDialogShell(
       tone = dlgTone,
-      icon = SolarIcons.Category,
+      icon = Icons.Rounded.Category,
       title = "Select Category",
       chipLabel = if (entryType == "IN") "Cash In" else "Cash Out",
       headerCaption = modeText.ifBlank { "Cash" },
@@ -750,7 +757,7 @@ fun DailyLedgerScreen(
     }
     SarimGlassDialogShell(
       tone = DialogTone.CONFIRM,
-      icon = SolarIcons.AccountTree,
+      icon = Icons.Rounded.AccountTree,
       title = "Link Target Match",
       chipLabel = "Choose Target",
       onDismiss = { ambiguousLinkState = null },
@@ -844,7 +851,7 @@ fun DailyLedgerScreen(
         }
       },
       extraActionLabel = "Copy Voucher",
-      extraActionIcon = SolarIcons.ContentCopy,
+      extraActionIcon = Icons.Rounded.ContentCopy,
       onExtraAction = {
         val voucher = buildString {
           appendLine("=== CASHBOOK TRANSACTION STATEMENT VOUCHER ===")

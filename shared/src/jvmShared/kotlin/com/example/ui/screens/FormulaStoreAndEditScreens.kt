@@ -7,6 +7,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.SubdirectoryArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -173,15 +181,15 @@ fun FormulaStoreScreen(
     ) {
       AnimatedVisibility(visible = fabExpanded) {
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          SmallFabRow("Correction", SolarIcons.Tune, palette.amber) {
+          SmallFabRow("Correction", Icons.Rounded.Tune, palette.amber) {
             fabExpanded = false
             viewModel.openStandalone(StandaloneScreen.BatchCorrection())
           }
-          SmallFabRow("Batching", SolarIcons.Build, palette.cyan) {
+          SmallFabRow("Batching", Icons.Rounded.Build, palette.cyan) {
             fabExpanded = false
             viewModel.openStandalone(StandaloneScreen.Batching())
           }
-          SmallFabRow("Formula", SolarIcons.Science, palette.green) {
+          SmallFabRow("Formula", Icons.Rounded.Science, palette.green) {
             fabExpanded = false
             viewModel.openStandalone(StandaloneScreen.FormulaEdit(null))
           }
@@ -194,7 +202,7 @@ fun FormulaStoreScreen(
         contentColor = Color(0xFF022112),
         modifier = Modifier.testTag("formulaFabDial"),
       ) {
-        Icon(if (fabExpanded) SolarIcons.Close else SolarIcons.Add, contentDescription = "Formula actions")
+        Icon(if (fabExpanded) Icons.Rounded.Close else Icons.Rounded.Add, contentDescription = "Formula actions")
       }
     }
   }
@@ -249,7 +257,7 @@ private fun CardLine(
     ) {
       if (indented) {
         Icon(
-          imageVector = SolarIcons.SubdirectoryArrowRight,
+          imageVector = Icons.Rounded.SubdirectoryArrowRight,
           contentDescription = null,
           tint = labelColor,
           modifier = Modifier.size(13.dp),
@@ -482,7 +490,7 @@ fun FormulaEditScreen(
                 },
                 modifier = Modifier.size(48.dp),
               ) {
-                Icon(SolarIcons.Delete, contentDescription = "Remove row", tint = palette.red, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Delete, contentDescription = "Remove row", tint = palette.red, modifier = Modifier.size(18.dp))
               }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))

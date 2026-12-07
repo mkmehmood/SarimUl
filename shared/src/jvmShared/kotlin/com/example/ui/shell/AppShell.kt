@@ -4,10 +4,24 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Factory
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PointOfSale
+import androidx.compose.material.icons.rounded.PrecisionManufacturing
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,7 +41,6 @@ import com.example.ui.components.SarimPlatformUiHooks
 import com.example.ui.components.SarimToastHost
 import com.example.ui.components.SarimToastLogic
 import com.example.ui.components.ShimmerHeading
-import com.example.ui.components.SolarIcons
 import com.example.ui.navigation.SarimNavAction
 import com.example.ui.navigation.SarimNavHost
 import com.example.ui.navigation.SarimRoute
@@ -178,7 +191,7 @@ fun AppShell(
                     onClick = { viewModel.closeStandalone() },
                     modifier = Modifier.size(48.dp).testTag("header_back_btn"),
                   ) {
-                    Icon(SolarIcons.ArrowBack, contentDescription = "Navigate back", tint = palette.textPrimary)
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Navigate back", tint = palette.textPrimary)
                   }
                 }
 
@@ -210,7 +223,7 @@ fun AppShell(
                     onClick = { viewModel.syncDataNow() },
                     modifier = Modifier.size(48.dp).testTag("header_sync_btn"),
                   ) {
-                    Icon(SolarIcons.Sync, contentDescription = "Sync pending data", tint = palette.green)
+                    Icon(Icons.Rounded.Sync, contentDescription = "Sync pending data", tint = palette.green)
                   }
                 }
 
@@ -219,7 +232,7 @@ fun AppShell(
                   modifier = Modifier.size(48.dp).testTag("header_theme_toggle"),
                 ) {
                   Icon(
-                    SolarIcons.Palette,
+                    Icons.Rounded.Palette,
                     contentDescription = "Cycle color theme (${state.prefs.themeMode.name.lowercase()})",
                     tint = palette.textMuted,
                   )
@@ -230,7 +243,7 @@ fun AppShell(
                   modifier = Modifier.size(48.dp).testTag("header_settings_btn"),
                 ) {
                   Icon(
-                    SolarIcons.Settings,
+                    Icons.Rounded.Settings,
                     contentDescription = "Open settings",
                     tint = if (currentRoute == SarimRoute.Settings.route) palette.green else palette.textMuted,
                   )
@@ -270,7 +283,7 @@ fun AppShell(
                       .size(48.dp)
                       .testTag("header_sync_btn"),
                   ) {
-                    Icon(SolarIcons.Sync, contentDescription = "Sync pending data", tint = palette.green)
+                    Icon(Icons.Rounded.Sync, contentDescription = "Sync pending data", tint = palette.green)
                   }
                 }
               }
@@ -291,7 +304,7 @@ fun AppShell(
                     modifier = Modifier.size(48.dp).testTag("header_back_btn"),
                   ) {
                     Icon(
-                      imageVector = SolarIcons.ArrowBack,
+                      imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                       contentDescription = "Navigate back",
                       tint = palette.textPrimary,
                     )
@@ -410,7 +423,7 @@ private fun SarimNavigationRail(
       NavigationRailItem(
         selected = currentRoute == SarimRoute.Ledger.route,
         onClick = onOpenLedger,
-        icon = { Icon(SolarIcons.MenuBook, contentDescription = "Daily Ledger") },
+        icon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = "Daily Ledger") },
         label = { Text("Ledger", maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.testTag("rail_ledger"),
       )
@@ -419,23 +432,33 @@ private fun SarimNavigationRail(
 }
 
 private fun MainTab.railIcon(): ImageVector = when (this) {
-  MainTab.OVERVIEW -> SolarIcons.Dashboard
-  MainTab.PRODUCTION -> SolarIcons.PrecisionManufacturing
-  MainTab.SALES -> SolarIcons.PointOfSale
-  MainTab.CALCULATOR -> SolarIcons.Calculate
-  MainTab.FACTORY -> SolarIcons.Factory
-  MainTab.PAYMENTS -> SolarIcons.AccountBalanceWallet
-  MainTab.REP_SALES -> SolarIcons.Badge
+  MainTab.OVERVIEW -> Icons.Rounded.Dashboard
+  MainTab.PRODUCTION -> Icons.Rounded.PrecisionManufacturing
+  MainTab.SALES -> Icons.Rounded.PointOfSale
+  MainTab.CALCULATOR -> Icons.Rounded.Calculate
+  MainTab.FACTORY -> Icons.Rounded.Factory
+  MainTab.PAYMENTS -> Icons.Rounded.AccountBalanceWallet
+  MainTab.REP_SALES -> Icons.Rounded.Badge
 }
 
 
-/** The sidebar hamburger: three rounded bars that shrink and fade (solid, 55%, 28%), drawn in the Solar duotone style. */
+/** Three rounded gradient bars (long, shorter, shortest) that fade from solid to soft, replacing the stock Menu icon. */
 @Composable
 fun SarimHamburgerIcon(tint: Color, modifier: Modifier = Modifier) {
-  Icon(
-    imageVector = SolarIcons.Menu,
-    contentDescription = "Open navigation menu",
-    tint = tint,
-    modifier = modifier.size(30.dp),
-  )
+  val brush = Brush.horizontalGradient(listOf(tint, tint.copy(alpha = 0.35f)))
+  Column(
+    modifier = modifier.semantics { contentDescription = "Open navigation menu" },
+    verticalArrangement = Arrangement.spacedBy(5.dp),
+  ) {
+    listOf(26.dp, 22.dp, 18.dp).forEachIndexed { i, w ->
+      Box(
+        Modifier
+          .padding(start = (i * 2).dp)
+          .width(w)
+          .height(3.dp)
+          .clip(RoundedCornerShape(2.dp))
+          .background(brush),
+      )
+    }
+  }
 }

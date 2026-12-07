@@ -20,6 +20,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarHost
@@ -112,10 +117,10 @@ private fun SarimToast(data: SnackbarData) {
     SarimToastType.Info -> palette.cyan
   }
   val icon = when (type) {
-    SarimToastType.Success -> SolarIcons.CheckCircle
-    SarimToastType.Warning -> SolarIcons.WarningAmber
-    SarimToastType.Error -> SolarIcons.ErrorOutline
-    SarimToastType.Info -> SolarIcons.Info
+    SarimToastType.Success -> Icons.Rounded.CheckCircle
+    SarimToastType.Warning -> Icons.Rounded.WarningAmber
+    SarimToastType.Error -> Icons.Rounded.ErrorOutline
+    SarimToastType.Info -> Icons.Rounded.Info
   }
   val label = when (type) {
     SarimToastType.Success -> "Done"
