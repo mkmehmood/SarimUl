@@ -26,12 +26,14 @@ sourceSets.test {
 // Commit this build was made from; the in-app updater compares it with the latest GitHub release.
 val buildInfoDir = layout.buildDirectory.dir("generated/buildinfo")
 val generateBuildInfo by tasks.registering {
-  val sha = System.getenv("GITHUB_SHA") ?: "dev"
+  // Everything the task needs is captured here so it stays compatible with the configuration cache.
+  val sha = providers.environmentVariable("GITHUB_SHA").orElse("dev")
+  val outDir = layout.buildDirectory.dir("generated/buildinfo")
   inputs.property("sha", sha)
-  outputs.dir(buildInfoDir)
+  outputs.dir(outDir)
   doLast {
-    val dir = buildInfoDir.get().asFile.apply { mkdirs() }
-    dir.resolve("build-info.properties").writeText("gitSha=$sha\n")
+    val dir = outDir.get().asFile.apply { mkdirs() }
+    dir.resolve("build-info.properties").writeText("gitSha=${sha.get()}\n")
   }
 }
 
