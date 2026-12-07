@@ -5,7 +5,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import com.example.data.model.MainTab
@@ -15,10 +15,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -214,7 +214,7 @@ fun EntityDetailsScreen(
             onClick = { menuExpanded = !menuExpanded },
             modifier = Modifier.size(48.dp).testTag("entity_options_btn"),
           ) {
-            Icon(Icons.Rounded.MoreVert, contentDescription = "More actions", tint = palette.textPrimary)
+            Icon(Icons.Outlined.MoreVert, contentDescription = "More actions", tint = palette.textPrimary)
           }
           DropdownMenu(
             expanded = menuExpanded,
@@ -229,7 +229,7 @@ fun EntityDetailsScreen(
                 title = "Edit entity",
                 index = 0,
                 count = 2,
-                leadingIcon = Icons.Rounded.Edit,
+                leadingIcon = Icons.Outlined.Edit,
                 iconTint = palette.cyan,
                 testTag = "entity_menu_edit",
                 onClick = {
@@ -241,7 +241,7 @@ fun EntityDetailsScreen(
                 title = "Share statement",
                 index = 1,
                 count = 2,
-                leadingIcon = Icons.Rounded.PictureAsPdf,
+                leadingIcon = Icons.Outlined.PictureAsPdf,
                 iconTint = palette.green,
                 testTag = "entity_menu_pdf",
                 onClick = {
@@ -275,7 +275,7 @@ fun EntityDetailsScreen(
       onValueChange = { searchQuery = it },
       label = "",
       placeholder = "Search history...",
-      leadingIcon = Icons.Rounded.Search,
+      leadingIcon = Icons.Outlined.Search,
       testTag = "entity-trans-search",
     )
 
@@ -634,7 +634,7 @@ fun ExpenseDetailsScreen(
             onClick = { menuExpanded = !menuExpanded },
             modifier = Modifier.size(48.dp).testTag("expense_options_btn"),
           ) {
-            Icon(Icons.Rounded.MoreVert, contentDescription = "More actions", tint = palette.textPrimary)
+            Icon(Icons.Outlined.MoreVert, contentDescription = "More actions", tint = palette.textPrimary)
           }
           DropdownMenu(
             expanded = menuExpanded,
@@ -650,7 +650,7 @@ fun ExpenseDetailsScreen(
                 title = "Export PDF",
                 index = 0,
                 count = menuCount,
-                leadingIcon = Icons.Rounded.PictureAsPdf,
+                leadingIcon = Icons.Outlined.PictureAsPdf,
                 iconTint = palette.green,
                 testTag = "expense_export_pdf_btn",
                 onClick = {
@@ -663,7 +663,7 @@ fun ExpenseDetailsScreen(
                   title = "Delete all expenses",
                   index = 1,
                   count = menuCount,
-                  leadingIcon = Icons.Rounded.Delete,
+                  leadingIcon = Icons.Outlined.Delete,
                   iconTint = palette.red,
                   contentColor = palette.red,
                   testTag = "expense_menu_delete_all",
@@ -784,7 +784,7 @@ fun ExpenseDetailsScreen(
       onValueChange = { searchQuery = it },
       label = "",
       placeholder = "Search history...",
-      leadingIcon = Icons.Rounded.Search,
+      leadingIcon = Icons.Outlined.Search,
       testTag = "expense_history_search",
     )
 

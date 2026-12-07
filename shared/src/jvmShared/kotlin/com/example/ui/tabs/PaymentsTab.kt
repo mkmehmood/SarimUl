@@ -7,10 +7,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -799,9 +799,9 @@ fun PaymentsTab(
                 com.example.ui.components.shareReportChoices(viewModel, spec)
               },
               modifier = Modifier.size(48.dp).testTag("unified_records_pdf_btn"),
-            ) { Icon(Icons.Rounded.PictureAsPdf, contentDescription = "Download PDF", tint = palette.cyan) }
+            ) { Icon(Icons.Outlined.PictureAsPdf, contentDescription = "Download PDF", tint = palette.cyan) }
             IconButton(onClick = { viewModel.openStandalone(StandaloneScreen.AddEntity(null)) }, modifier = Modifier.testTag("unified_add_entity_btn")) {
-              Icon(Icons.Rounded.Add, contentDescription = "Add entity", tint = palette.green)
+              Icon(Icons.Outlined.Add, contentDescription = "Add entity", tint = palette.green)
             }
             }
           }
@@ -810,7 +810,7 @@ fun PaymentsTab(
             onValueChange = { unifiedSearch = it },
             label = "",
             placeholder = if (unifiedMode == UnifiedViewMode.ENTITIES) "Search entities..." else "Search expenses...",
-            leadingIcon = Icons.Rounded.Search,
+            leadingIcon = Icons.Outlined.Search,
             testTag = "unified_search",
           )
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

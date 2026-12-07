@@ -10,19 +10,18 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.outlined.Menu
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.Badge
-import androidx.compose.material.icons.rounded.Calculate
-import androidx.compose.material.icons.rounded.Dashboard
-import androidx.compose.material.icons.rounded.Factory
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.PointOfSale
-import androidx.compose.material.icons.rounded.PrecisionManufacturing
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Factory
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PointOfSale
+import androidx.compose.material.icons.outlined.PrecisionManufacturing
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -192,7 +191,7 @@ fun AppShell(
                     onClick = { viewModel.closeStandalone() },
                     modifier = Modifier.size(48.dp).testTag("header_back_btn"),
                   ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Navigate back", tint = palette.textPrimary)
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Navigate back", tint = palette.textPrimary)
                   }
                 }
 
@@ -224,7 +223,7 @@ fun AppShell(
                     onClick = { viewModel.syncDataNow() },
                     modifier = Modifier.size(48.dp).testTag("header_sync_btn"),
                   ) {
-                    Icon(Icons.Rounded.Sync, contentDescription = "Sync pending data", tint = palette.green)
+                    Icon(Icons.Outlined.Sync, contentDescription = "Sync pending data", tint = palette.green)
                   }
                 }
 
@@ -233,7 +232,7 @@ fun AppShell(
                   modifier = Modifier.size(48.dp).testTag("header_theme_toggle"),
                 ) {
                   Icon(
-                    Icons.Rounded.Palette,
+                    Icons.Outlined.Palette,
                     contentDescription = "Cycle color theme (${state.prefs.themeMode.name.lowercase()})",
                     tint = palette.textMuted,
                   )
@@ -244,7 +243,7 @@ fun AppShell(
                   modifier = Modifier.size(48.dp).testTag("header_settings_btn"),
                 ) {
                   Icon(
-                    Icons.Rounded.Settings,
+                    Icons.Outlined.Settings,
                     contentDescription = "Open settings",
                     tint = if (currentRoute == SarimRoute.Settings.route) palette.green else palette.textMuted,
                   )
@@ -284,7 +283,7 @@ fun AppShell(
                       .size(48.dp)
                       .testTag("header_sync_btn"),
                   ) {
-                    Icon(Icons.Rounded.Sync, contentDescription = "Sync pending data", tint = palette.green)
+                    Icon(Icons.Outlined.Sync, contentDescription = "Sync pending data", tint = palette.green)
                   }
                 }
               }
@@ -305,7 +304,7 @@ fun AppShell(
                     modifier = Modifier.size(48.dp).testTag("header_back_btn"),
                   ) {
                     Icon(
-                      imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                      imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                       contentDescription = "Navigate back",
                       tint = palette.textPrimary,
                     )
@@ -424,7 +423,7 @@ private fun SarimNavigationRail(
       NavigationRailItem(
         selected = currentRoute == SarimRoute.Ledger.route,
         onClick = onOpenLedger,
-        icon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = "Daily Ledger") },
+        icon = { Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = "Daily Ledger") },
         label = { Text("Ledger", maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.testTag("rail_ledger"),
       )
@@ -433,23 +432,34 @@ private fun SarimNavigationRail(
 }
 
 private fun MainTab.railIcon(): ImageVector = when (this) {
-  MainTab.OVERVIEW -> Icons.Rounded.Dashboard
-  MainTab.PRODUCTION -> Icons.Rounded.PrecisionManufacturing
-  MainTab.SALES -> Icons.Rounded.PointOfSale
-  MainTab.CALCULATOR -> Icons.Rounded.Calculate
-  MainTab.FACTORY -> Icons.Rounded.Factory
-  MainTab.PAYMENTS -> Icons.Rounded.AccountBalanceWallet
-  MainTab.REP_SALES -> Icons.Rounded.Badge
+  MainTab.OVERVIEW -> Icons.Outlined.Dashboard
+  MainTab.PRODUCTION -> Icons.Outlined.PrecisionManufacturing
+  MainTab.SALES -> Icons.Outlined.PointOfSale
+  MainTab.CALCULATOR -> Icons.Outlined.Calculate
+  MainTab.FACTORY -> Icons.Outlined.Factory
+  MainTab.PAYMENTS -> Icons.Outlined.AccountBalanceWallet
+  MainTab.REP_SALES -> Icons.Outlined.Badge
 }
 
 
-/** Material 3 outlined menu icon that opens the sidebar. Same 26dp footprint as the bars it replaced. */
+/**
+ * Sidebar toggle: three solid rounded lines, large then small then medium (26 / 14 / 20dp), left-aligned.
+ * Same 26dp-wide footprint and button slot as before.
+ */
 @Composable
 fun SarimHamburgerIcon(tint: Color, modifier: Modifier = Modifier) {
-  Icon(
-    imageVector = Icons.Outlined.Menu,
-    contentDescription = "Open navigation menu",
-    tint = tint,
-    modifier = modifier.size(26.dp),
-  )
+  Column(
+    modifier = modifier.semantics { contentDescription = "Open navigation menu" },
+    verticalArrangement = Arrangement.spacedBy(5.dp),
+  ) {
+    listOf(26.dp, 14.dp, 20.dp).forEach { w ->
+      Box(
+        Modifier
+          .width(w)
+          .height(2.5.dp)
+          .clip(RoundedCornerShape(50))
+          .background(tint),
+      )
+    }
+  }
 }
