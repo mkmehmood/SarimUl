@@ -322,6 +322,8 @@ fun SarimTextField(
   isPassword: Boolean = false,
   passwordVisible: Boolean = false,
   leadingIcon: ImageVector? = null,
+  /** Web-parity duotone/mono icon shown in place of [leadingIcon] (tinted to the muted text colour). */
+  leadingSarimIcon: SarimIconSpec? = null,
   trailingContent: (@Composable () -> Unit)? = null,
   maxLength: Int = 200,
   testTag: String = "field",
@@ -390,7 +392,10 @@ fun SarimTextField(
               ),
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            if (leadingIcon != null) {
+            if (leadingSarimIcon != null) {
+              SarimIcon(leadingSarimIcon, size = 20.dp, tint = palette.textMuted)
+              Spacer(Modifier.width(8.dp))
+            } else if (leadingIcon != null) {
               Icon(leadingIcon, contentDescription = null, tint = palette.textMuted, modifier = Modifier.size(18.dp))
               Spacer(Modifier.width(8.dp))
             }

@@ -163,7 +163,7 @@ fun CustomerDetailsScreen(
             onClick = { menuExpanded = !menuExpanded },
             modifier = Modifier.size(48.dp).testTag("customer_options_btn"),
           ) {
-            Icon(Icons.Rounded.MoreVert, contentDescription = "Customer menu", tint = palette.textPrimary)
+            SarimIcon(SarimIcons.More, contentDescription = "Customer menu", tint = palette.textPrimary)
           }
           DropdownMenu(
             expanded = menuExpanded,

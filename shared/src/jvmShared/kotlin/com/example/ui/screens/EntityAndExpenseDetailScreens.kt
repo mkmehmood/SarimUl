@@ -214,7 +214,7 @@ fun EntityDetailsScreen(
             onClick = { menuExpanded = !menuExpanded },
             modifier = Modifier.size(48.dp).testTag("entity_options_btn"),
           ) {
-            Icon(Icons.Rounded.MoreVert, contentDescription = "More actions", tint = palette.textPrimary)
+            SarimIcon(SarimIcons.More, contentDescription = "More actions", tint = palette.textPrimary)
           }
           DropdownMenu(
             expanded = menuExpanded,
@@ -634,7 +634,7 @@ fun ExpenseDetailsScreen(
             onClick = { menuExpanded = !menuExpanded },
             modifier = Modifier.size(48.dp).testTag("expense_options_btn"),
           ) {
-            Icon(Icons.Rounded.MoreVert, contentDescription = "More actions", tint = palette.textPrimary)
+            SarimIcon(SarimIcons.More, contentDescription = "More actions", tint = palette.textPrimary)
           }
           DropdownMenu(
             expanded = menuExpanded,

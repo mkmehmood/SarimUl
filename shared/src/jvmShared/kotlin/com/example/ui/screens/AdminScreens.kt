@@ -109,7 +109,7 @@ fun AppAccountsScreen(
             onClick = { showPassword = !showPassword },
             modifier = Modifier.minimumInteractiveComponentSize().testTag("acct_toggle_pwd_btn"),
           ) {
-            Icon(if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, contentDescription = "Toggle password", tint = palette.textMuted)
+            SarimIcon(if (showPassword) SarimIcons.EyeOff else SarimIcons.Eye, contentDescription = "Toggle password", tint = palette.textMuted)
           }
         },
         testTag = "acct_new_password",
@@ -251,7 +251,7 @@ fun AppAccountsScreen(
                     .minimumInteractiveComponentSize()
                     .testTag("acct_remove_$targetUid"),
                 ) {
-                  Icon(Icons.Rounded.Delete, contentDescription = "Remove account", tint = palette.red)
+                  SarimIcon(SarimIcons.Trash, contentDescription = "Remove account", tint = palette.red)
                 }
               }
             }
@@ -711,7 +711,7 @@ fun StoreManagerScreen(
               }
             },
           ) {
-            Icon(Icons.Rounded.Delete, contentDescription = "Delete store", tint = palette.red)
+            SarimIcon(SarimIcons.Trash, contentDescription = "Delete store", tint = palette.red)
           }
         }
       }
@@ -757,7 +757,7 @@ fun CloseFinancialYearScreen(
   ) {
     SarimCard(tonalAccent = if (isComplete) palette.green else palette.red) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(Icons.Rounded.Warning, contentDescription = null, tint = palette.red, modifier = Modifier.size(28.dp))
+        SarimIcon(SarimIcons.WarningRed, contentDescription = null, tint = palette.red, modifier = Modifier.size(28.dp))
         Column(modifier = Modifier.weight(1f)) {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("CLOSE FINANCIAL YEAR", color = palette.red, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -788,7 +788,7 @@ fun CloseFinancialYearScreen(
           passwordVisible = showPassword,
           trailingContent = {
             IconButton(onClick = { showPassword = !showPassword }) {
-              Icon(if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, contentDescription = "Toggle password", tint = palette.textMuted)
+              SarimIcon(if (showPassword) SarimIcons.EyeOff else SarimIcons.Eye, contentDescription = "Toggle password", tint = palette.textMuted)
             }
           },
           testTag = "close_year_confirm_input",
@@ -878,7 +878,7 @@ fun CloseFinancialYearScreen(
 
       if (isComplete) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = palette.green, modifier = Modifier.size(28.dp))
+          SarimIcon(SarimIcons.CheckCircle, contentDescription = null, tint = palette.green, modifier = Modifier.size(28.dp))
           Column {
             Text("Financial Year Closed", color = palette.green, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             val created = closeResult?.mergedByCollection?.values?.sum() ?: 0

@@ -20,12 +20,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -117,10 +111,10 @@ private fun SarimToast(data: SnackbarData) {
     SarimToastType.Info -> palette.cyan
   }
   val icon = when (type) {
-    SarimToastType.Success -> Icons.Rounded.CheckCircle
-    SarimToastType.Warning -> Icons.Rounded.WarningAmber
-    SarimToastType.Error -> Icons.Rounded.ErrorOutline
-    SarimToastType.Info -> Icons.Rounded.Info
+    SarimToastType.Success -> SarimIcons.ToastSuccess
+    SarimToastType.Warning -> SarimIcons.ToastWarning
+    SarimToastType.Error -> SarimIcons.ToastError
+    SarimToastType.Info -> SarimIcons.ToastInfo
   }
   val label = when (type) {
     SarimToastType.Success -> "Done"
@@ -178,7 +172,7 @@ private fun SarimToast(data: SnackbarData) {
           modifier = Modifier.size(24.dp).clip(CircleShape).background(accent.copy(alpha = 0.16f)),
           contentAlignment = Alignment.Center,
         ) {
-          Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(15.dp))
+          SarimIcon(icon, contentDescription = label, size = 18.dp)
         }
         Text(
           text = message,

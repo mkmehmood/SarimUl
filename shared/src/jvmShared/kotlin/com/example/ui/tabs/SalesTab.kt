@@ -951,9 +951,9 @@ fun SalesTab(
                   )
                 }
               },
-            ) { Icon(Icons.Rounded.PictureAsPdf, contentDescription = "Export customers PDF", tint = palette.cyan) }
+            ) { SarimIcon(SarimIcons.Pdf, contentDescription = "Export customers PDF", tint = palette.cyan) }
             IconButton(onClick = { viewModel.openStandalone(StandaloneScreen.CustomerEdit(null)) }) {
-              Icon(Icons.Rounded.Add, contentDescription = "Add customer", tint = palette.green)
+              SarimIcon(SarimIcons.Plus, contentDescription = "Add customer", tint = palette.green)
             }
           }
         }

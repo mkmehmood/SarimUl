@@ -396,7 +396,7 @@ fun SarimOsmMapCard(
             .background(Color(0xFF0F172A).copy(alpha = 0.82f), CircleShape)
             .testTag("osm_zoom_in_btn"),
         ) {
-          Icon(Icons.Rounded.Add, contentDescription = "Zoom in map", tint = Color.White)
+          SarimIcon(SarimIcons.Plus, contentDescription = "Zoom in map", tint = Color.White)
         }
         IconButton(
           onClick = { zoomLevel = (zoomLevel - 1).coerceAtLeast(4) },
@@ -458,7 +458,7 @@ fun SarimOsmMapCard(
               onClick = { showPopup = false },
               modifier = Modifier.size(48.dp),
             ) {
-              Icon(Icons.Rounded.Close, contentDescription = "Close map popup", tint = Color.White, modifier = Modifier.size(16.dp))
+              SarimIcon(SarimIcons.Close, contentDescription = "Close map popup", tint = Color.White, modifier = Modifier.size(16.dp))
             }
           }
         }

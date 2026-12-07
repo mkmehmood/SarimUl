@@ -517,7 +517,7 @@ fun RepSalesTab(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
               ) {
-                Icon(Icons.Rounded.MyLocation, contentDescription = "Selected GPS visit", tint = palette.cyan, modifier = Modifier.size(20.dp))
+                SarimIcon(SarimIcons.Locate, contentDescription = "Selected GPS visit", tint = palette.cyan, modifier = Modifier.size(20.dp))
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                   Text("${selectedPin.customerName} (${selectedPin.mode})", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                   Text(
@@ -603,9 +603,9 @@ fun RepSalesTab(
                   )
                 }
               },
-            ) { Icon(Icons.Rounded.PictureAsPdf, contentDescription = "Export rep customers PDF", tint = palette.cyan) }
+            ) { SarimIcon(SarimIcons.Pdf, contentDescription = "Export rep customers PDF", tint = palette.cyan) }
             IconButton(onClick = { viewModel.openStandalone(StandaloneScreen.RepCustomerEdit(null)) }) {
-              Icon(Icons.Rounded.Add, contentDescription = "Add rep customer", tint = palette.green)
+              SarimIcon(SarimIcons.Plus, contentDescription = "Add rep customer", tint = palette.green)
             }
           }
         }
