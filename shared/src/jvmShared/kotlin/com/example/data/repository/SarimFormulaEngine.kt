@@ -76,44 +76,40 @@ data class CorrectionPlan(
   val addTotal: Double = 0.0,
 )
 
-/** One row of a locked correction: locked rows keep what is already in the batch, the rest are topped up. */
-data class LockedRow(
+/** One ingredient of an upgrade correction. */
+data class UpgradeRow(
   val id: String,
   val name: String,
-  val locked: Boolean,
-  /** Formula amount for one unit the batch was mixed with (the base formula). */
+  /** Per-unit amount of the formula the batch was mixed with. */
   val perUnit: Double,
-  /** Per-unit amount the batch should end up with: the typed override, or [perUnit] when locked/blank. */
+  /** Per-unit amount the batch is being upgraded to. */
   val newPerUnit: Double,
   /** Amount already in the remaining batch. */
   val present: Double,
-  /** Amount to add (always 0 for locked rows). */
+  /** Amount to add (never negative). */
   val add: Double,
   /** Amount in the batch after the correction (present + add). */
   val finalAmount: Double,
-  /** What the formula wants for [LockedPlan.units]. */
-  val wanted: Double,
-  /** finalAmount - wanted: positive = over the formula, negative = still short (only locked rows can be short). */
-  val diff: Double,
-  /** finalAmount / units: the per-unit amount the corrected batch really has. */
-  val effectivePerUnit: Double,
+  /** True for the ingredient that sets the batch size: it needs no addition and nothing can be removed from it. */
+  val isBinding: Boolean,
+  /** True for the ingredient that was adjusted automatically to keep the weight per unit. */
+  val isAuto: Boolean,
 )
 
-data class LockedPlan(
+data class UpgradePlan(
   val ok: Boolean,
   val error: String = "",
-  val basis: String = "",
   val remaining: Double = 0.0,
-  /** Number of formula units the corrected batch represents. */
+  /** Formula units the remaining batch is worth today. */
+  val unitsBefore: Double = 0.0,
+  /** Formula units the corrected batch is worth (always >= unitsBefore). */
   val units: Double = 0.0,
   val unitWeight: Double = 0.0,
-  /** Weight of one unit of the new formula (sum of the new per-unit amounts). */
+  /** Weight of one unit of the new formula. */
   val newUnitWeight: Double = 0.0,
-  /** kg per unit the fixed (locked/typed) ingredients exceed the formula weight by, when no room is left for the rest. */
+  /** kg per unit the typed amounts exceed the formula weight by, when no room is left for the auto ingredient. */
   val overflowPerUnit: Double = 0.0,
-  /** True when the unlocked, untyped ingredients were rebalanced to keep the formula's weight per unit. */
-  val balanced: Boolean = false,
-  val rows: List<LockedRow> = emptyList(),
+  val rows: List<UpgradeRow> = emptyList(),
   val addTotal: Double = 0.0,
   val finalTotal: Double = 0.0,
 )
@@ -133,10 +129,6 @@ object SarimFormulaEngine {
   const val MODE_TOTAL = "total"
   const val MODE_UNITS = "units"
   const val MODE_INGREDIENT = "ingredient"
-  /** Locked correction: units come from the remaining batch weight. */
-  const val BASIS_BATCH = "batch"
-  /** Locked correction: units come from the locked ingredients (what is already in the batch). */
-  const val BASIS_LOCKED = "locked"
 
   private fun r6(v: Double): Double = Math.round(v * 1e6) / 1e6
 
@@ -330,91 +322,155 @@ object SarimFormulaEngine {
   }
 
   /**
-   * Correction that overrides the base formula with new per-unit amounts.
+   * Upgrade a part-used batch to a changed formula without removing anything from it.
    *
-   * The batch was mixed with the base formula ([ings]), so its units are remaining / base unit weight.
-   * Locked ingredients keep their base per-unit amount and typed ones ([newPerUnit]) take the new amount.
-   * All other ingredients are rebalanced together so the new formula keeps the base weight per unit
-   * (0.27 to 0.3 and 0.13 to 0.15 pulls calcium carbonate from 1.89 to 1.84). Every unlocked ingredient is
-   * raised to newPerUnit * units; nothing is ever removed, so an ingredient already above its target
-   * stays and shows a positive [LockedRow.diff].
+   * The batch was mixed with the base formula [ings]. Ingredients typed in [newPerUnit] take their new
+   * per-unit amount; every other ingredient keeps its old amount except the biggest one, which absorbs the
+   * difference so the formula keeps its weight per unit (0.27 to 0.3 and 0.13 to 0.15 pulls calcium
+   * carbonate from 1.89 to 1.84).
+   *
+   * Nothing can be taken out, so the batch can only grow to the size where no ingredient is over:
+   * units = max(present / newPerUnit). The ingredient with the highest ratio sets the units and needs
+   * nothing; every other ingredient is topped up to newPerUnit * units.
    *
    * [amountFactor] converts a per-unit amount to the batch unit (1 for kg, 1000 for g).
-   * [basis] = [BASIS_LOCKED] takes units from the locked amounts instead of the batch weight.
    */
-  fun planLockedCorrection(
+  fun planUpgrade(
     ings: List<MixIngredient>,
     original: Double?,
     used: Double?,
     actual: Map<String, Double> = emptyMap(),
-    locked: Set<String> = emptySet(),
     newPerUnit: Map<String, Double> = emptyMap(),
-    basis: String = BASIS_BATCH,
     amountFactor: Double = 1.0,
-  ): LockedPlan {
+  ): UpgradePlan {
     val uw = unitWeight(ings)
     val orig = num(original)
-    if (ings.isEmpty() || orig <= 0.0 || uw <= 0.0) return LockedPlan(ok = false, error = "empty")
+    if (ings.isEmpty() || orig <= 0.0 || uw <= 0.0) return UpgradePlan(ok = false, error = "empty")
     val usedKg = maxOf(0.0, used?.takeIf { it.isFinite() } ?: 0.0)
     val remaining = orig - usedKg
-    if (remaining <= EPS) return LockedPlan(ok = false, error = "nothing-left")
+    if (remaining <= EPS) return UpgradePlan(ok = false, error = "nothing-left")
     val f = if (amountFactor > 0.0) amountFactor else 1.0
 
     val actualTotal = ings.sumOf { num(actual[it.id]) }
     val present = ings.map { i ->
       if (actualTotal > 0.0) (num(actual[i.id]) / actualTotal) * remaining else (i.quantity / uw) * remaining
     }
-    val lockedIdx = ings.indices.filter { ings[it].id in locked }
-    val lockedPresent = lockedIdx.sumOf { present[it] }
-    val lockedPerUnit = lockedIdx.sumOf { ings[it].quantity } * f
-    val useLocked = basis == BASIS_LOCKED && lockedIdx.isNotEmpty() && lockedPresent > EPS && lockedPerUnit > 0.0
-    val units = if (useLocked) lockedPresent / lockedPerUnit else remaining / (uw * f)
 
-    // Locked ingredients keep the base amount, typed ones take the new amount. Every other ingredient
-    // is rebalanced (scaled together) so the formula keeps its weight per unit.
+    // New per-unit amounts: typed ones as given, the biggest untyped one absorbs the difference.
     val typed = ings.map { i -> newPerUnit[i.id]?.takeIf { it.isFinite() && it >= 0.0 } }
-    val fixedIdx = ings.indices.filter { it in lockedIdx || typed[it] != null }
-    val freeIdx = ings.indices.filter { it !in fixedIdx }
-    val fixedValue = { idx: Int -> if (idx in lockedIdx) ings[idx].quantity else typed[idx] ?: ings[idx].quantity }
-    val fixedSum = fixedIdx.sumOf { fixedValue(it) }
-    val freeBase = freeIdx.sumOf { ings[it].quantity }
-    val room = uw - fixedSum
-    val balanced = freeIdx.isNotEmpty() && freeBase > 0.0
+    val autoIdx = ings.indices.filter { typed[it] == null }.maxByOrNull { ings[it].quantity }
+    val othersSum = ings.indices.filter { it != autoIdx }.sumOf { typed[it] ?: ings[it].quantity }
+    val room = uw - othersSum
     val newPer = ings.mapIndexed { idx, i ->
       when {
-        idx in fixedIdx -> fixedValue(idx)
-        balanced -> if (room > 0.0) i.quantity * room / freeBase else 0.0
-        else -> i.quantity
+        idx == autoIdx -> maxOf(0.0, room)
+        else -> typed[idx] ?: i.quantity
+      }
+    }
+    if (newPer.all { it <= 0.0 }) return UpgradePlan(ok = false, error = "empty")
+
+    // Smallest batch where nothing has to be removed.
+    val ratios = ings.indices.map { idx -> if (newPer[idx] > 0.0) present[idx] / (newPer[idx] * f) else 0.0 }
+    val units = ratios.maxOrNull() ?: 0.0
+    val bindIdx = ratios.indexOf(units)
+    val rows = ings.mapIndexed { idx, i ->
+      val target = i.quantity * scale
+      val add = maxOf(0.0, target - present[idx])
+      CorrectionRow(i.id, i.name, present[idx], target, if (add < EPS) 0.0 else add)
+    }
+    return CorrectionPlan(
+      ok = true,
+      remaining = remaining,
+      scale = scale,
+      minScale = minScale,
+      manualId = manualId,
+      adjusted = scale > minScale + EPS,
+      rows = rows,
+      requiredTotal = rows.sumOf { it.target },
+      addTotal = rows.sumOf { it.add },
+    )
+  }
+
+  /**
+   * Upgrade a part-used batch to a changed formula without removing anything from it.
+   *
+   * The batch was mixed with the base formula [ings]. Ingredients typed in [newPerUnit] take their new
+   * per-unit amount; every other ingredient keeps its old amount except the biggest one, which absorbs the
+   * difference so the formula keeps its weight per unit (0.27 to 0.3 and 0.13 to 0.15 pulls calcium
+   * carbonate from 1.89 to 1.84).
+   *
+   * Nothing can be taken out, so the batch can only grow to the size where no ingredient is over:
+   * units = max(present / newPerUnit). The ingredient with the highest ratio sets the units and needs
+   * nothing; every other ingredient is topped up to newPerUnit * units.
+   *
+   * [amountFactor] converts a per-unit amount to the batch unit (1 for kg, 1000 for g).
+   */
+  fun planUpgrade(
+    ings: List<MixIngredient>,
+    original: Double?,
+    used: Double?,
+    actual: Map<String, Double> = emptyMap(),
+    newPerUnit: Map<String, Double> = emptyMap(),
+    amountFactor: Double = 1.0,
+  ): UpgradePlan {
+    val uw = unitWeight(ings)
+    val orig = num(original)
+    if (ings.isEmpty() || orig <= 0.0 || uw <= 0.0) return UpgradePlan(ok = false, error = "empty")
+    val usedKg = maxOf(0.0, used?.takeIf { it.isFinite() } ?: 0.0)
+    val remaining = orig - usedKg
+    if (remaining <= EPS) return UpgradePlan(ok = false, error = "nothing-left")
+    val f = if (amountFactor > 0.0) amountFactor else 1.0
+
+    val actualTotal = ings.sumOf { num(actual[it.id]) }
+    val present = ings.map { i ->
+      if (actualTotal > 0.0) (num(actual[i.id]) / actualTotal) * remaining else (i.quantity / uw) * remaining
+    }
+
+    // New per-unit amounts: typed ones as given, the biggest untyped one absorbs the difference.
+    val typed = ings.map { i -> newPerUnit[i.id]?.takeIf { it.isFinite() && it >= 0.0 } }
+    val autoIdx = ings.indices.filter { typed[it] == null }.maxByOrNull { ings[it].quantity }
+    val othersSum = ings.indices.filter { it != autoIdx }.sumOf { typed[it] ?: ings[it].quantity }
+    val room = uw - othersSum
+    val newPer = ings.mapIndexed { idx, i ->
+      when {
+        idx == autoIdx -> maxOf(0.0, room)
+        else -> typed[idx] ?: i.quantity
+      }
+    }
+    if (newPer.all { it <= 0.0 }) return UpgradePlan(ok = false, error = "empty")
+
+    // Smallest batch where nothing has to be removed.
+    var bindIdx = -1
+    var units = 0.0
+    ings.indices.forEach { idx ->
+      if (newPer[idx] > 0.0) {
+        val u = present[idx] / (newPer[idx] * f)
+        if (u > units + EPS || bindIdx < 0) { units = maxOf(units, u); if (u >= units) bindIdx = idx }
       }
     }
     val rows = ings.mapIndexed { idx, i ->
-      val isLocked = idx in lockedIdx
-      val wanted = newPer[idx] * units * f
-      val add = if (isLocked) 0.0 else maxOf(0.0, wanted - present[idx]).let { if (it < EPS) 0.0 else it }
-      val fin = present[idx] + add
-      LockedRow(
+      val target = newPer[idx] * units * f
+      val add = maxOf(0.0, target - present[idx]).let { if (it < EPS) 0.0 else it }
+      UpgradeRow(
         id = i.id,
         name = i.name,
-        locked = isLocked,
         perUnit = i.quantity,
         newPerUnit = newPer[idx],
         present = present[idx],
         add = add,
-        finalAmount = fin,
-        wanted = wanted,
-        diff = fin - wanted,
-        effectivePerUnit = if (units > 0.0) fin / (units * f) else 0.0,
+        finalAmount = present[idx] + add,
+        isBinding = idx == bindIdx,
+        isAuto = idx == autoIdx && typed[idx] == null,
       )
     }
-    return LockedPlan(
+    return UpgradePlan(
       ok = true,
-      basis = if (useLocked) BASIS_LOCKED else BASIS_BATCH,
       remaining = remaining,
+      unitsBefore = remaining / (uw * f),
       units = units,
       unitWeight = uw,
       newUnitWeight = newPer.sum(),
-      overflowPerUnit = if (balanced && room < 0.0) -room else 0.0,
-      balanced = balanced,
+      overflowPerUnit = if (autoIdx != null && room < 0.0) -room else 0.0,
       rows = rows,
       addTotal = rows.sumOf { it.add },
       finalTotal = rows.sumOf { it.finalAmount },

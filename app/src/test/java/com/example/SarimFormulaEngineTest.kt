@@ -194,88 +194,82 @@ class SarimFormulaEngineTest {
     assertEquals("ingredient", E.normalizeMode("INGREDIENT"))
   }
 
-  // ---- planLockedCorrection (override the base formula with new per-unit amounts)
+  // ---- planUpgrade (upgrade the remaining batch to a changed formula, never removing anything)
 
   private val baseFormula = mix(
     "taman" to 0.27, "caoh" to 0.13, "caco3" to 1.89, "menthol" to 0.002, "tobacco" to 0.7, "almunia" to 0.01,
   )
+  private val upgrade = mapOf("taman" to 0.3, "caoh" to 0.15)
 
-  @Test fun overridingTwoIngredientsAddsOnlyThose() {
-    val r = E.planLockedCorrection(
-      baseFormula, 70.0, 0.0,
-      locked = setOf("caco3", "menthol", "tobacco", "almunia"),
-      newPerUnit = mapOf("taman" to 0.3, "caoh" to 0.15),
-    )
+  @Test fun upgradeKeepsTheUnitWeightByAdjustingTheBiggestUntypedIngredient() {
+    val r = E.planUpgrade(baseFormula, 70.0, 0.0, newPerUnit = upgrade)
     assertTrue(r.ok)
-    near(r.units, 70.0 / 3.002, 1e-9)
-    near(r.rows.first { it.id == "taman" }.add, 0.03 * r.units, 1e-9)
-    near(r.rows.first { it.id == "taman" }.add, 0.7, 2e-3)
-    near(r.rows.first { it.id == "caoh" }.add, 0.466, 2e-3)
-    assertTrue(r.rows.filter { it.locked }.all { it.add == 0.0 && it.newPerUnit == it.perUnit })
-    near(r.newUnitWeight, 0.3 + 0.15 + 1.89 + 0.002 + 0.7 + 0.01)
-  }
-
-  @Test fun otherIngredientsRebalanceToKeepTheUnitWeight() {
-    val r = E.planLockedCorrection(
-      baseFormula, 70.0, 0.0,
-      locked = setOf("menthol", "tobacco", "almunia"),
-      newPerUnit = mapOf("taman" to 0.3, "caoh" to 0.15),
-    )
-    assertTrue(r.balanced)
     near(r.newUnitWeight, 3.002)
-    near(r.rows.first { it.id == "caco3" }.newPerUnit, 1.84)
-    near(r.rows.first { it.id == "taman" }.add, 0.7, 2e-3)
-    near(r.rows.first { it.id == "caoh" }.add, 0.466, 2e-3)
-    assertEquals(0.0, r.rows.first { it.id == "caco3" }.add, 0.0)
-    near(r.rows.first { it.id == "caco3" }.diff, 0.05 * r.units, 1e-6)
+    val caco3 = r.rows.first { it.id == "caco3" }
+    near(caco3.newPerUnit, 1.84)
+    assertTrue(caco3.isAuto)
+    near(r.rows.first { it.id == "tobacco" }.newPerUnit, 0.7)
+    near(r.rows.first { it.id == "menthol" }.newPerUnit, 0.002)
+    near(r.rows.first { it.id == "almunia" }.newPerUnit, 0.01)
   }
 
-  @Test fun rebalancingSplitsTheRemainderAcrossSeveralIngredients() {
-    val r = E.planLockedCorrection(baseFormula, 70.0, 0.0, locked = setOf("tobacco"), newPerUnit = mapOf("taman" to 0.3))
-    near(r.newUnitWeight, 3.002)
-    near(r.rows.first { it.id == "caoh" }.newPerUnit / 0.13, r.rows.first { it.id == "caco3" }.newPerUnit / 1.89)
+  @Test fun upgradeIsSizedByTheIngredientThatCannotBeRemoved() {
+    val r = E.planUpgrade(baseFormula, 70.0, 0.0, newPerUnit = upgrade)
+    near(r.unitsBefore, 70.0 / 3.002, 1e-9)
+    near(r.units, (1.89 / 3.002 * 70.0) / 1.84, 1e-9)
+    val caco3 = r.rows.first { it.id == "caco3" }
+    assertTrue(caco3.isBinding)
+    assertEquals(0.0, caco3.add, 0.0)
+    near(r.rows.first { it.id == "taman" }.add, 0.3 * r.units - 0.27 / 3.002 * 70.0, 1e-9)
+    near(r.rows.first { it.id == "taman" }.add, 0.890, 2e-3)
+    near(r.rows.first { it.id == "caoh" }.add, 0.561, 2e-3)
+    near(r.rows.first { it.id == "tobacco" }.add, 0.444, 2e-3)
+    near(r.finalTotal, r.units * r.newUnitWeight, 1e-9)
   }
 
-  @Test fun noRoomLeftIsReportedAsOverflow() {
-    val r = E.planLockedCorrection(baseFormula, 70.0, 0.0, locked = setOf("tobacco"), newPerUnit = mapOf("taman" to 3.0))
+  @Test fun upgradeNeverRemovesAnything() {
+    val r = E.planUpgrade(baseFormula, 70.0, 0.0, newPerUnit = upgrade)
+    assertTrue(r.rows.all { it.add >= 0.0 && it.finalAmount >= it.present - 1e-9 })
+    near(r.addTotal, r.rows.sumOf { it.add })
+    near(r.finalTotal, r.remaining + r.addTotal, 1e-9)
+  }
+
+  @Test fun nothingTypedChangesNothing() {
+    val r = E.planUpgrade(baseFormula, 70.0, 0.0)
+    near(r.addTotal, 0.0, 1e-9)
+    near(r.units, r.unitsBefore, 1e-9)
+  }
+
+  @Test fun typingEveryIngredientLeavesNoAutoIngredient() {
+    val all = baseFormula.associate { it.id to it.quantity }
+    val r = E.planUpgrade(baseFormula, 70.0, 0.0, newPerUnit = all + ("taman" to 0.3))
+    assertTrue(r.rows.none { it.isAuto })
+    near(r.newUnitWeight, 3.032)
+  }
+
+  @Test fun typedAmountsTooBigDropTheAutoIngredientToZero() {
+    val r = E.planUpgrade(baseFormula, 70.0, 0.0, newPerUnit = mapOf("taman" to 3.0))
     assertTrue(r.overflowPerUnit > 0.0)
     assertEquals(0.0, r.rows.first { it.id == "caco3" }.newPerUnit, 0.0)
+    assertTrue(r.rows.all { it.add >= 0.0 })
   }
 
-  @Test fun lockedRowIgnoresATypedOverride() {
-    val r = E.planLockedCorrection(baseFormula, 70.0, 0.0, locked = setOf("taman"), newPerUnit = mapOf("taman" to 0.5))
-    val row = r.rows.first { it.id == "taman" }
-    assertEquals(0.0, row.add, 0.0)
-    near(row.newPerUnit, 0.27)
-  }
-
-  @Test fun blankOverrideChangesNothing() {
-    val r = E.planLockedCorrection(baseFormula, 70.0, 0.0, locked = setOf("caco3"))
-    assertEquals(0.0, r.addTotal, 1e-9)
-  }
-
-  @Test fun loweringAPerUnitNeverRemovesMaterial() {
-    val r = E.planLockedCorrection(baseFormula, 70.0, 0.0, newPerUnit = mapOf("taman" to 0.2))
-    val row = r.rows.first { it.id == "taman" }
-    assertEquals(0.0, row.add, 0.0)
-    assertTrue(row.diff > 0.0)
+  @Test fun upgradeUsesWhatIsReallyInTheBatch() {
+    val actual = mapOf("taman" to 6.297, "caoh" to 3.032, "caco3" to 44.078, "menthol" to 0.035, "tobacco" to 16.325, "almunia" to 0.233)
+    val r = E.planUpgrade(baseFormula, 70.0, 0.0, actual, upgrade)
+    near(r.units, 44.078 / 1.84, 1e-3)
+    near(r.rows.first { it.id == "menthol" }.add, 0.002 * r.units - 0.035, 1e-3)
   }
 
   @Test fun gramBatchesScaleThePerUnitAmounts() {
-    val r = E.planLockedCorrection(baseFormula, 70000.0, 0.0, newPerUnit = mapOf("taman" to 0.3), amountFactor = 1000.0)
-    near(r.units, 70.0 / 3.002, 1e-9)
-    near(r.rows.first { it.id == "taman" }.add, 700.0, 2.0)
+    val kg = E.planUpgrade(baseFormula, 70.0, 0.0, newPerUnit = upgrade)
+    val g = E.planUpgrade(baseFormula, 70000.0, 0.0, newPerUnit = upgrade, amountFactor = 1000.0)
+    near(g.units, kg.units, 1e-9)
+    near(g.rows.first { it.id == "taman" }.add, kg.rows.first { it.id == "taman" }.add * 1000.0, 1e-6)
   }
 
-  @Test fun lockedBasisUsesLockedAmounts() {
-    val actual = mapOf("taman" to 6.297, "caoh" to 3.032, "caco3" to 44.078, "menthol" to 0.035, "tobacco" to 16.325, "almunia" to 0.233)
-    val r = E.planLockedCorrection(baseFormula, 70.0, 0.0, actual, setOf("tobacco"), basis = E.BASIS_LOCKED)
-    assertEquals(E.BASIS_LOCKED, r.basis)
-    near(r.units, 16.325 / 0.7, 1e-6)
-  }
-
-  @Test fun lockedCorrectionRejectsEmptyAndNothingLeft() {
-    assertEquals("empty", E.planLockedCorrection(baseFormula, null, 0.0).error)
-    assertEquals("nothing-left", E.planLockedCorrection(baseFormula, 10.0, 10.0).error)
+  @Test fun upgradeRejectsEmptyAndNothingLeft() {
+    assertEquals("empty", E.planUpgrade(baseFormula, null, 0.0).error)
+    assertEquals("nothing-left", E.planUpgrade(baseFormula, 10.0, 10.0).error)
   }
 }
