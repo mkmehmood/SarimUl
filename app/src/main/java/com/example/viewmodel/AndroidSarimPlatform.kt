@@ -93,6 +93,7 @@ class AndroidSarimPlatform(private val app: Application) : SarimPlatform {
 
   override fun notifyStatus(message: String) { notifier.notifyStatus(message) }
   override fun deliverActionNotification(message: String): Boolean = notifier.tryNotifyStatus(message)
+  override fun notifyLocalTransaction(event: com.example.util.SarimLocalTxEvent) { notifier.notifyLocalTransaction(event) }
   override fun notifyFailure(title: String, detail: String) { notifier.notifyFailure(title, detail) }
   override suspend fun currentLocationOrNull(): Pair<Double, Double>? = LocationHelper.getCurrentLocationOrNull(app)
   override fun tapFeedback() { feedback.performTapFeedback() }

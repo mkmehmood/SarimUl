@@ -197,6 +197,10 @@ class DesktopPlatform(
     actionBatcher.notifyStatus(message)
   }
 
+  override fun notifyLocalTransaction(event: com.example.util.SarimLocalTxEvent) {
+    if (!GraphicsEnvironment.isHeadless() && SystemTray.isSupported()) actionBatcher.notifyEvent(event)
+  }
+
   override fun deliverActionNotification(message: String): Boolean =
     !GraphicsEnvironment.isHeadless() && SystemTray.isSupported() && actionBatcher.tryNotifyStatus(message)
 

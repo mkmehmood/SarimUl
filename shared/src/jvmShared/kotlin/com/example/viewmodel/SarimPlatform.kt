@@ -25,6 +25,9 @@ interface SarimPlatform {
    * (notifications unavailable or denied, quiet window, burst limit, or not an action message).
    */
   fun deliverActionNotification(message: String): Boolean = false
+
+  /** Web explaining event for a transaction saved on this device ("Sale recorded", "Payment updated"). */
+  fun notifyLocalTransaction(event: com.example.util.SarimLocalTxEvent) {}
   suspend fun currentLocationOrNull(): Pair<Double, Double>?
   /** True when coordinates come from coarse network/IP estimation rather than device GPS. */
   val isApproximateLocation: Boolean get() = false
