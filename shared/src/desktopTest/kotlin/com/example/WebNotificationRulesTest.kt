@@ -144,7 +144,7 @@ class WebNotificationRulesTest {
     assertTrue(batcher.tryNotifyStatus("Sale saved"))
     batcher.flush()
     assertEquals(2, batches.size)
-    assertEquals("Bob — Rs 70", batches.last().body)
+    assertEquals("Bob — Rs 70", batches.last().contentText)
 
     // outside the 6 s window a toast notifies on its own again
     now = 60_000L
