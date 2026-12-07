@@ -1,9 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -27,13 +22,11 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarData
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,7 +35,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -90,18 +82,23 @@ object SarimToastLogic {
 }
 
 /**
- * Top-centre toast stack: one pill at a time, sliding down from the status bar, like the web app.
- * Show messages with [SnackbarHostState.showSnackbar] using SnackbarDuration.Indefinite and dismiss after
- * [SarimToastLogic.durationMs] (see AppShell), so the progress line and the dismissal use the same clock.
+ * Top-centre toast: one pill at a time, fixed just under the status bar, with no animation of any kind
+ * (it appears and disappears instantly and never moves). Show messages with [SnackbarHostState.showSnackbar]
+ * using SnackbarDuration.Indefinite and dismiss after [SarimToastLogic.durationMs] (see AppShell).
+ *
+ * This deliberately does not use Material's SnackbarHost, because that wraps every snackbar in a
+ * fade/scale transition.
  */
 @Composable
 fun SarimToastHost(hostState: SnackbarHostState, modifier: Modifier = Modifier) {
-  SnackbarHost(
-    hostState = hostState,
-    modifier = modifier.statusBarsPadding().padding(top = 4.dp, start = 14.dp, end = 14.dp),
-  ) { data ->
-    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) { SarimToast(data) }
-  }
+  val data = hostState.currentSnackbarData ?: return
+  Box(
+    modifier = modifier
+      .fillMaxWidth()
+      .statusBarsPadding()
+      .padding(top = 4.dp, start = 14.dp, end = 14.dp),
+    contentAlignment = Alignment.TopCenter,
+  ) { SarimToast(data) }
 }
 
 @Composable
@@ -129,13 +126,6 @@ private fun SarimToast(data: SnackbarData) {
     SarimToastType.Info -> "Updated"
   }
 
-  // Slide down with a small overshoot (web: toastSlideDown 0.38s), then the line below the text runs out.
-  val enter = remember(data) { Animatable(0f) }
-  val remaining = remember(data) { Animatable(1f) }
-  val durationMs = remember(message, type) { SarimToastLogic.durationMs(message, type).toInt() }
-  LaunchedEffect(data) { enter.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 380f)) }
-  LaunchedEffect(data) { remaining.animateTo(0f, tween(durationMs, easing = LinearEasing)) }
-
   val glass = if (palette.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
   val top = palette.surfaceElevated
   val bottom = lerp(palette.surface, palette.cyan, 0.04f)
@@ -144,14 +134,6 @@ private fun SarimToast(data: SnackbarData) {
 
   Surface(
     modifier = Modifier
-      .graphicsLayer {
-        val e = enter.value
-        translationY = -(1f - e) * 22.dp.toPx()
-        val s = 0.88f + 0.12f * e
-        scaleX = s
-        scaleY = s
-        alpha = e.coerceIn(0f, 1f)
-      }
       .defaultMinSize(minWidth = 150.dp)
       .widthIn(max = 340.dp)
       .semantics { liveRegion = LiveRegionMode.Polite }
@@ -197,13 +179,6 @@ private fun SarimToast(data: SnackbarData) {
           }
         }
       }
-      Box(
-        modifier = Modifier
-          .align(Alignment.BottomStart)
-          .fillMaxWidth(remaining.value)
-          .height(2.dp)
-          .background(accent.copy(alpha = 0.5f)),
-      )
     }
   }
 }
