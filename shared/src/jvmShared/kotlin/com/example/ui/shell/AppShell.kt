@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Calculate
@@ -442,23 +443,13 @@ private fun MainTab.railIcon(): ImageVector = when (this) {
 }
 
 
-/** Three rounded gradient bars (long, shorter, shortest) that fade from solid to soft, replacing the stock Menu icon. */
+/** Material 3 outlined menu icon that opens the sidebar. Same 26dp footprint as the bars it replaced. */
 @Composable
 fun SarimHamburgerIcon(tint: Color, modifier: Modifier = Modifier) {
-  val brush = Brush.horizontalGradient(listOf(tint, tint.copy(alpha = 0.35f)))
-  Column(
-    modifier = modifier.semantics { contentDescription = "Open navigation menu" },
-    verticalArrangement = Arrangement.spacedBy(5.dp),
-  ) {
-    listOf(26.dp, 22.dp, 18.dp).forEachIndexed { i, w ->
-      Box(
-        Modifier
-          .padding(start = (i * 2).dp)
-          .width(w)
-          .height(3.dp)
-          .clip(RoundedCornerShape(2.dp))
-          .background(brush),
-      )
-    }
-  }
+  Icon(
+    imageVector = Icons.Outlined.Menu,
+    contentDescription = "Open navigation menu",
+    tint = tint,
+    modifier = modifier.size(26.dp),
+  )
 }
