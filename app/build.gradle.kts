@@ -20,6 +20,10 @@ android {
     versionName = "1.0"
     // Commit this build was made from; the in-app updater compares it with the latest GitHub release.
     buildConfigField("String", "GIT_SHA", "\"${System.getenv("GITHUB_SHA") ?: "dev"}\"")
+    // Private repository: a fine-grained, read-only token (Contents: Read) lets the updater see and download
+    // releases. Set the GitHub Actions secret UPDATE_READ_TOKEN; leave it unset for a public repository.
+    // The value ends up inside the APK, so it must never be a token that can write.
+    buildConfigField("String", "UPDATE_TOKEN", "\"${System.getenv("UPDATE_READ_TOKEN") ?: ""}\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

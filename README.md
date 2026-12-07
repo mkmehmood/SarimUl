@@ -96,3 +96,18 @@ The desktop packaging jobs bundle `app/google-services.json` (restored from the 
 - **Match the web app** (https://github.com/mkmehmood/sarim) for rules, wording and sync shapes. Firestore documents must stay compatible with it.
 - **Verify before pushing.** Run both `gradle :app:testDebugUnitTest` and `gradle :shared:desktopTest :desktopApp:compileKotlin :desktopApp:jar` before pushing changes.
 - Keep the `sarimul` repository aligned with this one (same `main`).
+
+
+## Private repository, signing and weak-network updates
+
+**Secrets** (GitHub -> Settings -> Secrets and variables -> Actions):
+
+| Secret | Purpose |
+| --- | --- |
+| `UPDATE_READ_TOKEN` | Fine-grained token, this repo only, **Contents: Read-only**. Baked into the app so its updater can read this private repo's `latest` release. Not needed if releases are public. It is readable from the APK, so never use a token that can write. |
+| `RELEASE_KEYSTORE_BASE64`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` | Release signing key. Generate with `scripts/generate-signing-secrets.sh`. |
+| `GOOGLE_SERVICES_JSON` (or `_BASE64`) | Firebase config, as before. |
+
+Phones only accept an update signed with the same key as the installed app. If the installed apps were signed with `debug.keystore`, keep `DEBUG_KEYSTORE_BASE64` and leave the `RELEASE_*` secrets unset until you are ready for everyone to reinstall once.
+
+**Updater behaviour on a weak connection** (`AppUpdater`): the download resumes from the bytes already saved (HTTP Range, tied to the exact release so parts are never mixed), retries by itself with a 1-2-4-8-16-20 s pause, and shows "Connection lost, trying again". The GitHub checks use ETags so repeat checks cost almost no data or rate limit. A verified installer stays cached until the new version is running, and is offered again when offline. Before installing, the APK is opened with the package manager (right app, not older), and after the user allows "install unknown apps" the install continues by itself.

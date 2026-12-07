@@ -125,6 +125,8 @@ jobs:
         env:
           STORE_PASSWORD: android
           KEY_PASSWORD: android
+          # Read-only token baked into the app so its updater can reach this private repo's releases.
+          UPDATE_READ_TOKEN: ${{ secrets.UPDATE_READ_TOKEN }}
         run: |
           set -o pipefail
           gradle :app:testDebugUnitTest assembleRelease assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
