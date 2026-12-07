@@ -444,6 +444,9 @@ object AppUpdater {
         )
       },
     ) {
+      // Android may empty its cache folders when storage runs low, even in the middle of a download.
+      updatesDir(p)
+      if (!partKey.isFile) { part.delete(); partKey.writeText(key) }
       var have = part.length()
       if (info.size > 0 && have > info.size) { part.delete(); have = 0L }
       if (info.size > 0 && have == info.size) return@withRetry Unit
