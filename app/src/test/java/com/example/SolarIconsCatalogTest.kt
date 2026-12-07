@@ -10,7 +10,7 @@ class SolarIconsCatalogTest {
 
   @Test
   fun every_icon_builds_on_the_shared_grid_with_at_least_one_shape() {
-    assertEquals(97, SolarIcons.all.size) // 96 Material replacements + the hamburger
+    assertEquals(98, SolarIcons.all.size) // 97 Material replacements + the hamburger
     SolarIcons.all.forEach { icon ->
       assertEquals(icon.name, 24f, icon.defaultWidth.value, 0.001f)
       assertEquals(icon.name, 24f, icon.defaultHeight.value, 0.001f)

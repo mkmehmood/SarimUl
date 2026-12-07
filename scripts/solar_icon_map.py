@@ -21,7 +21,7 @@ SOLAR = {
 'ManageAccounts':'user-cog','MenuBook':'book','MoreVert':'menu-dots-vertical','MyLocation':'gps','OpenInNew':'square-arrow-right-up',
 'Palette':'pallete-2','PersonAdd':'user-plus','PhotoCamera':'camera','PhotoLibrary':'gallery','PictureAsPdf':'file-text',
 'PointOfSale':'cart-large','PrecisionManufacturing':'cpu','ReceiptLong':'bill-list','Refresh':'refresh','Remove':'minus',
-'Scale':'scale','Schedule':'clock-circle','Science':'flask','Search':'magnifer','Settings':'settings',
+'Scale':'scale','Security':'shield-warning','Schedule':'clock-circle','Science':'flask','Search':'magnifer','Settings':'settings',
 'Share':'share','Storage':'server','Storefront':'shop','SubdirectoryArrowRight':'arrow-right-down','SwapHoriz':'transfer-horizontal',
 'SwapVert':'transfer-vertical','Sync':'restart','TrendingUp':'graph-up','Tune':'tuning-2','Verified':'shield-check',
 'Vibration':'smartphone-vibration','Visibility':'eye','VisibilityOff':'eye-closed','VpnKey':'key','Warning':'danger-triangle','WarningAmber':'danger-triangle',

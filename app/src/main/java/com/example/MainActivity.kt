@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +45,7 @@ import com.example.ui.components.GlassAlertDialog
 import com.example.ui.components.FailedOpsDialog
 import com.example.ui.components.InvoiceShareHost
 import com.example.ui.components.PasswordResetDialog
+import com.example.ui.components.SolarIcons
 import com.example.ui.shell.*
 import com.example.ui.theme.SarimTheme
 import com.example.viewmodel.SarimViewModel
@@ -157,7 +156,7 @@ class MainActivity : ComponentActivity() {
               horizontalAlignment = Alignment.CenterHorizontally,
             ) {
               Icon(
-                imageVector = Icons.Rounded.Security,
+                imageVector = SolarIcons.Security,
                 contentDescription = "Security verification alert",
                 tint = MaterialTheme.colorScheme.error,
                 modifier = Modifier.size(56.dp),
