@@ -121,8 +121,9 @@ class AndroidSarimPlatform(private val app: Application) : SarimPlatform {
   }.getOrDefault(false)
 
   override fun openExternalUrl(url: String): Boolean = runCatching {
+    val safeUri = com.example.util.SafeExternalUrls.parseSafeExternalUri(url) ?: return false
     com.example.util.AppLockGuard.suppressFor()
-    app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUri.toString())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     true
   }.getOrDefault(false)
 
@@ -132,7 +133,8 @@ class AndroidSarimPlatform(private val app: Application) : SarimPlatform {
   override fun shareTextFile(fileName: String, mimeType: String, title: String, content: String): Boolean {
     val file = runCatching {
       val dir = File(app.cacheDir, "exports").apply { mkdirs() }
-      File(dir, fileName).also { it.writeText(content) }
+      val safeName = com.example.util.SafeFileNames.sanitizeFileName(fileName, "export.txt")
+      com.example.util.SafeFileNames.resolveInsideDir(dir, safeName).also { it.writeText(content) }
     }.getOrNull() ?: return false
     return DirectShare.shareViaChooser(app, file, mimeType, title) != ShareOutcome.FAILED
   }

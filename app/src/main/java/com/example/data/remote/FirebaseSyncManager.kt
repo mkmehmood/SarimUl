@@ -107,15 +107,20 @@ fun handleFirestoreError(exception: Throwable, operationType: OperationType, pat
   } ?: emptyList()
 
   val authInfoJson = JSONObject().apply {
-    put("userId", currentUser?.uid)
-    put("email", currentUser?.email)
+    put("userId", com.example.util.SensitiveRedactor.redactUid(currentUser?.uid))
+    put("email", com.example.util.SensitiveRedactor.redactEmail(currentUser?.email))
     put("emailVerified", currentUser?.isEmailVerified)
     put("tenantId", currentUser?.tenantId)
-    put("providerInfo", JSONArray(providerInfoList))
+    put("providerInfo", JSONArray(providerInfoList.map { obj ->
+      JSONObject().apply {
+        put("providerId", obj.optString("providerId"))
+        put("email", com.example.util.SensitiveRedactor.redactEmail(obj.optString("email")))
+      }
+    }))
   }
 
   val errorInfoJson = JSONObject().apply {
-    put("error", rootError.message ?: rootError.toString())
+    put("error", com.example.util.SensitiveRedactor.sanitizeLogMessage(rootError.message ?: rootError.toString()))
     put("operationType", operationType.value)
     put("path", path)
     put("authInfo", authInfoJson)

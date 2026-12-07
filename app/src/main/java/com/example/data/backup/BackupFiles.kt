@@ -7,11 +7,14 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import com.example.util.SafeFileNames
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 /** File helpers for encrypted `.gznd` backups: download, open-with and share. */
 object BackupFiles {
   const val EXTENSION = BackupNames.EXTENSION
+  private const val MAX_BACKUP_BYTES = 64 * 1024 * 1024
 
   /**
    * A MIME type no system registry maps to an extension. With `application/octet-stream` Android's
@@ -65,10 +68,30 @@ object BackupFiles {
 
   /** Reads a handed-over backup right away (the temporary URI grant ends with the task). */
   fun readIncoming(context: Context, uri: Uri): IncomingBackup? {
+    val rawName = displayName(context, uri) ?: "backup.$EXTENSION"
+    val safeName = SafeFileNames.sanitizeFileName(rawName, "backup.$EXTENSION")
     val bytes = runCatching {
-      context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+      context.contentResolver.openInputStream(uri)?.use { stream ->
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        var total = 0
+        while (true) {
+          val n = stream.read(buf)
+          if (n < 0) break
+          total += n
+          if (total > MAX_BACKUP_BYTES) {
+            return IncomingBackup(
+              name = safeName,
+              bytes = ByteArray(0),
+              error = "This backup file exceeds the 64 MB safety limit.",
+            )
+          }
+          out.write(buf, 0, n)
+        }
+        out.toByteArray()
+      }
     }.getOrNull() ?: return null
-    return IncomingBackup(displayName(context, uri) ?: "backup.$EXTENSION", bytes)
+    return IncomingBackup(safeName, bytes)
   }
 
   /**
@@ -113,7 +136,8 @@ object BackupFiles {
   /** A cache copy plus FileProvider URI for the share sheet, typed so receivers can reopen it here. */
   fun shareFile(context: Context, fileName: String, bytes: ByteArray): Pair<File, Uri> {
     val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-    val file = File(dir, fileName).apply { writeBytes(bytes) }
+    val safeName = SafeFileNames.sanitizeFileName(fileName, "backup.$EXTENSION")
+    val file = SafeFileNames.resolveInsideDir(dir, safeName).apply { writeBytes(bytes) }
     val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     return file to uri
   }

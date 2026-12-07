@@ -172,7 +172,7 @@ class DesktopFirebaseCloudBackend(
         if (session == null) {
           if (sessionFile.exists()) sessionFile.delete()
         } else {
-          home.mkdirs()
+          com.example.util.OwnerFilePermissions.restrictDir(home)
           val p = Properties().apply {
             setProperty("uid", session.uid)
             setProperty("email", session.email)
@@ -183,6 +183,7 @@ class DesktopFirebaseCloudBackend(
             setProperty("providers", session.providers.joinToString(","))
           }
           sessionFile.outputStream().use { p.store(it, "Sarim desktop Firebase auth session") }
+          com.example.util.OwnerFilePermissions.restrictFile(sessionFile)
         }
       }
       _authStateFlow.value = session?.toSyncUser()
@@ -216,6 +217,9 @@ class DesktopFirebaseCloudBackend(
     bearerToken: String? = null,
     formEncoded: Boolean = false,
   ): Pair<Int, String> = withContext(Dispatchers.IO) {
+    if (!com.example.util.SafeExternalUrls.isHttpsOrLocalTest(url, allowLoopbackHttp = true)) {
+      throw IOException("Blocked insecure non-HTTPS request.")
+    }
     val builder = HttpRequest.newBuilder()
       .uri(URI.create(url))
       .timeout(Duration.ofSeconds(15))

@@ -344,12 +344,13 @@ fun installAndroidPlatformUiHooks(appContext: Context) {
   SarimPlatformUiHooks.shareBackupBytes = { fileName, bytes, chooserTitle ->
     runCatching {
       val dir = File(appContext.cacheDir, "exports").apply { mkdirs() }
-      val file = File(dir, fileName).apply { writeBytes(bytes) }
+      val safeName = com.example.util.SafeFileNames.sanitizeFileName(fileName, "backup.gznd")
+      val file = com.example.util.SafeFileNames.resolveInsideDir(dir, safeName).apply { writeBytes(bytes) }
       val uri = FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", file)
       val intent = Intent(Intent.ACTION_SEND).apply {
         type = "application/octet-stream"
         putExtra(Intent.EXTRA_STREAM, uri)
-        putExtra(Intent.EXTRA_SUBJECT, fileName)
+        putExtra(Intent.EXTRA_SUBJECT, safeName)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
       }
       AppLockGuard.suppressFor()
@@ -362,7 +363,8 @@ fun installAndroidPlatformUiHooks(appContext: Context) {
     withContext(Dispatchers.IO) {
       runCatching {
         val dir = File(appContext.filesDir, "year_close_backups").apply { mkdirs() }
-        val file = File(dir, fileName).apply { writeBytes(bytes) }
+        val safeName = com.example.util.SafeFileNames.sanitizeFileName(fileName, "year_close_backup.gznd")
+        val file = com.example.util.SafeFileNames.resolveInsideDir(dir, safeName).apply { writeBytes(bytes) }
         file.absolutePath
       }
     }

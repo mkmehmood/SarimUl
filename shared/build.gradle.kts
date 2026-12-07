@@ -18,6 +18,13 @@ plugins {
 
 kotlin {
   jvmToolchain(21)
+  compilerOptions {
+    freeCompilerArgs.addAll(
+      "-Xno-param-assertions",
+      "-Xno-call-assertions",
+      "-Xno-receiver-assertions",
+    )
+  }
 
   android {
     namespace = "com.example.shared"

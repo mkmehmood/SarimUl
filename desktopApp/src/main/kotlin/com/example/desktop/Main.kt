@@ -1,7 +1,16 @@
 package com.example.desktop
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -10,7 +19,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.Key
@@ -51,6 +62,39 @@ import kotlinx.coroutines.delay
  */
 fun main(args: Array<String>) {
   DesktopFonts.install()
+  com.example.util.OwnerFilePermissions.restrictDir(File(System.getProperty("user.home"), ".sarim"))
+  val integrityReport = DesktopIntegrityGuard.verify()
+  if (!integrityReport.isTrusted) {
+    application {
+      Window(
+        onCloseRequest = ::exitApplication,
+        title = "Sarim — Security Notice",
+        icon = remember { appIconPainter() },
+        state = rememberWindowState(width = 440.dp, height = 320.dp),
+      ) {
+        SarimTheme {
+          Surface(modifier = Modifier.fillMaxSize()) {
+            Column(
+              modifier = Modifier.fillMaxSize().padding(24.dp),
+              verticalArrangement = Arrangement.Center,
+              horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+              Text("Security Verification Required", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+              Spacer(modifier = Modifier.height(10.dp))
+              Text(
+                "This Desktop instance detected an active debugger or instrumentation agent and was stopped.",
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+              )
+              Spacer(modifier = Modifier.height(20.dp))
+              Button(onClick = ::exitApplication) { Text("Exit") }
+            }
+          }
+        }
+      }
+    }
+    return
+  }
   com.example.util.AppUpdater.platform = DesktopUpdatePlatform()
   val initialBackupArg = args.firstOrNull { arg ->
     val f = File(arg)

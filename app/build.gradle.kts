@@ -20,10 +20,33 @@ android {
     versionName = "1.0"
     // Commit this build was made from; the in-app updater compares it with the latest GitHub release.
     buildConfigField("String", "GIT_SHA", "\"${System.getenv("GITHUB_SHA") ?: "dev"}\"")
-    // Private repository: a fine-grained, read-only token (Contents: Read) lets the updater see and download
-    // releases. Set the GitHub Actions secret UPDATE_READ_TOKEN; leave it unset for a public repository.
-    // The value ends up inside the APK, so it must never be a token that can write.
-    buildConfigField("String", "UPDATE_TOKEN", "\"${System.getenv("UPDATE_READ_TOKEN") ?: ""}\"")
+    // Store embedded updater token and optional release signer pin SHA-256 XOR-masked rather than plaintext literals.
+    val rawUpdateToken = System.getenv("UPDATE_READ_TOKEN").orEmpty()
+    val rawCertPins = System.getenv("RELEASE_CERT_SHA256").orEmpty()
+    fun xorMaskPair(plain: String, seed: Long): Pair<String, String> {
+      if (plain.isEmpty()) return "new int[0]" to "new int[0]"
+      val bytes = plain.toByteArray(Charsets.UTF_8)
+      val masked = IntArray(bytes.size)
+      val key = IntArray(bytes.size)
+      var state = seed xor -0x61c8864680b583ebL
+      for (i in bytes.indices) {
+        state = state * 6364136223846793005L + 1442695040888963407L
+        val k = ((state ushr 24) and 0xFF).toInt() xor ((i * 37 + 0x5A) and 0xFF)
+        key[i] = k
+        masked[i] = (bytes[i].toInt() and 0xFF) xor k
+      }
+      return "new int[]{${masked.joinToString(",")}}" to "new int[]{${key.joinToString(",")}}"
+    }
+    val buildSeed = (System.getenv("GITHUB_SHA") ?: "sarim-local-build").hashCode().toLong()
+    val (tokenMasked, tokenKey) = xorMaskPair(rawUpdateToken, buildSeed xor 0x51A7E291L)
+    val (pinsMasked, pinsKey) = xorMaskPair(rawCertPins, buildSeed xor 0x29F4C107L)
+    val (appIdMasked, appIdKey) = xorMaskPair(applicationId ?: "", buildSeed xor 0x73D90A13L)
+    buildConfigField("int[]", "UPDATE_TOKEN_MASKED", tokenMasked)
+    buildConfigField("int[]", "UPDATE_TOKEN_KEY", tokenKey)
+    buildConfigField("int[]", "CERT_PINS_MASKED", pinsMasked)
+    buildConfigField("int[]", "CERT_PINS_KEY", pinsKey)
+    buildConfigField("int[]", "EXPECTED_APP_ID_MASKED", appIdMasked)
+    buildConfigField("int[]", "EXPECTED_APP_ID_KEY", appIdKey)
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -49,7 +72,8 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
@@ -64,6 +88,15 @@ android {
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
+  }
+  kotlin {
+    compilerOptions {
+      freeCompilerArgs.addAll(
+        "-Xno-param-assertions",
+        "-Xno-call-assertions",
+        "-Xno-receiver-assertions",
+      )
+    }
   }
   buildFeatures {
     compose = true

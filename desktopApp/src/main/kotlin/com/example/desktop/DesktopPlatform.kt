@@ -9,7 +9,10 @@ import com.example.util.DayInvoiceData
 import com.example.util.InvoiceDrawLayoutBuilder
 import com.example.util.InvoiceLayoutSpec
 import com.example.util.InvoiceRenderInput
+import com.example.util.OwnerFilePermissions
 import com.example.util.ReportSpec
+import com.example.util.SafeExternalUrls
+import com.example.util.SafeFileNames
 import com.example.util.SarimActionClassifier
 import com.example.util.SarimBatchedActionNotification
 import com.example.util.SarimFormat
@@ -300,8 +303,9 @@ class DesktopPlatform(
   override fun setFlag(key: String, value: Boolean) {
     flags.setProperty(key, value.toString())
     runCatching {
-      home.mkdirs()
+      OwnerFilePermissions.restrictDir(home)
       flagsFile.outputStream().use { flags.store(it, "Sarim desktop flags") }
+      OwnerFilePermissions.restrictFile(flagsFile)
     }
   }
 
@@ -323,9 +327,10 @@ class DesktopPlatform(
   }
 
   override fun openExternalUrl(url: String): Boolean = runCatching {
+    val safeUri = SafeExternalUrls.parseSafeExternalUri(url) ?: return@runCatching false
     AppLockGuard.suppressFor()
     if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-      Desktop.getDesktop().browse(URI(url))
+      Desktop.getDesktop().browse(safeUri)
       true
     } else false
   }.getOrDefault(false)
@@ -513,8 +518,13 @@ class DesktopPlatform(
   }
 
   private fun writeExportFile(fileName: String, content: String): File? = runCatching {
-    val dir = File(home, "exports").apply { mkdirs() }
-    File(dir, fileName).also { it.writeText(content) }
+    val dir = File(home, "exports")
+    OwnerFilePermissions.restrictDir(dir)
+    val safeName = SafeFileNames.sanitizeFileName(fileName, fallback = "export.txt")
+    val target = SafeFileNames.resolveInsideDir(dir, safeName)
+    target.writeText(content)
+    OwnerFilePermissions.restrictFile(target)
+    target
   }.getOrNull()
 
   private fun openLocalFile(file: File) {

@@ -6,7 +6,16 @@ plugins {
   alias(libs.plugins.kotlin.compose)
 }
 
-kotlin { jvmToolchain(21) }
+kotlin {
+  jvmToolchain(21)
+  compilerOptions {
+    freeCompilerArgs.addAll(
+      "-Xno-param-assertions",
+      "-Xno-call-assertions",
+      "-Xno-receiver-assertions",
+    )
+  }
+}
 
 dependencies {
   implementation(project(":shared"))
@@ -59,6 +68,12 @@ tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") 
 compose.desktop {
   application {
     mainClass = "com.example.desktop.MainKt"
+    buildTypes.release.proguard {
+      isEnabled.set(true)
+      obfuscate.set(true)
+      optimize.set(false)
+      configurationFiles.from(project.file("proguard-rules.pro"))
+    }
     nativeDistributions {
       targetFormats(TargetFormat.Deb, TargetFormat.Exe, TargetFormat.Msi, TargetFormat.Dmg)
       packageName = "Sarim"

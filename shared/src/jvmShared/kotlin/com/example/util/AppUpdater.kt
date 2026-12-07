@@ -160,9 +160,23 @@ object AppUpdateLogic {
     e is UnknownHostException || e is ConnectException || e is NoRouteToHostException || e is SocketTimeoutException ||
       (e is IOException && e !is java.io.FileNotFoundException)
 
-  /** The access token must only ever go to GitHub's API, never to the storage host a download redirects to. */
+  /** Only sends bearer tokens over HTTPS directly to api.github.com — never to redirect targets. */
   fun shouldSendToken(url: String): Boolean =
-    runCatching { URL(url).host.equals("api.github.com", ignoreCase = true) }.getOrDefault(false)
+    runCatching {
+      val parsed = URL(url)
+      parsed.protocol.equals("https", ignoreCase = true) && parsed.host.equals("api.github.com", ignoreCase = true)
+    }.getOrDefault(false)
+
+  /** Rejects non-HTTPS download or redirect targets to block downgrade and local-file scheme attacks. */
+  fun isSafeUpdateUrl(url: String): Boolean =
+    runCatching {
+      val parsed = URL(url)
+      parsed.protocol.equals("https", ignoreCase = true) && !parsed.host.isNullOrBlank()
+    }.getOrDefault(false)
+
+  /** Rejects asset filenames containing traversal tokens or path separators. */
+  fun isSafeAssetFileName(name: String): Boolean =
+    runCatching { SafeFileNames.resolveInsideDir(File("."), name) }.isSuccess
 
   /** With a token the api.github.com asset url must be used; without one the public download link. */
   fun downloadUrl(browserUrl: String, apiUrl: String, token: String?): String =
@@ -232,6 +246,7 @@ object AppUpdater {
     val token = platform?.authToken?.takeIf { it.isNotBlank() }
     var current = url
     repeat(6) {
+      if (!AppUpdateLogic.isSafeUpdateUrl(current)) throw IOException("Blocked non-HTTPS update connection.")
       val c = URL(current).openConnection() as HttpURLConnection
       c.instanceFollowRedirects = false
       c.connectTimeout = CONNECT_MS
@@ -249,7 +264,9 @@ object AppUpdater {
         val location = c.getHeaderField("Location")
         c.disconnect()
         if (location.isNullOrBlank()) throw IOException("The server sent a broken redirect.")
-        current = URL(URL(current), location).toString()
+        val next = URL(URL(current), location).toString()
+        if (!AppUpdateLogic.isSafeUpdateUrl(next)) throw IOException("Blocked insecure redirect during update.")
+        current = next
       } else {
         return c
       }
@@ -355,13 +372,15 @@ object AppUpdater {
 
   private fun readSavedUpdate(p: UpdatePlatform): Pair<UpdateInfo, File>? = try {
     val dir = updatesDir(p)
-    val j = JSONObject(File(dir, SAVED).readText())
+    val j = JSONObject(SafeFileNames.resolveInsideDir(dir, SAVED).readText())
     val info = UpdateInfo(j.getString("sha"), j.getString("asset"), j.optString("url"), j.optLong("size"), null, null)
-    val file = File(dir, info.assetName)
+    if (!AppUpdateLogic.isSafeAssetFileName(info.assetName)) return null
+    val file = SafeFileNames.resolveInsideDir(dir, info.assetName)
+    val okFile = SafeFileNames.resolveInsideDir(dir, info.assetName + ".ok")
     val good = info.assetName == p.assetName &&
       AppUpdateLogic.updateAvailable(p.currentSha, info.latestSha) &&
       file.isFile && (info.size <= 0 || file.length() == info.size) &&
-      File(dir, info.assetName + ".ok").let { it.isFile && it.readText() == AppUpdateLogic.cacheKey(info) }
+      okFile.let { it.isFile && it.readText() == AppUpdateLogic.cacheKey(info) }
     if (good) info to file else null
   } catch (e: Exception) { null }
 
@@ -398,12 +417,13 @@ object AppUpdater {
 
   private suspend fun download(p: UpdatePlatform, info: UpdateInfo): File {
     val dir = updatesDir(p)
+    require(AppUpdateLogic.isSafeAssetFileName(info.assetName)) { "Unsafe update package filename." }
     // Keep only this release's files (finished file, partial file and their markers).
     dir.listFiles()?.filter { !it.name.startsWith(info.assetName) && it.name != SAVED }?.forEach { it.delete() }
-    val target = File(dir, info.assetName)
-    val okFile = File(dir, info.assetName + ".ok")
-    val part = File(dir, info.assetName + ".part")
-    val partKey = File(dir, info.assetName + ".part.key")
+    val target = SafeFileNames.resolveInsideDir(dir, info.assetName)
+    val okFile = SafeFileNames.resolveInsideDir(dir, info.assetName + ".ok")
+    val part = SafeFileNames.resolveInsideDir(dir, info.assetName + ".part")
+    val partKey = SafeFileNames.resolveInsideDir(dir, info.assetName + ".part.key")
     val key = AppUpdateLogic.cacheKey(info)
     val token = p.authToken
 

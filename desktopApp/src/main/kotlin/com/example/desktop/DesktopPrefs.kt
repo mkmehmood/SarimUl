@@ -7,6 +7,7 @@ import com.example.data.model.AppThemeMode
 import com.example.data.model.HapticIntensity
 import com.example.data.model.OverviewPanel
 import com.example.data.model.SoundIntensity
+import com.example.util.OwnerFilePermissions
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,8 +16,10 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.Properties
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
-/** [AppPrefs] persisted to ~/.sarim/prefs.properties. */
+/** [AppPrefs] persisted to ~/.sarim/prefs.properties with owner-only permissions. */
 class DesktopPrefs(home: File = File(System.getProperty("user.home"), ".sarim")) : AppPrefs {
   private val file = File(home, "prefs.properties")
   private val props = Properties().also { p ->
@@ -45,8 +48,9 @@ class DesktopPrefs(home: File = File(System.getProperty("user.home"), ".sarim"))
 
   private fun persistProps() {
     runCatching {
-      file.parentFile?.mkdirs()
+      OwnerFilePermissions.restrictDir(file.parentFile)
       file.outputStream().use { props.store(it, "Sarim desktop preferences") }
+      OwnerFilePermissions.restrictFile(file)
     }
   }
 
@@ -72,13 +76,14 @@ class DesktopPrefs(home: File = File(System.getProperty("user.home"), ".sarim"))
   override suspend fun setOfflineMode(active: Boolean) = put("offline", active.toString()) { it.copy(offlineModeActive = active) }
   override suspend fun saveSnippets(list: List<String>) = put("snippets", list.joinToString("\u001F")) { it.copy(snippets = list) }
 
-  /** Stores a salted SHA-256 hash of [password] bound to [uid] for offline & instant desktop App Lock unlock. */
+  /** Stores a PBKDF2-HMAC-SHA256 hash of [password] bound to [uid] for offline & instant desktop App Lock unlock. */
   fun saveLockSecret(uid: String, password: String) {
     if (uid.isBlank() || password.isEmpty()) return
     val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
-    val digest = hashSecret(salt, uid, password)
+    val digest = pbkdf2Secret(salt, uid, password)
     val enc = Base64.getEncoder()
     props.setProperty("lockSecretUid", uid)
+    props.setProperty("lockSecretAlgo", LOCK_ALGO_PBKDF2_V2)
     props.setProperty("lockSecretSalt", enc.encodeToString(salt))
     props.setProperty("lockSecretHash", enc.encodeToString(digest))
     persistProps()
@@ -95,17 +100,40 @@ class DesktopPrefs(home: File = File(System.getProperty("user.home"), ".sarim"))
     val dec = Base64.getDecoder()
     val salt = runCatching { dec.decode(props.getProperty("lockSecretSalt")) }.getOrNull() ?: return false
     val expected = runCatching { dec.decode(props.getProperty("lockSecretHash")) }.getOrNull() ?: return false
-    val actual = hashSecret(salt, uid, entered)
-    return MessageDigest.isEqual(expected, actual)
+    val algo = props.getProperty("lockSecretAlgo").orEmpty()
+    if (algo == LOCK_ALGO_PBKDF2_V2) {
+      return MessageDigest.isEqual(expected, pbkdf2Secret(salt, uid, entered))
+    }
+    // Transparent legacy v1 upgrade to PBKDF2-HMAC-SHA256 upon valid verification
+    val legacyMatch = MessageDigest.isEqual(expected, legacySha256Secret(salt, uid, entered))
+    if (legacyMatch) {
+      saveLockSecret(uid, entered)
+    }
+    return legacyMatch
   }
 
-  private fun hashSecret(salt: ByteArray, uid: String, secret: String): ByteArray {
+  private fun pbkdf2Secret(salt: ByteArray, uid: String, secret: String): ByteArray {
+    val input = (uid + "\u0000" + secret).toCharArray()
+    val spec = PBEKeySpec(input, salt, PBKDF2_ITERATIONS, 256)
+    return try {
+      SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+    } finally {
+      spec.clearPassword()
+    }
+  }
+
+  private fun legacySha256Secret(salt: ByteArray, uid: String, secret: String): ByteArray {
     val md = MessageDigest.getInstance("SHA-256")
     md.update(salt)
     md.update(uid.toByteArray(Charsets.UTF_8))
     md.update(0)
     md.update(secret.toByteArray(Charsets.UTF_8))
     return md.digest()
+  }
+
+  companion object {
+    internal const val LOCK_ALGO_PBKDF2_V2 = "pbkdf2_v2"
+    private const val PBKDF2_ITERATIONS = 120_000
   }
 
   override suspend fun saveAccountSession(info: AccountSessionInfo) {
@@ -125,6 +153,7 @@ class DesktopPrefs(home: File = File(System.getProperty("user.home"), ".sarim"))
     props.remove("sessionJson")
     props.remove("sessionStart")
     props.remove("lockSecretUid")
+    props.remove("lockSecretAlgo")
     props.remove("lockSecretSalt")
     props.remove("lockSecretHash")
     props.setProperty("offline", "false")

@@ -127,8 +127,20 @@ jobs:
           KEY_PASSWORD: android
           # Read-only token baked into the app so its updater can reach this private repo's releases.
           UPDATE_READ_TOKEN: ${{ secrets.UPDATE_READ_TOKEN }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
         run: |
           set -o pipefail
+          RELEASE_CERT_SHA256=""
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$RELEASE_STORE_PASSWORD" ] && [ -n "$RELEASE_KEY_ALIAS" ]; then
+            echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > /tmp/pin_check.keystore
+            RELEASE_CERT_SHA256=$(keytool -list -v -keystore /tmp/pin_check.keystore -storepass "$RELEASE_STORE_PASSWORD" -alias "$RELEASE_KEY_ALIAS" 2>/dev/null | grep -m1 "SHA256:" | sed 's/.*SHA256:[[:space:]]*//' | tr -d ':[:space:]')
+            rm -f /tmp/pin_check.keystore
+          elif [ -f debug.keystore ]; then
+            RELEASE_CERT_SHA256=$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey 2>/dev/null | grep -m1 "SHA256:" | sed 's/.*SHA256:[[:space:]]*//' | tr -d ':[:space:]')
+          fi
+          export RELEASE_CERT_SHA256
           gradle :app:testDebugUnitTest assembleRelease assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
 
       - name: Show Build Scan link

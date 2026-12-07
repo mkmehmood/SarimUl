@@ -9,6 +9,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import com.example.BuildConfig
+import com.example.security.AndroidIntegrityGuard
 import java.io.File
 
 /**
@@ -23,15 +24,16 @@ class AndroidUpdatePlatform(private val context: Context) : UpdatePlatform {
   // filesDir, not cacheDir: Android empties cache folders when storage is low, which killed downloads half way.
   override val cacheDir: File = context.filesDir
 
-  /** Read-only token for a private repository (GitHub secret UPDATE_READ_TOKEN), empty for a public one. */
-  override val authToken: String? = BuildConfig.UPDATE_TOKEN.takeIf { it.isNotBlank() }
+  /** Read-only token decoded only after runtime integrity verification passes. */
+  override val authToken: String?
+    get() = AndroidIntegrityGuard.decodeUpdateToken(context)
 
   override fun needsInstallPermission(): Boolean =
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()
 
   /**
-   * A cut-off download is a zip with no end, which the system installer reports only as "App not installed".
-   * Reading the package first turns that into a clear message and lets the app fetch the file again.
+   * Verifies archive integrity, matching applicationId, non-downgrade versionCode, and matching
+   * signing certificate SHA-256 against the currently installed APK before launching the installer.
    */
   override fun validate(file: File): String? {
     val pm = context.packageManager
@@ -45,6 +47,13 @@ class AndroidUpdatePlatform(private val context: Context) : UpdatePlatform {
       PackageInfoCompat.getLongVersionCode(archive) < PackageInfoCompat.getLongVersionCode(installed)
     ) {
       return "This build is older than the version already installed, so Android would refuse it."
+    }
+    val installedSigners = AndroidIntegrityGuard.installedSignerSha256(context)
+    if (installedSigners.isNotEmpty()) {
+      val updateSigners = AndroidIntegrityGuard.archiveSignerSha256(context, file)
+      if (!AndroidIntegrityGuard.sharesMatchingSigner(installedSigners, updateSigners)) {
+        return "This update package does not match Sarim's signing certificate and was blocked."
+      }
     }
     return null
   }

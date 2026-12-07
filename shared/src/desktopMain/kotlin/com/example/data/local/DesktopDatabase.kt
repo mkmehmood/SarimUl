@@ -2,6 +2,7 @@ package com.example.data.local
 
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.example.util.OwnerFilePermissions
 import kotlinx.coroutines.Dispatchers
 import java.io.File
 
@@ -14,13 +15,17 @@ object DesktopDatabase {
   fun getInstance(file: File = defaultFile()): SarimDatabase =
     instance ?: synchronized(this) {
       instance ?: run {
-        file.parentFile?.mkdirs()
-        Room.databaseBuilder<SarimDatabase>(name = file.absolutePath)
+        OwnerFilePermissions.restrictDir(file.parentFile)
+        val built = Room.databaseBuilder<SarimDatabase>(name = file.absolutePath)
           .setDriver(BundledSQLiteDriver())
           .setQueryCoroutineContext(Dispatchers.IO)
           .fallbackToDestructiveMigration(dropAllTables = true)
           .build()
           .also { instance = it }
+        OwnerFilePermissions.restrictFile(file)
+        OwnerFilePermissions.restrictFile(File(file.path + "-wal"))
+        OwnerFilePermissions.restrictFile(File(file.path + "-shm"))
+        built
       }
     }
 }
