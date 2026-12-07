@@ -111,3 +111,17 @@ The desktop packaging jobs bundle `app/google-services.json` (restored from the 
 Phones only accept an update signed with the same key as the installed app. If the installed apps were signed with `debug.keystore`, keep `DEBUG_KEYSTORE_BASE64` and leave the `RELEASE_*` secrets unset until you are ready for everyone to reinstall once.
 
 **Updater behaviour on a weak connection** (`AppUpdater`): the download resumes from the bytes already saved (HTTP Range, tied to the exact release so parts are never mixed), retries by itself with a 1-2-4-8-16-20 s pause, and shows "Connection lost, trying again". The GitHub checks use ETags so repeat checks cost almost no data or rate limit. A verified installer stays cached until the new version is running, and is offered again when offline. Before installing, the APK is opened with the package manager (right app, not older), and after the user allows "install unknown apps" the install continues by itself.
+
+## Icons (iOS style)
+
+The in-app icons are a thin, rounded, iOS-style outline set (a few filled status glyphs such as check and warning),
+generated into `shared/.../ui/components/IosIcons.kt` from [Ionicons](https://ionic.io/ionicons) (MIT licence,
+(c) Ionic). Use them exactly like Material icons: `Icon(IosIcons.Search, contentDescription = null, tint = ...)`.
+They are plain `ImageVector`s tinted by `tint`, so they follow the Sarim theme and dark mode.
+
+To change or add an icon, edit the name table in `scripts/ios_icon_map.py` and regenerate:
+
+    npm pack ionicons && tar xzf ionicons-*.tgz
+    python3 scripts/port_ios_icons.py package/dist/svg
+
+The launcher icon (`mipmap-*`, `brand_logo`) is the business logo and is not part of this set.

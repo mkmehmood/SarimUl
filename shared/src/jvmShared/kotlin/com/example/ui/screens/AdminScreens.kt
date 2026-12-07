@@ -4,16 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.VpnKey
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -109,7 +99,7 @@ fun AppAccountsScreen(
             onClick = { showPassword = !showPassword },
             modifier = Modifier.minimumInteractiveComponentSize().testTag("acct_toggle_pwd_btn"),
           ) {
-            Icon(if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, contentDescription = "Toggle password", tint = palette.textMuted)
+            Icon(if (showPassword) IosIcons.VisibilityOff else IosIcons.Visibility, contentDescription = "Toggle password", tint = palette.textMuted)
           }
         },
         testTag = "acct_new_password",
@@ -175,7 +165,7 @@ fun AppAccountsScreen(
         Text("Registered Accounts (${state.accounts.size})", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         SarimSecondaryButton(
           text = "Refresh",
-          icon = Icons.Rounded.Refresh,
+          icon = IosIcons.Refresh,
           testTag = "acct_refresh_btn",
           onClick = { viewModel.refreshAccounts() },
         )
@@ -225,7 +215,7 @@ fun AppAccountsScreen(
                   .testTag("acct_pwd_$targetUid"),
               ) {
                 Icon(
-                  imageVector = Icons.Rounded.VpnKey,
+                  imageVector = IosIcons.VpnKey,
                   contentDescription = "Update password",
                   tint = palette.cyan,
                 )
@@ -239,7 +229,7 @@ fun AppAccountsScreen(
                     .testTag("acct_suspend_$targetUid"),
                 ) {
                   Icon(
-                    imageVector = if (acct.approved) Icons.Rounded.Block else Icons.Rounded.CheckCircle,
+                    imageVector = if (acct.approved) IosIcons.Block else IosIcons.CheckCircle,
                     contentDescription = if (acct.approved) "Suspend account" else "Reinstate account",
                     tint = if (acct.approved) palette.amber else palette.green,
                   )
@@ -251,7 +241,7 @@ fun AppAccountsScreen(
                     .minimumInteractiveComponentSize()
                     .testTag("acct_remove_$targetUid"),
                 ) {
-                  Icon(Icons.Rounded.Delete, contentDescription = "Remove account", tint = palette.red)
+                  Icon(IosIcons.Delete, contentDescription = "Remove account", tint = palette.red)
                 }
               }
             }
@@ -329,7 +319,7 @@ private fun RegisteredAccountPasswordDialog(
 
   SarimGlassDialogShell(
     tone = DialogTone.CONFIRM,
-    icon = Icons.Rounded.VpnKey,
+    icon = IosIcons.VpnKey,
     title = "Update Login Password",
     chipLabel = "Account",
     subtitle = "${account.name.ifBlank { account.email }} • ${account.email}",
@@ -405,7 +395,7 @@ private fun RegisteredAccountPasswordDialog(
           modifier = Modifier.minimumInteractiveComponentSize().testTag("acct_pwd_toggle_current"),
         ) {
           Icon(
-            imageVector = if (showCurrent) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+            imageVector = if (showCurrent) IosIcons.VisibilityOff else IosIcons.Visibility,
             contentDescription = if (showCurrent) "Hide current password" else "Show current password",
             tint = palette.textMuted,
           )
@@ -428,7 +418,7 @@ private fun RegisteredAccountPasswordDialog(
           modifier = Modifier.minimumInteractiveComponentSize().testTag("acct_pwd_toggle_new"),
         ) {
           Icon(
-            imageVector = if (showNew) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+            imageVector = if (showNew) IosIcons.VisibilityOff else IosIcons.Visibility,
             contentDescription = if (showNew) "Hide new password" else "Show new password",
             tint = palette.textMuted,
           )
@@ -678,7 +668,7 @@ fun StoreManagerScreen(
               scope.launch { scrollState.animateScrollTo(0) }
             },
           ) {
-            Icon(Icons.Rounded.Edit, contentDescription = "Edit store", tint = palette.cyan)
+            Icon(IosIcons.Edit, contentDescription = "Edit store", tint = palette.cyan)
           }
           if (!SarimSeedHelper.isBuiltinStoreKey(st.storeKey)) IconButton(
             modifier = Modifier.minimumInteractiveComponentSize(),
@@ -711,7 +701,7 @@ fun StoreManagerScreen(
               }
             },
           ) {
-            Icon(Icons.Rounded.Delete, contentDescription = "Delete store", tint = palette.red)
+            Icon(IosIcons.Delete, contentDescription = "Delete store", tint = palette.red)
           }
         }
       }
@@ -757,7 +747,7 @@ fun CloseFinancialYearScreen(
   ) {
     SarimCard(tonalAccent = if (isComplete) palette.green else palette.red) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(Icons.Rounded.Warning, contentDescription = null, tint = palette.red, modifier = Modifier.size(28.dp))
+        Icon(IosIcons.Warning, contentDescription = null, tint = palette.red, modifier = Modifier.size(28.dp))
         Column(modifier = Modifier.weight(1f)) {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("CLOSE FINANCIAL YEAR", color = palette.red, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -788,7 +778,7 @@ fun CloseFinancialYearScreen(
           passwordVisible = showPassword,
           trailingContent = {
             IconButton(onClick = { showPassword = !showPassword }) {
-              Icon(if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, contentDescription = "Toggle password", tint = palette.textMuted)
+              Icon(if (showPassword) IosIcons.VisibilityOff else IosIcons.Visibility, contentDescription = "Toggle password", tint = palette.textMuted)
             }
           },
           testTag = "close_year_confirm_input",
@@ -878,7 +868,7 @@ fun CloseFinancialYearScreen(
 
       if (isComplete) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = palette.green, modifier = Modifier.size(28.dp))
+          Icon(IosIcons.CheckCircle, contentDescription = null, tint = palette.green, modifier = Modifier.size(28.dp))
           Column {
             Text("Financial Year Closed", color = palette.green, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             val created = closeResult?.mergedByCollection?.values?.sum() ?: 0

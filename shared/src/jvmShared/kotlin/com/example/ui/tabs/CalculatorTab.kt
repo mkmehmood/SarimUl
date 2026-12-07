@@ -10,11 +10,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -865,7 +860,7 @@ fun CalculatorTab(
           onValueChange = { calcHistSearch = it },
           label = "",
           placeholder = "Search date, status, or item...",
-          leadingIcon = Icons.Rounded.Search,
+          leadingIcon = IosIcons.Search,
           testTag = "calc_history_search",
         )
         Spacer(Modifier.height(8.dp))
@@ -1153,7 +1148,7 @@ private fun LineItemsPopupDialog(
             onClick = onDismiss,
             modifier = Modifier.size(48.dp).testTag("popup_close_btn"),
           ) {
-            Icon(Icons.Rounded.Close, contentDescription = "Close popup", tint = palette.textMuted, modifier = Modifier.size(18.dp))
+            Icon(IosIcons.Close, contentDescription = "Close popup", tint = palette.textMuted, modifier = Modifier.size(18.dp))
           }
         }
         Text(caption, color = palette.textMuted, fontSize = 12.sp)
@@ -1186,7 +1181,7 @@ private fun LineItemsPopupDialog(
             },
             modifier = Modifier.size(48.dp).testTag("popup_add_item_btn"),
           ) {
-            Icon(Icons.Rounded.Add, contentDescription = "Add line item", tint = palette.green)
+            Icon(IosIcons.Add, contentDescription = "Add line item", tint = palette.green)
           }
         }
         items.forEachIndexed { idx, row ->
@@ -1201,7 +1196,7 @@ private fun LineItemsPopupDialog(
               },
               modifier = Modifier.size(40.dp).testTag("popup_remove_item_$idx"),
             ) {
-              Icon(Icons.Rounded.Close, contentDescription = "Remove item", tint = palette.red, modifier = Modifier.size(16.dp))
+              Icon(IosIcons.Close, contentDescription = "Remove item", tint = palette.red, modifier = Modifier.size(16.dp))
             }
           }
         }

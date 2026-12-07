@@ -12,13 +12,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.ArrowDropUp
-import androidx.compose.material.icons.rounded.Build
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -893,10 +886,10 @@ fun OverviewTab(
       else -> DialogTone.WARNING
     }
     val fixIcon = when (fixTone) {
-      DialogTone.PERMANENT -> Icons.Rounded.Delete
-      DialogTone.ERROR -> Icons.Rounded.ErrorOutline
-      DialogTone.CONFIRM -> Icons.Rounded.Build
-      else -> Icons.Rounded.Warning
+      DialogTone.PERMANENT -> IosIcons.Delete
+      DialogTone.ERROR -> IosIcons.ErrorOutline
+      DialogTone.CONFIRM -> IosIcons.Build
+      else -> IosIcons.Warning
     }
     val fixChip = when {
       finding.fixKind == AuditFixKind.DELETE_ONLY -> "Duplicate"
@@ -1123,7 +1116,7 @@ private fun KpiWaveTile(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Icon(
-              imageVector = if (up) Icons.Rounded.ArrowDropUp else Icons.Rounded.ArrowDropDown,
+              imageVector = if (up) IosIcons.ArrowDropUp else IosIcons.ArrowDropDown,
               contentDescription = if (up) "Up" else "Down",
               tint = deltaColor,
               modifier = Modifier.size(13.dp),
