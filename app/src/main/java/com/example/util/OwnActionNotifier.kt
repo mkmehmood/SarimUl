@@ -68,6 +68,10 @@ class OwnActionNotifier(context: Context) {
     batcher.notifyStatus(message, target)
   }
 
+  fun notifyLocalTransaction(event: com.example.util.SarimLocalTxEvent) {
+    if (SarimPush.canPostNotifications(app)) batcher.notifyEvent(event)
+  }
+
   /** Web action toast as one device notification; false = show it in-app instead (see SarimPlatform). */
   fun tryNotifyStatus(message: String, target: com.example.data.remote.NotificationTarget? = null): Boolean =
     SarimPush.canPostNotifications(app) && batcher.tryNotifyStatus(message, target)

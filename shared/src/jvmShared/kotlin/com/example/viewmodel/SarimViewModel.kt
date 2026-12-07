@@ -400,6 +400,9 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
     observeAllData()
     observeSupplierEntityGaps()
+    viewModelScope.launch {
+      repository.localTxEvents.collect { event -> runCatching { platform.notifyLocalTransaction(event) } }
+    }
   }
 
   override fun onCleared() {

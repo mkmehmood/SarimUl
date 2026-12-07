@@ -218,6 +218,8 @@ data class SarimActionItem(
   val colorHex: Int,
   val failed: Boolean,
   val target: NotificationTarget?,
+  /** Generic save/delete/update confirmation derived from a status message (merged away by an explaining event). */
+  val isToast: Boolean = false,
 )
 
 /** Batched, rate-limited notification summary ready for Android NotificationCompat or Desktop SystemTray. */
@@ -248,11 +250,49 @@ class SarimOwnActionBatcher(
   private val posted = ArrayDeque<Long>()
   private var firstQueuedAt = 0L
   private var pendingTimer: AutoCloseable? = null
+  private var lastExplicitAt: Long? = null
 
   fun notifyStatus(message: String, target: NotificationTarget? = null) {
     val clean = message.trim()
     if (clean.isEmpty() || !SarimActionClassifier.isActionMessage(clean)) return
+    if (explainedRecently()) return
     enqueue(buildStatusItem(clean, target))
+  }
+
+  /** Web: an explaining event notification already told the story, so the generic toast adds nothing (6 s window). */
+  private fun explainedRecently(): Boolean = synchronized(lock) {
+    val at = lastExplicitAt
+    at != null && clockMs() - at < EXPLICIT_SUPPRESS_MS
+  }
+
+  /**
+   * Web `sendDeviceNotification` event for a transaction saved on this device ("Sale recorded", "Payment updated").
+   * Any generic toast notification still waiting in the queue is merged into it. False = dropped by a gate.
+   */
+  fun notifyEvent(event: SarimLocalTxEvent): Boolean {
+    val (category, tab) = when (event.key) {
+      "rep" -> "Rep Sales" to "rep"
+      "sales" -> "Sales" to "sales"
+      "transactions" -> "Payments" to "transactions"
+      "expenses" -> "Payments" to "expenses"
+      else -> "Production" to "production"
+    }
+    val item = SarimActionItem(
+      title = event.title,
+      body = event.body,
+      category = category,
+      colorHex = if (event.edited) SarimActionClassifier.COLOR_CYAN else SarimActionClassifier.COLOR_GREEN,
+      failed = false,
+      target = NotificationTarget(k = tab, id = event.id),
+    )
+    return synchronized(lock) {
+      val accepted = enqueueChecked(item)
+      if (accepted) {
+        lastExplicitAt = clockMs()
+        queue.entries.removeAll { it.value.isToast }
+      }
+      accepted
+    }
   }
 
   /**
@@ -263,6 +303,7 @@ class SarimOwnActionBatcher(
   fun tryNotifyStatus(message: String, target: NotificationTarget? = null): Boolean {
     val clean = message.trim()
     if (clean.isEmpty() || !SarimToastNotes.isActionToast(clean)) return false
+    if (explainedRecently()) return true
     return enqueueChecked(buildStatusItem(clean, target))
   }
 
@@ -276,6 +317,7 @@ class SarimOwnActionBatcher(
       colorHex = d.colorHex,
       failed = d.failed,
       target = target ?: d.inferredTarget,
+      isToast = true,
     )
   }
 
@@ -359,6 +401,7 @@ class SarimOwnActionBatcher(
     const val DEDUPE_MS = 15_000L
     const val QUIET_MS = 600L
     const val MAX_WAIT_MS = 2_000L
+    const val EXPLICIT_SUPPRESS_MS = 6_000L
     const val STARTUP_QUIET_MS = 4_000L
     const val BURST_LIMIT = 4
     const val BURST_WINDOW_MS = 30_000L

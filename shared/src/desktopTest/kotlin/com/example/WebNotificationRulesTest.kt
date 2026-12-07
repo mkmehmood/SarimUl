@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.util.SarimActionItem
+import com.example.util.SarimLocalTxNotes
 import com.example.util.SarimOwnActionBatcher
 import com.example.util.SarimToastNotes
 import org.junit.Assert.assertEquals
@@ -76,5 +77,79 @@ class WebNotificationRulesTest {
     }
     now += 1_000L
     assertFalse(batcher.tryNotifyStatus("Expense #9 saved"))
+  }
+
+  private val rs: (Double) -> String = { "Rs ${it.toLong()}" }
+
+  @Test
+  fun localTx_created_and_edited_followWebWording() {
+    val sale = mapOf("id" to "s1", "customerName" to "Ali", "totalValue" to 500.0)
+    val created = SarimLocalTxNotes.event("sales", "s1", null, sale, rs)!!
+    assertEquals("Sale recorded", created.title)
+    assertEquals("Ali — Rs 500", created.body)
+
+    val edited = SarimLocalTxNotes.event("sales", "s1", sale, sale + ("totalValue" to 650.0), rs)!!
+    assertEquals("Sale updated", edited.title)
+    assertEquals("Details were changed: Ali — Rs 650", edited.body)
+
+    // unchanged edit, merged records and unknown collections are never announced
+    assertNull(SarimLocalTxNotes.event("sales", "s1", sale, sale, rs))
+    assertNull(SarimLocalTxNotes.event("sales", "s1", null, sale + ("isMerged" to true), rs))
+    assertNull(SarimLocalTxNotes.event("factory", "f1", null, sale, rs))
+  }
+
+  @Test
+  fun localTx_wordingPerCollection() {
+    val rep = mapOf("id" to "r1", "customerName" to "Bilal", "totalValue" to 200.0)
+    assertEquals("Sold to Bilal — Rs 200", SarimLocalTxNotes.describe("rep", rep, rs)!!.second)
+    assertEquals("Collected Rs 200 from Bilal", SarimLocalTxNotes.describe("rep", rep + ("isCollection" to true), rs)!!.second)
+
+    val pay = mapOf("id" to "p1", "entityName" to "Ali Traders", "amount" to 900.0, "type" to "OUT")
+    assertEquals("Paid to Ali Traders — Rs 900", SarimLocalTxNotes.describe("transactions", pay, rs)!!.second)
+    assertEquals("Received from Ali Traders — Rs 900", SarimLocalTxNotes.describe("transactions", pay + ("type" to "IN"), rs)!!.second)
+    assertNull(SarimLocalTxNotes.describe("transactions", pay + ("isExpense" to true), rs))
+
+    val trf = pay + mapOf("isTransfer" to true, "transferPeerEntityName" to "Cash Box")
+    assertEquals("Ali Traders → Cash Box — Rs 900", SarimLocalTxNotes.describe("transactions", trf, rs)!!.second)
+    assertNull(SarimLocalTxNotes.describe("transactions", trf + ("type" to "IN"), rs))
+
+    val exp = mapOf("id" to "e1", "name" to "Diesel", "amount" to 300.0)
+    assertEquals("Expense" to "Diesel — Rs 300", SarimLocalTxNotes.describe("expenses", exp, rs))
+
+    val prod = mapOf("id" to "d1", "net" to -50.0)
+    assertEquals("Production" to "50 kg produced", SarimLocalTxNotes.describe("production", prod, rs)!!.let { it.first to it.second.replace(".00", "") })
+    assertEquals("Stock return", SarimLocalTxNotes.describe("production", prod + ("isReturn" to true), rs)!!.first)
+    assertEquals("Stock transfer", SarimLocalTxNotes.describe("production", prod + mapOf("isTransfer" to true, "transferDirection" to "out"), rs)!!.first)
+    assertNull(SarimLocalTxNotes.describe("production", prod + mapOf("isTransfer" to true, "transferDirection" to "in"), rs))
+  }
+
+  @Test
+  fun explainingEvent_replacesGenericToast_inEitherOrder() {
+    var now = 10_000L
+    val batches = mutableListOf<com.example.util.SarimBatchedActionNotification>()
+    val batcher = SarimOwnActionBatcher(clockMs = { now }, scheduleFlush = { _, _ -> AutoCloseable {} }, onFlush = { batches += it })
+    now = 20_000L
+    val ev = com.example.util.SarimLocalTxEvent("sales", "s1", "Sale recorded", "Ali — Rs 500", edited = false)
+
+    // toast first, event second: the queued toast is merged away
+    assertTrue(batcher.tryNotifyStatus("Sale saved"))
+    assertTrue(batcher.notifyEvent(ev))
+    batcher.flush()
+    assertEquals("Sale recorded", batches.single().title)
+
+    // event first, toast second: the toast adds nothing and counts as delivered (no snackbar)
+    now = 40_000L
+    val ev2 = com.example.util.SarimLocalTxEvent("sales", "s2", "Sale recorded", "Bob — Rs 70", edited = false)
+    assertTrue(batcher.notifyEvent(ev2))
+    assertTrue(batcher.tryNotifyStatus("Sale saved"))
+    batcher.flush()
+    assertEquals(2, batches.size)
+    assertEquals("Bob — Rs 70", batches.last().contentText)
+
+    // outside the 6 s window a toast notifies on its own again
+    now = 60_000L
+    assertTrue(batcher.tryNotifyStatus("Entity updated successfully"))
+    batcher.flush()
+    assertEquals("Updated", batches.last().title)
   }
 }

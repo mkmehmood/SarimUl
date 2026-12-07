@@ -203,6 +203,19 @@ class SarimRepository(
 
   private fun mapToJsonString(map: Map<String, Any?>): String = JsonCodecs.encodeMap(map)
 
+  private val _localTxEvents = kotlinx.coroutines.flow.MutableSharedFlow<com.example.util.SarimLocalTxEvent>(
+    extraBufferCapacity = 16,
+    onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST,
+  )
+
+  /** Web `_notifyLocalTransactions`: one event per transaction saved or edited on this device. */
+  val localTxEvents: kotlinx.coroutines.flow.SharedFlow<com.example.util.SarimLocalTxEvent> = _localTxEvents
+
+  private fun announceLocalTx(key: String, id: String, before: Map<String, Any?>?, after: Map<String, Any?>) {
+    runCatching { com.example.util.SarimLocalTxNotes.event(key, id, before, after) }
+      .getOrNull()?.let { _localTxEvents.tryEmit(it) }
+  }
+
   private suspend fun enqueueOutboxSet(collection: String, docId: String, payloadMap: Map<String, Any?>) {
     val now = System.currentTimeMillis()
     val json = JsonCodecs.encodeMapPreservingNulls(payloadMap)
@@ -824,6 +837,7 @@ class SarimRepository(
     }
 
     enqueueOutboxSet(SarimWebSchema.COL_PRODUCTION, entity.id, SarimWebSchema.productionToMap(entity))
+    announceLocalTx(SarimWebSchema.COL_PRODUCTION, entity.id, existing?.let { SarimWebSchema.productionToMap(it) }, SarimWebSchema.productionToMap(entity))
     if (!entity.isReturn) {
       repriceSalesForProductionDay(entity.storeKey, entity.dateStr, now)
       if (existing != null && (!existing.storeKey.equals(entity.storeKey, true) || existing.dateStr != entity.dateStr)) {
@@ -2427,6 +2441,7 @@ class SarimRepository(
     )
     dao.upsertSale(saleEntity)
     enqueueOutboxSet(saleCol, saleEntity.id, SarimWebSchema.saleToMap(saleEntity))
+    announceLocalTx(saleCol, saleEntity.id, existing?.let { SarimWebSchema.saleToMap(it) }, SarimWebSchema.saleToMap(saleEntity))
     refreshStoredCredit(saleEntity.customerName, saleEntity.isRepSale, now, customerId = saleEntity.customerId)
 
     if (linkedLedgerId == null && ledgerEligible && ledgerId != null) {
@@ -3176,8 +3191,12 @@ class SarimRepository(
       createdAt = existing?.createdAt ?: now,
       updatedAt = now,
     )
+    val prevExpense = if (type == "EXPENSE") dao.getAllExpenses().firstOrNull { it.id == expenseRec.id } else null
     dao.upsertExpense(expenseRec)
     enqueueOutboxSet(SarimWebSchema.COL_EXPENSES, expenseRec.id, SarimWebSchema.expenseToMap(expenseRec))
+    if (type == "EXPENSE") {
+      announceLocalTx(SarimWebSchema.COL_EXPENSES, expenseRec.id, prevExpense?.let { SarimWebSchema.expenseToMap(it) }, SarimWebSchema.expenseToMap(expenseRec))
+    }
 
     val history = existing?.let { JsonCodecs.decodeEditHistory(it.editHistoryJson) }?.toMutableList() ?: mutableListOf()
     if (existing != null) {
@@ -3227,6 +3246,7 @@ class SarimRepository(
     )
     dao.upsertPaymentTransaction(txEntity)
     enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, txEntity.id, SarimWebSchema.transactionToMap(txEntity))
+    announceLocalTx(SarimWebSchema.COL_TRANSACTIONS, txEntity.id, existing?.let { SarimWebSchema.transactionToMap(it) }, SarimWebSchema.transactionToMap(txEntity))
 
     val pKey = "expense:${expenseRec.id}"
     if (photoUri.isNotBlank()) {
@@ -4420,6 +4440,7 @@ class SarimRepository(
     val (outPair, inPair) = SarimWebSchema.stockTransferToOutInMaps(transfer)
     enqueueOutboxSet(SarimWebSchema.COL_PRODUCTION, outPair.first, outPair.second)
     enqueueOutboxSet(SarimWebSchema.COL_PRODUCTION, inPair.first, inPair.second)
+    announceLocalTx(SarimWebSchema.COL_PRODUCTION, outPair.first, null, outPair.second)
   }
 
   suspend fun deleteStockTransfer(id: String) {
@@ -4544,6 +4565,7 @@ class SarimRepository(
     val (outPair, inPair) = SarimWebSchema.paymentTransferToOutInMaps(transfer)
     enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, outPair.first, outPair.second)
     enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, inPair.first, inPair.second)
+    announceLocalTx(SarimWebSchema.COL_TRANSACTIONS, outPair.first, null, outPair.second)
 
     if (photoUri.isNotBlank()) {
       upsertPhotoKey("expense:${transfer.outDocId}", photoUri, now)
