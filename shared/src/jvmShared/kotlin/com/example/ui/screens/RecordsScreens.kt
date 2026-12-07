@@ -46,6 +46,7 @@ fun AddEntityScreen(
   }
 
   var hydratedEntityId by remember(entityId) { mutableStateOf<String?>(editingEntity?.id) }
+  var initialEntity by remember(entityId) { mutableStateOf(editingEntity) }
   var photoUris by remember(entityId) {
     mutableStateOf(listOfNotNull(editingEntity?.photoUri?.takeIf { it.isNotBlank() }))
   }
@@ -67,6 +68,7 @@ fun AddEntityScreen(
     val loaded = editingEntity ?: return@LaunchedEffect
     if (hydratedEntityId != loaded.id) {
       hydratedEntityId = loaded.id
+      initialEntity = loaded
       photoUris = listOfNotNull(loaded.photoUri.takeIf { it.isNotBlank() })
       name = loaded.name
       phone = loaded.phone
@@ -249,57 +251,160 @@ fun AddEntityScreen(
         )
       }
       SarimPrimaryButton(
-        text = "Save Entity",
+        text = if (editingEntity == null) "Save Entity" else "Update Entity",
         modifier = Modifier.weight(1f),
         testTag = "save_entity_btn",
         onClick = {
+          val base = initialEntity ?: editingEntity
           val clean = name.trim()
           if (clean.isEmpty()) {
             viewModel.showDialog(AppDialogRequest("Name Required", "Enter an entity name.", tone = DialogTone.ERROR, cancelLabel = null))
             return@SarimPrimaryButton
           }
-          val normalizedNew = clean.replace(" ", "").lowercase()
-          val duplicate = state.paymentEntities.any {
-            !it.isDeleted && it.id != editingEntity?.id && it.name.replace(" ", "").lowercase() == normalizedNew
-          }
-          if (duplicate) {
-            viewModel.showDialog(AppDialogRequest("Duplicate Entity", "An entity named '$clean' already exists.", tone = DialogTone.ERROR, cancelLabel = null))
+
+          if (base == null) {
+            val normalizedNew = clean.replace(" ", "").lowercase()
+            val duplicate = state.paymentEntities.any {
+              !it.isDeleted && it.name.replace(" ", "").lowercase() == normalizedNew
+            }
+            if (duplicate) {
+              viewModel.showDialog(AppDialogRequest("Duplicate Entity", "An entity named '$clean' already exists.", tone = DialogTone.ERROR, cancelLabel = null))
+              return@SarimPrimaryButton
+            }
+            val cleanPhone = phone.trim()
+            if (cleanPhone.isNotBlank() && !SarimFormat.isValidPhone(cleanPhone)) {
+              viewModel.showDialog(AppDialogRequest("Invalid Phone", "Phone number must have 7 to 15 digits.", tone = DialogTone.ERROR, cancelLabel = null))
+              return@SarimPrimaryButton
+            }
+            val openAmt = if (openingAmountText.isBlank()) 0.0 else SarimFormat.parseSafeDouble(openingAmountText)
+            if (openAmt == null || openAmt < 0.0) {
+              viewModel.showDialog(AppDialogRequest("Invalid Amount", "Enter a valid non-negative opening amount.", tone = DialogTone.ERROR, cancelLabel = null))
+              return@SarimPrimaryButton
+            }
+            viewModel.confirmSave(
+              "Entity",
+              listOf(
+                "Name" to clean,
+                "Phone" to cleanPhone,
+                "Wallet" to wallet.trim(),
+                "Old Balance" to "${if (openingType == "CREDIT") "Credit (Payable)" else "Debit (Receivable)"} ${viewModel.redactMoney(SarimFormat.formatRs(openAmt))}",
+                "Ledger Page" to ledgerPage.trim(),
+              ),
+              isUpdate = false,
+            ) {
+              viewModel.launchSafely(
+                errorTitle = "Save Entity Failed",
+                successMessage = "Entity saved",
+                onSuccess = { viewModel.closeStandalone() },
+              ) {
+                viewModel.repository.savePaymentEntity(
+                  editingId = null,
+                  name = clean,
+                  phone = cleanPhone,
+                  wallet = wallet.trim(),
+                  ledgerPage = ledgerPage.trim(),
+                  openingType = openingType,
+                  openingAmount = openAmt,
+                  photoUri = photoUris.firstOrNull().orEmpty(),
+                  actor = state.signedInDisplayName.ifBlank { "Admin" },
+                )
+              }
+            }
             return@SarimPrimaryButton
           }
-          if (phone.isNotBlank() && !SarimFormat.isValidPhone(phone)) {
-            viewModel.showDialog(AppDialogRequest("Invalid Phone", "Phone number must have 7 to 15 digits.", tone = DialogTone.ERROR, cancelLabel = null))
-            return@SarimPrimaryButton
-          }
-          val openAmt = if (openingAmountText.isBlank()) 0.0 else SarimFormat.parseSafeDouble(openingAmountText)
-          if (openAmt == null || openAmt < 0.0) {
+
+          val cleanPhone = phone.trim()
+          val cleanWallet = wallet.trim()
+          val cleanLedger = ledgerPage.trim().take(12)
+          val cleanOpeningAmountText = openingAmountText.trim()
+          val cleanPhoto = photoUris.firstOrNull()?.trim().orEmpty()
+
+          val nameChanged = clean != base.name.trim()
+          val phoneChanged = cleanPhone != base.phone.trim()
+          val walletChanged = cleanWallet != base.wallet.trim()
+          val ledgerPageChanged = cleanLedger != base.ledgerPage.trim()
+          val baseOpeningType = if (base.openingType == "DEBIT") "DEBIT" else "CREDIT"
+          val openingTypeChanged = openingType != baseOpeningType
+          val baseOpenStr = base.openingAmount.takeIf { it > 0.0 }?.toString() ?: ""
+          val openInputModified = cleanOpeningAmountText != baseOpenStr
+          val parsedOpenAmt = if (cleanOpeningAmountText.isBlank()) 0.0 else SarimFormat.parseSafeDouble(cleanOpeningAmountText)
+          if (openInputModified && (parsedOpenAmt == null || parsedOpenAmt < 0.0)) {
             viewModel.showDialog(AppDialogRequest("Invalid Amount", "Enter a valid non-negative opening amount.", tone = DialogTone.ERROR, cancelLabel = null))
             return@SarimPrimaryButton
           }
-          viewModel.showDialog(
-            AppDialogRequest(
-              title = if (editingEntity == null) "Save Entity?" else "Update Entity?",
-              body = "Name: $clean\nPhone: ${phone.ifBlank { "—" }}\nWallet: ${wallet.ifBlank { "—" }}\nOld Balance: ${if (openingType == "CREDIT") "Credit (Payable)" else "Debit (Receivable)"} ${SarimFormat.formatRs(openAmt)}\nLedger Page: ${ledgerPage.ifBlank { "—" }}",
-              confirmLabel = "Save",
-              onConfirm = {
-                viewModel.launchSafely(
-                  errorTitle = "Save Entity Failed",
-                  successMessage = "Entity saved",
-                  onSuccess = { viewModel.closeStandalone() },
-                ) {
-                  viewModel.repository.savePaymentEntity(
-                    editingId = editingEntity?.id,
-                    name = clean,
-                    phone = phone,
-                    wallet = wallet,
-                    ledgerPage = ledgerPage,
-                    openingType = openingType,
-                    openingAmount = openAmt,
-                    photoUri = photoUris.firstOrNull().orEmpty(),
-                  )
-                }
-              },
-            )
-          )
+          val resolvedOpenAmt = if (openInputModified && parsedOpenAmt != null) parsedOpenAmt else base.openingAmount
+          val openingAmountChanged = kotlin.math.abs(resolvedOpenAmt - base.openingAmount) > 0.001
+          val photoChanged = cleanPhoto != base.photoUri.trim()
+
+          if (nameChanged) {
+            val normalizedNew = clean.replace(" ", "").lowercase()
+            val duplicate = state.paymentEntities.any {
+              !it.isDeleted && it.id != base.id && it.name.replace(" ", "").lowercase() == normalizedNew
+            }
+            if (duplicate) {
+              viewModel.showDialog(AppDialogRequest("Duplicate Entity", "An entity named '$clean' already exists.", tone = DialogTone.ERROR, cancelLabel = null))
+              return@SarimPrimaryButton
+            }
+          }
+          if (phoneChanged && cleanPhone.isNotBlank() && !SarimFormat.isValidPhone(cleanPhone)) {
+            viewModel.showDialog(AppDialogRequest("Invalid Phone", "Phone number must have 7 to 15 digits.", tone = DialogTone.ERROR, cancelLabel = null))
+            return@SarimPrimaryButton
+          }
+
+          val hasChanges = nameChanged || phoneChanged || walletChanged || ledgerPageChanged ||
+            openingTypeChanged || openingAmountChanged || photoChanged
+          if (!hasChanges) {
+            viewModel.postStatus("No changes to update")
+            return@SarimPrimaryButton
+          }
+
+          fun openingTypeLabel(t: String) = if (t == "CREDIT") "Credit (Payable)" else "Debit (Receivable)"
+          val changedDetails = buildList {
+            if (nameChanged) add("Name" to "${base.name.ifBlank { "—" }} -> $clean")
+            if (phoneChanged) add("Phone" to "${base.phone.ifBlank { "—" }} -> ${cleanPhone.ifBlank { "Cleared" }}")
+            if (walletChanged) add("Wallet" to "${base.wallet.ifBlank { "—" }} -> ${cleanWallet.ifBlank { "Cleared" }}")
+            if (ledgerPageChanged) add("Ledger Page" to "${base.ledgerPage.ifBlank { "—" }} -> ${cleanLedger.ifBlank { "Cleared" }}")
+            if (openingTypeChanged) add("Old Balance Type" to "${openingTypeLabel(baseOpeningType)} -> ${openingTypeLabel(openingType)}")
+            if (openingAmountChanged) {
+              add("Old Balance Amount" to "${viewModel.redactMoney(SarimFormat.formatRs(base.openingAmount))} -> ${viewModel.redactMoney(SarimFormat.formatRs(resolvedOpenAmt))}")
+            }
+            if (photoChanged) add("Photo" to if (cleanPhoto.isBlank()) "Removed" else if (base.photoUri.isBlank()) "Added" else "Updated")
+          }
+
+          val finalName = if (nameChanged) clean else base.name
+          val finalPhone = if (phoneChanged) cleanPhone else base.phone
+          val finalWallet = if (walletChanged) cleanWallet else base.wallet
+          val finalLedger = if (ledgerPageChanged) cleanLedger else base.ledgerPage
+          val finalOpeningType = if (openingTypeChanged) openingType else baseOpeningType
+          val finalPhoto = if (photoChanged) cleanPhoto else base.photoUri
+
+          viewModel.confirmSave(
+            "Entity",
+            changedDetails,
+            isUpdate = true,
+            partialUpdate = true,
+          ) {
+            viewModel.launchSafely(
+              errorTitle = "Save Entity Failed",
+              successMessage = "Updated entity $finalName",
+              onSuccess = { viewModel.closeStandalone() },
+            ) {
+              viewModel.repository.savePaymentEntity(
+                editingId = base.id,
+                name = finalName,
+                phone = finalPhone,
+                wallet = finalWallet,
+                ledgerPage = finalLedger,
+                openingType = finalOpeningType,
+                openingAmount = resolvedOpenAmt,
+                photoUri = finalPhoto,
+                address = base.address,
+                category = base.category,
+                notes = base.notes,
+                actor = state.signedInDisplayName.ifBlank { "Admin" },
+              )
+            }
+          }
         },
       )
     }

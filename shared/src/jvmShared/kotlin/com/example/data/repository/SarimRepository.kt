@@ -234,6 +234,26 @@ class SarimRepository(
     touchTimestampKey("${collection}_timestamp", collection, now)
   }
 
+  /**
+   * Queues a partial field patch into `ndapp_outbox` without overwriting unsent creation or earlier
+   * offline partial-edit fields already waiting for `(collection, docId)`.
+   */
+  private suspend fun enqueueOutboxPatch(collection: String, docId: String, patchMap: Map<String, Any?>) {
+    val existingOp = safeReader.getOutboxAllOnce()
+      .lastOrNull { it.collection == collection && it.docId == docId && it.action == "set" && !it.payload.isNullOrBlank() }
+    val mergedPayload = if (existingOp != null) {
+      val existingMap = JsonCodecs.decodeObjectPreservingNulls(existingOp.payload.orEmpty())
+      if (existingMap.isNotEmpty()) {
+        existingMap.toMutableMap().apply { putAll(patchMap) }
+      } else {
+        patchMap
+      }
+    } else {
+      patchMap
+    }
+    enqueueOutboxSet(collection, docId, mergedPayload)
+  }
+
   private fun buildSafeSnapshotJson(snapshotMap: Map<String, Any?>?): String? {
     if (snapshotMap == null) return null
     val raw = mapToJsonString(snapshotMap)
@@ -1833,50 +1853,115 @@ class SarimRepository(
     )
   }
 
-  private suspend fun syncCustomerOldDebtTransaction(cust: CustomerEntity, oldName: String?, now: Long) {
+  private suspend fun syncCustomerOldDebtTransaction(
+    cust: CustomerEntity,
+    oldName: String?,
+    now: Long,
+    oldDebitChanged: Boolean = true,
+    nameOrPhoneChanged: Boolean = true,
+  ) {
     val col = if (cust.isRepCustomer) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES
     val existingOld = dao.getAllSales().firstOrNull {
       !it.isDeleted && (it.mode == "OLD_DEBT" || it.transactionType == "OLD_DEBT") &&
         (it.customerId == cust.id || (it.isRepSale == cust.isRepCustomer && (it.customerName.equals(cust.name, true) || (oldName != null && it.customerName.equals(oldName, true)))))
     }
+    if (!oldDebitChanged && existingOld == null) return
     if (cust.oldDebit > 0.001) {
+      if (existingOld != null && !oldDebitChanged) {
+        val partyNeedsUpdate = nameOrPhoneChanged ||
+          existingOld.customerId != cust.id ||
+          existingOld.customerName != cust.name ||
+          existingOld.customerPhone != cust.phone
+        if (partyNeedsUpdate) {
+          val nameDiff = existingOld.customerName != cust.name
+          val phoneDiff = existingOld.customerPhone != cust.phone
+          val updatedOld = existingOld.copy(
+            customerId = cust.id,
+            customerName = cust.name,
+            customerPhone = cust.phone,
+            syncPending = true,
+            updatedAt = now,
+          )
+          dao.upsertSale(updatedOld)
+          if (nameDiff || phoneDiff) {
+            enqueueOutboxPatch(
+              col,
+              updatedOld.id,
+              SarimWebSchema.salePartyPatchMap(
+                id = updatedOld.id,
+                updatedAt = now,
+                customerName = cust.name.takeIf { nameDiff },
+                customerPhone = cust.phone.takeIf { phoneDiff },
+              ),
+            )
+          }
+        }
+        return
+      }
       val partial = existingOld?.partialPaymentReceived ?: 0.0
-      val tx = SaleTransactionEntity(
-        id = existingOld?.id ?: SarimUuid.generateUUID(SarimUuid.PREFIX_OLD_DEBT, tsMs = now),
-        dateEpoch = existingOld?.dateEpoch ?: cust.createdAt,
-        mode = "OLD_DEBT",
-        customerId = cust.id,
-        customerName = cust.name,
-        repName = if (cust.isRepCustomer) cust.repName.ifBlank { "Direct" } else "ADMIN",
-        storeKey = "",
-        storeName = "",
-        quantityKg = 0.0,
-        pricePerKg = 0.0,
-        totalValue = cust.oldDebit,
-        totalCost = 0.0,
-        profit = 0.0,
-        paymentType = "CREDIT",
-        amountReceived = 0.0,
-        balanceAfter = cust.currentCredit,
-        addToLedger = false,
-        isRepSale = cust.isRepCustomer,
-        dateStr = existingOld?.dateStr ?: SarimFormat.dateInput(cust.createdAt),
-        timeStr = existingOld?.timeStr ?: SarimFormat.formatTime(cust.createdAt),
-        customerPhone = cust.phone,
-        creditReceived = partial >= cust.oldDebit - 0.01,
-        isCollection = false,
-        notes = "Previous balance",
-        transactionType = "OLD_DEBT",
-        affectsInventory = false,
-        partialPaymentReceived = partial,
-        collectionAllocsJson = existingOld?.collectionAllocsJson ?: "[]",
-        syncPending = true,
-        createdAt = existingOld?.createdAt ?: cust.createdAt,
-        updatedAt = now,
-      )
+      val nextCreditReceived = partial >= cust.oldDebit - 0.01
+      val tx = if (existingOld != null) {
+        existingOld.copy(
+          customerId = cust.id,
+          customerName = cust.name,
+          customerPhone = cust.phone,
+          totalValue = cust.oldDebit,
+          balanceAfter = cust.currentCredit,
+          creditReceived = nextCreditReceived,
+          syncPending = true,
+          updatedAt = now,
+        )
+      } else {
+        SaleTransactionEntity(
+          id = SarimUuid.generateUUID(SarimUuid.PREFIX_OLD_DEBT, tsMs = now),
+          dateEpoch = cust.createdAt,
+          mode = "OLD_DEBT",
+          customerId = cust.id,
+          customerName = cust.name,
+          repName = if (cust.isRepCustomer) cust.repName.ifBlank { "Direct" } else "ADMIN",
+          storeKey = "",
+          storeName = "",
+          quantityKg = 0.0,
+          pricePerKg = 0.0,
+          totalValue = cust.oldDebit,
+          totalCost = 0.0,
+          profit = 0.0,
+          paymentType = "CREDIT",
+          amountReceived = 0.0,
+          balanceAfter = cust.currentCredit,
+          addToLedger = false,
+          isRepSale = cust.isRepCustomer,
+          dateStr = SarimFormat.dateInput(cust.createdAt),
+          timeStr = SarimFormat.formatTime(cust.createdAt),
+          customerPhone = cust.phone,
+          creditReceived = nextCreditReceived,
+          isCollection = false,
+          notes = "Previous balance",
+          transactionType = "OLD_DEBT",
+          affectsInventory = false,
+          partialPaymentReceived = partial,
+          collectionAllocsJson = "[]",
+          syncPending = true,
+          createdAt = cust.createdAt,
+          updatedAt = now,
+        )
+      }
       dao.upsertSale(tx)
-      enqueueOutboxSet(col, tx.id, SarimWebSchema.saleToMap(tx))
-    } else if (existingOld != null) {
+      if (existingOld == null) {
+        enqueueOutboxSet(col, tx.id, SarimWebSchema.saleToMap(tx))
+      } else {
+        val patch = linkedMapOf<String, Any?>(
+          "id" to tx.id,
+          "totalValue" to tx.totalValue,
+          "creditReceived" to tx.creditReceived,
+          "updatedAt" to now,
+          "syncedAt" to SarimWebSchema.isoUtc(now),
+        )
+        if (existingOld.customerName != tx.customerName) patch["customerName"] = tx.customerName
+        if (existingOld.customerPhone != tx.customerPhone) patch["customerPhone"] = tx.customerPhone
+        enqueueOutboxPatch(col, tx.id, patch)
+      }
+    } else if (existingOld != null && oldDebitChanged) {
       dao.softDeleteSale(existingOld.id, now)
       enqueueOutboxDelete(
         collection = col,
@@ -1910,27 +1995,66 @@ class SarimRepository(
     val cleanAddress = address.trim()
     val cleanPage = ledgerPage.trim().take(12)
     val cleanRep = repName.trim()
-    val history = existing?.let { JsonCodecs.decodeEditHistory(it.editHistoryJson) }?.toMutableList() ?: mutableListOf()
-    if (existing != null) {
-      val changes = SarimLinkEngine.buildEditDiffs(
-        listOf(
-          QuadrupleDiff("name", "Name", existing.name, cleanName),
-          QuadrupleDiff("phone", "Phone", existing.phone, cleanPhone),
-          QuadrupleDiff("address", "Address", existing.address, cleanAddress),
-          QuadrupleDiff("oldDebit", "Old Debit", existing.oldDebit.toString(), oldDebit.toString()),
-          QuadrupleDiff("customSalePrice", "Custom Rate", existing.customSalePrice?.toString() ?: "Default", customSalePrice?.toString() ?: "Default"),
-          QuadrupleDiff("ledgerPage", "Ledger Page", existing.ledgerPage, cleanPage),
-          QuadrupleDiff("repName", "Rep", existing.repName, cleanRep),
-        )
+    val cleanPhoto = photoUri.trim()
+
+    if (existing == null) {
+      val resolvedConfirmed = locationConfirmed ?: false
+      val entity = CustomerEntity(
+        id = SarimUuid.generateUUID(if (isRepCustomer) SarimUuid.PREFIX_REP_CUST else SarimUuid.PREFIX_CUST, tsMs = now),
+        name = cleanName,
+        phone = cleanPhone,
+        address = cleanAddress,
+        oldDebit = oldDebit,
+        customSalePrice = customSalePrice,
+        ledgerPage = cleanPage,
+        photoUri = cleanPhoto,
+        isRepCustomer = isRepCustomer,
+        repName = cleanRep,
+        locationConfirmed = resolvedConfirmed,
+        currentCredit = oldDebit,
+        editHistoryJson = "[]",
+        syncPending = true,
+        createdAt = now,
+        updatedAt = now,
       )
-      val summaryText = if (changes.isNotEmpty()) {
-        "Updated details for $cleanName"
-      } else {
-        "Saved profile for $cleanName"
+      dao.upsertCustomer(entity)
+      val targetCol = if (isRepCustomer) SarimWebSchema.COL_CLIENTS else SarimWebSchema.COL_CUSTOMERS
+      enqueueOutboxSet(targetCol, entity.id, SarimWebSchema.customerToMap(entity))
+      syncCustomerOldDebtTransaction(entity, null, now, oldDebitChanged = oldDebit > 0.001, nameOrPhoneChanged = false)
+      val pKey = customerPhotoKey(entity)
+      if (cleanPhoto.isNotBlank()) {
+        upsertPhotoKey(pKey, cleanPhoto, now)
       }
-      history.add(0, EditHistoryEntry(now, summaryText, by = actor, changes = changes))
+      return entity
     }
-    if (existing != null) {
+
+    val nameChanged = cleanName != existing.name.trim()
+    val nameKeyChanged = !existing.name.trim().equals(cleanName, ignoreCase = true)
+    val phoneChanged = cleanPhone != existing.phone.trim()
+    val addressChanged = cleanAddress != existing.address.trim()
+    val oldDebitChanged = kotlin.math.abs(oldDebit - existing.oldDebit) > 0.001
+    val prevPrice = existing.customSalePrice
+    val customPriceChanged = when {
+      customSalePrice == null && prevPrice == null -> false
+      customSalePrice == null || prevPrice == null -> true
+      else -> kotlin.math.abs(customSalePrice - prevPrice) > 0.001
+    }
+    val ledgerPageChanged = cleanPage != existing.ledgerPage.trim()
+    val repNameChanged = cleanRep != existing.repName.trim()
+    val isRepChanged = isRepCustomer != existing.isRepCustomer
+    val photoChanged = cleanPhoto != existing.photoUri.trim()
+    val resolvedConfirmed = locationConfirmed ?: when {
+      addressChanged && !cleanAddress.startsWith("GPS:", ignoreCase = true) -> false
+      else -> existing.locationConfirmed
+    }
+    val locationConfirmedChanged = resolvedConfirmed != existing.locationConfirmed
+
+    val anyChanged = nameChanged || phoneChanged || addressChanged || oldDebitChanged ||
+      customPriceChanged || ledgerPageChanged || repNameChanged || isRepChanged ||
+      photoChanged || locationConfirmedChanged
+    if (!anyChanged) return existing
+
+    if (oldDebitChanged) {
       // Web `getOldDebtEditIssue`: the opening balance cannot drop below what was already collected against it.
       val oldDebtTx = dao.getAllSales().firstOrNull {
         !it.isDeleted && (it.mode == "OLD_DEBT" || it.transactionType == "OLD_DEBT") &&
@@ -1938,87 +2062,167 @@ class SarimRepository(
       }
       SarimLinkEngine.getOldDebtEditIssue(oldDebit, oldDebtTx?.partialPaymentReceived ?: 0.0)?.let { throw IllegalStateException(it) }
     }
-    val deltaOldDebit = oldDebit - (existing?.oldDebit ?: 0.0)
-    val resolvedConfirmed = locationConfirmed ?: when {
-      existing == null -> false
-      cleanAddress != existing.address.trim() && !cleanAddress.startsWith("GPS:", ignoreCase = true) -> false
-      else -> existing.locationConfirmed
+
+    val history = JsonCodecs.decodeEditHistory(existing.editHistoryJson).toMutableList()
+    val changes = SarimLinkEngine.buildEditDiffs(
+      listOfNotNull(
+        if (nameChanged) QuadrupleDiff("name", "Name", existing.name, cleanName) else null,
+        if (phoneChanged) QuadrupleDiff("phone", "Phone", existing.phone, cleanPhone) else null,
+        if (addressChanged) QuadrupleDiff("address", "Address", existing.address, cleanAddress) else null,
+        if (oldDebitChanged) QuadrupleDiff("oldDebit", "Old Debit", existing.oldDebit.toString(), oldDebit.toString()) else null,
+        if (customPriceChanged) QuadrupleDiff("customSalePrice", "Custom Rate", existing.customSalePrice?.toString() ?: "Default", customSalePrice?.toString() ?: "Default") else null,
+        if (ledgerPageChanged) QuadrupleDiff("ledgerPage", "Ledger Page", existing.ledgerPage, cleanPage) else null,
+        if (repNameChanged) QuadrupleDiff("repName", "Rep", existing.repName, cleanRep) else null,
+        if (photoChanged) QuadrupleDiff(
+          "photo",
+          "Photo",
+          if (existing.photoUri.isBlank()) "None" else "Set",
+          if (cleanPhoto.isBlank()) "Removed" else "Updated",
+        ) else null,
+      )
+    )
+    val summaryText = if (changes.isNotEmpty()) {
+      "Updated details for $cleanName"
+    } else {
+      "Updated profile for $cleanName"
     }
-    val entity = (existing ?: CustomerEntity(
-      id = SarimUuid.generateUUID(if (isRepCustomer) SarimUuid.PREFIX_REP_CUST else SarimUuid.PREFIX_CUST, tsMs = now),
-      name = cleanName,
-    )).copy(
-      name = cleanName,
-      phone = cleanPhone,
-      address = cleanAddress,
-      oldDebit = oldDebit,
-      customSalePrice = customSalePrice,
-      ledgerPage = cleanPage,
-      photoUri = photoUri,
-      isRepCustomer = isRepCustomer,
-      repName = cleanRep,
-      locationConfirmed = resolvedConfirmed,
-      currentCredit = (existing?.currentCredit ?: 0.0) + deltaOldDebit,
-      editHistoryJson = JsonCodecs.encodeEditHistory(history.take(100)),
+    history.add(0, EditHistoryEntry(now, summaryText, by = actor, changes = changes))
+    val nextHistoryJson = JsonCodecs.encodeEditHistory(history.take(100))
+
+    val oldPKey = customerPhotoKey(existing)
+    val tentativeEntity = existing.copy(
+      name = if (nameChanged) cleanName else existing.name,
+      phone = if (phoneChanged) cleanPhone else existing.phone,
+      address = if (addressChanged) cleanAddress else existing.address,
+      oldDebit = if (oldDebitChanged) oldDebit else existing.oldDebit,
+      customSalePrice = if (customPriceChanged) customSalePrice else existing.customSalePrice,
+      ledgerPage = if (ledgerPageChanged) cleanPage else existing.ledgerPage,
+      photoUri = if (photoChanged) cleanPhoto else existing.photoUri,
+      isRepCustomer = if (isRepChanged) isRepCustomer else existing.isRepCustomer,
+      repName = if (repNameChanged) cleanRep else existing.repName,
+      locationConfirmed = if (locationConfirmedChanged) resolvedConfirmed else existing.locationConfirmed,
+      currentCredit = if (oldDebitChanged) existing.currentCredit + (oldDebit - existing.oldDebit) else existing.currentCredit,
+      editHistoryJson = nextHistoryJson,
       syncPending = true,
       updatedAt = now,
     )
-    dao.upsertCustomer(entity)
-    val targetCol = if (isRepCustomer) SarimWebSchema.COL_CLIENTS else SarimWebSchema.COL_CUSTOMERS
-    enqueueOutboxSet(targetCol, entity.id, SarimWebSchema.customerToMap(entity))
+    val newPKey = customerPhotoKey(tentativeEntity)
+    val entity = if (!photoChanged && oldPKey != newPKey && existing.photoUri.trim() == oldPKey) {
+      tentativeEntity.copy(photoUri = newPKey)
+    } else {
+      tentativeEntity
+    }
 
-    if (existing != null && (!existing.name.equals(cleanName, true) || existing.phone != entity.phone)) {
+    dao.upsertCustomer(entity)
+    val targetCol = if (entity.isRepCustomer) SarimWebSchema.COL_CLIENTS else SarimWebSchema.COL_CUSTOMERS
+    val patchMap = SarimWebSchema.customerPartialPatchMap(
+      id = entity.id,
+      updatedAt = now,
+      name = entity.name.takeIf { nameChanged },
+      phone = entity.phone.takeIf { phoneChanged },
+      address = entity.address.takeIf { addressChanged },
+      oldDebit = entity.oldDebit.takeIf { oldDebitChanged },
+      currentCredit = entity.currentCredit.takeIf { oldDebitChanged },
+      includeCustomSalePrice = customPriceChanged,
+      customSalePrice = entity.customSalePrice,
+      ledgerPage = entity.ledgerPage.takeIf { ledgerPageChanged },
+      includeSalesRep = (repNameChanged || isRepChanged),
+      salesRep = if (entity.isRepCustomer) entity.repName else null,
+      locationConfirmed = entity.locationConfirmed.takeIf { locationConfirmedChanged },
+      editHistoryJson = nextHistoryJson,
+    )
+    enqueueOutboxPatch(targetCol, entity.id, patchMap)
+
+    if (nameChanged || phoneChanged) {
       val saleCol = if (entity.isRepCustomer) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES
       var touchedLedger = false
       dao.getAllSales().filter {
         !it.isDeleted && it.isRepSale == entity.isRepCustomer &&
+          it.mode != "OLD_DEBT" && it.transactionType != "OLD_DEBT" &&
           (it.customerId == entity.id || it.customerName.equals(existing.name, true))
       }.forEach { s ->
-        val updatedTx = s.copy(
-          customerId = entity.id,
-          customerName = cleanName,
-          customerPhone = entity.phone,
-          syncPending = true,
-          updatedAt = now,
-        )
-        dao.upsertSale(updatedTx)
-        enqueueOutboxSet(saleCol, updatedTx.id, SarimWebSchema.saleToMap(updatedTx))
-        s.ledgerId?.takeIf { it.isNotBlank() }?.let { lid ->
-          dao.getAllDailyLedger().firstOrNull { it.id == lid && !it.isDeleted }?.let { led ->
-            dao.upsertLedgerEntry(led.copy(party = cleanName, updatedAt = now))
-            touchedLedger = true
+        val nextTxName = if (nameChanged) entity.name else s.customerName
+        val nextTxPhone = if (phoneChanged) entity.phone else s.customerPhone
+        val txChanged = s.customerId != entity.id || s.customerName != nextTxName || s.customerPhone != nextTxPhone
+        if (txChanged) {
+          val nameDiff = s.customerName != nextTxName
+          val phoneDiff = s.customerPhone != nextTxPhone
+          val updatedTx = s.copy(
+            customerId = entity.id,
+            customerName = nextTxName,
+            customerPhone = nextTxPhone,
+            syncPending = true,
+            updatedAt = now,
+          )
+          dao.upsertSale(updatedTx)
+          if (nameDiff || phoneDiff) {
+            enqueueOutboxPatch(
+              saleCol,
+              updatedTx.id,
+              SarimWebSchema.salePartyPatchMap(
+                id = updatedTx.id,
+                updatedAt = now,
+                customerName = nextTxName.takeIf { nameDiff },
+                customerPhone = nextTxPhone.takeIf { phoneDiff },
+              ),
+            )
+          }
+        }
+        if (nameKeyChanged || nameChanged) {
+          s.ledgerId?.takeIf { it.isNotBlank() }?.let { lid ->
+            dao.getAllDailyLedger().firstOrNull { it.id == lid && !it.isDeleted }?.let { led ->
+              if (led.party != entity.name) {
+                dao.upsertLedgerEntry(led.copy(party = entity.name, updatedAt = now))
+                touchedLedger = true
+              }
+            }
           }
         }
       }
-      if (!entity.isRepCustomer) {
+      if (!entity.isRepCustomer && (nameKeyChanged || nameChanged)) {
         dao.getAllDailyLedger().filter {
           !it.isDeleted && it.party.equals(existing.name, true)
         }.forEach { led ->
           val link = JsonCodecs.decodeLedgerLink(led.linkJson)
           if (link?.get("kind") == "customer") {
-            val updatedLink = link.toMutableMap().apply { this["name"] = cleanName }
+            val updatedLink = link.toMutableMap().apply { this["name"] = entity.name }
             dao.upsertLedgerEntry(
-              led.copy(party = cleanName, linkJson = JsonCodecs.encodeLedgerLink(updatedLink), updatedAt = now)
+              led.copy(party = entity.name, linkJson = JsonCodecs.encodeLedgerLink(updatedLink), updatedAt = now)
             )
             touchedLedger = true
           }
         }
       }
       if (touchedLedger) touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
-      val oldPKey = customerPhotoKey(existing)
-      val newPKey = customerPhotoKey(entity)
+    }
+
+    if (oldDebitChanged || nameChanged || phoneChanged) {
+      syncCustomerOldDebtTransaction(
+        cust = entity,
+        oldName = existing.name,
+        now = now,
+        oldDebitChanged = oldDebitChanged,
+        nameOrPhoneChanged = nameChanged || phoneChanged,
+      )
+    }
+
+    if (photoChanged) {
       if (oldPKey != newPKey) {
         markPhotoDeleted(oldPKey, now)
       }
-    }
-
-    syncCustomerOldDebtTransaction(entity, existing?.name, now)
-
-    val pKey = customerPhotoKey(entity)
-    if (photoUri.isNotBlank()) {
-      upsertPhotoKey(pKey, photoUri, now)
-    } else if (existing?.photoUri?.isNotBlank() == true) {
-      markPhotoDeleted(pKey, now)
+      if (cleanPhoto.isNotBlank()) {
+        upsertPhotoKey(newPKey, cleanPhoto, now)
+      } else {
+        markPhotoDeleted(newPKey, now)
+      }
+    } else if (oldPKey != newPKey) {
+      val preservedData = cleanPhoto.takeIf { it.isNotBlank() && it != oldPKey } ?: photoData(oldPKey)
+      if (!preservedData.isNullOrBlank()) {
+        markPhotoDeleted(oldPKey, now)
+        upsertPhotoKey(newPKey, preservedData, now)
+      } else if (existing.photoUri.isNotBlank()) {
+        markPhotoDeleted(oldPKey, now)
+      }
     }
     return entity
   }
@@ -2623,82 +2827,206 @@ class SarimRepository(
     val cleanPhone = phone.trim()
     val cleanWallet = wallet.trim()
     val cleanPage = ledgerPage.trim().take(12)
+    val cleanPhoto = photoUri.trim()
     val resolvedAddress = address.trim().ifBlank { existing?.address ?: "" }
     val resolvedCategory = category.trim().ifBlank { existing?.category ?: "" }
     val resolvedNotes = notes.trim().ifBlank { existing?.notes ?: "" }
-    val signedOpening = if (openingType == "CREDIT") openingAmount else -openingAmount
-    val prevSigned = existing?.let { if (it.openingType == "CREDIT") it.openingAmount else -it.openingAmount } ?: 0.0
-    val delta = signedOpening - prevSigned
-    val history = existing?.let { JsonCodecs.decodeEditHistory(it.editHistoryJson) }?.toMutableList() ?: mutableListOf()
-    if (existing != null) {
-      val changes = SarimLinkEngine.buildEditDiffs(
-        listOf(
-          QuadrupleDiff("name", "Name", existing.name, cleanName),
-          QuadrupleDiff("phone", "Phone", existing.phone, cleanPhone),
-          QuadrupleDiff("wallet", "Wallet", existing.wallet, cleanWallet),
-          QuadrupleDiff("ledgerPage", "Ledger Page", existing.ledgerPage, cleanPage),
-          QuadrupleDiff("openingType", "Opening Type", existing.openingType, openingType),
-          QuadrupleDiff("openingAmount", "Opening Balance", existing.openingAmount.toString(), openingAmount.toString()),
-          QuadrupleDiff("address", "Address", existing.address, resolvedAddress),
-          QuadrupleDiff("category", "Category", existing.category, resolvedCategory),
-          QuadrupleDiff("notes", "Notes", existing.notes, resolvedNotes),
-        )
+
+    if (existing == null) {
+      val signedOpening = if (openingType == "CREDIT") openingAmount else -openingAmount
+      val rec = PaymentEntityRecord(
+        id = SarimUuid.generateUUID(SarimUuid.PREFIX_ENT, tsMs = now),
+        name = cleanName,
+        phone = cleanPhone,
+        wallet = cleanWallet,
+        ledgerPage = cleanPage,
+        openingType = openingType,
+        openingAmount = openingAmount,
+        currentBalance = signedOpening,
+        photoUri = cleanPhoto,
+        address = resolvedAddress,
+        category = resolvedCategory,
+        notes = resolvedNotes,
+        editHistoryJson = "[]",
+        type = if (openingType == "DEBIT") "payor" else "payee",
+        syncPending = true,
+        createdAt = now,
+        updatedAt = now,
       )
-      history.add(0, EditHistoryEntry(now, "Edited entity $cleanName", by = actor, changes = changes))
+      dao.upsertPaymentEntity(rec)
+      enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, rec.id, SarimWebSchema.entityToMap(rec))
+      if (cleanPhoto.isNotBlank()) {
+        upsertPhotoKey("entity:${rec.id}", cleanPhoto, now)
+      }
+      return rec
     }
-    val rec = (existing ?: PaymentEntityRecord(
-      id = SarimUuid.generateUUID(SarimUuid.PREFIX_ENT, tsMs = now),
-      name = cleanName,
-      createdAt = now,
-    )).copy(
-      name = cleanName,
-      phone = cleanPhone,
-      wallet = cleanWallet,
-      ledgerPage = cleanPage,
-      openingType = openingType,
-      openingAmount = openingAmount,
-      currentBalance = (existing?.currentBalance ?: 0.0) + delta,
-      photoUri = photoUri,
-      address = resolvedAddress,
-      category = resolvedCategory,
-      notes = resolvedNotes,
-      editHistoryJson = JsonCodecs.encodeEditHistory(history.take(100)),
-      type = if (openingType == "DEBIT") "payor" else "payee",
+
+    val nameChanged = cleanName != existing.name.trim()
+    val nameKeyChanged = !existing.name.trim().equals(cleanName, ignoreCase = true)
+    val phoneChanged = cleanPhone != existing.phone.trim()
+    val walletChanged = cleanWallet != existing.wallet.trim()
+    val ledgerPageChanged = cleanPage != existing.ledgerPage.trim()
+    val normalizedOpeningType = if (openingType == "DEBIT") "DEBIT" else "CREDIT"
+    val openingTypeChanged = normalizedOpeningType != existing.openingType
+    val openingAmountChanged = kotlin.math.abs(openingAmount - existing.openingAmount) > 0.001
+    val openingChanged = openingTypeChanged || openingAmountChanged
+    val addressChanged = resolvedAddress != existing.address.trim()
+    val categoryChanged = resolvedCategory != existing.category.trim()
+    val notesChanged = resolvedNotes != existing.notes.trim()
+    val photoChanged = cleanPhoto != existing.photoUri.trim()
+
+    val anyChanged = nameChanged || phoneChanged || walletChanged || ledgerPageChanged ||
+      openingChanged || addressChanged || categoryChanged || notesChanged || photoChanged
+    if (!anyChanged) return existing
+
+    val signedOpening = if (normalizedOpeningType == "CREDIT") openingAmount else -openingAmount
+    val prevSigned = if (existing.openingType == "CREDIT") existing.openingAmount else -existing.openingAmount
+    val delta = signedOpening - prevSigned
+
+    val history = JsonCodecs.decodeEditHistory(existing.editHistoryJson).toMutableList()
+    val changes = SarimLinkEngine.buildEditDiffs(
+      listOfNotNull(
+        if (nameChanged) QuadrupleDiff("name", "Name", existing.name, cleanName) else null,
+        if (phoneChanged) QuadrupleDiff("phone", "Phone", existing.phone, cleanPhone) else null,
+        if (walletChanged) QuadrupleDiff("wallet", "Wallet", existing.wallet, cleanWallet) else null,
+        if (ledgerPageChanged) QuadrupleDiff("ledgerPage", "Ledger Page", existing.ledgerPage, cleanPage) else null,
+        if (openingTypeChanged) QuadrupleDiff("openingType", "Opening Type", existing.openingType, normalizedOpeningType) else null,
+        if (openingAmountChanged) QuadrupleDiff("openingAmount", "Opening Balance", existing.openingAmount.toString(), openingAmount.toString()) else null,
+        if (addressChanged) QuadrupleDiff("address", "Address", existing.address, resolvedAddress) else null,
+        if (categoryChanged) QuadrupleDiff("category", "Category", existing.category, resolvedCategory) else null,
+        if (notesChanged) QuadrupleDiff("notes", "Notes", existing.notes, resolvedNotes) else null,
+        if (photoChanged) QuadrupleDiff(
+          "photo",
+          "Photo",
+          if (existing.photoUri.isBlank()) "None" else "Set",
+          if (cleanPhoto.isBlank()) "Removed" else "Updated",
+        ) else null,
+      )
+    )
+    history.add(0, EditHistoryEntry(now, "Edited entity $cleanName", by = actor, changes = changes))
+    val nextHistoryJson = JsonCodecs.encodeEditHistory(history.take(100))
+
+    val nextType = if (openingTypeChanged) {
+      if (normalizedOpeningType == "DEBIT") "payor" else "payee"
+    } else existing.type
+    val nextCurrentBalance = if (openingChanged) existing.currentBalance + delta else existing.currentBalance
+
+    val rec = existing.copy(
+      name = if (nameChanged) cleanName else existing.name,
+      phone = if (phoneChanged) cleanPhone else existing.phone,
+      wallet = if (walletChanged) cleanWallet else existing.wallet,
+      ledgerPage = if (ledgerPageChanged) cleanPage else existing.ledgerPage,
+      openingType = if (openingTypeChanged) normalizedOpeningType else existing.openingType,
+      openingAmount = if (openingAmountChanged) openingAmount else existing.openingAmount,
+      currentBalance = nextCurrentBalance,
+      photoUri = if (photoChanged) cleanPhoto else existing.photoUri,
+      address = if (addressChanged) resolvedAddress else existing.address,
+      category = if (categoryChanged) resolvedCategory else existing.category,
+      notes = if (notesChanged) resolvedNotes else existing.notes,
+      editHistoryJson = nextHistoryJson,
+      type = nextType,
       syncPending = true,
       updatedAt = now,
     )
     dao.upsertPaymentEntity(rec)
-    enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, rec.id, SarimWebSchema.entityToMap(rec))
+
+    val patchMap = SarimWebSchema.entityPartialPatchMap(
+      id = rec.id,
+      updatedAt = now,
+      name = rec.name.takeIf { nameChanged },
+      type = rec.type.takeIf { openingTypeChanged },
+      phone = rec.phone.takeIf { phoneChanged },
+      wallet = rec.wallet.takeIf { walletChanged },
+      address = rec.address.takeIf { addressChanged },
+      openingBalance = signedOpening.takeIf { openingChanged },
+      currentBalance = rec.currentBalance.takeIf { openingChanged },
+      ledgerPage = rec.ledgerPage.takeIf { ledgerPageChanged },
+      includeCategory = categoryChanged,
+      category = rec.category,
+      notes = rec.notes.takeIf { notesChanged },
+      editHistoryJson = nextHistoryJson,
+    )
+    enqueueOutboxPatch(SarimWebSchema.COL_ENTITIES, rec.id, patchMap)
 
     // Propagate entity rename across transactions, expenses, payment transfers, and inventory suppliers (matches web planEntityRename)
-    if (existing != null && !existing.name.equals(rec.name, ignoreCase = true)) {
+    if (nameChanged || nameKeyChanged) {
+      val syncedIso = SarimWebSchema.isoUtc(now)
+      var touchedLedger = false
       dao.getAllPaymentTransactions().filter { !it.isDeleted && it.entityId == rec.id }.forEach { tx ->
-        val updatedTx = tx.copy(entityOrExpenseName = rec.name, syncPending = true, updatedAt = now)
-        dao.upsertPaymentTransaction(updatedTx)
-        enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, updatedTx.id, SarimWebSchema.transactionToMap(updatedTx))
+        if (tx.entityOrExpenseName != rec.name) {
+          val updatedTx = tx.copy(entityOrExpenseName = rec.name, syncPending = true, updatedAt = now)
+          dao.upsertPaymentTransaction(updatedTx)
+          enqueueOutboxPatch(
+            SarimWebSchema.COL_TRANSACTIONS,
+            updatedTx.id,
+            linkedMapOf(
+              "id" to updatedTx.id,
+              "entityName" to rec.name,
+              "updatedAt" to now,
+              "syncedAt" to syncedIso,
+            ),
+          )
+        }
         tx.expenseId?.let { expId ->
           dao.getAllExpenses().firstOrNull { it.id == expId && !it.isDeleted }?.let { exp ->
-            val updatedExp = exp.copy(name = rec.name, syncPending = true, updatedAt = now)
-            dao.upsertExpense(updatedExp)
-            enqueueOutboxSet(SarimWebSchema.COL_EXPENSES, updatedExp.id, SarimWebSchema.expenseToMap(updatedExp))
+            if (exp.name != rec.name) {
+              val updatedExp = exp.copy(name = rec.name, syncPending = true, updatedAt = now)
+              dao.upsertExpense(updatedExp)
+              enqueueOutboxPatch(
+                SarimWebSchema.COL_EXPENSES,
+                updatedExp.id,
+                linkedMapOf(
+                  "id" to updatedExp.id,
+                  "name" to rec.name,
+                  "updatedAt" to now,
+                  "syncedAt" to syncedIso,
+                ),
+              )
+            }
           }
         }
         tx.ledgerId?.takeIf { it.isNotBlank() }?.let { lid ->
           dao.getAllDailyLedger().firstOrNull { it.id == lid && !it.isDeleted }?.let { led ->
-            dao.upsertLedgerEntry(led.copy(party = rec.name, updatedAt = now))
-            touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
+            if (led.party != rec.name) {
+              dao.upsertLedgerEntry(led.copy(party = rec.name, updatedAt = now))
+              touchedLedger = true
+            }
           }
         }
       }
+      if (touchedLedger) touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
+
       dao.getAllRawMaterials().filter { !it.isDeleted && it.supplierId == rec.id }.forEach { mat ->
-        val updatedMat = mat.copy(supplierName = rec.name, syncPending = true, updatedAt = now)
-        dao.upsertRawMaterial(updatedMat)
-        enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, updatedMat.id, SarimWebSchema.materialToMap(updatedMat))
+        if (mat.supplierName != rec.name) {
+          val updatedMat = mat.copy(supplierName = rec.name, syncPending = true, updatedAt = now)
+          dao.upsertRawMaterial(updatedMat)
+          enqueueOutboxPatch(
+            SarimWebSchema.COL_INVENTORY,
+            updatedMat.id,
+            linkedMapOf(
+              "id" to updatedMat.id,
+              "supplierName" to rec.name,
+              "updatedAt" to now,
+              "syncedAt" to syncedIso,
+            ),
+          )
+        }
       }
       dao.getAllPurchases().filter { !it.isDeleted && it.supplierId == rec.id }.forEach { lot ->
-        val updatedLot = lot.copy(supplierName = rec.name, syncPending = true, updatedAt = now)
-        dao.upsertPurchase(updatedLot)
-        enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, updatedLot.id, SarimWebSchema.purchaseLotToMap(updatedLot))
+        if (lot.supplierName != rec.name) {
+          val updatedLot = lot.copy(supplierName = rec.name, syncPending = true, updatedAt = now)
+          dao.upsertPurchase(updatedLot)
+          enqueueOutboxPatch(
+            SarimWebSchema.COL_INVENTORY,
+            updatedLot.id,
+            linkedMapOf(
+              "id" to updatedLot.id,
+              "supplierName" to rec.name,
+              "updatedAt" to now,
+              "syncedAt" to syncedIso,
+            ),
+          )
+        }
       }
       dao.getAllPaymentTransfers().filter { !it.isDeleted && (it.fromEntityId == rec.id || it.toEntityId == rec.id) }.forEach { tr ->
         val updatedTr = tr.copy(
@@ -2708,17 +3036,38 @@ class SarimRepository(
           updatedAt = now,
         )
         dao.upsertPaymentTransfer(updatedTr)
-        val (outPair, inPair) = SarimWebSchema.paymentTransferToOutInMaps(updatedTr)
-        enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, outPair.first, outPair.second)
-        enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, inPair.first, inPair.second)
+        val outPatch = linkedMapOf<String, Any?>(
+          "id" to updatedTr.outDocId,
+          "updatedAt" to now,
+          "syncedAt" to syncedIso,
+        )
+        if (tr.fromEntityId == rec.id) outPatch["entityName"] = rec.name
+        if (tr.toEntityId == rec.id) {
+          outPatch["transferPeerEntityName"] = rec.name
+          outPatch["description"] = SarimWebSchema.transferDescription("Transfer to ${rec.name}", updatedTr.note)
+        }
+        val inPatch = linkedMapOf<String, Any?>(
+          "id" to updatedTr.inDocId,
+          "updatedAt" to now,
+          "syncedAt" to syncedIso,
+        )
+        if (tr.toEntityId == rec.id) inPatch["entityName"] = rec.name
+        if (tr.fromEntityId == rec.id) {
+          inPatch["transferPeerEntityName"] = rec.name
+          inPatch["description"] = SarimWebSchema.transferDescription("Transfer from ${rec.name}", updatedTr.note)
+        }
+        enqueueOutboxPatch(SarimWebSchema.COL_TRANSACTIONS, updatedTr.outDocId, outPatch)
+        enqueueOutboxPatch(SarimWebSchema.COL_TRANSACTIONS, updatedTr.inDocId, inPatch)
       }
     }
 
-    val pKey = "entity:${rec.id}"
-    if (photoUri.isNotBlank()) {
-      upsertPhotoKey(pKey, photoUri, now)
-    } else if (existing?.photoUri?.isNotBlank() == true) {
-      markPhotoDeleted(pKey, now)
+    if (photoChanged) {
+      val pKey = "entity:${rec.id}"
+      if (cleanPhoto.isNotBlank()) {
+        upsertPhotoKey(pKey, cleanPhoto, now)
+      } else {
+        markPhotoDeleted(pKey, now)
+      }
     }
     return rec
   }
@@ -5097,14 +5446,15 @@ class SarimRepository(
       ?: throw IllegalStateException("This customer no longer exists.")
     val history = JsonCodecs.decodeEditHistory(existing.editHistoryJson).toMutableList()
     history.removeAt(resolveHistoryIndex(history, index, expected))
+    val nextHistoryJson = JsonCodecs.encodeEditHistory(history)
     val updated = existing.copy(
-      editHistoryJson = JsonCodecs.encodeEditHistory(history),
+      editHistoryJson = nextHistoryJson,
       syncPending = true,
       updatedAt = now,
     )
     dao.upsertCustomer(updated)
     val col = if (updated.isRepCustomer) SarimWebSchema.COL_CLIENTS else SarimWebSchema.COL_CUSTOMERS
-    enqueueOutboxSet(col, updated.id, SarimWebSchema.customerToMap(updated))
+    enqueueOutboxPatch(col, updated.id, SarimWebSchema.editHistoryPatchMap(updated.id, nextHistoryJson, now))
     return true
   }
 
@@ -5114,13 +5464,14 @@ class SarimRepository(
       ?: throw IllegalStateException("This entity no longer exists.")
     val history = JsonCodecs.decodeEditHistory(existing.editHistoryJson).toMutableList()
     history.removeAt(resolveHistoryIndex(history, index, expected))
+    val nextHistoryJson = JsonCodecs.encodeEditHistory(history)
     val updated = existing.copy(
-      editHistoryJson = JsonCodecs.encodeEditHistory(history),
+      editHistoryJson = nextHistoryJson,
       syncPending = true,
       updatedAt = now,
     )
     dao.upsertPaymentEntity(updated)
-    enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, updated.id, SarimWebSchema.entityToMap(updated))
+    enqueueOutboxPatch(SarimWebSchema.COL_ENTITIES, updated.id, SarimWebSchema.editHistoryPatchMap(updated.id, nextHistoryJson, now))
     return true
   }
 
@@ -5163,7 +5514,16 @@ class SarimRepository(
       updatedAt = now,
     )
     dao.upsertCustomer(updatedCust)
-    enqueueOutboxSet(SarimWebSchema.COL_CLIENTS, updatedCust.id, SarimWebSchema.customerToMap(updatedCust))
+    enqueueOutboxPatch(
+      SarimWebSchema.COL_CLIENTS,
+      updatedCust.id,
+      SarimWebSchema.customerPartialPatchMap(
+        id = updatedCust.id,
+        updatedAt = now,
+        address = gpsAddress,
+        locationConfirmed = true,
+      ),
+    )
     return "Location confirmed for ${updatedCust.name} after 3 consistent visits."
   }
 

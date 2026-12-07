@@ -626,6 +626,7 @@ fun CustomerEditScreen(
   val existing = remember(customerId, state.customers) { customerId?.let { id -> state.customers.firstOrNull { it.id == id } } }
 
   var hydratedCustomerId by remember(customerId) { mutableStateOf<String?>(existing?.id) }
+  var initialCustomer by remember(customerId) { mutableStateOf(existing) }
   var photoUris by remember(customerId) { mutableStateOf(listOfNotNull(existing?.photoUri?.takeIf { it.isNotBlank() })) }
   var name by remember(customerId) { mutableStateOf(existing?.name ?: "") }
   var phone by remember(customerId) { mutableStateOf(existing?.phone ?: "") }
@@ -638,6 +639,7 @@ fun CustomerEditScreen(
     val loaded = existing ?: return@LaunchedEffect
     if (hydratedCustomerId != loaded.id) {
       hydratedCustomerId = loaded.id
+      initialCustomer = loaded
       photoUris = listOfNotNull(loaded.photoUri.takeIf { it.isNotBlank() })
       name = loaded.name
       phone = loaded.phone
@@ -869,47 +871,164 @@ fun CustomerEditScreen(
       SarimPrimaryButton(
         text = if (existing == null) "Add Customer" else "Update Customer",
         modifier = Modifier.weight(1f),
+        testTag = "save_customer_btn",
         onClick = {
+          val base = initialCustomer ?: existing
           val clean = name.trim()
           if (clean.isEmpty() || clean.length > 80) {
             viewModel.showDialog(AppDialogRequest("Invalid Name", "Customer name is required (max 80 characters).", tone = DialogTone.ERROR, cancelLabel = null))
             return@SarimPrimaryButton
           }
-          if (phone.isNotBlank() && !SarimFormat.isValidPhone(phone)) {
-            viewModel.showDialog(AppDialogRequest("Invalid Phone", "Phone number must have 7 to 15 digits.", tone = DialogTone.ERROR, cancelLabel = null))
+
+          if (base == null) {
+            val cleanPhone = phone.trim()
+            if (cleanPhone.isNotBlank() && !SarimFormat.isValidPhone(cleanPhone)) {
+              viewModel.showDialog(AppDialogRequest("Invalid Phone", "Phone number must have 7 to 15 digits.", tone = DialogTone.ERROR, cancelLabel = null))
+              return@SarimPrimaryButton
+            }
+            val oldD = if (oldDebitText.isBlank()) 0.0 else SarimFormat.parseSafeDouble(oldDebitText)
+            if (oldD == null) {
+              viewModel.showDialog(AppDialogRequest("Invalid Old Debt", "Enter a plain valid number for previous balance.", tone = DialogTone.ERROR, cancelLabel = null))
+              return@SarimPrimaryButton
+            }
+            val customP = if (isRep || customPriceText.isBlank()) null else SarimFormat.parseSafeDouble(customPriceText)
+            if (!isRep && customPriceText.isNotBlank() && (customP == null || customP <= 0.0)) {
+              viewModel.showDialog(AppDialogRequest("Invalid Price", "Enter a positive custom price or leave blank.", tone = DialogTone.ERROR, cancelLabel = null))
+              return@SarimPrimaryButton
+            }
+            viewModel.confirmSave(
+              "Customer",
+              listOf("Name" to clean, "Phone" to cleanPhone, "Address" to address.trim(), "Old Debit" to oldDebitText, "Custom Price" to customPriceText, "Ledger Page" to ledgerPage.trim()),
+              isUpdate = false,
+            ) {
+              viewModel.launchSafely(
+                errorTitle = "Save Customer Failed",
+                successMessage = "Saved customer $clean",
+                onSuccess = { viewModel.closeStandalone() },
+              ) {
+                viewModel.repository.saveCustomer(
+                  editingId = null,
+                  name = clean,
+                  phone = cleanPhone,
+                  address = address.trim(),
+                  oldDebit = oldD,
+                  customSalePrice = if (isRep) null else customP,
+                  ledgerPage = ledgerPage.trim(),
+                  photoUri = photoUris.firstOrNull().orEmpty(),
+                  isRepCustomer = isRep,
+                  repName = if (isRep) state.signedInDisplayName else "",
+                  actor = state.signedInDisplayName.ifBlank { "Admin" },
+                )
+              }
+            }
             return@SarimPrimaryButton
           }
-          val oldD = if (oldDebitText.isBlank()) 0.0 else SarimFormat.parseSafeDouble(oldDebitText)
-          if (oldD == null) {
+
+          val cleanPhone = phone.trim()
+          val cleanAddress = address.trim()
+          val cleanLedger = ledgerPage.trim().take(12)
+          val cleanOldDebitText = oldDebitText.trim()
+          val cleanCustomPriceText = customPriceText.trim()
+          val cleanPhoto = photoUris.firstOrNull()?.trim().orEmpty()
+
+          val nameChanged = clean != base.name.trim()
+          val phoneChanged = cleanPhone != base.phone.trim()
+          val addressChanged = cleanAddress != base.address.trim()
+          val ledgerPageChanged = cleanLedger != base.ledgerPage.trim()
+          val photoChanged = cleanPhoto != base.photoUri.trim()
+
+          val baseOldDebitStr = base.oldDebit.takeIf { it != 0.0 }?.toString() ?: ""
+          val oldDebitInputModified = cleanOldDebitText != baseOldDebitStr
+          val oldD = if (cleanOldDebitText.isBlank()) 0.0 else SarimFormat.parseSafeDouble(cleanOldDebitText)
+          if (oldDebitInputModified && oldD == null) {
             viewModel.showDialog(AppDialogRequest("Invalid Old Debt", "Enter a plain valid number for previous balance.", tone = DialogTone.ERROR, cancelLabel = null))
             return@SarimPrimaryButton
           }
-          val customP = if (customPriceText.isBlank()) null else SarimFormat.parseSafeDouble(customPriceText)
-          if (customPriceText.isNotBlank() && (customP == null || customP <= 0.0)) {
+          val resolvedOldDebit = if (oldDebitInputModified && oldD != null) oldD else base.oldDebit
+          val oldDebitChanged = kotlin.math.abs(resolvedOldDebit - base.oldDebit) > 0.001
+
+          val baseCustomPriceStr = base.customSalePrice?.toString() ?: ""
+          val customPriceInputModified = !isRep && cleanCustomPriceText != baseCustomPriceStr
+          val customP = if (isRep) {
+            base.customSalePrice
+          } else if (cleanCustomPriceText.isBlank()) {
+            null
+          } else {
+            SarimFormat.parseSafeDouble(cleanCustomPriceText)
+          }
+          if (customPriceInputModified && cleanCustomPriceText.isNotBlank() && (customP == null || customP <= 0.0)) {
             viewModel.showDialog(AppDialogRequest("Invalid Price", "Enter a positive custom price or leave blank.", tone = DialogTone.ERROR, cancelLabel = null))
             return@SarimPrimaryButton
           }
+          val resolvedCustomPrice = if (isRep) {
+            base.customSalePrice
+          } else if (customPriceInputModified) {
+            customP
+          } else {
+            base.customSalePrice
+          }
+          val customPriceChanged = !isRep && when {
+            resolvedCustomPrice == null && base.customSalePrice == null -> false
+            resolvedCustomPrice == null || base.customSalePrice == null -> true
+            else -> kotlin.math.abs(resolvedCustomPrice - base.customSalePrice) > 0.001
+          }
+
+          if (phoneChanged && cleanPhone.isNotBlank() && !SarimFormat.isValidPhone(cleanPhone)) {
+            viewModel.showDialog(AppDialogRequest("Invalid Phone", "Phone number must have 7 to 15 digits.", tone = DialogTone.ERROR, cancelLabel = null))
+            return@SarimPrimaryButton
+          }
+
+          val hasChanges = nameChanged || phoneChanged || addressChanged || oldDebitChanged ||
+            customPriceChanged || ledgerPageChanged || photoChanged
+          if (!hasChanges) {
+            viewModel.postStatus("No changes to update")
+            return@SarimPrimaryButton
+          }
+
+          val changedDetails = buildList {
+            if (nameChanged) add("Name" to "${base.name.ifBlank { "—" }} -> $clean")
+            if (phoneChanged) add("Phone" to "${base.phone.ifBlank { "—" }} -> ${cleanPhone.ifBlank { "Cleared" }}")
+            if (addressChanged) add("Address" to "${base.address.ifBlank { "—" }} -> ${cleanAddress.ifBlank { "Cleared" }}")
+            if (oldDebitChanged) {
+              add("Old Debit" to "${viewModel.redactMoney(SarimFormat.formatRs(base.oldDebit))} -> ${viewModel.redactMoney(SarimFormat.formatRs(resolvedOldDebit))}")
+            }
+            if (customPriceChanged) {
+              val fromP = base.customSalePrice?.let { viewModel.redactMoney(SarimFormat.formatRs(it)) } ?: "Default"
+              val toP = resolvedCustomPrice?.let { viewModel.redactMoney(SarimFormat.formatRs(it)) } ?: "Default"
+              add("Custom Price" to "$fromP -> $toP")
+            }
+            if (ledgerPageChanged) add("Ledger Page" to "${base.ledgerPage.ifBlank { "—" }} -> ${cleanLedger.ifBlank { "Cleared" }}")
+            if (photoChanged) add("Photo" to if (cleanPhoto.isBlank()) "Removed" else if (base.photoUri.isBlank()) "Added" else "Updated")
+          }
+
+          val finalName = if (nameChanged) clean else base.name
+          val finalPhone = if (phoneChanged) cleanPhone else base.phone
+          val finalAddress = if (addressChanged) cleanAddress else base.address
+          val finalLedgerPage = if (ledgerPageChanged) cleanLedger else base.ledgerPage
+          val finalPhoto = if (photoChanged) cleanPhoto else base.photoUri
+
           viewModel.confirmSave(
             "Customer",
-            listOf("Name" to clean, "Phone" to phone, "Address" to address, "Old Debit" to oldDebitText, "Custom Price" to customPriceText, "Ledger Page" to ledgerPage),
-            isUpdate = existing != null,
+            changedDetails,
+            isUpdate = true,
+            partialUpdate = true,
           ) {
             viewModel.launchSafely(
               errorTitle = "Save Customer Failed",
-              successMessage = "Saved customer $clean",
+              successMessage = "Updated customer $finalName",
               onSuccess = { viewModel.closeStandalone() },
             ) {
               viewModel.repository.saveCustomer(
-                editingId = existing?.id,
-                name = clean,
-                phone = phone,
-                address = address,
-                oldDebit = oldD,
-                customSalePrice = if (isRep) null else customP,
-                ledgerPage = ledgerPage,
-                photoUri = photoUris.firstOrNull().orEmpty(),
-                isRepCustomer = existing?.isRepCustomer ?: isRep,
-                repName = existing?.repName ?: if (isRep) state.signedInDisplayName else "",
+                editingId = base.id,
+                name = finalName,
+                phone = finalPhone,
+                address = finalAddress,
+                oldDebit = resolvedOldDebit,
+                customSalePrice = resolvedCustomPrice,
+                ledgerPage = finalLedgerPage,
+                photoUri = finalPhoto,
+                isRepCustomer = base.isRepCustomer,
+                repName = base.repName,
                 actor = state.signedInDisplayName.ifBlank { "Admin" },
               )
             }

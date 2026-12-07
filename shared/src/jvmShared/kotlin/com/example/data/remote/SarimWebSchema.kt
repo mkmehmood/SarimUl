@@ -118,11 +118,30 @@ object SarimWebSchema {
       )
     }
     val d = data.orEmpty()
-    val who = listOf("customerName", "entityName", "name", "description", "formulaName", "seller", "store")
+    val explicitWho = listOf("customerName", "entityName", "name", "description", "formulaName", "seller", "store")
       .firstNotNullOfOrNull { k -> d[k]?.toString()?.trim()?.takeIf { it.isNotEmpty() } }
-      .orEmpty()
+    val historySummary = (d["editHistory"] as? List<*>)
+      ?.firstOrNull()
+      ?.let { it as? Map<*, *> }
+      ?.get("summary")
+      ?.toString()
+      ?.trim()
+      ?.takeIf { it.isNotEmpty() }
+    val changedLabels = (d["editHistory"] as? List<*>)
+      ?.firstOrNull()
+      ?.let { it as? Map<*, *> }
+      ?.let { it["changes"] as? List<*> }
+      ?.mapNotNull { ch -> (ch as? Map<*, *>)?.get("label")?.toString()?.trim()?.takeIf { it.isNotEmpty() } }
+      ?.distinct()
+      ?.joinToString(", ")
+      ?.takeIf { it.isNotEmpty() }
+      ?: d.keys.filter { it !in setOf("id", "updatedAt", "syncedAt", "editHistory", "createdAt", "timestamp", "locationConfirmed") }
+        .joinToString(", ")
+        .takeIf { it.isNotEmpty() && isEdit }
+    val who = explicitWho ?: historySummary.orEmpty()
     val amtText = pendingAmountText(d)
-    val parts = listOf(who, amtText).filter { it.isNotBlank() }
+    val detailText = if (explicitWho == null && isEdit && !changedLabels.isNullOrBlank()) changedLabels else amtText
+    val parts = listOf(who, detailText).filter { it.isNotBlank() }
     return linkedMapOf(
       "title" to "${if (isEdit) "Change" else "New"} ${label.lowercase()}",
       "body" to (parts.joinToString(" — ").ifBlank { label }),
@@ -720,6 +739,106 @@ object SarimWebSchema {
     )
   }
 
+  fun customerPartialPatchMap(
+    id: String,
+    updatedAt: Long,
+    name: String? = null,
+    phone: String? = null,
+    address: String? = null,
+    oldDebit: Double? = null,
+    currentCredit: Double? = null,
+    includeCustomSalePrice: Boolean = false,
+    customSalePrice: Double? = null,
+    ledgerPage: String? = null,
+    includeSalesRep: Boolean = false,
+    salesRep: String? = null,
+    locationConfirmed: Boolean? = null,
+    editHistoryJson: String? = null,
+  ): Map<String, Any?> {
+    val out = linkedMapOf<String, Any?>(
+      "id" to id,
+      "updatedAt" to updatedAt,
+      "syncedAt" to isoUtc(updatedAt),
+    )
+    if (name != null) out["name"] = name
+    if (phone != null) out["phone"] = phone
+    if (address != null) out["address"] = address
+    if (oldDebit != null) out["oldDebit"] = oldDebit
+    if (currentCredit != null) out["currentCredit"] = currentCredit
+    if (includeCustomSalePrice) out["customSalePrice"] = (customSalePrice ?: 0.0)
+    if (ledgerPage != null) out["ledgerPage"] = ledgerPage
+    if (includeSalesRep) out["salesRep"] = salesRep
+    if (locationConfirmed != null) out["locationConfirmed"] = locationConfirmed
+    if (editHistoryJson != null) out["editHistory"] = editHistoryToMaps(editHistoryJson)
+    return out
+  }
+
+  fun mergeCustomerPatch(
+    existing: CustomerEntity?,
+    id: String,
+    m: Map<String, Any?>,
+    isRepCustomer: Boolean,
+    preservedPhotoUri: String = "",
+  ): CustomerEntity? {
+    if (bool(m["_placeholder"])) return null
+    if (existing == null) {
+      return mapToCustomer(id, m, isRepCustomer)?.let { mapped ->
+        if (preservedPhotoUri.isNotBlank() && mapped.photoUri.isBlank()) {
+          mapped.copy(photoUri = preservedPhotoUri)
+        } else {
+          mapped
+        }
+      }
+    }
+    val nextOldDebit = if (m.containsKey("oldDebit")) num(m["oldDebit"]) else existing.oldDebit
+    val nextCurrentCredit = when {
+      m.containsKey("currentCredit") -> num(m["currentCredit"], nextOldDebit)
+      m.containsKey("oldDebit") -> (existing.currentCredit + (nextOldDebit - existing.oldDebit))
+      else -> existing.currentCredit
+    }
+    val nextCustomPrice = if (m.containsKey("customSalePrice")) {
+      num(m["customSalePrice"]).takeIf { it > 0.0 }
+    } else {
+      existing.customSalePrice
+    }
+    val nextIsDel = if (m.containsKey("isDeleted")) bool(m["isDeleted"]) else existing.isDeleted
+    val nextUpdatedAt = if (m.containsKey("updatedAt") || m.containsKey("createdAt") || m.containsKey("timestamp")) {
+      parseEpoch(m["updatedAt"] ?: m["createdAt"] ?: m["timestamp"], defaultEpoch = existing.updatedAt)
+    } else existing.updatedAt
+    val nextCreatedAt = if (m.containsKey("createdAt") || m.containsKey("timestamp")) {
+      parseEpoch(m["createdAt"] ?: m["timestamp"], defaultEpoch = existing.createdAt)
+    } else existing.createdAt
+    val nextDeletedAt = when {
+      !nextIsDel -> null
+      m.containsKey("deletedAt") -> parseEpoch(m["deletedAt"], defaultEpoch = existing.deletedAt ?: nextUpdatedAt)
+      existing.deletedAt != null -> existing.deletedAt
+      else -> nextUpdatedAt
+    }
+    val nextPhotoUri = preservedPhotoUri.ifBlank { existing.photoUri }
+    return existing.copy(
+      name = if (m.containsKey("name")) str(m["name"]) else existing.name,
+      phone = if (m.containsKey("phone")) str(m["phone"]) else existing.phone,
+      address = if (m.containsKey("address")) str(m["address"]) else existing.address,
+      oldDebit = nextOldDebit,
+      customSalePrice = nextCustomPrice,
+      ledgerPage = if (m.containsKey("ledgerPage")) str(m["ledgerPage"]) else existing.ledgerPage,
+      photoUri = nextPhotoUri,
+      isRepCustomer = isRepCustomer,
+      repName = if (m.containsKey("salesRep")) str(m["salesRep"]) else existing.repName,
+      locationConfirmed = if (m.containsKey("locationConfirmed")) bool(m["locationConfirmed"], existing.locationConfirmed) else existing.locationConfirmed,
+      currentCredit = nextCurrentCredit,
+      totalQuantityKg = if (m.containsKey("totalQuantityKg")) num(m["totalQuantityKg"]) else existing.totalQuantityKg,
+      totalSaleValue = if (m.containsKey("totalSaleValue")) num(m["totalSaleValue"]) else existing.totalSaleValue,
+      totalReceived = if (m.containsKey("totalReceived")) num(m["totalReceived"]) else existing.totalReceived,
+      editHistoryJson = if (m.containsKey("editHistory")) mapEditHistoryFromWeb(m["editHistory"]) else existing.editHistoryJson,
+      isDeleted = nextIsDel,
+      deletedAt = nextDeletedAt,
+      syncPending = false,
+      createdAt = nextCreatedAt,
+      updatedAt = nextUpdatedAt,
+    )
+  }
+
   // ---------- ENTITIES & TRANSACTIONS & EXPENSES ----------
 
   fun entityToMap(e: PaymentEntityRecord): Map<String, Any?> {
@@ -747,6 +866,64 @@ object SarimWebSchema {
     )
   }
 
+  fun entityPartialPatchMap(
+    id: String,
+    updatedAt: Long,
+    name: String? = null,
+    type: String? = null,
+    phone: String? = null,
+    wallet: String? = null,
+    address: String? = null,
+    openingBalance: Double? = null,
+    currentBalance: Double? = null,
+    ledgerPage: String? = null,
+    includeCategory: Boolean = false,
+    category: String? = null,
+    notes: String? = null,
+    editHistoryJson: String? = null,
+  ): Map<String, Any?> {
+    val out = linkedMapOf<String, Any?>(
+      "id" to id,
+      "updatedAt" to updatedAt,
+      "syncedAt" to isoUtc(updatedAt),
+    )
+    if (name != null) out["name"] = name
+    if (type != null) out["type"] = type
+    if (phone != null) out["phone"] = phone
+    if (wallet != null) out["wallet"] = wallet
+    if (address != null) out["address"] = address
+    if (openingBalance != null) out["openingBalance"] = openingBalance
+    if (currentBalance != null) out["currentBalance"] = currentBalance
+    if (ledgerPage != null) out["ledgerPage"] = ledgerPage
+    if (includeCategory) out["category"] = category?.ifBlank { null }
+    if (notes != null) out["notes"] = notes
+    if (editHistoryJson != null) out["editHistory"] = editHistoryToMaps(editHistoryJson)
+    return out
+  }
+
+  fun editHistoryPatchMap(id: String, editHistoryJson: String, updatedAt: Long): Map<String, Any?> = linkedMapOf(
+    "id" to id,
+    "editHistory" to editHistoryToMaps(editHistoryJson),
+    "updatedAt" to updatedAt,
+    "syncedAt" to isoUtc(updatedAt),
+  )
+
+  fun salePartyPatchMap(
+    id: String,
+    updatedAt: Long,
+    customerName: String? = null,
+    customerPhone: String? = null,
+  ): Map<String, Any?> {
+    val out = linkedMapOf<String, Any?>(
+      "id" to id,
+      "updatedAt" to updatedAt,
+      "syncedAt" to isoUtc(updatedAt),
+    )
+    if (customerName != null) out["customerName"] = customerName
+    if (customerPhone != null) out["customerPhone"] = customerPhone
+    return out
+  }
+
   fun mapToEntity(id: String, m: Map<String, Any?>): PaymentEntityRecord? {
     if (bool(m["_placeholder"])) return null
     val opening = num(m["openingBalance"])
@@ -772,6 +949,73 @@ object SarimWebSchema {
       syncPending = false,
       createdAt = parseEpoch(m["createdAt"] ?: m["updatedAt"], defaultEpoch = 0L),
       updatedAt = parseEpoch(m["updatedAt"] ?: m["createdAt"], defaultEpoch = 0L),
+    )
+  }
+
+  fun mergeEntityPatch(
+    existing: PaymentEntityRecord?,
+    id: String,
+    m: Map<String, Any?>,
+    preservedPhotoUri: String = "",
+  ): PaymentEntityRecord? {
+    if (bool(m["_placeholder"])) return null
+    if (existing == null) {
+      return mapToEntity(id, m)?.let { mapped ->
+        if (preservedPhotoUri.isNotBlank() && mapped.photoUri.isBlank()) {
+          mapped.copy(photoUri = preservedPhotoUri)
+        } else {
+          mapped
+        }
+      }
+    }
+    val hasOpening = m.containsKey("openingBalance")
+    val nextOpeningSigned = if (hasOpening) num(m["openingBalance"]) else {
+      if (existing.openingType == "DEBIT") -kotlin.math.abs(existing.openingAmount) else kotlin.math.abs(existing.openingAmount)
+    }
+    val prevOpeningSigned = if (existing.openingType == "DEBIT") -kotlin.math.abs(existing.openingAmount) else kotlin.math.abs(existing.openingAmount)
+    val nextOpeningType = if (hasOpening) {
+      if (nextOpeningSigned < 0) "DEBIT" else "CREDIT"
+    } else existing.openingType
+    val nextOpeningAmount = if (hasOpening) kotlin.math.abs(nextOpeningSigned) else existing.openingAmount
+    val nextCurrentBalance = when {
+      m.containsKey("currentBalance") -> num(m["currentBalance"], nextOpeningSigned)
+      hasOpening -> existing.currentBalance + (nextOpeningSigned - prevOpeningSigned)
+      else -> existing.currentBalance
+    }
+    val nextIsDel = if (m.containsKey("isDeleted")) bool(m["isDeleted"]) else existing.isDeleted
+    val nextUpdatedAt = if (m.containsKey("updatedAt") || m.containsKey("createdAt")) {
+      parseEpoch(m["updatedAt"] ?: m["createdAt"], defaultEpoch = existing.updatedAt)
+    } else existing.updatedAt
+    val nextCreatedAt = if (m.containsKey("createdAt")) {
+      parseEpoch(m["createdAt"], defaultEpoch = existing.createdAt)
+    } else existing.createdAt
+    val nextDeletedAt = when {
+      !nextIsDel -> null
+      m.containsKey("deletedAt") -> parseEpoch(m["deletedAt"], defaultEpoch = existing.deletedAt ?: nextUpdatedAt)
+      existing.deletedAt != null -> existing.deletedAt
+      else -> nextUpdatedAt
+    }
+    return existing.copy(
+      name = if (m.containsKey("name")) str(m["name"]) else existing.name,
+      phone = if (m.containsKey("phone")) str(m["phone"]) else existing.phone,
+      wallet = if (m.containsKey("wallet")) str(m["wallet"]) else existing.wallet,
+      ledgerPage = if (m.containsKey("ledgerPage")) str(m["ledgerPage"]) else existing.ledgerPage,
+      openingType = nextOpeningType,
+      openingAmount = nextOpeningAmount,
+      currentBalance = nextCurrentBalance,
+      type = if (m.containsKey("type")) str(m["type"], existing.type) else if (hasOpening) (if (nextOpeningSigned < 0) "payor" else "payee") else existing.type,
+      photoUri = preservedPhotoUri.ifBlank { existing.photoUri },
+      address = if (m.containsKey("address")) str(m["address"]) else existing.address,
+      isSupplier = if (m.containsKey("isSupplier")) bool(m["isSupplier"]) else existing.isSupplier,
+      isExpenseEntity = if (m.containsKey("isExpenseEntity")) bool(m["isExpenseEntity"]) else existing.isExpenseEntity,
+      category = if (m.containsKey("category")) JsonCodecs.extractDisplayLabel(m["category"]) else existing.category,
+      notes = if (m.containsKey("notes")) str(m["notes"]) else existing.notes,
+      editHistoryJson = if (m.containsKey("editHistory")) mapEditHistoryFromWeb(m["editHistory"]) else existing.editHistoryJson,
+      isDeleted = nextIsDel,
+      deletedAt = nextDeletedAt,
+      syncPending = false,
+      createdAt = nextCreatedAt,
+      updatedAt = nextUpdatedAt,
     )
   }
 

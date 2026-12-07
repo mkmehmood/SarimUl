@@ -1707,6 +1707,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     verb: String = "Save",
     warning: String? = null,
     shareAfterSave: ShareAfterSave? = null,
+    partialUpdate: Boolean = false,
     onConfirm: () -> Unit,
   ) {
     val gated = _uiState.value.isGatedSession
@@ -1723,6 +1724,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
     val tail = when {
       gated -> "The admin must approve it before it becomes part of the shared records."
+      isUpdate && partialUpdate -> "Only the listed changed fields will be updated."
       isUpdate -> "The existing record will be replaced."
       lines.isEmpty() -> "Please review the details before continuing."
       else -> ""
