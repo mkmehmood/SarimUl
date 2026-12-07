@@ -3,10 +3,6 @@ package com.example.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.*
@@ -50,7 +46,7 @@ fun EditHistoryCard(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         Icon(
-          Icons.Rounded.History,
+          IosIcons.History,
           contentDescription = null,
           tint = palette.cyan,
           modifier = Modifier.size(16.dp),
@@ -124,7 +120,7 @@ fun EditHistoryCard(
                       fontWeight = FontWeight.Medium,
                     )
                     Icon(
-                      imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                      imageVector = IosIcons.ArrowForward,
                       contentDescription = "to",
                       tint = palette.textMuted,
                       modifier = Modifier.size(14.dp),
@@ -152,7 +148,7 @@ fun EditHistoryCard(
                 .testTag("edit_history_delete_$idx"),
             ) {
               Icon(
-                Icons.Rounded.DeleteOutline,
+                IosIcons.DeleteOutline,
                 contentDescription = "Delete history entry",
                 tint = palette.red,
                 modifier = Modifier.size(18.dp),
@@ -177,7 +173,7 @@ fun EditHistoryCard(
   confirmDelete?.let { (targetIdx, targetEntry) ->
     SarimGlassDialogShell(
       tone = DialogTone.PERMANENT,
-      icon = Icons.Rounded.DeleteOutline,
+      icon = IosIcons.DeleteOutline,
       title = "Delete Edit Entry",
       dismissOnClickOutside = false,
       onDismiss = { confirmDelete = null },

@@ -6,12 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.JsonCodecs
 import com.example.data.local.ProductionEntryEntity
 import com.example.ui.components.AuthSignInOutcome
+import com.example.ui.components.IosIcons
 import com.example.ui.components.SarimAuthController
 import com.example.ui.components.SarimCallout
 import com.example.ui.components.SarimGlassDialogShell
@@ -204,7 +199,7 @@ fun installDesktopPlatformUiHooks(
 
       SarimGlassDialogShell(
         tone = DialogTone.CONFIRM,
-        icon = Icons.Rounded.Lock,
+        icon = IosIcons.Lock,
         title = "App Locked",
         chipLabel = "SECURITY",
         subtitle = "Verify $emailLabel to resume your workspace",
@@ -237,7 +232,7 @@ fun installDesktopPlatformUiHooks(
             onValueChange = { password = it; errorMsg = "" },
             label = "Account Password",
             placeholder = "Enter your password",
-            leadingIcon = Icons.Rounded.Lock,
+            leadingIcon = IosIcons.Lock,
             keyboardType = KeyboardType.Password,
             isPassword = true,
             passwordVisible = passwordVisible,
@@ -247,7 +242,7 @@ fun installDesktopPlatformUiHooks(
                 modifier = Modifier.minimumInteractiveComponentSize(),
               ) {
                 Icon(
-                  imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                  imageVector = if (passwordVisible) IosIcons.VisibilityOff else IosIcons.Visibility,
                   contentDescription = if (passwordVisible) "Hide password" else "Show password",
                   tint = palette.textMuted,
                 )
@@ -662,7 +657,7 @@ private fun DesktopPhotoAttachmentBar(
           .clickable { if (photoUris.isEmpty()) pickPhotos() else menuOpen = true },
       ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-          Icon(Icons.Rounded.PhotoLibrary, contentDescription = "Choose photos", tint = palette.textPrimary, modifier = Modifier.size(22.dp))
+          Icon(IosIcons.PhotoLibrary, contentDescription = "Choose photos", tint = palette.textPrimary, modifier = Modifier.size(22.dp))
           if (photoUris.isNotEmpty()) {
             Box(
               Modifier
@@ -705,7 +700,7 @@ private fun DesktopPhotoAttachmentBar(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           Box {
-            Icon(Icons.Rounded.PhotoLibrary, contentDescription = "Choose photos", tint = palette.textPrimary, modifier = Modifier.size(20.dp))
+            Icon(IosIcons.PhotoLibrary, contentDescription = "Choose photos", tint = palette.textPrimary, modifier = Modifier.size(20.dp))
             if (photoUris.isNotEmpty()) {
               Box(
                 Modifier
@@ -732,7 +727,7 @@ private fun DesktopPhotoAttachmentBar(
           Text("View", color = palette.green, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
         }
         IconButton(onClick = onClearAll, modifier = Modifier.size(48.dp).testTag("photo_clear_btn")) {
-          Icon(Icons.Rounded.Close, contentDescription = "Remove attached photos", tint = palette.red, modifier = Modifier.size(18.dp))
+          Icon(IosIcons.Close, contentDescription = "Remove attached photos", tint = palette.red, modifier = Modifier.size(18.dp))
         }
       }
     }
