@@ -20,12 +20,14 @@ data class CloseYearUiState(
   /** Web "Year #N" and the closing date, read back after a successful close. */
   val closeCount: Int = 0,
   val closedDate: String = "",
+  /** Web "Cloud Sync Incomplete": the close is merged on this device, but not everything reached the cloud yet. */
+  val cloudSyncIncomplete: Boolean = false,
 ) {
   override fun equals(other: Any?): Boolean =
     other is CloseYearUiState && running == other.running && stage == other.stage && progress == other.progress &&
       error == other.error && wrongPassword == other.wrongPassword && result === other.result &&
       backupName == other.backupName && backupBytes === other.backupBytes && autoSavedPath == other.autoSavedPath &&
-      closeCount == other.closeCount && closedDate == other.closedDate
+      closeCount == other.closeCount && closedDate == other.closedDate && cloudSyncIncomplete == other.cloudSyncIncomplete
 
-  override fun hashCode(): Int = listOf(running, stage, progress, error, wrongPassword, result, backupName, autoSavedPath, closeCount, closedDate).hashCode()
+  override fun hashCode(): Int = listOf(running, stage, progress, error, wrongPassword, result, backupName, autoSavedPath, closeCount, closedDate, cloudSyncIncomplete).hashCode()
 }

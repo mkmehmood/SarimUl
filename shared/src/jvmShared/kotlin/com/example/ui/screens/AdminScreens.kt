@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.VpnKey
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -950,6 +952,23 @@ fun CloseFinancialYearScreen(
                 )
               },
             )
+          }
+        }
+        if (cy.cloudSyncIncomplete) {
+          // Web `cy-sync-warn`: merged and safe on this device, the cloud catches up on its own.
+          Row(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(palette.amber.copy(alpha = 0.12f)).padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Icon(Icons.Outlined.Warning, contentDescription = null, tint = palette.amber, modifier = Modifier.size(20.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Text("Cloud Sync Incomplete", color = palette.amber, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+              Text(
+                "Local data is fully merged and safe. Marked rows will re-sync automatically when connectivity is restored, or force a manual sync from Settings.",
+                color = palette.textMuted,
+                fontSize = 12.sp,
+              )
+            }
           }
         }
         result.warnings.takeIf { it.isNotEmpty() }?.let { w ->

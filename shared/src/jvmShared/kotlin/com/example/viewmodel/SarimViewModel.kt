@@ -1687,11 +1687,16 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     syncRepo.syncWithFirestore(isGated = st.isGatedSession, session = currentSessionInfo())
   }
 
-  /** Web "Close Financial Year": encrypted backup, merge into opening balances, cloud update, broadcast. */
+  /**
+   * Web "Close Financial Year": encrypted backup, merge into opening balances, cloud update, broadcast.
+   * [onCloudWarning] is called when the cloud could not be fully brought along (offline, upload failed, or the
+   * cross-device signal failed); the close itself is still complete on this device, like the web's non-fatal warnings.
+   */
   suspend fun closeFinancialYearSecure(
     password: String,
     onStage: (String, Float) -> Unit,
     onBackupReady: suspend (ByteArray) -> Unit,
+    onCloudWarning: () -> Unit = {},
   ): CloseYearResult {
     val (email, uid) = backupIdentity()
     val online = cloudAvailable()
@@ -1699,10 +1704,28 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
       // Web: push everything to the cloud first, so the cloud copy is a backup of the pre-close data too.
       // Not fatal when it fails (web warns and carries on; the encrypted local backup still gets written).
       onStage("Uploading cloud backup…", 0.03f)
-      runCatching { syncRepo.syncWithFirestore(isGated = _uiState.value.isGatedSession, session = currentSessionInfo()) }
+      val uploaded = try {
+        syncRepo.syncWithFirestore(isGated = _uiState.value.isGatedSession, session = currentSessionInfo()).isSuccess
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        false
+      }
+      if (!uploaded) onCloudWarning()
+    } else {
+      onCloudWarning()
     }
     val result = backupService.closeFinancialYear(email, password, uid, online, onStage, onBackupReady)
-    if (online) broadcastYearSignal("close")
+    if (online) {
+      // Web: "Failed to write cross-device signal (non-fatal)". The data is already closed, so never report a failure here.
+      try {
+        broadcastYearSignal("close")
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        onCloudWarning()
+      }
+    }
     refreshDiagnostics()
     return result
   }
@@ -1740,8 +1763,10 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           )
           return@launch
         }
+        var cloudSyncIncomplete = false
         val result = closeFinancialYearSecure(
           password = password,
+          onCloudWarning = { cloudSyncIncomplete = true },
           onStage = { text, p -> _closeYear.value = _closeYear.value.copy(stage = text, progress = p) },
           onBackupReady = { bytes ->
             val now = System.currentTimeMillis()
@@ -1758,7 +1783,10 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           result = result,
           closeCount = count.coerceAtLeast(1),
           closedDate = lastDate ?: SarimFormat.dateInput(System.currentTimeMillis()),
+          cloudSyncIncomplete = cloudSyncIncomplete,
         )
+        // Web `sendDeviceNotification('Financial year closed', ...)`.
+        platform.notifyStatus("Financial year closed. The year-end close finished. Balances were carried forward and old records were merged.")
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
