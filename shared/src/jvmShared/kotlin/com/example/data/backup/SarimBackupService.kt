@@ -36,7 +36,15 @@ class CloseYearResult(
   val mergedByCollection: Map<String, Int>,
   val removedTotal: Int,
   val warnings: List<String>,
-)
+  /** Merged (opening-balance) records now in each collection, old ones from earlier closes included. */
+  val mergedTotalByCollection: Map<String, Int> = emptyMap(),
+) {
+  /** Web "Merged Rec." tile. */
+  val totalMergedRecords: Int get() = mergedTotalByCollection.values.sum()
+
+  /** Web "Collections" tile: collections that now hold merged records. */
+  val collectionsCompacted: Int get() = mergedTotalByCollection.count { it.value > 0 }
+}
 
 /**
  * Encrypted backup / restore and Close Financial Year, ported from the web app.
@@ -431,6 +439,13 @@ class SarimBackupService(
 
   // ------------------------------------------------------------------ close financial year
 
+  /** Web `generateCloseYearSummary`: what a close would do right now, per module. Changes nothing. */
+  suspend fun previewCloseYear(): CloseYearSummary {
+    val maps = recordMaps(exportRoot())
+    val names = dao.getAllStores().filter { !it.isDeleted }.associate { it.storeKey to it.name }
+    return YearCloseMerge.summarize(maps, maps["entities"].orEmpty()) { key -> names[key] ?: key }
+  }
+
   /**
    * Close the financial year like the web app: write an encrypted pre-close backup, fold every old
    * record into one opening-balance record per group, check the totals, update the cloud, then carry
@@ -519,6 +534,7 @@ class SarimBackupService(
       mergedByCollection = outcome.newMerged.mapValues { it.value.size },
       removedTotal = outcome.removedIds.values.sumOf { it.size },
       warnings = check.warnings,
+      mergedTotalByCollection = outcome.collections.mapValues { (_, rows) -> rows.count { YearCloseMerge.isMerged(it) } },
     )
   }
 }

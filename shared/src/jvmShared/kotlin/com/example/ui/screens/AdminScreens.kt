@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Store
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.VpnKey
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -37,7 +38,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.backup.CloseYearModule
 import com.example.data.backup.CloseYearResult
+import com.example.data.backup.CloseYearSummary
 import com.example.data.local.AppAccountEntity
 import com.example.data.local.JsonCodecs
 import com.example.data.model.RolesHelper
@@ -757,17 +760,21 @@ fun CloseFinancialYearScreen(
   viewModel: SarimViewModel,
 ) {
   val palette = LocalSarimPalette.current
-  val scope = rememberCoroutineScope()
+  val cy by viewModel.closeYear.collectAsState()
   var password by remember { mutableStateOf("") }
   var showPassword by remember { mutableStateOf(false) }
-  var isProcessing by remember { mutableStateOf(false) }
-  var progress by remember { mutableFloatStateOf(0f) }
-  var stageText by remember { mutableStateOf("") }
-  var compactedCount by remember { mutableIntStateOf(0) }
-  var isComplete by remember { mutableStateOf(false) }
-  var closeResult by remember { mutableStateOf<CloseYearResult?>(null) }
-  var backupPayload by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
-  var autoSavedPath by remember { mutableStateOf<String?>(null) }
+  var summary by remember { mutableStateOf<CloseYearSummary?>(null) }
+  var summaryFailed by remember { mutableStateOf(false) }
+
+  // The close keeps running in the ViewModel; do not let Back drop out of the screen halfway through it.
+  SarimPlatformUiHooks.platformBackHandler(cy.running) { }
+
+  LaunchedEffect(cy.result, cy.running) {
+    if (cy.result == null && !cy.running) {
+      summaryFailed = false
+      summary = runCatching { viewModel.previewCloseYear() }.onFailure { summaryFailed = true }.getOrNull()
+    }
+  }
 
   val saveCopy = SarimPlatformUiHooks.rememberBackupSaver(
     false,
@@ -779,6 +786,26 @@ fun CloseFinancialYearScreen(
     },
   )
 
+  val result = cy.result
+  val isComplete = result != null
+  val accent = if (isComplete) palette.green else palette.red
+
+  fun startClose() {
+    viewModel.showDialog(
+      AppDialogRequest(
+        title = "Close Financial Year?",
+        body = "This will verify your password, save an encrypted backup, merge historical transactions into opening balances, and broadcast the year close to all devices.\nDeleted-records history is cleared. Only the backup can reverse this.",
+        tone = DialogTone.PERMANENT,
+        confirmLabel = "Close Year",
+        onConfirm = {
+          val pwd = password
+          password = ""
+          viewModel.startCloseFinancialYear(pwd) { name, bytes -> SarimPlatformUiHooks.persistYearCloseBackup(name, bytes) }
+        },
+      )
+    )
+  }
+
   Column(
     modifier = Modifier
       .fillMaxSize()
@@ -786,39 +813,73 @@ fun CloseFinancialYearScreen(
       .padding(SarimLayout.ScreenPadding),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
-    SarimCard(tonalAccent = if (isComplete) palette.green else palette.red) {
+    SarimCard(tonalAccent = accent) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         SarimTonalIconBadge(
-          icon = Icons.Outlined.EventRepeat,
-          accent = if (isComplete) palette.green else palette.red,
+          icon = if (isComplete) Icons.Outlined.CheckCircle else Icons.Outlined.EventRepeat,
+          accent = accent,
           size = 42.dp,
           iconSize = 22.dp,
           cornerRadius = 12.dp,
         )
         Column(modifier = Modifier.weight(1f)) {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("CLOSE FINANCIAL YEAR", color = palette.red, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            SarimChip(if (isComplete) "DONE" else "PREVIEW", if (isComplete) palette.green else palette.red)
+            Text(if (isComplete) "FINANCIAL YEAR CLOSED" else "CLOSE FINANCIAL YEAR", color = accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            SarimChip(if (isComplete) "DONE" else if (cy.running) "PROCESSING" else "PREVIEW", if (cy.running) palette.amber else accent)
           }
-          Text("Merge all records into opening balances", color = palette.textMuted, fontSize = 12.5.sp)
+          Text(
+            when {
+              isComplete -> "${cy.closedDate} · Year #${cy.closeCount}"
+              cy.running -> "Processing in progress…"
+              else -> "Merge all records into opening balances"
+            },
+            color = palette.textMuted,
+            fontSize = 12.5.sp,
+          )
         }
       }
+    }
 
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+    if (!isComplete) {
+      SarimCard {
+        SarimFieldLabel("Compaction Preview")
+        val modules = summary?.modules
+        when {
+          modules != null -> modules.forEach { m -> CloseYearModuleRow(m, compacted = null) }
+          summaryFailed -> Text("Could not load the preview. You can still close the year.", color = palette.amber, fontSize = 12.sp)
+          else -> Text("Reading records…", color = palette.textMuted, fontSize = 12.sp)
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        PreviewRow("Daily Ledger Entries", "${state.dailyLedger.count { !it.isDeleted }} entries")
+        PreviewRow("Customer Debt Rolled Forward", SarimFormat.formatRs(state.customers.filter { !it.isDeleted }.sumOf { it.currentCredit }))
+      }
+    }
 
-      SarimFieldLabel("Compaction Preview")
-      PreviewRow("Sales & Rep Records", "${state.sales.count { !it.isDeleted }} entries")
-      PreviewRow("Production Entries", "${state.productionEntries.count { !it.isDeleted }} entries")
-      PreviewRow("Daily Ledger Entries", "${state.dailyLedger.count { !it.isDeleted }} entries")
-      PreviewRow("Payment Transactions", "${state.paymentTransactions.count { !it.isDeleted }} entries")
-      PreviewRow("Customer Debt Rolled Forward", SarimFormat.formatRs(state.customers.filter { !it.isDeleted }.sumOf { it.currentCredit }))
+    if (cy.running) {
+      SarimCard(tonalAccent = palette.amber) {
+        Text("Processing: ${cy.stage} (${(cy.progress * 100).toInt()}%)", color = palette.amber, fontWeight = FontWeight.Bold)
+        LinearProgressIndicator(
+          progress = { cy.progress },
+          modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
+          color = palette.red,
+          trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        )
+        Text("Please keep the app open until this finishes.", color = palette.textMuted, fontSize = 11.5.sp)
+      }
+    }
 
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-      if (!isProcessing && !isComplete) {
+    if (!cy.running && !isComplete) {
+      SarimCard(tonalAccent = palette.red) {
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = palette.red, modifier = Modifier.size(20.dp))
+          Column {
+            Text("Irreversible — original records will be compacted", color = palette.red, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text("Enter your account password to encrypt the year-end backup and confirm this action.", color = palette.textMuted, fontSize = 12.sp)
+          }
+        }
         SarimTextField(
           value = password,
-          onValueChange = { password = it },
+          onValueChange = { password = it; viewModel.clearCloseYearError() },
           label = "Account password",
           placeholder = "Account password",
           isPassword = true,
@@ -830,111 +891,48 @@ fun CloseFinancialYearScreen(
           },
           testTag = "close_year_confirm_input",
         )
+        cy.error?.let { msg ->
+          Text(if (cy.wrongPassword) " Incorrect password — please try again." else msg, color = palette.red, fontSize = 12.sp)
+        }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           SarimSecondaryButton(
             text = "Cancel",
             icon = Icons.Outlined.Close,
             modifier = Modifier.weight(1f),
-            onClick = { viewModel.closeStandalone() },
+            onClick = { viewModel.resetCloseYear(); viewModel.closeStandalone() },
           )
           SarimDangerButton(
             text = "Close Financial Year",
             icon = Icons.Outlined.LockClock,
             enabled = password.isNotBlank(),
             modifier = Modifier.weight(1f),
-            onClick = {
-              viewModel.showDialog(
-                AppDialogRequest(
-                  title = "Close Financial Year?",
-                  body = "This will verify your password, save an encrypted backup, merge historical transactions into opening balances, and broadcast the year close to all devices.\nDeleted-records history is cleared. Only the backup can reverse this.",
-                  tone = DialogTone.PERMANENT,
-                  confirmLabel = "Close Year",
-                  onConfirm = {
-                    isProcessing = true
-                    scope.launch {
-                      try {
-                        stageText = "Verifying password…"; progress = 0.1f
-                        val pwdCheck = viewModel.verifyPasswordForSensitiveAction(password)
-                        if (pwdCheck.isFailure) {
-                          isProcessing = false
-                          viewModel.showDialog(
-                            AppDialogRequest(
-                              title = "Incorrect Password",
-                              body = pwdCheck.exceptionOrNull()?.message ?: "Incorrect password. Please try again.",
-                              tone = DialogTone.ERROR,
-                              confirmLabel = "OK",
-                              cancelLabel = null,
-                            )
-                          )
-                          return@launch
-                        }
-                        val res = viewModel.closeFinancialYearSecure(
-                          password = password,
-                          onStage = { text, p -> stageText = text; progress = p },
-                          onBackupReady = { bytes ->
-                            val name = "NaswarDealers_YearClose_${SarimFormat.dateInput(System.currentTimeMillis())}_${System.currentTimeMillis() % 100000}.gznd"
-                            backupPayload = name to bytes
-                            SarimPlatformUiHooks.persistYearCloseBackup(name, bytes).onSuccess { autoSavedPath = it }
-                          },
-                        )
-                        closeResult = res
-                        compactedCount = res.removedTotal
-                        progress = 1f
-                        isProcessing = false
-                        isComplete = true
-                      } catch (e: CancellationException) {
-                        throw e
-                      } catch (e: Exception) {
-                        isProcessing = false
-                        viewModel.showDialog(
-                          AppDialogRequest(
-                            title = "Close Year Failed",
-                            body = e.localizedMessage ?: "Unable to compact financial year.",
-                            tone = DialogTone.ERROR,
-                            confirmLabel = "OK",
-                            cancelLabel = null,
-                          )
-                        )
-                      }
-                    }
-                  },
-                )
-              )
-            },
+            onClick = { startClose() },
           )
         }
       }
+    }
 
-      if (isProcessing) {
-        Text("Processing: $stageText (${(progress * 100).toInt()}%)", color = palette.amber, fontWeight = FontWeight.Bold)
-        LinearProgressIndicator(
-          progress = { progress },
-          modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
-          color = palette.red,
-          trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        )
-      }
-
-      if (isComplete) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = palette.green, modifier = Modifier.size(28.dp))
-          Column {
-            Text("Financial Year Closed", color = palette.green, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            val created = closeResult?.mergedByCollection?.values?.sum() ?: 0
-            Text("Merged $compactedCount historical records into $created opening-balance records.", color = palette.textMuted, fontSize = 12.5.sp)
-            autoSavedPath?.let { path ->
-              Text("Encrypted backup saved: $path", color = palette.cyan, fontSize = 11.sp)
-            }
-          }
+    if (result != null) {
+      SarimCard(tonalAccent = palette.green) {
+        SarimFieldLabel("What was compacted")
+        summary?.modules?.forEach { m -> CloseYearModuleRow(m, compacted = result.mergedByCollection[m.collection] ?: 0) }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          SarimStatTile("Collections", result.collectionsCompacted.toString(), Modifier.weight(1f), palette.cyan)
+          SarimStatTile("Merged Rec.", result.totalMergedRecords.toString(), Modifier.weight(1f), palette.green)
+          SarimStatTile("Backup Safe", if (cy.backupBytes != null) "Yes" else "—", Modifier.weight(1f), palette.amber)
         }
-        backupPayload?.let { (name, bytes) ->
+        Text(
+          "Merged ${result.removedTotal} historical records into ${result.mergedByCollection.values.sum()} opening-balance records.",
+          color = palette.textMuted,
+          fontSize = 12.5.sp,
+        )
+        cy.autoSavedPath?.let { path -> Text("Encrypted backup saved: $path", color = palette.cyan, fontSize = 11.sp) }
+        val name = cy.backupName
+        val bytes = cy.backupBytes
+        if (name != null && bytes != null) {
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SarimSecondaryButton(
-              text = "Save Copy",
-              icon = Icons.Outlined.Download,
-              modifier = Modifier.weight(1f),
-              onClick = { saveCopy(name, bytes) },
-            )
+            SarimSecondaryButton(text = "Save Copy", icon = Icons.Outlined.Download, modifier = Modifier.weight(1f), onClick = { saveCopy(name, bytes) })
             SarimSecondaryButton(
               text = "Share",
               icon = Icons.Outlined.Share,
@@ -954,10 +952,37 @@ fun CloseFinancialYearScreen(
             )
           }
         }
-        closeResult?.warnings?.takeIf { it.isNotEmpty() }?.let { w ->
+        result.warnings.takeIf { it.isNotEmpty() }?.let { w ->
           Text("Notes: ${w.joinToString("; ")}", color = palette.amber, fontSize = 12.sp)
         }
-        SarimPrimaryButton(text = "Done", icon = Icons.Outlined.Check, onClick = { viewModel.closeStandalone() })
+        SarimPrimaryButton(
+          text = "Continue to App",
+          icon = Icons.Outlined.Check,
+          onClick = { viewModel.resetCloseYear(); viewModel.closeStandalone() },
+        )
+      }
+    }
+  }
+}
+
+/** One module of the preview (web `previewRow`); with [compacted] set it also shows the result. */
+@Composable
+private fun CloseYearModuleRow(m: CloseYearModule, compacted: Int?) {
+  val palette = LocalSarimPalette.current
+  val muted = !m.hasData
+  Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+      Text(m.label, color = if (muted) palette.textMuted else palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+      when {
+        muted -> SarimChip("skipped", palette.textMuted)
+        compacted != null -> SarimChip("$compacted compacted", palette.green)
+        else -> SarimChip("${m.recordCount} rec", palette.amber)
+      }
+    }
+    if (m.hasData) {
+      Text("→ ${m.mergeNote}", color = palette.cyan, fontSize = 12.sp)
+      m.details.forEach { (label, value) ->
+        Text("$label: $value", color = palette.textMuted, fontSize = 11.5.sp)
       }
     }
   }

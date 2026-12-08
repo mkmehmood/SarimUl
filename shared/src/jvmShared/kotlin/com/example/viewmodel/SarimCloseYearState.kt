@@ -1,0 +1,31 @@
+package com.example.viewmodel
+
+import com.example.data.backup.CloseYearResult
+
+/**
+ * Progress of Close Financial Year. It lives in the ViewModel (not the screen) so the close keeps running,
+ * and the screen can pick the progress back up, if the person navigates away mid-close.
+ */
+data class CloseYearUiState(
+  val running: Boolean = false,
+  val stage: String = "",
+  val progress: Float = 0f,
+  /** Wrong password or a failed close; shown inline on the screen. */
+  val error: String? = null,
+  val wrongPassword: Boolean = false,
+  val result: CloseYearResult? = null,
+  val backupName: String? = null,
+  val backupBytes: ByteArray? = null,
+  val autoSavedPath: String? = null,
+  /** Web "Year #N" and the closing date, read back after a successful close. */
+  val closeCount: Int = 0,
+  val closedDate: String = "",
+) {
+  override fun equals(other: Any?): Boolean =
+    other is CloseYearUiState && running == other.running && stage == other.stage && progress == other.progress &&
+      error == other.error && wrongPassword == other.wrongPassword && result === other.result &&
+      backupName == other.backupName && backupBytes === other.backupBytes && autoSavedPath == other.autoSavedPath &&
+      closeCount == other.closeCount && closedDate == other.closedDate
+
+  override fun hashCode(): Int = listOf(running, stage, progress, error, wrongPassword, result, backupName, autoSavedPath, closeCount, closedDate).hashCode()
+}

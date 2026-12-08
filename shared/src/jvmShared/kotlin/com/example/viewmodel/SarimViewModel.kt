@@ -1652,10 +1652,79 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   ): CloseYearResult {
     val (email, uid) = backupIdentity()
     val online = cloudAvailable()
+    if (online) {
+      // Web: push everything to the cloud first, so the cloud copy is a backup of the pre-close data too.
+      // Not fatal when it fails (web warns and carries on; the encrypted local backup still gets written).
+      onStage("Uploading cloud backup…", 0.03f)
+      runCatching { syncRepo.syncWithFirestore(isGated = _uiState.value.isGatedSession, session = currentSessionInfo()) }
+    }
     val result = backupService.closeFinancialYear(email, password, uid, online, onStage, onBackupReady)
     if (online) broadcastYearSignal("close")
     refreshDiagnostics()
     return result
+  }
+
+  private val closeYearRunning = java.util.concurrent.atomic.AtomicBoolean(false)
+  private val _closeYear = MutableStateFlow(CloseYearUiState())
+  val closeYear: StateFlow<CloseYearUiState> = _closeYear.asStateFlow()
+
+  /** Web `generateCloseYearSummary`: the per-module compaction preview. */
+  suspend fun previewCloseYear(): com.example.data.backup.CloseYearSummary = backupService.previewCloseYear()
+
+  fun clearCloseYearError() {
+    if (_closeYear.value.error != null && !_closeYear.value.running) _closeYear.value = _closeYear.value.copy(error = null, wrongPassword = false)
+  }
+
+  /** Leave the finished (or failed) close behind so the next visit starts from the preview again. */
+  fun resetCloseYear() {
+    if (!closeYearRunning.get()) _closeYear.value = CloseYearUiState()
+  }
+
+  /**
+   * Web `verifyAndExecuteCloseYear` + `executeCloseFinancialYear`. Runs in the ViewModel so leaving the screen
+   * cannot cancel it halfway; a second start while one is running is refused (web `closeYearInProgress`).
+   */
+  fun startCloseFinancialYear(password: String, persistBackup: suspend (String, ByteArray) -> Result<String>) {
+    if (!closeYearRunning.compareAndSet(false, true)) return
+    _closeYear.value = CloseYearUiState(running = true, stage = "Verifying password…", progress = 0.01f)
+    viewModelScope.launch {
+      try {
+        val check = verifyPasswordForSensitiveAction(password)
+        if (check.isFailure) {
+          _closeYear.value = CloseYearUiState(
+            error = check.exceptionOrNull()?.message ?: "Incorrect password — please try again.",
+            wrongPassword = true,
+          )
+          return@launch
+        }
+        val result = closeFinancialYearSecure(
+          password = password,
+          onStage = { text, p -> _closeYear.value = _closeYear.value.copy(stage = text, progress = p) },
+          onBackupReady = { bytes ->
+            val now = System.currentTimeMillis()
+            val name = "NaswarDealers_YearClose_${SarimFormat.dateInput(now)}_${now % 100000}.gznd"
+            _closeYear.value = _closeYear.value.copy(backupName = name, backupBytes = bytes)
+            persistBackup(name, bytes).onSuccess { path -> _closeYear.value = _closeYear.value.copy(autoSavedPath = path) }
+          },
+        )
+        val (count, _, lastDate) = repository.readYearCloseMeta()
+        _closeYear.value = _closeYear.value.copy(
+          running = false,
+          stage = "Done",
+          progress = 1f,
+          result = result,
+          closeCount = count.coerceAtLeast(1),
+          closedDate = lastDate ?: SarimFormat.dateInput(System.currentTimeMillis()),
+        )
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        _closeYear.value = CloseYearUiState(error = e.localizedMessage ?: "Unable to close the financial year.")
+      } finally {
+        closeYearRunning.set(false)
+        if (_closeYear.value.running) _closeYear.value = _closeYear.value.copy(running = false)
+      }
+    }
   }
 
   suspend fun restoreMergeSecure(preview: BackupPreview): RestoreSummary {
