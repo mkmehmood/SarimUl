@@ -31,6 +31,27 @@ class MergeOutcome(
 
 class ConsistencyResult(val valid: Boolean, val errors: List<String>, val warnings: List<String>)
 
+/** One row of the Close Financial Year preview (web `generateCloseYearSummary` -> `previewRow`). */
+class CloseYearModule(
+  /** Web row id: prod, sales, calc, pay, factory, repsales, exp, ret. */
+  val id: String,
+  /** The record collection this row compacts (matches [YearCloseMerge.COLLECTIONS]). */
+  val collection: String,
+  val label: String,
+  /** Records that will be folded (not already merged). */
+  val recordCount: Int,
+  val details: List<Pair<String, String>>,
+  /** What the rows collapse into, e.g. "3 balances". */
+  val mergeNote: String,
+) {
+  val hasData: Boolean get() = recordCount > 0
+}
+
+class CloseYearSummary(val modules: List<CloseYearModule>) {
+  val totalRecords: Int get() = modules.sumOf { it.recordCount }
+  val modulesWithData: Int get() = modules.count { it.hasData }
+}
+
 /**
  * Port of the web app's Close Financial Year merge (modules/admin-data.js `merge*Data`).
  * Every old record is folded into one opening-balance record per group; merged records carry
@@ -490,6 +511,199 @@ object YearCloseMerge {
   }
 
   // ---------------------------------------------------------------- consistency (verifyMergeConsistency)
+
+  // ---------------------------------------------------------------- preview (web generateCloseYearSummary)
+
+  private fun isRealRep(r: Rec): Boolean {
+    val rep = str(r["salesRep"])
+    return rep.isNotEmpty() && rep != "NONE" && rep != "ADMIN"
+  }
+
+  private fun isSettled(r: Rec): Boolean =
+    str(r["paymentType"]) == "CASH" || (str(r["paymentType"]) == "CREDIT" && r["creditReceived"] == true)
+
+  private fun isOpenCredit(r: Rec): Boolean = str(r["paymentType"]) == "CREDIT" && r["creditReceived"] != true
+
+  /**
+   * What the close will do, per module, before anything is changed. Port of the web preview: counts only
+   * records that are not already merged, and describes what each module collapses into.
+   */
+  fun summarize(
+    c: Map<String, List<Rec>>,
+    entities: List<Rec>,
+    storeLabel: (String) -> String = { it },
+  ): CloseYearSummary {
+    fun list(col: String) = c[col].orEmpty()
+    fun joined(values: Collection<String>, empty: String = "\u2014") =
+      values.filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { empty }
+    val modules = mutableListOf<CloseYearModule>()
+
+    // Production
+    run {
+      val items = list("production")
+      val stores = linkedSetOf<String>()
+      val sellerReturns = linkedSetOf<String>()
+      val sellerStoreCards = linkedSetOf<String>()
+      var nonMerged = 0; var returns = 0; var transfers = 0
+      items.forEach { i ->
+        str(i["store"]).takeIf { it.isNotEmpty() }?.let { stores += it }
+        if (!isMerged(i)) {
+          nonMerged++
+          if (i["isTransfer"] == true) transfers++
+          else if (i["isReturn"] == true) {
+            returns++
+            val by = str(i["returnedBy"])
+            if (by.isNotEmpty()) {
+              sellerReturns += by
+              if (str(i["store"]).isNotEmpty()) sellerStoreCards += "$by::${str(i["store"])}"
+            }
+          }
+        }
+      }
+      val retCards = if (sellerStoreCards.isNotEmpty()) sellerStoreCards.size else sellerReturns.size
+      val totalCards = stores.size + retCards
+      val note = "$totalCards cards (${stores.size} store + $retCards ret)" +
+        if (transfers > 0) " + $transfers transfer${if (transfers != 1) "s" else ""} kept" else ""
+      modules += CloseYearModule(
+        "prod", "production", "Production", nonMerged,
+        listOf(
+          "Stores" to joined(stores.map(storeLabel)),
+          "Returns" to if (returns > 0) "$returns (${joined(sellerReturns, "none")})" else "none",
+          "Transfers" to if (transfers > 0) "$transfers (kept as-is)" else "none",
+        ),
+        note,
+      )
+    }
+
+    // Sales
+    run {
+      val items = list("sales")
+      val customers = linkedSetOf<String>()
+      var nonMerged = 0; var settled = 0; var credit = 0
+      items.forEach { i ->
+        str(i["customerName"]).takeIf { it.isNotEmpty() }?.let { customers += it }
+        if (!isMerged(i)) {
+          nonMerged++
+          if (isSettled(i)) settled++ else if (isOpenCredit(i)) credit++
+        }
+      }
+      modules += CloseYearModule(
+        "sales", "sales", "Sales", nonMerged,
+        listOf("Customers" to customers.size.toString(), "Settled/Credit" to "$settled/$credit"),
+        "${customers.size} balance${if (customers.size != 1) "s" else ""}",
+      )
+    }
+
+    // Calculator
+    run {
+      val items = list("calculator")
+      val reps = linkedSetOf<String>()
+      var nonMerged = 0
+      items.forEach { i ->
+        str(i["seller"]).takeIf { it.isNotEmpty() }?.let { reps += it }
+        if (!isMerged(i)) nonMerged++
+      }
+      modules += CloseYearModule(
+        "calc", "calculator", "Calculator", nonMerged,
+        listOf("Reps" to joined(reps)),
+        "${reps.size} rec \u00b7 returns\u2192Prod",
+      )
+    }
+
+    // Payments
+    run {
+      val items = list("transactions")
+      val names = linkedSetOf<String>()
+      val net = linkedMapOf<String, Double>()
+      var nonMerged = 0
+      items.forEach { i ->
+        val ent = entities.firstOrNull { str(it["id"]) == str(i["entityId"]) }
+        if (ent != null) names += str(ent["name"]).ifEmpty { "Unknown" }
+        if (!isMerged(i)) {
+          nonMerged++
+          val key = str(i["entityId"])
+          net[key] = (net[key] ?: 0.0) + (if (str(i["type"]) == "IN") 1 else -1) * num(i["amount"])
+        }
+      }
+      val withBalance = net.values.count { abs(it) > 0.001 }
+      modules += CloseYearModule(
+        "pay", "transactions", "Payments", nonMerged,
+        listOf("Entities" to names.size.toString(), "w/ balance" to withBalance.toString()),
+        "$withBalance opening bal.",
+      )
+    }
+
+    // Factory
+    run {
+      val items = list("factory")
+      val stores = linkedSetOf<String>()
+      var nonMerged = 0
+      items.forEach { i ->
+        str(i["store"]).takeIf { it.isNotEmpty() }?.let { stores += it }
+        if (!isMerged(i)) nonMerged++
+      }
+      modules += CloseYearModule(
+        "factory", "factory", "Factory", nonMerged,
+        listOf("Stores" to joined(stores.map(storeLabel))),
+        "${stores.size} formula rec.",
+      )
+    }
+
+    // Rep sales
+    run {
+      val items = list("rep")
+      val customers = linkedSetOf<String>()
+      val reps = linkedSetOf<String>()
+      var nonMerged = 0; var settled = 0; var credit = 0
+      items.forEach { i ->
+        str(i["customerName"]).takeIf { it.isNotEmpty() }?.let { customers += it }
+        str(i["salesRep"]).takeIf { it.isNotEmpty() }?.let { reps += it }
+        if (!isMerged(i) && isRealRep(i)) {
+          nonMerged++
+          if (isSettled(i)) settled++ else if (isOpenCredit(i)) credit++
+        }
+      }
+      modules += CloseYearModule(
+        "repsales", "rep", "Rep Sales", nonMerged,
+        listOf("Customers/Reps" to "${customers.size}/${reps.size}", "Settled/Credit" to "$settled/$credit"),
+        "1 per cust \u00d7 rep",
+      )
+    }
+
+    // Expenses
+    run {
+      val items = list("expenses")
+      val categories = linkedSetOf<String>()
+      var nonMerged = 0
+      items.forEach { i ->
+        str(i["category"]).takeIf { it.isNotEmpty() }?.let { categories += it }
+        if (!isMerged(i)) nonMerged++
+      }
+      modules += CloseYearModule(
+        "exp", "expenses", "Expenses", nonMerged,
+        listOf("Categories" to joined(categories)),
+        "1 per category + name",
+      )
+    }
+
+    // Stock returns
+    run {
+      val items = list("returns")
+      val stores = linkedSetOf<String>()
+      var nonMerged = 0
+      items.forEach { i ->
+        str(i["store"]).takeIf { it.isNotEmpty() }?.let { stores += it }
+        if (!isMerged(i)) nonMerged++
+      }
+      modules += CloseYearModule(
+        "ret", "returns", "Stock Returns", nonMerged,
+        listOf("Stores" to joined(stores.map(storeLabel))),
+        "1 per store + date",
+      )
+    }
+    return CloseYearSummary(modules)
+  }
+
 
   fun verifyConsistency(c: Map<String, List<Rec>>): ConsistencyResult {
     val errors = mutableListOf<String>(); val warnings = mutableListOf<String>()
