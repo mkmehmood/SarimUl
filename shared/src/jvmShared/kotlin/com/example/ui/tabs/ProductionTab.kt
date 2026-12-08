@@ -198,20 +198,14 @@ fun ProductionTab(
   ) {
     // Header
     item {
-      // Tab title and the Combined / Store Entry switch share one row.
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        ShimmerHeading("Manufacturing", fontSizeSp = 22)
+      Column(verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap)) {
+        ShimmerHeading("Manufacturing", fontSizeSp = 26)
         if (state.isAdmin) {
           SarimToggleGroup(
             options = ProdTopView.entries,
             selected = topView,
             labelOf = { it.label },
             onSelect = { topView = it },
-            modifier = Modifier.weight(1f),
             testTagPrefix = "prod_view",
           )
         }
@@ -222,7 +216,7 @@ fun ProductionTab(
       item {
         SarimCard {
           SarimSectionHeader(
-            title = if (editingEntryId == null) ProdTopView.STORE_ENTRY.label else "Edit Production Entry",
+            title = if (editingEntryId == null) "New Entry" else "Edit Production Entry",
             icon = Icons.Outlined.PrecisionManufacturing,
             accent = palette.green,
           )
@@ -541,7 +535,7 @@ fun ProductionTab(
       item {
         SarimCard {
           SarimSectionHeader(
-            title = ProdTopView.COMBINED.label,
+            title = "All Stores Overview",
             icon = Icons.Outlined.Storefront,
             accent = palette.purple,
             subtitle = "Date: ${SarimFormat.formatDate(selectedDate)} (change it in Store Entry)",

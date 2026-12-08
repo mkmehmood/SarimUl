@@ -261,13 +261,14 @@ fun SalesTab(
         }
         SarimSectionHeader(
           title = when {
-            editingSaleId == null -> mode.label
+            editingSaleId == null && mode == SalesMode.REP_RETURN -> "Rep Return ($selectedRep)"
+            editingSaleId == null && isRepSelected -> "Deliver to Rep ($selectedRep)"
+            editingSaleId == null -> "New Sale"
             mode == SalesMode.COLLECTION -> "Edit Collection"
             mode == SalesMode.REP_RETURN -> "Edit Rep Return"
             else -> "Edit Sale"
           },
           accent = formHeaderAccent,
-          subtitle = if (editingSaleId == null && isRepSelected) selectedRep else null,
           // New Sale (or the edit title) and the Sale / Collection toggle share one row.
           trailing = {
             SarimToggleGroup(

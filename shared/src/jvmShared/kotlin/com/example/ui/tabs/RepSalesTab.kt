@@ -169,7 +169,7 @@ fun RepSalesTab(
         ) {
           Column(modifier = Modifier.weight(1f)) {
             SarimSectionHeader(
-              title = if (editingRepTxId == null) mode.label else "Edit Transaction",
+              title = if (editingRepTxId == null) "New Transaction" else "Edit Transaction",
               icon = Icons.Outlined.LocalShipping,
               accent = palette.green,
             )

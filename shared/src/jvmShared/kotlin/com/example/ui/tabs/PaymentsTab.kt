@@ -318,7 +318,7 @@ fun PaymentsTab(
     item {
       SarimCard {
         SarimSectionHeader(
-          title = if (editingTxId == null) txType.title else "Edit Transaction",
+          title = if (editingTxId == null) "Transaction Manager" else "Edit Transaction",
           icon = Icons.Outlined.AccountBalanceWallet,
           accent = palette.green,
           trailing = if (editingTxId == null) {
