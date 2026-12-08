@@ -241,7 +241,9 @@ object SarimLayout {
   val ScreenHorizontal = 6.dp
   val ScreenVertical = 8.dp
   val ScreenPadding = PaddingValues(horizontal = ScreenHorizontal, vertical = ScreenVertical)
-  val SectionGap = 10.dp
+  /** The one gap between consecutive cards, sections and history groups, on every screen. */
+  val CardGap = 10.dp
+  val SectionGap = CardGap
   val CardCorner = 14.dp
   val CardHorizontalPadding = 12.dp
 }

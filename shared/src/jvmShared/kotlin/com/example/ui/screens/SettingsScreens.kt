@@ -57,7 +57,7 @@ fun SettingsScreen(
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
       .padding(SarimLayout.ScreenPadding),
-    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     if (!state.isLockedAccount) {
       SarimFieldLabel("Data & Sync")
@@ -340,7 +340,7 @@ fun BackupRestoreScreen(
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
       .padding(SarimLayout.ScreenPadding),
-    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     SarimCard {
       SarimSectionHeader(
@@ -439,7 +439,7 @@ fun RecycleBinScreen(
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
       .padding(SarimLayout.ScreenPadding),
-    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     SarimCard {
       Text(
@@ -617,7 +617,7 @@ fun DatabaseStructureScreen(
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
       .padding(SarimLayout.ScreenPadding),
-    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     Row(
       modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
@@ -1228,7 +1228,7 @@ fun SoundHapticsScreen(
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
       .padding(SarimLayout.ScreenPadding),
-    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     SarimCard {
       SoundHapticsDropdownSection(
@@ -1307,7 +1307,7 @@ private fun SoundHapticsDropdownSection(
   testTag: String,
 ) {
   val palette = LocalSarimPalette.current
-  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+  Column(verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap)) {
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(10.dp),

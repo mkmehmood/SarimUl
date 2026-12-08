@@ -193,7 +193,7 @@ fun CalculatorTab(
     state = listState,
     modifier = Modifier.fillMaxSize(),
     contentPadding = sarimTabContentPadding(),
-    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     item { ShimmerHeading("Calculator", fontSizeSp = 26) }
 
@@ -1190,7 +1190,7 @@ private fun LineItemsPopupDialog(
         modifier = Modifier
           .padding(18.dp)
           .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
       ) {
         Row(
           modifier = Modifier.fillMaxWidth(),

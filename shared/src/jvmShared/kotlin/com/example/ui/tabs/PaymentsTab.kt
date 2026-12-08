@@ -308,7 +308,7 @@ fun PaymentsTab(
     state = listState,
     modifier = Modifier.fillMaxSize(),
     contentPadding = sarimTabContentPadding(),
-    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     item {
       ShimmerHeading("Payments", fontSizeSp = 24, modifier = Modifier.padding(horizontal = 4.dp))

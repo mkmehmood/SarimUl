@@ -550,7 +550,7 @@ fun <T> AccordionHistoryList(
   val latestY = years.first().key
   val latestM = years.first().months.first().key
 
-  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+  Column(verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap)) {
     years.forEach { y ->
       val yKey = "y:${y.key}"
       key(yKey) {
@@ -563,7 +563,7 @@ fun <T> AccordionHistoryList(
         onToggle = { openState[yKey] = !yOpen },
       )
       AnimatedVisibility(visible = yOpen) {
-        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap)) {
           y.months.forEach { m ->
             val mKey = "m:${m.key}"
             key(mKey) {
@@ -576,7 +576,7 @@ fun <T> AccordionHistoryList(
               onToggle = { openState[mKey] = !mOpen },
             )
             AnimatedVisibility(visible = mOpen) {
-              Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              Column(verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap)) {
                 m.days.forEach { d ->
                   val dKey = "d:${d.key}"
                   key(dKey) {

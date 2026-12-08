@@ -131,7 +131,7 @@ fun CustomerDetailsScreen(
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
       .padding(SarimLayout.ScreenPadding),
-    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     // Customer Profile Header + Balance Card
     SarimCard(tonalAccent = debtColor) {
@@ -669,7 +669,7 @@ fun CustomerEditScreen(
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
       .padding(SarimLayout.ScreenPadding),
-    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     // Customer Form (Identity + Contact + Account consolidated into 1 wide card)
     SarimCard {

@@ -81,7 +81,7 @@ fun AppAccountsScreen(
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
       .padding(SarimLayout.ScreenPadding),
-    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     SarimCard {
       SarimSectionHeader(
@@ -514,7 +514,7 @@ fun StoreManagerScreen(
       .fillMaxSize()
       .verticalScroll(scrollState)
       .padding(SarimLayout.ScreenPadding),
-    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     SarimCard {
       SarimSectionHeader(
@@ -784,7 +784,7 @@ fun CloseFinancialYearScreen(
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
       .padding(SarimLayout.ScreenPadding),
-    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     SarimCard(tonalAccent = if (isComplete) palette.green else palette.red) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

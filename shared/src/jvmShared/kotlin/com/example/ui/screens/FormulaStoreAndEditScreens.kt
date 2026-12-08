@@ -70,7 +70,7 @@ fun FormulaStoreScreen(
         .fillMaxSize()
         .verticalScroll(rememberScrollState())
         .padding(SarimLayout.ScreenPadding),
-      verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+      verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
     ) {
       if (formulas.isEmpty()) {
         SarimEmptyState(
@@ -186,7 +186,7 @@ fun FormulaStoreScreen(
         .navigationBarsPadding()
         .padding(18.dp),
       horizontalAlignment = Alignment.End,
-      verticalArrangement = Arrangement.spacedBy(10.dp),
+      verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
     ) {
       AnimatedVisibility(visible = fabExpanded) {
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -370,7 +370,7 @@ fun FormulaEditScreen(
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
       .padding(SarimLayout.ScreenPadding),
-    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     // Consolidated Formula Name/Costs + Ingredients + Live Cost Summary card
     SarimCard {

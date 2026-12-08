@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.MainTab
 import com.example.data.model.StandaloneScreen
+import com.example.ui.icons.SarimIcon
+import com.example.ui.icons.SarimIconId
 import com.example.ui.components.LocalTopBarInset
 import com.example.ui.components.SarimPlatformUiHooks
 import com.example.ui.components.SarimToastHost
@@ -420,7 +422,7 @@ private fun SarimNavigationRail(
       NavigationRailItem(
         selected = selected,
         onClick = { onSelectTab(tab) },
-        icon = { Icon(tab.railIcon(selected), contentDescription = tab.title) },
+        icon = { SarimIcon(tab.railIconId(), selected = selected, contentDescription = tab.title) },
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.testTag("rail_tab_${tab.name.lowercase()}"),
       )
@@ -436,10 +438,7 @@ private fun SarimNavigationRail(
         selected = ledgerSelected,
         onClick = onOpenLedger,
         icon = {
-          Icon(
-            if (ledgerSelected) Icons.AutoMirrored.Filled.MenuBook else Icons.AutoMirrored.Outlined.MenuBook,
-            contentDescription = "Daily Ledger",
-          )
+          SarimIcon(SarimIconId.DailyLedger, selected = ledgerSelected, contentDescription = "Daily Ledger")
         },
         label = { Text("Ledger", maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.testTag("rail_ledger"),
@@ -448,14 +447,14 @@ private fun SarimNavigationRail(
   }
 }
 
-private fun MainTab.railIcon(selected: Boolean): ImageVector = when (this) {
-  MainTab.OVERVIEW -> if (selected) Icons.Filled.Analytics else Icons.Outlined.Analytics
-  MainTab.PRODUCTION -> if (selected) Icons.Filled.PrecisionManufacturing else Icons.Outlined.PrecisionManufacturing
-  MainTab.SALES -> if (selected) Icons.Filled.PointOfSale else Icons.Outlined.PointOfSale
-  MainTab.CALCULATOR -> if (selected) Icons.Filled.Calculate else Icons.Outlined.Calculate
-  MainTab.FACTORY -> if (selected) Icons.Filled.Factory else Icons.Outlined.Factory
-  MainTab.PAYMENTS -> if (selected) Icons.Filled.AccountBalanceWallet else Icons.Outlined.AccountBalanceWallet
-  MainTab.REP_SALES -> if (selected) Icons.Filled.LocalShipping else Icons.Outlined.LocalShipping
+private fun MainTab.railIconId(): SarimIconId = when (this) {
+  MainTab.OVERVIEW -> SarimIconId.Overview
+  MainTab.PRODUCTION -> SarimIconId.Production
+  MainTab.SALES -> SarimIconId.Sales
+  MainTab.CALCULATOR -> SarimIconId.Calculator
+  MainTab.FACTORY -> SarimIconId.Factory
+  MainTab.PAYMENTS -> SarimIconId.Payments
+  MainTab.REP_SALES -> SarimIconId.RepSales
 }
 
 

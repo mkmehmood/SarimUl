@@ -176,7 +176,7 @@ fun EntityDetailsScreen(
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
       .padding(SarimLayout.ScreenPadding),
-    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     // Consolidated Header + Payable/Receivable Summary Card
     SarimCard(tonalAccent = balTone) {
@@ -631,7 +631,7 @@ fun ExpenseDetailsScreen(
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
       .padding(SarimLayout.ScreenPadding),
-    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     // Consolidated Profile header + Total Expenses Summary + Quick Add Expense
     SarimCard(tonalAccent = palette.red) {

@@ -194,11 +194,11 @@ fun ProductionTab(
     state = listState,
     modifier = Modifier.fillMaxSize(),
     contentPadding = sarimTabContentPadding(),
-    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     // Header
     item {
-      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap)) {
         ShimmerHeading("Manufacturing", fontSizeSp = 26)
         if (state.isAdmin) {
           SarimToggleGroup(

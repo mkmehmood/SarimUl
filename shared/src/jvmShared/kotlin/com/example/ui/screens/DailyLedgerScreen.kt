@@ -147,7 +147,7 @@ fun DailyLedgerScreen(
           .fillMaxSize()
           .verticalScroll(scrollState)
           .padding(SarimLayout.ScreenPadding),
-        verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+        verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
       ) {
         // Card 1: Cash In Hand Hero + Flow Summary
         SarimCard(tonalAccent = palette.green) {
@@ -594,7 +594,7 @@ fun DailyLedgerScreen(
         // History Section (separate from Entry Form card)
         Column(
           modifier = Modifier.fillMaxWidth(),
-          verticalArrangement = Arrangement.spacedBy(12.dp),
+          verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
         ) {
           SarimSectionHeader(
             title = "Cashbook Log & History",

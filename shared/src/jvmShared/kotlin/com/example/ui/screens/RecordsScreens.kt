@@ -95,7 +95,7 @@ fun AddEntityScreen(
       .fillMaxSize()
       .verticalScroll(rememberScrollState())
       .padding(SarimLayout.ScreenPadding),
-    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     // Consolidated Identity + Contact & payment + Account card
     SarimCard {
@@ -744,7 +744,7 @@ fun AddRawMaterialScreen(
         .padding(pad)
         .verticalScroll(scrollState)
         .padding(SarimLayout.ScreenPadding),
-      verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+      verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
     ) {
       // Card 1: Material + New purchase + Supplier consolidated
       SarimCard {

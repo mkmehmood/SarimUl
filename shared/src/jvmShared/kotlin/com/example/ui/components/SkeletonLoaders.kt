@@ -112,7 +112,7 @@ fun LedgerSkeletonContent(
       .verticalScroll(rememberScrollState())
       .padding(SarimLayout.ScreenPadding)
       .testTag("ledger_skeleton_loader"),
-    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     SyncingSkeletonBanner(
       message = "Syncing daily ledger with Firestore...",

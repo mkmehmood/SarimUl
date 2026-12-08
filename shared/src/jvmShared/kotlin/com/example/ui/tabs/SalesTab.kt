@@ -247,7 +247,7 @@ fun SalesTab(
     state = listState,
     modifier = Modifier.fillMaxSize(),
     contentPadding = sarimTabContentPadding(),
-    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     item { ShimmerHeading("Sales", fontSizeSp = 26) }
 

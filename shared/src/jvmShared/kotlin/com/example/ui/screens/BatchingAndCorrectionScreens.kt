@@ -238,7 +238,7 @@ fun BatchingScreen(
       .fillMaxSize()
       .verticalScroll(scrollState)
       .padding(SarimLayout.ScreenPadding),
-    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     // Card 1: Formula Selection + Weigh Amounts + Save Calculation
     SarimCard {
@@ -544,7 +544,7 @@ fun BatchCorrectionScreen(
       .fillMaxSize()
       .verticalScroll(scrollState)
       .padding(SarimLayout.ScreenPadding),
-    verticalArrangement = Arrangement.spacedBy(SarimLayout.SectionGap),
+    verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     // ---- Card 1: what the batch is and what the formula should become
     SarimCard {
