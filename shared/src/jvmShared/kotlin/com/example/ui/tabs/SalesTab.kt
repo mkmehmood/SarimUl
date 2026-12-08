@@ -261,14 +261,13 @@ fun SalesTab(
         }
         SarimSectionHeader(
           title = when {
-            editingSaleId == null && mode == SalesMode.REP_RETURN -> "Rep Return ($selectedRep)"
-            editingSaleId == null && isRepSelected -> "Deliver to Rep ($selectedRep)"
-            editingSaleId == null -> "New Sale"
+            editingSaleId == null -> mode.label
             mode == SalesMode.COLLECTION -> "Edit Collection"
             mode == SalesMode.REP_RETURN -> "Edit Rep Return"
             else -> "Edit Sale"
           },
           accent = formHeaderAccent,
+          subtitle = if (editingSaleId == null && isRepSelected) selectedRep else null,
           // New Sale (or the edit title) and the Sale / Collection toggle share one row.
           trailing = {
             SarimToggleGroup(
@@ -281,28 +280,6 @@ fun SalesTab(
             )
           },
         )
-
-        if (editingSaleId != null) {
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            val origSale = state.sales.firstOrNull { it.id == editingSaleId }
-            val hasEdits = origSale == null ||
-              customerName.trim() != origSale.customerName ||
-              quantityText != origSale.quantityKg.toString() ||
-              (SarimFormat.parseSafeDouble(amountReceivedText) ?: 0.0) != displaySaleAmount(origSale) ||
-              (SarimFormat.parseSafeDouble(expiredQtyText) ?: 0.0) != origSale.expiredQtyKg ||
-              (SarimFormat.parseSafeDouble(repExpiredQtyText) ?: 0.0) != origSale.expiredQtyKg ||
-              (SarimFormat.parseSafeDouble(repReturnedQtyText) ?: 0.0) != origSale.returnedQtyKg
-            TextButton(
-              onClick = {
-                viewModel.requestCancelEdit(hasEdits) {
-                  editingSaleId = null; selectedCustomerId = null; customerName = ""; newCustPhone = ""; quantityText = ""
-                  amountReceivedText = ""; expiredQtyText = ""; repExpiredQtyText = ""; repReturnedQtyText = ""
-                }
-              },
-              modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("btn_cancel_edit_sale"),
-            ) { Text("Cancel Edit", color = palette.amber) }
-          }
-        }
 
         val lockRepReturnIdentity = editingSaleId != null && mode == SalesMode.REP_RETURN
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
@@ -693,247 +670,279 @@ fun SalesTab(
           }
         }
 
-        SarimPrimaryButton(
-          text = if (editingSaleId == null) "Save Transaction" else "Update Transaction",
-          icon = if (editingSaleId == null) Icons.Outlined.Save else Icons.Outlined.Check,
-          testTag = "btn_save_cust_transaction",
-          onClick = {
-            if (SarimFormat.isFutureDate(dateEpoch)) {
-              viewModel.showDialog(AppDialogRequest("Invalid Date", "Future dates are refused.", confirmLabel = "OK", cancelLabel = null))
-              return@SarimPrimaryButton
+        val cancelEditAction: (() -> Unit)? = if (editingSaleId != null) {
+          {
+            val origSale = state.sales.firstOrNull { it.id == editingSaleId }
+            val hasEdits = origSale == null ||
+              customerName.trim() != origSale.customerName ||
+              quantityText != origSale.quantityKg.toString() ||
+              (SarimFormat.parseSafeDouble(amountReceivedText) ?: 0.0) != displaySaleAmount(origSale) ||
+              (SarimFormat.parseSafeDouble(expiredQtyText) ?: 0.0) != origSale.expiredQtyKg ||
+              (SarimFormat.parseSafeDouble(repExpiredQtyText) ?: 0.0) != origSale.expiredQtyKg ||
+              (SarimFormat.parseSafeDouble(repReturnedQtyText) ?: 0.0) != origSale.returnedQtyKg
+            viewModel.requestCancelEdit(hasEdits) {
+              editingSaleId = null; selectedCustomerId = null; customerName = ""; newCustPhone = ""; quantityText = ""
+              amountReceivedText = ""; expiredQtyText = ""; repExpiredQtyText = ""; repReturnedQtyText = ""
             }
-            if (!isRepSelected && (customerName.isBlank() || customerName.length > 80)) {
-              viewModel.showDialog(AppDialogRequest("Customer Required", "Enter a valid customer name (max 80 characters).", confirmLabel = "OK", cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            if (isNewCustomer) {
-              viewModel.showDialog(AppDialogRequest("Customer Not Found", "\"${customerName.trim()}\" is not an existing customer. Add the customer first using Add Customer, then record the transaction.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            when (mode) {
-              SalesMode.SALE -> {
-                if (store == null || unitPriceKg <= 0.0) {
-                  viewModel.showDialog(AppDialogRequest("Sale Price Missing", "Sale price not configured for this store. Set prices in Store Manager first.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-                  return@SarimPrimaryButton
-                }
-                if (qtyNum !in 0.001..1_000_000.0) {
-                  viewModel.showDialog(AppDialogRequest("Invalid Quantity", "Quantity must be between 0.001 and 1,000,000 kg.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
-                  return@SarimPrimaryButton
-                }
-                val stockIssue = daySnap?.let {
-                  SarimStockCheck.blockingIssue(store.name, SarimFormat.formatDate(dateEpoch), it, qtyNum)
-                }
-                if (stockIssue != null) {
-                  viewModel.showDialog(AppDialogRequest(stockIssue.first, stockIssue.second, tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
-                  return@SarimPrimaryButton
-                }
-                val effPayment = if (isRepSelected) PaymentChoice.CREDIT else paymentChoice
-                if (origEditSale != null) {
-                  val saleDelta = if (effPayment == PaymentChoice.CREDIT && !origEditSale.creditReceived) totalValue - origEditSale.partialPaymentReceived else 0.0
-                  val saleBlock = SarimLinkEngine.creditBlockForChange(
-                    state.sales, state.settlements, origEditSale,
-                    if (isRepSelected) selectedRep else customerName.trim(), false, dateEpoch, saleDelta,
-                  )
-                  if (saleBlock != null) {
-                    viewModel.showDialog(creditBlockDialog(saleBlock, hideMoney))
-                    return@SarimPrimaryButton
-                  }
-                }
-                val existingCredit = if (!isRepSelected && effPayment == PaymentChoice.CREDIT && customerName.isNotBlank()) {
-                  SarimLinkEngine.partyOutstanding(
-                    name = customerName.trim(),
-                    sales = state.sales,
-                    isRepProfile = false,
-                    settlements = state.settlements,
-                    excludeSaleId = editingSaleId,
-                  ).coerceAtLeast(0.0)
-                } else 0.0
-                val creditWarning = if (existingCredit > 5000.0) {
-                  viewModel.redactMoney(
-                    "Unpaid balance: ${SarimFormat.formatRs(existingCredit)}\nThis credit sale: ${SarimFormat.formatRs(totalValue)}\nNew total: ${SarimFormat.formatRs(existingCredit + totalValue)}\n\n${customerName.trim()} already has unpaid credit. Collect it before adding more.",
-                    "Check this credit sale before saving.",
-                  )
-                } else null
-                viewModel.confirmSave(
-                  "Transaction",
-                  listOf("Customer" to (if (isRepSelected) selectedRep else customerName), "Store" to store.name, "Quantity" to SarimFormat.formatKg(qtyNum), "Payment" to effPayment.name, "Date" to SarimFormat.formatDate(dateEpoch)),
-                  isUpdate = editingSaleId != null,
-                  warning = creditWarning,
-                  shareAfterSave = if (isRepSelected) null else ShareAfterSave(StatementKind.CUSTOMER, customerName, dateEpoch),
-                ) {
-                  viewModel.launchSafely(
-                    errorTitle = "Save Sale Failed",
-                    successMessage = if (editingSaleId == null) "Sale saved" else "Sale updated",
-                    onSuccess = { resetAllEntryForms() },
-                  ) {
-                    viewModel.repository.saveSaleOrCollection(
-                      editingId = editingSaleId,
-                      dateEpoch = dateEpoch,
-                      mode = "SALE",
-                      customerName = if (isRepSelected) selectedRep else customerName,
-                      newCustomerPhone = if (isRepSelected) "" else newCustPhone,
-                      repName = selectedRep,
-                      store = store,
-                      quantityKg = qtyNum,
-                      costPerKg = unitCostKg,
-                      paymentType = effPayment.name,
-                      amountReceived = if (effPayment == PaymentChoice.CASH) totalValue else 0.0,
-                      expiredQtyKg = 0.0,
-                      returnedQtyKg = 0.0,
-                      addToLedger = !isRepSelected && effPayment == PaymentChoice.CASH && saleAddToLedger,
-                      isRepSale = false,
-                      costSource = unitCostSource,
-                      actor = state.signedInDisplayName.ifBlank { "Admin" },
-                      customerId = if (isRepSelected) null else (matchedCustomer?.id ?: selectedCustomerId),
-                    )
-                  }
-                }
-              }
+          }
+        } else null
 
-              SalesMode.COLLECTION -> {
-                val amtRec = SarimFormat.parseSafeDouble(amountReceivedText) ?: 0.0
-                val expQty = SarimFormat.parseSafeDouble(expiredQtyText) ?: 0.0
-                if (amtRec <= 0.0 && expQty <= 0.0) {
-                  viewModel.showDialog(AppDialogRequest("Invalid Collection", "Enter amount received or expired qty.", confirmLabel = "OK", cancelLabel = null))
-                  return@SarimPrimaryButton
-                }
-                val currentDebt = SarimLinkEngine.partyBalance(customerName.trim(), state.sales, false, state.settlements, editingSaleId)
-                if (editingSaleId == null && amtRec > 0.0 && currentDebt <= 0.01) {
-                  viewModel.showDialog(AppDialogRequest("No Outstanding Balance", "${customerName.trim()} has no pending credit balance to collect.", confirmLabel = "OK", cancelLabel = null))
-                  return@SarimPrimaryButton
-                }
-                val origColl = editingSaleId?.let { id -> state.sales.firstOrNull { it.id == id } }
-                if (origColl != null && origColl.expiredQtyKg > expQty + 1e-4) {
-                  val choraStock = state.rawMaterials.firstOrNull { !it.isDeleted && it.name.equals("CHORA", ignoreCase = true) }?.stockKg ?: 0.0
-                  val choraDrop = origColl.expiredQtyKg - expQty
-                  if (choraStock + 1e-6 < choraDrop) {
-                    viewModel.showDialog(AppDialogRequest("CHORA Stock Used", "Cannot reduce expired quantity by ${SarimFormat.formatKg(choraDrop)}: only ${SarimFormat.formatKg(choraStock)} of CHORA remains unused.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          if (cancelEditAction != null) {
+            SarimSecondaryButton(
+              text = "Cancel Edit",
+              onClick = cancelEditAction,
+              modifier = Modifier.weight(1f),
+              testTag = "btn_cancel_edit_sale",
+            )
+          }
+          SarimPrimaryButton(
+            modifier = Modifier.weight(1f),
+            text = if (editingSaleId == null) "Save Transaction" else "Update Transaction",
+            icon = if (editingSaleId == null) Icons.Outlined.Save else Icons.Outlined.Check,
+            testTag = "btn_save_cust_transaction",
+            onClick = {
+              if (SarimFormat.isFutureDate(dateEpoch)) {
+                viewModel.showDialog(AppDialogRequest("Invalid Date", "Future dates are refused.", confirmLabel = "OK", cancelLabel = null))
+                return@SarimPrimaryButton
+              }
+              if (!isRepSelected && (customerName.isBlank() || customerName.length > 80)) {
+                viewModel.showDialog(AppDialogRequest("Customer Required", "Enter a valid customer name (max 80 characters).", confirmLabel = "OK", cancelLabel = null))
+                return@SarimPrimaryButton
+              }
+              if (isNewCustomer) {
+                viewModel.showDialog(AppDialogRequest("Customer Not Found", "\"${customerName.trim()}\" is not an existing customer. Add the customer first using Add Customer, then record the transaction.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                return@SarimPrimaryButton
+              }
+              when (mode) {
+                SalesMode.SALE -> {
+                  if (store == null || unitPriceKg <= 0.0) {
+                    viewModel.showDialog(AppDialogRequest("Sale Price Missing", "Sale price not configured for this store. Set prices in Store Manager first.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
                     return@SarimPrimaryButton
                   }
-                }
-                val expUnit = SarimLinkEngine.goodsCreditUnitPrice(customerName.trim(), state.sales, unitPriceKg, isRepProfile = false, excludeSaleId = editingSaleId)
-                val expPlan = SarimLinkEngine.planGoodsCredit(expQty, expUnit, (currentDebt - amtRec).coerceAtLeast(0.0))
-                val collBlock = if (amtRec > currentDebt + 0.01) {
-                  SarimLinkEngine.CreditBlock(customerName.trim(), currentDebt - amtRec)
-                } else {
-                  SarimLinkEngine.creditBlockForChange(state.sales, state.settlements, origColl, customerName.trim(), false, dateEpoch, -(amtRec + expPlan.value))
-                }
-                if (collBlock != null) {
-                  viewModel.showDialog(creditBlockDialog(collBlock, hideMoney, asOfEpoch = if (amtRec > currentDebt + 0.01) null else dateEpoch))
-                  return@SarimPrimaryButton
-                }
-                val collNotes = buildList {
-                  if (expQty > 0.0) {
-                    add("Expired ${SarimFormat.formatKg(expQty)} will be added to CHORA raw material.")
-                    if (expPlan.value > 0.0) {
-                      add(viewModel.redactMoney(
-                        "Expired goods credit: ${SarimFormat.formatRs(expPlan.value)} will be deducted from ${customerName.trim()}'s balance.",
-                        "Expired goods credit will be deducted from customer's balance.",
-                      ))
+                  if (qtyNum !in 0.001..1_000_000.0) {
+                    viewModel.showDialog(AppDialogRequest("Invalid Quantity", "Quantity must be between 0.001 and 1,000,000 kg.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
+                    return@SarimPrimaryButton
+                  }
+                  val stockIssue = daySnap?.let {
+                    SarimStockCheck.blockingIssue(store.name, SarimFormat.formatDate(dateEpoch), it, qtyNum)
+                  }
+                  if (stockIssue != null) {
+                    viewModel.showDialog(AppDialogRequest(stockIssue.first, stockIssue.second, tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
+                    return@SarimPrimaryButton
+                  }
+                  val effPayment = if (isRepSelected) PaymentChoice.CREDIT else paymentChoice
+                  if (origEditSale != null) {
+                    val saleDelta = if (effPayment == PaymentChoice.CREDIT && !origEditSale.creditReceived) totalValue - origEditSale.partialPaymentReceived else 0.0
+                    val saleBlock = SarimLinkEngine.creditBlockForChange(
+                      state.sales, state.settlements, origEditSale,
+                      if (isRepSelected) selectedRep else customerName.trim(), false, dateEpoch, saleDelta,
+                    )
+                    if (saleBlock != null) {
+                      viewModel.showDialog(creditBlockDialog(saleBlock, hideMoney))
+                      return@SarimPrimaryButton
+                    }
+                  }
+                  val existingCredit = if (!isRepSelected && effPayment == PaymentChoice.CREDIT && customerName.isNotBlank()) {
+                    SarimLinkEngine.partyOutstanding(
+                      name = customerName.trim(),
+                      sales = state.sales,
+                      isRepProfile = false,
+                      settlements = state.settlements,
+                      excludeSaleId = editingSaleId,
+                    ).coerceAtLeast(0.0)
+                  } else 0.0
+                  val creditWarning = if (existingCredit > 5000.0) {
+                    viewModel.redactMoney(
+                      "Unpaid balance: ${SarimFormat.formatRs(existingCredit)}\nThis credit sale: ${SarimFormat.formatRs(totalValue)}\nNew total: ${SarimFormat.formatRs(existingCredit + totalValue)}\n\n${customerName.trim()} already has unpaid credit. Collect it before adding more.",
+                      "Check this credit sale before saving.",
+                    )
+                  } else null
+                  viewModel.confirmSave(
+                    "Transaction",
+                    listOf("Customer" to (if (isRepSelected) selectedRep else customerName), "Store" to store.name, "Quantity" to SarimFormat.formatKg(qtyNum), "Payment" to effPayment.name, "Date" to SarimFormat.formatDate(dateEpoch)),
+                    isUpdate = editingSaleId != null,
+                    warning = creditWarning,
+                    shareAfterSave = if (isRepSelected) null else ShareAfterSave(StatementKind.CUSTOMER, customerName, dateEpoch),
+                  ) {
+                    viewModel.launchSafely(
+                      errorTitle = "Save Sale Failed",
+                      successMessage = if (editingSaleId == null) "Sale saved" else "Sale updated",
+                      onSuccess = { resetAllEntryForms() },
+                    ) {
+                      viewModel.repository.saveSaleOrCollection(
+                        editingId = editingSaleId,
+                        dateEpoch = dateEpoch,
+                        mode = "SALE",
+                        customerName = if (isRepSelected) selectedRep else customerName,
+                        newCustomerPhone = if (isRepSelected) "" else newCustPhone,
+                        repName = selectedRep,
+                        store = store,
+                        quantityKg = qtyNum,
+                        costPerKg = unitCostKg,
+                        paymentType = effPayment.name,
+                        amountReceived = if (effPayment == PaymentChoice.CASH) totalValue else 0.0,
+                        expiredQtyKg = 0.0,
+                        returnedQtyKg = 0.0,
+                        addToLedger = !isRepSelected && effPayment == PaymentChoice.CASH && saleAddToLedger,
+                        isRepSale = false,
+                        costSource = unitCostSource,
+                        actor = state.signedInDisplayName.ifBlank { "Admin" },
+                        customerId = if (isRepSelected) null else (matchedCustomer?.id ?: selectedCustomerId),
+                      )
                     }
                   }
                 }
-                viewModel.confirmSave(
-                  "Transaction",
-                  listOf("Customer" to customerName, "Amount" to SarimFormat.formatRs(amtRec, false, hideMoney), "Expired (kg)" to expiredQtyText, "Date" to SarimFormat.formatDate(dateEpoch)),
-                  isUpdate = editingSaleId != null,
-                  warning = collNotes.takeIf { it.isNotEmpty() }?.joinToString("\n"),
-                  shareAfterSave = ShareAfterSave(StatementKind.CUSTOMER, customerName, dateEpoch),
-                ) {
-                  viewModel.launchSafely(
-                    errorTitle = "Save Collection Failed",
-                    successMessage = if (editingSaleId == null) "Collection saved" else "Collection updated",
-                    onSuccess = { resetAllEntryForms() },
-                  ) {
-                    viewModel.repository.saveSaleOrCollection(
-                      editingId = editingSaleId,
-                      dateEpoch = dateEpoch,
-                      mode = "COLLECTION",
-                      customerName = customerName,
-                      newCustomerPhone = newCustPhone,
-                      repName = "Direct",
-                      store = store,
-                      quantityKg = 0.0,
-                      costPerKg = 0.0,
-                      paymentType = "CASH",
-                      amountReceived = amtRec,
-                      expiredQtyKg = expQty,
-                      returnedQtyKg = 0.0,
-                      addToLedger = collAddToLedger,
-                      isRepSale = false,
-                      actor = state.signedInDisplayName.ifBlank { "Admin" },
-                      customerId = matchedCustomer?.id ?: selectedCustomerId,
-                    )
-                  }
-                }
-              }
 
-              SalesMode.REP_RETURN -> {
-                if (selectedRep.isBlank() || selectedRep == "Direct") {
-                  viewModel.showDialog(AppDialogRequest("Rep Required", "Please select a sales representative.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-                  return@SarimPrimaryButton
-                }
-                val origReturn = editingSaleId?.let { id -> state.sales.firstOrNull { it.id == id } }
-                if (origReturn != null && (!selectedRep.equals(origReturn.repName, true) || SarimFormat.dateInput(dateEpoch) != SarimFormat.dateInput(origReturn.dateEpoch))) {
-                  viewModel.showDialog(AppDialogRequest("Action Not Allowed", "The rep and date of a return cannot be changed. Delete it and enter it again.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-                  return@SarimPrimaryButton
-                }
-                val repExp = SarimFormat.parseSafeDouble(repExpiredQtyText) ?: 0.0
-                val repRet = SarimFormat.parseSafeDouble(repReturnedQtyText) ?: 0.0
-                if (repExp <= 0.0 && repRet <= 0.0) {
-                  viewModel.showDialog(AppDialogRequest("Invalid Return", "Enter expired and/or returned quantity in kg.", confirmLabel = "OK", cancelLabel = null))
-                  return@SarimPrimaryButton
-                }
-                val (deliveredKg, alreadyRetKg, allowanceKg) = SarimLinkEngine.getRepReturnAllowance(
-                  repName = selectedRep,
-                  excludeId = editingSaleId,
-                  sales = state.sales,
-                  settlements = state.settlements,
-                )
-                if (repExp + repRet > allowanceKg + 1e-4) {
-                  viewModel.showDialog(
-                    AppDialogRequest(
-                      title = "Return Exceeds Pending Deliveries",
-                      body = "$selectedRep has ${SarimFormat.formatKg(deliveredKg)} delivered awaiting calculation and ${SarimFormat.formatKg(alreadyRetKg)} already pending return.\nMax returnable now: ${SarimFormat.formatKg(allowanceKg)}\nRequested: ${SarimFormat.formatKg(repExp + repRet)}",
-                      tone = DialogTone.WARNING,
-                      confirmLabel = "OK",
-                      cancelLabel = null,
-                    )
-                  )
-                  return@SarimPrimaryButton
-                }
-                val retUnit = SarimLinkEngine.goodsCreditUnitPrice(selectedRep, state.sales, unitPriceKg, isRepProfile = false, excludeSaleId = editingSaleId)
-                val retPlan = SarimLinkEngine.planGoodsCredit(repExp + repRet, retUnit, repOutstanding)
-                val retBlock = SarimLinkEngine.creditBlockForChange(state.sales, state.settlements, origReturn, selectedRep, false, dateEpoch, -retPlan.value)
-                if (retBlock != null) {
-                  viewModel.showDialog(creditBlockDialog(retBlock, hideMoney))
-                  return@SarimPrimaryButton
-                }
-                viewModel.confirmSave(
-                  "Transaction",
-                  listOf("Rep" to selectedRep, "Expired (kg)" to repExpiredQtyText, "Returned (kg)" to repReturnedQtyText, "Date" to SarimFormat.formatDate(dateEpoch)),
-                  isUpdate = editingSaleId != null,
-                ) {
-                  viewModel.launchSafely(
-                    errorTitle = "Save Rep Return Failed",
-                    successMessage = if (editingSaleId == null) "Rep return saved" else "Rep return updated",
-                    onSuccess = { resetAllEntryForms() },
+                SalesMode.COLLECTION -> {
+                  val amtRec = SarimFormat.parseSafeDouble(amountReceivedText) ?: 0.0
+                  val expQty = SarimFormat.parseSafeDouble(expiredQtyText) ?: 0.0
+                  if (amtRec <= 0.0 && expQty <= 0.0) {
+                    viewModel.showDialog(AppDialogRequest("Invalid Collection", "Enter amount received or expired qty.", confirmLabel = "OK", cancelLabel = null))
+                    return@SarimPrimaryButton
+                  }
+                  val currentDebt = SarimLinkEngine.partyBalance(customerName.trim(), state.sales, false, state.settlements, editingSaleId)
+                  if (editingSaleId == null && amtRec > 0.0 && currentDebt <= 0.01) {
+                    viewModel.showDialog(AppDialogRequest("No Outstanding Balance", "${customerName.trim()} has no pending credit balance to collect.", confirmLabel = "OK", cancelLabel = null))
+                    return@SarimPrimaryButton
+                  }
+                  val origColl = editingSaleId?.let { id -> state.sales.firstOrNull { it.id == id } }
+                  if (origColl != null && origColl.expiredQtyKg > expQty + 1e-4) {
+                    val choraStock = state.rawMaterials.firstOrNull { !it.isDeleted && it.name.equals("CHORA", ignoreCase = true) }?.stockKg ?: 0.0
+                    val choraDrop = origColl.expiredQtyKg - expQty
+                    if (choraStock + 1e-6 < choraDrop) {
+                      viewModel.showDialog(AppDialogRequest("CHORA Stock Used", "Cannot reduce expired quantity by ${SarimFormat.formatKg(choraDrop)}: only ${SarimFormat.formatKg(choraStock)} of CHORA remains unused.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                      return@SarimPrimaryButton
+                    }
+                  }
+                  val expUnit = SarimLinkEngine.goodsCreditUnitPrice(customerName.trim(), state.sales, unitPriceKg, isRepProfile = false, excludeSaleId = editingSaleId)
+                  val expPlan = SarimLinkEngine.planGoodsCredit(expQty, expUnit, (currentDebt - amtRec).coerceAtLeast(0.0))
+                  val collBlock = if (amtRec > currentDebt + 0.01) {
+                    SarimLinkEngine.CreditBlock(customerName.trim(), currentDebt - amtRec)
+                  } else {
+                    SarimLinkEngine.creditBlockForChange(state.sales, state.settlements, origColl, customerName.trim(), false, dateEpoch, -(amtRec + expPlan.value))
+                  }
+                  if (collBlock != null) {
+                    viewModel.showDialog(creditBlockDialog(collBlock, hideMoney, asOfEpoch = if (amtRec > currentDebt + 0.01) null else dateEpoch))
+                    return@SarimPrimaryButton
+                  }
+                  val collNotes = buildList {
+                    if (expQty > 0.0) {
+                      add("Expired ${SarimFormat.formatKg(expQty)} will be added to CHORA raw material.")
+                      if (expPlan.value > 0.0) {
+                        add(viewModel.redactMoney(
+                          "Expired goods credit: ${SarimFormat.formatRs(expPlan.value)} will be deducted from ${customerName.trim()}'s balance.",
+                          "Expired goods credit will be deducted from customer's balance.",
+                        ))
+                      }
+                    }
+                  }
+                  viewModel.confirmSave(
+                    "Transaction",
+                    listOf("Customer" to customerName, "Amount" to SarimFormat.formatRs(amtRec, false, hideMoney), "Expired (kg)" to expiredQtyText, "Date" to SarimFormat.formatDate(dateEpoch)),
+                    isUpdate = editingSaleId != null,
+                    warning = collNotes.takeIf { it.isNotEmpty() }?.joinToString("\n"),
+                    shareAfterSave = ShareAfterSave(StatementKind.CUSTOMER, customerName, dateEpoch),
                   ) {
-                    viewModel.repository.saveRepReturn(
-                      editingId = editingSaleId,
-                      dateEpoch = dateEpoch,
-                      repName = selectedRep,
-                      expiredQtyKg = repExp,
-                      returnedQtyKg = repRet,
-                      fallbackUnitPrice = unitPriceKg,
-                      actor = state.signedInDisplayName.ifBlank { "Admin" },
+                    viewModel.launchSafely(
+                      errorTitle = "Save Collection Failed",
+                      successMessage = if (editingSaleId == null) "Collection saved" else "Collection updated",
+                      onSuccess = { resetAllEntryForms() },
+                    ) {
+                      viewModel.repository.saveSaleOrCollection(
+                        editingId = editingSaleId,
+                        dateEpoch = dateEpoch,
+                        mode = "COLLECTION",
+                        customerName = customerName,
+                        newCustomerPhone = newCustPhone,
+                        repName = "Direct",
+                        store = store,
+                        quantityKg = 0.0,
+                        costPerKg = 0.0,
+                        paymentType = "CASH",
+                        amountReceived = amtRec,
+                        expiredQtyKg = expQty,
+                        returnedQtyKg = 0.0,
+                        addToLedger = collAddToLedger,
+                        isRepSale = false,
+                        actor = state.signedInDisplayName.ifBlank { "Admin" },
+                        customerId = matchedCustomer?.id ?: selectedCustomerId,
+                      )
+                    }
+                  }
+                }
+
+                SalesMode.REP_RETURN -> {
+                  if (selectedRep.isBlank() || selectedRep == "Direct") {
+                    viewModel.showDialog(AppDialogRequest("Rep Required", "Please select a sales representative.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                    return@SarimPrimaryButton
+                  }
+                  val origReturn = editingSaleId?.let { id -> state.sales.firstOrNull { it.id == id } }
+                  if (origReturn != null && (!selectedRep.equals(origReturn.repName, true) || SarimFormat.dateInput(dateEpoch) != SarimFormat.dateInput(origReturn.dateEpoch))) {
+                    viewModel.showDialog(AppDialogRequest("Action Not Allowed", "The rep and date of a return cannot be changed. Delete it and enter it again.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                    return@SarimPrimaryButton
+                  }
+                  val repExp = SarimFormat.parseSafeDouble(repExpiredQtyText) ?: 0.0
+                  val repRet = SarimFormat.parseSafeDouble(repReturnedQtyText) ?: 0.0
+                  if (repExp <= 0.0 && repRet <= 0.0) {
+                    viewModel.showDialog(AppDialogRequest("Invalid Return", "Enter expired and/or returned quantity in kg.", confirmLabel = "OK", cancelLabel = null))
+                    return@SarimPrimaryButton
+                  }
+                  val (deliveredKg, alreadyRetKg, allowanceKg) = SarimLinkEngine.getRepReturnAllowance(
+                    repName = selectedRep,
+                    excludeId = editingSaleId,
+                    sales = state.sales,
+                    settlements = state.settlements,
+                  )
+                  if (repExp + repRet > allowanceKg + 1e-4) {
+                    viewModel.showDialog(
+                      AppDialogRequest(
+                        title = "Return Exceeds Pending Deliveries",
+                        body = "$selectedRep has ${SarimFormat.formatKg(deliveredKg)} delivered awaiting calculation and ${SarimFormat.formatKg(alreadyRetKg)} already pending return.\nMax returnable now: ${SarimFormat.formatKg(allowanceKg)}\nRequested: ${SarimFormat.formatKg(repExp + repRet)}",
+                        tone = DialogTone.WARNING,
+                        confirmLabel = "OK",
+                        cancelLabel = null,
+                      )
                     )
+                    return@SarimPrimaryButton
+                  }
+                  val retUnit = SarimLinkEngine.goodsCreditUnitPrice(selectedRep, state.sales, unitPriceKg, isRepProfile = false, excludeSaleId = editingSaleId)
+                  val retPlan = SarimLinkEngine.planGoodsCredit(repExp + repRet, retUnit, repOutstanding)
+                  val retBlock = SarimLinkEngine.creditBlockForChange(state.sales, state.settlements, origReturn, selectedRep, false, dateEpoch, -retPlan.value)
+                  if (retBlock != null) {
+                    viewModel.showDialog(creditBlockDialog(retBlock, hideMoney))
+                    return@SarimPrimaryButton
+                  }
+                  viewModel.confirmSave(
+                    "Transaction",
+                    listOf("Rep" to selectedRep, "Expired (kg)" to repExpiredQtyText, "Returned (kg)" to repReturnedQtyText, "Date" to SarimFormat.formatDate(dateEpoch)),
+                    isUpdate = editingSaleId != null,
+                  ) {
+                    viewModel.launchSafely(
+                      errorTitle = "Save Rep Return Failed",
+                      successMessage = if (editingSaleId == null) "Rep return saved" else "Rep return updated",
+                      onSuccess = { resetAllEntryForms() },
+                    ) {
+                      viewModel.repository.saveRepReturn(
+                        editingId = editingSaleId,
+                        dateEpoch = dateEpoch,
+                        repName = selectedRep,
+                        expiredQtyKg = repExp,
+                        returnedQtyKg = repRet,
+                        fallbackUnitPrice = unitPriceKg,
+                        actor = state.signedInDisplayName.ifBlank { "Admin" },
+                      )
+                    }
                   }
                 }
               }
-            }
-          },
-        )
+            },
+          )
+        }
       }
     }
 

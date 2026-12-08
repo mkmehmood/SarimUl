@@ -318,25 +318,12 @@ fun PaymentsTab(
     item {
       SarimCard {
         SarimSectionHeader(
-          title = if (editingTxId == null) "Transaction Manager" else "Edit Transaction",
+          title = if (editingTxId == null) txType.title else "Edit Transaction",
           icon = Icons.Outlined.AccountBalanceWallet,
           accent = palette.green,
-          trailing = {
-            TextButton(onClick = {
-              if (editingTxId != null) {
-                val hasEdits = editingOriginal == null ||
-                  nameText.trim() != editingOriginal.entityOrExpenseName ||
-                  (SarimFormat.parseSafeDouble(amountText) ?: 0.0) != editingOriginal.amount ||
-                  descriptionText.trim() != editingOriginal.description ||
-                  SarimFormat.dateInput(dateEpoch) != SarimFormat.dateInput(editingOriginal.dateEpoch) ||
-                  (photoUris.firstOrNull() ?: "") != editingOriginal.photoUri ||
-                  addToLedger != editingOriginal.addToLedger
-                viewModel.requestCancelEdit(hasEdits) { resetForm() }
-              } else {
-                resetForm()
-              }
-            }) { Text(if (editingTxId == null) "Clear" else "Cancel Edit", color = if (editingTxId == null) palette.cyan else palette.amber) }
-          },
+          trailing = if (editingTxId == null) {
+            { TextButton(onClick = { resetForm() }) { Text("Clear", color = palette.cyan) } }
+          } else null,
         )
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
@@ -438,128 +425,156 @@ fun PaymentsTab(
           SarimCheckboxRow(checked = addToLedger, onCheckedChange = { addToLedger = it }, label = "Add to Daily Ledger")
         }
 
-        SarimPrimaryButton(
-          text = if (editingTxId == null) "Save Transaction" else "Update Transaction",
-          icon = if (editingTxId == null) Icons.Outlined.Save else Icons.Outlined.Check,
-          onClick = {
-            if (SarimFormat.isFutureDate(dateEpoch)) {
-              viewModel.showDialog(AppDialogRequest("Invalid Date", "Future dates are not allowed.", confirmLabel = "OK", cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            val amt = SarimFormat.parseSafeDouble(amountText)
-            if (nameText.isBlank()) {
-              viewModel.showDialog(AppDialogRequest("Invalid Entry", "Please enter name/entity", confirmLabel = "OK", cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            if (amt == null || amt <= 0.0) {
-              viewModel.showDialog(AppDialogRequest("Invalid Entry", "Please enter valid amount", confirmLabel = "OK", cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            val trimmedName = nameText.trim()
-            val matchedEntity = if (txType == PayTxType.EXPENSE) null else {
-              pickedEntityId?.let { eid -> activeEntities.firstOrNull { it.id == eid } }
-                ?: activeEntities.firstOrNull { it.name.equals(trimmedName, ignoreCase = true) }
-            }
-            val knownEntity = matchedEntity != null || entityNames.any { it.equals(trimmedName, ignoreCase = true) }
-            if (txType != PayTxType.EXPENSE && !knownEntity && expenseNames.any { it.equals(trimmedName, ignoreCase = true) }) {
-              viewModel.showDialog(
-                AppDialogRequest(
-                  title = "Reserved Category Name",
-                  body = "\"$trimmedName\" is an operating expense category, not an entity. Switch to Operating Expense mode or use a different name.",
-                  tone = DialogTone.WARNING,
-                  confirmLabel = "OK",
-                  cancelLabel = null,
-                )
-              )
-              return@SarimPrimaryButton
-            }
-            if (txType != PayTxType.EXPENSE && !knownEntity) {
-              viewModel.showDialog(
-                AppDialogRequest(
-                  title = "Entity Not Found",
-                  body = "\"$trimmedName\" is not an existing entity. Add it first using Add Entity in Unified Records, then record the payment. Operating expenses can still use any name.",
-                  tone = DialogTone.WARNING,
-                  confirmLabel = "OK",
-                  cancelLabel = null,
-                )
-              )
-              return@SarimPrimaryButton
-            }
-            val currentEditId = editingTxId
-            if (currentEditId != null && editingOriginal != null && editingOriginal.type != txType.code) {
-              viewModel.showDialog(AppDialogRequest("Type Locked", "The type cannot be changed while editing. Delete and re-enter it instead.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            val availCash = SarimLinkEngine.computeCashInHandBreakdown(
-              sales = state.sales,
-              settlements = state.settlements,
-              payments = state.paymentTransactions,
-              factoryBatches = state.factoryBatches,
-              productions = state.productionEntries,
-              expenses = state.expenses,
-            ).netCash
-            val cashBlock = SarimLinkEngine.validatePaymentCashForSave(
-              editingOriginal = editingOriginal,
-              newType = txType.code,
-              newAmount = amt,
-              availableCash = availCash,
-              entityId = matchedEntity?.id,
-              purchases = state.purchases,
-              materials = state.rawMaterials,
+        val cancelEditAction: (() -> Unit)? = if (editingTxId != null) {
+          {
+            val hasEdits = editingOriginal == null ||
+              nameText.trim() != editingOriginal.entityOrExpenseName ||
+              (SarimFormat.parseSafeDouble(amountText) ?: 0.0) != editingOriginal.amount ||
+              descriptionText.trim() != editingOriginal.description ||
+              SarimFormat.dateInput(dateEpoch) != SarimFormat.dateInput(editingOriginal.dateEpoch) ||
+              (photoUris.firstOrNull() ?: "") != editingOriginal.photoUri ||
+              addToLedger != editingOriginal.addToLedger
+            viewModel.requestCancelEdit(hasEdits) { resetForm() }
+          }
+        } else null
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          if (cancelEditAction != null) {
+            SarimSecondaryButton(
+              text = "Cancel Edit",
+              onClick = cancelEditAction,
+              modifier = Modifier.weight(1f),
+              testTag = "btn_cancel_edit_payment",
             )
-            if (cashBlock != null) {
-              val reqLabel = if (cashBlock.isEditExtra) "Extra required" else "Required"
-              viewModel.showDialog(
-                AppDialogRequest(
-                  title = "Low Cash in Hand",
-                  body = viewModel.redactMoney(
-                    "Insufficient cash in hand.\nAvailable: ${SarimFormat.formatRs(cashBlock.availableCash)}\n$reqLabel: ${SarimFormat.formatRs(cashBlock.requiredCash)}",
-                    "Insufficient cash in hand.",
-                  ),
-                  tone = DialogTone.ERROR,
-                  confirmLabel = "OK",
-                  cancelLabel = null,
-                )
-              )
-              return@SarimPrimaryButton
-            }
-            val saveToLedger = txType != PayTxType.EXPENSE && addToLedger
-            viewModel.confirmSave(
-              if (txType == PayTxType.EXPENSE) "Expense" else "Transaction",
-              listOf("Name" to nameText, "Amount" to SarimFormat.formatSignedRs(amt, txType == PayTxType.PAYMENT_IN, hideMoney), "Date" to SarimFormat.formatDate(dateEpoch), "Note" to descriptionText),
-              isUpdate = currentEditId != null,
-              shareAfterSave = if (txType == PayTxType.EXPENSE) null else ShareAfterSave(StatementKind.ENTITY, nameText, dateEpoch),
-            ) {
-              val savedType = txType
-              viewModel.launchSafely(
-                errorTitle = "Save Payment Failed",
-                successMessage = when {
-                  currentEditId != null -> "Transaction updated"
-                  savedType == PayTxType.EXPENSE -> "Operating expense recorded: $trimmedName"
-                  savedType == PayTxType.PAYMENT_IN -> "Payment IN recorded: $trimmedName"
-                  else -> "Payment OUT recorded: $trimmedName"
-                },
-                onSuccess = { resetForm() },
-              ) {
-                if (savedType == PayTxType.EXPENSE) {
-                  viewModel.repository.saveCategoryIfNew("categories", nameText)
-                }
-                viewModel.repository.savePaymentTransaction(
-                  editingId = currentEditId,
-                  dateEpoch = dateEpoch,
-                  type = savedType.code,
-                  name = nameText,
-                  amount = amt,
-                  description = descriptionText,
-                  photoUri = photoUris.firstOrNull() ?: "",
-                  addToLedger = saveToLedger,
-                  actor = state.signedInDisplayName.ifBlank { "Admin" },
-                  entityId = matchedEntity?.id,
-                )
+          }
+          SarimPrimaryButton(
+            modifier = Modifier.weight(1f),
+            text = if (editingTxId == null) "Save Transaction" else "Update Transaction",
+            icon = if (editingTxId == null) Icons.Outlined.Save else Icons.Outlined.Check,
+            onClick = {
+              if (SarimFormat.isFutureDate(dateEpoch)) {
+                viewModel.showDialog(AppDialogRequest("Invalid Date", "Future dates are not allowed.", confirmLabel = "OK", cancelLabel = null))
+                return@SarimPrimaryButton
               }
-            }
-          },
-        )
+              val amt = SarimFormat.parseSafeDouble(amountText)
+              if (nameText.isBlank()) {
+                viewModel.showDialog(AppDialogRequest("Invalid Entry", "Please enter name/entity", confirmLabel = "OK", cancelLabel = null))
+                return@SarimPrimaryButton
+              }
+              if (amt == null || amt <= 0.0) {
+                viewModel.showDialog(AppDialogRequest("Invalid Entry", "Please enter valid amount", confirmLabel = "OK", cancelLabel = null))
+                return@SarimPrimaryButton
+              }
+              val trimmedName = nameText.trim()
+              val matchedEntity = if (txType == PayTxType.EXPENSE) null else {
+                pickedEntityId?.let { eid -> activeEntities.firstOrNull { it.id == eid } }
+                  ?: activeEntities.firstOrNull { it.name.equals(trimmedName, ignoreCase = true) }
+              }
+              val knownEntity = matchedEntity != null || entityNames.any { it.equals(trimmedName, ignoreCase = true) }
+              if (txType != PayTxType.EXPENSE && !knownEntity && expenseNames.any { it.equals(trimmedName, ignoreCase = true) }) {
+                viewModel.showDialog(
+                  AppDialogRequest(
+                    title = "Reserved Category Name",
+                    body = "\"$trimmedName\" is an operating expense category, not an entity. Switch to Operating Expense mode or use a different name.",
+                    tone = DialogTone.WARNING,
+                    confirmLabel = "OK",
+                    cancelLabel = null,
+                  )
+                )
+                return@SarimPrimaryButton
+              }
+              if (txType != PayTxType.EXPENSE && !knownEntity) {
+                viewModel.showDialog(
+                  AppDialogRequest(
+                    title = "Entity Not Found",
+                    body = "\"$trimmedName\" is not an existing entity. Add it first using Add Entity in Unified Records, then record the payment. Operating expenses can still use any name.",
+                    tone = DialogTone.WARNING,
+                    confirmLabel = "OK",
+                    cancelLabel = null,
+                  )
+                )
+                return@SarimPrimaryButton
+              }
+              val currentEditId = editingTxId
+              if (currentEditId != null && editingOriginal != null && editingOriginal.type != txType.code) {
+                viewModel.showDialog(AppDialogRequest("Type Locked", "The type cannot be changed while editing. Delete and re-enter it instead.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                return@SarimPrimaryButton
+              }
+              val availCash = SarimLinkEngine.computeCashInHandBreakdown(
+                sales = state.sales,
+                settlements = state.settlements,
+                payments = state.paymentTransactions,
+                factoryBatches = state.factoryBatches,
+                productions = state.productionEntries,
+                expenses = state.expenses,
+              ).netCash
+              val cashBlock = SarimLinkEngine.validatePaymentCashForSave(
+                editingOriginal = editingOriginal,
+                newType = txType.code,
+                newAmount = amt,
+                availableCash = availCash,
+                entityId = matchedEntity?.id,
+                purchases = state.purchases,
+                materials = state.rawMaterials,
+              )
+              if (cashBlock != null) {
+                val reqLabel = if (cashBlock.isEditExtra) "Extra required" else "Required"
+                viewModel.showDialog(
+                  AppDialogRequest(
+                    title = "Low Cash in Hand",
+                    body = viewModel.redactMoney(
+                      "Insufficient cash in hand.\nAvailable: ${SarimFormat.formatRs(cashBlock.availableCash)}\n$reqLabel: ${SarimFormat.formatRs(cashBlock.requiredCash)}",
+                      "Insufficient cash in hand.",
+                    ),
+                    tone = DialogTone.ERROR,
+                    confirmLabel = "OK",
+                    cancelLabel = null,
+                  )
+                )
+                return@SarimPrimaryButton
+              }
+              val saveToLedger = txType != PayTxType.EXPENSE && addToLedger
+              viewModel.confirmSave(
+                if (txType == PayTxType.EXPENSE) "Expense" else "Transaction",
+                listOf("Name" to nameText, "Amount" to SarimFormat.formatSignedRs(amt, txType == PayTxType.PAYMENT_IN, hideMoney), "Date" to SarimFormat.formatDate(dateEpoch), "Note" to descriptionText),
+                isUpdate = currentEditId != null,
+                shareAfterSave = if (txType == PayTxType.EXPENSE) null else ShareAfterSave(StatementKind.ENTITY, nameText, dateEpoch),
+              ) {
+                val savedType = txType
+                viewModel.launchSafely(
+                  errorTitle = "Save Payment Failed",
+                  successMessage = when {
+                    currentEditId != null -> "Transaction updated"
+                    savedType == PayTxType.EXPENSE -> "Operating expense recorded: $trimmedName"
+                    savedType == PayTxType.PAYMENT_IN -> "Payment IN recorded: $trimmedName"
+                    else -> "Payment OUT recorded: $trimmedName"
+                  },
+                  onSuccess = { resetForm() },
+                ) {
+                  if (savedType == PayTxType.EXPENSE) {
+                    viewModel.repository.saveCategoryIfNew("categories", nameText)
+                  }
+                  viewModel.repository.savePaymentTransaction(
+                    editingId = currentEditId,
+                    dateEpoch = dateEpoch,
+                    type = savedType.code,
+                    name = nameText,
+                    amount = amt,
+                    description = descriptionText,
+                    photoUri = photoUris.firstOrNull() ?: "",
+                    addToLedger = saveToLedger,
+                    actor = state.signedInDisplayName.ifBlank { "Admin" },
+                    entityId = matchedEntity?.id,
+                  )
+                }
+              }
+            },
+          )
+        }
       }
     }
 

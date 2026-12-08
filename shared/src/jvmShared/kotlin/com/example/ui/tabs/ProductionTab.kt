@@ -198,14 +198,20 @@ fun ProductionTab(
   ) {
     // Header
     item {
-      Column(verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap)) {
-        ShimmerHeading("Manufacturing", fontSizeSp = 26)
+      // Tab title and the Combined / Store Entry switch share one row.
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        ShimmerHeading("Manufacturing", fontSizeSp = 22)
         if (state.isAdmin) {
           SarimToggleGroup(
             options = ProdTopView.entries,
             selected = topView,
             labelOf = { it.label },
             onSelect = { topView = it },
+            modifier = Modifier.weight(1f),
             testTagPrefix = "prod_view",
           )
         }
@@ -216,23 +222,9 @@ fun ProductionTab(
       item {
         SarimCard {
           SarimSectionHeader(
-            title = if (editingEntryId == null) "New Entry" else "Edit Production Entry",
+            title = if (editingEntryId == null) ProdTopView.STORE_ENTRY.label else "Edit Production Entry",
             icon = Icons.Outlined.PrecisionManufacturing,
             accent = palette.green,
-            trailing = if (editingEntryId != null) {
-              {
-                val hasEdits = editingOriginal == null ||
-                  grossWeight != editingOriginal.grossWeightKg.toString() ||
-                  containerWeight != editingOriginal.containerWeightKg.toString() ||
-                  formulaUnits != editingOriginal.formulaUnitsUsed.toString() ||
-                  selectedStoreKey != editingOriginal.storeKey
-                TextButton(onClick = {
-                  viewModel.requestCancelEdit(hasEdits) {
-                    editingEntryId = null; grossWeight = ""; containerWeight = "0"; formulaUnits = "1"; attachedPhotos = emptyList()
-                  }
-                }) { Text("Cancel Edit", color = palette.amber) }
-              }
-            } else null,
           )
 
           // 1. Formula Units Available
@@ -402,90 +394,118 @@ fun ProductionTab(
             SarimCallout("Insufficient formula units available! Please reduce formula units used.", palette.amber)
           }
 
-          SarimPrimaryButton(
-            text = if (editingEntryId == null) "Save Production" else "Update Production",
-            icon = if (editingEntryId == null) Icons.Outlined.Save else Icons.Outlined.Check,
-            testTag = "btn_save_production",
-            onClick = {
-              if (SarimFormat.isFutureDate(selectedDate)) {
-                viewModel.showDialog(AppDialogRequest("Invalid Date", "Future dates are not allowed.", confirmLabel = "OK", cancelLabel = null))
-                return@SarimPrimaryButton
+          val cancelEditAction: (() -> Unit)? = if (editingEntryId != null) {
+            {
+              val hasEdits = editingOriginal == null ||
+                grossWeight != editingOriginal.grossWeightKg.toString() ||
+                containerWeight != editingOriginal.containerWeightKg.toString() ||
+                formulaUnits != editingOriginal.formulaUnitsUsed.toString() ||
+                selectedStoreKey != editingOriginal.storeKey
+              viewModel.requestCancelEdit(hasEdits) {
+                editingEntryId = null; grossWeight = ""; containerWeight = "0"; formulaUnits = "1"; attachedPhotos = emptyList()
               }
-              if (grossNum !in 0.001..1_000_000.0) {
-                viewModel.showDialog(AppDialogRequest("Invalid Weight", "Gross weight must be between 0.001 and 1,000,000 kg.", confirmLabel = "OK", cancelLabel = null))
-                return@SarimPrimaryButton
-              }
-              if (contNum < 0.0 || unitsNum <= 0.0) {
-                viewModel.showDialog(AppDialogRequest("Invalid Input", "Container weight must be >= 0 and formula units > 0.", tone = com.example.util.DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
-                return@SarimPrimaryButton
-              }
-              if (grossNum - contNum <= 0.0) {
-                viewModel.showDialog(AppDialogRequest("Invalid Net Weight", "Net production must be greater than zero. Please check weights.", tone = com.example.util.DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-                return@SarimPrimaryButton
-              }
-              val store = selectedStore
-              if (store == null) {
-                viewModel.showDialog(AppDialogRequest("Store Required", "Please select a store before saving production.", tone = com.example.util.DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-                return@SarimPrimaryButton
-              }
-              val formula = linkedFormula
-              if (formula == null) {
-                viewModel.showDialog(AppDialogRequest("Formula Required", "No formula is linked to ${store.name}. Assign a formula in Store Manager first.", tone = com.example.util.DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-                return@SarimPrimaryButton
-              }
-              if (salePricePerKg <= 0.0) {
-                viewModel.showDialog(AppDialogRequest("Sale Price Missing", "Please set a sale price for ${store.name} in Store Manager first.", tone = com.example.util.DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-                return@SarimPrimaryButton
-              }
-              if (unitCost <= 0.0) {
-                viewModel.showDialog(AppDialogRequest("Formula Cost Missing", "This formula has no cost (no ingredients or ingredient costs are zero). Set the formula and ingredient costs first.", tone = com.example.util.DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-                return@SarimPrimaryButton
-              }
-              if (insufficientUnits) {
-                val shortage = unitsNum - (unitsAvailable + unitCredit)
-                viewModel.showDialog(
-                  AppDialogRequest(
-                    "Not Enough Formula Units",
-                    "Not enough formula units at ${store.name}\nAvailable: ${SarimFormat.formatQty(unitsAvailable + unitCredit, 2)} units\nRequested: ${SarimFormat.formatQty(unitsNum, 2)} units\nShortage: ${SarimFormat.formatQty(shortage, 2)} units",
-                    tone = com.example.util.DialogTone.WARNING,
-                    confirmLabel = "OK",
-                    cancelLabel = null,
+            }
+          } else null
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            if (cancelEditAction != null) {
+              SarimSecondaryButton(
+                text = "Cancel Edit",
+                onClick = cancelEditAction,
+                modifier = Modifier.weight(1f),
+                testTag = "btn_cancel_edit_production",
+              )
+            }
+            SarimPrimaryButton(
+              modifier = Modifier.weight(1f),
+              text = if (editingEntryId == null) "Save Production" else "Update Production",
+              icon = if (editingEntryId == null) Icons.Outlined.Save else Icons.Outlined.Check,
+              testTag = "btn_save_production",
+              onClick = {
+                if (SarimFormat.isFutureDate(selectedDate)) {
+                  viewModel.showDialog(AppDialogRequest("Invalid Date", "Future dates are not allowed.", confirmLabel = "OK", cancelLabel = null))
+                  return@SarimPrimaryButton
+                }
+                if (grossNum !in 0.001..1_000_000.0) {
+                  viewModel.showDialog(AppDialogRequest("Invalid Weight", "Gross weight must be between 0.001 and 1,000,000 kg.", confirmLabel = "OK", cancelLabel = null))
+                  return@SarimPrimaryButton
+                }
+                if (contNum < 0.0 || unitsNum <= 0.0) {
+                  viewModel.showDialog(AppDialogRequest("Invalid Input", "Container weight must be >= 0 and formula units > 0.", tone = com.example.util.DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
+                  return@SarimPrimaryButton
+                }
+                if (grossNum - contNum <= 0.0) {
+                  viewModel.showDialog(AppDialogRequest("Invalid Net Weight", "Net production must be greater than zero. Please check weights.", tone = com.example.util.DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                  return@SarimPrimaryButton
+                }
+                val store = selectedStore
+                if (store == null) {
+                  viewModel.showDialog(AppDialogRequest("Store Required", "Please select a store before saving production.", tone = com.example.util.DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                  return@SarimPrimaryButton
+                }
+                val formula = linkedFormula
+                if (formula == null) {
+                  viewModel.showDialog(AppDialogRequest("Formula Required", "No formula is linked to ${store.name}. Assign a formula in Store Manager first.", tone = com.example.util.DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                  return@SarimPrimaryButton
+                }
+                if (salePricePerKg <= 0.0) {
+                  viewModel.showDialog(AppDialogRequest("Sale Price Missing", "Please set a sale price for ${store.name} in Store Manager first.", tone = com.example.util.DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                  return@SarimPrimaryButton
+                }
+                if (unitCost <= 0.0) {
+                  viewModel.showDialog(AppDialogRequest("Formula Cost Missing", "This formula has no cost (no ingredients or ingredient costs are zero). Set the formula and ingredient costs first.", tone = com.example.util.DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                  return@SarimPrimaryButton
+                }
+                if (insufficientUnits) {
+                  val shortage = unitsNum - (unitsAvailable + unitCredit)
+                  viewModel.showDialog(
+                    AppDialogRequest(
+                      "Not Enough Formula Units",
+                      "Not enough formula units at ${store.name}\nAvailable: ${SarimFormat.formatQty(unitsAvailable + unitCredit, 2)} units\nRequested: ${SarimFormat.formatQty(unitsNum, 2)} units\nShortage: ${SarimFormat.formatQty(shortage, 2)} units",
+                      tone = com.example.util.DialogTone.WARNING,
+                      confirmLabel = "OK",
+                      cancelLabel = null,
+                    )
                   )
-                )
-                return@SarimPrimaryButton
-              }
-              viewModel.confirmSave(
-"Production Entry",
-listOf("Store" to store.name, "Date" to SarimFormat.formatDate(selectedDate), "Gross Weight" to grossWeight, "Container" to containerWeight, "Net Weight" to SarimFormat.formatKg(netKg), "Units" to formulaUnits),
-isUpdate = editingEntryId != null,
-) {
-viewModel.launchSafely(
-                errorTitle = "Production Save Failed",
-                successMessage = "Production entry saved",
-                onSuccess = {
-                  editingEntryId = null
-                  grossWeight = ""
-                  containerWeight = "0"
-                  formulaUnits = "1"
-                  attachedPhotos = emptyList()
-                },
-              ) {
-                viewModel.repository.saveProductionEntry(
-                  editingId = editingEntryId,
-                  dateEpoch = selectedDate,
-                  store = store,
-                  formula = formula,
-                  grossKg = grossNum,
-                  containerKg = contNum,
-                  unitsUsed = unitsNum,
-                  unitCost = unitCost,
-                  photoUris = attachedPhotos,
-                  actor = state.signedInDisplayName.ifBlank { "Admin" },
-                )
-              }
-}
-            },
-          )
+                  return@SarimPrimaryButton
+                }
+                viewModel.confirmSave(
+  "Production Entry",
+  listOf("Store" to store.name, "Date" to SarimFormat.formatDate(selectedDate), "Gross Weight" to grossWeight, "Container" to containerWeight, "Net Weight" to SarimFormat.formatKg(netKg), "Units" to formulaUnits),
+  isUpdate = editingEntryId != null,
+  ) {
+  viewModel.launchSafely(
+                  errorTitle = "Production Save Failed",
+                  successMessage = "Production entry saved",
+                  onSuccess = {
+                    editingEntryId = null
+                    grossWeight = ""
+                    containerWeight = "0"
+                    formulaUnits = "1"
+                    attachedPhotos = emptyList()
+                  },
+                ) {
+                  viewModel.repository.saveProductionEntry(
+                    editingId = editingEntryId,
+                    dateEpoch = selectedDate,
+                    store = store,
+                    formula = formula,
+                    grossKg = grossNum,
+                    containerKg = contNum,
+                    unitsUsed = unitsNum,
+                    unitCost = unitCost,
+                    photoUris = attachedPhotos,
+                    actor = state.signedInDisplayName.ifBlank { "Admin" },
+                  )
+                }
+  }
+              },
+            )
+          }
         }
       }
       if (state.isAdmin) {
@@ -521,7 +541,7 @@ viewModel.launchSafely(
       item {
         SarimCard {
           SarimSectionHeader(
-            title = "All Stores Overview",
+            title = ProdTopView.COMBINED.label,
             icon = Icons.Outlined.Storefront,
             accent = palette.purple,
             subtitle = "Date: ${SarimFormat.formatDate(selectedDate)} (change it in Store Entry)",
