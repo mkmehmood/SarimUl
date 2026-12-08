@@ -111,6 +111,16 @@ fun AppShell(
     }
   }
 
+  // Put the person back on the tab/detail screen they had open (limited navigation memory), once the app is
+  // unlocked. The short delay lets the navigation collector above subscribe before the action is sent.
+  val pendingRestore by viewModel.pendingRestore.collectAsState()
+  LaunchedEffect(pendingRestore, state.isLockedByFingerprint, state.isAuthenticated) {
+    if (pendingRestore != null && !state.isLockedByFingerprint && state.isAuthenticated) {
+      delay(150)
+      viewModel.applyPendingNavRestore()
+    }
+  }
+
   LaunchedEffect(state.statusMessage) {
     val msg = state.statusMessage
     if (!msg.isNullOrBlank()) {

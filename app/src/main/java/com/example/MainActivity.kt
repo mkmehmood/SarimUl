@@ -7,10 +7,12 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
@@ -258,6 +261,26 @@ class MainActivity : ComponentActivity() {
         }
       }
 
+      // Limited navigation memory: remember the open tab/detail screen for a short while, so a relaunch after
+      // Android reclaims the app (and the fingerprint prompt) lands back where the person was.
+      val navMemory = remember { context.getSharedPreferences("nav_memory", android.content.Context.MODE_PRIVATE) }
+      val pendingRestore by viewModel.pendingRestore.collectAsStateWithLifecycle()
+      LaunchedEffect(Unit) {
+        val raw = navMemory.getString("loc", null)
+        val savedAt = navMemory.getLong("at", 0L)
+        viewModel.offerLastBackgrounded(navMemory.getLong("bg", 0L))
+        viewModel.offerNavMemory(if (raw != null && com.example.ui.navigation.NavMemory.isFresh(savedAt)) raw else null)
+      }
+      LaunchedEffect(state.activeTab, state.activeStandalone, state.isAuthenticated, state.showSplash, pendingRestore) {
+        if (!state.isAuthenticated) {
+          navMemory.edit().clear().apply() // signed out: never carry a location over to the next account
+        } else if (!state.showSplash && pendingRestore == null) {
+          val encoded = com.example.ui.navigation.NavMemory.encode(state.activeTab, state.activeStandalone)
+          if (encoded == null) navMemory.edit().clear().apply()
+          else navMemory.edit().putString("loc", encoded).putLong("at", System.currentTimeMillis()).apply()
+        }
+      }
+
       val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
       DisposableEffect(lifecycleOwner) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -266,6 +289,8 @@ class MainActivity : ComponentActivity() {
               viewModel.onAppForegroundChanged(true)
             androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
               viewModel.onAppForegroundChanged(false)
+              val stoppedAt = System.currentTimeMillis()
+              navMemory.edit().putLong("bg", stoppedAt).also { if (navMemory.contains("loc")) it.putLong("at", stoppedAt) }.apply()
               viewModel.onAppBackgrounded(this@MainActivity.isChangingConfigurations)
             }
             androidx.lifecycle.Lifecycle.Event.ON_RESUME ->
@@ -288,12 +313,12 @@ class MainActivity : ComponentActivity() {
       ) {
       SarimTheme(themeMode = state.prefs.themeMode, photoRenderer = com.example.ui.components.CoilPhotoRenderer) {
         when {
-          // The splash doubles as the lock screen (web parity): same screen, fingerprint prompt over it.
-          state.showSplash || (state.isLockedByFingerprint && state.isAuthenticated) -> {
+          // Cold start: the splash. (When the lock is on it hands over to the lock overlay below.)
+          state.showSplash -> {
             SplashScreen(
               onFinished = { viewModel.dismissSplash() },
-              locked = state.isLockedByFingerprint && !state.showSplash,
-              onUnlocked = { viewModel.unlockFingerprint() },
+              locked = false,
+              onUnlocked = {},
             )
           }
           !state.isAuthenticated -> {
@@ -320,6 +345,22 @@ class MainActivity : ComponentActivity() {
                   )
                 },
               )
+            }
+            // The fingerprint lock covers the app instead of replacing it, so the open screen and its back stack
+            // are still there, untouched, after unlocking. The overlay swallows touches and Back while it is up.
+            if (state.isLockedByFingerprint) {
+              BackHandler(enabled = true) { }
+              Box(
+                modifier = Modifier
+                  .fillMaxSize()
+                  .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
+              ) {
+                SplashScreen(
+                  onFinished = {},
+                  locked = true,
+                  onUnlocked = { viewModel.unlockFingerprint() },
+                )
+              }
             }
           }
         }

@@ -651,7 +651,8 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
       if (!canEnterWorkspace && prefs.offlineModeActive) {
         runCatching { appPrefs.setOfflineMode(false) }
       }
-      val lockNeeded = prefs.fingerprintLockEnabled && canEnterWorkspace
+      val withinGrace = lastBackgroundedAtMs > 0L && System.currentTimeMillis() - lastBackgroundedAtMs in 0 until LOCK_GRACE_MS
+      val lockNeeded = prefs.fingerprintLockEnabled && canEnterWorkspace && !withinGrace
       val cachedRoles = if (canEnterWorkspace) {
         cached?.let { RolesHelper.toUserRoleSet(it.roles, it.legacy) } ?: setOf(UserRole.ADMIN)
       } else {
@@ -1007,6 +1008,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   }
 
   private var wasBackgroundedForLock: Boolean = false
+  private var backgroundedAtMs: Long = 0L
 
   /** Tap on an approval alert (web `openApprovalFromPush`). */
   fun openApprovalsFromPush() {
@@ -1162,6 +1164,37 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
   }
 
+  // ---- limited navigation memory (restore the open tab/detail screen after Android reclaims the app)
+  private val _pendingRestore = MutableStateFlow<String?>(null)
+  val pendingRestore: StateFlow<String?> = _pendingRestore.asStateFlow()
+  private var navMemoryOffered = false
+  private var lastBackgroundedAtMs = 0L
+
+  /** When the app was last sent to the background (persisted by the host), so a cold start inside the grace window skips the lock. */
+  fun offerLastBackgrounded(atMs: Long) {
+    lastBackgroundedAtMs = atMs
+  }
+
+  /** Offer a remembered location once per process; ignored on later calls (rotation keeps the live state). */
+  fun offerNavMemory(raw: String?) {
+    if (navMemoryOffered) return
+    navMemoryOffered = true
+    if (!raw.isNullOrBlank()) _pendingRestore.value = raw
+  }
+
+  /** Apply the queued location. Called by the shell once it is composed and the app is unlocked. */
+  fun applyPendingNavRestore() {
+    val raw = _pendingRestore.value ?: return
+    _pendingRestore.value = null
+    val st = _uiState.value
+    if (!st.isAuthenticated || st.showSplash || st.isLockedByFingerprint) return
+    when (val target = com.example.ui.navigation.NavMemory.decode(raw)) {
+      is com.example.ui.navigation.NavMemory.Target.Tab -> if (target.tab != st.activeTab || st.activeStandalone != null) selectTab(target.tab)
+      is com.example.ui.navigation.NavMemory.Target.Screen -> if (st.activeStandalone != target.screen) openStandalone(target.screen)
+      null -> Unit
+    }
+  }
+
   fun unlockFingerprint() {
     wasBackgroundedForLock = false
     _uiState.update { it.copy(isLockedByFingerprint = false) }
@@ -1183,10 +1216,16 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
     if (st.prefs.fingerprintLockEnabled) {
       wasBackgroundedForLock = true
+      backgroundedAtMs = System.currentTimeMillis()
     }
   }
 
   private var balancesRebuilt = false
+
+  private companion object NavLockConfig {
+    /** Time in the background that is forgiven before the fingerprint lock re-engages. */
+    const val LOCK_GRACE_MS: Long = 60_000L
+  }
 
   fun onAppResumed() {
     checkDateRollover()
@@ -1210,6 +1249,10 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
     if (wasBackgroundedForLock) {
       wasBackgroundedForLock = false
+      // Standard app-lock grace period: a quick switch to another app (or a screen-off blink) does not ask for the
+      // fingerprint again; only being away for LOCK_GRACE_MS or longer does.
+      val awayMs = System.currentTimeMillis() - backgroundedAtMs
+      if (awayMs < LOCK_GRACE_MS) return
       if (st.prefs.fingerprintLockEnabled && st.isAuthenticated && !st.showSplash && !st.isLockedByFingerprint) {
         _uiState.update { it.copy(isLockedByFingerprint = true) }
       }
