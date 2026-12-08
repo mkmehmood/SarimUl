@@ -480,13 +480,6 @@ fun FactoryTab(
             onClick = { showMaterialsBreakdown = !showMaterialsBreakdown },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
           ) {
-            Icon(
-              imageVector = if (showMaterialsBreakdown) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-              contentDescription = null,
-              tint = palette.cyan,
-              modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(4.dp))
             Text("MATERIALS BREAKDOWN (${state.rawMaterials.size})", color = palette.cyan, fontWeight = FontWeight.Bold)
           }
           AnimatedVisibility(visible = showMaterialsBreakdown) {

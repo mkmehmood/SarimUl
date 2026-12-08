@@ -254,11 +254,6 @@ fun SalesTab(
     // 1. New Sale / Collection / Rep Return Card
     item {
       SarimCard {
-        val formHeaderIcon = when {
-          mode == SalesMode.REP_RETURN -> Icons.AutoMirrored.Outlined.AssignmentReturn
-          isRepSelected -> Icons.Outlined.LocalShipping
-          else -> Icons.Outlined.PointOfSale
-        }
         val formHeaderAccent = when {
           mode == SalesMode.REP_RETURN -> palette.amber
           isRepSelected -> palette.cyan
@@ -273,39 +268,43 @@ fun SalesTab(
             mode == SalesMode.REP_RETURN -> "Edit Rep Return"
             else -> "Edit Sale"
           },
-          icon = formHeaderIcon,
           accent = formHeaderAccent,
-          trailing = if (editingSaleId != null) {
-            {
-              val origSale = state.sales.firstOrNull { it.id == editingSaleId }
-              val hasEdits = origSale == null ||
-                customerName.trim() != origSale.customerName ||
-                quantityText != origSale.quantityKg.toString() ||
-                (SarimFormat.parseSafeDouble(amountReceivedText) ?: 0.0) != displaySaleAmount(origSale) ||
-                (SarimFormat.parseSafeDouble(expiredQtyText) ?: 0.0) != origSale.expiredQtyKg ||
-                (SarimFormat.parseSafeDouble(repExpiredQtyText) ?: 0.0) != origSale.expiredQtyKg ||
-                (SarimFormat.parseSafeDouble(repReturnedQtyText) ?: 0.0) != origSale.returnedQtyKg
-              TextButton(
-                onClick = {
-                  viewModel.requestCancelEdit(hasEdits) {
-                    editingSaleId = null; selectedCustomerId = null; customerName = ""; newCustPhone = ""; quantityText = ""
-                    amountReceivedText = ""; expiredQtyText = ""; repExpiredQtyText = ""; repReturnedQtyText = ""
-                  }
-                },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("btn_cancel_edit_sale"),
-              ) { Text("Cancel Edit", color = palette.amber) }
-            }
-          } else null,
+          // New Sale (or the edit title) and the Sale / Collection toggle share one row.
+          trailing = {
+            SarimToggleGroup(
+              options = availableModes,
+              selected = if (mode in availableModes) mode else availableModes.first(),
+              labelOf = { it.label },
+              onSelect = { if (editingSaleId == null) mode = it },
+              modifier = Modifier.width(210.dp),
+              testTagPrefix = "sales_mode",
+            )
+          },
         )
 
+        if (editingSaleId != null) {
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            val origSale = state.sales.firstOrNull { it.id == editingSaleId }
+            val hasEdits = origSale == null ||
+              customerName.trim() != origSale.customerName ||
+              quantityText != origSale.quantityKg.toString() ||
+              (SarimFormat.parseSafeDouble(amountReceivedText) ?: 0.0) != displaySaleAmount(origSale) ||
+              (SarimFormat.parseSafeDouble(expiredQtyText) ?: 0.0) != origSale.expiredQtyKg ||
+              (SarimFormat.parseSafeDouble(repExpiredQtyText) ?: 0.0) != origSale.expiredQtyKg ||
+              (SarimFormat.parseSafeDouble(repReturnedQtyText) ?: 0.0) != origSale.returnedQtyKg
+            TextButton(
+              onClick = {
+                viewModel.requestCancelEdit(hasEdits) {
+                  editingSaleId = null; selectedCustomerId = null; customerName = ""; newCustPhone = ""; quantityText = ""
+                  amountReceivedText = ""; expiredQtyText = ""; repExpiredQtyText = ""; repReturnedQtyText = ""
+                }
+              },
+              modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("btn_cancel_edit_sale"),
+            ) { Text("Cancel Edit", color = palette.amber) }
+          }
+        }
+
         val lockRepReturnIdentity = editingSaleId != null && mode == SalesMode.REP_RETURN
-        SarimToggleGroup(
-          options = availableModes,
-          selected = if (mode in availableModes) mode else availableModes.first(),
-          labelOf = { it.label },
-          onSelect = { if (editingSaleId == null) mode = it },
-          testTagPrefix = "sales_mode",
-        )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
           Box(modifier = Modifier.weight(1f)) {
             SarimDatePickerField("Date", dateEpoch, onDateSelected = {

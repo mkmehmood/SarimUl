@@ -416,62 +416,22 @@ fun PaymentsTab(
         }
 
         SarimFieldLabel(if (editingTxId != null) "Transaction Type (Locked while editing)" else "Transaction Type")
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          val scheme = MaterialTheme.colorScheme
-          PayTxType.entries.forEach { t ->
-            val sel = t == txType
-            val lockedOut = typeLocked(t)
-            val c = when (t) {
+        SarimToggleGroup(
+          options = PayTxType.entries.toList(),
+          selected = txType,
+          labelOf = { it.title },
+          subLabelOf = { it.sub.takeIf { sub -> sub.isNotBlank() } },
+          colorOf = {
+            when (it) {
               PayTxType.EXPENSE -> palette.red
               PayTxType.PAYMENT_IN -> palette.green
               PayTxType.PAYMENT_OUT -> palette.amber
             }
-            val typeSource = remember { MutableInteractionSource() }
-            val (scale, corner) = rememberExpressivePress(typeSource, restCorner = 12.dp, pressedCorner = 8.dp, pressedScale = 0.97f)
-            val shape = RoundedCornerShape(corner)
-            Surface(
-              shape = shape,
-              color = if (sel) lerp(scheme.surfaceContainerHigh, c, 0.22f) else scheme.surfaceContainerHigh,
-              modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 56.dp)
-                .graphicsLayer { scaleX = scale; scaleY = scale }
-                .alpha(if (lockedOut) 0.4f else 1f)
-                .clip(shape)
-                .clickable(interactionSource = typeSource, indication = LocalIndication.current, enabled = !lockedOut) { txType = t }
-                .testTag("expense_type_${t.code.lowercase()}"),
-            ) {
-              Column(
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
-              ) {
-                val typeIcon = when (t) {
-                  PayTxType.EXPENSE -> Icons.Outlined.ReceiptLong
-                  PayTxType.PAYMENT_IN -> Icons.Outlined.ArrowDownward
-                  PayTxType.PAYMENT_OUT -> Icons.Outlined.ArrowUpward
-                }
-                Icon(
-                  imageVector = typeIcon,
-                  contentDescription = null,
-                  tint = if (sel) c else palette.textMuted,
-                  modifier = Modifier.size(16.dp),
-                )
-                Text(
-                  t.title,
-                  color = if (sel) c else palette.textMuted,
-                  fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                  fontSize = 12.5.sp,
-                  textAlign = TextAlign.Center,
-                  lineHeight = 15.sp,
-                )
-                if (t.sub.isNotBlank()) {
-                  Text("(${t.sub})", color = if (sel) c.copy(alpha = 0.85f) else palette.textMuted, fontSize = 10.5.sp, textAlign = TextAlign.Center)
-                }
-              }
-            }
-          }
-        }
+          },
+          enabledOf = { !typeLocked(it) },
+          onSelect = { txType = it },
+          testTagOf = { "expense_type_${it.code.lowercase()}" },
+        )
 
         // Web hides `#expense-ledger-wrap` for operating expenses.
         if (txType != PayTxType.EXPENSE) {

@@ -190,15 +190,7 @@ fun SarimSectionHeader(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    if (icon != null) {
-      SarimTonalIconBadge(
-        icon = icon,
-        accent = resolvedAccent,
-        size = 32.dp,
-        iconSize = 17.dp,
-        cornerRadius = 10.dp,
-      )
-    }
+    // Card titles are text only: [icon] is accepted for old call sites and not drawn.
     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -308,6 +300,10 @@ fun rememberExpressivePress(
   return scale to corner
 }
 
+/**
+ * The app's segmented toggle: one soft pill per option, the selected one tinted with its accent.
+ * Text only. [subLabelOf] adds a small second line, [enabledOf] greys out options that cannot be picked.
+ */
 @Composable
 fun <T> SarimToggleGroup(
   options: List<T>,
@@ -316,11 +312,15 @@ fun <T> SarimToggleGroup(
   onSelect: (T) -> Unit,
   modifier: Modifier = Modifier,
   colorOf: ((T) -> Color)? = null,
-  trailingIconOf: ((T) -> ImageVector?)? = null,
+  @Suppress("UNUSED_PARAMETER") trailingIconOf: ((T) -> ImageVector?)? = null,
+  subLabelOf: ((T) -> String?)? = null,
+  enabledOf: ((T) -> Boolean)? = null,
+  testTagOf: ((T) -> String)? = null,
   testTagPrefix: String = "toggle",
 ) {
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
+  val hasSubLabels = subLabelOf != null
   Surface(
     modifier = modifier.fillMaxWidth(),
     shape = RoundedCornerShape(28.dp),
@@ -332,8 +332,9 @@ fun <T> SarimToggleGroup(
     ) {
       options.forEach { opt ->
         val isSelected = opt == selected
+        val enabled = enabledOf?.invoke(opt) ?: true
         val accent = colorOf?.invoke(opt) ?: palette.green
-        val trailingIcon = trailingIconOf?.invoke(opt)
+        val sub = subLabelOf?.invoke(opt)
         val source = remember { MutableInteractionSource() }
         val (scale, corner) = rememberExpressivePress(source, restCorner = 24.dp, pressedCorner = 14.dp)
         val pillShape = RoundedCornerShape(corner)
@@ -342,11 +343,11 @@ fun <T> SarimToggleGroup(
         Surface(
           modifier = Modifier
             .weight(1f)
-            .defaultMinSize(minHeight = 48.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .defaultMinSize(minHeight = if (hasSubLabels) 60.dp else 48.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.4f }
             .clip(pillShape)
-            .testTag("${testTagPrefix}_${labelOf(opt).lowercase().replace(" ", "_")}")
-            .clickable(interactionSource = source, indication = LocalIndication.current) { onSelect(opt) },
+            .testTag(testTagOf?.invoke(opt) ?: "${testTagPrefix}_${labelOf(opt).lowercase().replace(" ", "_")}")
+            .clickable(interactionSource = source, indication = LocalIndication.current, enabled = enabled) { onSelect(opt) },
           shape = pillShape,
           color = pillColor,
         ) {
@@ -354,25 +355,24 @@ fun <T> SarimToggleGroup(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center,
           ) {
-            Row(
-              horizontalArrangement = Arrangement.spacedBy(4.dp),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
               Text(
                 text = labelOf(opt),
                 color = contentColor,
                 fontSize = 12.sp,
+                lineHeight = 15.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
+                maxLines = if (hasSubLabels) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
               )
-              if (trailingIcon != null) {
-                Icon(
-                  imageVector = trailingIcon,
-                  contentDescription = null,
-                  tint = contentColor,
-                  modifier = Modifier.size(14.dp),
+              if (!sub.isNullOrBlank()) {
+                Text(
+                  text = sub,
+                  color = if (isSelected) contentColor.copy(alpha = 0.85f) else palette.textMuted,
+                  fontSize = 10.5.sp,
+                  maxLines = 1,
+                  textAlign = TextAlign.Center,
                 )
               }
             }
@@ -884,10 +884,6 @@ fun SarimPrimaryButton(
       horizontalArrangement = Arrangement.Center,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      if (icon != null) {
-        Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-      }
       Text(
         text = text,
         color = contentColor,
@@ -927,10 +923,6 @@ fun SarimSecondaryButton(
       horizontalArrangement = Arrangement.Center,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      if (icon != null) {
-        Icon(icon, contentDescription = null, tint = scheme.onSecondaryContainer, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-      }
       Text(text, color = scheme.onSecondaryContainer, fontSize = SarimButtonDefaults.TextSize, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
   }
@@ -966,10 +958,6 @@ fun SarimDangerButton(
       horizontalArrangement = Arrangement.Center,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      if (icon != null) {
-        Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-      }
       Text(text, color = content, fontSize = SarimButtonDefaults.TextSize, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
   }

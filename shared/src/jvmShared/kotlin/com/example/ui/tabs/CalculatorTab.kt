@@ -788,13 +788,6 @@ fun CalculatorTab(
             onClick = { showExpensesBreakdown = !showExpensesBreakdown },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
           ) {
-            Icon(
-              imageVector = if (showExpensesBreakdown) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-              contentDescription = null,
-              tint = palette.cyan,
-              modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(4.dp))
             Text(if (showExpensesBreakdown) "Hide Expenses breakdown" else "Expenses breakdown", color = palette.cyan, fontWeight = FontWeight.Bold)
           }
           AnimatedVisibility(visible = showExpensesBreakdown) {
@@ -822,13 +815,6 @@ fun CalculatorTab(
             onClick = { showCommissionBreakdown = !showCommissionBreakdown },
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
           ) {
-            Icon(
-              imageVector = if (showCommissionBreakdown) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-              contentDescription = null,
-              tint = palette.green,
-              modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(4.dp))
             Text(if (showCommissionBreakdown) "Hide Commission breakdown" else "Commission breakdown", color = palette.green, fontWeight = FontWeight.Bold)
           }
           AnimatedVisibility(visible = showCommissionBreakdown) {
