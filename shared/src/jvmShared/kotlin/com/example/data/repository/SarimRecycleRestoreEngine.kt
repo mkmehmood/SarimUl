@@ -482,6 +482,9 @@ class SarimRecycleRestoreEngine(
         "SALE" -> {
           val s = allSalesPre.firstOrNull { it.id == id } ?: continue
           ensureNotExpired(s.isDeleted, s.deletedAt, s.updatedAt)
+          if ((s.mode == "COLLECTION" || s.isCollection) && !s.isRepReturn) {
+            SarimLinkEngine.getCollectionReapplyIssue(s, allSalesPre, restoringSaleIds)?.let { throw IllegalStateException(it) }
+          }
           if ((s.mode == "COLLECTION" || s.isCollection) && !s.relatedSaleId.isNullOrBlank() &&
             JsonCodecs.decodeAllocations(s.allocationsJson).isEmpty() && s.relatedSaleId !in restoringSaleIds
           ) {
@@ -728,18 +731,43 @@ class SarimRecycleRestoreEngine(
     }
 
     if (sale.mode == "COLLECTION" || sale.isCollection) {
-      // Balance only: a restored collection is plain money received against the customer's balance. It is never
-      // re-applied to individual credit sales; anything it used to allocate goes back into its own cash.
       val origAllocs = JsonCodecs.decodeAllocations(sale.allocationsJson)
       if (origAllocs.isNotEmpty()) {
-        val cashCollected = sale.collectedAmount.takeIf { it > 0.0 } ?: sale.amountReceived
-        finalSale = finalSale.copy(
-          allocationsJson = "[]",
-          totalValue = cashCollected,
-          profit = cashCollected,
-          expiredAllocated = 0.0,
-        )
-        dao.upsertSale(finalSale)
+        val activeSalesMap = dao.getAllSales().filter { !it.isDeleted }.associateBy { it.id }
+        val validAllocs = mutableListOf<JsonCodecs.AllocationItem>()
+        origAllocs.forEach { alloc ->
+          val parent = activeSalesMap[alloc.saleId]
+          if (parent != null && (parent.mode == "OLD_DEBT" || parent.transactionType == "OLD_DEBT" || (parent.mode == "SALE" && parent.paymentType == "CREDIT"))) {
+            val parentAllocs = JsonCodecs.decodeCollectionAllocs(parent.collectionAllocsJson).toMutableList()
+            if (parentAllocs.none { it.cid == sale.id }) {
+              val newPartial = SarimLinkEngine.round2((parent.partialPaymentReceived + alloc.amount).coerceAtMost(parent.totalValue))
+              val full = newPartial >= parent.totalValue - 0.01
+              parentAllocs += JsonCodecs.CollectionAllocItem(cid = sale.id, amount = alloc.amount, full = full)
+              val updParent = parent.copy(
+                partialPaymentReceived = newPartial,
+                creditReceived = full,
+                collectionAllocsJson = JsonCodecs.encodeCollectionAllocs(parentAllocs),
+                syncPending = true,
+                updatedAt = now,
+              )
+              dao.upsertSale(updParent)
+              enqueueOutboxSet(saleCol, updParent.id, SarimWebSchema.saleToMap(updParent), now)
+            }
+            validAllocs += alloc
+          }
+        }
+        if (validAllocs.size != origAllocs.size) {
+          val cashCollected = sale.collectedAmount.takeIf { it > 0.0 } ?: sale.amountReceived
+          val totalAlloc = validAllocs.sumOf { it.amount }
+          val cashPaid = minOf(cashCollected, totalAlloc)
+          val cashLeft = SarimLinkEngine.round2((cashCollected - cashPaid).coerceAtLeast(0.0))
+          finalSale = finalSale.copy(
+            allocationsJson = JsonCodecs.encodeAllocations(validAllocs),
+            totalValue = if (validAllocs.isNotEmpty()) cashLeft else cashCollected,
+            expiredAllocated = SarimLinkEngine.round2((totalAlloc - cashPaid).coerceAtLeast(0.0)),
+          )
+          dao.upsertSale(finalSale)
+        }
       }
       if (sale.expiredQtyKg > 0.0 && !sale.isRepReturn) {
         dao.getAllRawMaterials().firstOrNull { !it.isDeleted && it.name.equals("CHORA", ignoreCase = true) }?.let { chora ->
