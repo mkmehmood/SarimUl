@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.util.FeedbackKind
+import com.example.util.FeedbackTone
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -315,6 +317,7 @@ fun <T> SarimToggleGroup(
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
   val hasSubLabels = subLabelOf != null
+  val feedback = LocalSarimFeedback.current
   Surface(
     modifier = modifier.fillMaxWidth(),
     shape = RoundedCornerShape(28.dp),
@@ -341,7 +344,10 @@ fun <T> SarimToggleGroup(
             .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.4f }
             .clip(pillShape)
             .testTag(testTagOf?.invoke(opt) ?: "${testTagPrefix}_${labelOf(opt).lowercase().replace(" ", "_")}")
-            .clickable(interactionSource = source, indication = LocalIndication.current, enabled = enabled) { onSelect(opt) },
+            .clickable(interactionSource = source, indication = LocalIndication.current, enabled = enabled) {
+              if (!isSelected) feedback(FeedbackKind.SELECT, FeedbackTone.PRIMARY)
+              onSelect(opt)
+            },
           shape = pillShape,
           color = pillColor,
         ) {
@@ -853,6 +859,8 @@ fun SarimPrimaryButton(
   testTag: String = "primary_button",
 ) {
   val scheme = MaterialTheme.colorScheme
+  val feedback = LocalSarimFeedback.current
+  val click = { feedback(FeedbackKind.TAP, FeedbackTone.PRIMARY); onClick() }
   val source = remember { MutableInteractionSource() }
   val (scale, corner) = rememberExpressivePress(source, restCorner = SarimButtonDefaults.CornerRadius, pressedCorner = 12.dp)
   val shape = RoundedCornerShape(corner)
@@ -869,7 +877,7 @@ fun SarimPrimaryButton(
         interactionSource = source,
         indication = LocalIndication.current,
         enabled = enabled,
-        onClick = onClick,
+        onClick = click,
       ),
     contentAlignment = Alignment.Center,
   ) {
@@ -899,6 +907,8 @@ fun SarimSecondaryButton(
   testTag: String = "secondary_button",
 ) {
   val scheme = MaterialTheme.colorScheme
+  val feedback = LocalSarimFeedback.current
+  val click = { feedback(FeedbackKind.TAP, FeedbackTone.PRIMARY); onClick() }
   val source = remember { MutableInteractionSource() }
   val (scale, corner) = rememberExpressivePress(source, restCorner = SarimButtonDefaults.CornerRadius, pressedCorner = 12.dp)
   val shape = RoundedCornerShape(corner)
@@ -909,7 +919,7 @@ fun SarimSecondaryButton(
       .clip(shape)
       .background(scheme.secondaryContainer, shape)
       .testTag(testTag)
-      .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick),
+      .clickable(interactionSource = source, indication = LocalIndication.current, onClick = click),
     contentAlignment = Alignment.Center,
   ) {
     Row(
@@ -933,6 +943,8 @@ fun SarimDangerButton(
 ) {
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
+  val feedback = LocalSarimFeedback.current
+  val click = { feedback(FeedbackKind.TAP, FeedbackTone.DANGER); onClick() }
   val source = remember { MutableInteractionSource() }
   val (scale, corner) = rememberExpressivePress(source, restCorner = SarimButtonDefaults.CornerRadius, pressedCorner = 12.dp)
   val shape = RoundedCornerShape(corner)
@@ -944,7 +956,7 @@ fun SarimDangerButton(
       .clip(shape)
       .background(if (enabled) palette.red.copy(alpha = 0.18f) else scheme.onSurface.copy(alpha = 0.08f), shape)
       .testTag(testTag)
-      .clickable(interactionSource = source, indication = LocalIndication.current, enabled = enabled, onClick = onClick),
+      .clickable(interactionSource = source, indication = LocalIndication.current, enabled = enabled, onClick = click),
     contentAlignment = Alignment.Center,
   ) {
     Row(
@@ -1079,20 +1091,24 @@ fun SarimCheckboxRow(
   testTag: String = "checkbox_row",
 ) {
   val palette = LocalSarimPalette.current
+  val feedback = LocalSarimFeedback.current
   Row(
     modifier = modifier
       .fillMaxWidth()
       .defaultMinSize(minHeight = 48.dp)
       .clip(RoundedCornerShape(14.dp))
       .testTag(testTag)
-      .clickable(enabled = enabled) { onCheckedChange(!checked) }
+      .clickable(enabled = enabled) {
+        feedback(if (checked) FeedbackKind.TOGGLE_OFF else FeedbackKind.TOGGLE_ON, FeedbackTone.PRIMARY)
+        onCheckedChange(!checked)
+      }
       .padding(vertical = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     Checkbox(
       checked = checked,
-      onCheckedChange = if (enabled) onCheckedChange else null,
+      onCheckedChange = if (enabled) { v -> feedback(if (v) FeedbackKind.TOGGLE_ON else FeedbackKind.TOGGLE_OFF, FeedbackTone.PRIMARY); onCheckedChange(v) } else null,
       enabled = enabled,
       colors = CheckboxDefaults.colors(
         checkedColor = palette.green,

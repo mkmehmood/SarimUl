@@ -33,6 +33,8 @@ interface SarimPlatform {
   val isApproximateLocation: Boolean get() = false
   fun tapFeedback()
   fun updateFeedbackSettings(haptic: HapticIntensity, sound: SoundIntensity)
+  /** Web `dialogFeedback(kind, tone)`: the vibration and sound for what just happened. Defaults to a plain tap. */
+  fun feedback(kind: com.example.util.FeedbackKind, tone: com.example.util.FeedbackTone = com.example.util.FeedbackTone.PRIMARY) { tapFeedback() }
   fun release()
   fun getFlag(key: String, default: Boolean): Boolean
   fun setFlag(key: String, value: Boolean)

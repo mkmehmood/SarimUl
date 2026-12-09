@@ -311,6 +311,9 @@ class MainActivity : ComponentActivity() {
         androidx.compose.foundation.LocalOverscrollFactory provides null,
       ) {
       SarimTheme(themeMode = state.prefs.themeMode, photoRenderer = com.example.ui.components.CoilPhotoRenderer) {
+        androidx.compose.runtime.CompositionLocalProvider(
+          com.example.ui.components.LocalSarimFeedback provides { kind, tone -> viewModel.platform.feedback(kind, tone) },
+        ) {
         when {
           // Cold start: the splash. (When the lock is on it hands over to the lock overlay below.)
           state.showSplash -> {
@@ -389,6 +392,7 @@ class MainActivity : ComponentActivity() {
             initialIndex = state.photoViewerIndex,
             onClose = { viewModel.closePhotoViewer() },
           )
+        }
         }
       }
       }

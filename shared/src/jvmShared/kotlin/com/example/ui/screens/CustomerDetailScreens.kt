@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import com.example.ui.components.LocalSarimFeedback
+import com.example.util.FeedbackTone
+import com.example.util.FeedbackKind
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -551,7 +554,8 @@ fun CustomerDetailsScreen(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Text("Add to Daily Ledger", color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Switch(checked = moAddToLedger, onCheckedChange = { moAddToLedger = it })
+            val feedback = LocalSarimFeedback.current
+            Switch(checked = moAddToLedger, onCheckedChange = { feedback(if (it) FeedbackKind.TOGGLE_ON else FeedbackKind.TOGGLE_OFF, FeedbackTone.PRIMARY); moAddToLedger = it })
           }
           Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SarimSecondaryButton("Cancel", onClick = { showMoneyOutDialog = false }, modifier = Modifier.weight(1f))

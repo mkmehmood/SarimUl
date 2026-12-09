@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import com.example.util.SarimFeedbackSpecs
+import com.example.util.FeedbackTone
+import com.example.util.FeedbackKind
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -367,7 +370,12 @@ fun GlassAlertDialog(
   var passwordError by remember { mutableStateOf<String?>(null) }
   var boxChecked by remember { mutableStateOf(request.checkbox?.checked ?: false) }
 
+  val feedback = LocalSarimFeedback.current
+  val cue = SarimFeedbackSpecs.tone(tone)
+  // Web `dialogFeedback('open', tone)` when a dialog appears.
+  LaunchedEffect(request) { feedback(FeedbackKind.OPEN, cue) }
   val cancel = {
+    feedback(FeedbackKind.CANCEL, FeedbackTone.PRIMARY)
     request.onCancel()
     onDismiss()
   }
@@ -417,7 +425,9 @@ fun GlassAlertDialog(
             onClick = {
               if (request.requirePassword && passwordText.isEmpty()) {
                 passwordError = "Please enter your password."
+                feedback(FeedbackKind.REJECT, FeedbackTone.PRIMARY)
               } else {
+                feedback(FeedbackKind.CONFIRM, cue)
                 request.checkbox?.onChanged?.invoke(boxChecked)
                 request.onConfirm(passwordText)
                 onDismiss()
@@ -441,6 +451,7 @@ fun GlassAlertDialog(
                 .defaultMinSize(minHeight = 52.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .clickable {
+                  feedback(FeedbackKind.SELECT, FeedbackTone.PRIMARY)
                   request.onChoiceSelected(choice.id)
                   onDismiss()
                 },

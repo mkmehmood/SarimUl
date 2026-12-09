@@ -98,6 +98,7 @@ class AndroidSarimPlatform(private val app: Application) : SarimPlatform {
   override suspend fun currentLocationOrNull(): Pair<Double, Double>? = LocationHelper.getCurrentLocationOrNull(app)
   override fun tapFeedback() { feedback.performTapFeedback() }
   override fun updateFeedbackSettings(haptic: HapticIntensity, sound: SoundIntensity) { feedback.updateSettings(haptic, sound) }
+  override fun feedback(kind: com.example.util.FeedbackKind, tone: com.example.util.FeedbackTone) { feedback.perform(kind, tone) }
   override fun release() { feedback.release() }
   override fun getFlag(key: String, default: Boolean): Boolean = sharePrefs.getBoolean(key, default)
   override fun setFlag(key: String, value: Boolean) { sharePrefs.edit().putBoolean(key, value).apply() }

@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import com.example.ui.components.LocalSarimFeedback
+import com.example.util.FeedbackTone
+import com.example.util.FeedbackKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -669,11 +672,13 @@ fun StoreManagerScreen(
           val isDefaultStore = com.example.util.DefaultStore.resolve(stores, state.defaultStoreKey)?.storeKey == st.storeKey
           Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("DEFAULT", color = if (isDefaultStore) palette.green else palette.textMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            val feedback = LocalSarimFeedback.current
             Switch(
               checked = isDefaultStore,
               modifier = Modifier.scale(0.75f).testTag("store_default_switch_${st.storeKey}"),
               onCheckedChange = { on ->
                 if (on && !isDefaultStore) {
+                  feedback(FeedbackKind.TOGGLE_ON, FeedbackTone.PRIMARY)
                   viewModel.launchSafely(errorTitle = "Set Default Store Failed", successMessage = "${st.name} is now the default store") {
                     viewModel.repository.setDefaultStore(st.storeKey)
                   }
