@@ -2347,6 +2347,75 @@ object SarimLinkEngine {
     )
   }
 
+  /**
+   * One-time Sales-tab clean-up: removes every link between a Sales-tab (admin) credit sale and a collection.
+   *  - the collection keeps its cash and simply becomes unapplied customer credit (its allocation list is emptied),
+   *  - the credit sale drops its `collectionAllocs`, takes the collection payment off `partialPaymentReceived`
+   *    and is owed again, so the customer's net balance does not change.
+   * Calculator rep links are never touched: `usedInCalcId`, `repName` and the settlement `linkedSalesIds` stay as they
+   * are, and a sale settled through them keeps its "credit received" state (rep link credit -> paid is left alone).
+   * Rep-tab records are out of scope. Running it again finds nothing to change.
+   */
+  fun planSalesCollectionLinkRemoval(
+    sales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity> = emptyList(),
+    now: Long = System.currentTimeMillis(),
+  ): LinkRepairResult {
+    val active = sales.filter { !it.isDeleted && !it.isRepSale }
+    val calcSettledIds = reconciledAdminSalesIds(settlements)
+    val updated = linkedMapOf<String, SaleTransactionEntity>()
+    var collectionsFixed = 0
+    var parentsFixed = 0
+
+    fun isCollection(t: SaleTransactionEntity) = t.mode == "COLLECTION" || t.isCollection
+    fun isCreditTarget(p: SaleTransactionEntity) =
+      p.mode == "OLD_DEBT" || p.transactionType == "OLD_DEBT" || (p.mode == "SALE" && p.paymentType == "CREDIT")
+
+    active.filter { isCollection(it) }.forEach { col ->
+      val allocs = JsonCodecs.decodeAllocations(col.allocationsJson)
+      if (allocs.isEmpty()) return@forEach
+      val cash = col.collectedAmount.takeIf { it > 0.0 }
+        ?: col.amountReceived.takeIf { it > 0.0 }
+        ?: round2(col.totalValue + allocs.sumOf { it.amount })
+      updated[col.id] = col.copy(
+        allocationsJson = "[]",
+        collectedAmount = cash,
+        totalValue = cash,
+        profit = cash,
+        expiredAllocated = 0.0,
+        syncPending = true,
+        updatedAt = now,
+      )
+      collectionsFixed++
+    }
+
+    active.filter { !isCollection(it) }.forEach { sale ->
+      val links = JsonCodecs.decodeCollectionAllocs(sale.collectionAllocsJson)
+      if (links.isEmpty()) return@forEach
+      if (!isCreditTarget(sale)) {
+        updated[sale.id] = sale.copy(collectionAllocsJson = "[]", syncPending = true, updatedAt = now)
+        parentsFixed++
+        return@forEach
+      }
+      val calcLinked = !sale.usedInCalcId.isNullOrBlank() || sale.id in calcSettledIds
+      val removed = round2(links.sumOf { it.amount })
+      val hadFull = links.any { it.full }
+      val reopen = hadFull && !calcLinked
+      updated[sale.id] = sale.copy(
+        collectionAllocsJson = "[]",
+        partialPaymentReceived = round2((sale.partialPaymentReceived - removed).coerceAtLeast(0.0)),
+        creditReceived = if (reopen) false else sale.creditReceived,
+        creditReceivedManually = if (reopen) false else sale.creditReceivedManually,
+        creditReceivedDate = if (reopen) null else sale.creditReceivedDate,
+        creditReceivedTime = if (reopen) null else sale.creditReceivedTime,
+        syncPending = true,
+        updatedAt = now,
+      )
+      parentsFixed++
+    }
+    return LinkRepairResult(updated.values.toList(), collectionsFixed, parentsFixed)
+  }
+
   /** Dependency rank for Recycle Bin recovery (parents before dependents). */
   fun restoreSortOrder(entityType: String, isCollectionSale: Boolean = false): Int = when (entityType) {
     "STORE", "CUSTOMER", "ENTITY", "MATERIAL", "FORMULA" -> 0

@@ -1227,6 +1227,15 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     const val LOCK_GRACE_MS: Long = 60_000L
   }
 
+  /** Once-per-session repairs: the one-time Sales-tab collection-link migration, then the balance rebuild. */
+  private suspend fun runStartupRepairs() {
+    runCatching {
+      val unlinked = repository.migrateSalesCollectionLinksOnce()
+      if (unlinked > 0) postStatus("Sales tab updated: removed $unlinked old collection link${if (unlinked == 1) "" else "s"} from credit sales")
+    }
+    runCatching { repository.rebuildCustomerBalances() }
+  }
+
   fun onAppResumed() {
     checkDateRollover()
     val onlineNow = isNetworkConnected()
@@ -1239,7 +1248,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     val st0 = _uiState.value
     if (!balancesRebuilt && st0.isAuthenticated && !st0.showSplash) {
       balancesRebuilt = true
-      viewModelScope.launch { runCatching { repository.rebuildCustomerBalances() } }
+      viewModelScope.launch { runStartupRepairs() }
     }
     val suppressed = com.example.util.AppLockGuard.consumeIfSuppressed()
     val st = _uiState.value
@@ -2260,7 +2269,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         val st = _uiState.value
         if (!balancesRebuilt && st.isAuthenticated && !st.showSplash && !st.isSyncing) {
           balancesRebuilt = true
-          runCatching { repository.rebuildCustomerBalances() }
+          runStartupRepairs()
         }
       }
     }
