@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.backup.CloseYearModule
 import com.example.data.backup.CloseYearResult
 import com.example.data.backup.CloseYearSummary
+import com.example.viewmodel.CloseYearLiveRow
 import com.example.data.local.AppAccountEntity
 import com.example.data.local.JsonCodecs
 import com.example.data.model.RolesHelper
@@ -843,6 +844,10 @@ fun CloseFinancialYearScreen(
           trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
         Text("Please keep the app open until this finishes.", color = palette.textMuted, fontSize = 11.5.sp)
+        summary?.modules?.let { modules ->
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+          modules.forEach { m -> CloseYearLiveModuleRow(m, cy.liveRows[m.collection]) }
+        }
       }
     }
 
@@ -979,6 +984,29 @@ private fun CloseYearModuleRow(m: CloseYearModule, compacted: Int?) {
       m.details.forEach { (label, value) ->
         Text("$label: $value", color = palette.textMuted, fontSize = 11.5.sp)
       }
+    }
+  }
+}
+
+/** One module while the close runs (web `liveUpdate`): waiting, then the merged result as soon as it is done. */
+@Composable
+private fun CloseYearLiveModuleRow(m: CloseYearModule, done: CloseYearLiveRow?) {
+  val palette = LocalSarimPalette.current
+  Column(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+      Text(m.label, color = if (m.hasData) palette.textPrimary else palette.textMuted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+      when {
+        done != null -> SarimChip("${done.merged} merged", palette.green)
+        !m.hasData -> SarimChip("skipped", palette.textMuted)
+        else -> SarimChip("waiting", palette.amber)
+      }
+    }
+    if (done != null) {
+      Text(
+        "${m.recordCount} records → ${done.merged} opening-balance record${if (done.merged == 1) "" else "s"} · ${m.mergeNote}",
+        color = palette.cyan,
+        fontSize = 11.5.sp,
+      )
     }
   }
 }

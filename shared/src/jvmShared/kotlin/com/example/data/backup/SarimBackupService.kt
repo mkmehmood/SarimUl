@@ -1,5 +1,6 @@
 package com.example.data.backup
 
+import kotlinx.coroutines.CancellationException
 import com.example.data.local.DeletionTombstoneEntity
 import com.example.data.local.JsonCodecs
 import com.example.data.local.KvStoreEntity
@@ -459,12 +460,24 @@ class SarimBackupService(
     online: Boolean,
     onStage: (String, Float) -> Unit,
     onBackupReady: suspend (ByteArray) -> Unit = {},
+    /** Web "Backup Failed": asked when the encrypted file could not be made; true carries on without it. */
+    onBackupFailed: suspend (Throwable) -> Boolean = { false },
+    /** Web `liveUpdate`: called as each collection is finished, with its new merged and removed record counts. */
+    onModuleDone: (collection: String, merged: Int, removed: Int) -> Unit = { _, _, _ -> },
   ): CloseYearResult {
     onStage("Creating encrypted year-end backup…", 0.05f)
     val snapshotRoot = buildBackupRoot(email, uid, yearClose = true)
-    val backupFile = encrypt(snapshotRoot, email, password, uid)
+    val backupFile = try {
+      encrypt(snapshotRoot, email, password, uid)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      // The data has not been touched yet, so aborting is free. Only go on if the person says so.
+      if (!onBackupFailed(e)) throw IllegalStateException("The backup could not be created, so nothing was changed.", e)
+      ByteArray(0)
+    }
     // Hand the file over before anything is changed, so it exists even if the app is killed mid-close.
-    onBackupReady(backupFile)
+    if (backupFile.isNotEmpty()) onBackupReady(backupFile)
     val snapshotJson = snapshotRoot.toString()
 
     onStage("Calculating opening balances…", 0.25f)
@@ -502,6 +515,14 @@ class SarimBackupService(
       throw IllegalStateException("Close year failed and your data was restored: ${e.message}", e)
     }
 
+    if (!online) {
+      // Offline: the merge is saved on this device and waits to sync, so every collection is done as far as the person can see.
+      for (col in YearCloseMerge.COLLECTIONS) {
+        val removed = outcome.removedIds[col].orEmpty().size
+        val merged = outcome.newMerged[col].orEmpty().size
+        if (removed > 0 || merged > 0) onModuleDone(col, merged, removed)
+      }
+    }
     if (online) {
       onStage("Updating the cloud…", 0.7f)
       val committed = mutableListOf<String>()
@@ -513,6 +534,7 @@ class SarimBackupService(
         val res = syncManager.commitCollectionChanges(col, removed, writes)
         if (res.isFailure) { failure = res.exceptionOrNull(); break }
         committed += col
+        onModuleDone(col, writes.size, removed.size)
       }
       if (failure != null) {
         // Undo: put the original documents back in the cloud and the original data on the device.

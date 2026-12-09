@@ -1697,6 +1697,8 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     onStage: (String, Float) -> Unit,
     onBackupReady: suspend (ByteArray) -> Unit,
     onCloudWarning: () -> Unit = {},
+    onBackupFailed: suspend (Throwable) -> Boolean = { false },
+    onModuleDone: (String, Int, Int) -> Unit = { _, _, _ -> },
   ): CloseYearResult {
     val (email, uid) = backupIdentity()
     val online = cloudAvailable()
@@ -1715,7 +1717,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     } else {
       onCloudWarning()
     }
-    val result = backupService.closeFinancialYear(email, password, uid, online, onStage, onBackupReady)
+    val result = backupService.closeFinancialYear(email, password, uid, online, onStage, onBackupReady, onBackupFailed, onModuleDone)
     if (online) {
       // Web: "Failed to write cross-device signal (non-fatal)". The data is already closed, so never report a failure here.
       try {
@@ -1733,6 +1735,27 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   private val closeYearRunning = java.util.concurrent.atomic.AtomicBoolean(false)
   private val _closeYear = MutableStateFlow(CloseYearUiState())
   val closeYear: StateFlow<CloseYearUiState> = _closeYear.asStateFlow()
+
+  /**
+   * Web "Backup Failed" confirm: the encrypted backup could not be made. Nothing has changed yet, so the safe
+   * answer (also used if the dialog is dismissed or left unanswered for two minutes) is to abort.
+   */
+  private suspend fun confirmCloseWithoutBackup(error: Throwable): Boolean {
+    _closeYear.value = _closeYear.value.copy(stage = "Backup could not be completed", progress = 0.05f)
+    val answer = kotlinx.coroutines.CompletableDeferred<Boolean>()
+    showDialog(
+      AppDialogRequest(
+        title = "Backup Failed",
+        body = "Backup could not be completed (${error.localizedMessage ?: "unknown error"}).\n\nDo you want to proceed with closing the financial year anyway?\n\n⚠ This is irreversible — proceed only if you have an existing backup.",
+        tone = DialogTone.PERMANENT,
+        confirmLabel = "Proceed Anyway",
+        cancelLabel = "Abort",
+        onConfirm = { answer.complete(true) },
+        onCancel = { answer.complete(false) },
+      ),
+    )
+    return kotlinx.coroutines.withTimeoutOrNull(120_000L) { answer.await() } ?: false
+  }
 
   /** Web `generateCloseYearSummary`: the per-module compaction preview. */
   suspend fun previewCloseYear(): com.example.data.backup.CloseYearSummary = backupService.previewCloseYear()
@@ -1768,6 +1791,10 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           password = password,
           onCloudWarning = { cloudSyncIncomplete = true },
           onStage = { text, p -> _closeYear.value = _closeYear.value.copy(stage = text, progress = p) },
+          onBackupFailed = { err -> confirmCloseWithoutBackup(err) },
+          onModuleDone = { collection, merged, removed ->
+            _closeYear.value = _closeYear.value.copy(liveRows = _closeYear.value.liveRows + (collection to CloseYearLiveRow(merged, removed)))
+          },
           onBackupReady = { bytes ->
             val now = System.currentTimeMillis()
             val name = "NaswarDealers_YearClose_${SarimFormat.dateInput(now)}_${now % 100000}.gznd"
