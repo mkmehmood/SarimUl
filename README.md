@@ -111,3 +111,22 @@ The desktop packaging jobs bundle `app/google-services.json` (restored from the 
 Phones only accept an update signed with the same key as the installed app. If the installed apps were signed with `debug.keystore`, keep `DEBUG_KEYSTORE_BASE64` and leave the `RELEASE_*` secrets unset until you are ready for everyone to reinstall once.
 
 **Updater behaviour on a weak connection** (`AppUpdater`): the download resumes from the bytes already saved (HTTP Range, tied to the exact release so parts are never mixed), retries by itself with a 1-2-4-8-16-20 s pause, and shows "Connection lost, trying again". The GitHub checks use ETags so repeat checks cost almost no data or rate limit. A verified installer stays cached until the new version is running, and is offered again when offline. Before installing, the APK is opened with the package manager (right app, not older), and after the user allows "install unknown apps" the install continues by itself.
+
+## Icons (Solar, fully outlined)
+
+Every in-app icon is the [Solar Icon Set](https://www.figma.com/community/file/1166831539721848736) by 480 Design
+(CC BY 4.0, credited in Settings) in its *linear* style: pure outlines, no filled shapes, no soft second tone, at
+Solar's native 1.5 stroke on a 24-unit grid. They are generated into `shared/.../ui/components/SolarIcons.kt`.
+`SolarIcons.Menu` is the sidebar hamburger: three round-capped lines, large / small / medium.
+
+Use them like Material icons: `Icon(SolarIcons.Search, contentDescription = null, tint = ...)`. They are plain
+`ImageVector`s tinted by `tint`, so they follow the theme and dark mode. Selected and unselected states use the same
+outline; the highlight comes from the colour and the pill behind it.
+
+To change or add an icon, edit `scripts/solar_icon_map.py` (name table, direction-sensitive icons that mirror in
+right-to-left layouts, `STROKE_SCALE` for a heavier line) and regenerate:
+
+    npm pack @iconify-json/solar && tar xzf iconify-json-solar-*.tgz
+    python3 scripts/port_solar_icons.py package/icons.json
+
+The launcher icon (`mipmap-*`, `brand_logo`) is the business logo and is not part of this set.

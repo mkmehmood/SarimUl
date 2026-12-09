@@ -9,28 +9,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.Calculate
-import androidx.compose.material.icons.filled.Factory
-import androidx.compose.material.icons.filled.LocalShipping
-import androidx.compose.material.icons.filled.PointOfSale
-import androidx.compose.material.icons.filled.PrecisionManufacturing
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.Analytics
-import androidx.compose.material.icons.outlined.Calculate
-import androidx.compose.material.icons.outlined.Factory
-import androidx.compose.material.icons.outlined.LocalShipping
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.PointOfSale
-import androidx.compose.material.icons.outlined.PrecisionManufacturing
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -50,6 +28,7 @@ import com.example.ui.components.SarimPlatformUiHooks
 import com.example.ui.components.SarimToastHost
 import com.example.ui.components.SarimToastLogic
 import com.example.ui.components.ShimmerHeading
+import com.example.ui.components.SolarIcons
 import com.example.ui.navigation.SarimNavAction
 import com.example.ui.navigation.SarimNavHost
 import com.example.ui.navigation.SarimRoute
@@ -210,7 +189,7 @@ fun AppShell(
                     onClick = { viewModel.closeStandalone() },
                     modifier = Modifier.size(48.dp).testTag("header_back_btn"),
                   ) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Navigate back", tint = palette.textPrimary)
+                    Icon(SolarIcons.ArrowBack, contentDescription = "Navigate back", tint = palette.textPrimary)
                   }
                 }
 
@@ -242,7 +221,7 @@ fun AppShell(
                     onClick = { viewModel.syncDataNow() },
                     modifier = Modifier.size(48.dp).testTag("header_sync_btn"),
                   ) {
-                    Icon(Icons.Outlined.Sync, contentDescription = "Sync pending data", tint = palette.green)
+                    Icon(SolarIcons.Sync, contentDescription = "Sync pending data", tint = palette.green)
                   }
                 }
 
@@ -251,7 +230,7 @@ fun AppShell(
                   modifier = Modifier.size(48.dp).testTag("header_theme_toggle"),
                 ) {
                   Icon(
-                    Icons.Outlined.Palette,
+                    SolarIcons.Palette,
                     contentDescription = "Cycle color theme (${state.prefs.themeMode.name.lowercase()})",
                     tint = palette.textMuted,
                   )
@@ -263,7 +242,7 @@ fun AppShell(
                 ) {
                   val onSettings = currentRoute == SarimRoute.Settings.route
                   Icon(
-                    if (onSettings) Icons.Filled.Settings else Icons.Outlined.Settings,
+                    SolarIcons.Settings,
                     contentDescription = "Open settings",
                     tint = if (onSettings) palette.green else palette.textMuted,
                   )
@@ -303,7 +282,7 @@ fun AppShell(
                       .size(48.dp)
                       .testTag("header_sync_btn"),
                   ) {
-                    Icon(Icons.Outlined.Sync, contentDescription = "Sync pending data", tint = palette.green)
+                    Icon(SolarIcons.Sync, contentDescription = "Sync pending data", tint = palette.green)
                   }
                 }
               }
@@ -324,7 +303,7 @@ fun AppShell(
                     modifier = Modifier.size(48.dp).testTag("header_back_btn"),
                   ) {
                     Icon(
-                      imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                      imageVector = SolarIcons.ArrowBack,
                       contentDescription = "Navigate back",
                       tint = palette.textPrimary,
                     )
@@ -447,7 +426,7 @@ private fun SarimNavigationRail(
         onClick = onOpenLedger,
         icon = {
           Icon(
-            if (ledgerSelected) Icons.AutoMirrored.Filled.MenuBook else Icons.AutoMirrored.Outlined.MenuBook,
+            SolarIcons.MenuBook,
             contentDescription = "Daily Ledger",
           )
         },
@@ -459,13 +438,13 @@ private fun SarimNavigationRail(
 }
 
 private fun MainTab.railIcon(selected: Boolean): ImageVector = when (this) {
-  MainTab.OVERVIEW -> if (selected) Icons.Filled.Analytics else Icons.Outlined.Analytics
-  MainTab.PRODUCTION -> if (selected) Icons.Filled.PrecisionManufacturing else Icons.Outlined.PrecisionManufacturing
-  MainTab.SALES -> if (selected) Icons.Filled.PointOfSale else Icons.Outlined.PointOfSale
-  MainTab.CALCULATOR -> if (selected) Icons.Filled.Calculate else Icons.Outlined.Calculate
-  MainTab.FACTORY -> if (selected) Icons.Filled.Factory else Icons.Outlined.Factory
-  MainTab.PAYMENTS -> if (selected) Icons.Filled.AccountBalanceWallet else Icons.Outlined.AccountBalanceWallet
-  MainTab.REP_SALES -> if (selected) Icons.Filled.LocalShipping else Icons.Outlined.LocalShipping
+  MainTab.OVERVIEW -> SolarIcons.Analytics
+  MainTab.PRODUCTION -> SolarIcons.PrecisionManufacturing
+  MainTab.SALES -> SolarIcons.PointOfSale
+  MainTab.CALCULATOR -> SolarIcons.Calculate
+  MainTab.FACTORY -> SolarIcons.Factory
+  MainTab.PAYMENTS -> SolarIcons.AccountBalanceWallet
+  MainTab.REP_SALES -> SolarIcons.LocalShipping
 }
 
 
@@ -475,18 +454,11 @@ private fun MainTab.railIcon(selected: Boolean): ImageVector = when (this) {
  */
 @Composable
 fun SarimHamburgerIcon(tint: Color, modifier: Modifier = Modifier) {
-  Column(
-    modifier = modifier.semantics { contentDescription = "Open navigation menu" },
-    verticalArrangement = Arrangement.spacedBy(5.dp),
-  ) {
-    listOf(26.dp, 14.dp, 20.dp).forEach { w ->
-      Box(
-        Modifier
-          .width(w)
-          .height(2.5.dp)
-          .clip(RoundedCornerShape(50))
-          .background(tint),
-      )
-    }
-  }
+  // Three round-capped outline lines, large / small / medium, in the Solar linear style (30dp = 26dp wide lines).
+  Icon(
+    imageVector = SolarIcons.Menu,
+    contentDescription = "Open navigation menu",
+    tint = tint,
+    modifier = modifier.size(30.dp),
+  )
 }

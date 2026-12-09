@@ -6,21 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Analytics
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.LocalShipping
-import androidx.compose.material.icons.outlined.Map
-import androidx.compose.material.icons.outlined.MyLocation
-import androidx.compose.material.icons.outlined.PersonAdd
-import androidx.compose.material.icons.outlined.PictureAsPdf
-import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -170,7 +155,7 @@ fun RepSalesTab(
           Column(modifier = Modifier.weight(1f)) {
             SarimSectionHeader(
               title = if (editingRepTxId == null) "New Transaction" else "Edit Transaction",
-              icon = Icons.Outlined.LocalShipping,
+              icon = SolarIcons.LocalShipping,
               accent = palette.green,
             )
           }
@@ -315,7 +300,7 @@ fun RepSalesTab(
           SarimPrimaryButton(
             modifier = Modifier.weight(1f),
             text = if (editingRepTxId == null) "Save Transaction" else "Update Transaction",
-            icon = if (editingRepTxId == null) Icons.Outlined.Save else Icons.Outlined.Check,
+            icon = if (editingRepTxId == null) SolarIcons.Save else SolarIcons.Check,
             onClick = {
               if (SarimFormat.isFutureDate(dateEpoch) || customerName.isBlank()) {
                 viewModel.showDialog(AppDialogRequest("Invalid Input", "Enter a valid non-future date and customer name.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
@@ -499,7 +484,7 @@ fun RepSalesTab(
         SarimCard {
           SarimSectionHeader(
             title = "Admin View",
-            icon = Icons.Outlined.Map,
+            icon = SolarIcons.Map,
             accent = palette.cyan,
             trailing = {
               if (SarimPlatformUiHooks.locationIsApproximate) {
@@ -539,7 +524,7 @@ fun RepSalesTab(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
               ) {
-                Icon(Icons.Outlined.MyLocation, contentDescription = "Selected GPS visit", tint = palette.cyan, modifier = Modifier.size(20.dp))
+                Icon(SolarIcons.MyLocation, contentDescription = "Selected GPS visit", tint = palette.cyan, modifier = Modifier.size(20.dp))
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                   Text("${selectedPin.customerName} (${selectedPin.mode})", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                   Text(
@@ -550,7 +535,7 @@ fun RepSalesTab(
                   Text(String.format(Locale.US, "%.5f, %.5f", lat, lng), color = palette.cyan, fontSize = 11.sp)
                 }
                 SarimTonalIconButton(
-                  icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                  icon = SolarIcons.OpenInNew,
                   contentDescription = "Open in Maps",
                   accent = palette.green,
                   testTag = "rep_map_open_external_btn",
@@ -583,7 +568,7 @@ fun RepSalesTab(
         SarimCard {
           SarimSectionHeader(
             title = if (activeAdminFilterRep != null) "Rep Analytics ($activeAdminFilterRep)" else "Rep Analytics",
-            icon = Icons.Outlined.Analytics,
+            icon = SolarIcons.Analytics,
             accent = palette.green,
           )
           SarimToggleGroup(TimePeriod.entries, analyticsPeriod, { it.label }, { analyticsPeriod = it })
@@ -605,11 +590,11 @@ fun RepSalesTab(
       SarimCard {
         SarimSectionHeader(
           title = "Customer List",
-          icon = Icons.Outlined.Groups,
+          icon = SolarIcons.Groups,
           accent = palette.green,
           trailing = {
             SarimTonalIconButton(
-              icon = Icons.Outlined.PictureAsPdf,
+              icon = SolarIcons.PictureAsPdf,
               contentDescription = "Export rep customers PDF",
               accent = palette.cyan,
               onClick = {
@@ -632,14 +617,14 @@ fun RepSalesTab(
               },
             )
             SarimTonalIconButton(
-              icon = Icons.Outlined.PersonAdd,
+              icon = SolarIcons.PersonAdd,
               contentDescription = "Add rep customer",
               accent = palette.green,
               onClick = { viewModel.openStandalone(StandaloneScreen.RepCustomerEdit(null)) },
             )
           },
         )
-        SarimTextField(value = custFilter, onValueChange = { custFilter = it }, label = "", placeholder = "Search customers...", leadingIcon = Icons.Outlined.Search)
+        SarimTextField(value = custFilter, onValueChange = { custFilter = it }, label = "", placeholder = "Search customers...", leadingIcon = SolarIcons.Search)
         SarimRecordTable(
           rows = filtered.map { c ->
             RecordRow(
@@ -680,7 +665,7 @@ fun RepSalesTab(
           ),
           emptyTitle = if (custFilter.isBlank()) "No customers yet" else "No customers match your search",
           emptyHint = if (custFilter.isBlank()) "Save a rep transaction or tap + to add a rep customer." else "Try a different name.",
-          emptyIcon = Icons.Outlined.Groups,
+          emptyIcon = SolarIcons.Groups,
           emptyAccent = palette.green,
         )
       }
@@ -688,7 +673,7 @@ fun RepSalesTab(
 
     // 4. Rep History Accordion
     item {
-      SarimSectionHeader("Rep Sales History", icon = Icons.Outlined.History, accent = palette.cyan)
+      SarimSectionHeader("Rep Sales History", icon = SolarIcons.History, accent = palette.cyan)
       Spacer(Modifier.height(6.dp))
       val repHistory = state.sales.filter {
         it.isRepSale && (activeAdminFilterRep == null || it.repName.equals(activeAdminFilterRep, ignoreCase = true))
@@ -752,7 +737,7 @@ fun RepSalesTab(
         yearSummary = { "" },
         monthSummary = { "" },
         daySummary = { "" },
-        emptyIcon = Icons.Outlined.LocalShipping,
+        emptyIcon = SolarIcons.LocalShipping,
         itemKey = { it.id },
         onItemClick = { rec -> sheetRepSale = rec.item },
       )
@@ -839,7 +824,7 @@ fun RepSalesTab(
       },
       onDismiss = { sheetRepSale = null },
       extraActionLabel = "Invoice",
-      extraActionIcon = Icons.Outlined.Share,
+      extraActionIcon = SolarIcons.Share,
       onExtraAction = {
         val cust = state.customers.firstOrNull { !it.isDeleted && it.isRepCustomer && (it.id == s.customerId || it.name.equals(s.customerName, ignoreCase = true)) }
         val data = cust?.let { StatementData.salesDayInvoice(StatementKind.REP, it, customerSalesOf(state, it), SarimFormat.dateInput(s.dateEpoch), state.hideMoneyFigures, state.settlements) }
@@ -847,7 +832,7 @@ fun RepSalesTab(
         else viewModel.platform.shareDayInvoice(data)?.let { viewModel.postStatus(it) }
       },
       secondaryActionLabel = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) (if (s.creditReceived) "Mark Unpaid" else "Mark Paid") else null,
-      secondaryActionIcon = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) Icons.Outlined.CheckCircle else null,
+      secondaryActionIcon = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) SolarIcons.CheckCircle else null,
       onSecondaryAction = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) {
         {
           val reason = SarimLinkEngine.getSettleToggleBlockReason(s, state.sales, state.settlements)

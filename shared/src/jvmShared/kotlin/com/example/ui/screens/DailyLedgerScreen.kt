@@ -8,21 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.AccountTree
-import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material.icons.outlined.ArrowUpward
-import androidx.compose.material.icons.outlined.Category
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.PictureAsPdf
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -168,7 +153,7 @@ fun DailyLedgerScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
               if (!state.isOfflineSession) {
                 SarimTonalIconButton(
-                  icon = Icons.Outlined.Sync,
+                  icon = SolarIcons.Sync,
                   contentDescription = "Sync ledger with Firestore",
                   accent = palette.cyan,
                   onClick = { viewModel.syncDataNow() },
@@ -216,7 +201,7 @@ fun DailyLedgerScreen(
                 contentAlignment = Alignment.Center,
               ) {
                 Icon(
-                  Icons.Outlined.PictureAsPdf,
+                  SolarIcons.PictureAsPdf,
                   contentDescription = "Export Daily Ledger PDF",
                   tint = contrastInkOn(lerp(palette.gradientStart, palette.gradientEnd, 0.5f)),
                   modifier = Modifier.size(20.dp),
@@ -275,7 +260,7 @@ fun DailyLedgerScreen(
         SarimCard {
           SarimSectionHeader(
             title = "Payment Channels",
-            icon = Icons.Outlined.AccountBalanceWallet,
+            icon = SolarIcons.AccountBalanceWallet,
             accent = palette.cyan,
           )
           if (channelBalances.isEmpty()) {
@@ -305,7 +290,7 @@ fun DailyLedgerScreen(
 
           SarimSectionHeader(
             title = "Category Summary",
-            icon = Icons.Outlined.Category,
+            icon = SolarIcons.Category,
             accent = palette.amber,
           )
           if (categorySummary.isEmpty()) {
@@ -345,9 +330,9 @@ fun DailyLedgerScreen(
                 else -> "Add Entry"
               },
               icon = when {
-                editingId != null -> Icons.Outlined.Edit
-                entryType == "TRANSFER" -> Icons.Outlined.SwapHoriz
-                else -> Icons.Outlined.MenuBook
+                editingId != null -> SolarIcons.Edit
+                entryType == "TRANSFER" -> SolarIcons.SwapHoriz
+                else -> SolarIcons.MenuBook
               },
               accent = palette.green,
               modifier = Modifier.weight(1f),
@@ -377,9 +362,9 @@ fun DailyLedgerScreen(
             },
             trailingIconOf = {
               when (it) {
-                "IN" -> Icons.Outlined.ArrowDownward
-                "OUT" -> Icons.Outlined.ArrowUpward
-                else -> Icons.Outlined.SwapHoriz
+                "IN" -> SolarIcons.ArrowDownward
+                "OUT" -> SolarIcons.ArrowUpward
+                else -> SolarIcons.SwapHoriz
               }
             },
             onSelect = { entryType = it },
@@ -509,7 +494,7 @@ fun DailyLedgerScreen(
                 noteText.trim() != origEntry.note
               SarimSecondaryButton(
                 text = "Cancel Edit",
-                icon = Icons.Outlined.Close,
+                icon = SolarIcons.Close,
                 onClick = { viewModel.requestCancelEdit(hasEdits) { resetForm() } },
                 modifier = Modifier.weight(1f),
                 testTag = "dl_cancel_edit",
@@ -522,9 +507,9 @@ fun DailyLedgerScreen(
                 else -> "Record Transfer"
               },
               icon = when (entryType) {
-                "IN" -> Icons.Outlined.ArrowDownward
-                "OUT" -> Icons.Outlined.ArrowUpward
-                else -> Icons.Outlined.SwapHoriz
+                "IN" -> SolarIcons.ArrowDownward
+                "OUT" -> SolarIcons.ArrowUpward
+                else -> SolarIcons.SwapHoriz
               },
               modifier = Modifier.weight(1f),
               testTag = "dl_save_btn",
@@ -598,7 +583,7 @@ fun DailyLedgerScreen(
         ) {
           SarimSectionHeader(
             title = "Cashbook Log & History",
-            icon = Icons.Outlined.History,
+            icon = SolarIcons.History,
             accent = palette.cyan,
             modifier = Modifier.padding(horizontal = 4.dp),
           )
@@ -614,7 +599,7 @@ fun DailyLedgerScreen(
             onValueChange = { ledgerViewModel.setSearchQuery(it) },
             label = "",
             placeholder = "Search by party, category, mode, amount...",
-            leadingIcon = Icons.Outlined.Search,
+            leadingIcon = SolarIcons.Search,
             testTag = "dl_search",
           )
 
@@ -659,7 +644,7 @@ fun DailyLedgerScreen(
               val dOut = items.filter { it.item.type == "OUT" }.sumOf { it.item.amount }
               "In ${SarimFormat.formatRs(dIn, privacyHidden = state.hideMoneyFigures)} · Out ${SarimFormat.formatRs(dOut, privacyHidden = state.hideMoneyFigures)}"
             },
-            emptyIcon = Icons.Outlined.MenuBook,
+            emptyIcon = SolarIcons.MenuBook,
             emptySubtitle = "No cashbook entries match your search.",
             itemKey = { it.id },
             focusRecordKey = focusLedgerId,
@@ -683,7 +668,7 @@ fun DailyLedgerScreen(
     val dlgTone = if (entryType == "IN") DialogTone.SUCCESS else DialogTone.WARNING
     SarimGlassDialogShell(
       tone = dlgTone,
-      icon = Icons.Outlined.Category,
+      icon = SolarIcons.Category,
       title = "Select Category",
       chipLabel = if (entryType == "IN") "Cash In" else "Cash Out",
       headerCaption = modeText.ifBlank { "Cash" },
@@ -797,7 +782,7 @@ fun DailyLedgerScreen(
     }
     SarimGlassDialogShell(
       tone = DialogTone.CONFIRM,
-      icon = Icons.Outlined.AccountTree,
+      icon = SolarIcons.AccountTree,
       title = "Link Target Match",
       chipLabel = "Choose Target",
       onDismiss = { ambiguousLinkState = null },
@@ -891,7 +876,7 @@ fun DailyLedgerScreen(
         }
       },
       extraActionLabel = "Copy Voucher",
-      extraActionIcon = Icons.Outlined.ContentCopy,
+      extraActionIcon = SolarIcons.ContentCopy,
       onExtraAction = {
         val voucher = buildString {
           appendLine("=== CASHBOOK TRANSACTION STATEMENT VOUCHER ===")

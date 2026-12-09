@@ -25,17 +25,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.DeleteForever
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -140,11 +129,11 @@ private class NotchedCardShape(
 
 private fun toneIcon(tone: DialogTone, title: String, confirmLabel: String): ImageVector = when (tone) {
   DialogTone.PERMANENT ->
-    if (DialogMessageParser.deleteRe.containsMatchIn("$title $confirmLabel")) Icons.Outlined.Delete else Icons.Outlined.Warning
-  DialogTone.WARNING -> Icons.Outlined.Warning
-  DialogTone.ERROR -> Icons.Outlined.ErrorOutline
-  DialogTone.SUCCESS -> Icons.Outlined.CheckCircle
-  DialogTone.CONFIRM -> Icons.AutoMirrored.Outlined.HelpOutline
+    if (DialogMessageParser.deleteRe.containsMatchIn("$title $confirmLabel")) SolarIcons.Delete else SolarIcons.Warning
+  DialogTone.WARNING -> SolarIcons.Warning
+  DialogTone.ERROR -> SolarIcons.ErrorOutline
+  DialogTone.SUCCESS -> SolarIcons.CheckCircle
+  DialogTone.CONFIRM -> SolarIcons.HelpOutline
 }
 
 /**
@@ -371,7 +360,7 @@ fun GlassAlertDialog(
   val style = toneStyle(tone, palette)
   val parsed = remember(request.body) { DialogMessageParser.parse(request.body) }
   val figure = request.highlight?.let { DialogFact(it.label, it.value) } ?: parsed.figure
-  val glyph = if (request.requirePassword) Icons.Outlined.Lock else toneIcon(tone, request.title, request.confirmLabel)
+  val glyph = if (request.requirePassword) SolarIcons.Lock else toneIcon(tone, request.title, request.confirmLabel)
 
   var passwordText by remember { mutableStateOf("") }
   var showPassword by remember { mutableStateOf(false) }
@@ -469,7 +458,7 @@ fun GlassAlertDialog(
                     Text(choice.subtitle!!, color = faint, fontSize = 12.sp)
                   }
                 }
-                Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = faint, modifier = Modifier.size(18.dp))
+                Icon(SolarIcons.ChevronRight, contentDescription = null, tint = faint, modifier = Modifier.size(18.dp))
               }
             }
           }
@@ -513,7 +502,7 @@ fun GlassAlertDialog(
                 modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
               ) {
                 Icon(
-                  if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                  if (showPassword) SolarIcons.VisibilityOff else SolarIcons.Visibility,
                   contentDescription = if (showPassword) "Hide password" else "Show password",
                   tint = if (showPassword) style.g1 else faint,
                 )
@@ -560,7 +549,7 @@ private fun DialogBlockView(block: DialogBlock, style: DlgTone, palette: SarimPa
         verticalAlignment = Alignment.Top,
       ) {
         Icon(
-          imageVector = if (isDanger) Icons.Outlined.DeleteForever else Icons.Outlined.Warning,
+          imageVector = if (isDanger) SolarIcons.DeleteForever else SolarIcons.Warning,
           contentDescription = block.label,
           tint = tint,
           modifier = Modifier.padding(top = 1.dp).size(18.dp),

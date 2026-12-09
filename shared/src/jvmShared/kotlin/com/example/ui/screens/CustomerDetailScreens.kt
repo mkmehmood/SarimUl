@@ -9,8 +9,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -64,7 +62,7 @@ fun CustomerDetailsScreen(
     SarimEmptyState(
       title = "Customer not found",
       subtitle = "Return to the list and pick a valid customer.",
-      icon = Icons.Outlined.PersonOff,
+      icon = SolarIcons.PersonOff,
       accent = palette.red,
     )
     return
@@ -165,7 +163,7 @@ fun CustomerDetailsScreen(
         }
         Box {
           SarimTonalIconButton(
-            icon = Icons.Outlined.MoreVert,
+            icon = SolarIcons.MoreVert,
             contentDescription = "Customer menu",
             accent = palette.textPrimary,
             onClick = { menuExpanded = !menuExpanded },
@@ -184,7 +182,7 @@ fun CustomerDetailsScreen(
                 title = "Edit customer",
                 index = 0,
                 count = 2,
-                leadingIcon = Icons.Outlined.Edit,
+                leadingIcon = SolarIcons.Edit,
                 iconTint = palette.cyan,
                 testTag = "customer_menu_edit",
                 onClick = {
@@ -196,7 +194,7 @@ fun CustomerDetailsScreen(
                 title = "Share statement",
                 index = 1,
                 count = 2,
-                leadingIcon = Icons.Outlined.PictureAsPdf,
+                leadingIcon = SolarIcons.PictureAsPdf,
                 iconTint = palette.green,
                 testTag = "customer_menu_pdf",
                 onClick = {
@@ -249,13 +247,13 @@ fun CustomerDetailsScreen(
           onValueChange = { searchQuery = it },
           label = "",
           placeholder = "Search history...",
-          leadingIcon = Icons.Outlined.Search,
+          leadingIcon = SolarIcons.Search,
         )
       }
       if (!isRep) {
         SarimSecondaryButton(
           text = "Money Out −",
-          icon = Icons.Outlined.ArrowUpward,
+          icon = SolarIcons.ArrowUpward,
           onClick = { showMoneyOutDialog = true },
           testTag = "cust_money_out_btn",
         )
@@ -389,7 +387,7 @@ fun CustomerDetailsScreen(
       daySummary = { "" },
       emptyTitle = "No customer history",
       emptySubtitle = "Transactions with ${customer.name} appear here.",
-      emptyIcon = Icons.Outlined.ReceiptLong,
+      emptyIcon = SolarIcons.ReceiptLong,
       itemKey = { it.id },
       focusRecordKey = focusRecordId,
       onFocusConsumed = { viewModel.consumePendingRecordFocus() },
@@ -399,7 +397,7 @@ fun CustomerDetailsScreen(
             if (tx.creditReceived) "Mark Unpaid" else "Mark Paid"
           } else null
         },
-        extraIcon = Icons.Outlined.CheckCircle,
+        extraIcon = SolarIcons.CheckCircle,
         onExtra = { tx ->
           val reason = SarimLinkEngine.getSettleToggleBlockReason(tx, state.sales, state.settlements)
           if (reason != null) {
@@ -559,7 +557,7 @@ fun CustomerDetailsScreen(
             SarimSecondaryButton("Cancel", onClick = { showMoneyOutDialog = false }, modifier = Modifier.weight(1f))
             SarimPrimaryButton(
               text = "Record Payout",
-              icon = Icons.Outlined.Payments,
+              icon = SolarIcons.Payments,
               onClick = {
                 val amt = SarimFormat.parseSafeDouble(moAmountText)
                 if (amt == null || amt <= 0.0) {
@@ -675,7 +673,7 @@ fun CustomerEditScreen(
     SarimCard {
       SarimSectionHeader(
         title = "Identity",
-        icon = Icons.Outlined.Badge,
+        icon = SolarIcons.Badge,
         accent = palette.green,
         uppercase = true,
       )
@@ -727,7 +725,7 @@ fun CustomerEditScreen(
 
       SarimSectionHeader(
         title = "Contact",
-        icon = Icons.Outlined.ContactPhone,
+        icon = SolarIcons.ContactPhone,
         accent = palette.cyan,
         uppercase = true,
       )
@@ -751,7 +749,7 @@ fun CustomerEditScreen(
         }
         SarimSecondaryButton(
           text = "Locate",
-          icon = Icons.Outlined.MyLocation,
+          icon = SolarIcons.MyLocation,
           onClick = locateAddress,
         )
       }
@@ -786,7 +784,7 @@ fun CustomerEditScreen(
 
       SarimSectionHeader(
         title = "Account",
-        icon = Icons.Outlined.AccountBalanceWallet,
+        icon = SolarIcons.AccountBalanceWallet,
         accent = palette.amber,
         uppercase = true,
       )
@@ -839,7 +837,7 @@ fun CustomerEditScreen(
       if (existing != null) {
         SarimDangerButton(
           text = "Delete",
-          icon = Icons.Outlined.DeleteOutline,
+          icon = SolarIcons.DeleteOutline,
           modifier = Modifier.weight(1f),
           onClick = {
             val custTxs = state.sales.filter {
@@ -895,7 +893,7 @@ fun CustomerEditScreen(
       }
       SarimPrimaryButton(
         text = if (existing == null) "Add Customer" else "Update Customer",
-        icon = if (existing == null) Icons.Outlined.PersonAdd else Icons.Outlined.Save,
+        icon = if (existing == null) SolarIcons.PersonAdd else SolarIcons.Save,
         modifier = Modifier.weight(1f),
         testTag = "save_customer_btn",
         onClick = {

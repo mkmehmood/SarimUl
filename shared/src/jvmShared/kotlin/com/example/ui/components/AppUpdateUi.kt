@@ -1,12 +1,6 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.InstallMobile
-import androidx.compose.material.icons.outlined.PlayCircleOutline
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,7 +32,7 @@ fun AppUpdateCard() {
   SarimCard(tonalAccent = palette.cyan) {
     SarimSectionHeader(
       title = "App updates",
-      icon = Icons.Outlined.SystemUpdate,
+      icon = SolarIcons.SystemUpdate,
       accent = palette.cyan,
       badge = shortSha(AppUpdater.currentSha),
     )
@@ -50,7 +44,7 @@ fun AppUpdateCard() {
     when (val s = state) {
       UpdateState.Idle -> {
         Text("Not checked yet.", color = palette.textMuted, fontSize = 12.5.sp)
-        SarimSecondaryButton(text = "Check for updates", onClick = { check() }, icon = Icons.Outlined.Refresh, modifier = Modifier.fillMaxWidth(), testTag = "update_check")
+        SarimSecondaryButton(text = "Check for updates", onClick = { check() }, icon = SolarIcons.Refresh, modifier = Modifier.fillMaxWidth(), testTag = "update_check")
       }
       UpdateState.Checking -> {
         Text("Checking for a new version…", color = palette.textMuted, fontSize = 12.5.sp)
@@ -58,18 +52,18 @@ fun AppUpdateCard() {
       }
       UpdateState.UpToDate -> {
         Text("You have the latest version.", color = palette.green, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        SarimSecondaryButton(text = "Check again", onClick = { check() }, icon = Icons.Outlined.Refresh, modifier = Modifier.fillMaxWidth(), testTag = "update_check")
+        SarimSecondaryButton(text = "Check again", onClick = { check() }, icon = SolarIcons.Refresh, modifier = Modifier.fillMaxWidth(), testTag = "update_check")
       }
       UpdateState.Publishing -> {
         Text("A new version is still being published. Try again in a few minutes.", color = palette.amber, fontSize = 12.5.sp)
-        SarimSecondaryButton(text = "Check again", onClick = { check() }, icon = Icons.Outlined.Refresh, modifier = Modifier.fillMaxWidth(), testTag = "update_check")
+        SarimSecondaryButton(text = "Check again", onClick = { check() }, icon = SolarIcons.Refresh, modifier = Modifier.fillMaxWidth(), testTag = "update_check")
       }
       is UpdateState.Available -> {
         Text(
           "New version ${shortSha(s.info.latestSha)}" + if (s.info.size > 0) "  ·  ${AppUpdateLogic.formatMb(s.info.size)}" else "",
           color = palette.green, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
         )
-        SarimPrimaryButton(text = "Download and install", onClick = { AppUpdater.downloadAndInstall() }, icon = Icons.Outlined.Download, modifier = Modifier.fillMaxWidth(), testTag = "update_install")
+        SarimPrimaryButton(text = "Download and install", onClick = { AppUpdater.downloadAndInstall() }, icon = SolarIcons.Download, modifier = Modifier.fillMaxWidth(), testTag = "update_install")
       }
       is UpdateState.Downloading -> {
         val frac = if (s.total > 0) (s.done.toFloat() / s.total).coerceIn(0f, 1f) else 0f
@@ -90,14 +84,14 @@ fun AppUpdateCard() {
           s.note.ifBlank { "Downloaded. The installer should open now." },
           color = palette.textPrimary, fontSize = 12.5.sp,
         )
-        SarimPrimaryButton(text = "Install", onClick = { AppUpdater.install() }, icon = Icons.Outlined.InstallMobile, modifier = Modifier.fillMaxWidth(), testTag = "update_install")
+        SarimPrimaryButton(text = "Install", onClick = { AppUpdater.install() }, icon = SolarIcons.InstallMobile, modifier = Modifier.fillMaxWidth(), testTag = "update_install")
       }
       is UpdateState.Failed -> {
         Text(s.message, color = MaterialTheme.colorScheme.error, fontSize = 12.5.sp)
         s.resumeInfo?.let { info ->
-          SarimPrimaryButton(text = "Resume download", onClick = { AppUpdater.resumeDownload(info) }, icon = Icons.Outlined.PlayCircleOutline, modifier = Modifier.fillMaxWidth(), testTag = "update_resume")
+          SarimPrimaryButton(text = "Resume download", onClick = { AppUpdater.resumeDownload(info) }, icon = SolarIcons.PlayCircleOutline, modifier = Modifier.fillMaxWidth(), testTag = "update_resume")
         }
-        SarimSecondaryButton(text = "Try again", onClick = { AppUpdater.reset(); check() }, icon = Icons.Outlined.Refresh, modifier = Modifier.fillMaxWidth(), testTag = "update_check")
+        SarimSecondaryButton(text = "Try again", onClick = { AppUpdater.reset(); check() }, icon = SolarIcons.Refresh, modifier = Modifier.fillMaxWidth(), testTag = "update_check")
       }
     }
   }

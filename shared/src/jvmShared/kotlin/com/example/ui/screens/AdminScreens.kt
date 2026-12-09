@@ -5,30 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AddBusiness
-import androidx.compose.material.icons.outlined.Block
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Email
-import androidx.compose.material.icons.outlined.EventRepeat
-import androidx.compose.material.icons.outlined.LockClock
-import androidx.compose.material.icons.outlined.ManageAccounts
-import androidx.compose.material.icons.outlined.PersonAdd
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Store
-import androidx.compose.material.icons.outlined.Storefront
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material.icons.outlined.VpnKey
-import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -91,7 +67,7 @@ fun AppAccountsScreen(
     SarimCard {
       SarimSectionHeader(
         title = "Add Account",
-        icon = Icons.Outlined.PersonAdd,
+        icon = SolarIcons.PersonAdd,
         accent = palette.green,
         uppercase = true,
       )
@@ -131,7 +107,7 @@ fun AppAccountsScreen(
             onClick = { showPassword = !showPassword },
             modifier = Modifier.minimumInteractiveComponentSize().testTag("acct_toggle_pwd_btn"),
           ) {
-            Icon(if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, contentDescription = "Toggle password", tint = palette.textMuted)
+            Icon(if (showPassword) SolarIcons.VisibilityOff else SolarIcons.Visibility, contentDescription = "Toggle password", tint = palette.textMuted)
           }
         },
         testTag = "acct_new_password",
@@ -161,7 +137,7 @@ fun AppAccountsScreen(
 
       SarimPrimaryButton(
         text = if (state.isAccountActionBusy) "Working..." else "Add Account",
-        icon = Icons.Outlined.PersonAdd,
+        icon = SolarIcons.PersonAdd,
         enabled = !state.isAccountActionBusy,
         testTag = "acct_add_btn",
         onClick = {
@@ -197,14 +173,14 @@ fun AppAccountsScreen(
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         SarimSectionHeader(
           title = "Registered Accounts",
-          icon = Icons.Outlined.ManageAccounts,
+          icon = SolarIcons.ManageAccounts,
           accent = palette.cyan,
           badge = "${state.accounts.size}",
           modifier = Modifier.weight(1f),
         )
         SarimSecondaryButton(
           text = "Refresh",
-          icon = Icons.Outlined.Refresh,
+          icon = SolarIcons.Refresh,
           testTag = "acct_refresh_btn",
           onClick = { viewModel.refreshAccounts() },
         )
@@ -254,7 +230,7 @@ fun AppAccountsScreen(
                   .testTag("acct_pwd_$targetUid"),
               ) {
                 Icon(
-                  imageVector = Icons.Outlined.VpnKey,
+                  imageVector = SolarIcons.VpnKey,
                   contentDescription = "Update password",
                   tint = palette.cyan,
                 )
@@ -268,7 +244,7 @@ fun AppAccountsScreen(
                     .testTag("acct_suspend_$targetUid"),
                 ) {
                   Icon(
-                    imageVector = if (acct.approved) Icons.Outlined.Block else Icons.Outlined.CheckCircle,
+                    imageVector = if (acct.approved) SolarIcons.Block else SolarIcons.CheckCircle,
                     contentDescription = if (acct.approved) "Suspend account" else "Reinstate account",
                     tint = if (acct.approved) palette.amber else palette.green,
                   )
@@ -280,7 +256,7 @@ fun AppAccountsScreen(
                     .minimumInteractiveComponentSize()
                     .testTag("acct_remove_$targetUid"),
                 ) {
-                  Icon(Icons.Outlined.Delete, contentDescription = "Remove account", tint = palette.red)
+                  Icon(SolarIcons.Delete, contentDescription = "Remove account", tint = palette.red)
                 }
               }
             }
@@ -358,7 +334,7 @@ private fun RegisteredAccountPasswordDialog(
 
   SarimGlassDialogShell(
     tone = DialogTone.CONFIRM,
-    icon = Icons.Outlined.VpnKey,
+    icon = SolarIcons.VpnKey,
     title = "Update Login Password",
     chipLabel = "Account",
     subtitle = "${account.name.ifBlank { account.email }} • ${account.email}",
@@ -368,7 +344,7 @@ private fun RegisteredAccountPasswordDialog(
     footerContent = {
       SarimSecondaryButton(
         text = "Send Reset Email",
-        icon = Icons.Outlined.Email,
+        icon = SolarIcons.Email,
         modifier = Modifier.fillMaxWidth(),
         testTag = "acct_pwd_reset_email_btn",
         onClick = {
@@ -435,7 +411,7 @@ private fun RegisteredAccountPasswordDialog(
           modifier = Modifier.minimumInteractiveComponentSize().testTag("acct_pwd_toggle_current"),
         ) {
           Icon(
-            imageVector = if (showCurrent) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+            imageVector = if (showCurrent) SolarIcons.VisibilityOff else SolarIcons.Visibility,
             contentDescription = if (showCurrent) "Hide current password" else "Show current password",
             tint = palette.textMuted,
           )
@@ -458,7 +434,7 @@ private fun RegisteredAccountPasswordDialog(
           modifier = Modifier.minimumInteractiveComponentSize().testTag("acct_pwd_toggle_new"),
         ) {
           Icon(
-            imageVector = if (showNew) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+            imageVector = if (showNew) SolarIcons.VisibilityOff else SolarIcons.Visibility,
             contentDescription = if (showNew) "Hide new password" else "Show new password",
             tint = palette.textMuted,
           )
@@ -524,7 +500,7 @@ fun StoreManagerScreen(
     SarimCard {
       SarimSectionHeader(
         title = if (editingStoreKey == null) "New Store" else storeName.uppercase(),
-        icon = Icons.Outlined.Storefront,
+        icon = SolarIcons.Storefront,
         accent = palette.green,
         modifier = Modifier.testTag("store_form_heading"),
       )
@@ -578,7 +554,7 @@ fun StoreManagerScreen(
             kotlin.math.abs(currentPrice - origStore.salePricePerKg) > 1e-6
           SarimSecondaryButton(
             text = "Cancel",
-            icon = Icons.Outlined.Close,
+            icon = SolarIcons.Close,
             modifier = Modifier.weight(1f),
             onClick = {
               viewModel.requestCancelEdit(hasEdits) {
@@ -589,7 +565,7 @@ fun StoreManagerScreen(
         }
         SarimPrimaryButton(
           text = if (editingStoreKey == null) "Add Store" else "Update",
-          icon = if (editingStoreKey == null) Icons.Outlined.AddBusiness else Icons.Outlined.Save,
+          icon = if (editingStoreKey == null) SolarIcons.AddBusiness else SolarIcons.Save,
           modifier = Modifier.weight(1f),
           onClick = {
             val clean = storeName.trim()
@@ -659,7 +635,7 @@ fun StoreManagerScreen(
     SarimCard {
       SarimSectionHeader(
         title = "Existing Stores",
-        icon = Icons.Outlined.Store,
+        icon = SolarIcons.Store,
         accent = palette.cyan,
         badge = "${stores.size}",
       )
@@ -714,7 +690,7 @@ fun StoreManagerScreen(
               scope.launch { scrollState.animateScrollTo(0) }
             },
           ) {
-            Icon(Icons.Outlined.Edit, contentDescription = "Edit store", tint = palette.cyan)
+            Icon(SolarIcons.Edit, contentDescription = "Edit store", tint = palette.cyan)
           }
           if (!SarimSeedHelper.isBuiltinStoreKey(st.storeKey)) IconButton(
             modifier = Modifier.minimumInteractiveComponentSize(),
@@ -747,7 +723,7 @@ fun StoreManagerScreen(
               }
             },
           ) {
-            Icon(Icons.Outlined.Delete, contentDescription = "Delete store", tint = palette.red)
+            Icon(SolarIcons.Delete, contentDescription = "Delete store", tint = palette.red)
           }
         }
       }
@@ -818,7 +794,7 @@ fun CloseFinancialYearScreen(
     SarimCard(tonalAccent = accent) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         SarimTonalIconBadge(
-          icon = if (isComplete) Icons.Outlined.CheckCircle else Icons.Outlined.EventRepeat,
+          icon = if (isComplete) SolarIcons.CheckCircle else SolarIcons.EventRepeat,
           accent = accent,
           size = 42.dp,
           iconSize = 22.dp,
@@ -873,7 +849,7 @@ fun CloseFinancialYearScreen(
     if (!cy.running && !isComplete) {
       SarimCard(tonalAccent = palette.red) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = palette.red, modifier = Modifier.size(20.dp))
+          Icon(SolarIcons.WarningAmber, contentDescription = null, tint = palette.red, modifier = Modifier.size(20.dp))
           Column {
             Text("Irreversible — original records will be compacted", color = palette.red, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             Text("Enter your account password to encrypt the year-end backup and confirm this action.", color = palette.textMuted, fontSize = 12.sp)
@@ -888,7 +864,7 @@ fun CloseFinancialYearScreen(
           passwordVisible = showPassword,
           trailingContent = {
             IconButton(onClick = { showPassword = !showPassword }) {
-              Icon(if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, contentDescription = "Toggle password", tint = palette.textMuted)
+              Icon(if (showPassword) SolarIcons.VisibilityOff else SolarIcons.Visibility, contentDescription = "Toggle password", tint = palette.textMuted)
             }
           },
           testTag = "close_year_confirm_input",
@@ -899,13 +875,13 @@ fun CloseFinancialYearScreen(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           SarimSecondaryButton(
             text = "Cancel",
-            icon = Icons.Outlined.Close,
+            icon = SolarIcons.Close,
             modifier = Modifier.weight(1f),
             onClick = { viewModel.resetCloseYear(); viewModel.closeStandalone() },
           )
           SarimDangerButton(
             text = "Close Financial Year",
-            icon = Icons.Outlined.LockClock,
+            icon = SolarIcons.LockClock,
             enabled = password.isNotBlank(),
             modifier = Modifier.weight(1f),
             onClick = { startClose() },
@@ -934,10 +910,10 @@ fun CloseFinancialYearScreen(
         val bytes = cy.backupBytes
         if (name != null && bytes != null) {
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SarimSecondaryButton(text = "Save Copy", icon = Icons.Outlined.Download, modifier = Modifier.weight(1f), onClick = { saveCopy(name, bytes) })
+            SarimSecondaryButton(text = "Save Copy", icon = SolarIcons.Download, modifier = Modifier.weight(1f), onClick = { saveCopy(name, bytes) })
             SarimSecondaryButton(
               text = "Share",
-              icon = Icons.Outlined.Share,
+              icon = SolarIcons.Share,
               modifier = Modifier.weight(1f),
               onClick = {
                 SarimPlatformUiHooks.shareBackupBytes(name, bytes, "Share Year-End Backup").fold(
@@ -960,7 +936,7 @@ fun CloseFinancialYearScreen(
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(palette.amber.copy(alpha = 0.12f)).padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            Icon(Icons.Outlined.Warning, contentDescription = null, tint = palette.amber, modifier = Modifier.size(20.dp))
+            Icon(SolarIcons.Warning, contentDescription = null, tint = palette.amber, modifier = Modifier.size(20.dp))
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
               Text("Cloud Sync Incomplete", color = palette.amber, fontWeight = FontWeight.Bold, fontSize = 13.sp)
               Text(
@@ -976,7 +952,7 @@ fun CloseFinancialYearScreen(
         }
         SarimPrimaryButton(
           text = "Continue to App",
-          icon = Icons.Outlined.Check,
+          icon = SolarIcons.Check,
           onClick = { viewModel.resetCloseYear(); viewModel.closeStandalone() },
         )
       }

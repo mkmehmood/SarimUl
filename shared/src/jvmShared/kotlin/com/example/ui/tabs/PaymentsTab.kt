@@ -6,21 +6,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountBalance
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.AddBusiness
-import androidx.compose.material.icons.outlined.Analytics
-import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material.icons.outlined.ArrowUpward
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.CurrencyExchange
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.PictureAsPdf
-import androidx.compose.material.icons.outlined.ReceiptLong
-import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -319,7 +304,7 @@ fun PaymentsTab(
       SarimCard {
         SarimSectionHeader(
           title = if (editingTxId == null) "Transaction Manager" else "Edit Transaction",
-          icon = Icons.Outlined.AccountBalanceWallet,
+          icon = SolarIcons.AccountBalanceWallet,
           accent = palette.green,
           trailing = if (editingTxId == null) {
             { TextButton(onClick = { resetForm() }) { Text("Clear", color = palette.cyan) } }
@@ -454,7 +439,7 @@ fun PaymentsTab(
           SarimPrimaryButton(
             modifier = Modifier.weight(1f),
             text = if (editingTxId == null) "Save Transaction" else "Update Transaction",
-            icon = if (editingTxId == null) Icons.Outlined.Save else Icons.Outlined.Check,
+            icon = if (editingTxId == null) SolarIcons.Save else SolarIcons.Check,
             onClick = {
               if (SarimFormat.isFutureDate(dateEpoch)) {
                 viewModel.showDialog(AppDialogRequest("Invalid Date", "Future dates are not allowed.", confirmLabel = "OK", cancelLabel = null))
@@ -635,7 +620,7 @@ fun PaymentsTab(
         val salesTabCash = windowedCash.salesCash + windowedCash.collectionsCash - windowedCash.moneyOutCash
 
         SarimCard(tonalAccent = palette.green) {
-          SarimSectionHeader("Economic Health Dashboard", icon = Icons.Outlined.Analytics, accent = palette.green, uppercase = true)
+          SarimSectionHeader("Economic Health Dashboard", icon = SolarIcons.Analytics, accent = palette.green, uppercase = true)
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -680,7 +665,7 @@ fun PaymentsTab(
         }
 
         SarimCard(tonalAccent = palette.cyan) {
-          SarimSectionHeader("Cash Flow & Credits", icon = Icons.Outlined.CurrencyExchange, accent = palette.cyan, uppercase = true)
+          SarimSectionHeader("Cash Flow & Credits", icon = SolarIcons.CurrencyExchange, accent = palette.cyan, uppercase = true)
           SarimToggleGroup(
             TimePeriod.entries,
             trackerPeriod,
@@ -769,13 +754,13 @@ fun PaymentsTab(
         SarimCard {
           SarimSectionHeader(
             title = "Unified Records",
-            icon = if (unifiedMode == UnifiedViewMode.ENTITIES) Icons.Outlined.AccountBalance else Icons.Outlined.ReceiptLong,
+            icon = if (unifiedMode == UnifiedViewMode.ENTITIES) SolarIcons.AccountBalance else SolarIcons.ReceiptLong,
             accent = palette.green,
             subtitle = if (unifiedMode == UnifiedViewMode.ENTITIES) "${entityRows.size} entities" else "${expenseGroups.size} expenses",
             uppercase = true,
             trailing = {
               SarimTonalIconButton(
-                icon = Icons.Outlined.PictureAsPdf,
+                icon = SolarIcons.PictureAsPdf,
                 contentDescription = "Download PDF",
                 accent = palette.cyan,
                 testTag = "unified_records_pdf_btn",
@@ -802,7 +787,7 @@ fun PaymentsTab(
                 },
               )
               SarimTonalIconButton(
-                icon = Icons.Outlined.AddBusiness,
+                icon = SolarIcons.AddBusiness,
                 contentDescription = "Add entity",
                 accent = palette.green,
                 testTag = "unified_add_entity_btn",
@@ -815,7 +800,7 @@ fun PaymentsTab(
             onValueChange = { unifiedSearch = it },
             label = "",
             placeholder = if (unifiedMode == UnifiedViewMode.ENTITIES) "Search entities..." else "Search expenses...",
-            leadingIcon = Icons.Outlined.Search,
+            leadingIcon = SolarIcons.Search,
             testTag = "unified_search",
           )
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -886,7 +871,7 @@ fun PaymentsTab(
               ),
               emptyTitle = if (q.isBlank()) "No entities yet" else "No entities match your search",
               emptyHint = if (q.isBlank()) "Add an entity using + Add Entity first." else "Try a different name.",
-              emptyIcon = Icons.Outlined.AccountBalance,
+              emptyIcon = SolarIcons.AccountBalance,
               emptyAccent = palette.green,
             )
           } else {
@@ -908,7 +893,7 @@ fun PaymentsTab(
               ),
               emptyTitle = if (q.isBlank()) "No expenses in this period" else "No expenses match your search",
               emptyHint = if (q.isBlank()) "Change the period to see more." else "Try a different name.",
-              emptyIcon = Icons.Outlined.ReceiptLong,
+              emptyIcon = SolarIcons.ReceiptLong,
               emptyAccent = palette.amber,
             )
           }
@@ -927,7 +912,7 @@ fun PaymentsTab(
 
       // 5. Payment History (web `refreshPaymentTab` cards, filtered by the Name/Entity box)
       item {
-        SarimSectionHeader("Payment History", icon = Icons.Outlined.History, accent = palette.cyan)
+        SarimSectionHeader("Payment History", icon = SolarIcons.History, accent = palette.cyan)
         Spacer(Modifier.height(6.dp))
         val typed = nameText.trim().lowercase()
         val exactPick = pickedKind != null
@@ -1001,7 +986,7 @@ fun PaymentsTab(
           itemKey = { it.id },
           emptyTitle = if (typed.isEmpty()) "No payment transactions found." else "No matching payments",
           emptySubtitle = if (typed.isEmpty()) "Saved payments and expenses will list here." else "No matching payments. Clear the name to see all.",
-          emptyIcon = Icons.Outlined.AccountBalanceWallet,
+          emptyIcon = SolarIcons.AccountBalanceWallet,
           onItemClick = { rec -> sheetPayment = rec.item },
         )
       }
@@ -1045,7 +1030,7 @@ fun PaymentsTab(
       },
       onDismiss = { sheetPayment = null },
       extraActionLabel = if (p.photoUri.isNotBlank()) "View Attached Photo" else null,
-      extraActionIcon = if (p.photoUri.isNotBlank()) Icons.Outlined.Visibility else null,
+      extraActionIcon = if (p.photoUri.isNotBlank()) SolarIcons.Visibility else null,
       onExtraAction = if (p.photoUri.isNotBlank()) { { viewModel.openPhotoViewer(listOf(p.photoUri), 0) } } else null,
       onEdit = { startEdit(p) },
       onDelete = {

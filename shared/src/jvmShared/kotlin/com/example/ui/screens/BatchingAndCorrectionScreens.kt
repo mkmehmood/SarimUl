@@ -7,16 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.Scale
-import androidx.compose.material.icons.outlined.Science
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
@@ -132,7 +122,7 @@ private fun SavedCalcCard(
   SarimCard {
     SarimSectionHeader(
       title = title,
-      icon = Icons.Outlined.History,
+      icon = SolarIcons.History,
       accent = palette.cyan,
       badge = if (calcs.isNotEmpty()) "${calcs.size}" else null,
       uppercase = true,
@@ -141,7 +131,7 @@ private fun SavedCalcCard(
       SarimEmptyState(
         title = emptyText,
         subtitle = "Saved calculations will appear here.",
-        icon = Icons.Outlined.Scale,
+        icon = SolarIcons.Scale,
       )
     } else {
       AccordionHistoryList(
@@ -315,7 +305,7 @@ fun BatchingScreen(
       } else {
         SarimSectionHeader(
           title = "Weigh Amounts",
-          icon = Icons.Outlined.Scale,
+          icon = SolarIcons.Scale,
           accent = palette.green,
         )
         BatchLine("Units", String.format(java.util.Locale.US, "%.3f", plan.units), palette.textPrimary)
@@ -351,14 +341,14 @@ fun BatchingScreen(
         if (editingCalcId != null) {
           SarimSecondaryButton(
             text = "Cancel Edit",
-            icon = Icons.Outlined.Close,
+            icon = SolarIcons.Close,
             modifier = Modifier.weight(1f),
             onClick = { editingCalcId = null; valueText = ""; saveName = "" },
           )
         }
         SarimPrimaryButton(
           text = if (editingCalcId != null) "Update Calculation" else "Save Calculation",
-          icon = Icons.Outlined.Save,
+          icon = SolarIcons.Save,
           modifier = Modifier.weight(1f),
           onClick = {
             if (selectedFormula == null || plan.units <= 0.0) {
@@ -550,7 +540,7 @@ fun BatchCorrectionScreen(
     SarimCard {
       SarimSectionHeader(
         title = "Batch Adjustment",
-        icon = Icons.Outlined.Tune,
+        icon = SolarIcons.Tune,
         accent = palette.amber,
       )
       SarimPopoverSelector(
@@ -690,7 +680,7 @@ fun BatchCorrectionScreen(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text("Batch not mixed exactly to the formula?", color = palette.cyan, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-          Icon(if (showActual) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null, tint = palette.cyan)
+          Icon(if (showActual) SolarIcons.ExpandLess else SolarIcons.ExpandMore, contentDescription = null, tint = palette.cyan)
         }
         AnimatedVisibility(visible = showActual) {
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -723,7 +713,7 @@ fun BatchCorrectionScreen(
           val binding = plan.rows.firstOrNull { it.isBinding }
           SarimSectionHeader(
             title = "Add to Remaining ${fmtAmt(plan.remaining, unit)} $unit",
-            icon = Icons.Outlined.Science,
+            icon = SolarIcons.Science,
             accent = palette.amber,
             uppercase = true,
           )
@@ -759,14 +749,14 @@ fun BatchCorrectionScreen(
           if (editingCalcId != null) {
             SarimSecondaryButton(
               text = "Cancel Edit",
-              icon = Icons.Outlined.Close,
+              icon = SolarIcons.Close,
               modifier = Modifier.weight(1f),
               onClick = { editingCalcId = null; originalText = ""; usedText = ""; saveName = ""; clearEdits() },
             )
           }
           SarimPrimaryButton(
             text = if (editingCalcId != null) "Update Correction" else "Save Correction",
-            icon = Icons.Outlined.Save,
+            icon = SolarIcons.Save,
             modifier = Modifier.weight(1f),
             onClick = {
               if (!plan.ok) {

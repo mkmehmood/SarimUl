@@ -6,15 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.FactCheck
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.CurrencyExchange
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.LocalShipping
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -79,7 +70,7 @@ fun StockTransferScreen(
     SarimCard {
       SarimSectionHeader(
         title = "Move Stock Between Stores",
-        icon = Icons.Outlined.LocalShipping,
+        icon = SolarIcons.LocalShipping,
         accent = palette.cyan,
       )
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
@@ -147,7 +138,7 @@ fun StockTransferScreen(
 
       SarimPrimaryButton(
         text = "Transfer Stock",
-        icon = Icons.Outlined.SwapHoriz,
+        icon = SolarIcons.SwapHoriz,
         testTag = "stock_transfer_save_btn",
         onClick = {
           if (fromStore == null || toStore == null) {
@@ -199,7 +190,7 @@ viewModel.launchSafely(
 
     SarimSectionHeader(
       title = "Transfer History",
-      icon = Icons.Outlined.History,
+      icon = SolarIcons.History,
       accent = palette.cyan,
       modifier = Modifier.padding(horizontal = 4.dp),
     )
@@ -227,7 +218,7 @@ viewModel.launchSafely(
         yearSummary = { items -> SarimFormat.formatKg(items.sumOf { it.item.quantityKg }) },
         monthSummary = { items -> SarimFormat.formatKg(items.sumOf { it.item.quantityKg }) },
         daySummary = { items -> SarimFormat.formatKg(items.sumOf { it.item.quantityKg }) },
-        emptyIcon = Icons.Outlined.LocalShipping,
+        emptyIcon = SolarIcons.LocalShipping,
         emptySubtitle = "No stock transfers recorded yet.",
         itemKey = { it.id },
         focusRecordKey = state.pendingRecordFocus?.takeIf { it.targetKey == "stock_transfer" }?.recordId,
@@ -370,7 +361,7 @@ fun PaymentTransferScreen(
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         SarimSectionHeader(
           title = if (editingTransferId == null) "Move Balance Between Entities" else "Edit Balance Transfer",
-          icon = Icons.Outlined.CurrencyExchange,
+          icon = SolarIcons.CurrencyExchange,
           accent = palette.purple,
           modifier = Modifier.weight(1f),
         )
@@ -486,7 +477,7 @@ fun PaymentTransferScreen(
 
       SarimPrimaryButton(
         text = if (editingTransferId == null) "Transfer Payment" else "Update Transfer",
-        icon = Icons.Outlined.SwapHoriz,
+        icon = SolarIcons.SwapHoriz,
         testTag = "payment_transfer_save_btn",
         onClick = {
           if (fromEntity == null || toEntity == null) {
@@ -585,7 +576,7 @@ fun PaymentTransferScreen(
 
     SarimSectionHeader(
       title = "Transfer History",
-      icon = Icons.Outlined.History,
+      icon = SolarIcons.History,
       accent = palette.purple,
       modifier = Modifier.padding(horizontal = 4.dp),
     )
@@ -613,7 +604,7 @@ fun PaymentTransferScreen(
         yearSummary = { items -> SarimFormat.formatRs(items.sumOf { it.item.amount }, privacyHidden = state.hideMoneyFigures) },
         monthSummary = { items -> SarimFormat.formatRs(items.sumOf { it.item.amount }, privacyHidden = state.hideMoneyFigures) },
         daySummary = { items -> SarimFormat.formatRs(items.sumOf { it.item.amount }, privacyHidden = state.hideMoneyFigures) },
-        emptyIcon = Icons.Outlined.CurrencyExchange,
+        emptyIcon = SolarIcons.CurrencyExchange,
         emptySubtitle = "No payment transfers recorded yet.",
         itemKey = { it.id },
         focusRecordKey = state.pendingRecordFocus?.takeIf { it.targetKey == "payment_transfer" }?.recordId,
@@ -721,7 +712,7 @@ fun ApprovalsScreen(
           onValueChange = { searchQuery = it },
           label = "",
           placeholder = "Search by name, item or amount",
-          leadingIcon = Icons.Outlined.Search,
+          leadingIcon = SolarIcons.Search,
           testTag = "approvals_search",
         )
 
@@ -765,7 +756,7 @@ fun ApprovalsScreen(
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SarimSecondaryButton(
               text = "Approve all (${groups.size})",
-              icon = Icons.Outlined.Check,
+              icon = SolarIcons.Check,
               modifier = Modifier.weight(1f),
               onClick = {
                 if (!state.isOnline) {
@@ -798,7 +789,7 @@ fun ApprovalsScreen(
             )
             SarimDangerButton(
               text = "Discard all (${groups.size})",
-              icon = Icons.Outlined.Close,
+              icon = SolarIcons.Close,
               modifier = Modifier.weight(1f),
               onClick = {
                 if (!state.isOnline) {
@@ -900,7 +891,7 @@ fun ApprovalsScreen(
                   Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SarimSecondaryButton(
                       text = "Approve",
-                      icon = Icons.Outlined.Check,
+                      icon = SolarIcons.Check,
                       modifier = Modifier.weight(1f),
                       onClick = {
                         if (!state.isOnline) {
@@ -917,7 +908,7 @@ fun ApprovalsScreen(
                     )
                     SarimDangerButton(
                       text = "Discard",
-                      icon = Icons.Outlined.Close,
+                      icon = SolarIcons.Close,
                       modifier = Modifier.weight(1f),
                       onClick = {
                         if (!state.isOnline) {
@@ -959,7 +950,7 @@ fun ApprovalsScreen(
     }
     SarimGlassDialogShell(
       tone = if (group.main.action == "delete") DialogTone.PERMANENT else DialogTone.CONFIRM,
-      icon = Icons.AutoMirrored.Outlined.FactCheck,
+      icon = SolarIcons.FactCheck,
       title = sheet.title,
       chipLabel = sheet.stripLabel,
       subtitle = sheet.typeLine.takeIf { it.isNotBlank() },
@@ -969,7 +960,7 @@ fun ApprovalsScreen(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           SarimDangerButton(
             text = "Discard",
-            icon = Icons.Outlined.Close,
+            icon = SolarIcons.Close,
             modifier = Modifier.weight(1f),
             onClick = {
               if (!state.isOnline) {
@@ -984,7 +975,7 @@ fun ApprovalsScreen(
           )
           SarimPrimaryButton(
             text = "Approve",
-            icon = Icons.Outlined.Check,
+            icon = SolarIcons.Check,
             modifier = Modifier.weight(1.3f),
             onClick = {
               if (!state.isOnline) {

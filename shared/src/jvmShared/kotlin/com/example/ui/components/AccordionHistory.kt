@@ -17,17 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.ReceiptLong
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.TrendingUp
-import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -137,10 +126,10 @@ fun BalanceAfterStrip(text: String, tone: BalanceAfterTone, label: String = "Bal
 class HistoryRecordActions<T>(
   val onEdit: ((T) -> Unit)? = null,
   val editLabel: String = "Edit",
-  val editIcon: ImageVector? = Icons.Outlined.Edit,
+  val editIcon: ImageVector? = SolarIcons.Edit,
   val onDelete: ((T) -> Unit)? = null,
   val deleteLabel: String = "Delete",
-  val deleteIcon: ImageVector? = Icons.Outlined.DeleteOutline,
+  val deleteIcon: ImageVector? = SolarIcons.DeleteOutline,
   /** Per-row switches for rows that are shown but cannot be edited or deleted (e.g. a material's opening-stock card). */
   val canEdit: (T) -> Boolean = { true },
   val canDelete: (T) -> Boolean = { true },
@@ -347,7 +336,7 @@ private fun HistoryChevron(open: Boolean, modifier: Modifier = Modifier) {
     contentAlignment = Alignment.Center,
   ) {
     Icon(
-      imageVector = Icons.Outlined.ExpandMore,
+      imageVector = SolarIcons.ExpandMore,
       contentDescription = null,
       tint = if (open) palette.green else palette.textMuted,
       modifier = Modifier.size(20.dp).rotate(rot),
@@ -499,7 +488,7 @@ fun <T> AccordionHistoryList(
   daySummary: (List<HistoryRecordDisplay<T>>) -> String,
   emptyTitle: String = "No records found",
   emptySubtitle: String = "No records found for this selection.",
-  emptyIcon: ImageVector = Icons.Outlined.History,
+  emptyIcon: ImageVector = SolarIcons.History,
   @Suppress("UNUSED_PARAMETER") hasDropdownDetails: Boolean = false,
   onItemClick: ((HistoryRecordDisplay<T>) -> Unit)? = null,
   actions: HistoryRecordActions<T>? = null,
@@ -674,7 +663,7 @@ fun <T> AccordionHistoryList(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                   ) {
-                                    Icon(Icons.Outlined.Share, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(16.dp))
+                                    Icon(SolarIcons.Share, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(16.dp))
                                     Text(actions?.dayActionLabel ?: "Invoice", color = palette.cyan, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                                   }
                                 }
@@ -880,11 +869,11 @@ private fun sheetToneGradient(tone: HistoryTone, palette: SarimPalette): Pair<Co
 }
 
 private fun sheetToneIcon(tone: HistoryTone): ImageVector = when (tone) {
-  HistoryTone.GOOD -> Icons.Outlined.TrendingUp
-  HistoryTone.BAD -> Icons.Outlined.WarningAmber
-  HistoryTone.WARN -> Icons.Outlined.Schedule
-  HistoryTone.INFO -> Icons.Outlined.ReceiptLong
-  HistoryTone.MUTED -> Icons.Outlined.Description
+  HistoryTone.GOOD -> SolarIcons.TrendingUp
+  HistoryTone.BAD -> SolarIcons.WarningAmber
+  HistoryTone.WARN -> SolarIcons.Schedule
+  HistoryTone.INFO -> SolarIcons.ReceiptLong
+  HistoryTone.MUTED -> SolarIcons.Description
 }
 
 /**
@@ -906,10 +895,10 @@ fun SarimRecordBottomSheet(
   extraContent: (@Composable ColumnScope.() -> Unit)? = null,
   onEdit: (() -> Unit)? = null,
   editLabel: String = "Edit",
-  editIcon: ImageVector? = Icons.Outlined.Edit,
+  editIcon: ImageVector? = SolarIcons.Edit,
   onDelete: (() -> Unit)? = null,
   deleteLabel: String = "Delete",
-  deleteIcon: ImageVector? = Icons.Outlined.DeleteOutline,
+  deleteIcon: ImageVector? = SolarIcons.DeleteOutline,
   extraActionLabel: String? = null,
   extraActionIcon: ImageVector? = null,
   onExtraAction: (() -> Unit)? = null,

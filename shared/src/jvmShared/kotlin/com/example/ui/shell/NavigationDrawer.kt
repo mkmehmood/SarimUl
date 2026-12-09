@@ -7,14 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.FactCheck
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.outlined.FactCheck
-import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -31,6 +23,7 @@ import com.example.data.model.MainTab
 import com.example.data.model.StandaloneScreen
 import com.example.ui.components.SarimChip
 import com.example.ui.components.SarimTonalIconBadge
+import com.example.ui.components.SolarIcons
 import com.example.ui.navigation.SarimRoute
 import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.LocalSarimPalette
@@ -88,13 +81,13 @@ fun SarimNavigationDrawerContent(
         val tabRoute = SarimRoute.routeForTab(tab)
         val isSelected = state.activeRoute == tabRoute
         val icon = when (tab) {
-          MainTab.OVERVIEW -> if (isSelected) Icons.Filled.Analytics else Icons.Outlined.Analytics
-          MainTab.PRODUCTION -> if (isSelected) Icons.Filled.PrecisionManufacturing else Icons.Outlined.PrecisionManufacturing
-          MainTab.SALES -> if (isSelected) Icons.Filled.PointOfSale else Icons.Outlined.PointOfSale
-          MainTab.CALCULATOR -> if (isSelected) Icons.Filled.Calculate else Icons.Outlined.Calculate
-          MainTab.FACTORY -> if (isSelected) Icons.Filled.Factory else Icons.Outlined.Factory
-          MainTab.PAYMENTS -> if (isSelected) Icons.Filled.AccountBalanceWallet else Icons.Outlined.AccountBalanceWallet
-          MainTab.REP_SALES -> if (isSelected) Icons.Filled.LocalShipping else Icons.Outlined.LocalShipping
+          MainTab.OVERVIEW -> SolarIcons.Analytics
+          MainTab.PRODUCTION -> SolarIcons.PrecisionManufacturing
+          MainTab.SALES -> SolarIcons.PointOfSale
+          MainTab.CALCULATOR -> SolarIcons.Calculate
+          MainTab.FACTORY -> SolarIcons.Factory
+          MainTab.PAYMENTS -> SolarIcons.AccountBalanceWallet
+          MainTab.REP_SALES -> SolarIcons.LocalShipping
         }
         val label = if (tab == MainTab.PRODUCTION) "Production" else tab.title
         DrawerItemRow(
@@ -112,7 +105,7 @@ fun SarimNavigationDrawerContent(
         val approvalsSelected = state.activeStandalone is StandaloneScreen.Approvals
         DrawerItemRow(
           label = "Approvals",
-          icon = if (approvalsSelected) Icons.AutoMirrored.Filled.FactCheck else Icons.AutoMirrored.Outlined.FactCheck,
+          icon = SolarIcons.FactCheck,
           selected = approvalsSelected,
           badgeCount = pendingApprovals,
           testTag = "drawer_approvals",
@@ -121,7 +114,7 @@ fun SarimNavigationDrawerContent(
         val ledgerSelected = state.activeStandalone is StandaloneScreen.DailyLedger
         DrawerItemRow(
           label = "Daily Ledger",
-          icon = if (ledgerSelected) Icons.AutoMirrored.Filled.MenuBook else Icons.AutoMirrored.Outlined.MenuBook,
+          icon = SolarIcons.MenuBook,
           selected = ledgerSelected,
           testTag = "drawer_daily_ledger",
           onClick = { onOpenStandalone(StandaloneScreen.DailyLedger) },
@@ -129,7 +122,7 @@ fun SarimNavigationDrawerContent(
         val stockTransferSelected = state.activeStandalone is StandaloneScreen.StockTransfer
         DrawerItemRow(
           label = "Stock Transfer",
-          icon = if (stockTransferSelected) Icons.Filled.SwapHoriz else Icons.Outlined.SwapHoriz,
+          icon = SolarIcons.SwapHoriz,
           selected = stockTransferSelected,
           testTag = "drawer_stock_transfer",
           onClick = { onOpenStandalone(StandaloneScreen.StockTransfer) },
@@ -137,7 +130,7 @@ fun SarimNavigationDrawerContent(
         val payTransferSelected = state.activeStandalone is StandaloneScreen.PaymentTransfer
         DrawerItemRow(
           label = "Payment Transfer",
-          icon = if (payTransferSelected) Icons.Filled.CurrencyExchange else Icons.Outlined.CurrencyExchange,
+          icon = SolarIcons.CurrencyExchange,
           selected = payTransferSelected,
           testTag = "drawer_payment_transfer",
           onClick = { onOpenStandalone(StandaloneScreen.PaymentTransfer) },
@@ -148,7 +141,7 @@ fun SarimNavigationDrawerContent(
         val addEntitySelected = state.activeStandalone is StandaloneScreen.AddEntity
         DrawerItemRow(
           label = "Add Entity",
-          icon = if (addEntitySelected) Icons.Filled.AccountBalance else Icons.Outlined.AccountBalance,
+          icon = SolarIcons.AccountBalance,
           selected = addEntitySelected,
           testTag = "drawer_add_entity",
           onClick = { onOpenStandalone(StandaloneScreen.AddEntity()) },
@@ -156,7 +149,7 @@ fun SarimNavigationDrawerContent(
         val addRawSelected = state.activeStandalone is StandaloneScreen.AddRawMaterial
         DrawerItemRow(
           label = "Add Raw Materials",
-          icon = if (addRawSelected) Icons.Filled.Inventory2 else Icons.Outlined.Inventory2,
+          icon = SolarIcons.Inventory2,
           selected = addRawSelected,
           testTag = "drawer_add_raw_materials",
           onClick = { onOpenStandalone(StandaloneScreen.AddRawMaterial()) },
@@ -164,7 +157,7 @@ fun SarimNavigationDrawerContent(
         val formulaSelected = state.activeStandalone is StandaloneScreen.FormulaStore
         DrawerItemRow(
           label = "Formula Store",
-          icon = if (formulaSelected) Icons.Filled.Science else Icons.Outlined.Science,
+          icon = SolarIcons.Science,
           selected = formulaSelected,
           testTag = "drawer_formula_store",
           onClick = { onOpenStandalone(StandaloneScreen.FormulaStore) },
@@ -178,14 +171,14 @@ fun SarimNavigationDrawerContent(
       val settingsSelected = state.activeStandalone is StandaloneScreen.Settings
       DrawerItemRow(
         label = "Settings",
-        icon = if (settingsSelected) Icons.Filled.Settings else Icons.Outlined.Settings,
+        icon = SolarIcons.Settings,
         selected = settingsSelected,
         testTag = "drawer_settings",
         onClick = { onOpenStandalone(StandaloneScreen.Settings) },
       )
       DrawerItemRow(
         label = "Logout",
-        icon = Icons.AutoMirrored.Outlined.Logout,
+        icon = SolarIcons.Logout,
         selected = false,
         tint = palette.red,
         testTag = "drawer_logout",

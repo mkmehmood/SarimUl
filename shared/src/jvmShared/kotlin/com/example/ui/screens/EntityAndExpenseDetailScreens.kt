@@ -5,7 +5,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import com.example.data.model.MainTab
@@ -14,16 +13,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountBalance
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Payments
-import androidx.compose.material.icons.outlined.PictureAsPdf
-import androidx.compose.material.icons.outlined.ReceiptLong
-import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -74,7 +63,7 @@ fun EntityDetailsScreen(
     SarimEmptyState(
       title = "Entity not found",
       subtitle = "Return to Payments to select a valid entity.",
-      icon = Icons.Outlined.AccountBalance,
+      icon = SolarIcons.AccountBalance,
       accent = palette.red,
     )
     return
@@ -221,7 +210,7 @@ fun EntityDetailsScreen(
         }
         Box {
           SarimTonalIconButton(
-            icon = Icons.Outlined.MoreVert,
+            icon = SolarIcons.MoreVert,
             contentDescription = "More actions",
             accent = palette.textPrimary,
             onClick = { menuExpanded = !menuExpanded },
@@ -240,7 +229,7 @@ fun EntityDetailsScreen(
                 title = "Edit entity",
                 index = 0,
                 count = 2,
-                leadingIcon = Icons.Outlined.Edit,
+                leadingIcon = SolarIcons.Edit,
                 iconTint = palette.cyan,
                 testTag = "entity_menu_edit",
                 onClick = {
@@ -252,7 +241,7 @@ fun EntityDetailsScreen(
                 title = "Share statement",
                 index = 1,
                 count = 2,
-                leadingIcon = Icons.Outlined.PictureAsPdf,
+                leadingIcon = SolarIcons.PictureAsPdf,
                 iconTint = palette.green,
                 testTag = "entity_menu_pdf",
                 onClick = {
@@ -286,7 +275,7 @@ fun EntityDetailsScreen(
       onValueChange = { searchQuery = it },
       label = "",
       placeholder = "Search history...",
-      leadingIcon = Icons.Outlined.Search,
+      leadingIcon = SolarIcons.Search,
       testTag = "entity-trans-search",
     )
 
@@ -305,12 +294,12 @@ fun EntityDetailsScreen(
           SarimEmptyState(
             title = "No payments yet",
             subtitle = "Payments in, payments out and transfers for ${entity.name} will appear here.",
-            icon = Icons.Outlined.AccountBalanceWallet,
+            icon = SolarIcons.AccountBalanceWallet,
             accent = palette.green,
           )
           SarimPrimaryButton(
             text = "Record first payment",
-            icon = Icons.Outlined.Payments,
+            icon = SolarIcons.Payments,
             onClick = { viewModel.openEntityPaymentFromDetails(entity.id) },
             testTag = "entity_record_first_payment",
           )
@@ -363,7 +352,7 @@ fun EntityDetailsScreen(
           daySummary = { "" },
           emptyTitle = "No matching history",
           emptySubtitle = "No matching history. Clear the search or pick All.",
-          emptyIcon = Icons.Outlined.AccountBalanceWallet,
+          emptyIcon = SolarIcons.AccountBalanceWallet,
           itemKey = { it.id },
           focusRecordKey = focusEntityTxId,
           onFocusConsumed = { viewModel.consumePendingRecordFocus() },
@@ -643,7 +632,7 @@ fun ExpenseDetailsScreen(
         }
         Box {
           SarimTonalIconButton(
-            icon = Icons.Outlined.MoreVert,
+            icon = SolarIcons.MoreVert,
             contentDescription = "More actions",
             accent = palette.textPrimary,
             onClick = { menuExpanded = !menuExpanded },
@@ -663,7 +652,7 @@ fun ExpenseDetailsScreen(
                 title = "Export PDF",
                 index = 0,
                 count = menuCount,
-                leadingIcon = Icons.Outlined.PictureAsPdf,
+                leadingIcon = SolarIcons.PictureAsPdf,
                 iconTint = palette.green,
                 testTag = "expense_export_pdf_btn",
                 onClick = {
@@ -676,7 +665,7 @@ fun ExpenseDetailsScreen(
                   title = "Delete all expenses",
                   index = 1,
                   count = menuCount,
-                  leadingIcon = Icons.Outlined.Delete,
+                  leadingIcon = SolarIcons.Delete,
                   iconTint = palette.red,
                   contentColor = palette.red,
                   testTag = "expense_menu_delete_all",
@@ -708,7 +697,7 @@ fun ExpenseDetailsScreen(
     SarimCard {
       SarimSectionHeader(
         title = "Quick Add Expense",
-        icon = Icons.Outlined.ReceiptLong,
+        icon = SolarIcons.ReceiptLong,
         accent = palette.red,
       )
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
@@ -732,7 +721,7 @@ fun ExpenseDetailsScreen(
       }
       SarimPrimaryButton(
         text = "Save Expense",
-        icon = Icons.Outlined.Save,
+        icon = SolarIcons.Save,
         onClick = {
           val amt = SarimFormat.parseSafeDouble(quickAmount)
           if (amt == null || amt <= 0.0) {
@@ -802,7 +791,7 @@ fun ExpenseDetailsScreen(
       onValueChange = { searchQuery = it },
       label = "",
       placeholder = "Search history...",
-      leadingIcon = Icons.Outlined.Search,
+      leadingIcon = SolarIcons.Search,
       testTag = "expense_history_search",
     )
 
@@ -840,7 +829,7 @@ fun ExpenseDetailsScreen(
       daySummary = { "" },
       emptyTitle = "No expense records",
       emptySubtitle = "No expense records found for selected period",
-      emptyIcon = Icons.Outlined.ReceiptLong,
+      emptyIcon = SolarIcons.ReceiptLong,
       itemKey = { it.id },
       focusRecordKey = focusExpenseTxId,
       onFocusConsumed = { viewModel.consumePendingRecordFocus() },

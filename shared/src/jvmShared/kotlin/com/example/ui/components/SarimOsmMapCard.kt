@@ -7,11 +7,6 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.FitScreen
-import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -399,7 +394,7 @@ fun SarimOsmMapCard(
             .background(mapControlBg.copy(alpha = 0.84f), CircleShape)
             .testTag("osm_zoom_in_btn"),
         ) {
-          Icon(Icons.Outlined.Add, contentDescription = "Zoom in map", tint = mapControlFg)
+          Icon(SolarIcons.Add, contentDescription = "Zoom in map", tint = mapControlFg)
         }
         IconButton(
           onClick = { zoomLevel = (zoomLevel - 1).coerceAtLeast(4) },
@@ -408,7 +403,7 @@ fun SarimOsmMapCard(
             .background(mapControlBg.copy(alpha = 0.84f), CircleShape)
             .testTag("osm_zoom_out_btn"),
         ) {
-          Icon(Icons.Outlined.Remove, contentDescription = "Zoom out map", tint = mapControlFg)
+          Icon(SolarIcons.Remove, contentDescription = "Zoom out map", tint = mapControlFg)
         }
         IconButton(
           onClick = { fitToPins() },
@@ -417,7 +412,7 @@ fun SarimOsmMapCard(
             .background(mapControlBg.copy(alpha = 0.84f), CircleShape)
             .testTag("osm_fit_btn"),
         ) {
-          Icon(Icons.Outlined.FitScreen, contentDescription = "Fit route bounds", tint = palette.cyan)
+          Icon(SolarIcons.FitScreen, contentDescription = "Fit route bounds", tint = palette.cyan)
         }
       }
 
@@ -461,7 +456,7 @@ fun SarimOsmMapCard(
               onClick = { showPopup = false },
               modifier = Modifier.size(48.dp),
             ) {
-              Icon(Icons.Outlined.Close, contentDescription = "Close map popup", tint = mapControlFg, modifier = Modifier.size(16.dp))
+              Icon(SolarIcons.Close, contentDescription = "Close map popup", tint = mapControlFg, modifier = Modifier.size(16.dp))
             }
           }
         }

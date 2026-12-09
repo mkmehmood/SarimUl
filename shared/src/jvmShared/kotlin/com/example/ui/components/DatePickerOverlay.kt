@@ -10,10 +10,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -78,7 +74,7 @@ fun SarimDatePickerField(
           fontWeight = FontWeight.SemiBold,
           modifier = Modifier.weight(1f),
         )
-        Icon(Icons.Outlined.CalendarMonth, contentDescription = "Select date", tint = palette.green, modifier = Modifier.size(18.dp))
+        Icon(SolarIcons.CalendarMonth, contentDescription = "Select date", tint = palette.green, modifier = Modifier.size(18.dp))
       }
     }
   }
@@ -158,7 +154,7 @@ fun CustomCalendarDialog(
             },
             modifier = Modifier.minimumInteractiveComponentSize(),
           ) {
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, contentDescription = "Previous", tint = palette.textPrimary)
+            Icon(SolarIcons.KeyboardArrowLeft, contentDescription = "Previous", tint = palette.textPrimary)
           }
 
           val headerLabel = when (mode) {
@@ -198,7 +194,7 @@ fun CustomCalendarDialog(
             },
             modifier = Modifier.minimumInteractiveComponentSize(),
           ) {
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = "Next", tint = palette.textPrimary)
+            Icon(SolarIcons.KeyboardArrowRight, contentDescription = "Next", tint = palette.textPrimary)
           }
         }
 

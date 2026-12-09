@@ -7,17 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.SubdirectoryArrowRight
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Inventory2
-import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.Scale
-import androidx.compose.material.icons.outlined.Science
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -76,7 +65,7 @@ fun FormulaStoreScreen(
         SarimEmptyState(
           title = "No formulas saved",
           subtitle = "Tap + to create a manufacturing formula.",
-          icon = Icons.Outlined.Science,
+          icon = SolarIcons.Science,
           accent = palette.green,
         )
       } else {
@@ -190,15 +179,15 @@ fun FormulaStoreScreen(
     ) {
       AnimatedVisibility(visible = fabExpanded) {
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          SmallFabRow("Correction", Icons.Outlined.Tune, palette.amber) {
+          SmallFabRow("Correction", SolarIcons.Tune, palette.amber) {
             fabExpanded = false
             viewModel.openStandalone(StandaloneScreen.BatchCorrection())
           }
-          SmallFabRow("Batching", Icons.Outlined.Scale, palette.cyan) {
+          SmallFabRow("Batching", SolarIcons.Scale, palette.cyan) {
             fabExpanded = false
             viewModel.openStandalone(StandaloneScreen.Batching())
           }
-          SmallFabRow("Formula", Icons.Outlined.Science, palette.green) {
+          SmallFabRow("Formula", SolarIcons.Science, palette.green) {
             fabExpanded = false
             viewModel.openStandalone(StandaloneScreen.FormulaEdit(null))
           }
@@ -211,7 +200,7 @@ fun FormulaStoreScreen(
         contentColor = contrastInkOn(palette.green),
         modifier = Modifier.testTag("formulaFabDial"),
       ) {
-        Icon(if (fabExpanded) Icons.Outlined.Close else Icons.Outlined.Add, contentDescription = "Formula actions")
+        Icon(if (fabExpanded) SolarIcons.Close else SolarIcons.Add, contentDescription = "Formula actions")
       }
     }
   }
@@ -266,7 +255,7 @@ private fun CardLine(
     ) {
       if (indented) {
         Icon(
-          imageVector = Icons.Outlined.SubdirectoryArrowRight,
+          imageVector = SolarIcons.SubdirectoryArrowRight,
           contentDescription = null,
           tint = labelColor,
           modifier = Modifier.size(13.dp),
@@ -376,7 +365,7 @@ fun FormulaEditScreen(
     SarimCard {
       SarimSectionHeader(
         title = if (existing == null) "Formula Setup" else "Edit Formula",
-        icon = Icons.Outlined.Science,
+        icon = SolarIcons.Science,
         accent = palette.green,
       )
       SarimTextField(
@@ -413,7 +402,7 @@ fun FormulaEditScreen(
 
       SarimSectionHeader(
         title = "Ingredients & Cost",
-        icon = Icons.Outlined.Inventory2,
+        icon = SolarIcons.Inventory2,
         accent = palette.cyan,
       )
 
@@ -510,7 +499,7 @@ fun FormulaEditScreen(
                 },
                 modifier = Modifier.size(48.dp),
               ) {
-                Icon(Icons.Outlined.Delete, contentDescription = "Remove row", tint = palette.red, modifier = Modifier.size(18.dp))
+                Icon(SolarIcons.Delete, contentDescription = "Remove row", tint = palette.red, modifier = Modifier.size(18.dp))
               }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
@@ -520,7 +509,7 @@ fun FormulaEditScreen(
 
       SarimSecondaryButton(
         text = "+ Add Ingredient Row",
-        icon = Icons.Outlined.Add,
+        icon = SolarIcons.Add,
         modifier = Modifier.fillMaxWidth(),
         onClick = {
           rowKeys.add(nextRowKey++)
@@ -548,7 +537,7 @@ fun FormulaEditScreen(
       if (existing != null) {
         SarimDangerButton(
           text = "Delete Formula",
-          icon = Icons.Outlined.DeleteOutline,
+          icon = SolarIcons.DeleteOutline,
           modifier = Modifier.weight(1f),
           onClick = {
             val blockMsg = SarimLinkEngine.getFormulaDeleteBlockReason(existing, state.stores, state.formulas)
@@ -583,7 +572,7 @@ fun FormulaEditScreen(
       }
       SarimPrimaryButton(
         text = "Save Formula",
-        icon = Icons.Outlined.Save,
+        icon = SolarIcons.Save,
         modifier = Modifier.weight(1f),
         testTag = "save_formula_btn",
         onClick = {

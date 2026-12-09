@@ -7,15 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ExitToApp
-import androidx.compose.material.icons.automirrored.outlined.Login
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.Email
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.LockReset
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -41,6 +32,7 @@ import com.example.ui.components.SarimPlatformUiHooks
 import com.example.ui.components.SarimPrimaryButton
 import com.example.ui.components.SarimSecondaryButton
 import com.example.ui.components.SarimTextField
+import com.example.ui.components.SolarIcons
 import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import kotlinx.coroutines.launch
@@ -230,7 +222,7 @@ fun AuthScreen(
             onValueChange = { email = it; onClearAuthError() },
             label = "Email address",
             placeholder = "name@example.com",
-            leadingIcon = Icons.Outlined.Email,
+            leadingIcon = SolarIcons.Email,
             keyboardType = KeyboardType.Email,
             testTag = "auth_email",
           )
@@ -240,7 +232,7 @@ fun AuthScreen(
             onValueChange = { password = it; onClearAuthError() },
             label = "Password",
             placeholder = "Enter your password",
-            leadingIcon = Icons.Outlined.Lock,
+            leadingIcon = SolarIcons.Lock,
             keyboardType = KeyboardType.Password,
             isPassword = true,
             passwordVisible = passwordVisible,
@@ -250,7 +242,7 @@ fun AuthScreen(
                 modifier = Modifier.minimumInteractiveComponentSize().testTag("auth_toggle_password"),
               ) {
                 Icon(
-                  imageVector = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                  imageVector = if (passwordVisible) SolarIcons.VisibilityOff else SolarIcons.Visibility,
                   contentDescription = if (passwordVisible) "Hide password" else "Show password",
                   tint = palette.textMuted,
                 )
@@ -271,7 +263,7 @@ fun AuthScreen(
               .minimumInteractiveComponentSize()
               .testTag("auth_forgot_password"),
           ) {
-            Icon(Icons.Outlined.LockReset, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(16.dp))
+            Icon(SolarIcons.LockReset, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text("Forgot password?", color = palette.cyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
           }
@@ -302,14 +294,14 @@ fun AuthScreen(
               SarimSecondaryButton(
                 text = "Exit",
                 onClick = onExit,
-                icon = Icons.AutoMirrored.Outlined.ExitToApp,
+                icon = SolarIcons.ExitToApp,
                 modifier = Modifier.weight(1f),
                 testTag = "auth_exit_btn",
               )
               SarimPrimaryButton(
                 text = if (isLoading) "Signing in..." else "Sign in",
                 enabled = !isLoading,
-                icon = Icons.AutoMirrored.Outlined.Login,
+                icon = SolarIcons.Login,
                 testTag = "email_auth_submit_btn",
                 modifier = Modifier.weight(2f),
                 onClick = submitSignIn,
@@ -319,7 +311,7 @@ fun AuthScreen(
             SarimPrimaryButton(
               text = if (isLoading) "Signing in..." else "Sign in",
               enabled = !isLoading,
-              icon = Icons.AutoMirrored.Outlined.Login,
+              icon = SolarIcons.Login,
               testTag = "email_auth_submit_btn",
               onClick = submitSignIn,
             )
@@ -347,7 +339,7 @@ fun AuthScreen(
             SarimSecondaryButton(
               text = "Continue with Google",
               modifier = Modifier.fillMaxWidth(),
-              icon = Icons.Outlined.AccountCircle,
+              icon = SolarIcons.AccountCircle,
               testTag = "google_sign_in_btn",
               onClick = {
                 if (isLoading) return@SarimSecondaryButton

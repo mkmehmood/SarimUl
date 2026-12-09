@@ -7,19 +7,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountBalance
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.AddBusiness
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ContactPhone
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Inventory2
-import androidx.compose.material.icons.outlined.LinkOff
-import androidx.compose.material.icons.outlined.LocalShipping
-import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -101,7 +88,7 @@ fun AddEntityScreen(
     SarimCard {
       SarimSectionHeader(
         title = "Identity",
-        icon = Icons.Outlined.AccountBalance,
+        icon = SolarIcons.AccountBalance,
         accent = palette.green,
         uppercase = true,
       )
@@ -158,7 +145,7 @@ fun AddEntityScreen(
 
       SarimSectionHeader(
         title = "Contact and payment details",
-        icon = Icons.Outlined.ContactPhone,
+        icon = SolarIcons.ContactPhone,
         accent = palette.cyan,
         uppercase = true,
       )
@@ -192,7 +179,7 @@ fun AddEntityScreen(
 
       SarimSectionHeader(
         title = "Account",
-        icon = Icons.Outlined.AccountBalanceWallet,
+        icon = SolarIcons.AccountBalanceWallet,
         accent = palette.amber,
         uppercase = true,
       )
@@ -228,7 +215,7 @@ fun AddEntityScreen(
       if (editingEntity != null) {
         SarimDangerButton(
           text = "Delete",
-          icon = Icons.Outlined.DeleteOutline,
+          icon = SolarIcons.DeleteOutline,
           modifier = Modifier.weight(1f),
           onClick = {
             val blockReason = SarimLinkEngine.getEntityDeleteBlockReason(
@@ -279,7 +266,7 @@ fun AddEntityScreen(
       }
       SarimPrimaryButton(
         text = if (editingEntity == null) "Save Entity" else "Update Entity",
-        icon = if (editingEntity == null) Icons.Outlined.AddBusiness else Icons.Outlined.Save,
+        icon = if (editingEntity == null) SolarIcons.AddBusiness else SolarIcons.Save,
         modifier = Modifier.weight(1f),
         testTag = "save_entity_btn",
         onClick = {
@@ -555,7 +542,7 @@ fun AddRawMaterialScreen(
           if (editingLot != null) {
             SarimSecondaryButton(
               text = "Cancel Edit",
-              icon = Icons.Outlined.Close,
+              icon = SolarIcons.Close,
               modifier = Modifier.weight(1f),
               onClick = {
                 viewModel.requestCancelEdit(hasChanges = true) {
@@ -566,7 +553,7 @@ fun AddRawMaterialScreen(
           } else if (matchedMaterial != null) {
             SarimDangerButton(
               text = "Delete Material",
-              icon = Icons.Outlined.DeleteOutline,
+              icon = SolarIcons.DeleteOutline,
               modifier = Modifier.weight(1f),
               onClick = {
                 val usedFormulas = state.formulas.filter { f ->
@@ -613,7 +600,7 @@ fun AddRawMaterialScreen(
           }
           SarimPrimaryButton(
             text = if (editingLot != null) "Update Purchase" else "Save Purchase",
-            icon = Icons.Outlined.Save,
+            icon = SolarIcons.Save,
             modifier = Modifier.weight(1f),
             testTag = "save_purchase_btn",
             onClick = {
@@ -750,7 +737,7 @@ fun AddRawMaterialScreen(
       SarimCard {
         SarimSectionHeader(
           title = "Material",
-          icon = Icons.Outlined.Inventory2,
+          icon = SolarIcons.Inventory2,
           accent = palette.green,
           uppercase = true,
         )
@@ -782,7 +769,7 @@ fun AddRawMaterialScreen(
                   weightPerUnitText = m.conversionFactorKg.toString()
                 }
               },
-              leadingIcon = Icons.Outlined.Inventory2,
+              leadingIcon = SolarIcons.Inventory2,
               testTag = "factoryMaterialName",
             )
           }
@@ -805,7 +792,7 @@ fun AddRawMaterialScreen(
 
         SarimSectionHeader(
           title = "New purchase",
-          icon = Icons.Outlined.ShoppingCart,
+          icon = SolarIcons.ShoppingCart,
           accent = palette.cyan,
           uppercase = true,
         )
@@ -861,7 +848,7 @@ fun AddRawMaterialScreen(
 
         SarimSectionHeader(
           title = "Supplier",
-          icon = Icons.Outlined.LocalShipping,
+          icon = SolarIcons.LocalShipping,
           accent = palette.amber,
           uppercase = true,
         )
@@ -964,7 +951,7 @@ fun AddRawMaterialScreen(
               }
               SarimDangerButton(
                 text = "Unlink Supplier & Reverse",
-                icon = Icons.Outlined.LinkOff,
+                icon = SolarIcons.LinkOff,
                 modifier = Modifier.fillMaxWidth(),
                 testTag = "unlink_supplier_btn",
                 onClick = {
@@ -1001,7 +988,7 @@ fun AddRawMaterialScreen(
       SarimCard {
         SarimSectionHeader(
           title = "Purchase history",
-          icon = Icons.Outlined.History,
+          icon = SolarIcons.History,
           accent = palette.purple,
         )
         // Web `renderFactoryPurchaseHistory`: a material whose purchases are not tracked (older stock) also gets an
@@ -1090,7 +1077,7 @@ fun AddRawMaterialScreen(
           monthSummary = { items -> "${SarimFormat.formatKg(items.filter { it.item.id != openingRowId }.sumOf { it.item.totalKg })} · ${SarimFormat.formatRs(items.filter { it.item.id != openingRowId }.sumOf { it.item.totalAmount }, showSymbol = false, privacyHidden = state.hideMoneyFigures)}" },
           daySummary = { items -> SarimFormat.formatKg(items.filter { it.item.id != openingRowId }.sumOf { it.item.totalKg }) },
           itemKey = { it.id },
-          emptyIcon = Icons.Outlined.Inventory2,
+          emptyIcon = SolarIcons.Inventory2,
           emptySubtitle = "No purchases recorded yet.",
           actions = HistoryRecordActions<RawMaterialPurchaseEntity>(
             editLabel = "Edit",

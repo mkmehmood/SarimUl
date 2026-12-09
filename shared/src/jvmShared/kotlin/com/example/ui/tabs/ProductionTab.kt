@@ -22,22 +22,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.PrecisionManufacturing
-import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.Scale
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Storefront
-import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -217,7 +201,7 @@ fun ProductionTab(
         SarimCard {
           SarimSectionHeader(
             title = if (editingEntryId == null) "New Entry" else "Edit Production Entry",
-            icon = Icons.Outlined.PrecisionManufacturing,
+            icon = SolarIcons.PrecisionManufacturing,
             accent = palette.green,
           )
 
@@ -417,7 +401,7 @@ fun ProductionTab(
             SarimPrimaryButton(
               modifier = Modifier.weight(1f),
               text = if (editingEntryId == null) "Save Production" else "Update Production",
-              icon = if (editingEntryId == null) Icons.Outlined.Save else Icons.Outlined.Check,
+              icon = if (editingEntryId == null) SolarIcons.Save else SolarIcons.Check,
               testTag = "btn_save_production",
               onClick = {
                 if (SarimFormat.isFutureDate(selectedDate)) {
@@ -508,7 +492,7 @@ fun ProductionTab(
           val dayRows = SarimStoreSummary.storeDayHistory(storeEntries, selectedStoreKey, selectedDate)
           SarimSectionHeader(
             title = "${selectedStore?.name ?: "Store"} · ${SarimFormat.formatDate(selectedDate)}",
-            icon = Icons.Outlined.Storefront,
+            icon = SolarIcons.Storefront,
             accent = palette.purple,
           )
           Spacer(Modifier.height(6.dp))
@@ -516,7 +500,7 @@ fun ProductionTab(
             SarimEmptyState(
               title = "No records found for this selection.",
               subtitle = "Production saved for this store on this date will appear here.",
-              icon = Icons.Outlined.PrecisionManufacturing,
+              icon = SolarIcons.PrecisionManufacturing,
               accent = palette.purple,
             )
           } else {
@@ -536,7 +520,7 @@ fun ProductionTab(
         SarimCard {
           SarimSectionHeader(
             title = "All Stores Overview",
-            icon = Icons.Outlined.Storefront,
+            icon = SolarIcons.Storefront,
             accent = palette.purple,
             subtitle = "Date: ${SarimFormat.formatDate(selectedDate)} (change it in Store Entry)",
           )
@@ -567,7 +551,7 @@ fun ProductionTab(
       item {
         val filteredProd = state.productionEntries.filter { !it.isDeleted && SarimStoreSummary.inPeriod(it.dateEpoch, combinedPeriod, selectedDate) }
         SarimCard {
-          SarimSectionHeader("Compare Stores & Analytics", icon = Icons.Outlined.BarChart, accent = palette.cyan)
+          SarimSectionHeader("Compare Stores & Analytics", icon = SolarIcons.BarChart, accent = palette.cyan)
           SarimToggleGroup(CompareMetric.entries, compareMetric, { it.label }, { compareMetric = it })
           val labels = activeStores.map { it.name }
           val vals = activeStores.map { store ->
@@ -617,7 +601,7 @@ fun ProductionTab(
           )
         }
       }
-      SarimSectionHeader("Production History", icon = Icons.Outlined.History, accent = palette.purple)
+      SarimSectionHeader("Production History", icon = SolarIcons.History, accent = palette.purple)
       // Web share bar: appears once entries are marked; Clear / Share.
       if (selectedPhotoIds.isNotEmpty()) {
         Spacer(Modifier.height(6.dp))
@@ -635,14 +619,14 @@ fun ProductionTab(
           )
           SarimSecondaryButton(
             text = "Clear",
-            icon = Icons.Outlined.Close,
+            icon = SolarIcons.Close,
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             testTag = "prod_clear_selected_photos_btn",
             onClick = { selectedPhotoIds = emptySet() },
           )
           SarimPrimaryButton(
             text = "Share",
-            icon = Icons.Outlined.Share,
+            icon = SolarIcons.Share,
             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             testTag = "prod_share_selected_photos_btn",
             onClick = { triggerMultiPhotoShare(entriesWithPhotos.filter { it.id in selectedPhotoIds }) },
@@ -713,7 +697,7 @@ fun ProductionTab(
         yearSummary = { items -> SarimFormat.formatKg(items.sumOf { it.item.netWeightKg }) },
         monthSummary = { items -> SarimFormat.formatKg(items.sumOf { it.item.netWeightKg }) },
         daySummary = { items -> SarimFormat.formatKg(items.sumOf { it.item.netWeightKg }) },
-        emptyIcon = Icons.Outlined.PrecisionManufacturing,
+        emptyIcon = SolarIcons.PrecisionManufacturing,
         itemKey = { it.id },
         focusRecordKey = state.pendingRecordFocus?.takeIf { it.targetKey == "production" }?.recordId?.let { rid ->
           groups.firstOrNull { g -> g.entries.any { it.id == rid } }?.id ?: rid
@@ -734,7 +718,7 @@ fun ProductionTab(
   pickGroup?.let { g ->
     SarimGlassDialogShell(
       tone = DialogTone.CONFIRM,
-      icon = Icons.Outlined.Scale,
+      icon = SolarIcons.Scale,
       title = g.entries.first().storeName,
       chipLabel = "Entries",
       subtitle = "${SarimFormat.formatDate(g.dateEpoch)} · ${g.entries.size} records",
@@ -809,7 +793,7 @@ fun ProductionTab(
                   fontSize = 12.sp,
                 )
               }
-              Icon(Icons.Outlined.ChevronRight, contentDescription = "Open entry", tint = palette.textMuted, modifier = Modifier.size(18.dp))
+              Icon(SolarIcons.ChevronRight, contentDescription = "Open entry", tint = palette.textMuted, modifier = Modifier.size(18.dp))
             }
           }
         }
@@ -849,7 +833,7 @@ fun ProductionTab(
             HistorySheetButton(
               text = "View ${photos.size}",
               kind = SheetButtonKind.SECONDARY,
-              icon = Icons.Outlined.Visibility,
+              icon = SolarIcons.Visibility,
               modifier = Modifier.weight(1f),
               testTag = "prod_view_photos_btn",
               onClick = {
@@ -860,7 +844,7 @@ fun ProductionTab(
             HistorySheetButton(
               text = "Share ${photos.size}",
               kind = SheetButtonKind.SECONDARY,
-              icon = Icons.Outlined.Share,
+              icon = SolarIcons.Share,
               modifier = Modifier.weight(1f),
               testTag = "prod_share_captioned_btn",
               onClick = {
@@ -994,7 +978,7 @@ private fun SoldByCustomerBreakdown(
       ) {
         Text("${entries.size}", color = palette.textMuted, fontSize = 12.sp)
         Icon(
-          imageVector = if (open) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+          imageVector = if (open) SolarIcons.KeyboardArrowUp else SolarIcons.KeyboardArrowDown,
           contentDescription = if (open) "Collapse" else "Expand",
           tint = palette.textMuted,
           modifier = Modifier.size(16.dp),
@@ -1127,7 +1111,7 @@ private fun ProdPhotoActions(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        Icon(Icons.Outlined.Visibility, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(16.dp))
+        Icon(SolarIcons.Visibility, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(16.dp))
         Text(
           if (photoCount > 1) "Photo ×$photoCount" else "Photo",
           color = palette.cyan,
@@ -1210,7 +1194,7 @@ private fun ProdPhotoMarkBox(marked: Boolean, onToggle: () -> Unit, onHoldShare:
     }
     if (marked) {
       Icon(
-        imageVector = Icons.Outlined.Check,
+        imageVector = SolarIcons.Check,
         contentDescription = "Marked",
         tint = contrastInkOn(ring),
         modifier = Modifier.size(20.dp),

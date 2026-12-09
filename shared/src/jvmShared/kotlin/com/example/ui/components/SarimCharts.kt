@@ -9,11 +9,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
-import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.PieChart
-import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -124,7 +119,7 @@ fun MultiLineTrendChart(
     }
 
     if (allValues.isEmpty() || labels.isEmpty()) {
-      SarimEmptyState("No chart data", "Entries recorded for this period will plot here.", icon = Icons.Outlined.ShowChart, accent = palette.cyan)
+      SarimEmptyState("No chart data", "Entries recorded for this period will plot here.", icon = SolarIcons.ShowChart, accent = palette.cyan)
       return
     }
 
@@ -215,7 +210,7 @@ fun ColumnBarChart(
   val safeValues = remember(values) { values.map(::safeFinite) }
 
   if (safeValues.isEmpty() || safeValues.all { it == 0.0 }) {
-    SarimEmptyState("No data yet", "Records will appear as a column chart here.", icon = Icons.Outlined.BarChart, accent = palette.green)
+    SarimEmptyState("No data yet", "Records will appear as a column chart here.", icon = SolarIcons.BarChart, accent = palette.green)
     return
   }
 
@@ -318,7 +313,7 @@ fun RankedHorizontalBars(
   barColor: Color,
   modifier: Modifier = Modifier,
   emptyMessage: String = "Nothing recorded in this period",
-  emptyIcon: ImageVector = Icons.AutoMirrored.Outlined.FormatListBulleted,
+  emptyIcon: ImageVector = SolarIcons.FormatListBulleted,
   onItemClick: ((RankedBarItem) -> Unit)? = null,
 ) {
   val palette = LocalSarimPalette.current
@@ -384,7 +379,7 @@ fun DonutShareChart(
   }
   val total = safeSlices.sumOf { it.second }
   if (total <= 0.0001 || !total.isFinite()) {
-    SarimEmptyState("No breakdown", "Nothing recorded in this period", icon = Icons.Outlined.PieChart, accent = palette.purple)
+    SarimEmptyState("No breakdown", "Nothing recorded in this period", icon = SolarIcons.PieChart, accent = palette.purple)
     return
   }
   Row(

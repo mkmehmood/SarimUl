@@ -12,21 +12,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.AssignmentReturn
-import androidx.compose.material.icons.outlined.Analytics
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.LocalShipping
-import androidx.compose.material.icons.outlined.PersonAdd
-import androidx.compose.material.icons.outlined.PictureAsPdf
-import androidx.compose.material.icons.outlined.PointOfSale
-import androidx.compose.material.icons.outlined.ReceiptLong
-import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -704,7 +689,7 @@ fun SalesTab(
           SarimPrimaryButton(
             modifier = Modifier.weight(1f),
             text = if (editingSaleId == null) "Save Transaction" else "Update Transaction",
-            icon = if (editingSaleId == null) Icons.Outlined.Save else Icons.Outlined.Check,
+            icon = if (editingSaleId == null) SolarIcons.Save else SolarIcons.Check,
             testTag = "btn_save_cust_transaction",
             onClick = {
               if (SarimFormat.isFutureDate(dateEpoch)) {
@@ -956,13 +941,13 @@ fun SalesTab(
       SarimCard {
         SarimSectionHeader(
           title = "Customers",
-          icon = Icons.Outlined.Groups,
+          icon = SolarIcons.Groups,
           accent = palette.green,
           subtitle = "${directCustomers.size} active",
           uppercase = true,
           trailing = {
             SarimTonalIconButton(
-              icon = Icons.Outlined.PictureAsPdf,
+              icon = SolarIcons.PictureAsPdf,
               contentDescription = "Export customers PDF",
               accent = palette.cyan,
               onClick = {
@@ -984,7 +969,7 @@ fun SalesTab(
               },
             )
             SarimTonalIconButton(
-              icon = Icons.Outlined.PersonAdd,
+              icon = SolarIcons.PersonAdd,
               contentDescription = "Add customer",
               accent = palette.green,
               onClick = { viewModel.openStandalone(StandaloneScreen.CustomerEdit(null)) },
@@ -996,7 +981,7 @@ fun SalesTab(
           onValueChange = { custSearchFilter = it },
           label = "",
           placeholder = "Search customers...",
-          leadingIcon = Icons.Outlined.Search,
+          leadingIcon = SolarIcons.Search,
           testTag = "customer_filter",
         )
         SarimRecordTable(
@@ -1039,7 +1024,7 @@ fun SalesTab(
           ),
           emptyTitle = if (custSearchFilter.isBlank()) "No customers yet" else "No customers match your search",
           emptyHint = if (custSearchFilter.isBlank()) "Add a customer or save a sale to create one." else "Try a different name.",
-          emptyIcon = Icons.Outlined.Groups,
+          emptyIcon = SolarIcons.Groups,
           emptyAccent = palette.green,
         )
       }
@@ -1104,7 +1089,7 @@ fun SalesTab(
         val margin = if (totalVal > 0.01) ((totalProfit / totalVal) * 100.0).toInt() else 0
         SarimSectionHeader(
           title = "${summaryPeriod.label} Direct Sales",
-          icon = Icons.Outlined.Analytics,
+          icon = SolarIcons.Analytics,
           accent = palette.green,
           badge = "$margin% margin",
         )
@@ -1132,7 +1117,7 @@ fun SalesTab(
 
     // 4. Sales History Accordion
     item {
-      SarimSectionHeader("Sales History", icon = Icons.Outlined.History, accent = palette.cyan)
+      SarimSectionHeader("Sales History", icon = SolarIcons.History, accent = palette.cyan)
       Spacer(Modifier.height(6.dp))
       val directTx = state.sales.filter { !it.isRepSale }
       val records = directTx.map { s ->
@@ -1187,7 +1172,7 @@ fun SalesTab(
         daySummary = { items ->
           "${SarimFormat.formatKg(items.sumOf { it.item.quantityKg })} sold · ${SarimFormat.formatRs(items.sumOf { displaySaleAmount(it.item) }, false, hideMoney)}"
         },
-        emptyIcon = Icons.Outlined.ReceiptLong,
+        emptyIcon = SolarIcons.ReceiptLong,
         itemKey = { it.id },
         onItemClick = { rec -> sheetSale = rec.item },
       )
@@ -1273,7 +1258,7 @@ fun SalesTab(
       metrics = buildSaleMetrics(s, hideMoney, balAfter[s.id]),
       onDismiss = { sheetSale = null },
       extraActionLabel = if (!s.isRepReturn) "Invoice" else null,
-      extraActionIcon = if (!s.isRepReturn) Icons.Outlined.Share else null,
+      extraActionIcon = if (!s.isRepReturn) SolarIcons.Share else null,
       onExtraAction = if (!s.isRepReturn) {
         {
           val cust = state.customers.firstOrNull { !it.isDeleted && it.isRepCustomer == s.isRepSale && (it.id == s.customerId || it.name.equals(s.customerName, ignoreCase = true)) }
@@ -1291,7 +1276,7 @@ fun SalesTab(
         }
       } else null,
       secondaryActionLabel = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) (if (s.creditReceived) "Mark Unpaid" else "Mark Paid") else null,
-      secondaryActionIcon = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) Icons.Outlined.CheckCircle else null,
+      secondaryActionIcon = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) SolarIcons.CheckCircle else null,
       onSecondaryAction = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) {
         {
           val reason = SarimLinkEngine.getSettleToggleBlockReason(s, state.sales, state.settlements)
