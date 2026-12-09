@@ -5272,36 +5272,6 @@ class SarimRepository(
     return plan.updatedSales.size
   }
 
-  /**
-   * One-time migration for the Sales tab: removes any leftover link between credit sales and collections
-   * (see [SarimLinkEngine.planSalesCollectionLinkRemoval]); calculator rep links are kept. The "done" flag is only
-   * written once there were records to inspect, so an empty fresh install tries again after its first sync.
-   * Returns the number of credit sales that were unlinked.
-   */
-  suspend fun migrateSalesCollectionLinksOnce(now: Long = System.currentTimeMillis()): Int {
-    if (safeReader.getKvByUserKeyOnce(MIGRATION_SALES_COLLECTION_LINKS_KEY)?.value == "done") return 0
-    val sales = dao.getAllSales()
-    if (sales.isEmpty()) return 0
-    val plan = SarimLinkEngine.planSalesCollectionLinkRemoval(sales, dao.getAllSettlements(), now)
-    plan.updatedSales.forEach { s ->
-      dao.upsertSale(s)
-      enqueueOutboxSet(SarimWebSchema.COL_SALES, s.id, SarimWebSchema.saleToMap(s))
-    }
-    if (plan.updatedSales.isNotEmpty()) rebuildCustomerBalances()
-    dao.upsertKv(
-      KvStoreEntity(
-        fullKey = MIGRATION_SALES_COLLECTION_LINKS_KEY,
-        userKey = MIGRATION_SALES_COLLECTION_LINKS_KEY,
-        collection = "meta",
-        rowType = "meta",
-        value = "done",
-        ts = now,
-        createdAt = now,
-      )
-    )
-    return plan.parentsFixed
-  }
-
   // =====================================================================
   // Database-level cascade + orphan cleanup
   // =====================================================================
@@ -6091,7 +6061,6 @@ class SarimRepository(
   private companion object {
     const val SAFE_SNAPSHOT_MAX_CHARS = 700_000
     const val ORPHAN_MIN_AGE_MS = 30L * 24 * 60 * 60 * 1000
-    const val MIGRATION_SALES_COLLECTION_LINKS_KEY = "migration_sales_collection_links_v1"
   }
 }
 
