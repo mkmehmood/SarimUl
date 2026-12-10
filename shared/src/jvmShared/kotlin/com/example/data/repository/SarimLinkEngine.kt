@@ -71,7 +71,16 @@ object SarimLinkEngine {
     }
   }
 
-  /** True for a credit sale that is still waiting on its Calculator reconciliation (drives the unpaid stripe). */
+  /**
+   * The diagonal hatch on a credit sale row. Every ordinary credit sale keeps it (it marks the row as credit, not as
+   * unpaid, now that collections are balance-only); a calculator-linked credit sale loses it once the Calculator has
+   * paid it.
+   */
+  fun showsCreditHatch(s: SaleTransactionEntity, viaCalc: Boolean = false): Boolean =
+    s.mode == "SALE" && s.paymentType == "CREDIT" && !s.isMerged &&
+      (!carriesCalcStatus(s) || calcLinkStatus(s, viaCalc) != "PAID")
+
+  /** True for a credit sale that is still waiting on its Calculator reconciliation. */
   fun isAwaitingCalc(s: SaleTransactionEntity, viaCalc: Boolean = false): Boolean =
     s.paymentType == "CREDIT" && calcLinkStatus(s, viaCalc).let { it == "PENDING" || it == "REP LINKED" }
 

@@ -1157,7 +1157,7 @@ fun SalesTab(
           amountColor = if (isCash || isPaid || s.isRepReturn) palette.green else palette.amber,
           chipText = chipLabel,
           chipColor = chipColor,
-          showStripe = !s.isRepReturn && SarimLinkEngine.isAwaitingCalc(s),
+          showStripe = !s.isRepReturn && SarimLinkEngine.showsCreditHatch(s),
           detailMetrics = buildSaleMetrics(s, hideMoney, balAfter[s.id]),
         )
       }

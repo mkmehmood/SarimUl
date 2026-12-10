@@ -360,7 +360,7 @@ fun CustomerDetailsScreen(
           amountColor = toneColor,
           chipText = chipText,
           chipColor = chipColor,
-          showStripe = !tx.isMerged && SarimLinkEngine.isAwaitingCalc(tx, tx.id in reconciledRepSales),
+          showStripe = SarimLinkEngine.showsCreditHatch(tx, tx.id in reconciledRepSales),
           detailMetrics = details,
           balanceAfterText = balanceAfterText(bal, hide),
           balanceAfterTone = balanceAfterTone(bal),

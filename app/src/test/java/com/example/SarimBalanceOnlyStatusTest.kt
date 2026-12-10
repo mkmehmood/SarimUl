@@ -74,4 +74,17 @@ class SarimBalanceOnlyStatusTest {
   fun a_deleted_linked_sale_is_balance_only() {
     assertNull(SarimLinkEngine.calcLinkStatus(sale(repName = "Ali").copy(isDeleted = true)))
   }
+
+  @Test
+  fun every_ordinary_credit_sale_keeps_the_hatch_and_a_calculator_paid_one_loses_it() {
+    assertTrue(SarimLinkEngine.showsCreditHatch(sale()))
+    assertTrue(SarimLinkEngine.showsCreditHatch(sale().copy(creditReceived = true, partialPaymentReceived = 500.0)))
+    assertFalse(SarimLinkEngine.showsCreditHatch(sale(paymentType = "CASH")))
+    assertFalse(SarimLinkEngine.showsCreditHatch(sale(mode = "COLLECTION", paymentType = "COLLECTION")))
+    assertFalse(SarimLinkEngine.showsCreditHatch(sale().copy(isMerged = true)))
+    val linked = sale(repName = "Ali")
+    assertTrue(SarimLinkEngine.showsCreditHatch(linked))
+    assertFalse(SarimLinkEngine.showsCreditHatch(linked, viaCalc = true))
+    assertFalse(SarimLinkEngine.showsCreditHatch(linked.copy(usedInCalcId = "c1", creditReceived = true)))
+  }
 }
