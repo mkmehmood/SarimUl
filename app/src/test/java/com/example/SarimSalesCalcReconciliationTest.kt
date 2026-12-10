@@ -574,6 +574,28 @@ class SarimSalesCalcReconciliationTest {
     val store = StoreEntity("zubair", "ZUBAIR", "f1", 400.0)
     dao.upsertStore(store)
     dao.upsertRawMaterial(RawMaterialEntity(id = "mat_chora", name = "CHORA", stockKg = 0.0, collectedKg = 0.0))
+    dao.upsertProductionEntry(
+      ProductionEntryEntity(
+        id = "prod_bg",
+        dateEpoch = now,
+        storeKey = "zubair",
+        storeName = "ZUBAIR",
+        formulaId = "f1",
+        formulaName = "STANDARD",
+        grossWeightKg = 50.0,
+        containerWeightKg = 0.0,
+        netWeightKg = 50.0,
+        formulaUnitsUsed = 1.0,
+        formulaUnitCost = 10000.0,
+        totalFormulaCost = 10000.0,
+        costPerKg = 200.0,
+        salePricePerKg = 400.0,
+        profitPerKg = 200.0,
+        totalValue = 20000.0,
+        totalProfit = 10000.0,
+        dateStr = SarimFormat.dateInput(now),
+      )
+    )
     val repName = "RepBg"
 
     val delivery = repo.saveSaleOrCollection(
