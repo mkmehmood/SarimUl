@@ -40,12 +40,10 @@ object FormulaCalculator {
     allMaterials: Map<String, RawMaterialEntity>,
   ): FormulaDescription = SarimFormulaEngine.describe(toEngine(formula), engineFormulas(allFormulas), engineMaterials(allMaterials))
 
-  @Suppress("UNUSED_PARAMETER")
   fun computeFormulaSummary(
     formula: FormulaEntity,
     allFormulas: Map<String, FormulaEntity>,
     allMaterials: Map<String, RawMaterialEntity>,
-    visited: Set<String> = emptySet(),
   ): FormulaCostSummary {
     val d = describe(formula, allFormulas, allMaterials)
     return FormulaCostSummary(

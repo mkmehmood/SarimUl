@@ -179,12 +179,6 @@ class SarimBackupService(
     return BackupPreview(root, isYearClose, meta?.optLong("createdAt") ?: 0L, total, postClose)
   }
 
-  /** Plain/unencrypted JSON restore is strictly blocked for security & web parity. */
-  @Suppress("UNUSED_PARAMETER")
-  suspend fun openPlainBackup(file: ByteArray): BackupPreview {
-    throw BackupCryptoException("INVALID_FORMAT")
-  }
-
   /** Merge-restore: records are merged, not overwritten; deleted records stay deleted; newer wins. */
   suspend fun applyMergeRestore(preview: BackupPreview): RestoreSummary {
     val root = preview.json

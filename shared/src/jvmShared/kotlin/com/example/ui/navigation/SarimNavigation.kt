@@ -39,13 +39,6 @@ class SarimNavController(private val startDestination: String) {
   val canNavigateBack: Boolean
     get() = backStack.size > 1
 
-  fun applyAction(action: SarimNavAction) {
-    when (action) {
-      is SarimNavAction.Navigate -> navigate(action)
-      SarimNavAction.PopBack -> popBack()
-    }
-  }
-
   fun navigate(action: SarimNavAction.Navigate) {
     val target = action.route
     lastWasPop = false

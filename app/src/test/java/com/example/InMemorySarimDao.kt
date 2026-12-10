@@ -43,7 +43,6 @@ class InMemorySarimDao : SarimDao {
   override suspend fun getKv(fullKey: String): KvStoreEntity? = kv[fullKey]
   override suspend fun getKvByUserKey(userKey: String): KvStoreEntity? = kv.values.firstOrNull { it.userKey == userKey }
   override suspend fun getAllKv(): List<KvStoreEntity> = kv.values.toList()
-  override fun observeAllKvKeys(): Flow<List<String>> = flowOf(kv.keys.sorted())
   override fun observeCategoryAndRepKv(): Flow<List<KvStoreEntity>> = flowOf(
     kv.values.filter { it.userKey in setOf("categories", "field_expense_categories", "commission_categories", "reps") }
   )

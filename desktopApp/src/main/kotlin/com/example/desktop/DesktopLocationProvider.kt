@@ -152,10 +152,6 @@ class DesktopLocationProvider(
     )
   }
 
-  fun clearCache() {
-    cached = null
-  }
-
   private suspend fun resolveFix(): IpGeoFix? = mutex.withLock {
     val existing = cached
     val now = nowMs()

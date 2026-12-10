@@ -39,7 +39,6 @@ class SarimRepository(
   val mixCalcs: Flow<List<SavedMixCalcEntity>> = dao.observeMixCalcs()
   val approvals: Flow<List<ApprovalRequestEntity>> = dao.observeApprovals()
   val accounts: Flow<List<AppAccountEntity>> = dao.observeAccounts()
-  val allKvKeys: Flow<List<String>> = dao.observeAllKvKeys()
   val categoryAndRepKv: Flow<List<KvStoreEntity>> = dao.observeCategoryAndRepKv()
 
   suspend fun initDefaults() {
@@ -5097,17 +5096,6 @@ class SarimRepository(
     dao.deleteAccount(id)
   }
 
-  suspend fun addAppAccount(email: String, name: String, rolesCsv: String) {
-    val acct = AppAccountEntity(email = email.trim(), name = name.trim(), rolesCsv = rolesCsv)
-    dao.upsertAccount(acct)
-    touchTimestampKey("team_timestamp", "settings")
-  }
-
-  suspend fun deleteAppAccount(id: String) {
-    dao.deleteAccount(id)
-    touchTimestampKey("team_timestamp", "settings")
-  }
-
   suspend fun readYearCloseMeta(): Triple<Int, Long?, String?> {
     val raw = safeReader.getKvByUserKeyOnce("settings")?.value ?: "{}"
     val obj = runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
@@ -6043,34 +6031,6 @@ class SarimRepository(
       }
       else -> false
     }
-  }
-
-  suspend fun toggleSaleCreditStatus(saleId: String): SaleTransactionEntity {
-    val now = System.currentTimeMillis()
-    val allSales = dao.getAllSales()
-    val allSettlements = dao.getAllSettlements()
-    val sale = allSales.firstOrNull { it.id == saleId && !it.isDeleted }
-      ?: throw IllegalStateException("Transaction no longer exists.")
-    SarimLinkEngine.getSettleToggleBlockReason(sale, allSales, allSettlements)?.let { reason ->
-      throw IllegalStateException(reason)
-    }
-    val nextPaid = !sale.creditReceived
-    val updated = sale.copy(
-      creditReceived = nextPaid,
-      creditReceivedDate = if (nextPaid) SarimFormat.dateInput(now) else null,
-      creditReceivedTime = if (nextPaid) SarimFormat.formatTime(now) else null,
-      creditReceivedManually = nextPaid,
-      syncPending = true,
-      updatedAt = now,
-    )
-    dao.upsertSale(updated)
-    enqueueOutboxSet(
-      if (updated.isRepSale) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES,
-      updated.id,
-      SarimWebSchema.saleToMap(updated),
-    )
-    refreshStoredCredit(updated.customerName, updated.isRepSale, now, customerId = updated.customerId)
-    return updated
   }
 
   private companion object {

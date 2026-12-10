@@ -409,13 +409,6 @@ fun FactoryTab(
             onSelect = { s ->
               if (s == invSort) invAsc = !invAsc else { invSort = s; invAsc = true }
             },
-            trailingIconOf = { s ->
-              if (s == invSort) {
-                if (invAsc) SolarIcons.ArrowUpward else SolarIcons.ArrowDownward
-              } else {
-                SolarIcons.SwapVert
-              }
-            },
           )
           SarimRecordTable(
             rows = sortedMats.map { mat ->

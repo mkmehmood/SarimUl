@@ -98,9 +98,6 @@ interface SarimDao {
   @Query("SELECT * FROM kv_store WHERE value IS NULL OR LENGTH(CAST(value AS BLOB)) <= 750000")
   suspend fun getAllKv(): List<KvStoreEntity>
 
-  @Query("SELECT full_key FROM kv_store ORDER BY full_key ASC")
-  fun observeAllKvKeys(): Flow<List<String>>
-
   @Query("SELECT * FROM kv_store WHERE user_key IN ('categories', 'field_expense_categories', 'commission_categories', 'reps', 'default_store_key')")
   fun observeCategoryAndRepKv(): Flow<List<KvStoreEntity>>
 

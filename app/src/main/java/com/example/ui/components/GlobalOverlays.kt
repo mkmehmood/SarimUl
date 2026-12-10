@@ -1,9 +1,7 @@
 package com.example.ui.components
 
 import android.Manifest
-import android.content.Context
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -32,20 +30,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import com.example.ui.theme.LocalSarimPalette
 import com.example.util.AppLockGuard
 import com.example.util.PhotoStore
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-fun createTempCameraUri(context: Context): Uri {
-  val dir = File(context.cacheDir, "photos").apply { mkdirs() }
-  val file = File(dir, "capture_${System.currentTimeMillis()}.jpg")
-  return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-}
 
 @Composable
 fun AndroidPhotoAttachmentBar(

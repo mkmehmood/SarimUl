@@ -751,9 +751,6 @@ object SarimLinkEngine {
     else -> 2
   }
 
-  /** Web `runningBalanceHtml` text: credit balances show as "X CR", otherwise the (non-negative) amount. */
-  fun balanceAfterIsDebt(balance: Double): Boolean = balance > 0.005
-
   fun goodsCreditUnitPrice(
     name: String,
     sales: List<SaleTransactionEntity>,
@@ -1453,29 +1450,6 @@ object SarimLinkEngine {
   /** Web `isSettleableSale`: only credit sales and opening balances can be marked paid / unpaid. */
   fun isSettleableSale(sale: SaleTransactionEntity): Boolean =
     sale.mode == "OLD_DEBT" || sale.transactionType == "OLD_DEBT" || (sale.mode == "SALE" && sale.paymentType == "CREDIT")
-
-  /** Web `getPartialPaidIssue`. */
-  fun getPartialPaidIssue(childTotal: Double): String? =
-    if (childTotal > 0.0) "${round2(childTotal)} was already collected through separate payment records on this sale. Marking it paid would count that money twice. Delete those payment records first." else null
-
-  /** Web `getSettleToggleBlockReason`: why a credit sale cannot be flipped between paid and unpaid right now. */
-  fun getSettleToggleBlockReason(
-    sale: SaleTransactionEntity,
-    allSales: List<SaleTransactionEntity>,
-    settlements: List<CalculatorSettlementEntity>,
-  ): String? {
-    if (sale.isMerged || YearCloseMerge.isMergedId(sale.id)) return "Opening balance records cannot be toggled. Use Bulk Payment to settle."
-    if (!isSettleableSale(sale)) return "Only credit sales can be marked paid or unpaid."
-    if (JsonCodecs.decodeCollectionAllocs(sale.collectionAllocsJson).isNotEmpty()) {
-      return "This sale was paid through a bulk/partial collection. Delete or edit that collection to change it."
-    }
-    getSaleBlockReason(sale, settlements)?.let { return it }
-    if (!sale.creditReceived) {
-      val kids = allSales.filter { !it.isDeleted && it.relatedSaleId == sale.id && (it.mode == "COLLECTION" || it.isCollection) }
-      return getPartialPaidIssue(kids.sumOf { it.totalValue })
-    }
-    return null
-  }
 
   /** Web `getStockOverdrawIssue`. */
   fun getStockOverdrawIssue(label: String, qty: Double, availableNow: Double): String? {

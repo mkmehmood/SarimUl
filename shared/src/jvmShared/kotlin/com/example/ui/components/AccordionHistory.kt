@@ -489,7 +489,6 @@ fun <T> AccordionHistoryList(
   emptyTitle: String = "No records found",
   emptySubtitle: String = "No records found for this selection.",
   emptyIcon: ImageVector = SolarIcons.History,
-  @Suppress("UNUSED_PARAMETER") hasDropdownDetails: Boolean = false,
   onItemClick: ((HistoryRecordDisplay<T>) -> Unit)? = null,
   actions: HistoryRecordActions<T>? = null,
   itemKey: ((T) -> String)? = null,
@@ -724,111 +723,6 @@ fun <T> AccordionHistoryList(
   }
 }
 
-/**
- * Web `.hc-card` for lists that carry no date (saved calculations, formula store, ...): left tone
- * stripe, lead avatar, title/sub, amount + tag, and a body that expands on tap. Pass [onClick] with
- * [collapsible] = false for cards whose body is always visible and whose tap does something else.
- */
-@Composable
-fun SarimHistoryCard(
-  title: String,
-  modifier: Modifier = Modifier,
-  subtitle: String = "",
-  amountText: String = "",
-  tagText: String = "",
-  tone: HistoryTone = HistoryTone.MUTED,
-  avatarName: String = title,
-  leadColor: Color? = null,
-  collapsible: Boolean = true,
-  initiallyOpen: Boolean = false,
-  onClick: (() -> Unit)? = null,
-  content: @Composable ColumnScope.() -> Unit = {},
-) {
-  val palette = LocalSarimPalette.current
-  val scheme = MaterialTheme.colorScheme
-  val toneColor = historyToneColor(tone, palette)
-  var open by remember(title) { mutableStateOf(initiallyOpen) }
-  val showBody = !collapsible || open
-  val cardSource = remember { MutableInteractionSource() }
-  val (pressScale, pressCorner) = rememberExpressivePress(cardSource, restCorner = 14.dp, pressedCorner = 10.dp, pressedScale = 0.985f)
-  val cardShape = RoundedCornerShape(pressCorner)
-  val cardContainer by animateColorAsState(
-    targetValue = lerp(scheme.surfaceContainerHigh, toneColor, if (showBody && collapsible) 0.11f else 0.05f),
-    label = "historyCardContainer",
-  )
-  Surface(
-    modifier = modifier
-      .fillMaxWidth()
-      .then(if (!collapsible && onClick != null) Modifier.graphicsLayer { scaleX = pressScale; scaleY = pressScale } else Modifier)
-      .clip(cardShape)
-      .then(
-        if (!collapsible && onClick != null) {
-          Modifier.clickable(interactionSource = cardSource, indication = LocalIndication.current, onClick = onClick)
-        } else {
-          Modifier
-        },
-      ),
-    shape = cardShape,
-    color = cardContainer,
-  ) {
-    Column(
-      modifier = Modifier
-        .drawBehind {
-          drawRoundRect(
-            color = toneColor.copy(alpha = 0.85f),
-            topLeft = Offset(0f, 12.dp.toPx()),
-            size = Size(3.5.dp.toPx(), (size.height - 24.dp.toPx()).coerceAtLeast(0f)),
-            cornerRadius = CornerRadius(4.dp.toPx()),
-          )
-        }
-        .padding(horizontal = 12.dp, vertical = 10.dp),
-    ) {
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .defaultMinSize(minHeight = 52.dp)
-          .clip(RoundedCornerShape(16.dp))
-          .then(
-            if (collapsible) {
-              Modifier.clickable {
-                open = !open
-                onClick?.invoke()
-              }
-            } else {
-              Modifier
-            },
-          ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        InitialsAvatar(avatarName, leadColor ?: toneColor, sizeDp = 36.dp)
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          Text(title, color = palette.textPrimary, fontSize = 14.8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-          if (subtitle.isNotBlank()) {
-            Text(subtitle, color = palette.textMuted, fontSize = 11.8.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-          }
-        }
-        if (amountText.isNotBlank() || tagText.isNotBlank()) {
-          Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            if (amountText.isNotBlank()) {
-              Text(amountText, color = palette.textPrimary, style = TabularNumberStyle.copy(fontSize = 15.2.sp, fontWeight = FontWeight.ExtraBold), maxLines = 1)
-            }
-            if (tagText.isNotBlank()) HistoryStatusBadge(tagText, toneColor)
-          }
-        }
-        if (collapsible) HistoryChevron(open = open)
-      }
-      if (collapsible) {
-        AnimatedVisibility(visible = showBody) {
-          Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
-        }
-      } else {
-        Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
-      }
-    }
-  }
-}
-
 /** Web `.txn-balance-after` row: muted label on the left, bold value on the right. */
 @Composable
 fun HistoryKeyValueRow(
@@ -902,9 +796,6 @@ fun SarimRecordBottomSheet(
   extraActionLabel: String? = null,
   extraActionIcon: ImageVector? = null,
   onExtraAction: (() -> Unit)? = null,
-  secondaryActionLabel: String? = null,
-  secondaryActionIcon: ImageVector? = null,
-  onSecondaryAction: (() -> Unit)? = null,
   tone: HistoryTone? = null,
 ) {
   val palette = LocalSarimPalette.current
@@ -917,8 +808,7 @@ fun SarimRecordBottomSheet(
   val borderLine = lerp(palette.textPrimary.copy(alpha = 0.14f), toneColor, 0.28f)
   val maxSheetHeight = windowHeightDp() * 0.88f
   val hasActions = onEdit != null || onDelete != null ||
-    (onExtraAction != null && extraActionLabel != null) ||
-    (onSecondaryAction != null && secondaryActionLabel != null)
+    (onExtraAction != null && extraActionLabel != null)
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
@@ -1065,95 +955,36 @@ fun SarimRecordBottomSheet(
             .padding(horizontal = 20.dp, vertical = 14.dp),
         ) {
           val hasExtra = onExtraAction != null && extraActionLabel != null
-          val hasSecondary = onSecondaryAction != null && secondaryActionLabel != null
-          if (hasExtra && hasSecondary) {
-            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                HistorySheetButton(
-                  text = secondaryActionLabel!!,
-                  kind = SheetButtonKind.SECONDARY,
-                  icon = secondaryActionIcon,
-                  onClick = { onDismiss(); onSecondaryAction!!() },
-                  modifier = Modifier.weight(1f).testTag("sheet_secondary_action_btn"),
-                )
-                HistorySheetButton(
-                  text = extraActionLabel!!,
-                  kind = SheetButtonKind.SECONDARY,
-                  icon = extraActionIcon,
-                  onClick = { onDismiss(); onExtraAction!!() },
-                  modifier = Modifier.weight(1f).testTag("sheet_extra_action_btn"),
-                )
-              }
-              if (onDelete != null || onEdit != null) {
-                Row(
-                  modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                  if (onDelete != null) {
-                    HistorySheetButton(
-                      text = deleteLabel,
-                      kind = SheetButtonKind.DANGER,
-                      icon = deleteIcon,
-                      onClick = { onDismiss(); onDelete() },
-                      modifier = Modifier.weight(1f),
-                    )
-                  }
-                  if (onEdit != null) {
-                    HistorySheetButton(
-                      text = editLabel,
-                      kind = SheetButtonKind.PRIMARY,
-                      icon = editIcon,
-                      onClick = { onDismiss(); onEdit() },
-                      modifier = Modifier.weight(2f),
-                    )
-                  }
-                }
-              }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            if (onDelete != null) {
+              HistorySheetButton(
+                text = deleteLabel,
+                kind = SheetButtonKind.DANGER,
+                icon = deleteIcon,
+                onClick = { onDismiss(); onDelete() },
+                modifier = Modifier.weight(1f),
+              )
             }
-          } else {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              if (onDelete != null) {
-                HistorySheetButton(
-                  text = deleteLabel,
-                  kind = SheetButtonKind.DANGER,
-                  icon = deleteIcon,
-                  onClick = { onDismiss(); onDelete() },
-                  modifier = Modifier.weight(1f),
-                )
-              }
-              if (hasSecondary) {
-                HistorySheetButton(
-                  text = secondaryActionLabel!!,
-                  kind = SheetButtonKind.SECONDARY,
-                  icon = secondaryActionIcon,
-                  onClick = { onDismiss(); onSecondaryAction!!() },
-                  modifier = Modifier.weight(1.4f).testTag("sheet_secondary_action_btn"),
-                )
-              }
-              if (hasExtra) {
-                HistorySheetButton(
-                  text = extraActionLabel!!,
-                  kind = SheetButtonKind.SECONDARY,
-                  icon = extraActionIcon,
-                  onClick = { onDismiss(); onExtraAction!!() },
-                  modifier = Modifier.weight(1.4f).testTag("sheet_extra_action_btn"),
-                )
-              }
-              if (onEdit != null) {
-                HistorySheetButton(
-                  text = editLabel,
-                  kind = SheetButtonKind.PRIMARY,
-                  icon = editIcon,
-                  onClick = { onDismiss(); onEdit() },
-                  modifier = Modifier.weight(3f),
-                )
-              }
+            if (hasExtra) {
+              HistorySheetButton(
+                text = extraActionLabel!!,
+                kind = SheetButtonKind.SECONDARY,
+                icon = extraActionIcon,
+                onClick = { onDismiss(); onExtraAction!!() },
+                modifier = Modifier.weight(1.4f).testTag("sheet_extra_action_btn"),
+              )
+            }
+            if (onEdit != null) {
+              HistorySheetButton(
+                text = editLabel,
+                kind = SheetButtonKind.PRIMARY,
+                icon = editIcon,
+                onClick = { onDismiss(); onEdit() },
+                modifier = Modifier.weight(3f),
+              )
             }
           }
         }

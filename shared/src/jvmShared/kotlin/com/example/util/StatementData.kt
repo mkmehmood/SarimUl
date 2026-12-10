@@ -39,11 +39,8 @@ object StatementData {
     else -> "${SarimFormat.formatDate(fromEpoch)} – ${SarimFormat.formatDate(toEpoch)}"
   }
 
-  private fun endOfDay(epoch: Long): Long = SarimFormat.endOfDay(epoch)
-
   fun inRange(epoch: Long, from: Long, to: Long): Boolean = SarimFormat.isInDateRange(epoch, from, to)
 
-  private fun rs(v: Double, hide: Boolean) = SarimFormat.formatRs(v, privacyHidden = hide)
   private fun amt(v: Double, hide: Boolean) = SarimFormat.formatRs(v, showSymbol = false, privacyHidden = hide)
   private fun ibalText(b: Double, hide: Boolean) = when {
     abs(b) < 0.01 -> "SETTLED"
@@ -92,8 +89,6 @@ object StatementData {
     }
     return if (abs(live - honored) <= 0.01) honor else null
   }
-
-  private fun payOrder() = compareBy<PaymentTransactionEntity>({ it.dateEpoch }, { it.createdAt })
 
   private fun isOldDebt(t: SaleTransactionEntity) = t.mode == "OLD_DEBT" || t.transactionType == "OLD_DEBT"
 
@@ -374,12 +369,6 @@ object StatementData {
   }
 
   // ---------- day invoices ----------
-
-  private fun balText(b: Double, hide: Boolean) = when {
-    abs(b) < 0.01 -> "SETTLED"
-    b > 0 -> rs(b, hide)
-    else -> "${rs(-b, hide)} CR"
-  }
 
   /** Invoice of every entry of [dayKey] (yyyy-MM-dd) for a customer / rep customer, or null if the day is empty. */
   fun salesDayInvoice(

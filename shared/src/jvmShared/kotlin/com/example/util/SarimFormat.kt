@@ -46,16 +46,6 @@ object SarimFormat {
     return weekdayFmt.get()!!.format(Date(epochMillis)).uppercase(Locale.US)
   }
 
-  fun formatYear(epochMillis: Long): Int {
-    val cal = Calendar.getInstance().apply { timeInMillis = epochMillis }
-    return cal.get(Calendar.YEAR)
-  }
-
-  fun formatMonthKey(epochMillis: Long): String {
-    val cal = Calendar.getInstance().apply { timeInMillis = epochMillis }
-    return "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.MONTH) + 1}"
-  }
-
   fun formatDayKey(epochMillis: Long): String {
     val cal = Calendar.getInstance().apply { timeInMillis = epochMillis }
     return "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.MONTH) + 1}-${cal.get(Calendar.DAY_OF_MONTH)}"

@@ -308,7 +308,6 @@ fun <T> SarimToggleGroup(
   onSelect: (T) -> Unit,
   modifier: Modifier = Modifier,
   colorOf: ((T) -> Color)? = null,
-  @Suppress("UNUSED_PARAMETER") trailingIconOf: ((T) -> ImageVector?)? = null,
   subLabelOf: ((T) -> String?)? = null,
   enabledOf: ((T) -> Boolean)? = null,
   testTagOf: ((T) -> String)? = null,

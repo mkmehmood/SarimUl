@@ -360,13 +360,6 @@ fun DailyLedgerScreen(
                 else -> palette.cyan
               }
             },
-            trailingIconOf = {
-              when (it) {
-                "IN" -> SolarIcons.ArrowDownward
-                "OUT" -> SolarIcons.ArrowUpward
-                else -> SolarIcons.SwapHoriz
-              }
-            },
             onSelect = { entryType = it },
             testTagPrefix = "dl_type",
           )

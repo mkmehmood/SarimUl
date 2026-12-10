@@ -184,8 +184,6 @@ class UuidSyncRegistry(
     newDeviceRestore = enabled
   }
 
-  fun isNewDeviceRestore(): Boolean = newDeviceRestore
-
   fun shardOf(docId: String): String? = SarimUuid.extractUUIDMeta(docId)?.deviceShard
 
   fun isLocalOrigin(docId: String): Boolean {
@@ -320,15 +318,6 @@ class UuidSyncRegistry(
     docIds.forEach { set.add(it) }
     trimSetToLimit(set, MAX_DOWNLOADED_PER_COL)
     kv.put("downloadedIds_$col", encodeStringSet(set), collection = col, rowType = "meta", ts = nowMs)
-  }
-
-  suspend fun getLastSyncTimestamp(col: String): Long = mutex.withLock {
-    lastSyncTs[col] ?: kv.get("lastSync_$col")?.toLongOrNull() ?: 0L
-  }
-
-  suspend fun setLastSyncTimestamp(col: String, ts: Long = System.currentTimeMillis()) = mutex.withLock {
-    lastSyncTs[col] = ts
-    kv.put("lastSync_$col", ts.toString(), collection = col, rowType = "meta", ts = ts)
   }
 
   suspend fun updateSyncStats(col: String, reads: Int, writes: Int, nowMs: Long = System.currentTimeMillis()) = mutex.withLock {

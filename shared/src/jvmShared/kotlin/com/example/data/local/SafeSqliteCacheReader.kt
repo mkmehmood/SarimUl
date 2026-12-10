@@ -1,8 +1,6 @@
 package com.example.data.local
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 
 /**
  * Safely reads SQLite/Room rows that may contain large text/JSON blobs (`kv_store`, `photos`,
@@ -20,9 +18,6 @@ class SafeSqliteCacheReader(private val dao: SarimDao) {
     }
     return metas.map { meta -> materializeKv(meta) }
   }
-
-  fun observeAllKv(): Flow<List<KvStoreEntity>> =
-    dao.observeAllKvKeys().map { getAllKvOnce() }
 
   suspend fun getKvOnce(fullKey: String): KvStoreEntity? {
     val meta = dao.getKvMetaByFullKey(fullKey) ?: return null

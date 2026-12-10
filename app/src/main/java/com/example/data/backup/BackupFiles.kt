@@ -9,7 +9,6 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import com.example.util.SafeFileNames
 import java.io.ByteArrayOutputStream
-import java.io.File
 
 /** File helpers for encrypted `.gznd` backups: download, open-with and share. */
 object BackupFiles {
@@ -131,14 +130,5 @@ object BackupFiles {
       throw e
     }
     return "Downloads/${displayName(context, uri) ?: fileName}"
-  }
-
-  /** A cache copy plus FileProvider URI for the share sheet, typed so receivers can reopen it here. */
-  fun shareFile(context: Context, fileName: String, bytes: ByteArray): Pair<File, Uri> {
-    val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-    val safeName = SafeFileNames.sanitizeFileName(fileName, "backup.$EXTENSION")
-    val file = SafeFileNames.resolveInsideDir(dir, safeName).apply { writeBytes(bytes) }
-    val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-    return file to uri
   }
 }

@@ -90,7 +90,6 @@ internal object OperatingCategoriesHelper {
   fun liveOnly(
     categories: List<String>,
     payments: List<PaymentTransactionEntity>,
-    @Suppress("UNUSED_PARAMETER") entities: List<PaymentEntityRecord>,
     expenses: List<ExpenseRecordEntity>,
   ): List<String> {
     val live = hashSetOf(DEFAULT_CATEGORY.lowercase())
@@ -321,13 +320,6 @@ internal object OperatingCategoriesHelper {
         )
       }
     }
-  }
-
-  suspend fun filterAgainstActive(dao: SarimDao, candidates: List<String>): List<String> {
-    val active = activeNamesLower(dao)
-    return JsonCodecs.extractNamedStrings(candidates, excludeCashFlowTypes = true)
-      .filter { it.lowercase() in active }
-      .ifEmpty { listOf(DEFAULT_CATEGORY) }
   }
 
   private suspend fun writeCategoriesKv(

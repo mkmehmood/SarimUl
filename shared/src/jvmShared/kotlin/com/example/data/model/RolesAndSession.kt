@@ -297,9 +297,6 @@ object RolesHelper {
   fun parseRolesCsv(csv: String): List<String> =
     cleanRoles(csv.split(",").map { it.trim() })
 
-  fun hasRole(roles: List<String>, roleKey: String): Boolean =
-    roleKey.lowercase() in cleanRoles(roles)
-
   fun toggleRole(roles: List<String>, roleKey: String): List<String> {
     val cur = cleanRoles(roles)
     val k = roleKey.trim().lowercase()

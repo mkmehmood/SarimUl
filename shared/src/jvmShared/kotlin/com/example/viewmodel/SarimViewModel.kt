@@ -498,7 +498,6 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         val opCats = (DEFAULT_OPERATING_CATEGORIES + com.example.data.repository.OperatingCategoriesHelper.liveOnly(
           categories = JsonCodecs.decodeNamedStrings(kvMap["categories"]?.value ?: "[]", excludeCashFlowTypes = true),
           payments = g2.e,
-          entities = g2.d,
           expenses = expenses,
         ))
           .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
@@ -2064,17 +2063,6 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     viewModelScope.launch { runCatching { appPrefs.setSound(intensity) } }
   }
 
-  fun addSnippet(text: String) {
-    val clean = text.trim().take(500)
-    if (clean.isBlank()) return
-    viewModelScope.launch {
-      runCatching {
-        val updated = (listOf(clean) + _uiState.value.prefs.snippets).distinct().take(30)
-        appPrefs.saveSnippets(updated)
-      }
-    }
-  }
-
   fun showDialog(req: AppDialogRequest) {
     _uiState.update { it.copy(activeDialog = req) }
   }
@@ -2097,10 +2085,6 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
 
   fun closePhotoViewer() {
     _uiState.update { it.copy(photoViewerUris = emptyList(), photoViewerIndex = 0) }
-  }
-
-  fun clearStatusMessage() {
-    _uiState.update { it.copy(statusMessage = null) }
   }
 
   /** In-app toasts, delivered one by one in the order they were posted (web `_toastQueue`). Never conflated. */
@@ -2935,14 +2919,6 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     ) {
       repository.deleteAuditRecord(finding.recordType, finding.recordId)
       postStatus(fixSyncMessage("Deleted (moved to the Recycle Bin)"))
-    }
-  }
-
-  fun toggleSaleCreditStatus(saleId: String) {
-    launchSafely(errorTitle = "Cannot Update Status") {
-      val updated = repository.toggleSaleCreditStatus(saleId)
-      val label = if (updated.creditReceived) "Marked as Paid" else "Marked as Pending Credit"
-      postStatus("$label (${updated.customerName})")
     }
   }
 }

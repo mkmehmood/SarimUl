@@ -33,7 +33,6 @@ import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.GoogleAuthProvider
-import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.DocumentReference
@@ -418,9 +417,6 @@ class FirebaseSyncManager private constructor(
 
   private fun hasPasswordProvider(user: FirebaseUser?): Boolean =
     user?.providerData?.any { it.providerId == EmailAuthProvider.PROVIDER_ID } == true
-
-  private fun hasGoogleProvider(user: FirebaseUser?): Boolean =
-    user?.providerData?.any { it.providerId == GoogleAuthProvider.PROVIDER_ID } == true
 
   private suspend fun acquireGoogleIdToken(
     context: Context,
@@ -1134,35 +1130,6 @@ class FirebaseSyncManager private constructor(
         mapAuthError(e)
       }
       Result.failure(IllegalStateException(msg))
-    }
-  }
-
-  suspend fun registerWithEmailPassword(
-    displayName: String,
-    email: String,
-    password: String,
-  ): Result<FirebaseUser> {
-    if (!isFirebaseConfigured) {
-      return Result.failure(IllegalStateException("Firebase is not configured. Check app/google-services.json."))
-    }
-    return try {
-      val res = auth.createUserWithEmailAndPassword(email.trim(), password).await()
-      val user = res.user ?: return Result.failure(IllegalStateException("Registration did not return a user account."))
-      val cleanName = displayName.trim()
-      if (cleanName.isNotEmpty()) {
-        runCatching {
-          val profileUpdates = UserProfileChangeRequest.Builder()
-            .setDisplayName(cleanName)
-            .build()
-          user.updateProfile(profileUpdates).await()
-        }
-      }
-      cachedWorkspaceUid = null
-      Result.success(user)
-    } catch (e: CancellationException) {
-      throw e
-    } catch (e: Exception) {
-      Result.failure(IllegalStateException(mapAuthError(e)))
     }
   }
 
