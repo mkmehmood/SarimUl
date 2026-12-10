@@ -45,45 +45,6 @@ object SarimLinkEngine {
       !rep.equals("ADMIN", ignoreCase = true)
   }
 
-  /**
-   * Balance-only sales: collections only lower a party's balance, and a credit sale becomes paid exclusively through
-   * Calculator reconciliation. So only sales tied to a rep through the Calculator carry a paid / pending status;
-   * every other sale just adds to the balance and shows no status at all.
-   */
-  fun carriesCalcStatus(s: SaleTransactionEntity): Boolean =
-    s.mode == "SALE" && (s.isRepSale || isRepLinkedAdminSale(s) || !s.usedInCalcId.isNullOrBlank())
-
-  /**
-   * The status text of a calculator-linked sale, or null when the sale is balance-only (cash and plain credit sales,
-   * collections and money out never show one). [viaCalc] is true once a Calculator settlement has reconciled the sale.
-   */
-  fun calcLinkStatus(s: SaleTransactionEntity, viaCalc: Boolean = false): String? {
-    if (!carriesCalcStatus(s)) return null
-    val reconciled = viaCalc || !s.usedInCalcId.isNullOrBlank()
-    return when {
-      s.isRepSale -> when {
-        s.paymentType != "CREDIT" -> null
-        reconciled || s.creditReceived -> "PAID"
-        else -> "PENDING"
-      }
-      reconciled || s.creditReceived -> "PAID"
-      else -> "REP LINKED"
-    }
-  }
-
-  /**
-   * The diagonal hatch on a credit sale row. Every ordinary credit sale keeps it (it marks the row as credit, not as
-   * unpaid, now that collections are balance-only); a calculator-linked credit sale loses it once the Calculator has
-   * paid it.
-   */
-  fun showsCreditHatch(s: SaleTransactionEntity, viaCalc: Boolean = false): Boolean =
-    s.mode == "SALE" && s.paymentType == "CREDIT" && !s.isMerged &&
-      (!carriesCalcStatus(s) || calcLinkStatus(s, viaCalc) != "PAID")
-
-  /** True for a credit sale that is still waiting on its Calculator reconciliation. */
-  fun isAwaitingCalc(s: SaleTransactionEntity, viaCalc: Boolean = false): Boolean =
-    s.paymentType == "CREDIT" && calcLinkStatus(s, viaCalc).let { it == "PENDING" || it == "REP LINKED" }
-
   fun reconciledRepReturnIds(
     settlements: List<CalculatorSettlementEntity>,
     excludeCalcId: String? = null,
