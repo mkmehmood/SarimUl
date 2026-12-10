@@ -56,6 +56,17 @@ object SarimPlatformUiHooks {
   /** Optional handler to parse/open a pasted password reset email link (used on Desktop where OS App Links don't exist). */
   var onPasteResetLink: ((String) -> Unit)? = null
 
+  /**
+   * Web `BiometricAuth.register`: asks the phone to verify the person before the fingerprint lock is turned on, so a
+   * phone with no fingerprint or screen lock is never locked out. The result is (ok, message); a null message with
+   * ok = false means the person simply cancelled.
+   */
+  var rememberBiometricSetupVerifier: @Composable () -> ((onResult: (ok: Boolean, message: String?) -> Unit) -> Unit) =
+    { { onResult -> onResult(true, null) } }
+
+  /** Where the splash keeps the quotes it saved for later starts. */
+  var splashQuoteStore: com.example.util.SplashQuoteStore = com.example.util.InMemorySplashQuoteStore()
+
   /** Optional brand logo artwork rendered inside the shared [com.example.ui.shell.AuthScreen]. */
   var brandLogo: (@Composable (Modifier) -> Unit)? = null
 
