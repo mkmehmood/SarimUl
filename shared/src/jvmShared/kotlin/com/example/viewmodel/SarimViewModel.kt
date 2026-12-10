@@ -18,6 +18,7 @@ import com.example.util.DialogTone
 import com.example.util.SarimFormat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -2102,6 +2103,10 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     _uiState.update { it.copy(statusMessage = null) }
   }
 
+  /** In-app toasts, delivered one by one in the order they were posted (web `_toastQueue`). Never conflated. */
+  private val toastChannel = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+  val toasts: Flow<String> = toastChannel.receiveAsFlow()
+
   /**
    * Web `showToast` routing, one surface per action: a save / delete / update confirmation becomes a single
    * device notification (no snackbar); everything else is an in-app snackbar only and is never mirrored to the
@@ -2109,7 +2114,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
    */
   fun postStatus(msg: String) {
     val delivered = runCatching { platform.deliverActionNotification(msg) }.getOrDefault(false)
-    if (!delivered) _uiState.update { it.copy(statusMessage = msg) }
+    if (!delivered) toastChannel.trySend(msg)
   }
 
   fun launchSafely(

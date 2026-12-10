@@ -58,7 +58,6 @@ fun AppShell(
   val scheme = MaterialTheme.colorScheme
   val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
   val scope = rememberCoroutineScope()
-  val snackbarHostState = remember { SnackbarHostState() }
 
   val initialRoute = remember { SarimRoute.routeForTab(state.activeTab) }
   val navController = rememberSarimNavController(initialRoute)
@@ -97,22 +96,6 @@ fun AppShell(
     if (pendingRestore != null && !state.isLockedByFingerprint && state.isAuthenticated) {
       delay(150)
       viewModel.applyPendingNavRestore()
-    }
-  }
-
-  LaunchedEffect(state.statusMessage) {
-    val msg = state.statusMessage
-    if (!msg.isNullOrBlank()) {
-      // The toast runs out on its own clock (shown as the thin line under the text), like the web app.
-      coroutineScope {
-        val closer = launch {
-          delay(SarimToastLogic.durationMs(msg, SarimToastLogic.classify(msg)))
-          snackbarHostState.currentSnackbarData?.dismiss()
-        }
-        snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Indefinite)
-        closer.cancel()
-      }
-      viewModel.clearStatusMessage()
     }
   }
 
@@ -379,7 +362,7 @@ fun AppShell(
         }
         }
       }
-      SarimToastHost(snackbarHostState, modifier = Modifier.align(Alignment.TopCenter))
+      SarimToastHost(viewModel.toasts, modifier = Modifier.align(Alignment.TopCenter))
     }
   }
 }
