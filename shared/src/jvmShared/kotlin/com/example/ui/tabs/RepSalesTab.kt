@@ -227,12 +227,13 @@ fun RepSalesTab(
           val repBase = SarimLinkEngine.partyBalance(repParty, state.sales, true, state.settlements, editingRepTxId)
           if (mode == RepTxMode.SALE) {
             if (payType == RepPayType.CREDIT && qtyNum > 0.0) {
+              val repPartial = origEditRep?.takeIf { it.mode == "SALE" }?.partialPaymentReceived ?: 0.0
               BalanceMathCard(
                 currentLabel = "Current balance",
                 current = repBase,
-                steps = listOf(BalanceStep("This credit sale", txValue)),
+                steps = listOf(BalanceStep("This credit sale", txValue), BalanceStep("Already received on this sale", -repPartial)),
                 afterLabel = "Balance after sale",
-                after = repBase + txValue,
+                after = repBase + txValue - repPartial,
                 hideMoney = hideMoney,
               )
             }
@@ -442,7 +443,7 @@ fun RepSalesTab(
                 commitRepTx(notes.takeIf { it.isNotEmpty() }?.joinToString("\n"))
               } else {
                 if (origRep != null) {
-                  val repSaleDelta = if (payType == RepPayType.CREDIT && !origRep.creditReceived) effectiveTotalVal else 0.0
+                  val repSaleDelta = if (payType == RepPayType.CREDIT && !origRep.creditReceived) effectiveTotalVal - origRep.partialPaymentReceived else 0.0
                   val saleBlock = SarimLinkEngine.creditBlockForChange(state.sales, state.settlements, origRep, customerName.trim(), true, dateEpoch, repSaleDelta)
                   if (saleBlock != null) {
                     viewModel.showDialog(creditBlockDialog(saleBlock, hideMoney))
@@ -690,8 +691,18 @@ fun RepSalesTab(
           subtitle = "${s.mode} · ${SarimFormat.formatKg(s.quantityKg)}",
           amountText = SarimFormat.formatSignedRs(dispAmt, !SarimLinkEngine.isOutgoingSaleRow(s), hideMoney),
           amountColor = if (isCash || s.creditReceived) palette.green else palette.amber,
-          chipText = if (viaCalc) "RECONCILED" else "",
-          chipColor = if (viaCalc) palette.green else palette.amber,
+          chipText = when {
+            s.mode == "SALE" -> when {
+              s.paymentType == "CASH" -> "PAID"
+              viaCalc -> "PAID"
+              s.creditReceived -> "SETTLED"
+              s.partialPaymentReceived > 0.0 -> "PARTIAL"
+              else -> "PENDING"
+            }
+            viaCalc -> "RECONCILED"
+            else -> s.mode
+          },
+          chipColor = if (isCash || s.creditReceived || viaCalc) palette.green else palette.amber,
           showStripe = !s.creditReceived && s.mode == "SALE" && s.paymentType == "CREDIT",
           detailMetrics = buildList {
             repBalAfter[s.id]?.let { add("Balance after" to balanceStatusText(it, hideMoney, showSymbol = false)) }
@@ -702,7 +713,11 @@ fun RepSalesTab(
               add("Rate / kg" to SarimFormat.formatRs(s.pricePerKg, false, hideMoney))
               add("Total Value" to SarimFormat.formatRs(s.totalValue, false, hideMoney))
               add("Payment" to s.paymentType)
-              if (!s.usedInCalcId.isNullOrBlank() && s.creditReceived && !s.creditReceivedDate.isNullOrBlank()) {
+              if (s.paymentType == "CREDIT" && !s.creditReceived && s.partialPaymentReceived > 0.0) {
+                add("Paid so far" to SarimFormat.formatRs(s.partialPaymentReceived, false, hideMoney))
+                add("Remaining due" to SarimFormat.formatRs((s.totalValue - s.partialPaymentReceived).coerceAtLeast(0.0), false, hideMoney))
+              }
+              if (s.creditReceived && !s.creditReceivedDate.isNullOrBlank()) {
                 val stamp = listOfNotNull(
                   SarimFormat.parseDateInput(s.creditReceivedDate!!)?.let { SarimFormat.formatDate(it) } ?: s.creditReceivedDate,
                   s.creditReceivedTime?.takeIf { it.isNotBlank() },
@@ -765,15 +780,22 @@ fun RepSalesTab(
 
   sheetRepSale?.let { s ->
     val isCash = s.paymentType == "CASH" || s.mode == "COLLECTION"
-    val sheetViaCalc = !s.usedInCalcId.isNullOrBlank() || s.id in SarimLinkEngine.reconciledRepSalesIds(state.settlements)
     val sheetDispAmt = if (s.mode == "COLLECTION" || s.mode == "MONEY_OUT") SarimLinkEngine.ledgerAmount(s) else s.totalValue
     SarimRecordBottomSheet(
       title = s.customerName,
       subtitle = "${SarimFormat.formatDate(s.dateEpoch)}${if (s.timeStr.isNotBlank()) " · ${s.timeStr}" else ""}",
       amountText = SarimFormat.formatSignedRs(sheetDispAmt, !SarimLinkEngine.isOutgoingSaleRow(s), hideMoney),
       amountColor = if (isCash || s.creditReceived) palette.green else palette.amber,
-      badgeText = if (sheetViaCalc) "RECONCILED" else "",
-      badgeColor = if (sheetViaCalc) palette.green else palette.amber,
+      badgeText = if (s.mode == "SALE") {
+        when {
+          s.paymentType == "CASH" -> "PAID"
+          !s.usedInCalcId.isNullOrBlank() -> "PAID"
+          s.creditReceived -> "SETTLED"
+          s.partialPaymentReceived > 0.0 -> "PARTIAL"
+          else -> "PENDING"
+        }
+      } else if (!s.usedInCalcId.isNullOrBlank()) "RECONCILED" else s.mode,
+      badgeColor = if (isCash || s.creditReceived || !s.usedInCalcId.isNullOrBlank()) palette.green else palette.amber,
       metrics = buildList {
         repBalAfter[s.id]?.let { add("Balance after" to balanceStatusText(it, hideMoney, showSymbol = false)) }
         add("Mode" to s.mode)
@@ -783,7 +805,11 @@ fun RepSalesTab(
           add("Rate / kg" to SarimFormat.formatRs(s.pricePerKg, false, hideMoney))
           add("Total Value" to SarimFormat.formatRs(s.totalValue, false, hideMoney))
           add("Payment" to s.paymentType)
-          if (!s.usedInCalcId.isNullOrBlank() && s.creditReceived && !s.creditReceivedDate.isNullOrBlank()) {
+          if (s.paymentType == "CREDIT" && !s.creditReceived && s.partialPaymentReceived > 0.0) {
+            add("Paid so far" to SarimFormat.formatRs(s.partialPaymentReceived, false, hideMoney))
+            add("Remaining due" to SarimFormat.formatRs((s.totalValue - s.partialPaymentReceived).coerceAtLeast(0.0), false, hideMoney))
+          }
+          if (s.creditReceived && !s.creditReceivedDate.isNullOrBlank()) {
             val stamp = listOfNotNull(
               SarimFormat.parseDateInput(s.creditReceivedDate!!)?.let { SarimFormat.formatDate(it) } ?: s.creditReceivedDate,
               s.creditReceivedTime?.takeIf { it.isNotBlank() },
@@ -805,6 +831,18 @@ fun RepSalesTab(
         if (data == null) viewModel.postStatus("Nothing to invoice for this day.")
         else viewModel.platform.shareDayInvoice(data)?.let { viewModel.postStatus(it) }
       },
+      secondaryActionLabel = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) (if (s.creditReceived) "Mark Unpaid" else "Mark Paid") else null,
+      secondaryActionIcon = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) SolarIcons.CheckCircle else null,
+      onSecondaryAction = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) {
+        {
+          val reason = SarimLinkEngine.getSettleToggleBlockReason(s, state.sales, state.settlements)
+          if (reason != null) {
+            viewModel.showDialog(AppDialogRequest("Cannot Update Status", reason, tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+          } else {
+            viewModel.toggleSaleCreditStatus(s.id)
+          }
+        }
+      } else null,
       onEdit = { startRepEdit(s) },
       onDelete = {
         val blockMsg = when {

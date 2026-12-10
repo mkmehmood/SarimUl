@@ -220,12 +220,38 @@ class SarimLinksAndGuardsTest {
     dao.upsertSale(
       creditSale.copy(
         partialPaymentReceived = 1500.0,
-        creditReceived = true,
         collectionAllocsJson = JsonCodecs.encodeCollectionAllocs(listOf(JsonCodecs.CollectionAllocItem(cid = collection.id, amount = 1500.0, full = false))),
       )
     )
 
-    // Simulate cloud corruption: soft-delete collection directly while parent still has legacy collectionAllocs / creditReceived
+    // Deleting credit sale while collectionAllocs has an entry must throw
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking { repo.deleteSale(creditSale.id) }
+    }
+    // Converting credit sale with collectionAllocs to CASH must throw
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking {
+        repo.saveSaleOrCollection(
+          editingId = creditSale.id,
+          dateEpoch = now - 86_400_000L,
+          mode = "SALE",
+          customerName = "Bilal",
+          newCustomerPhone = "",
+          repName = "Direct",
+          store = store,
+          quantityKg = 10.0,
+          costPerKg = 200.0,
+          paymentType = "CASH",
+          amountReceived = 0.0,
+          expiredQtyKg = 0.0,
+          returnedQtyKg = 0.0,
+          addToLedger = false,
+          isRepSale = false,
+        )
+      }
+    }
+
+    // Simulate cloud corruption: soft-delete collection directly without clearing parent creditSale.collectionAllocsJson
     dao.softDeleteSale(collection.id, now)
     val issues = SarimLinkEngine.auditLinks(dao.getAllSales())
     assertTrue(issues.any { it.kind == "link_orphan" && it.recordId == creditSale.id })

@@ -950,7 +950,8 @@ fun PaymentsTab(
             amountText = SarimFormat.formatSignedRs(p.amount, isIn, hideMoney),
             amountColor = if (isIn) palette.green else palette.red,
             chipText = when {
-              p.isPayable -> "Supplier"
+              p.isPayable && isIn -> "Credit"
+              p.isPayable && !isIn -> "Supplier"
               isIn -> "In"
               else -> "Out"
             },
@@ -1008,7 +1009,7 @@ fun PaymentsTab(
       else -> "Operating Expense"
     }
     val badgeLabel = when {
-      p.isPayable && isIn -> "SUPPLIER BILL"
+      p.isPayable && isIn -> "CREDIT PURCHASE"
       p.isPayable && !isIn -> "SUPPLIER PMT"
       else -> p.type.replace("_", " ")
     }
