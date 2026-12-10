@@ -573,6 +573,7 @@ class SarimSalesCalcReconciliationTest {
     val now = System.currentTimeMillis()
     val store = StoreEntity("zubair", "ZUBAIR", "f1", 400.0)
     dao.upsertStore(store)
+    dao.upsertRawMaterial(RawMaterialEntity(id = "mat_chora", name = "CHORA", stockKg = 0.0, collectedKg = 0.0))
     val repName = "RepBg"
 
     val delivery = repo.saveSaleOrCollection(
