@@ -366,7 +366,7 @@ class SarimSalesCalcReconciliationTest {
   }
 
   @Test
-  fun creditSale_isNeverToggledToPaid_andStaysALiveLedgerEntry() = runBlocking {
+  fun creditToPaidToggle_stampsAndClearsMetadata_preservesOnEdit_andEnforcesGuards() = runBlocking {
     val now = System.currentTimeMillis()
     val store = StoreEntity("zubair", "ZUBAIR", "f1", 400.0)
     dao.upsertStore(store)
@@ -392,19 +392,28 @@ class SarimSalesCalcReconciliationTest {
     assertFalse(creditSale.creditReceived)
     assertNull(creditSale.creditReceivedDate)
 
-    // Ordinary customers run a live ledger: a credit sale can never be flipped to paid, it just adds its value.
-    assertThrows(IllegalStateException::class.java) {
-      runBlocking { repo.toggleSaleCreditStatus(creditSale.id) }
-    }
-    assertFalse(dao.getAllSales().first { it.id == creditSale.id }.creditReceived)
-    assertEquals(2000.0, dao.getAllCustomers().first { it.name == "Tariq" && !it.isDeleted }.currentCredit, 0.01)
-    val liveCust = SarimLinkEngine.withLiveDebt(dao.getAllCustomers(), dao.getAllSales(), dao.getAllSettlements()).first { it.name == "Tariq" }
-    assertEquals(0.0, liveCust.totalReceived, 0.01)
-    assertEquals(0.0, SarimLinkEngine.periodTotals(listOf(creditSale)).second, 0.01)
+    // Mark Paid
+    val paid = repo.toggleSaleCreditStatus(creditSale.id)
+    assertTrue(paid.creditReceived)
+    assertTrue(paid.creditReceivedManually)
+    assertFalse(paid.creditReceivedDate.isNullOrBlank())
+    assertFalse(paid.creditReceivedTime.isNullOrBlank())
+    assertEquals(0.0, dao.getAllCustomers().first { it.name == "Tariq" && !it.isDeleted }.currentCredit, 0.01)
 
-    // Editing the sale moves the live balance by the new value
-    repo.saveSaleOrCollection(
-      editingId = creditSale.id,
+    val liveCust = SarimLinkEngine.withLiveDebt(dao.getAllCustomers(), dao.getAllSales(), dao.getAllSettlements()).first { it.name == "Tariq" }
+    assertEquals(2000.0, liveCust.totalReceived, 0.01)
+    assertEquals(2000.0, SarimLinkEngine.periodTotals(listOf(paid)).second, 0.01)
+
+    // Schema round-trip preserves creditReceivedDate / Time / Manually
+    val mapped = SarimWebSchema.mapToSale(paid.id, SarimWebSchema.saleToMap(paid), isRep = false)!!
+    assertTrue(mapped.creditReceived)
+    assertTrue(mapped.creditReceivedManually)
+    assertEquals(paid.creditReceivedDate, mapped.creditReceivedDate)
+    assertEquals(paid.creditReceivedTime, mapped.creditReceivedTime)
+
+    // Editing a manually settled CREDIT sale preserves paid flag & settlement timestamp
+    val editedPaid = repo.saveSaleOrCollection(
+      editingId = paid.id,
       dateEpoch = now,
       mode = "SALE",
       customerName = "Tariq",
@@ -420,6 +429,16 @@ class SarimSalesCalcReconciliationTest {
       addToLedger = false,
       isRepSale = false,
     )
+    assertTrue(editedPaid.creditReceived)
+    assertTrue(editedPaid.creditReceivedManually)
+    assertEquals(paid.creditReceivedDate, editedPaid.creditReceivedDate)
+
+    // Toggle back to Pending Unpaid clears settlement metadata & restores debt
+    val unpaid = repo.toggleSaleCreditStatus(creditSale.id)
+    assertFalse(unpaid.creditReceived)
+    assertFalse(unpaid.creditReceivedManually)
+    assertNull(unpaid.creditReceivedDate)
+    assertNull(unpaid.creditReceivedTime)
     assertEquals(2400.0, dao.getAllCustomers().first { it.name == "Tariq" && !it.isDeleted }.currentCredit, 0.01)
 
     // CASH sale toggle is blocked
@@ -446,14 +465,14 @@ class SarimSalesCalcReconciliationTest {
 
     // Collection-allocated credit sale toggle is blocked
     dao.upsertSale(
-      dao.getAllSales().first { it.id == creditSale.id }.copy(
+      unpaid.copy(
         collectionAllocsJson = JsonCodecs.encodeCollectionAllocs(
           listOf(JsonCodecs.CollectionAllocItem(cid = "col_1", amount = 500.0, full = false))
         )
       )
     )
     assertThrows(IllegalStateException::class.java) {
-      runBlocking { repo.toggleSaleCreditStatus(creditSale.id) }
+      runBlocking { repo.toggleSaleCreditStatus(unpaid.id) }
     }
     Unit
   }

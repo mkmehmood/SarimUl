@@ -109,9 +109,9 @@ class SarimPaymentsParityTest {
   fun runningBalances_followWebLedgerOrderAndCredit() {
     val sales = listOf(
       // newest first in the list, like the UI; the engine must walk oldest → newest
-      sale(base + 2 * day, "COLLECTION", "COLLECTION", 1500.0).copy(id = "c2", createdAt = 3), // -1500 → 0
-      sale(base, "SALE", "CREDIT", 1000.0, partial = 200.0).copy(id = "s1", createdAt = 1), // +1000 (live ledger: no partial-paid link)
-      sale(base + day, "SALE", "CREDIT", 500.0).copy(id = "s2", createdAt = 2), // +500 → 1500
+      sale(base + 2 * day, "COLLECTION", "COLLECTION", 1500.0).copy(id = "c2", createdAt = 3), // -1500 → -200 (CR)
+      sale(base, "SALE", "CREDIT", 1000.0, partial = 200.0).copy(id = "s1", createdAt = 1), // +800
+      sale(base + day, "SALE", "CREDIT", 500.0).copy(id = "s2", createdAt = 2), // +500 → 1300
       sale(base, "SALE", "CASH", 999.0).copy(id = "cash", createdAt = 0), // 0
       sale(base, "SALE", "CREDIT", 50.0).copy(id = "bob", customerName = "Bob"), // other party
       sale(base, "SALE", "CREDIT", 70.0).copy(id = "rep", isRepSale = true), // rep profile kept apart
@@ -119,9 +119,9 @@ class SarimPaymentsParityTest {
     )
     val bal = SarimLinkEngine.runningBalances(sales)
     assertEquals(0.0, bal.getValue("cash"), 0.001)
-    assertEquals(1000.0, bal.getValue("s1"), 0.001)
-    assertEquals(1500.0, bal.getValue("s2"), 0.001)
-    assertEquals(0.0, bal.getValue("c2"), 0.001)
+    assertEquals(800.0, bal.getValue("s1"), 0.001)
+    assertEquals(1300.0, bal.getValue("s2"), 0.001)
+    assertEquals(-200.0, bal.getValue("c2"), 0.001)
     assertEquals(50.0, bal.getValue("bob"), 0.001)
     assertEquals(70.0, bal.getValue("rep"), 0.001)
     assertEquals(false, bal.containsKey("gone"))

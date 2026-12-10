@@ -85,16 +85,6 @@ object SarimLinkEngine {
   }
 
   /**
-   * An ordinary customer row (not a Rep sale, not delivered to a Rep, not reconciled in the Calculator).
-   * These rows are plain ledger entries: a credit sale always adds its full value, a collection always takes
-   * its full amount off, and nothing is ever "paid", "settled" or linked to another row. Rep / Calculator
-   * rows keep their link logic untouched.
-   */
-  fun isLedgerPlain(s: SaleTransactionEntity): Boolean =
-    !s.isRepSale && !isRepLinkedAdminSale(s) && s.usedInCalcId.isNullOrBlank() &&
-      !s.isRepReturn && s.paymentType != "REP_RETURN" && !s.isRepTransfer
-
-  /**
    * Matches web `finance.js::debtDelta`.
    * Note: When a Collection has `allocations`, only unallocated excess cash & expired goods credit remain on
    * the collection row so allocated credit sales (`partialPaymentReceived`) are not double-subtracted.
@@ -105,20 +95,6 @@ object SarimLinkEngine {
       val v = round2(sale.returnValue.coerceAtLeast(0.0))
       if (v <= 0.0) return 0.0
       return if (sale.id in reconciledReturnIds) 0.0 else -v
-    }
-    if (isLedgerPlain(sale) && !sale.isMerged) {
-      // Live ledger: no paid / settled / allocation links, every row moves the balance by its own amount.
-      if (sale.mode == "OLD_DEBT" || sale.transactionType == "OLD_DEBT" || (sale.mode == "SALE" && sale.paymentType == "CREDIT")) {
-        return round2(sale.totalValue.coerceAtLeast(0.0))
-      }
-      if (sale.mode == "COLLECTION" || sale.isCollection) {
-        val cash = when {
-          sale.collectedAmount > 0.0 -> sale.collectedAmount
-          sale.amountReceived > 0.0 -> sale.amountReceived
-          else -> sale.totalValue
-        }
-        return round2(-(cash.coerceAtLeast(0.0) + sale.expiredValue.coerceAtLeast(0.0)))
-      }
     }
     if (sale.mode == "OLD_DEBT" || sale.transactionType == "OLD_DEBT") {
       return if (sale.creditReceived) 0.0 else round2((sale.totalValue - sale.partialPaymentReceived).coerceAtLeast(0.0))
@@ -412,7 +388,7 @@ object SarimLinkEngine {
           a.qty += t.quantityKg
           a.sale += t.totalValue
           if (t.paymentType == "CASH") a.received += t.totalValue
-          else if (!isLedgerPlain(t) && t.paymentType == "CREDIT" && t.creditReceived && com.example.data.local.JsonCodecs.decodeCollectionAllocs(t.collectionAllocsJson).isEmpty()) {
+          else if (t.paymentType == "CREDIT" && t.creditReceived && com.example.data.local.JsonCodecs.decodeCollectionAllocs(t.collectionAllocsJson).isEmpty()) {
             a.received += t.totalValue
           }
         }
@@ -686,7 +662,7 @@ object SarimLinkEngine {
   }
 
   fun allocHonor(records: List<SaleTransactionEntity>): AllocHonor {
-    val list = records.filter { !it.isDeleted && it.id.isNotBlank() && (!isLedgerPlain(it) || it.isMerged) }
+    val list = records.filter { !it.isDeleted && it.id.isNotBlank() }
     val byId = list.associateBy { it.id }
     val perSale = LinkedHashMap<String, MutableList<Pair<String, Double>>>()
     list.forEach { c ->
@@ -1463,7 +1439,7 @@ object SarimLinkEngine {
 
   /** Web `isSettleableSale`: only credit sales and opening balances can be marked paid / unpaid. */
   fun isSettleableSale(sale: SaleTransactionEntity): Boolean =
-    !isLedgerPlain(sale) && (sale.mode == "OLD_DEBT" || sale.transactionType == "OLD_DEBT" || (sale.mode == "SALE" && sale.paymentType == "CREDIT"))
+    sale.mode == "OLD_DEBT" || sale.transactionType == "OLD_DEBT" || (sale.mode == "SALE" && sale.paymentType == "CREDIT")
 
   /** Web `getPartialPaidIssue`. */
   fun getPartialPaidIssue(childTotal: Double): String? =
