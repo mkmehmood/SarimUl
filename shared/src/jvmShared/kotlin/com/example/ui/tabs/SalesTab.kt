@@ -1033,6 +1033,7 @@ fun SalesTab(
     // 3. Direct Sales Summary & Analytics (aligned with web computeCustomerPeriodStats)
     item {
       val summaryCutoff = SarimMetricsEngine.periodStart(summaryPeriod)
+      val summaryEnd = SarimFormat.endOfDay(System.currentTimeMillis())
       var periodKg = 0.0
       var totalVal = 0.0
       var totalProfit = 0.0
@@ -1041,7 +1042,8 @@ fun SalesTab(
       state.sales.forEach { item ->
         if (item.isRepSale || item.isRepReturn || item.isDeleted) return@forEach
         if (item.mode == "MONEY_OUT" || item.isMoneyOut || item.paymentType == "MONEY_OUT") return@forEach
-        if (item.dateEpoch < summaryCutoff) return@forEach
+        if (summaryPeriod != TimePeriod.ALL_TIME && !SarimFormat.isInDateRange(item.dateEpoch, summaryCutoff, summaryEnd)) return@forEach
+        if (summaryPeriod == TimePeriod.ALL_TIME && item.dateEpoch < summaryCutoff) return@forEach
         val isRepLinked = SarimLinkEngine.isRepLinkedAdminSale(item)
         val isAdminCollection = !isRepLinked && (item.mode == "COLLECTION" || item.isCollection) && item.paymentType != "PARTIAL_PAYMENT"
         val isOldDebt = item.transactionType == "OLD_DEBT" || item.mode == "OLD_DEBT"
@@ -1126,7 +1128,11 @@ fun SalesTab(
         val subtitle = when {
           s.isRepReturn -> "Exp ${SarimFormat.formatKg(s.expiredQtyKg)} · Ret ${SarimFormat.formatKg(s.returnedQtyKg)}"
           s.isRepTransfer -> "${SarimFormat.formatKg(s.quantityKg)} · From ${s.repTransferFrom ?: "Rep"}"
-          s.mode == "SALE" -> "${SarimFormat.formatKg(s.quantityKg)} · ${s.storeName}${if (hasDistinctSupplyDate(s)) " · Supply ${SarimFormat.formatDate(SarimFormat.parseDateInput(s.supplyDate) ?: s.dateEpoch)}" else ""}"
+          s.mode == "SALE" -> {
+            val supplyPart = if (hasDistinctSupplyDate(s)) " · Supply ${SarimFormat.formatDate(SarimFormat.parseDateInput(s.supplyDate) ?: s.dateEpoch)}" else ""
+            val payTag = if (!s.usedInCalcId.isNullOrBlank() && s.paymentType == "CASH") " · Cash (Calc)" else ""
+            "${SarimFormat.formatKg(s.quantityKg)} · ${s.storeName}$supplyPart$payTag"
+          }
           else -> s.mode
         }
         HistoryRecordDisplay(
@@ -1241,18 +1247,6 @@ fun SalesTab(
           else viewModel.platform.shareDayInvoice(data)?.let { viewModel.postStatus(it) }
         }
       } else null,
-      secondaryActionLabel = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) (if (s.creditReceived) "Mark Unpaid" else "Mark Paid") else null,
-      secondaryActionIcon = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) SolarIcons.CheckCircle else null,
-      onSecondaryAction = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) {
-        {
-          val reason = SarimLinkEngine.getSettleToggleBlockReason(s, state.sales, state.settlements)
-          if (reason != null) {
-            viewModel.showDialog(AppDialogRequest("Cannot Update Status", reason, tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-          } else {
-            viewModel.toggleSaleCreditStatus(s.id)
-          }
-        }
-      } else null,
       onEdit = { startSaleEdit(s) },
       onDelete = {
         val blockMsg = if (YearCloseMerge.isMergedId(s.id)) {
@@ -1333,7 +1327,9 @@ private fun buildSaleMetrics(s: SaleTransactionEntity, hideMoney: Boolean, balan
       add("Total Cost" to SarimFormat.formatRs(s.totalCost, false, hideMoney))
       add("Total Value" to SarimFormat.formatRs(s.totalValue, false, hideMoney))
       add("Profit" to SarimFormat.formatRs(s.profit, false, hideMoney))
-      add("Payment" to s.paymentType)
+      add(
+        "Payment" to if (!s.usedInCalcId.isNullOrBlank() && s.paymentType == "CASH") "CASH (Reconciled in Calculator)" else s.paymentType
+      )
       if (s.paymentType == "CREDIT" && !s.creditReceived && s.partialPaymentReceived > 0.0) {
         add("Paid so far" to SarimFormat.formatRs(s.partialPaymentReceived, false, hideMoney))
         add("Remaining due" to SarimFormat.formatRs((s.totalValue - s.partialPaymentReceived).coerceAtLeast(0.0), false, hideMoney))

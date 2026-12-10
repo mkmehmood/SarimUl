@@ -71,8 +71,10 @@ fun CalculatorTab(
   var selectedRepOption by remember { mutableStateOf("COMPARISON") }
 
   var fromDate by remember { mutableLongStateOf(SarimFormat.daysAgo(30)) }
-  var toDate by remember { mutableLongStateOf(System.currentTimeMillis()) }
+  var toDate by remember { mutableLongStateOf(SarimFormat.endOfDay(System.currentTimeMillis())) }
   var manualFromOverride by remember { mutableStateOf(false) }
+  var analyticsUseCustomRange by remember { mutableStateOf(false) }
+  var calcHistUseRange by remember { mutableStateOf(false) }
 
   // Comparison state
   var compPeriod by remember { mutableStateOf(TimePeriod.ALL_TIME) }
@@ -191,17 +193,37 @@ fun CalculatorTab(
           "From",
           fromDate,
           onDateSelected = {
-            fromDate = it
+            val s = SarimFormat.startOfDay(it)
+            fromDate = s
+            if (SarimFormat.startOfDay(toDate) < s) toDate = SarimFormat.endOfDay(s)
             manualFromOverride = true
+            analyticsUseCustomRange = true
           },
           modifier = Modifier.weight(1f),
           testTag = "calc_from_date",
         )
-        SarimDatePickerField("To", toDate, onDateSelected = { toDate = it }, modifier = Modifier.weight(1f), testTag = "calc_to_date")
+        SarimDatePickerField(
+          "To",
+          toDate,
+          onDateSelected = {
+            val e = SarimFormat.endOfDay(it)
+            toDate = e
+            if (SarimFormat.startOfDay(fromDate) > SarimFormat.startOfDay(e)) {
+              fromDate = SarimFormat.startOfDay(e)
+              manualFromOverride = true
+            }
+            analyticsUseCustomRange = true
+          },
+          modifier = Modifier.weight(1f),
+          testTag = "calc_to_date",
+        )
       }
-      if (!isComparison && manualFromOverride && editingSettlementId == null) {
+      if (!isComparison && (manualFromOverride || analyticsUseCustomRange) && editingSettlementId == null) {
         TextButton(
-          onClick = { manualFromOverride = false },
+          onClick = {
+            manualFromOverride = false
+            analyticsUseCustomRange = false
+          },
           modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("btn_calc_auto_cycle"),
         ) {
           Text("Reset to unsettled cycle start", color = palette.cyan, fontSize = 12.sp)
@@ -211,10 +233,14 @@ fun CalculatorTab(
 
     if (isComparison) {
       // Comparison Mode (Section 9.2 — single wide card)
-      val cutoff = SarimMetricsEngine.periodStart(compPeriod, toDate)
       val endBound = SarimFormat.endOfDay(toDate)
+      val cutoff = if (analyticsUseCustomRange) SarimFormat.startOfDay(fromDate) else SarimMetricsEngine.periodStart(compPeriod, toDate)
       val periodSettlements = state.settlements.filter {
-        !it.isDeleted && it.dateEpoch >= cutoff && (compPeriod == TimePeriod.ALL_TIME || it.dateEpoch <= endBound)
+        !it.isDeleted && (
+          if (analyticsUseCustomRange) SarimFormat.isInDateRange(it.dateEpoch, fromDate, toDate)
+          else if (compPeriod == TimePeriod.ALL_TIME) it.dateEpoch <= endBound
+          else SarimFormat.isInDateRange(it.dateEpoch, cutoff, toDate)
+          )
       }
       val compReps = (reps + periodSettlements.map { it.repName }).distinct()
 
@@ -223,12 +249,29 @@ fun CalculatorTab(
           renderTopControls()
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-          SarimSectionHeader("Comparison", icon = SolarIcons.CompareArrows, accent = palette.cyan)
+          SarimSectionHeader(
+            title = "Comparison",
+            icon = SolarIcons.CompareArrows,
+            accent = palette.cyan,
+            badge = if (analyticsUseCustomRange) "${SarimFormat.formatDate(fromDate)} – ${SarimFormat.formatDate(toDate)}" else compPeriod.label,
+          )
           SarimToggleGroup(
-            listOf(TimePeriod.WEEKLY, TimePeriod.MONTHLY, TimePeriod.YEARLY, TimePeriod.ALL_TIME),
-            compPeriod,
-            { it.label },
-            { compPeriod = it },
+            listOf(TimePeriod.WEEKLY, TimePeriod.MONTHLY, TimePeriod.YEARLY, TimePeriod.ALL_TIME).map { it as TimePeriod? },
+            if (analyticsUseCustomRange) null else compPeriod,
+            { it?.label.orEmpty() },
+            { picked ->
+              if (picked != null) {
+                compPeriod = picked
+                analyticsUseCustomRange = false
+                fromDate = if (picked == TimePeriod.ALL_TIME) {
+                  state.settlements.filter { !it.isDeleted && it.dateEpoch > 0L }
+                    .minOfOrNull { SarimFormat.startOfDay(it.dateEpoch) }
+                    ?: SarimFormat.daysAgo(30)
+                } else {
+                  SarimMetricsEngine.periodStart(picked, toDate)
+                }
+              }
+            },
           )
           SarimPopoverSelector(
             label = "View Chart For",
@@ -566,7 +609,7 @@ fun CalculatorTab(
                 viewModel.showDialog(AppDialogRequest("Invalid Date", "Settlement date cannot be in the future.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
                 return@SarimPrimaryButton
               }
-              if (fromDate > toDate) {
+              if (SarimFormat.startOfDay(fromDate) > SarimFormat.startOfDay(toDate)) {
                 viewModel.showDialog(AppDialogRequest("Invalid Date Range", "The From date must be on or before the To date.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
                 return@SarimPrimaryButton
               }
@@ -630,6 +673,7 @@ fun CalculatorTab(
                     onSuccess = {
                       editingSettlementId = null
                       manualFromOverride = false
+                      analyticsUseCustomRange = false
                       sharedQtyText = "0"
                       returnTargetMode = ReturnTargetMode.RETURN
                       transferTargetRep = reps.firstOrNull { !it.equals(selectedRepOption, ignoreCase = true) } ?: ""
@@ -700,11 +744,13 @@ fun CalculatorTab(
       }
 
       // Performance Overview + Performance Chart + Market Debt Tracker (merged wide card)
-      val repSettlements = state.settlements.filter { it.repName == selectedRepOption }
-      val overviewCutoff = SarimMetricsEngine.periodStart(overviewPeriod, toDate)
+      val repSettlements = state.settlements.filter { !it.isDeleted && it.repName == selectedRepOption }
       val overviewEndBound = SarimFormat.endOfDay(toDate)
+      val overviewCutoff = if (analyticsUseCustomRange) SarimFormat.startOfDay(fromDate) else SarimMetricsEngine.periodStart(overviewPeriod, toDate)
       val periodFiltered = repSettlements.filter {
-        it.dateEpoch >= overviewCutoff && (overviewPeriod == TimePeriod.ALL_TIME || it.dateEpoch <= overviewEndBound)
+        if (analyticsUseCustomRange) SarimFormat.isInDateRange(it.dateEpoch, fromDate, toDate)
+        else if (overviewPeriod == TimePeriod.ALL_TIME) it.dateEpoch <= overviewEndBound
+        else SarimFormat.isInDateRange(it.dateEpoch, overviewCutoff, toDate)
       }
       item {
         val ovNetSold = periodFiltered.sumOf { it.netSoldKg }
@@ -727,8 +773,23 @@ fun CalculatorTab(
           else -> palette.amber
         }
         SarimCard {
-          SarimSectionHeader("Performance Overview ($selectedRepOption)", icon = SolarIcons.Analytics, accent = palette.green)
-          SarimToggleGroup(TimePeriod.entries, overviewPeriod, { it.label }, { overviewPeriod = it })
+          SarimSectionHeader(
+            title = "Performance Overview ($selectedRepOption)",
+            icon = SolarIcons.Analytics,
+            accent = palette.green,
+            badge = if (analyticsUseCustomRange) "${SarimFormat.formatDate(fromDate)} – ${SarimFormat.formatDate(toDate)}" else overviewPeriod.label,
+          )
+          SarimToggleGroup(
+            TimePeriod.entries.map { it as TimePeriod? },
+            if (analyticsUseCustomRange) null else overviewPeriod,
+            { it?.label.orEmpty() },
+            { picked ->
+              if (picked != null) {
+                overviewPeriod = picked
+                analyticsUseCustomRange = false
+              }
+            },
+          )
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SarimStatTile("Total Sold", SarimFormat.formatKg(periodFiltered.sumOf { it.totalSoldKg }), Modifier.weight(1f), palette.cyan)
             SarimStatTile("Returned", SarimFormat.formatKg(periodFiltered.sumOf { it.returnedKg }), Modifier.weight(1f), palette.amber)
@@ -822,12 +883,13 @@ fun CalculatorTab(
 
           if (!hideMoney) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            val (indLabels, indValues) = remember(repSettlements, overviewPeriod, indChartMetric, toDate) {
+            val (indLabels, indValues) = remember(repSettlements, overviewPeriod, indChartMetric, fromDate, toDate, analyticsUseCustomRange) {
               SarimMetricsEngine.computeCalcIndChartData(
                 repSettlements = repSettlements,
                 period = overviewPeriod,
                 metric = indChartMetric,
                 referenceDateEpoch = toDate,
+                fromDateEpoch = if (analyticsUseCustomRange) fromDate else null,
               )
             }
             SarimSectionHeader("Performance Chart ($selectedRepOption)", icon = SolarIcons.BarChart, accent = palette.cyan)
@@ -873,8 +935,21 @@ fun CalculatorTab(
       }
 
       item {
-        SarimSectionHeader("Calculator History", icon = SolarIcons.History, accent = palette.cyan)
+        SarimSectionHeader(
+          title = "Calculator History",
+          icon = SolarIcons.History,
+          accent = palette.cyan,
+          badge = if (calcHistUseRange) "${SarimFormat.formatDate(fromDate)} – ${SarimFormat.formatDate(toDate)}" else "All",
+        )
         Spacer(Modifier.height(6.dp))
+        SarimToggleGroup(
+          options = listOf(false, true),
+          selected = calcHistUseRange,
+          labelOf = { if (it) "From–To Range" else "All History" },
+          onSelect = { calcHistUseRange = it },
+          testTagPrefix = "calc_hist_scope",
+        )
+        Spacer(Modifier.height(8.dp))
         SarimTextField(
           value = calcHistSearch,
           onValueChange = { calcHistSearch = it },
@@ -885,7 +960,12 @@ fun CalculatorTab(
         )
         Spacer(Modifier.height(8.dp))
         val q = calcHistSearch.trim()
-        val filteredSettlements = if (q.isBlank()) repSettlements else repSettlements.filter { s ->
+        val rangedSettlements = if (calcHistUseRange) {
+          repSettlements.filter { SarimFormat.isInDateRange(it.dateEpoch, fromDate, toDate) }
+        } else {
+          repSettlements
+        }
+        val filteredSettlements = if (q.isBlank()) rangedSettlements else rangedSettlements.filter { s ->
           s.repName.contains(q, ignoreCase = true) ||
             s.status.contains(q, ignoreCase = true) ||
             SarimFormat.dateInput(s.dateEpoch).contains(q, ignoreCase = true) ||

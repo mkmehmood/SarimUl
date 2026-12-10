@@ -696,6 +696,7 @@ fun PaymentsTab(
       item {
         val q = unifiedSearch.trim().lowercase()
         val periodStart = unifiedPeriodStart(unifiedPeriod)
+        val periodEnd = SarimFormat.endOfDay(System.currentTimeMillis())
         val liveEntities = state.paymentEntities.filter { !it.isDeleted && !it.isExpenseEntity }
         val totalReceivables = snap.entityReceivables
         val totalPayables = snap.supplierPayables + snap.entityPayables
@@ -704,7 +705,7 @@ fun PaymentsTab(
             it.type == "EXPENSE" &&
             !it.isMerged &&
             !YearCloseMerge.isMergedId(it.id) &&
-            it.dateEpoch >= periodStart
+            (if (unifiedPeriod == UnifiedPeriod.ALL) it.dateEpoch >= periodStart else SarimFormat.isInDateRange(it.dateEpoch, periodStart, periodEnd))
         }
         val allTxIds = state.paymentTransactions.mapTo(hashSetOf()) { it.id }
         val allTxExpenseIds = state.paymentTransactions.mapNotNullTo(hashSetOf()) { it.expenseId?.takeIf { eid -> eid.isNotBlank() } }
@@ -712,7 +713,7 @@ fun PaymentsTab(
           .liveExpensesOnly(state.paymentTransactions, state.expenses)
           .filter {
             ((it.isMerged || YearCloseMerge.isMergedId(it.id)) || (it.id !in allTxIds && it.id !in allTxExpenseIds)) &&
-              it.dateEpoch >= periodStart
+              (if (unifiedPeriod == UnifiedPeriod.ALL) it.dateEpoch >= periodStart else SarimFormat.isInDateRange(it.dateEpoch, periodStart, periodEnd))
           }
           .map { exp ->
             PaymentTransactionEntity(

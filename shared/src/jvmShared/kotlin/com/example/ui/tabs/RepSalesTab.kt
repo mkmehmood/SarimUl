@@ -553,8 +553,11 @@ fun RepSalesTab(
 
       if (!hideMoney) item {
         val cutoff = SarimMetricsEngine.periodStart(analyticsPeriod)
+        val endBound = SarimFormat.endOfDay(System.currentTimeMillis())
         val repTxPeriod = state.sales.filter {
-          it.isRepSale && it.dateEpoch >= cutoff && (activeAdminFilterRep == null || it.repName.equals(activeAdminFilterRep, ignoreCase = true))
+          it.isRepSale &&
+            (if (analyticsPeriod == TimePeriod.ALL_TIME) it.dateEpoch >= cutoff else SarimFormat.isInDateRange(it.dateEpoch, cutoff, endBound)) &&
+            (activeAdminFilterRep == null || it.repName.equals(activeAdminFilterRep, ignoreCase = true))
         }
         val cashSales = repTxPeriod.filter { it.mode == "SALE" && it.paymentType == "CASH" }.sumOf { it.totalValue }
         val paidCredits = repTxPeriod.filter {
@@ -807,18 +810,6 @@ fun RepSalesTab(
         if (data == null) viewModel.postStatus("Nothing to invoice for this day.")
         else viewModel.platform.shareDayInvoice(data)?.let { viewModel.postStatus(it) }
       },
-      secondaryActionLabel = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) (if (s.creditReceived) "Mark Unpaid" else "Mark Paid") else null,
-      secondaryActionIcon = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) SolarIcons.CheckCircle else null,
-      onSecondaryAction = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) {
-        {
-          val reason = SarimLinkEngine.getSettleToggleBlockReason(s, state.sales, state.settlements)
-          if (reason != null) {
-            viewModel.showDialog(AppDialogRequest("Cannot Update Status", reason, tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-          } else {
-            viewModel.toggleSaleCreditStatus(s.id)
-          }
-        }
-      } else null,
       onEdit = { startRepEdit(s) },
       onDelete = {
         val blockMsg = when {

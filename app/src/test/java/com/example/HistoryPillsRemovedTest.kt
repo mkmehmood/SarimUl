@@ -80,4 +80,13 @@ class HistoryPillsRemovedTest {
 
   @Test
   fun repTabRowsHaveNoPillsOrBadges() = assertNoPills("tabs/RepSalesTab.kt")
+
+  @Test
+  fun manualMarkPaidButtonsAreRemovedFromUi() {
+    listOf("tabs/SalesTab.kt", "tabs/RepSalesTab.kt", "screens/CustomerDetailScreens.kt").forEach { rel ->
+      val src = source("$uiRoot/$rel")
+      assertFalse("$rel must not contain manual Mark Paid button", src.contains("Mark Paid"))
+      assertFalse("$rel must not contain manual Mark Unpaid button", src.contains("Mark Unpaid"))
+    }
+  }
 }

@@ -149,6 +149,7 @@ object SarimMetricsEngine {
     period: TimePeriod,
     metric: CalcIndMetric,
     referenceDateEpoch: Long = System.currentTimeMillis(),
+    fromDateEpoch: Long? = null,
   ): Pair<List<String>, List<Double>> {
     fun metricValue(s: CalculatorSettlementEntity): Double = when (metric) {
       CalcIndMetric.NET_PROFIT -> (s.grossRevenue - s.totalCost).coerceAtLeast(0.0)
@@ -157,6 +158,56 @@ object SarimMetricsEngine {
     }
 
     val active = repSettlements.filter { !it.isDeleted }
+    if (fromDateEpoch != null) {
+      val rangeStart = SarimFormat.startOfDay(minOf(fromDateEpoch, referenceDateEpoch))
+      val rangeEnd = SarimFormat.endOfDay(maxOf(fromDateEpoch, referenceDateEpoch))
+      val inRange = active.filter { it.dateEpoch in rangeStart..rangeEnd }
+      val totalDays = (((SarimFormat.startOfDay(rangeEnd) - rangeStart) / 86_400_000L).toInt() + 1).coerceAtLeast(1)
+      if (totalDays <= 31) {
+        val dayFmt = SimpleDateFormat(if (totalDays <= 7) "EEE" else "dd MMM", Locale.US)
+        val labels = mutableListOf<String>()
+        val values = mutableListOf<Double>()
+        for (i in 0 until totalDays) {
+          val c = Calendar.getInstance().apply {
+            timeInMillis = rangeStart
+            add(Calendar.DAY_OF_YEAR, i)
+          }
+          val key = SarimFormat.dateInput(c.timeInMillis)
+          labels += dayFmt.format(c.time)
+          values += inRange.filter { SarimFormat.dateInput(it.dateEpoch) == key }.sumOf(::metricValue)
+        }
+        return labels to values
+      } else {
+        val labelFmt = SimpleDateFormat("MMM yy", Locale.US)
+        val monthBuckets = sortedMapOf<String, Pair<String, Double>>()
+        val c = Calendar.getInstance().apply {
+          timeInMillis = rangeStart
+          set(Calendar.DAY_OF_MONTH, 1)
+        }
+        val endMonthCal = Calendar.getInstance().apply {
+          timeInMillis = SarimFormat.startOfDay(rangeEnd)
+          set(Calendar.DAY_OF_MONTH, 1)
+        }
+        val spanMonths = (endMonthCal.get(Calendar.YEAR) - c.get(Calendar.YEAR)) * 12 +
+          (endMonthCal.get(Calendar.MONTH) - c.get(Calendar.MONTH)) + 1
+        if (spanMonths <= 24) {
+          while (!c.after(endMonthCal)) {
+            val ymKey = String.format(Locale.US, "%04d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1)
+            monthBuckets[ymKey] = labelFmt.format(c.time) to 0.0
+            c.add(Calendar.MONTH, 1)
+          }
+        }
+        inRange.forEach { s ->
+          c.timeInMillis = s.dateEpoch
+          val ymKey = String.format(Locale.US, "%04d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1)
+          val lbl = labelFmt.format(c.time)
+          val prev = monthBuckets[ymKey]?.second ?: 0.0
+          monthBuckets[ymKey] = lbl to (prev + metricValue(s))
+        }
+        val entries = monthBuckets.values.toList().takeLast(24)
+        return entries.map { it.first } to entries.map { it.second }
+      }
+    }
     val refCal = Calendar.getInstance().apply { timeInMillis = referenceDateEpoch }
 
     return when (period) {

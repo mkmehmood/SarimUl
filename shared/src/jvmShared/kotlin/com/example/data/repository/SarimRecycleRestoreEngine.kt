@@ -1066,7 +1066,10 @@ class SarimRecycleRestoreEngine(
     val settleTime = SarimFormat.formatTime(now)
     dao.getAllSales().filter { !it.isDeleted }.forEach { sale ->
       if (!sale.isRepSale && sale.id in linkedSalesIds) {
+        val isDeliverySale = sale.mode == "SALE" && sale.transactionType != "OLD_DEBT"
         val relinked = sale.copy(
+          paymentType = if (isDeliverySale) "CASH" else sale.paymentType,
+          amountReceived = if (isDeliverySale) sale.totalValue else sale.amountReceived,
           creditReceived = true,
           creditReceivedDate = sale.creditReceivedDate ?: settleDate,
           creditReceivedTime = sale.creditReceivedTime ?: settleTime,

@@ -450,7 +450,11 @@ fun FactoryTab(
 
       item {
         val cutoff = SarimMetricsEngine.periodStart(summaryPeriod)
-        val batches = state.factoryBatches.filter { it.dateEpoch >= cutoff }
+        val endBound = SarimFormat.endOfDay(System.currentTimeMillis())
+        val batches = state.factoryBatches.filter {
+          if (summaryPeriod == TimePeriod.ALL_TIME) it.dateEpoch >= cutoff
+          else SarimFormat.isInDateRange(it.dateEpoch, cutoff, endBound)
+        }
 
         SarimCard {
           SarimSectionHeader("Performance Summary", icon = SolarIcons.Analytics, accent = palette.purple)

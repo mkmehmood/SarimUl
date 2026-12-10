@@ -988,18 +988,31 @@ object SarimLinkEngine {
     val fromDateStr = minOf(SarimFormat.dateInput(effectiveFrom), toDateStr)
 
     val deliveriesInWindow = pendingDeliveries.filter { saleDayStr(it) in fromDateStr..toDateStr }
-    val pendingReturns = getPendingRepReturns(repName, sales, settlements, toDateStr, excludeCalcId)
+    val allPendingReturns = getPendingRepReturns(repName, sales, settlements, toDateStr, excludeCalcId)
+    val pendingReturns = if (manualFromEpoch != null) {
+      allPendingReturns.filter { saleDayStr(it) in fromDateStr..toDateStr }
+    } else {
+      allPendingReturns
+    }
 
     val takenRepSales = reconciledRepSalesIds(settlements, excludeCalcId)
+    val ownRepIds = excludeCalcId?.let { id ->
+      settlements.firstOrNull { !it.isDeleted && it.id == id }
+        ?.let { JsonCodecs.decodeStrings(it.linkedRepSalesIdsJson).toSet() }
+    }.orEmpty()
     val pendingRepSales = sales.filter { s ->
       !s.isDeleted &&
         s.isRepSale &&
         isCalcLinkableRepSale(s) &&
         s.repName.equals(repName, ignoreCase = true) &&
-        s.id !in takenRepSales &&
-        (s.usedInCalcId.isNullOrBlank() || s.usedInCalcId == excludeCalcId) &&
-        ((s.mode == "SALE" && s.transactionType != "OLD_DEBT" && s.paymentType == "CREDIT") || s.mode == "COLLECTION" || s.isCollection) &&
-        saleDayStr(s) in fromDateStr..toDateStr
+        (
+          (
+            s.id !in takenRepSales &&
+              (s.usedInCalcId.isNullOrBlank() || s.usedInCalcId == excludeCalcId) &&
+              ((s.mode == "SALE" && s.transactionType != "OLD_DEBT" && s.paymentType == "CREDIT") || s.mode == "COLLECTION" || s.isCollection) &&
+              saleDayStr(s) in fromDateStr..toDateStr
+            ) || s.id in ownRepIds
+          )
     }
 
     val totalSoldKg = round2(deliveriesInWindow.sumOf { it.quantityKg })

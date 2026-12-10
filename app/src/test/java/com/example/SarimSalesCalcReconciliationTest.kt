@@ -24,13 +24,15 @@ import org.robolectric.annotation.Config
 class SarimSalesCalcReconciliationTest {
 
   private lateinit var dao: InMemorySarimDao
+  private lateinit var safeReader: SafeSqliteCacheReader
+  private lateinit var uuidReg: UuidSyncRegistry
   private lateinit var repo: SarimRepository
 
   @Before
   fun setUp() {
     dao = InMemorySarimDao()
-    val safeReader = SafeSqliteCacheReader(dao)
-    val uuidReg = UuidSyncRegistry(InMemoryKvStorePersistence())
+    safeReader = SafeSqliteCacheReader(dao)
+    uuidReg = UuidSyncRegistry(InMemoryKvStorePersistence())
     repo = SarimRepository(dao, safeReader, uuidReg)
   }
 
@@ -548,8 +550,20 @@ class SarimSalesCalcReconciliationTest {
     assertEquals(calcId, settledDeliv.usedInCalcId)
     assertFalse(settledDeliv.creditReceivedDate.isNullOrBlank())
     assertTrue(settledDeliv.creditReceivedManually)
+    assertEquals("CASH", settledDeliv.paymentType)
+    assertEquals(settledDeliv.totalValue, settledDeliv.amountReceived, 0.01)
     assertEquals(calcId, settledRepSale.usedInCalcId)
     assertTrue(settledRepSale.creditReceived)
+    assertEquals("CREDIT", settledRepSale.paymentType)
+
+    // Reconciled delivery converted to CASH does not double-count cash in Cash-in-Hand (only calcCash counts)
+    val breakdown = SarimLinkEngine.computeCashInHandBreakdown(
+      sales = dao.getAllSales(),
+      settlements = dao.getAllSettlements(),
+      payments = emptyList(),
+    )
+    assertEquals(0.0, breakdown.salesCash, 0.01)
+    assertEquals(4000.0, breakdown.calcCash, 0.01)
 
     // Still blocked from toggling once reconciled in Calculator
     assertThrows(IllegalStateException::class.java) {
@@ -559,13 +573,34 @@ class SarimSalesCalcReconciliationTest {
       runBlocking { repo.toggleSaleCreditStatus(settledRepSale.id) }
     }
 
-    // Deleting Calculator settlement clears delivery reconciliation and settlement metadata
+    // Deleting Calculator settlement reverts delivery back to CREDIT & zeroes amountReceived
     repo.deleteSettlement(calcId)
     val revertedDeliv = dao.getAllSales().first { it.id == delivery.id }
+    assertEquals("CREDIT", revertedDeliv.paymentType)
+    assertEquals(0.0, revertedDeliv.amountReceived, 0.01)
     assertFalse(revertedDeliv.creditReceived)
     assertFalse(revertedDeliv.creditReceivedManually)
     assertNull(revertedDeliv.creditReceivedDate)
     assertNull(revertedDeliv.usedInCalcId)
+
+    // Restoring Calculator settlement from Recycle Bin re-converts delivery back to CASH
+    val restoreEngine = com.example.data.repository.SarimRecycleRestoreEngine(dao, uuidReg, safeReader)
+    restoreEngine.restoreRecycleItem(
+      com.example.data.repository.RecycleBinRecord(
+        id = calcId,
+        tabCategory = "Calculator",
+        title = "RepZ",
+        subtitle = "Settlement",
+        amountText = "4000",
+        deletedAt = System.currentTimeMillis(),
+        entityType = "SETTLEMENT",
+      )
+    )
+    val restoredDeliv = dao.getAllSales().first { it.id == delivery.id }
+    assertEquals("CASH", restoredDeliv.paymentType)
+    assertEquals(restoredDeliv.totalValue, restoredDeliv.amountReceived, 0.01)
+    assertTrue(restoredDeliv.creditReceived)
+    assertEquals(calcId, restoredDeliv.usedInCalcId)
   }
 
   @Test
@@ -623,21 +658,86 @@ class SarimSalesCalcReconciliationTest {
 
     val settlement = dao.getAllSettlements().first { it.id == calcId }
     val sales = dao.getAllSales()
-    // credit deliveries and rep credit sales are marked received and linked
-    assertTrue(sales.first { it.id == delivery.id }.creditReceived)
-    assertEquals(calcId, sales.first { it.id == delivery.id }.usedInCalcId)
+    // credit deliveries become CASH and rep credit sales stay CREDIT marked received
+    val savedDeliv = sales.first { it.id == delivery.id }
+    assertEquals("CASH", savedDeliv.paymentType)
+    assertEquals(savedDeliv.totalValue, savedDeliv.amountReceived, 0.01)
+    assertTrue(savedDeliv.creditReceived)
+    assertEquals(calcId, savedDeliv.usedInCalcId)
     assertTrue(sales.first { it.id == repCredit.id }.creditReceived)
     assertEquals(calcId, sales.first { it.id == repCredit.id }.usedInCalcId)
     // returns are recorded on the settlement and carry the link on the row
     assertTrue(ret.id in JsonCodecs.decodeStrings(settlement.linkedRepReturnIdsJson))
     assertEquals(calcId, sales.first { it.id == ret.id }.usedInCalcId)
 
-    // deleting the settlement releases everything again
+    // deleting the settlement releases everything back to CREDIT
     repo.deleteSettlement(calcId)
     val after = dao.getAllSales()
     assertNull(after.first { it.id == ret.id }.usedInCalcId)
+    assertEquals("CREDIT", after.first { it.id == delivery.id }.paymentType)
+    assertEquals(0.0, after.first { it.id == delivery.id }.amountReceived, 0.01)
     assertFalse(after.first { it.id == delivery.id }.creditReceived)
     assertNull(after.first { it.id == delivery.id }.usedInCalcId)
     assertNull(after.first { it.id == repCredit.id }.usedInCalcId)
+  }
+
+  @Test
+  fun calculatorFromToDateRange_filtersCycleDeliveriesReturnsAndChartAndNormalizesSameDayNoon() = runBlocking {
+    val now = System.currentTimeMillis()
+    val dayMs = 86_400_000L
+    val day1 = SarimFormat.startOfDay(now - 5 * dayMs) + 12 * 3_600_000L
+    val day2 = SarimFormat.startOfDay(now - 2 * dayMs) + 12 * 3_600_000L
+    val todayMorning = SarimFormat.startOfDay(now) + 8 * 3_600_000L
+    val todayNoon = SarimFormat.startOfDay(now) + 12 * 3_600_000L
+
+    // Same calendar day noon From vs morning To must be valid via startOfDay/isInDateRange
+    assertFalse(SarimFormat.startOfDay(todayNoon) > SarimFormat.startOfDay(todayMorning))
+    assertTrue(SarimFormat.isInDateRange(todayMorning, todayNoon, todayMorning))
+
+    val store = StoreEntity("zubair", "ZUBAIR", "f1", 400.0)
+    dao.upsertStore(store)
+    val repName = "RepRange"
+
+    val d1 = repo.saveSaleOrCollection(null, day1, "SALE", repName, "", repName, store, 10.0, 200.0, "CREDIT", 0.0, 0.0, 0.0, false, false)
+    val d2 = repo.saveSaleOrCollection(null, day2, "SALE", repName, "", repName, store, 15.0, 200.0, "CREDIT", 0.0, 0.0, 0.0, false, false)
+    dao.upsertSale(d1.copy(dateEpoch = day1, dateStr = SarimFormat.dateInput(day1)))
+    dao.upsertSale(d2.copy(dateEpoch = day2, dateStr = SarimFormat.dateInput(day2)))
+    repo.saveRepReturn(null, day1, repName, expiredQtyKg = 0.0, returnedQtyKg = 2.0, fallbackUnitPrice = 400.0)
+    repo.saveRepReturn(null, day2, repName, expiredQtyKg = 0.0, returnedQtyKg = 3.0, fallbackUnitPrice = 400.0)
+
+    // Manual From-To range [day2..now] excludes day1 delivery and day1 return
+    val subCycle = SarimLinkEngine.getCalcCycleSelection(
+      repName = repName,
+      sales = dao.getAllSales(),
+      settlements = emptyList(),
+      manualFromEpoch = day2,
+      toEpoch = now,
+    )
+    assertEquals(15.0, subCycle.totalSoldKg, 0.01)
+    assertEquals(3.0, subCycle.returnedKg, 0.01)
+
+    // Chart data across [day1..now] aggregates across custom range buckets
+    val s1 = baseSettlement("calc_r1", repName, day1, 10.0, receivedCash = 4000.0, expectedCash = 4000.0, totalCost = 2000.0, grossRevenue = 4000.0)
+    val s2 = baseSettlement("calc_r2", repName, day2, 15.0, receivedCash = 6000.0, expectedCash = 6000.0, totalCost = 3000.0, grossRevenue = 6000.0)
+    val (labels, values) = com.example.viewmodel.SarimMetricsEngine.computeCalcIndChartData(
+      repSettlements = listOf(s1, s2),
+      period = com.example.data.model.TimePeriod.ALL_TIME,
+      metric = com.example.viewmodel.CalcIndMetric.GROSS_REV,
+      referenceDateEpoch = day2,
+      fromDateEpoch = day1,
+    )
+    assertEquals(4, labels.size)
+    assertEquals(10_000.0, values.sum(), 0.01)
+
+    // Narrowing range to [day2..day2] returns only day2 bucket (6000)
+    val (narrowLabels, narrowVals) = com.example.viewmodel.SarimMetricsEngine.computeCalcIndChartData(
+      repSettlements = listOf(s1, s2),
+      period = com.example.data.model.TimePeriod.ALL_TIME,
+      metric = com.example.viewmodel.CalcIndMetric.GROSS_REV,
+      referenceDateEpoch = day2,
+      fromDateEpoch = day2,
+    )
+    assertEquals(1, narrowLabels.size)
+    assertEquals(6000.0, narrowVals.sum(), 0.01)
   }
 }

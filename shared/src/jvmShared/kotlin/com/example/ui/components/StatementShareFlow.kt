@@ -37,17 +37,42 @@ fun StatementRangeDialog(
   onConfirm: (from: Long, to: Long) -> Unit,
 ) {
   val palette = LocalSarimPalette.current
-  val now = System.currentTimeMillis()
-  var from by remember { mutableLongStateOf(if (minEpoch > 0L) minEpoch else now) }
-  var to by remember { mutableLongStateOf(if (maxEpoch > 0L) minOf(maxEpoch, now) else now) }
-  var error by remember { mutableStateOf<String?>(null) }
+  val now = remember { System.currentTimeMillis() }
+  val validMax = remember(maxEpoch, now) {
+    if (maxEpoch > 0L) minOf(maxEpoch, now) else now
+  }
+  val validMin = remember(minEpoch, validMax) {
+    when {
+      minEpoch > 0L && SarimFormat.startOfDay(minEpoch) <= SarimFormat.startOfDay(validMax) -> SarimFormat.startOfDay(minEpoch)
+      else -> SarimFormat.startOfDay(validMax)
+    }
+  }
+  var from by remember(validMin) { mutableLongStateOf(validMin) }
+  var to by remember(validMax) { mutableLongStateOf(SarimFormat.endOfDay(validMax)) }
+  var error by remember(validMin, validMax) { mutableStateOf<String?>(null) }
+
+  val presets = remember(validMin, validMax, now) {
+    val monthStart = run {
+      val cal = java.util.Calendar.getInstance().apply {
+        timeInMillis = now
+        set(java.util.Calendar.DAY_OF_MONTH, 1)
+      }
+      SarimFormat.startOfDay(cal.timeInMillis)
+    }
+    listOf(
+      "All" to (validMin to SarimFormat.endOfDay(validMax)),
+      "30 Days" to (SarimFormat.daysAgo(30) to SarimFormat.endOfDay(now)),
+      "This Month" to (monthStart to SarimFormat.endOfDay(now)),
+      "Today" to (SarimFormat.startOfDay(now) to SarimFormat.endOfDay(now)),
+    )
+  }
 
   SarimGlassDialogShell(
     tone = DialogTone.CONFIRM,
     icon = SolarIcons.DateRange,
     title = title,
     chipLabel = "Date Range",
-    subtitle = "Pick the dates to include",
+    subtitle = "Pick the From – To dates to include",
     maxWidth = 460.dp,
     onDismiss = onDismiss,
     footerContent = {
@@ -65,9 +90,9 @@ fun StatementRangeDialog(
           tone = DialogTone.CONFIRM,
           onClick = {
             when {
-              SarimFormat.dateInput(from) > SarimFormat.dateInput(to) -> error = "The From date must be on or before the To date."
+              SarimFormat.startOfDay(from) > SarimFormat.startOfDay(to) -> error = "The From date must be on or before the To date."
               SarimFormat.isFutureDate(to) -> error = "Future dates are not allowed."
-              else -> onConfirm(from, to)
+              else -> onConfirm(SarimFormat.startOfDay(from), SarimFormat.endOfDay(to))
             }
           },
           modifier = Modifier.weight(3f),
@@ -76,9 +101,47 @@ fun StatementRangeDialog(
       }
     },
   ) {
+    val selectedPreset: String? = presets.firstOrNull { (_, range) ->
+      SarimFormat.startOfDay(from) == SarimFormat.startOfDay(range.first) &&
+        SarimFormat.startOfDay(to) == SarimFormat.startOfDay(range.second)
+    }?.first
+    SarimToggleGroup(
+      options = presets.map { it.first as String? },
+      selected = selectedPreset,
+      labelOf = { it.orEmpty() },
+      onSelect = { chosen ->
+        val range = presets.firstOrNull { it.first == chosen }?.second ?: return@SarimToggleGroup
+        from = range.first
+        to = range.second
+        error = null
+      },
+      testTagPrefix = "stmt_preset",
+    )
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-      SarimDatePickerField(label = "From", dateEpoch = from, onDateSelected = { from = it; error = null }, modifier = Modifier.weight(1f), testTag = "stmt_from")
-      SarimDatePickerField(label = "To", dateEpoch = to, onDateSelected = { to = it; error = null }, modifier = Modifier.weight(1f), testTag = "stmt_to")
+      SarimDatePickerField(
+        label = "From",
+        dateEpoch = from,
+        onDateSelected = {
+          val s = SarimFormat.startOfDay(it)
+          from = s
+          if (SarimFormat.startOfDay(to) < s) to = SarimFormat.endOfDay(s)
+          error = null
+        },
+        modifier = Modifier.weight(1f),
+        testTag = "stmt_from",
+      )
+      SarimDatePickerField(
+        label = "To",
+        dateEpoch = to,
+        onDateSelected = {
+          val e = SarimFormat.endOfDay(it)
+          to = e
+          if (SarimFormat.startOfDay(from) > SarimFormat.startOfDay(e)) from = SarimFormat.startOfDay(e)
+          error = null
+        },
+        modifier = Modifier.weight(1f),
+        testTag = "stmt_to",
+      )
     }
     error?.let { Text(it, color = palette.red, fontSize = 13.sp) }
   }

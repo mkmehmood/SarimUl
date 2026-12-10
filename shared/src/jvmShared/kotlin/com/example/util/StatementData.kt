@@ -32,13 +32,16 @@ data class DayInvoiceData(
  * payment entity) from Android records, and sends the invoice picture.
  */
 object StatementData {
-  fun rangeLabel(fromEpoch: Long, toEpoch: Long): String =
-    if (fromEpoch <= 0L && toEpoch == Long.MAX_VALUE) "All Time"
-    else "${SarimFormat.formatDate(fromEpoch)} – ${SarimFormat.formatDate(toEpoch)}"
+  fun rangeLabel(fromEpoch: Long, toEpoch: Long): String = when {
+    fromEpoch <= 0L && toEpoch == Long.MAX_VALUE -> "All Time"
+    fromEpoch > 0L && toEpoch != Long.MAX_VALUE && SarimFormat.startOfDay(fromEpoch) == SarimFormat.startOfDay(toEpoch) ->
+      SarimFormat.formatDate(fromEpoch)
+    else -> "${SarimFormat.formatDate(fromEpoch)} – ${SarimFormat.formatDate(toEpoch)}"
+  }
 
-  private fun endOfDay(epoch: Long): Long = SarimFormat.startOfDay(epoch) + 24L * 60L * 60L * 1000L - 1L
+  private fun endOfDay(epoch: Long): Long = SarimFormat.endOfDay(epoch)
 
-  fun inRange(epoch: Long, from: Long, to: Long): Boolean = epoch >= SarimFormat.startOfDay(from) && epoch <= endOfDay(to)
+  fun inRange(epoch: Long, from: Long, to: Long): Boolean = SarimFormat.isInDateRange(epoch, from, to)
 
   private fun rs(v: Double, hide: Boolean) = SarimFormat.formatRs(v, privacyHidden = hide)
   private fun amt(v: Double, hide: Boolean) = SarimFormat.formatRs(v, showSymbol = false, privacyHidden = hide)
@@ -183,15 +186,19 @@ object StatementData {
     val honor = reconciledHonor(sorted, settlements)
     val live = liveBalances(sorted, settlements, honor)
     val reconciledReturns = SarimLinkEngine.reconciledRepReturnIds(settlements)
+    val fromStart = if (from > 0L) SarimFormat.startOfDay(from) else Long.MIN_VALUE
     val inside = sorted.filter { inRange(it.dateEpoch, from, to) }
-    val prior = sorted.lastOrNull { it.dateEpoch < SarimFormat.startOfDay(from) }
-    val opening = prior?.let { live[it.id] } ?: 0.0
-    val hasPrior = prior != null
+    val beforeRange = sorted.filter { it.dateEpoch < fromStart && !inRange(it.dateEpoch, from, to) }
+    val hasPrior = beforeRange.isNotEmpty()
+    val opening = SarimLinkEngine.round2(
+      beforeRange.sumOf { SarimLinkEngine.ledgerDelta(it, reconciledReturns, honor) }
+    )
+    var run = opening
     var totDebit = 0.0
     var totCredit = 0.0
     val lines = buildList {
       if (hasPrior) {
-        add(StatementLine("Prior", "OPENING", "Opening Balance", "", "", if (abs(opening) < 0.01) "SETTLED" else amt(abs(opening), hide)))
+        add(StatementLine("Prior", "OPENING", "Opening Balance", "", "", balDisplay(opening, hide).replace('\n', ' ')))
       }
       inside.forEach { t ->
         val split = SarimLinkEngine.ledgerSplit(t, t.totalValue, reconciledReturns, honor)
@@ -199,6 +206,7 @@ object StatementData {
         val c = split.credit
         totDebit += d
         totCredit += c
+        run = SarimLinkEngine.round2(run + split.delta)
         add(
           StatementLine(
             date = if (isOldDebt(t)) "" else {
@@ -210,12 +218,12 @@ object StatementData {
             details = saleDetails(t, hide),
             debit = if (d > 0.0) amt(d, hide) else "-",
             credit = if (c > 0.0) amt(c, hide) else "-",
-            balance = balDisplay(live[t.id] ?: 0.0, hide),
+            balance = balDisplay(run, hide),
           )
         )
       }
     }
-    val finalBal = inside.lastOrNull()?.let { live[it.id] } ?: opening
+    val finalBal = run
     val showOpening = hasPrior && abs(opening) >= 0.01
     val pre = ""
     val closingColor = when {
@@ -299,14 +307,15 @@ object StatementData {
     hide: Boolean,
   ): StatementSpec {
     val withBal = entityBalances(entity, allTxs)
+    val fromStart = if (from > 0L) SarimFormat.startOfDay(from) else Long.MIN_VALUE
     val inside = withBal.filter { inRange(it.first.dateEpoch, from, to) }
-    val prior = withBal.lastOrNull { it.first.dateEpoch < SarimFormat.startOfDay(from) }
+    val prior = withBal.lastOrNull { SarimFormat.startOfDay(it.first.dateEpoch) < fromStart }
     val opening = prior?.second ?: 0.0
     var totOut = 0.0
     var totIn = 0.0
     val lines = buildList {
       if (prior != null) {
-        add(StatementLine("Prior", "OPENING", "Opening Balance", "", "", if (abs(opening) < 0.01) "SETTLED" else amt(abs(opening), hide)))
+        add(StatementLine("Prior", "OPENING", "Opening Balance", "", "", entityBalText(opening, hide)))
       }
       inside.forEach { (t, b) ->
         val isIn = t.type == "PAYMENT_IN"

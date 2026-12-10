@@ -369,28 +369,6 @@ fun CustomerDetailsScreen(
       focusRecordKey = focusRecordId,
       onFocusConsumed = { viewModel.consumePendingRecordFocus() },
       actions = HistoryRecordActions(
-        extraLabel = { tx ->
-          if (SarimLinkEngine.isSettleableSale(tx) && !tx.isMerged) {
-            if (tx.creditReceived) "Mark Unpaid" else "Mark Paid"
-          } else null
-        },
-        extraIcon = SolarIcons.CheckCircle,
-        onExtra = { tx ->
-          val reason = SarimLinkEngine.getSettleToggleBlockReason(tx, state.sales, state.settlements)
-          if (reason != null) {
-            viewModel.showDialog(
-              AppDialogRequest(
-                title = "Cannot Update Status",
-                body = reason,
-                tone = DialogTone.WARNING,
-                confirmLabel = "OK",
-                cancelLabel = null,
-              )
-            )
-          } else {
-            viewModel.toggleSaleCreditStatus(tx.id)
-          }
-        },
         onEdit = { tx ->
           val editBlock = when {
             YearCloseMerge.isMergedId(tx.id) -> "Merged opening balance records cannot be edited directly."
@@ -463,11 +441,12 @@ fun CustomerDetailsScreen(
   }
 
   if (showStatementFlow) {
+    val validDates = custSales.map { it.dateEpoch }.filter { it > 0L }
     StatementShareFlow(
       viewModel = viewModel,
       personName = customer.name,
-      minEpoch = custSales.minOfOrNull { it.dateEpoch } ?: 0L,
-      maxEpoch = custSales.maxOfOrNull { it.dateEpoch } ?: 0L,
+      minEpoch = validDates.minOrNull() ?: 0L,
+      maxEpoch = validDates.maxOrNull() ?: 0L,
       buildSpec = { from, to -> StatementData.salesStatement(stmtKind, customer, custSales, from, to, state.hideMoneyFigures, state.settlements) },
       onDismiss = { showStatementFlow = false },
     )

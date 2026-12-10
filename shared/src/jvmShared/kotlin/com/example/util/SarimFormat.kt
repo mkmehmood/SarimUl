@@ -87,6 +87,13 @@ object SarimFormat {
     return cal.timeInMillis
   }
 
+  fun isInDateRange(epochMillis: Long, fromEpoch: Long, toEpoch: Long): Boolean {
+    if (epochMillis <= 0L) return false
+    val start = if (fromEpoch > 0L) startOfDay(fromEpoch) else Long.MIN_VALUE
+    val end = if (toEpoch == Long.MAX_VALUE || toEpoch <= 0L) Long.MAX_VALUE else endOfDay(toEpoch)
+    return epochMillis in start..end
+  }
+
   fun daysAgo(days: Int): Long {
     val cal = Calendar.getInstance().apply {
       add(Calendar.DAY_OF_YEAR, -days)

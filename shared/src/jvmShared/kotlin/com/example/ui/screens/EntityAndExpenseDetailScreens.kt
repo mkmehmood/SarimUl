@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -446,11 +447,12 @@ fun EntityDetailsScreen(
   }
 
   if (showStatementFlow) {
+    val validDates = txs.map { it.dateEpoch }.filter { it > 0L }
     StatementShareFlow(
       viewModel = viewModel,
       personName = entity.name,
-      minEpoch = txs.minOfOrNull { it.dateEpoch } ?: 0L,
-      maxEpoch = txs.maxOfOrNull { it.dateEpoch } ?: 0L,
+      minEpoch = validDates.minOrNull() ?: 0L,
+      maxEpoch = validDates.maxOrNull() ?: 0L,
       buildSpec = { from, to -> StatementData.entityStatement(entity, txs, from, to, hide) },
       onDismiss = { showStatementFlow = false },
     )
@@ -474,20 +476,25 @@ fun ExpenseDetailsScreen(
     )
   }
   var selectedPeriod by remember { mutableStateOf(TimePeriod.ALL_TIME) }
+  var useCustomRange by remember { mutableStateOf(false) }
+  var customFrom by remember { mutableLongStateOf(SarimFormat.daysAgo(30)) }
+  var customTo by remember { mutableLongStateOf(System.currentTimeMillis()) }
   var searchQuery by remember { mutableStateOf("") }
   val focusExpenseTxId = state.pendingRecordFocus?.takeIf { it.targetKey == "expenses" }?.recordId
   LaunchedEffect(focusExpenseTxId) {
     if (focusExpenseTxId != null) {
       searchQuery = ""
       selectedPeriod = TimePeriod.ALL_TIME
+      useCustomRange = false
     }
   }
   var quickAmount by remember { mutableStateOf("") }
   var quickDesc by remember { mutableStateOf("") }
 
   val startEpoch = remember(selectedPeriod) { SarimMetricsEngine.periodStart(selectedPeriod) }
-  val selectedRangeLabel = remember(selectedPeriod) {
-    periodRanges.firstOrNull { it.first == selectedPeriod }?.second ?: "All Time"
+  val selectedRangeLabel = remember(selectedPeriod, useCustomRange, customFrom, customTo) {
+    if (useCustomRange) "${SarimFormat.formatDate(customFrom)} – ${SarimFormat.formatDate(customTo)}"
+    else periodRanges.firstOrNull { it.first == selectedPeriod }?.second ?: "All Time"
   }
 
   val allNameExpensesPair = remember(state.paymentTransactions, state.expenses, expenseName) {
@@ -533,10 +540,16 @@ fun ExpenseDetailsScreen(
   val allNameExpenses = allNameExpensesPair.first
   val standaloneExpenseIds = allNameExpensesPair.second
 
-  val txs = remember(allNameExpenses, startEpoch, searchQuery) {
+  val txs = remember(allNameExpenses, startEpoch, selectedPeriod, useCustomRange, customFrom, customTo, searchQuery) {
     val q = searchQuery.trim().lowercase()
+    val nowEnd = SarimFormat.endOfDay(System.currentTimeMillis())
     allNameExpenses.filter {
-      it.dateEpoch >= startEpoch &&
+      val matchesRange = when {
+        useCustomRange -> SarimFormat.isInDateRange(it.dateEpoch, customFrom, customTo)
+        selectedPeriod == TimePeriod.ALL_TIME -> it.dateEpoch >= startEpoch
+        else -> SarimFormat.isInDateRange(it.dateEpoch, startEpoch, nowEnd)
+      }
+      matchesRange &&
         (q.isEmpty() || it.description.lowercase().contains(q) || it.amount.toString().contains(q))
     }.sortedByDescending { it.dateEpoch }
   }
@@ -796,12 +809,53 @@ fun ExpenseDetailsScreen(
     )
 
     SarimToggleGroup(
-      options = periodRanges.map { it.first },
-      selected = selectedPeriod,
-      labelOf = { p -> periodRanges.firstOrNull { it.first == p }?.second?.replace("This ", "") ?: p.label },
-      onSelect = { selectedPeriod = it },
+      options = periodRanges.map { it.first as TimePeriod? } + listOf(null),
+      selected = if (useCustomRange) null else selectedPeriod,
+      labelOf = { p ->
+        if (p == null) "From–To"
+        else periodRanges.firstOrNull { it.first == p }?.second?.replace("This ", "") ?: p.label
+      },
+      onSelect = { picked ->
+        if (picked == null) {
+          useCustomRange = true
+        } else {
+          selectedPeriod = picked
+          useCustomRange = false
+        }
+      },
       testTagPrefix = "expense_range",
     )
+
+    AnimatedVisibility(visible = useCustomRange) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top,
+      ) {
+        SarimDatePickerField(
+          label = "From",
+          dateEpoch = customFrom,
+          onDateSelected = {
+            val s = SarimFormat.startOfDay(it)
+            customFrom = s
+            if (SarimFormat.startOfDay(customTo) < s) customTo = SarimFormat.endOfDay(s)
+          },
+          modifier = Modifier.weight(1f),
+          testTag = "expense_from_date",
+        )
+        SarimDatePickerField(
+          label = "To",
+          dateEpoch = customTo,
+          onDateSelected = {
+            val e = SarimFormat.endOfDay(it)
+            customTo = e
+            if (SarimFormat.startOfDay(customFrom) > SarimFormat.startOfDay(e)) customFrom = SarimFormat.startOfDay(e)
+          },
+          modifier = Modifier.weight(1f),
+          testTag = "expense_to_date",
+        )
+      }
+    }
 
     AccordionHistoryList(
       records = txs.map { tx ->

@@ -4197,9 +4197,12 @@ class SarimRepository(
       }
     }
 
-    // Revert Admin sales reconciled by this settlement (sets creditReceived = false and clears usedInCalcId!)
+    // Revert Admin sales reconciled by this settlement (restores CREDIT status, zeroes amountReceived, clears usedInCalcId)
     allSales.filter { !it.isDeleted && (!it.isRepSale && (it.id in linkedSalesIds || it.usedInCalcId == s.id)) }.forEach { sale ->
+      val isDeliverySale = sale.mode == "SALE" && sale.transactionType != "OLD_DEBT"
       val reverted = sale.copy(
+        paymentType = if (isDeliverySale) "CREDIT" else sale.paymentType,
+        amountReceived = if (isDeliverySale) 0.0 else sale.amountReceived,
         creditReceived = false,
         creditReceivedDate = null,
         creditReceivedTime = null,
@@ -4552,7 +4555,10 @@ class SarimRepository(
     val settleTime = SarimFormat.formatTime(now)
     val linkedSalesIds = mutableListOf<String>()
     cycle.selectedDeliveries.forEach { delivery ->
+      val isDeliverySale = delivery.mode == "SALE" && delivery.transactionType != "OLD_DEBT"
       val reconciled = delivery.copy(
+        paymentType = if (isDeliverySale) "CASH" else delivery.paymentType,
+        amountReceived = if (isDeliverySale) delivery.totalValue else delivery.amountReceived,
         creditReceived = true,
         creditReceivedDate = settleDate,
         creditReceivedTime = settleTime,
