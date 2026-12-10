@@ -4590,6 +4590,15 @@ class SarimRepository(
       expTarget = settlement.expiredKg,
     ).map { it.id }
 
+    // Rep returns covered by this settlement carry the link on the row too (background only, nothing visible):
+    // the balance logic reads `linkedRepReturnIds`, and the row is locked / reverted together with the settlement.
+    val coveredReturnSet = coveredReturnIds.toSet()
+    cycle.pendingReturns.filter { it.id in coveredReturnSet }.forEach { ret ->
+      val stamped = ret.copy(usedInCalcId = settlement.id, syncPending = true, updatedAt = now)
+      dao.upsertSale(stamped)
+      enqueueOutboxSet(SarimWebSchema.COL_SALES, stamped.id, SarimWebSchema.saleToMap(stamped))
+    }
+
     val updatedSettlement = settlement.copy(
       dateStr = dateStr,
       returnStoreKey = if (isTransfer) "" else if (settlement.returnedKg > 0.0) settlement.returnStoreKey else "",

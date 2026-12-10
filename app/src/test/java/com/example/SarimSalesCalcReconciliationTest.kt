@@ -567,4 +567,54 @@ class SarimSalesCalcReconciliationTest {
     assertNull(revertedDeliv.creditReceivedDate)
     assertNull(revertedDeliv.usedInCalcId)
   }
+
+  @Test
+  fun calcSave_reconcilesRepCreditAndReturnsInBackground_andRevertsOnDelete() = runBlocking {
+    val now = System.currentTimeMillis()
+    val store = StoreEntity("zubair", "ZUBAIR", "f1", 400.0)
+    dao.upsertStore(store)
+    val repName = "RepBg"
+
+    val delivery = repo.saveSaleOrCollection(
+      editingId = null, dateEpoch = now, mode = "SALE", customerName = repName, newCustomerPhone = "",
+      repName = repName, store = store, quantityKg = 10.0, costPerKg = 200.0, paymentType = "CREDIT",
+      amountReceived = 0.0, expiredQtyKg = 0.0, returnedQtyKg = 0.0, addToLedger = false, isRepSale = false,
+    )
+    repo.saveCustomer(null, "ShopBg", "0311", "", 0.0, null, "", "", true, repName)
+    val repCredit = repo.saveSaleOrCollection(
+      editingId = null, dateEpoch = now, mode = "SALE", customerName = "ShopBg", newCustomerPhone = "",
+      repName = repName, store = null, quantityKg = 4.0, costPerKg = 200.0, paymentType = "CREDIT",
+      amountReceived = 0.0, expiredQtyKg = 0.0, returnedQtyKg = 0.0, addToLedger = false, isRepSale = true,
+    )
+    repo.saveRepReturn(null, now, repName, expiredQtyKg = 1.0, returnedQtyKg = 2.0, fallbackUnitPrice = 400.0)
+    val ret = dao.getAllSales().first { it.isRepReturn && it.customerName == repName }
+    assertTrue(ret.usedInCalcId.isNullOrBlank())
+
+    val calcId = SarimUuid.generateUUID(SarimUuid.PREFIX_CALC, tsMs = now)
+    repo.saveCalculatorSettlement(
+      baseSettlement(
+        id = calcId, repName = repName, now = now, totalSold = 10.0, returned = 2.0, expired = 1.0,
+        returnStoreKey = "zubair", receivedCash = 0.0, expectedCash = 0.0, totalCost = 0.0, grossRevenue = 0.0,
+      )
+    )
+
+    val settlement = dao.getAllSettlements().first { it.id == calcId }
+    val sales = dao.getAllSales()
+    // credit deliveries and rep credit sales are marked received and linked
+    assertTrue(sales.first { it.id == delivery.id }.creditReceived)
+    assertEquals(calcId, sales.first { it.id == delivery.id }.usedInCalcId)
+    assertTrue(sales.first { it.id == repCredit.id }.creditReceived)
+    assertEquals(calcId, sales.first { it.id == repCredit.id }.usedInCalcId)
+    // returns are recorded on the settlement and carry the link on the row
+    assertTrue(ret.id in JsonCodecs.decodeStrings(settlement.linkedRepReturnIdsJson))
+    assertEquals(calcId, sales.first { it.id == ret.id }.usedInCalcId)
+
+    // deleting the settlement releases everything again
+    repo.deleteSettlement(calcId)
+    val after = dao.getAllSales()
+    assertNull(after.first { it.id == ret.id }.usedInCalcId)
+    assertFalse(after.first { it.id == delivery.id }.creditReceived)
+    assertNull(after.first { it.id == delivery.id }.usedInCalcId)
+    assertNull(after.first { it.id == repCredit.id }.usedInCalcId)
+  }
 }
