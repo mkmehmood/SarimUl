@@ -47,6 +47,7 @@ fun SettingsScreen(
   state: SarimUiState,
   viewModel: SarimViewModel,
 ) {
+  val verifyBiometric = SarimPlatformUiHooks.rememberBiometricSetupVerifier()
   val palette = LocalSarimPalette.current
   Column(
     modifier = Modifier
@@ -93,7 +94,17 @@ fun SettingsScreen(
         label = if (state.prefs.fingerprintLockEnabled) "DISABLE FINGERPRINT LOCK" else "ENABLE FINGERPRINT LOCK",
         icon = SolarIcons.Fingerprint,
         iconColor = palette.green,
-      ) { viewModel.toggleFingerprintLock() }
+      ) {
+        if (state.prefs.fingerprintLockEnabled) {
+          viewModel.toggleFingerprintLock()
+        } else {
+          // Web: turning the lock on first proves the phone can unlock, so nobody is locked out.
+          verifyBiometric { ok, message ->
+            if (ok) viewModel.toggleFingerprintLock()
+            else if (message != null) viewModel.postStatus("Setup failed: $message")
+          }
+        }
+      }
       if (state.isAdmin) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
         SettingsRow("APP ACCOUNTS", SolarIcons.ManageAccounts, palette.purple) { viewModel.openStandalone(StandaloneScreen.AppAccounts) }

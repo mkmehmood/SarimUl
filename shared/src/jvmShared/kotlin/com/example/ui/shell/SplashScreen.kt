@@ -1,5 +1,6 @@
 package com.example.ui.shell
 
+import com.example.util.SplashQuotes
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -124,22 +125,14 @@ private class SplashInk(
   val soft: Color,
 )
 
-private val SplashDark = SplashInk(
-  bg = Color(0xFF0E120F),
-  text = Color(0xFFF2EFE9),
-  muted = Color(0xFFB5BDB0),
-  track = Color(0xFFF2EFE9).copy(alpha = 0.28f),
-  ink = Color(0xFF75C982),
-  soft = Color(0xFF75C982).copy(alpha = 0.16f),
-)
-
-private val SplashLight = SplashInk(
-  bg = Color(0xFFFAF7F2),
-  text = Color(0xFF1B1F1A),
-  muted = Color(0xFF4B5146),
-  track = Color(0xFF1B1F1A).copy(alpha = 0.24f),
-  ink = Color(0xFF1A5E39),
-  soft = Color(0xFF1A5E39).copy(alpha = 0.14f),
+/** The splash wears the app's own palette, so it stays in step with the theme (and the brighter colours). */
+private fun splashInkFor(p: com.example.ui.theme.SarimPalette) = SplashInk(
+  bg = p.background,
+  text = p.textPrimary,
+  muted = p.textMuted,
+  track = p.textPrimary.copy(alpha = if (p.isDark) 0.28f else 0.24f),
+  ink = p.green,
+  soft = p.green.copy(alpha = if (p.isDark) 0.16f else 0.14f),
 )
 
 private const val SPLASH_HOLD_MS = 2800L
@@ -148,11 +141,12 @@ private const val SPLASH_FADE_MS = 550
 private class SplashPeriod(val g1: Color, val g2: Color, val dot: Color)
 
 private fun splashPeriodFor(h: Float): SplashPeriod = when {
-  h < 5f -> SplashPeriod(Color(0x4D4D6B67), Color(0x243B8C66), Color(0xFFE7E2D8)) // Night moon & pine mist
-  h < 8f -> SplashPeriod(Color(0x57D69A4E), Color(0x2967C49C), Color(0xFFE5B454)) // Dawn honey & eucalyptus
-  h < 16f -> SplashPeriod(Color(0x4267C49C), Color(0x2470C2B8), Color(0xFFE5B454)) // Midday meadow & river
-  h < 18f -> SplashPeriod(Color(0x52D9805B), Color(0x2970C2B8), Color(0xFFD9805B)) // Dusk terracotta & twilight
-  else -> SplashPeriod(Color(0x4D4D6B67), Color(0x243B8C66), Color(0xFFE7E2D8)) // Evening moon & forest
+  // The web splash's own colours (index.html `P`): night indigo, dawn gold, day emerald, dusk orange.
+  h < 5f -> SplashPeriod(Color(0x4D6366F1), Color(0x1F10B981), Color(0xFFE2E8F0)) // Night
+  h < 8f -> SplashPeriod(Color(0x57FBBF24), Color(0x2910B981), Color(0xFFF59E0B)) // Dawn
+  h < 16f -> SplashPeriod(Color(0x4210B981), Color(0x240891B2), Color(0xFFF59E0B)) // Day
+  h < 18f -> SplashPeriod(Color(0x52FB923C), Color(0x290891B2), Color(0xFFF97316)) // Dusk
+  else -> SplashPeriod(Color(0x4D6366F1), Color(0x1F10B981), Color(0xFFE2E8F0)) // Evening
 }
 
 /**
@@ -167,9 +161,14 @@ fun SplashScreen(
   onUnlocked: () -> Unit = {},
 ) {
   val palette = LocalSarimPalette.current
-  val ink = if (palette.isDark) SplashDark else SplashLight
+  val ink = remember(palette) { splashInkFor(palette) }
   var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-  val selectedQuote = remember { SPLASH_QUOTES.random() }
+  // Web: the next saved quote, else a built-in one; the pool is topped up a few seconds in.
+  val selectedQuote = remember { SplashQuotes.next(SarimPlatformUiHooks.splashQuoteStore, SPLASH_QUOTES) }
+  LaunchedEffect(Unit) {
+    delay(4_000L)
+    SplashQuotes.refillIfLow(SarimPlatformUiHooks.splashQuoteStore)
+  }
 
   var fading by remember { mutableStateOf(false) }
   val fadeAlpha by animateFloatAsState(if (fading) 0f else 1f, tween(SPLASH_FADE_MS), label = "splashFade")

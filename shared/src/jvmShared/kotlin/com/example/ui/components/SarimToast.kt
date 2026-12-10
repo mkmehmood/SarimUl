@@ -16,13 +16,28 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SnackbarData
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.util.lerp as lerpFloat
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,31 +91,88 @@ object SarimToastLogic {
   }
 }
 
+/** One frame of the web toast keyframes: opacity, vertical offset (dp) and scale. */
+data class SarimToastFrame(val alpha: Float, val translateDp: Float, val scale: Float)
+
+/** Web `toastSlideDown` (0.38 s) / `toastSlideUp` (0.24 s) keyframes, as pure functions so they can be tested. */
+object SarimToastMotion {
+  const val ENTER_MS = 380
+  const val EXIT_MS = 240
+  /** The web removes the toast 350 ms after dismissing it; the next queued toast starts after that. */
+  const val REMOVE_MS = 350L
+  val enterEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+  val exitEasing = CubicBezierEasing(0.4f, 0f, 1f, 1f)
+
+  /** 0% opacity 0, y -22, scale .88 -> 55% opacity 1, y +4, scale 1.02 -> 100% y 0, scale 1. */
+  fun enter(t: Float): SarimToastFrame {
+    val x = t.coerceIn(0f, 1f)
+    return if (x < 0.55f) {
+      val k = x / 0.55f
+      SarimToastFrame(k, lerpFloat(-22f, 4f, k), lerpFloat(0.88f, 1.02f, k))
+    } else {
+      val k = (x - 0.55f) / 0.45f
+      SarimToastFrame(1f, lerpFloat(4f, 0f, k), lerpFloat(1.02f, 1f, k))
+    }
+  }
+
+  /** opacity 1 -> 0, y 0 -> -14, scale 1 -> .90. */
+  fun exit(t: Float): SarimToastFrame {
+    val x = t.coerceIn(0f, 1f)
+    return SarimToastFrame(1f - x, lerpFloat(0f, -14f, x), lerpFloat(1f, 0.90f, x))
+  }
+}
+
+/** One toast on screen: its animation clocks and tap-to-dismiss signal. */
+private class SarimToastRun(val message: String, val type: SarimToastType, val durationMs: Long) {
+  val enter = Animatable(0f)
+  val exit = Animatable(0f)
+  val progress = Animatable(1f)
+  val dismissed = CompletableDeferred<Unit>()
+}
+
 /**
- * Top-centre toast: one pill at a time, fixed just under the status bar, with no animation of any kind
- * (it appears and disappears instantly and never moves). Show messages with [SnackbarHostState.showSnackbar]
- * using SnackbarDuration.Indefinite and dismiss after [SarimToastLogic.durationMs] (see AppShell).
- *
- * This deliberately does not use Material's SnackbarHost, because that wraps every snackbar in a
- * fade/scale transition.
+ * Top-centre toast, same behaviour as the web app (customers.js `_playNextToast`):
+ * - one toast at a time; messages that arrive meanwhile wait their turn in order (a queue),
+ * - slides down with a small overshoot, then fades up and out,
+ * - a thin line under the text shrinks across the display time,
+ * - tapping the toast dismisses it.
+ * [toasts] is a buffered flow, so collecting it one message at a time is the queue.
  */
 @Composable
-fun SarimToastHost(hostState: SnackbarHostState, modifier: Modifier = Modifier) {
-  val data = hostState.currentSnackbarData ?: return
+fun SarimToastHost(toasts: Flow<String>, modifier: Modifier = Modifier) {
+  var shown by remember { mutableStateOf<SarimToastRun?>(null) }
+  LaunchedEffect(toasts) {
+    toasts.collect { message ->
+      val type = SarimToastLogic.classify(message)
+      val run = SarimToastRun(message, type, SarimToastLogic.durationMs(message, type))
+      shown = run
+      coroutineScope {
+        val enterJob = launch { run.enter.animateTo(1f, tween(SarimToastMotion.ENTER_MS, easing = SarimToastMotion.enterEasing)) }
+        val progressJob = launch { run.progress.animateTo(0f, tween(run.durationMs.toInt(), easing = LinearEasing)) }
+        withTimeoutOrNull(run.durationMs) { run.dismissed.await() }
+        enterJob.cancel()
+        progressJob.cancel()
+        run.exit.animateTo(1f, tween(SarimToastMotion.EXIT_MS, easing = SarimToastMotion.exitEasing))
+        delay(SarimToastMotion.REMOVE_MS - SarimToastMotion.EXIT_MS)
+      }
+      shown = null
+    }
+  }
+  val run = shown ?: return
   Box(
     modifier = modifier
       .fillMaxWidth()
       .statusBarsPadding()
       .padding(top = 4.dp, start = 14.dp, end = 14.dp),
     contentAlignment = Alignment.TopCenter,
-  ) { SarimToast(data) }
+  ) { SarimToast(run) }
 }
 
 @Composable
-private fun SarimToast(data: SnackbarData) {
+private fun SarimToast(run: SarimToastRun) {
   val palette = LocalSarimPalette.current
-  val message = data.visuals.message
-  val type = remember(message) { SarimToastLogic.classify(message) }
+  val message = run.message
+  val type = run.type
   val long = remember(message) { SarimToastLogic.isLong(message) }
   val accent: Color = when (type) {
     SarimToastType.Success -> palette.green
@@ -129,11 +201,19 @@ private fun SarimToast(data: SnackbarData) {
 
   Surface(
     modifier = Modifier
+      .graphicsLayer {
+        val e = SarimToastMotion.enter(run.enter.value)
+        val x = SarimToastMotion.exit(run.exit.value)
+        alpha = e.alpha * x.alpha
+        translationY = (e.translateDp + x.translateDp) * density
+        scaleX = e.scale * x.scale
+        scaleY = e.scale * x.scale
+      }
       .defaultMinSize(minWidth = 150.dp)
       .widthIn(max = 340.dp)
       .semantics { liveRegion = LiveRegionMode.Polite }
       .testTag("sarim_snackbar")
-      .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { data.dismiss() },
+      .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { run.dismissed.complete(Unit) },
     shape = pill,
     color = Color.Transparent,
     border = BorderStroke(1.dp, lerp(glass, accent, 0.22f)),
@@ -168,12 +248,20 @@ private fun SarimToast(data: SnackbarData) {
           overflow = TextOverflow.Ellipsis,
           modifier = Modifier.weight(1f, fill = false).let { if (long) it.widthIn(max = 260.dp) else it },
         )
-        data.visuals.actionLabel?.let { actionLabel ->
-          TextButton(onClick = { data.performAction() }, modifier = Modifier.defaultMinSize(minHeight = 32.dp)) {
-            Text(actionLabel, color = accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-          }
-        }
       }
+      // Web `.toast-progress-bar`: 2 px line along the bottom, accent colour at 50 %, shrinking left to right.
+      Box(
+        modifier = Modifier
+          .align(Alignment.BottomStart)
+          .fillMaxWidth()
+          .height(2.dp)
+          .graphicsLayer {
+            transformOrigin = TransformOrigin(0f, 0.5f)
+            scaleX = run.progress.value
+            alpha = 0.5f
+          }
+          .background(accent),
+      )
     }
   }
 }

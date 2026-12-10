@@ -65,12 +65,16 @@ fun installAndroidPlatformUiHooks(appContext: Context) {
           failures = 0
           currentOnUnlocked()
         },
-        onFailure = { kind, _ ->
+        onFailure = { kind, message ->
           busy = false
           when (kind) {
             AppUnlock.Failure.UNAVAILABLE -> currentOnUnlocked()
             else -> {
               failures += 1
+              // Web `notifyBlocking`: say why on the first real failure (a cancelled prompt stays quiet).
+              if (kind == AppUnlock.Failure.ERROR && failures == 1) {
+                android.widget.Toast.makeText(context, message ?: "Authentication failed", android.widget.Toast.LENGTH_LONG).show()
+              }
               if (failures < 5) {
                 retryDelayMs = if (kind == AppUnlock.Failure.CANCELLED) 1200L else 2000L
                 retryTick += 1
@@ -109,6 +113,30 @@ fun installAndroidPlatformUiHooks(appContext: Context) {
     }
   }
 
+  // Web `BiometricAuth.register`: prove the phone can unlock before the fingerprint lock is switched on.
+  SarimPlatformUiHooks.rememberBiometricSetupVerifier = {
+    val context = LocalContext.current
+    val verify: (onResult: (Boolean, String?) -> Unit) -> Unit = { onResult ->
+      AppUnlock.authenticate(
+        context,
+        onSuccess = { onResult(true, null) },
+        onFailure = { kind, message ->
+          when (kind) {
+            AppUnlock.Failure.CANCELLED -> onResult(false, null)
+            AppUnlock.Failure.UNAVAILABLE ->
+              onResult(false, "This phone has no fingerprint, face or screen lock set up. Add one in the phone's Settings first.")
+            AppUnlock.Failure.ERROR -> onResult(false, message ?: "Authentication failed.")
+          }
+        },
+      )
+    }
+    verify
+  }
+  SarimPlatformUiHooks.splashQuoteStore = object : com.example.util.SplashQuoteStore {
+    private val prefs = appContext.getSharedPreferences("splash_quotes", Context.MODE_PRIVATE)
+    override fun get(key: String): String? = prefs.getString(key, null)
+    override fun set(key: String, value: String) { prefs.edit().putString(key, value).apply() }
+  }
   SarimPlatformUiHooks.brandLogo = { modifier ->
     Image(
       painter = painterResource(id = R.drawable.brand_logo),
