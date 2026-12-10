@@ -110,8 +110,6 @@ fun CustomerDetailsScreen(
         "Credit" -> tx.mode == "SALE" && tx.paymentType == "CREDIT"
         "Cash" -> tx.mode == "SALE" && tx.paymentType == "CASH"
         "Payments" -> tx.mode == "COLLECTION" || tx.mode == "MONEY_OUT"
-        // Web customers.js `unpaid`: an open credit sale that is not a merged opening row.
-        "Unpaid" -> tx.mode == "SALE" && tx.paymentType == "CREDIT" && !tx.creditReceived && !tx.isMerged
         else -> true
       }
       val qOk = q.isEmpty() || tx.storeName.lowercase().contains(q) || tx.mode.lowercase().contains(q) || tx.totalValue.toString().contains(q)
@@ -265,7 +263,7 @@ fun CustomerDetailsScreen(
 
     // Filter toggle (web .cm-filters)
     SarimToggleGroup(
-      options = listOf("All", "Credit", "Cash", "Payments", "Unpaid"),
+      options = listOf("All", "Credit", "Cash", "Payments"),
       selected = filterChip,
       labelOf = { it },
       onSelect = { filterChip = it },
@@ -276,13 +274,14 @@ fun CustomerDetailsScreen(
     val hide = state.hideMoneyFigures
     val records = remember(filtered, runBal, hide, palette, state.settlements) {
       val reconciledRets = SarimLinkEngine.reconciledRepReturnIds(state.settlements)
+      val reconciledRepSales = SarimLinkEngine.reconciledRepSalesIds(state.settlements)
       filtered.map { tx ->
         val bal = runBal[tx.id] ?: 0.0
         val isReturn = tx.isRepReturn || tx.mode == "REP_RETURN" || tx.paymentType == "REP_RETURN"
-        val isCreditUnpaid = tx.paymentType == "CREDIT" && !tx.creditReceived
-        val partialPaid = if (isCreditUnpaid && tx.partialPaymentReceived > 0.0) tx.partialPaymentReceived else 0.0
-        val remainingDue = (tx.totalValue - partialPaid).coerceAtLeast(0.0)
-        val settlesAsPaid = tx.creditReceived || tx.paymentType == "CASH" || tx.mode == "COLLECTION" || isReturn
+        // Balance-only: collections just lower the balance and a credit sale is paid only through Calculator
+        // reconciliation, so cash / credit / collection / money-out rows carry no status badge. Only returns,
+        // transfers and rep-linked sales keep one.
+        val calcStatus = SarimLinkEngine.calcLinkStatus(tx, tx.id in reconciledRepSales)
         val typeLabel = when {
           isReturn -> "Rep Return"
           tx.mode == "COLLECTION" -> "Collection"
@@ -295,25 +294,20 @@ fun CustomerDetailsScreen(
           isReturn -> palette.cyan
           tx.mode == "COLLECTION" -> palette.green
           tx.mode == "MONEY_OUT" -> palette.red
-          tx.paymentType == "CASH" || tx.creditReceived -> palette.green
+          tx.paymentType == "CASH" || calcStatus == "PAID" -> palette.green
           else -> palette.amber
         }
         val chipText = when {
-          tx.isMerged -> if (tx.creditReceived) "SETTLED" else "PENDING"
+          tx.isMerged -> ""
           isReturn -> if (tx.id in reconciledRets) "RECONCILED RET" else "REP RETURN"
           tx.isRepTransfer -> "TRANSFER"
-          tx.mode == "COLLECTION" -> "COLLECTION"
-          tx.mode == "MONEY_OUT" -> "MONEY OUT"
-          tx.paymentType == "CASH" -> "PAID"
-          tx.creditReceived -> if (!tx.usedInCalcId.isNullOrBlank()) "PAID" else "PAID"
-          partialPaid > 0.0 -> "PARTIAL (${SarimFormat.formatRs(remainingDue, privacyHidden = hide)} due)"
-          else -> "PENDING"
+          else -> calcStatus.orEmpty()
         }
         val chipColor = when {
           isReturn -> palette.cyan
           tx.isRepTransfer -> palette.purple
-          settlesAsPaid -> palette.green
-          tx.mode == "MONEY_OUT" -> palette.red
+          calcStatus == "PAID" -> palette.green
+          calcStatus == "REP LINKED" -> palette.cyan
           else -> palette.amber
         }
         val displayAmount = when {
@@ -338,11 +332,7 @@ fun CustomerDetailsScreen(
             if (tx.mode == "SALE" || tx.mode == "OLD_DEBT" || tx.transactionType == "OLD_DEBT") {
               add("Total Value" to SarimFormat.formatRs(tx.totalValue, privacyHidden = hide))
               if (tx.mode == "SALE") add("Profit" to SarimFormat.formatRs(tx.profit, privacyHidden = hide))
-              if (partialPaid > 0.0) {
-                add("Paid so far" to SarimFormat.formatRs(partialPaid, privacyHidden = hide))
-                add("Remaining due" to SarimFormat.formatRs(remainingDue, privacyHidden = hide))
-              }
-              if (tx.creditReceived && !tx.creditReceivedDate.isNullOrBlank()) {
+              if (calcStatus == "PAID" && !tx.creditReceivedDate.isNullOrBlank()) {
                 val stamp = listOfNotNull(
                   SarimFormat.parseDateInput(tx.creditReceivedDate!!)?.let { SarimFormat.formatDate(it) } ?: tx.creditReceivedDate,
                   tx.creditReceivedTime?.takeIf { it.isNotBlank() },
@@ -370,7 +360,7 @@ fun CustomerDetailsScreen(
           amountColor = toneColor,
           chipText = chipText,
           chipColor = chipColor,
-          showStripe = tx.mode == "SALE" && tx.paymentType == "CREDIT" && !tx.creditReceived && !tx.isMerged,
+          showStripe = !tx.isMerged && SarimLinkEngine.isAwaitingCalc(tx, tx.id in reconciledRepSales),
           detailMetrics = details,
           balanceAfterText = balanceAfterText(bal, hide),
           balanceAfterTone = balanceAfterTone(bal),
@@ -395,28 +385,6 @@ fun CustomerDetailsScreen(
       focusRecordKey = focusRecordId,
       onFocusConsumed = { viewModel.consumePendingRecordFocus() },
       actions = HistoryRecordActions(
-        extraLabel = { tx ->
-          if (SarimLinkEngine.isSettleableSale(tx) && !tx.isMerged) {
-            if (tx.creditReceived) "Mark Unpaid" else "Mark Paid"
-          } else null
-        },
-        extraIcon = SolarIcons.CheckCircle,
-        onExtra = { tx ->
-          val reason = SarimLinkEngine.getSettleToggleBlockReason(tx, state.sales, state.settlements)
-          if (reason != null) {
-            viewModel.showDialog(
-              AppDialogRequest(
-                title = "Cannot Update Status",
-                body = reason,
-                tone = DialogTone.WARNING,
-                confirmLabel = "OK",
-                cancelLabel = null,
-              )
-            )
-          } else {
-            viewModel.toggleSaleCreditStatus(tx.id)
-          }
-        },
         onEdit = { tx ->
           val editBlock = when {
             YearCloseMerge.isMergedId(tx.id) -> "Merged opening balance records cannot be edited directly."
