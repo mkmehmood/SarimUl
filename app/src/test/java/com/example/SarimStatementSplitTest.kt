@@ -46,18 +46,19 @@ class SarimStatementSplitTest {
   }
 
   @Test
-  fun oldDebtIsADebitRow_andPaidPartIsTheOnlyCredit() {
-    // Customer owes 1000 old debt (a credit purchase from before the app) and has paid 400 of it.
+  fun oldDebtIsADebitRow_withNoCreditOnTheRow() {
+    // Customer owes 1000 old debt (a credit purchase from before the app). Live ledger: no partial-paid link,
+    // so the whole amount is the debit and nothing is credited on the row.
     val od = SaleTransactionEntity(
       id = "od", dateEpoch = 1_600_000_000_000L, mode = "OLD_DEBT", transactionType = "OLD_DEBT", customerId = "c1",
       customerName = "Ali", totalValue = 1000.0, partialPaymentReceived = 400.0, paymentType = "CREDIT",
     )
     val delta = SarimLinkEngine.debtDelta(od)
-    assertEquals(600.0, delta, 0.001) // still owed
+    assertEquals(1000.0, delta, 0.001) // owed in full
     val gross = od.totalValue
     val credit = (gross - delta).coerceAtLeast(0.0)
     assertEquals(1000.0, delta + credit, 0.001) // Debit column = full old debt
-    assertEquals(400.0, credit, 0.001) // Credit = only what was paid
+    assertEquals(0.0, credit, 0.001) // nothing is credited on the row itself
   }
 
   @Test
