@@ -2937,14 +2937,6 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
       postStatus(fixSyncMessage("Deleted (moved to the Recycle Bin)"))
     }
   }
-
-  fun toggleSaleCreditStatus(saleId: String) {
-    launchSafely(errorTitle = "Cannot Update Status") {
-      val updated = repository.toggleSaleCreditStatus(saleId)
-      val label = if (updated.creditReceived) "Marked as Paid" else "Marked as Pending Credit"
-      postStatus("$label (${updated.customerName})")
-    }
-  }
 }
 
 private data class ObservedDataBundle(
