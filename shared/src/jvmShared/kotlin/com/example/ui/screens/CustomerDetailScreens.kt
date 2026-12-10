@@ -279,7 +279,8 @@ fun CustomerDetailsScreen(
       filtered.map { tx ->
         val bal = runBal[tx.id] ?: 0.0
         val isReturn = tx.isRepReturn || tx.mode == "REP_RETURN" || tx.paymentType == "REP_RETURN"
-        val isCreditUnpaid = tx.paymentType == "CREDIT" && !tx.creditReceived
+        val plain = SarimLinkEngine.isLedgerPlain(tx)
+        val isCreditUnpaid = !plain && tx.paymentType == "CREDIT" && !tx.creditReceived
         val partialPaid = if (isCreditUnpaid && tx.partialPaymentReceived > 0.0) tx.partialPaymentReceived else 0.0
         val remainingDue = (tx.totalValue - partialPaid).coerceAtLeast(0.0)
         val settlesAsPaid = tx.creditReceived || tx.paymentType == "CASH" || tx.mode == "COLLECTION" || isReturn
@@ -292,6 +293,7 @@ fun CustomerDetailsScreen(
           else -> "Credit sale"
         }
         val toneColor = when {
+          plain -> palette.textPrimary
           isReturn -> palette.cyan
           tx.mode == "COLLECTION" -> palette.green
           tx.mode == "MONEY_OUT" -> palette.red
@@ -299,6 +301,7 @@ fun CustomerDetailsScreen(
           else -> palette.amber
         }
         val chipText = when {
+          plain -> ""
           tx.isMerged -> if (tx.creditReceived) "SETTLED" else "PENDING"
           isReturn -> if (tx.id in reconciledRets) "RECONCILED RET" else "REP RETURN"
           tx.isRepTransfer -> "TRANSFER"
@@ -342,7 +345,7 @@ fun CustomerDetailsScreen(
                 add("Paid so far" to SarimFormat.formatRs(partialPaid, privacyHidden = hide))
                 add("Remaining due" to SarimFormat.formatRs(remainingDue, privacyHidden = hide))
               }
-              if (tx.creditReceived && !tx.creditReceivedDate.isNullOrBlank()) {
+              if (!plain && tx.creditReceived && !tx.creditReceivedDate.isNullOrBlank()) {
                 val stamp = listOfNotNull(
                   SarimFormat.parseDateInput(tx.creditReceivedDate!!)?.let { SarimFormat.formatDate(it) } ?: tx.creditReceivedDate,
                   tx.creditReceivedTime?.takeIf { it.isNotBlank() },
@@ -370,7 +373,7 @@ fun CustomerDetailsScreen(
           amountColor = toneColor,
           chipText = chipText,
           chipColor = chipColor,
-          showStripe = tx.mode == "SALE" && tx.paymentType == "CREDIT" && !tx.creditReceived && !tx.isMerged,
+          showStripe = !plain && tx.mode == "SALE" && tx.paymentType == "CREDIT" && !tx.creditReceived && !tx.isMerged,
           detailMetrics = details,
           balanceAfterText = balanceAfterText(bal, hide),
           balanceAfterTone = balanceAfterTone(bal),

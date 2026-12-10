@@ -23,6 +23,7 @@ class DesktopDatabaseSmokeTest {
       ),
     )
     assertEquals(listOf("Ali"), dao.getAllCustomers().map { it.name })
-    assertEquals(800.0, SarimLinkEngine.partyOutstanding("Ali", dao.getAllSales()), 0.001)
+    // Plain customers run a live ledger: a credit sale always counts in full, nothing is linked or "partly paid".
+    assertEquals(1000.0, SarimLinkEngine.partyOutstanding("Ali", dao.getAllSales()), 0.001)
   }
 }

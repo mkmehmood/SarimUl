@@ -202,7 +202,7 @@ object StatementData {
         add(
           StatementLine(
             date = if (isOldDebt(t)) "" else {
-              val useSettledDate = (t.mode == "COLLECTION" || t.isCollection || (t.paymentType == "CREDIT" && t.creditReceived)) && !t.creditReceivedDate.isNullOrBlank()
+              val useSettledDate = !SarimLinkEngine.isLedgerPlain(t) && (t.mode == "COLLECTION" || t.isCollection || (t.paymentType == "CREDIT" && t.creditReceived)) && !t.creditReceivedDate.isNullOrBlank()
               if (useSettledDate) SarimFormat.parseDateInput(t.creditReceivedDate!!)?.let { SarimFormat.formatDate(it) } ?: SarimFormat.formatDate(t.dateEpoch)
               else SarimFormat.formatDate(t.dateEpoch)
             },
