@@ -293,11 +293,10 @@ fun CustomerDetailsScreen(
           else -> "Credit sale"
         }
         val toneColor = when {
-          plain -> palette.textPrimary
           isReturn -> palette.cyan
           tx.mode == "COLLECTION" -> palette.green
           tx.mode == "MONEY_OUT" -> palette.red
-          tx.paymentType == "CASH" || tx.creditReceived -> palette.green
+          tx.paymentType == "CASH" || (!plain && tx.creditReceived) -> palette.green
           else -> palette.amber
         }
         val chipText = when {
@@ -373,7 +372,7 @@ fun CustomerDetailsScreen(
           amountColor = toneColor,
           chipText = chipText,
           chipColor = chipColor,
-          showStripe = !plain && tx.mode == "SALE" && tx.paymentType == "CREDIT" && !tx.creditReceived && !tx.isMerged,
+          showStripe = tx.mode == "SALE" && tx.paymentType == "CREDIT" && (plain || !tx.creditReceived) && !tx.isMerged,
           detailMetrics = details,
           balanceAfterText = balanceAfterText(bal, hide),
           balanceAfterTone = balanceAfterTone(bal),

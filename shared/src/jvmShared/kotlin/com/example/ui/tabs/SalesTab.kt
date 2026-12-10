@@ -1139,10 +1139,9 @@ fun SalesTab(
           else -> "PENDING"
         }
         val chipColor = when {
-          plain -> palette.textPrimary
           s.isRepReturn -> if (isReconciledRet) palette.green else palette.cyan
           s.isRepTransfer -> palette.purple
-          isCash || s.creditReceived -> palette.green
+          isCash || (!plain && s.creditReceived) -> palette.green
           isRepLink -> palette.cyan
           else -> palette.amber
         }
@@ -1159,10 +1158,10 @@ fun SalesTab(
           title = s.customerName,
           subtitle = subtitle,
           amountText = SarimFormat.formatSignedRs(dispAmt, !SarimLinkEngine.isOutgoingSaleRow(s), hideMoney),
-          amountColor = if (plain) palette.textPrimary else if (isCash || s.creditReceived || s.isRepReturn) palette.green else palette.amber,
+          amountColor = if (isCash || (!plain && s.creditReceived) || s.isRepReturn) palette.green else palette.amber,
           chipText = chipLabel,
           chipColor = chipColor,
-          showStripe = !plain && !s.creditReceived && !s.isRepReturn && s.mode == "SALE" && s.paymentType == "CREDIT",
+          showStripe = (plain || !s.creditReceived) && !s.isRepReturn && s.mode == "SALE" && s.paymentType == "CREDIT",
           detailMetrics = buildSaleMetrics(s, hideMoney, balAfter[s.id]),
         )
       }
@@ -1245,7 +1244,7 @@ fun SalesTab(
       title = s.customerName,
       subtitle = "${SarimFormat.formatDate(s.dateEpoch)}${if (s.timeStr.isNotBlank()) " · ${s.timeStr}" else ""}",
       amountText = SarimFormat.formatSignedRs(dispAmt, !SarimLinkEngine.isOutgoingSaleRow(s), hideMoney),
-      amountColor = if (SarimLinkEngine.isLedgerPlain(s)) palette.textPrimary else if (isCash || s.creditReceived || s.isRepReturn) palette.green else palette.amber,
+      amountColor = if (isCash || (!SarimLinkEngine.isLedgerPlain(s) && s.creditReceived) || s.isRepReturn) palette.green else palette.amber,
       badgeText = when {
         SarimLinkEngine.isLedgerPlain(s) -> ""
         s.isRepReturn -> if (isReconciledRet) "RECONCILED" else "REP RETURN"
@@ -1258,7 +1257,7 @@ fun SalesTab(
         }
         else -> s.mode
       },
-      badgeColor = if (isCash || s.creditReceived || s.isRepReturn) palette.green else palette.amber,
+      badgeColor = if (isCash || (!SarimLinkEngine.isLedgerPlain(s) && s.creditReceived) || s.isRepReturn) palette.green else palette.amber,
       metrics = buildSaleMetrics(s, hideMoney, balAfter[s.id]),
       onDismiss = { sheetSale = null },
       extraActionLabel = if (!s.isRepReturn) "Invoice" else null,
