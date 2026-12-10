@@ -1,0 +1,75 @@
+package com.example
+
+import java.io.File
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The customer ledger (CustomerDetailScreens.kt), the Sales tab and the Rep tab show no
+ * status pills (PAID / PENDING / SETTLED / PARTIAL / COLLECTION / MONEY OUT / REP RETURN /
+ * RECONCILED RET / TRANSFER) and no record badges (EDITED / MERGED / created-by / rep /
+ * transfer / OLD DEBT) on their history rows. These checks keep them from coming back.
+ */
+class HistoryPillsRemovedTest {
+
+  private val uiRoot = "shared/src/jvmShared/kotlin/com/example/ui"
+
+  /** Unit tests run with the module dir (app/) as cwd; walk up to the repo root. */
+  private fun source(relative: String): String {
+    var dir: File? = File("").absoluteFile
+    while (dir != null) {
+      val f = File(dir, relative)
+      if (f.isFile) return f.readText()
+      dir = dir.parentFile
+    }
+    throw AssertionError("Source file not found: $relative")
+  }
+
+  /** Text of every `HistoryRecordDisplay(...)` call in [src], parentheses balanced. */
+  private fun historyRecordCalls(src: String): List<String> {
+    val calls = mutableListOf<String>()
+    var from = 0
+    while (true) {
+      val start = src.indexOf("HistoryRecordDisplay(", from)
+      if (start < 0) break
+      var i = start + "HistoryRecordDisplay(".length
+      var depth = 1
+      while (i < src.length && depth > 0) {
+        when (src[i]) { '(' -> depth++; ')' -> depth-- }
+        i++
+      }
+      calls += src.substring(start, i)
+      from = i
+    }
+    return calls
+  }
+
+  private fun assertNoPills(file: String) {
+    val calls = historyRecordCalls(source("$uiRoot/$file"))
+    assertTrue("$file should build history rows with HistoryRecordDisplay", calls.isNotEmpty())
+    calls.forEach { call ->
+      assertFalse("$file history rows must not set a status pill:\n$call", Regex("""\bchipText\s*=""").containsMatchIn(call))
+      assertFalse("$file history rows must not set a pill colour:\n$call", Regex("""\bchipColor\s*=""").containsMatchIn(call))
+      assertFalse("$file history rows must not set record badges:\n$call", Regex("""\bbadges\s*=""").containsMatchIn(call))
+    }
+  }
+
+  @Test
+  fun customerLedgerRowsHaveNoPillsOrBadges() = assertNoPills("screens/CustomerDetailScreens.kt")
+
+  @Test
+  fun customerLedgerNoLongerBuildsStatusPillLabels() {
+    val src = source("$uiRoot/screens/CustomerDetailScreens.kt")
+    listOf("\"RECONCILED RET\"", "\"REP RETURN\"", "\"MONEY OUT\"", "\"PAID\"", "\"PENDING\"", "\"SETTLED\"", "\"PARTIAL (").forEach {
+      assertFalse("Customer ledger should not build the $it pill", src.contains(it))
+    }
+    assertFalse("Customer ledger should not build record badges", src.contains("recordBadges("))
+  }
+
+  @Test
+  fun salesTabRowsHaveNoPillsOrBadges() = assertNoPills("tabs/SalesTab.kt")
+
+  @Test
+  fun repTabRowsHaveNoPillsOrBadges() = assertNoPills("tabs/RepSalesTab.kt")
+}

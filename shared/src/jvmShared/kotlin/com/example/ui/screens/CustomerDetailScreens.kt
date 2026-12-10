@@ -274,15 +274,16 @@ fun CustomerDetailsScreen(
 
     // History: same year > month > day ledger + entry sheet as every other history list
     val hide = state.hideMoneyFigures
-    val records = remember(filtered, runBal, hide, palette, state.settlements) {
-      val reconciledRets = SarimLinkEngine.reconciledRepReturnIds(state.settlements)
+    // Ledger rows carry no status pills or record badges (PAID / PENDING / COLLECTION /
+    // RECONCILED RET / MONEY OUT / EDITED …), matching the Sales and Rep tabs. Type label,
+    // amount tone, the unpaid-credit stripe and the balance-after strip still carry the state.
+    val records = remember(filtered, runBal, hide, palette) {
       filtered.map { tx ->
         val bal = runBal[tx.id] ?: 0.0
         val isReturn = tx.isRepReturn || tx.mode == "REP_RETURN" || tx.paymentType == "REP_RETURN"
         val isCreditUnpaid = tx.paymentType == "CREDIT" && !tx.creditReceived
         val partialPaid = if (isCreditUnpaid && tx.partialPaymentReceived > 0.0) tx.partialPaymentReceived else 0.0
         val remainingDue = (tx.totalValue - partialPaid).coerceAtLeast(0.0)
-        val settlesAsPaid = tx.creditReceived || tx.paymentType == "CASH" || tx.mode == "COLLECTION" || isReturn
         val typeLabel = when {
           isReturn -> "Rep Return"
           tx.mode == "COLLECTION" -> "Collection"
@@ -296,24 +297,6 @@ fun CustomerDetailsScreen(
           tx.mode == "COLLECTION" -> palette.green
           tx.mode == "MONEY_OUT" -> palette.red
           tx.paymentType == "CASH" || tx.creditReceived -> palette.green
-          else -> palette.amber
-        }
-        val chipText = when {
-          tx.isMerged -> if (tx.creditReceived) "SETTLED" else "PENDING"
-          isReturn -> if (tx.id in reconciledRets) "RECONCILED RET" else "REP RETURN"
-          tx.isRepTransfer -> "TRANSFER"
-          tx.mode == "COLLECTION" -> "COLLECTION"
-          tx.mode == "MONEY_OUT" -> "MONEY OUT"
-          tx.paymentType == "CASH" -> "PAID"
-          tx.creditReceived -> if (!tx.usedInCalcId.isNullOrBlank()) "PAID" else "PAID"
-          partialPaid > 0.0 -> "PARTIAL (${SarimFormat.formatRs(remainingDue, privacyHidden = hide)} due)"
-          else -> "PENDING"
-        }
-        val chipColor = when {
-          isReturn -> palette.cyan
-          tx.isRepTransfer -> palette.purple
-          settlesAsPaid -> palette.green
-          tx.mode == "MONEY_OUT" -> palette.red
           else -> palette.amber
         }
         val displayAmount = when {
@@ -362,14 +345,11 @@ fun CustomerDetailsScreen(
         ).joinToString(" · ")
         HistoryRecordDisplay(
           item = tx,
-          badges = recordBadges(isEdited = tx.isEdited, isMerged = tx.isMerged, createdBy = tx.createdBy, salesRep = if (tx.isRepSale) tx.repName else null, transferFrom = tx.transferFrom ?: tx.repTransferFrom, isOldDebt = tx.transactionType == "OLD_DEBT"),
           dateEpoch = if (tx.isMerged || tx.transactionType == "OLD_DEBT" || tx.mode == "OLD_DEBT") minOf(tx.dateEpoch, earliestDay) else tx.dateEpoch,
           title = typeLabel,
           subtitle = sub,
           amountText = SarimFormat.formatSignedRs(rowAmount, !SarimLinkEngine.isOutgoingSaleRow(tx), hide),
           amountColor = toneColor,
-          chipText = chipText,
-          chipColor = chipColor,
           showStripe = tx.mode == "SALE" && tx.paymentType == "CREDIT" && !tx.creditReceived && !tx.isMerged,
           detailMetrics = details,
           balanceAfterText = balanceAfterText(bal, hide),
