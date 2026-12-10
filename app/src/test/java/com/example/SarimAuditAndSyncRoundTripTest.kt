@@ -325,17 +325,19 @@ class SarimAuditAndSyncRoundTripTest {
     val repaired = repo.applyAuditFix("LINK_REPAIR", "col_1", "linkRepair", "1")
     assertTrue(repaired)
 
-    // Verify local state after repair: 0 link issues remain!
+    // Verify local state after repair: legacy collection->sale links are stripped and 0 link issues remain!
     val afterIssuesLocal = SarimLinkEngine.auditLinks(dao.getAllSales(), dao.getAllSettlements())
     assertTrue("Expected 0 link issues locally, found: $afterIssuesLocal", afterIssuesLocal.isEmpty())
 
     val repairedSale = dao.getAllSales().first { it.id == "sale_cr_1" }
     val repairedCol = dao.getAllSales().first { it.id == "col_1" }
-    assertEquals(3000.0, repairedSale.partialPaymentReceived, 0.01)
-    assertTrue(repairedSale.creditReceived)
-    assertEquals(2000.0, repairedCol.totalValue, 0.01) // 5000 collected - 3000 allocated
+    assertEquals(0.0, repairedSale.partialPaymentReceived, 0.01)
+    assertFalse(repairedSale.creditReceived)
+    assertEquals(emptyList<JsonCodecs.CollectionAllocItem>(), JsonCodecs.decodeCollectionAllocs(repairedSale.collectionAllocsJson))
+    assertEquals(5000.0, repairedCol.totalValue, 0.01)
+    assertEquals(emptyList<JsonCodecs.AllocationItem>(), JsonCodecs.decodeAllocations(repairedCol.allocationsJson))
 
-    // Now test case where a collection was soft-deleted locally & sale loses all collectionAllocs -> Firestore must DELETE stale key
+    // Also delete col_1 and reconcileLinkedData to mirror deletion sync path
     dao.softDeleteSale("col_1", yesterday + 5000L)
     repo.reconcileLinkedData(yesterday + 5000L)
 

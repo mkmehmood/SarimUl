@@ -1042,11 +1042,7 @@ fun AddRawMaterialScreen(
               else "${SarimFormat.formatQty(p.unitsBought, 2)} ${p.unitName} · ${SarimFormat.formatKg(p.totalKg)}",
               amountText = money(if (isOpening && hasSupplier) pending else p.totalAmount),
               amountColor = palette.amber,
-              chipText = when {
-                hasSupplier -> if (owes) "Pending" else "Paid"
-                isOpening -> "Opening"
-                else -> "Cash"
-              },
+              chipText = if (isOpening) "Opening" else "",
               chipColor = when {
                 hasSupplier -> if (owes) palette.amber else palette.green
                 else -> palette.cyan

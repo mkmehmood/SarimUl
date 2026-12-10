@@ -520,13 +520,12 @@ fun SalesTab(
             val saleIsCredit = isRepSelected || paymentChoice == PaymentChoice.CREDIT
             if (saleIsCredit && qtyNum > 0.0 && salePartyName.isNotBlank() && salePartyName != "Direct") {
               val saleBase = SarimLinkEngine.partyBalance(salePartyName, state.sales, false, state.settlements, editingSaleId)
-              val salePartial = origEditSale?.takeIf { it.mode == "SALE" }?.partialPaymentReceived ?: 0.0
               BalanceMathCard(
                 currentLabel = "Current balance",
                 current = saleBase,
-                steps = listOf(BalanceStep("This credit sale", totalValue), BalanceStep("Already received on this sale", -salePartial)),
+                steps = listOf(BalanceStep("This credit sale", totalValue)),
                 afterLabel = "Balance after sale",
-                after = saleBase + totalValue - salePartial,
+                after = saleBase + totalValue,
                 hideMoney = hideMoney,
               )
             }
@@ -723,7 +722,7 @@ fun SalesTab(
                   }
                   val effPayment = if (isRepSelected) PaymentChoice.CREDIT else paymentChoice
                   if (origEditSale != null) {
-                    val saleDelta = if (effPayment == PaymentChoice.CREDIT && !origEditSale.creditReceived) totalValue - origEditSale.partialPaymentReceived else 0.0
+                    val saleDelta = if (effPayment == PaymentChoice.CREDIT && !origEditSale.creditReceived) totalValue else 0.0
                     val saleBlock = SarimLinkEngine.creditBlockForChange(
                       state.sales, state.settlements, origEditSale,
                       if (isRepSelected) selectedRep else customerName.trim(), false, dateEpoch, saleDelta,
@@ -1120,26 +1119,23 @@ fun SalesTab(
       SarimSectionHeader("Sales History", icon = SolarIcons.History, accent = palette.cyan)
       Spacer(Modifier.height(6.dp))
       val directTx = state.sales.filter { !it.isRepSale }
+      val reconciledAdminSales = SarimLinkEngine.reconciledAdminSalesIds(state.settlements)
       val records = directTx.map { s ->
         val isRepLink = SarimLinkEngine.isRepLinkedAdminSale(s)
         val isCash = s.paymentType == "CASH" || s.mode == "COLLECTION"
         val isReconciledRet = s.isRepReturn && s.id in reconciledReturns
+        val isCalcReconciled = !s.isMerged && (!s.usedInCalcId.isNullOrBlank() || (isRepLink && s.id in reconciledAdminSales))
         val dispAmt = displaySaleAmount(s)
         val chipLabel = when {
           s.isRepReturn -> if (isReconciledRet) "RECONCILED RET" else "REP RETURN"
           s.isRepTransfer -> "TRANSFER"
-          s.mode == "COLLECTION" -> "COLLECTION"
-          s.mode == "MONEY_OUT" -> "MONEY OUT"
-          isRepLink -> if (s.creditReceived) "PAID" else "REP LINKED"
-          s.paymentType == "CASH" -> "PAID"
-          s.creditReceived -> "SETTLED"
-          s.partialPaymentReceived > 0.0 -> "PARTIAL"
-          else -> "PENDING"
+          isRepLink -> if (isCalcReconciled) "RECONCILED" else "REP LINKED"
+          else -> ""
         }
         val chipColor = when {
           s.isRepReturn -> if (isReconciledRet) palette.green else palette.cyan
           s.isRepTransfer -> palette.purple
-          isCash || s.creditReceived -> palette.green
+          isCalcReconciled -> palette.green
           isRepLink -> palette.cyan
           else -> palette.amber
         }
@@ -1236,6 +1232,8 @@ fun SalesTab(
 
   sheetSale?.let { s ->
     val isReconciledRet = s.isRepReturn && s.id in reconciledReturns
+    val isRepLink = SarimLinkEngine.isRepLinkedAdminSale(s)
+    val isCalcReconciled = !s.isMerged && (!s.usedInCalcId.isNullOrBlank() || (isRepLink && s.id in SarimLinkEngine.reconciledAdminSalesIds(state.settlements)))
     val isCash = s.paymentType == "CASH" || s.mode == "COLLECTION"
     val dispAmt = displaySaleAmount(s)
     SarimRecordBottomSheet(
@@ -1246,15 +1244,16 @@ fun SalesTab(
       badgeText = when {
         s.isRepReturn -> if (isReconciledRet) "RECONCILED" else "REP RETURN"
         s.isRepTransfer -> "TRANSFER"
-        s.mode == "SALE" -> when {
-          s.paymentType == "CASH" -> "PAID"
-          s.creditReceived -> if (!s.usedInCalcId.isNullOrBlank()) "PAID" else "SETTLED"
-          s.partialPaymentReceived > 0.0 -> "PARTIAL"
-          else -> "PENDING"
-        }
-        else -> s.mode
+        isRepLink -> if (isCalcReconciled) "RECONCILED" else "REP LINKED"
+        else -> ""
       },
-      badgeColor = if (isCash || s.creditReceived || s.isRepReturn) palette.green else palette.amber,
+      badgeColor = when {
+        s.isRepReturn -> if (isReconciledRet) palette.green else palette.cyan
+        s.isRepTransfer -> palette.purple
+        isCalcReconciled -> palette.green
+        isRepLink -> palette.cyan
+        else -> palette.amber
+      },
       metrics = buildSaleMetrics(s, hideMoney, balAfter[s.id]),
       onDismiss = { sheetSale = null },
       extraActionLabel = if (!s.isRepReturn) "Invoice" else null,
@@ -1273,18 +1272,6 @@ fun SalesTab(
           }
           if (data == null) viewModel.postStatus("Nothing to invoice for this day.")
           else viewModel.platform.shareDayInvoice(data)?.let { viewModel.postStatus(it) }
-        }
-      } else null,
-      secondaryActionLabel = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) (if (s.creditReceived) "Mark Unpaid" else "Mark Paid") else null,
-      secondaryActionIcon = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) SolarIcons.CheckCircle else null,
-      onSecondaryAction = if (SarimLinkEngine.isSettleableSale(s) && !s.isMerged) {
-        {
-          val reason = SarimLinkEngine.getSettleToggleBlockReason(s, state.sales, state.settlements)
-          if (reason != null) {
-            viewModel.showDialog(AppDialogRequest("Cannot Update Status", reason, tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-          } else {
-            viewModel.toggleSaleCreditStatus(s.id)
-          }
         }
       } else null,
       onEdit = { startSaleEdit(s) },
@@ -1368,11 +1355,7 @@ private fun buildSaleMetrics(s: SaleTransactionEntity, hideMoney: Boolean, balan
       add("Total Value" to SarimFormat.formatRs(s.totalValue, false, hideMoney))
       add("Profit" to SarimFormat.formatRs(s.profit, false, hideMoney))
       add("Payment" to s.paymentType)
-      if (s.paymentType == "CREDIT" && !s.creditReceived && s.partialPaymentReceived > 0.0) {
-        add("Paid so far" to SarimFormat.formatRs(s.partialPaymentReceived, false, hideMoney))
-        add("Remaining due" to SarimFormat.formatRs((s.totalValue - s.partialPaymentReceived).coerceAtLeast(0.0), false, hideMoney))
-      }
-      if (s.creditReceived && !s.creditReceivedDate.isNullOrBlank()) {
+      if (!s.usedInCalcId.isNullOrBlank() && s.creditReceived && !s.creditReceivedDate.isNullOrBlank()) {
         val stamp = listOfNotNull(
           SarimFormat.parseDateInput(s.creditReceivedDate!!)?.let { SarimFormat.formatDate(it) } ?: s.creditReceivedDate,
           s.creditReceivedTime?.takeIf { it.isNotBlank() },

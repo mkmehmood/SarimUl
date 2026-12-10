@@ -301,10 +301,6 @@ class SarimRecycleRestoreEngine(
         when (type) {
           "SALE" -> {
             val sale = allSalesX.firstOrNull { it.id == id } ?: continue
-            sale.relatedSaleId?.let { rid -> pull("SALE", rid, allSalesX.firstOrNull { it.id == rid }?.isDeleted == true) }
-            JsonCodecs.decodeAllocations(sale.allocationsJson).forEach { a ->
-              pull("SALE", a.saleId, allSalesX.firstOrNull { it.id == a.saleId }?.isDeleted == true)
-            }
             val directOnly = sale.isRepSale || sale.repName.isBlank() || sale.repName.equals("Direct", true)
             if (!sale.isRepTransfer && directOnly && sale.customerName.isNotBlank()) {
               customersX.firstOrNull {
@@ -482,14 +478,6 @@ class SarimRecycleRestoreEngine(
         "SALE" -> {
           val s = allSalesPre.firstOrNull { it.id == id } ?: continue
           ensureNotExpired(s.isDeleted, s.deletedAt, s.updatedAt)
-          if ((s.mode == "COLLECTION" || s.isCollection) && !s.isRepReturn) {
-            SarimLinkEngine.getCollectionReapplyIssue(s, allSalesPre, restoringSaleIds)?.let { throw IllegalStateException(it) }
-          }
-          if ((s.mode == "COLLECTION" || s.isCollection) && !s.relatedSaleId.isNullOrBlank() &&
-            JsonCodecs.decodeAllocations(s.allocationsJson).isEmpty() && s.relatedSaleId !in restoringSaleIds
-          ) {
-            SarimLinkEngine.getChildReattachIssue(s, allSalesPre.firstOrNull { it.id == s.relatedSaleId })?.let { throw IllegalStateException(it) }
-          }
           if (s.mode == "SALE" && s.quantityKg > 0.0 && s.storeKey.isNotBlank() && !s.isRepReturn && !s.isRepTransfer) {
             val day = s.supplyDate.ifBlank { SarimFormat.dateInput(s.dateEpoch) }
             val key = "${s.storeKey}|$day"
@@ -718,56 +706,18 @@ class SarimRecycleRestoreEngine(
         }
     }
 
-    // Web `planChildReattach`: a restored part-payment goes back onto its credit sale's paid-so-far total.
-    if ((sale.mode == "COLLECTION" || sale.isCollection) && !sale.relatedSaleId.isNullOrBlank() &&
-      JsonCodecs.decodeAllocations(sale.allocationsJson).isEmpty()
-    ) {
-      dao.getAllSales().firstOrNull { it.id == sale.relatedSaleId && !it.isDeleted }?.let { parent ->
-        val next = SarimLinkEngine.round2(parent.partialPaymentReceived + sale.totalValue)
-        val updParent = parent.copy(partialPaymentReceived = next, syncPending = true, updatedAt = now)
-        dao.upsertSale(updParent)
-        enqueueOutboxSet(saleCol, updParent.id, SarimWebSchema.saleToMap(updParent), now)
-      }
-    }
-
     if (sale.mode == "COLLECTION" || sale.isCollection) {
       val origAllocs = JsonCodecs.decodeAllocations(sale.allocationsJson)
-      if (origAllocs.isNotEmpty()) {
-        val activeSalesMap = dao.getAllSales().filter { !it.isDeleted }.associateBy { it.id }
-        val validAllocs = mutableListOf<JsonCodecs.AllocationItem>()
-        origAllocs.forEach { alloc ->
-          val parent = activeSalesMap[alloc.saleId]
-          if (parent != null && (parent.mode == "OLD_DEBT" || parent.transactionType == "OLD_DEBT" || (parent.mode == "SALE" && parent.paymentType == "CREDIT"))) {
-            val parentAllocs = JsonCodecs.decodeCollectionAllocs(parent.collectionAllocsJson).toMutableList()
-            if (parentAllocs.none { it.cid == sale.id }) {
-              val newPartial = SarimLinkEngine.round2((parent.partialPaymentReceived + alloc.amount).coerceAtMost(parent.totalValue))
-              val full = newPartial >= parent.totalValue - 0.01
-              parentAllocs += JsonCodecs.CollectionAllocItem(cid = sale.id, amount = alloc.amount, full = full)
-              val updParent = parent.copy(
-                partialPaymentReceived = newPartial,
-                creditReceived = full,
-                collectionAllocsJson = JsonCodecs.encodeCollectionAllocs(parentAllocs),
-                syncPending = true,
-                updatedAt = now,
-              )
-              dao.upsertSale(updParent)
-              enqueueOutboxSet(saleCol, updParent.id, SarimWebSchema.saleToMap(updParent), now)
-            }
-            validAllocs += alloc
-          }
-        }
-        if (validAllocs.size != origAllocs.size) {
-          val cashCollected = sale.collectedAmount.takeIf { it > 0.0 } ?: sale.amountReceived
-          val totalAlloc = validAllocs.sumOf { it.amount }
-          val cashPaid = minOf(cashCollected, totalAlloc)
-          val cashLeft = SarimLinkEngine.round2((cashCollected - cashPaid).coerceAtLeast(0.0))
-          finalSale = finalSale.copy(
-            allocationsJson = JsonCodecs.encodeAllocations(validAllocs),
-            totalValue = if (validAllocs.isNotEmpty()) cashLeft else cashCollected,
-            expiredAllocated = SarimLinkEngine.round2((totalAlloc - cashPaid).coerceAtLeast(0.0)),
-          )
-          dao.upsertSale(finalSale)
-        }
+      if (origAllocs.isNotEmpty() || sale.expiredAllocated > 0.01) {
+        val cashCollected = sale.collectedAmount.takeIf { it > 0.0 } ?: sale.amountReceived
+        finalSale = finalSale.copy(
+          allocationsJson = "[]",
+          collectedAmount = cashCollected,
+          totalValue = cashCollected,
+          profit = cashCollected,
+          expiredAllocated = 0.0,
+        )
+        dao.upsertSale(finalSale)
       }
       if (sale.expiredQtyKg > 0.0 && !sale.isRepReturn) {
         dao.getAllRawMaterials().firstOrNull { !it.isDeleted && it.name.equals("CHORA", ignoreCase = true) }?.let { chora ->

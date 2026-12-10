@@ -2292,22 +2292,22 @@ class SarimRepository(
   private suspend fun applySaleReversalOnDeleteOrEdit(sale: SaleTransactionEntity, now: Long, adjustCustomer: Boolean = true) {
     val saleCol = if (sale.isRepSale) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES
 
-    // Reverse FIFO child -> parent allocations
+    // Reverse legacy FIFO child -> parent allocations if any exist (never mark credit sale settled outside Calculator)
     val allocs = JsonCodecs.decodeAllocations(sale.allocationsJson)
     if (allocs.isNotEmpty()) {
       val allSales = dao.getAllSales()
       allocs.forEach { alloc ->
         allSales.firstOrNull { it.id == alloc.saleId && !it.isDeleted }?.let { parent ->
-          val newPartial = (parent.partialPaymentReceived - alloc.amount).coerceAtLeast(0.0)
-          val stillPaid = newPartial >= parent.totalValue - 0.01
-          // Newer collections stay applied; a "full" flag only survives while the sale is still fully paid.
           val newCollAllocs = JsonCodecs.decodeCollectionAllocs(parent.collectionAllocsJson)
             .filter { it.cid != sale.id }
-            .map { if (!stillPaid && it.full) it.copy(full = false) else it }
+          val stillCalcSettled = !parent.usedInCalcId.isNullOrBlank()
           val updatedParent = parent.copy(
-            partialPaymentReceived = newPartial,
+            partialPaymentReceived = 0.0,
             collectionAllocsJson = JsonCodecs.encodeCollectionAllocs(newCollAllocs),
-            creditReceived = stillPaid,
+            creditReceived = stillCalcSettled,
+            creditReceivedDate = if (stillCalcSettled) parent.creditReceivedDate else null,
+            creditReceivedTime = if (stillCalcSettled) parent.creditReceivedTime else null,
+            creditReceivedManually = if (stillCalcSettled) parent.creditReceivedManually else false,
             syncPending = true,
             updatedAt = now,
           )
@@ -2577,16 +2577,9 @@ class SarimRepository(
       history.add(0, EditHistoryEntry(now, "Edited $mode · $effectiveCustomerName", by = actor, changes = changes))
     }
 
-    val preserveExistingSettlement = existing != null && existing.paymentType.equals("CREDIT", ignoreCase = true) && existing.creditReceived
-    val computedCreditReceived = when {
-      effectivePaymentType == "CASH" || mode == "COLLECTION" -> true
-      mode == "SALE" && effectivePaymentType == "CREDIT" ->
-        preserveExistingSettlement || (existing != null && existing.partialPaymentReceived >= totalValue - 0.01 && totalValue > 0.0)
-      mode == "OLD_DEBT" || existing?.transactionType == "OLD_DEBT" ->
-        preserveExistingSettlement || (existing != null && existing.partialPaymentReceived >= totalValue - 0.01 && totalValue > 0.0)
-      else -> false
-    }
-    val keepManualMeta = computedCreditReceived && effectivePaymentType == "CREDIT" && existing != null
+    val calcSettled = !existing?.usedInCalcId.isNullOrBlank()
+    val computedCreditReceived = effectivePaymentType == "CASH" || mode == "COLLECTION" || calcSettled
+    val keepCalcMeta = calcSettled && effectivePaymentType == "CREDIT"
 
     val saleEntity = SaleTransactionEntity(
       id = txId,
@@ -2616,9 +2609,9 @@ class SarimRepository(
       timeStr = existing?.timeStr?.takeIf { it.isNotBlank() } ?: SarimFormat.formatTime(now),
       customerPhone = cust?.phone ?: "",
       creditReceived = computedCreditReceived,
-      creditReceivedDate = if (keepManualMeta) existing?.creditReceivedDate else null,
-      creditReceivedTime = if (keepManualMeta) existing?.creditReceivedTime else null,
-      creditReceivedManually = if (keepManualMeta) (existing?.creditReceivedManually == true) else false,
+      creditReceivedDate = if (keepCalcMeta) existing?.creditReceivedDate else null,
+      creditReceivedTime = if (keepCalcMeta) existing?.creditReceivedTime else null,
+      creditReceivedManually = if (keepCalcMeta) (existing?.creditReceivedManually == true) else false,
       isCollection = (mode == "COLLECTION"),
       ledgerId = ledgerId,
       notes = notes.trim(),
@@ -2632,8 +2625,9 @@ class SarimRepository(
       expiredAllocated = expAllocated,
       collectedAmount = if (mode == "COLLECTION" || mode == "MONEY_OUT") amountReceived else 0.0,
       allocationsJson = JsonCodecs.encodeAllocations(allocList),
-      partialPaymentReceived = existing?.partialPaymentReceived ?: 0.0,
-      collectionAllocsJson = existing?.collectionAllocsJson ?: "[]",
+      partialPaymentReceived = 0.0,
+      collectionAllocsJson = "[]",
+      usedInCalcId = existing?.usedInCalcId,
       editHistoryJson = JsonCodecs.encodeEditHistory(history.take(100)),
       isEdited = existing != null,
       editedAt = if (existing != null) editedAtIso(now) else null,
@@ -5615,25 +5609,26 @@ class SarimRepository(
         fun adjustSaleSettlementAfterValueChange(s: SaleTransactionEntity): SaleTransactionEntity {
           return when {
             s.paymentType.equals("CASH", ignoreCase = true) -> {
-              s.copy(amountReceived = s.totalValue, creditReceived = true, creditReceivedDate = null, creditReceivedTime = null, creditReceivedManually = false)
+              s.copy(
+                amountReceived = s.totalValue,
+                partialPaymentReceived = 0.0,
+                collectionAllocsJson = "[]",
+                creditReceived = true,
+                creditReceivedDate = null,
+                creditReceivedTime = null,
+                creditReceivedManually = false,
+              )
             }
             s.mode == "SALE" && s.paymentType.equals("CREDIT", ignoreCase = true) -> {
-              val hasCollectionAllocs = JsonCodecs.decodeCollectionAllocs(s.collectionAllocsJson).isNotEmpty()
-              if (hasCollectionAllocs) {
-                s
-              } else {
-                val clampedPartial = s.partialPaymentReceived.coerceAtMost(s.totalValue).coerceAtLeast(0.0)
-                val settled = !s.usedInCalcId.isNullOrBlank() ||
-                  (s.creditReceived && s.creditReceivedManually) ||
-                  (s.totalValue > 0.0 && clampedPartial >= s.totalValue - 0.01)
-                s.copy(
-                  partialPaymentReceived = clampedPartial,
-                  creditReceived = settled,
-                  creditReceivedDate = if (settled) s.creditReceivedDate else null,
-                  creditReceivedTime = if (settled) s.creditReceivedTime else null,
-                  creditReceivedManually = if (settled) s.creditReceivedManually else false,
-                )
-              }
+              val settled = !s.usedInCalcId.isNullOrBlank()
+              s.copy(
+                partialPaymentReceived = 0.0,
+                collectionAllocsJson = "[]",
+                creditReceived = settled,
+                creditReceivedDate = if (settled) s.creditReceivedDate else null,
+                creditReceivedTime = if (settled) s.creditReceivedTime else null,
+                creditReceivedManually = if (settled) s.creditReceivedManually else false,
+              )
             }
             else -> s
           }
@@ -5647,18 +5642,14 @@ class SarimRepository(
             sale.copy(dateEpoch = epoch, dateStr = ds, supplyDate = nextSupply, syncPending = true, updatedAt = now)
           }
           "creditReceived" -> {
+            if (!sale.paymentType.equals("CASH", ignoreCase = true)) return false
             val flag = newValue.equals("true", ignoreCase = true) || newValue == "1"
-            val amtReceived = if (sale.paymentType.equals("CASH", ignoreCase = true) && flag && sale.amountReceived <= 0.0) {
-              sale.totalValue
-            } else {
-              sale.amountReceived
-            }
-            val isCreditSale = SarimLinkEngine.isSettleableSale(sale)
+            val amtReceived = if (flag && sale.amountReceived <= 0.0) sale.totalValue else sale.amountReceived
             sale.copy(
               creditReceived = flag,
-              creditReceivedDate = if (isCreditSale && flag) (sale.creditReceivedDate ?: SarimFormat.dateInput(now)) else null,
-              creditReceivedTime = if (isCreditSale && flag) (sale.creditReceivedTime ?: SarimFormat.formatTime(now)) else null,
-              creditReceivedManually = isCreditSale && flag,
+              creditReceivedDate = null,
+              creditReceivedTime = null,
+              creditReceivedManually = false,
               amountReceived = amtReceived,
               syncPending = true,
               updatedAt = now,
@@ -6028,34 +6019,6 @@ class SarimRepository(
       }
       else -> false
     }
-  }
-
-  suspend fun toggleSaleCreditStatus(saleId: String): SaleTransactionEntity {
-    val now = System.currentTimeMillis()
-    val allSales = dao.getAllSales()
-    val allSettlements = dao.getAllSettlements()
-    val sale = allSales.firstOrNull { it.id == saleId && !it.isDeleted }
-      ?: throw IllegalStateException("Transaction no longer exists.")
-    SarimLinkEngine.getSettleToggleBlockReason(sale, allSales, allSettlements)?.let { reason ->
-      throw IllegalStateException(reason)
-    }
-    val nextPaid = !sale.creditReceived
-    val updated = sale.copy(
-      creditReceived = nextPaid,
-      creditReceivedDate = if (nextPaid) SarimFormat.dateInput(now) else null,
-      creditReceivedTime = if (nextPaid) SarimFormat.formatTime(now) else null,
-      creditReceivedManually = nextPaid,
-      syncPending = true,
-      updatedAt = now,
-    )
-    dao.upsertSale(updated)
-    enqueueOutboxSet(
-      if (updated.isRepSale) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES,
-      updated.id,
-      SarimWebSchema.saleToMap(updated),
-    )
-    refreshStoredCredit(updated.customerName, updated.isRepSale, now, customerId = updated.customerId)
-    return updated
   }
 
   private companion object {

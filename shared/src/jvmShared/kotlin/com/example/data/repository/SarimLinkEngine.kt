@@ -809,9 +809,8 @@ object SarimLinkEngine {
   fun isRepCreditSale(s: SaleTransactionEntity): Boolean =
     s.isRepSale && s.mode == "SALE" && s.paymentType == "CREDIT"
 
-  /** Credit state after a Calculator settlement stops covering [s] (delete / edit): paid only if collections fully cover it. */
-  fun creditReceivedWithoutCalc(s: SaleTransactionEntity): Boolean =
-    s.totalValue > 0.0 && s.partialPaymentReceived >= s.totalValue - 0.01
+  /** Credit state after a Calculator settlement stops covering [s] (delete / edit): non-calc credit sales stay unpaid. */
+  fun creditReceivedWithoutCalc(s: SaleTransactionEntity): Boolean = false
 
   fun isCalcLinkableRepSale(s: SaleTransactionEntity): Boolean {
     val isCollection = (s.mode == "COLLECTION" || s.isCollection) && s.relatedSaleId.isNullOrBlank()
@@ -1393,13 +1392,6 @@ object SarimLinkEngine {
     if (transferHolder != null) {
       return "This rep transfer belongs to a Calculator settlement for ${transferHolder.repName}. Delete that settlement first."
     }
-    val isCreditOrOldDebt = sale.mode == "OLD_DEBT" || sale.transactionType == "OLD_DEBT" ||
-      (sale.mode == "SALE" && sale.paymentType == "CREDIT")
-    if (isCreditOrOldDebt && !ignoreChildren &&
-      (JsonCodecs.decodeCollectionAllocs(sale.collectionAllocsJson).isNotEmpty() || sale.partialPaymentReceived > 0.01)
-    ) {
-      return "This credit sale already has collection payments applied. Delete the linked collection entries first."
-    }
     return null
   }
 
@@ -1411,79 +1403,11 @@ object SarimLinkEngine {
       "${round2(collected)} has already been collected against this old balance, so it cannot be set below that. Delete those payment records first."
     } else null
 
-  /**
-   * Web `getCollectionReapplyIssue` (+ the cap check of `planChildReattach`): a deleted collection can only be
-   * recovered while every credit sale / opening balance it paid still exists, is still unpaid, and still has room.
-   * [pendingSaleIds] are sales restored in the same batch (restored first, so they count as present).
-   */
-  fun getCollectionReapplyIssue(
-    collection: SaleTransactionEntity,
-    sales: List<SaleTransactionEntity>,
-    pendingSaleIds: Set<String> = emptySet(),
-  ): String? {
-    val byId = sales.associateBy { it.id }
-    JsonCodecs.decodeAllocations(collection.allocationsJson).forEach { a ->
-      if (a.saleId in pendingSaleIds) return@forEach
-      val parent = byId[a.saleId]?.takeIf { !it.isDeleted }
-        ?: return "A sale this collection paid is no longer in your records. Recover that sale first, then recover the collection."
-      if (parent.creditReceived) {
-        return "A sale this collection paid has since been settled another way, so the collection cannot be recovered."
-      }
-      val next = round2(parent.partialPaymentReceived + a.amount)
-      if (next > parent.totalValue + 0.01) {
-        return "Recovering this payment would put $next against a sale worth ${round2(parent.totalValue)}. The sale was changed after the payment was deleted."
-      }
-    }
-    return null
-  }
-
-  /** Web `isSettleableSale`: only credit sales and opening balances can be marked paid / unpaid. */
-  fun isSettleableSale(sale: SaleTransactionEntity): Boolean =
-    sale.mode == "OLD_DEBT" || sale.transactionType == "OLD_DEBT" || (sale.mode == "SALE" && sale.paymentType == "CREDIT")
-
-  /** Web `getPartialPaidIssue`. */
-  fun getPartialPaidIssue(childTotal: Double): String? =
-    if (childTotal > 0.0) "${round2(childTotal)} was already collected through separate payment records on this sale. Marking it paid would count that money twice. Delete those payment records first." else null
-
-  /** Web `getSettleToggleBlockReason`: why a credit sale cannot be flipped between paid and unpaid right now. */
-  fun getSettleToggleBlockReason(
-    sale: SaleTransactionEntity,
-    allSales: List<SaleTransactionEntity>,
-    settlements: List<CalculatorSettlementEntity>,
-  ): String? {
-    if (sale.isMerged || YearCloseMerge.isMergedId(sale.id)) return "Opening balance records cannot be toggled. Use Bulk Payment to settle."
-    if (!isSettleableSale(sale)) return "Only credit sales can be marked paid or unpaid."
-    if (JsonCodecs.decodeCollectionAllocs(sale.collectionAllocsJson).isNotEmpty()) {
-      return "This sale was paid through a bulk/partial collection. Delete or edit that collection to change it."
-    }
-    getSaleBlockReason(sale, settlements)?.let { return it }
-    if (!sale.creditReceived) {
-      val kids = allSales.filter { !it.isDeleted && it.relatedSaleId == sale.id && (it.mode == "COLLECTION" || it.isCollection) }
-      return getPartialPaidIssue(kids.sumOf { it.totalValue })
-    }
-    return null
-  }
-
   /** Web `getStockOverdrawIssue`. */
   fun getStockOverdrawIssue(label: String, qty: Double, availableNow: Double): String? {
     if (qty <= 0.0) return null
     if (availableNow - qty < -0.0001) {
       return "Recovering this would use ${round2(qty)} kg of $label stock but only ${round2(availableNow.coerceAtLeast(0.0))} kg is available on that date. Recover or add the stock first."
-    }
-    return null
-  }
-
-  /** Web `planChildReattach` guard: a deleted part-payment can only return to a live credit sale with room for it. */
-  fun getChildReattachIssue(child: SaleTransactionEntity, parent: SaleTransactionEntity?): String? {
-    if (child.relatedSaleId.isNullOrBlank() || !(child.mode == "COLLECTION" || child.isCollection)) return null
-    if (parent == null || parent.isDeleted) {
-      return "The credit sale this payment belongs to is not in your records. Recover that sale first, then recover the payment."
-    }
-    val isCredit = parent.mode == "OLD_DEBT" || parent.transactionType == "OLD_DEBT" || (parent.mode == "SALE" && parent.paymentType == "CREDIT")
-    if (!isCredit) return "The sale this payment belongs to is no longer a credit sale."
-    val next = round2(parent.partialPaymentReceived + child.totalValue)
-    if (parent.totalValue > 0.0 && next > parent.totalValue + 0.01) {
-      return "Recovering this payment would put $next against a sale worth ${round2(parent.totalValue)}. The sale was changed after the payment was deleted."
     }
     return null
   }
@@ -1544,26 +1468,6 @@ object SarimLinkEngine {
       settlements.any { !it.isDeleted && it.transferSaleId == existing.id }
     ) {
       return "Reconciled Calculator transactions cannot be edited directly. Delete the Calculator settlement first."
-    }
-    val hasPartialOrAllocs = existing.partialPaymentReceived > 0.01 ||
-      JsonCodecs.decodeCollectionAllocs(existing.collectionAllocsJson).isNotEmpty()
-    val isCreditOrOldDebt = existing.mode == "OLD_DEBT" || existing.transactionType == "OLD_DEBT" ||
-      (existing.mode == "SALE" && existing.paymentType == "CREDIT")
-    if (isCreditOrOldDebt && hasPartialOrAllocs) {
-      if (!existing.customerName.equals(newCustomerName.trim(), ignoreCase = true)) {
-        return "Cannot change customer on a credit sale that already has collections applied."
-      }
-      if (newMode == "SALE" && newPaymentType.equals("CASH", ignoreCase = true)) {
-        return "Cannot convert a credit sale with collections applied to Cash."
-      }
-      if (newTotalValue + 0.01 < existing.partialPaymentReceived) {
-        return "Total sale value cannot be less than already collected amount (${round2(existing.partialPaymentReceived)})."
-      }
-    }
-    if (existing.paymentType == "PARTIAL_PAYMENT" && !existing.relatedSaleId.isNullOrBlank() &&
-      abs(newTotalValue - existing.totalValue) > 0.01
-    ) {
-      return "Partial payment amount cannot be changed directly; delete it and re-enter."
     }
     return null
   }
@@ -2105,95 +2009,41 @@ object SarimLinkEngine {
     settlements: List<CalculatorSettlementEntity> = emptyList(),
   ): List<LinkIssue> {
     val activeSales = sales.filter { !it.isDeleted }
-    val byId = activeSales.associateBy { it.id }
     val issues = mutableListOf<LinkIssue>()
     fun isCreditTarget(s: SaleTransactionEntity): Boolean =
       s.mode == "OLD_DEBT" || s.transactionType == "OLD_DEBT" || (s.mode == "SALE" && s.paymentType == "CREDIT")
 
-    // 1. Check COLLECTION sales for broken or missing parent allocations or un-synced totals
+    // 1. Check COLLECTION rows for any legacy credit-sale allocation links or unapplied totals
     activeSales.filter { it.mode == "COLLECTION" || it.isCollection }.forEach { col ->
       val allocs = JsonCodecs.decodeAllocations(col.allocationsJson)
-      if (allocs.isNotEmpty()) {
-        val seenParents = hashSetOf<String>()
-        val hasDuplicateOrBad = allocs.any { alloc ->
-          !seenParents.add(alloc.saleId) || alloc.amount <= 0.0
-        }
-        val brokenLink = allocs.any { alloc ->
-          val parent = byId[alloc.saleId]
-          if (parent == null || !isCreditTarget(parent) ||
-            parent.isRepSale != col.isRepSale ||
-            !parent.customerName.equals(col.customerName, ignoreCase = true)
-          ) true
-          else {
-            val parentAllocs = JsonCodecs.decodeCollectionAllocs(parent.collectionAllocsJson)
-            parentAllocs.none { it.cid == col.id && abs(it.amount - alloc.amount) <= 0.05 }
-          }
-        }
-        val cashCollected = col.collectedAmount.takeIf { it > 0.0 } ?: col.amountReceived
-        val totalAlloc = allocs.sumOf { it.amount }
-        val cashPaid = minOf(cashCollected, totalAlloc)
-        val expectedCashLeft = round2((cashCollected - cashPaid).coerceAtLeast(0.0))
-        val cashLeftMismatch = cashCollected > 0.0 && abs(col.totalValue - expectedCashLeft) > 0.05
-        if (hasDuplicateOrBad || brokenLink || cashLeftMismatch) {
-          issues += LinkIssue(
-            id = "col_unapplied_${col.id}",
-            kind = "col_unapplied",
-            recordId = col.id,
-            title = "Collection link mismatch · ${col.customerName}",
-            detail = "One or more allocated credit sales are missing or out of sync with this collection.",
-            dateEpoch = col.dateEpoch,
-            severity = "WARNING",
-          )
-        }
+      val cashCollected = col.collectedAmount.takeIf { it > 0.0 } ?: col.amountReceived
+      val totalMismatch = cashCollected > 0.0 && abs(col.totalValue - cashCollected) > 0.05
+      if (allocs.isNotEmpty() || col.expiredAllocated > 0.01 || totalMismatch) {
+        issues += LinkIssue(
+          id = "col_unapplied_${col.id}",
+          kind = "col_unapplied",
+          recordId = col.id,
+          title = "Legacy collection link · ${col.customerName}",
+          detail = "Collections apply only to the customer balance and should not hold direct sale allocations.",
+          dateEpoch = col.dateEpoch,
+          severity = "WARNING",
+        )
       }
     }
 
-    // 2. Check CREDIT / OLD_DEBT sales (and stray non-credit links) for orphan collectionAllocs or mismatched partialPaymentReceived
-    val liveCollectionsByParent = linkedMapOf<String, Double>()
-    activeSales.filter { it.mode == "COLLECTION" || it.isCollection }.forEach { col ->
-      JsonCodecs.decodeAllocations(col.allocationsJson).forEach { alloc ->
-        if (alloc.saleId in byId && alloc.amount > 0.0) {
-          liveCollectionsByParent[alloc.saleId] = round2((liveCollectionsByParent[alloc.saleId] ?: 0.0) + alloc.amount)
-        }
-      }
-    }
-
-    activeSales.forEach { sale ->
+    // 2. Check sales for legacy collection links, non-Calculator credit settlement flags, or unmarked Calculator settlements
+    activeSales.filter { !(it.mode == "COLLECTION" || it.isCollection) }.forEach { sale ->
       val colAllocs = JsonCodecs.decodeCollectionAllocs(sale.collectionAllocsJson)
-      if (!isCreditTarget(sale)) {
-        if (colAllocs.isNotEmpty() && sale.mode == "SALE") {
-          issues += LinkIssue(
-            id = "link_orphan_${sale.id}",
-            kind = "link_orphan",
-            recordId = sale.id,
-            title = "Orphan payment link · ${sale.customerName}",
-            detail = "Non-credit sale still holds collection link references.",
-            dateEpoch = sale.dateEpoch,
-            severity = "ERROR",
-          )
-        }
-        return@forEach
-      }
-      val hasOrphan = colAllocs.any { ca ->
-        val c = byId[ca.cid]
-        c == null || !(c.mode == "COLLECTION" || c.isCollection)
-      }
-      val expectedPartial = if (liveCollectionsByParent.containsKey(sale.id) || colAllocs.isNotEmpty()) {
-        liveCollectionsByParent[sale.id] ?: 0.0
-      } else {
-        sale.partialPaymentReceived
-      }
-      val partialMismatch = (liveCollectionsByParent.containsKey(sale.id) || colAllocs.isNotEmpty()) &&
-        abs(expectedPartial - sale.partialPaymentReceived) > 0.05
-      val overPaid = sale.partialPaymentReceived > sale.totalValue + 0.05
+      val hasLegacyLinks = colAllocs.isNotEmpty() || sale.partialPaymentReceived > 0.01
+      val nonCalcCreditReceived = isCreditTarget(sale) && !sale.isMerged && sale.creditReceived && sale.usedInCalcId.isNullOrBlank()
       val settledInCalcUnmarked = !sale.usedInCalcId.isNullOrBlank() && !sale.creditReceived
-      if (hasOrphan || partialMismatch || overPaid || settledInCalcUnmarked) {
+      if (hasLegacyLinks || nonCalcCreditReceived || settledInCalcUnmarked) {
         issues += LinkIssue(
           id = "link_orphan_${sale.id}",
           kind = "link_orphan",
           recordId = sale.id,
-          title = "Orphan payment link · ${sale.customerName}",
-          detail = "Credit sale references deleted collection(s) or out-of-sync partial payment total.",
+          title = "Stale credit payment link · ${sale.customerName}",
+          detail = "Credit sales are settled only via Calculator reconciliation.",
           dateEpoch = sale.dateEpoch,
           severity = "ERROR",
         )
@@ -2211,137 +2061,79 @@ object SarimLinkEngine {
     val parentsFixed: Int,
   )
 
-  /** Cleans stale links only (deleted records dropped, partial totals rebuilt). It never applies collection cash to sales. */
+  /** Strips legacy collection->sale links and non-Calculator credit settlement flags while preserving Calculator reconciliation links. */
   fun planLinkRepairs(sales: List<SaleTransactionEntity>, now: Long = System.currentTimeMillis()): LinkRepairResult {
     val active = sales.filter { !it.isDeleted }
-    val byId = active.associateBy { it.id }.toMutableMap()
-    val updatedIds = linkedSetOf<String>()
+    val updated = mutableListOf<SaleTransactionEntity>()
     var collectionsFixed = 0
     var parentsFixed = 0
 
     fun isCreditTarget(p: SaleTransactionEntity): Boolean =
       p.mode == "OLD_DEBT" || p.transactionType == "OLD_DEBT" || (p.mode == "SALE" && p.paymentType == "CREDIT")
 
-    val parentChildMap = linkedMapOf<String, MutableList<JsonCodecs.CollectionAllocItem>>()
-    val parentAllocatedSoFar = hashMapOf<String, Double>()
-
-    // First pass: normalize COLLECTION.allocations (remove deleted/non-credit/wrong-customer links, merge duplicates,
-    // clamp against reduced parent totalValue, and sync totalValue / collectedAmount / expiredAllocated).
-    active.filter { it.mode == "COLLECTION" || it.isCollection }
-      .sortedWith(compareBy<SaleTransactionEntity>({ it.dateStr.ifBlank { SarimFormat.dateInput(it.dateEpoch) } }, { it.createdAt }))
-      .forEach { col ->
-        val origAllocs = JsonCodecs.decodeAllocations(col.allocationsJson)
-        val mergedBySale = linkedMapOf<String, Pair<Double, Boolean>>()
-        origAllocs.forEach { a ->
-          val p = byId[a.saleId]
-          if (p != null && isCreditTarget(p) &&
-            p.isRepSale == col.isRepSale &&
-            p.customerName.equals(col.customerName, ignoreCase = true) &&
-            a.amount > 0.004
-          ) {
-            val prev = mergedBySale[a.saleId]
-            val amt = round2((prev?.first ?: 0.0) + a.amount)
-            mergedBySale[a.saleId] = amt to ((prev?.second == true) || a.full)
-          }
-        }
-        val validAllocs = mutableListOf<JsonCodecs.AllocationItem>()
-        mergedBySale.forEach { (saleId, pair) ->
-          val parent = byId[saleId] ?: return@forEach
-          val alreadyOnParent = parentAllocatedSoFar[saleId] ?: 0.0
-          val cap = (parent.totalValue - alreadyOnParent).coerceAtLeast(0.0)
-          val clampedAmt = round2(minOf(pair.first, cap))
-          if (clampedAmt > 0.004) {
-            val newTotalOnParent = round2(alreadyOnParent + clampedAmt)
-            parentAllocatedSoFar[saleId] = newTotalOnParent
-            val isFull = pair.second || newTotalOnParent >= parent.totalValue - 0.01
-            validAllocs += JsonCodecs.AllocationItem(saleId = saleId, amount = clampedAmt, full = isFull)
-            parentChildMap.getOrPut(saleId) { mutableListOf() } +=
-              JsonCodecs.CollectionAllocItem(cid = col.id, amount = clampedAmt, full = isFull)
-          }
-        }
-        val origAllocSum = origAllocs.sumOf { it.amount }
-        val cashCollected = col.collectedAmount.takeIf { it > 0.0 }
-          ?: col.amountReceived.takeIf { it > 0.0 }
-          ?: round2(col.totalValue + origAllocSum)
-        val totalAlloc = round2(validAllocs.sumOf { it.amount })
-        val cashPaid = minOf(cashCollected, totalAlloc)
-        val cashLeft = round2((cashCollected - cashPaid).coerceAtLeast(0.0))
-        val expAllocated = round2((totalAlloc - cashPaid).coerceAtLeast(0.0))
-
-        val needsColUpdate = validAllocs != origAllocs ||
-          abs(col.totalValue - cashLeft) > 0.01 ||
-          abs(col.profit - cashLeft) > 0.01 ||
-          abs(col.expiredAllocated - expAllocated) > 0.01 ||
-          abs(col.collectedAmount - cashCollected) > 0.01
-        if (needsColUpdate) {
-          val nextCol = col.copy(
-            allocationsJson = JsonCodecs.encodeAllocations(validAllocs),
-            collectedAmount = cashCollected,
-            totalValue = if (validAllocs.isNotEmpty()) cashLeft else cashCollected,
-            profit = if (validAllocs.isNotEmpty()) cashLeft else cashCollected,
-            expiredAllocated = expAllocated,
-            syncPending = true,
-            updatedAt = now,
-          )
-          byId[col.id] = nextCol
-          updatedIds += col.id
-          collectionsFixed++
-        }
+    // First pass: strip allocations from COLLECTION rows and restore totalValue/profit to full cashCollected
+    active.filter { it.mode == "COLLECTION" || it.isCollection }.forEach { col ->
+      val origAllocs = JsonCodecs.decodeAllocations(col.allocationsJson)
+      val origAllocSum = origAllocs.sumOf { it.amount }
+      val cashCollected = col.collectedAmount.takeIf { it > 0.0 }
+        ?: col.amountReceived.takeIf { it > 0.0 }
+        ?: round2(col.totalValue + origAllocSum)
+      val needsColUpdate = origAllocs.isNotEmpty() ||
+        col.expiredAllocated > 0.01 ||
+        abs(col.totalValue - cashCollected) > 0.01 ||
+        abs(col.profit - cashCollected) > 0.01 ||
+        abs(col.collectedAmount - cashCollected) > 0.01
+      if (needsColUpdate) {
+        updated += col.copy(
+          allocationsJson = "[]",
+          collectedAmount = cashCollected,
+          totalValue = cashCollected,
+          profit = cashCollected,
+          expiredAllocated = 0.0,
+          syncPending = true,
+          updatedAt = now,
+        )
+        collectionsFixed++
       }
+    }
 
-    // Second pass: rebuild collectionAllocs, partialPaymentReceived, and creditReceived on Credit / OLD_DEBT sales
-    // and clear stray collectionAllocs on non-credit sales.
-    active.forEach { sale ->
+    // Second pass: clear collectionAllocs / partialPaymentReceived and non-Calculator creditReceived on credit sales
+    active.filter { !(it.mode == "COLLECTION" || it.isCollection) }.forEach { sale ->
       val origAllocs = JsonCodecs.decodeCollectionAllocs(sale.collectionAllocsJson)
+      val hasLegacyLinks = origAllocs.isNotEmpty() || sale.partialPaymentReceived > 0.01
       if (!isCreditTarget(sale)) {
-        if (origAllocs.isNotEmpty() && sale.mode == "SALE") {
-          val cleaned = sale.copy(
+        if (hasLegacyLinks && sale.mode == "SALE") {
+          updated += sale.copy(
             collectionAllocsJson = "[]",
             partialPaymentReceived = 0.0,
             creditReceived = if (sale.paymentType.equals("CASH", true)) true else sale.creditReceived,
             syncPending = true,
             updatedAt = now,
           )
-          byId[sale.id] = cleaned
-          updatedIds += sale.id
           parentsFixed++
         }
         return@forEach
       }
-      val rebuiltAllocs = parentChildMap[sale.id].orEmpty()
-      val newPartial = if (rebuiltAllocs.isNotEmpty()) {
-        round2(rebuiltAllocs.sumOf { it.amount }).coerceAtMost(sale.totalValue)
-      } else if (origAllocs.isNotEmpty()) {
-        // Had allocations before, all pointed to deleted collections -> reset partial to 0
-        0.0
-      } else {
-        sale.partialPaymentReceived.coerceAtMost(sale.totalValue)
-      }
-      val newCreditReceived = when {
-        !sale.usedInCalcId.isNullOrBlank() -> true
-        origAllocs.isNotEmpty() || rebuiltAllocs.isNotEmpty() -> newPartial >= sale.totalValue - 0.01
-        else -> sale.creditReceived
-      }
-      val needsUpdate = origAllocs != rebuiltAllocs ||
-        abs(sale.partialPaymentReceived - newPartial) > 0.01 ||
-        sale.creditReceived != newCreditReceived
-
+      val newCreditReceived = if (sale.isMerged) sale.creditReceived else !sale.usedInCalcId.isNullOrBlank()
+      val needsUpdate = hasLegacyLinks || sale.creditReceived != newCreditReceived ||
+        (!newCreditReceived && (sale.creditReceivedManually || !sale.creditReceivedDate.isNullOrBlank() || !sale.creditReceivedTime.isNullOrBlank()))
       if (needsUpdate) {
-        val nextSale = sale.copy(
-          collectionAllocsJson = JsonCodecs.encodeCollectionAllocs(rebuiltAllocs),
-          partialPaymentReceived = newPartial,
+        updated += sale.copy(
+          collectionAllocsJson = "[]",
+          partialPaymentReceived = 0.0,
           creditReceived = newCreditReceived,
+          creditReceivedDate = if (newCreditReceived) sale.creditReceivedDate else null,
+          creditReceivedTime = if (newCreditReceived) sale.creditReceivedTime else null,
+          creditReceivedManually = if (newCreditReceived) sale.creditReceivedManually else false,
           syncPending = true,
           updatedAt = now,
         )
-        byId[sale.id] = nextSale
-        updatedIds += sale.id
         parentsFixed++
       }
     }
 
     return LinkRepairResult(
-      updatedSales = updatedIds.mapNotNull { byId[it] },
+      updatedSales = updated,
       collectionsFixed = collectionsFixed,
       parentsFixed = parentsFixed,
     )
