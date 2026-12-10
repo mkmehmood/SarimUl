@@ -68,6 +68,14 @@ class HistoryPillsRemovedTest {
   }
 
   @Test
+  fun customerLedgerEntryDetailsHaveNoPartialPaymentLines() {
+    val src = source("$uiRoot/screens/CustomerDetailScreens.kt")
+    listOf("\"Paid so far\"", "\"Remaining due\"", "partialPaymentReceived").forEach {
+      assertFalse("Customer ledger entry details should not include $it", src.contains(it))
+    }
+  }
+
+  @Test
   fun salesTabRowsHaveNoPillsOrBadges() = assertNoPills("tabs/SalesTab.kt")
 
   @Test

@@ -276,14 +276,12 @@ fun CustomerDetailsScreen(
     val hide = state.hideMoneyFigures
     // Ledger rows carry no status pills or record badges (PAID / PENDING / COLLECTION /
     // RECONCILED RET / MONEY OUT / EDITED …), matching the Sales and Rep tabs. Type label,
-    // amount tone, the unpaid-credit stripe and the balance-after strip still carry the state.
+    // amount tone, the unpaid-credit stripe and the balance-after strip still carry the state;
+    // the entry details carry no partial-payment (Paid so far / Remaining due) lines either.
     val records = remember(filtered, runBal, hide, palette) {
       filtered.map { tx ->
         val bal = runBal[tx.id] ?: 0.0
         val isReturn = tx.isRepReturn || tx.mode == "REP_RETURN" || tx.paymentType == "REP_RETURN"
-        val isCreditUnpaid = tx.paymentType == "CREDIT" && !tx.creditReceived
-        val partialPaid = if (isCreditUnpaid && tx.partialPaymentReceived > 0.0) tx.partialPaymentReceived else 0.0
-        val remainingDue = (tx.totalValue - partialPaid).coerceAtLeast(0.0)
         val typeLabel = when {
           isReturn -> "Rep Return"
           tx.mode == "COLLECTION" -> "Collection"
@@ -321,10 +319,6 @@ fun CustomerDetailsScreen(
             if (tx.mode == "SALE" || tx.mode == "OLD_DEBT" || tx.transactionType == "OLD_DEBT") {
               add("Total Value" to SarimFormat.formatRs(tx.totalValue, privacyHidden = hide))
               if (tx.mode == "SALE") add("Profit" to SarimFormat.formatRs(tx.profit, privacyHidden = hide))
-              if (partialPaid > 0.0) {
-                add("Paid so far" to SarimFormat.formatRs(partialPaid, privacyHidden = hide))
-                add("Remaining due" to SarimFormat.formatRs(remainingDue, privacyHidden = hide))
-              }
               if (tx.creditReceived && !tx.creditReceivedDate.isNullOrBlank()) {
                 val stamp = listOfNotNull(
                   SarimFormat.parseDateInput(tx.creditReceivedDate!!)?.let { SarimFormat.formatDate(it) } ?: tx.creditReceivedDate,
