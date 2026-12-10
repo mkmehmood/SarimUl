@@ -1061,6 +1061,7 @@ class SarimRecycleRestoreEngine(
 
     val linkedSalesIds = JsonCodecs.decodeStrings(s.linkedSalesIdsJson).toSet()
     val linkedRepSalesIds = JsonCodecs.decodeStrings(s.linkedRepSalesIdsJson).toSet()
+    val linkedRepReturnIds = JsonCodecs.decodeStrings(s.linkedRepReturnIdsJson).toSet()
     val settleDate = SarimFormat.dateInput(now)
     val settleTime = SarimFormat.formatTime(now)
     dao.getAllSales().filter { !it.isDeleted }.forEach { sale ->
@@ -1089,6 +1090,10 @@ class SarimRecycleRestoreEngine(
         )
         dao.upsertSale(relinked)
         enqueueOutboxSet(SarimWebSchema.COL_REP, relinked.id, SarimWebSchema.saleToMap(relinked), now)
+      } else if (!sale.isRepSale && sale.isRepReturn && sale.id in linkedRepReturnIds) {
+        val relinked = sale.copy(usedInCalcId = s.id, syncPending = true, updatedAt = now)
+        dao.upsertSale(relinked)
+        enqueueOutboxSet(SarimWebSchema.COL_SALES, relinked.id, SarimWebSchema.saleToMap(relinked), now)
       }
     }
 

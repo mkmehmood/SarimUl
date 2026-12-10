@@ -1121,45 +1121,21 @@ fun SalesTab(
       Spacer(Modifier.height(6.dp))
       val directTx = state.sales.filter { !it.isRepSale }
       val records = directTx.map { s ->
-        val isRepLink = SarimLinkEngine.isRepLinkedAdminSale(s)
         val isCash = s.paymentType == "CASH" || s.mode == "COLLECTION"
-        val isReconciledRet = s.isRepReturn && s.id in reconciledReturns
         val dispAmt = displaySaleAmount(s)
-        val chipLabel = when {
-          s.isRepReturn -> if (isReconciledRet) "RECONCILED RET" else "REP RETURN"
-          s.isRepTransfer -> "TRANSFER"
-          s.mode == "COLLECTION" -> "COLLECTION"
-          s.mode == "MONEY_OUT" -> "MONEY OUT"
-          isRepLink -> if (s.creditReceived) "PAID" else "REP LINKED"
-          s.paymentType == "CASH" -> "PAID"
-          s.creditReceived -> "SETTLED"
-          s.partialPaymentReceived > 0.0 -> "PARTIAL"
-          else -> "PENDING"
-        }
-        val chipColor = when {
-          s.isRepReturn -> if (isReconciledRet) palette.green else palette.cyan
-          s.isRepTransfer -> palette.purple
-          isCash || s.creditReceived -> palette.green
-          isRepLink -> palette.cyan
-          else -> palette.amber
-        }
         val subtitle = when {
           s.isRepReturn -> "Exp ${SarimFormat.formatKg(s.expiredQtyKg)} · Ret ${SarimFormat.formatKg(s.returnedQtyKg)}"
           s.isRepTransfer -> "${SarimFormat.formatKg(s.quantityKg)} · From ${s.repTransferFrom ?: "Rep"}"
-          s.mode == "SALE" -> "${SarimFormat.formatKg(s.quantityKg)} · ${s.storeName}${if (isRepLink) " · Rep" else ""}${if (hasDistinctSupplyDate(s)) " · Supply ${SarimFormat.formatDate(SarimFormat.parseDateInput(s.supplyDate) ?: s.dateEpoch)}" else ""}"
+          s.mode == "SALE" -> "${SarimFormat.formatKg(s.quantityKg)} · ${s.storeName}${if (hasDistinctSupplyDate(s)) " · Supply ${SarimFormat.formatDate(SarimFormat.parseDateInput(s.supplyDate) ?: s.dateEpoch)}" else ""}"
           else -> s.mode
         }
         HistoryRecordDisplay(
           item = s,
-          badges = recordBadges(isEdited = s.isEdited, isMerged = s.isMerged, createdBy = s.createdBy, salesRep = if (s.isRepSale) s.repName else null, transferFrom = s.transferFrom ?: s.repTransferFrom, isOldDebt = s.transactionType == "OLD_DEBT"),
           dateEpoch = s.dateEpoch,
           title = s.customerName,
           subtitle = subtitle,
           amountText = SarimFormat.formatSignedRs(dispAmt, !SarimLinkEngine.isOutgoingSaleRow(s), hideMoney),
           amountColor = if (isCash || s.creditReceived || s.isRepReturn) palette.green else palette.amber,
-          chipText = chipLabel,
-          chipColor = chipColor,
-          showStripe = !s.creditReceived && !s.isRepReturn && s.mode == "SALE" && s.paymentType == "CREDIT",
           detailMetrics = buildSaleMetrics(s, hideMoney, balAfter[s.id]),
         )
       }
@@ -1243,17 +1219,7 @@ fun SalesTab(
       subtitle = "${SarimFormat.formatDate(s.dateEpoch)}${if (s.timeStr.isNotBlank()) " · ${s.timeStr}" else ""}",
       amountText = SarimFormat.formatSignedRs(dispAmt, !SarimLinkEngine.isOutgoingSaleRow(s), hideMoney),
       amountColor = if (isCash || s.creditReceived || s.isRepReturn) palette.green else palette.amber,
-      badgeText = when {
-        s.isRepReturn -> if (isReconciledRet) "RECONCILED" else "REP RETURN"
-        s.isRepTransfer -> "TRANSFER"
-        s.mode == "SALE" -> when {
-          s.paymentType == "CASH" -> "PAID"
-          s.creditReceived -> if (!s.usedInCalcId.isNullOrBlank()) "PAID" else "SETTLED"
-          s.partialPaymentReceived > 0.0 -> "PARTIAL"
-          else -> "PENDING"
-        }
-        else -> s.mode
-      },
+      badgeText = "",
       badgeColor = if (isCash || s.creditReceived || s.isRepReturn) palette.green else palette.amber,
       metrics = buildSaleMetrics(s, hideMoney, balAfter[s.id]),
       onDismiss = { sheetSale = null },
