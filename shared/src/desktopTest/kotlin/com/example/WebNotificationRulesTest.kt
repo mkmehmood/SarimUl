@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.ui.components.SarimToastMotion
 import com.example.util.SarimActionItem
 import com.example.util.SarimLocalTxNotes
 import com.example.util.SarimOwnActionBatcher
@@ -151,5 +152,24 @@ class WebNotificationRulesTest {
     assertTrue(batcher.tryNotifyStatus("Entity updated successfully"))
     batcher.flush()
     assertEquals("Updated", batches.last().title)
+  }
+
+  @Test
+  fun toastKeyframes_matchWebSlideDownAndSlideUp() {
+    val start = SarimToastMotion.enter(0f)
+    assertEquals(0f, start.alpha, 0.001f); assertEquals(-22f, start.translateDp, 0.001f); assertEquals(0.88f, start.scale, 0.001f)
+    val peak = SarimToastMotion.enter(0.55f)
+    assertEquals(1f, peak.alpha, 0.001f); assertEquals(4f, peak.translateDp, 0.001f); assertEquals(1.02f, peak.scale, 0.001f)
+    val end = SarimToastMotion.enter(1f)
+    assertEquals(1f, end.alpha, 0.001f); assertEquals(0f, end.translateDp, 0.001f); assertEquals(1f, end.scale, 0.001f)
+
+    val shown = SarimToastMotion.exit(0f)
+    assertEquals(1f, shown.alpha, 0.001f); assertEquals(0f, shown.translateDp, 0.001f); assertEquals(1f, shown.scale, 0.001f)
+    val gone = SarimToastMotion.exit(1f)
+    assertEquals(0f, gone.alpha, 0.001f); assertEquals(-14f, gone.translateDp, 0.001f); assertEquals(0.90f, gone.scale, 0.001f)
+
+    // out-of-range progress is clamped, and a toast that finished entering and not yet leaving is the identity frame
+    assertEquals(SarimToastMotion.enter(1f), SarimToastMotion.enter(3f))
+    assertEquals(SarimToastMotion.exit(0f), SarimToastMotion.exit(-1f))
   }
 }
