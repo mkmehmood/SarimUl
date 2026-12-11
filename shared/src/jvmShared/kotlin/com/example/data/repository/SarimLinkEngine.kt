@@ -516,6 +516,49 @@ object SarimLinkEngine {
     return total
   }
 
+  /** Where a rep's Sales-tab balance comes from. The parts add up to [partyBalance] for the same rep. */
+  data class RepBalanceBreakdown(
+    /** Unpaid credit deliveries the Calculator can still pick up ("Awaiting Calc"). */
+    val awaitingCalc: Double,
+    /** Unpaid credit deliveries the Calculator skips because an existing settlement links or stamps them. */
+    val linkedButUnpaid: Double,
+    /** Opening / old-debt records. */
+    val openingDebt: Double,
+    val moneyOut: Double,
+    /** Rep returns and collections that reduce the balance (negative). */
+    val returnsAndCollections: Double,
+  ) {
+    val total: Double get() = round2(awaitingCalc + linkedButUnpaid + openingDebt + moneyOut + returnsAndCollections)
+  }
+
+  fun repBalanceBreakdown(
+    name: String,
+    sales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity> = emptyList(),
+    excludeSaleId: String? = null,
+  ): RepBalanceBreakdown {
+    val clean = name.trim()
+    val reconciledReturns = reconciledRepReturnIds(settlements)
+    val pendingIds = getPendingRepDeliveries(clean, sales, settlements).mapTo(hashSetOf()) { it.id }
+    var awaiting = 0.0
+    var linked = 0.0
+    var opening = 0.0
+    var moneyOut = 0.0
+    var returnsAndCollections = 0.0
+    sales.forEach { s ->
+      if (s.isDeleted || s.isRepSale || s.id == excludeSaleId || !s.customerName.equals(clean, ignoreCase = true)) return@forEach
+      val d = debtDelta(s, reconciledReturns)
+      when {
+        s.mode == "OLD_DEBT" || s.transactionType == "OLD_DEBT" -> opening += d
+        s.isRepReturn || s.paymentType == "REP_RETURN" || s.mode == "COLLECTION" || s.isCollection -> returnsAndCollections += d
+        s.mode == "MONEY_OUT" || s.isMoneyOut -> moneyOut += d
+        s.id in pendingIds -> awaiting += d
+        else -> linked += d
+      }
+    }
+    return RepBalanceBreakdown(round2(awaiting), round2(linked), round2(opening), round2(moneyOut), round2(returnsAndCollections))
+  }
+
   enum class BalanceStatus { DEBT, SETTLED, CREDIT }
 
   /** Debt (> 0), Settled (0) or Credit (< 0) with a half-paisa tolerance. */
@@ -816,6 +859,15 @@ object SarimLinkEngine {
     return isCollection || isCreditSale
   }
 
+  /**
+   * A `usedInCalcId` blocks a row only while that settlement still exists. A stamp left behind by a deleted or
+   * missing settlement is stale: no settlement covers the row, so it is pending again.
+   */
+  fun isCalcLinkFree(usedInCalcId: String?, excludeCalcId: String?, settlements: List<CalculatorSettlementEntity>): Boolean {
+    if (usedInCalcId.isNullOrBlank() || usedInCalcId == excludeCalcId) return true
+    return settlements.none { !it.isDeleted && it.id == usedInCalcId }
+  }
+
   fun getPendingRepDeliveries(
     repName: String,
     sales: List<SaleTransactionEntity>,
@@ -837,7 +889,7 @@ object SarimLinkEngine {
         s.transactionType != "OLD_DEBT" &&
         (
           (s.paymentType == "CREDIT" && !s.creditReceived && s.id !in taken &&
-            (s.usedInCalcId.isNullOrBlank() || s.usedInCalcId == excludeCalcId)) ||
+            isCalcLinkFree(s.usedInCalcId, excludeCalcId, settlements)) ||
             s.id in ownIds
           )
     }.sortedBy { it.dateEpoch }
@@ -1130,7 +1182,7 @@ object SarimLinkEngine {
         (
           (
             s.id !in takenRepSales &&
-              (s.usedInCalcId.isNullOrBlank() || s.usedInCalcId == excludeCalcId) &&
+              isCalcLinkFree(s.usedInCalcId, excludeCalcId, settlements) &&
               ((s.mode == "SALE" && s.transactionType != "OLD_DEBT" && s.paymentType == "CREDIT") || s.mode == "COLLECTION" || s.isCollection) &&
               saleDayStr(s) in fromDateStr..toDateStr
             ) || s.id in ownRepIds
@@ -1512,7 +1564,7 @@ object SarimLinkEngine {
     settlements: List<CalculatorSettlementEntity>,
     ignoreChildren: Boolean = false,
   ): String? {
-    if (!sale.usedInCalcId.isNullOrBlank()) {
+    if (!isCalcLinkFree(sale.usedInCalcId, null, settlements)) {
       return "This transaction is reconciled in a Calculator settlement (${sale.usedInCalcId}). Delete or update that settlement first."
     }
     if (!sale.isRepSale && sale.id in reconciledAdminSalesIds(settlements)) {
