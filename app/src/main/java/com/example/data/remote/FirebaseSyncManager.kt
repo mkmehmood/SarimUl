@@ -292,8 +292,10 @@ class FirebaseSyncManager private constructor(
 
   private fun resolveWebClientId(context: Context): String? {
     val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
-    if (resId == 0) return null
-    return runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
+    val generated = if (resId == 0) null else runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
+    // The google-services plugin skips this resource when google-services.json lacks a web OAuth client; the build then
+    // supplies the ID through BuildConfig instead.
+    return generated ?: com.example.BuildConfig.GOOGLE_WEB_CLIENT_ID.takeIf { it.isNotBlank() }
   }
 
   private fun requireUserId(): String {

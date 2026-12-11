@@ -41,6 +41,25 @@ android {
     val (tokenMasked, tokenKey) = xorMaskPair(rawUpdateToken, buildSeed xor 0x51A7E291L)
     val (pinsMasked, pinsKey) = xorMaskPair(rawCertPins, buildSeed xor 0x29F4C107L)
     val (appIdMasked, appIdKey) = xorMaskPair(applicationId ?: "", buildSeed xor 0x73D90A13L)
+    // Google Sign-In web client ID. The google-services plugin normally generates R.string.default_web_client_id,
+    // but it does nothing (the build only warns) when google-services.json is missing or has no web OAuth client,
+    // and sign-in then fails with "default_web_client_id not found". Resolve the ID here as a fallback:
+    // GOOGLE_WEB_CLIENT_ID env var, else the web client (type 3) in app/google-services.json for this applicationId,
+    // else the one registered for this app's Firebase project (a public identifier, not a secret).
+    val webClientId: String = System.getenv("GOOGLE_WEB_CLIENT_ID")?.trim()?.takeIf { it.isNotEmpty() }
+      ?: runCatching {
+        val gs = file("google-services.json")
+        if (!gs.exists()) null else {
+          val root = groovy.json.JsonSlurper().parse(gs) as Map<*, *>
+          (root["client"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
+            .filter { c -> (((c["client_info"] as? Map<*, *>)?.get("android_client_info") as? Map<*, *>)?.get("package_name")) == applicationId }
+            .flatMap { c -> (c["oauth_client"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>() }
+            .firstOrNull { o -> (o["client_type"] as? Number)?.toInt() == 3 }
+            ?.get("client_id") as? String
+        }
+      }.getOrNull()
+      ?: "124313576124-408rl178jlpua4qgcb25lb85hbautsda.apps.googleusercontent.com"
+    buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$webClientId\"")
     buildConfigField("int[]", "UPDATE_TOKEN_MASKED", tokenMasked)
     buildConfigField("int[]", "UPDATE_TOKEN_KEY", tokenKey)
     buildConfigField("int[]", "CERT_PINS_MASKED", pinsMasked)
