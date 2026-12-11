@@ -1070,6 +1070,9 @@ fun SalesTab(
           isRepLinked -> {
             if (item.paymentType == "CREDIT" && !item.creditReceived) {
               pendingCredits += (item.totalValue - item.partialPaymentReceived).coerceAtLeast(0.0)
+            } else if (item.mode == "SALE" && (item.paymentType == "CASH" || item.creditReceived)) {
+              // Rep credit reconciled through the Calculator is cash now: it leaves pending credit and lands here.
+              cashIncl += item.totalValue
             }
           }
           item.paymentType == "CREDIT" && !item.creditReceived -> {
