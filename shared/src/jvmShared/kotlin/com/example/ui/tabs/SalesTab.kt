@@ -1126,7 +1126,8 @@ fun SalesTab(
         val isCash = s.paymentType == "CASH" || s.mode == "COLLECTION"
         val dispAmt = displaySaleAmount(s)
         val subtitle = when {
-          s.isRepReturn -> "Exp ${SarimFormat.formatKg(s.expiredQtyKg)} · Ret ${SarimFormat.formatKg(s.returnedQtyKg)}"
+          s.isRepReturn -> "Exp ${SarimFormat.formatKg(s.expiredQtyKg)} · Ret ${SarimFormat.formatKg(s.returnedQtyKg)}" +
+            if (s.id in reconciledReturns) " · Settled (Calc)" else ""
           s.isRepTransfer -> "${SarimFormat.formatKg(s.quantityKg)} · From ${s.repTransferFrom ?: "Rep"}"
           s.mode == "SALE" -> {
             val supplyPart = if (hasDistinctSupplyDate(s)) " · Supply ${SarimFormat.formatDate(SarimFormat.parseDateInput(s.supplyDate) ?: s.dateEpoch)}" else ""
