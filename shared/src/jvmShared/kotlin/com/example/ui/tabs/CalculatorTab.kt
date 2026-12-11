@@ -949,7 +949,10 @@ fun CalculatorTab(
           onSelect = { calcHistUseRange = it },
           testTagPrefix = "calc_hist_scope",
         )
-        Spacer(Modifier.height(8.dp))
+        TextButton(onClick = { viewModel.alignCalculatorLinks() }, modifier = Modifier.testTag("btn_align_calc_links")) {
+          Text("Mark linked records from history periods", color = palette.cyan, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(4.dp))
         SarimTextField(
           value = calcHistSearch,
           onValueChange = { calcHistSearch = it },
