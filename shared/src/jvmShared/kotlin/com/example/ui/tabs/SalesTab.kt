@@ -396,9 +396,12 @@ fun SalesTab(
                 }
                 if (b.linkedButUnpaid > 0.005) {
                   Text(
-                    "The linked amount is already counted by a settlement but still shows unpaid. Calculator → History → \"Mark linked records from history periods\" fixes it.",
+                    "The linked amount is already counted by a settlement but still shows unpaid.",
                     color = palette.amber, fontSize = 11.sp,
                   )
+                  TextButton(onClick = { viewModel.alignCalculatorLinks() }, modifier = Modifier.testTag("btn_sales_mark_settled")) {
+                    Text("Mark settled records as paid", color = palette.cyan, fontSize = 12.sp)
+                  }
                 }
               }
             }
