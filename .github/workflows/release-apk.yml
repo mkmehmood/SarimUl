@@ -106,6 +106,22 @@ jobs:
               for c in data.get("client", [])
           ]
           print(f"Firebase config loaded from {source} (project_id={project_id}, clients={pkgs})")
+          web = [
+              o.get("client_id")
+              for c in data.get("client", [])
+              if c.get("client_info", {}).get("android_client_info", {}).get("package_name") == "com.gullzubair.sarim"
+              for o in c.get("oauth_client", [])
+              if o.get("client_type") == 3
+          ]
+          if not web:
+              print(
+                  "::warning::google-services.json has no web OAuth client (client_type 3) for com.gullzubair.sarim, so Google "
+                  "Sign-In cannot get default_web_client_id from it. In Firebase console: Authentication -> Sign-in method -> "
+                  "enable Google, add this build's SHA-1 under Project settings -> Your apps, then download a fresh "
+                  "google-services.json and update the GOOGLE_SERVICES_JSON secret. The build falls back to the built-in client ID."
+              )
+          else:
+              print(f"Web client for Google Sign-In: {web[0]}")
           if "com.gullzubair.sarim" not in pkgs:
               print(
                   f"::error::app/google-services.json from {source} has clients {pkgs} (project_id={project_id}), "
