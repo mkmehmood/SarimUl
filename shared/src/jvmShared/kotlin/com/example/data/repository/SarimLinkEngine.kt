@@ -1074,6 +1074,23 @@ object SarimLinkEngine {
       .sortedWith(compareBy({ it.dateEpoch }, { it.createdAt }))
       .forEach { original ->
         val cur = workSettlements[original.id] ?: return@forEach
+        val settleDate = cur.dateStr.ifBlank { SarimFormat.dateInput(cur.dateEpoch) }
+        val settleTime = SarimFormat.formatTime(now)
+
+        // Step 1: anything this settlement already links or stamps but that still shows unpaid credit was never
+        // marked (lost marking). It is settled by this settlement, wherever its date falls.
+        val linkedIds = (JsonCodecs.decodeStrings(cur.linkedSalesIdsJson) + JsonCodecs.decodeStrings(cur.linkedRepSalesIdsJson)).toSet()
+        val lostMarking = work.values.filter { s ->
+          !s.isDeleted && !s.creditReceived && s.mode == "SALE" && s.paymentType == "CREDIT" &&
+            s.transactionType != "OLD_DEBT" && (s.id in linkedIds || s.usedInCalcId == cur.id)
+        }
+        val lostDeliveries = lostMarking.filter { !it.isRepSale }
+          .map { markDeliveryReconciled(it, cur.id, settleDate, settleTime, now) }
+        val lostRepSales = lostMarking.filter { it.isRepSale }
+          .map { markRepSaleReconciled(it, cur.id, settleDate, settleTime, now) }
+        work = work + (lostDeliveries + lostRepSales).associateBy { it.id }
+
+        // Step 2: everything else inside the From–To period that no other settlement claims.
         val cycle = getCalcCycleSelection(
           repName = cur.repName,
           sales = work.values.toList(),
@@ -1082,18 +1099,16 @@ object SarimLinkEngine {
           toEpoch = cur.toDateEpoch,
           excludeCalcId = cur.id,
         )
-        val settleDate = cur.dateStr.ifBlank { SarimFormat.dateInput(cur.dateEpoch) }
-        val settleTime = SarimFormat.formatTime(now)
 
-        val newDeliveries = cycle.selectedDeliveries.filter { !(it.usedInCalcId == cur.id && it.creditReceived) }
+        val newDeliveries = lostDeliveries + cycle.selectedDeliveries.filter { !(it.usedInCalcId == cur.id && it.creditReceived) }
           .map { markDeliveryReconciled(it, cur.id, settleDate, settleTime, now) }
         val newReturns = cycle.pendingReturns.filter { it.usedInCalcId != cur.id }
           .map { stampReturnReconciled(it, cur.id, now) }
-        val newRepSales = cycle.pendingRepSales.filter { r ->
+        val newRepSales = lostRepSales + cycle.pendingRepSales.filter { r ->
           r.usedInCalcId != cur.id || (isRepCreditSale(r) && !r.creditReceived)
         }.map { markRepSaleReconciled(it, cur.id, settleDate, settleTime, now) }
 
-        val touched = newDeliveries + newReturns + newRepSales
+        val touched = (newDeliveries + newReturns + newRepSales).associateBy { it.id }.values.toList()
         if (touched.isEmpty()) return@forEach
         touched.forEach { changedSales[it.id] = it }
         work = work + touched.associateBy { it.id }

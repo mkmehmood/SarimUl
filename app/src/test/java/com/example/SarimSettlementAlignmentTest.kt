@@ -111,4 +111,20 @@ class SarimSettlementAlignmentTest {
     assertEquals(4000.0, b.awaitingCalc, 0.001)
     assertEquals(0.0, b.linkedButUnpaid, 0.001)
   }
+
+  @Test
+  fun linkedButUnpaidDeliveriesAreMarkedPaidEvenOutsideTheSettlementDates() {
+    val outside = delivery("lost-out", 40).copy(usedInCalcId = "calc-1") // far before the period
+    val linkedOnly = delivery("lost-link", 2) // after the period, only in the settlement's linked list
+    val st = settlement(10, 5).copy(linkedSalesIdsJson = JsonCodecs.encodeStrings(listOf("lost-link")))
+    val sales = listOf(outside, linkedOnly)
+
+    assertEquals(8000.0, SarimLinkEngine.partyBalance("RepX", sales, false, listOf(st)), 0.001)
+    assertEquals(0.0, SarimLinkEngine.getPendingRepDeliveries("RepX", sales, listOf(st)).sumOf { it.quantityKg }, 0.001)
+
+    val plan = SarimLinkEngine.planSettlementAlignment(sales, listOf(st), today)
+    val after = sales.map { s -> plan.updatedSales.firstOrNull { it.id == s.id } ?: s }
+    assertEquals(0.0, SarimLinkEngine.partyBalance("RepX", after, false, plan.updatedSettlements.ifEmpty { listOf(st) }), 0.001)
+    assertTrue(plan.updatedSales.all { it.creditReceived && it.paymentType == "CASH" })
+  }
 }
