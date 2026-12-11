@@ -101,4 +101,14 @@ class SarimSettlementAlignmentTest {
     assertEquals(SarimLinkEngine.partyBalance("RepX", sales, false, listOf(live)), b.total, 0.001)
     assertEquals(0.0, SarimLinkEngine.getPendingRepDeliveries("RepX", sales, listOf(live)).sumOf { it.quantityKg }, 0.001)
   }
+
+  @Test
+  fun staleStampFromAMissingSettlementDoesNotHideAnUnpaidDelivery() {
+    val stale = delivery("stale", 5).copy(usedInCalcId = "calc-deleted")
+    val pending = SarimLinkEngine.getPendingRepDeliveries("RepX", listOf(stale), emptyList())
+    assertEquals(listOf("stale"), pending.map { it.id })
+    val b = SarimLinkEngine.repBalanceBreakdown("RepX", listOf(stale), emptyList())
+    assertEquals(4000.0, b.awaitingCalc, 0.001)
+    assertEquals(0.0, b.linkedButUnpaid, 0.001)
+  }
 }

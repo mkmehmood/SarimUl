@@ -520,7 +520,7 @@ object SarimLinkEngine {
   data class RepBalanceBreakdown(
     /** Unpaid credit deliveries the Calculator can still pick up ("Awaiting Calc"). */
     val awaitingCalc: Double,
-    /** Unpaid credit deliveries the Calculator skips because a settlement already links or stamps them. */
+    /** Unpaid credit deliveries the Calculator skips because an existing settlement links or stamps them. */
     val linkedButUnpaid: Double,
     /** Opening / old-debt records. */
     val openingDebt: Double,
@@ -859,6 +859,15 @@ object SarimLinkEngine {
     return isCollection || isCreditSale
   }
 
+  /**
+   * A `usedInCalcId` blocks a row only while that settlement still exists. A stamp left behind by a deleted or
+   * missing settlement is stale: no settlement covers the row, so it is pending again.
+   */
+  fun isCalcLinkFree(usedInCalcId: String?, excludeCalcId: String?, settlements: List<CalculatorSettlementEntity>): Boolean {
+    if (usedInCalcId.isNullOrBlank() || usedInCalcId == excludeCalcId) return true
+    return settlements.none { !it.isDeleted && it.id == usedInCalcId }
+  }
+
   fun getPendingRepDeliveries(
     repName: String,
     sales: List<SaleTransactionEntity>,
@@ -880,7 +889,7 @@ object SarimLinkEngine {
         s.transactionType != "OLD_DEBT" &&
         (
           (s.paymentType == "CREDIT" && !s.creditReceived && s.id !in taken &&
-            (s.usedInCalcId.isNullOrBlank() || s.usedInCalcId == excludeCalcId)) ||
+            isCalcLinkFree(s.usedInCalcId, excludeCalcId, settlements)) ||
             s.id in ownIds
           )
     }.sortedBy { it.dateEpoch }
@@ -1173,7 +1182,7 @@ object SarimLinkEngine {
         (
           (
             s.id !in takenRepSales &&
-              (s.usedInCalcId.isNullOrBlank() || s.usedInCalcId == excludeCalcId) &&
+              isCalcLinkFree(s.usedInCalcId, excludeCalcId, settlements) &&
               ((s.mode == "SALE" && s.transactionType != "OLD_DEBT" && s.paymentType == "CREDIT") || s.mode == "COLLECTION" || s.isCollection) &&
               saleDayStr(s) in fromDateStr..toDateStr
             ) || s.id in ownRepIds
@@ -1555,7 +1564,7 @@ object SarimLinkEngine {
     settlements: List<CalculatorSettlementEntity>,
     ignoreChildren: Boolean = false,
   ): String? {
-    if (!sale.usedInCalcId.isNullOrBlank()) {
+    if (!isCalcLinkFree(sale.usedInCalcId, null, settlements)) {
       return "This transaction is reconciled in a Calculator settlement (${sale.usedInCalcId}). Delete or update that settlement first."
     }
     if (!sale.isRepSale && sale.id in reconciledAdminSalesIds(settlements)) {
