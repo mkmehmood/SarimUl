@@ -707,101 +707,96 @@ fun ExpenseDetailsScreen(
       }
     }
 
-    SarimEntryComposerCard(
-      badge = "QUICK EXPENSE",
-      title = "Quick Add Expense",
-      subtitle = "Records today's expense under $expenseName",
-      accent = palette.red,
-      icon = SolarIcons.ReceiptLong,
-      footer = {
-        SarimPrimaryButton(
-          text = "Save Expense",
-          icon = SolarIcons.Save,
-          onClick = {
-            val amt = SarimFormat.parseSafeDouble(quickAmount)
-            if (amt == null || amt <= 0.0) {
-              viewModel.showDialog(AppDialogRequest("Invalid Amount", "Enter a positive expense amount.", tone = DialogTone.ERROR, cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            val cashNow = SarimLinkEngine.computeCashInHandBreakdown(
-              sales = state.sales,
-              settlements = state.settlements,
-              payments = state.paymentTransactions,
-              factoryBatches = state.factoryBatches,
-              productions = state.productionEntries,
-              expenses = state.expenses,
-            ).netCash
-            if (amt > cashNow + 0.01) {
-              viewModel.showDialog(
-                AppDialogRequest(
-                  title = "Low Cash in Hand",
-                  body = viewModel.redactMoney(
-                    "Insufficient cash in hand.\nAvailable: ${SarimFormat.formatRs(cashNow.coerceAtLeast(0.0))}\nRequired: ${SarimFormat.formatRs(amt)}",
-                    "Insufficient cash in hand.",
-                  ),
-                  tone = DialogTone.ERROR,
-                  confirmLabel = "OK",
-                  cancelLabel = null,
-                )
-              )
-              return@SarimPrimaryButton
-            }
-            viewModel.confirmSave(
-              "Expense",
-              listOf(
-                "Expense" to expenseName,
-                "Amount" to viewModel.redactMoney(SarimFormat.formatRs(amt)),
-                "Note" to quickDesc.ifBlank { "—" },
-              ),
-              isUpdate = false,
-            ) {
-              viewModel.launchSafely(
-                errorTitle = "Save Expense Failed",
-                successMessage = "Saved $expenseName expense",
-                onSuccess = {
-                  quickAmount = ""
-                  quickDesc = ""
-                },
-              ) {
-                viewModel.repository.savePaymentTransaction(
-                  editingId = null,
-                  dateEpoch = System.currentTimeMillis(),
-                  type = "EXPENSE",
-                  name = expenseName,
-                  amount = amt,
-                  description = quickDesc,
-                  photoUri = "",
-                  addToLedger = false,
-                )
-                viewModel.repository.saveCategoryIfNew("categories", expenseName)
-              }
-            }
-          },
+    SarimCard {
+      SarimSectionHeader(
+        title = "Quick Add Expense",
+        icon = SolarIcons.ReceiptLong,
+        accent = palette.red,
+      )
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+        SarimTextField(
+          value = quickAmount,
+          onValueChange = { quickAmount = it },
+          label = "Amount (Rs)",
+          placeholder = "0.00",
+          keyboardType = KeyboardType.Decimal,
+          modifier = Modifier.weight(1f),
+          testTag = "quickExpenseAmount",
         )
-        Text("* Adds a new expense record under \"$expenseName\" for today's date.", color = palette.textMuted, fontSize = 11.5.sp)
-      },
-    ) {
-      SarimContextWell(label = "Today's Expense Entry", accent = palette.red) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-          SarimTextField(
-            value = quickAmount,
-            onValueChange = { quickAmount = it },
-            label = "Amount (Rs)",
-            placeholder = "0.00",
-            keyboardType = KeyboardType.Decimal,
-            modifier = Modifier.weight(1f),
-            testTag = "quickExpenseAmount",
-          )
-          SarimTextField(
-            value = quickDesc,
-            onValueChange = { quickDesc = it },
-            label = "Description (optional)",
-            placeholder = "e.g. Monthly rent",
-            modifier = Modifier.weight(1.5f),
-            testTag = "quickExpenseDescription",
-          )
-        }
+        SarimTextField(
+          value = quickDesc,
+          onValueChange = { quickDesc = it },
+          label = "Description (optional)",
+          placeholder = "e.g. Monthly rent",
+          modifier = Modifier.weight(1.5f),
+          testTag = "quickExpenseDescription",
+        )
       }
+      SarimPrimaryButton(
+        text = "Save Expense",
+        icon = SolarIcons.Save,
+        onClick = {
+          val amt = SarimFormat.parseSafeDouble(quickAmount)
+          if (amt == null || amt <= 0.0) {
+            viewModel.showDialog(AppDialogRequest("Invalid Amount", "Enter a positive expense amount.", tone = DialogTone.ERROR, cancelLabel = null))
+            return@SarimPrimaryButton
+          }
+          val cashNow = SarimLinkEngine.computeCashInHandBreakdown(
+            sales = state.sales,
+            settlements = state.settlements,
+            payments = state.paymentTransactions,
+            factoryBatches = state.factoryBatches,
+            productions = state.productionEntries,
+            expenses = state.expenses,
+          ).netCash
+          if (amt > cashNow + 0.01) {
+            viewModel.showDialog(
+              AppDialogRequest(
+                title = "Low Cash in Hand",
+                body = viewModel.redactMoney(
+                  "Insufficient cash in hand.\nAvailable: ${SarimFormat.formatRs(cashNow.coerceAtLeast(0.0))}\nRequired: ${SarimFormat.formatRs(amt)}",
+                  "Insufficient cash in hand.",
+                ),
+                tone = DialogTone.ERROR,
+                confirmLabel = "OK",
+                cancelLabel = null,
+              )
+            )
+            return@SarimPrimaryButton
+          }
+          viewModel.confirmSave(
+            "Expense",
+            listOf(
+              "Expense" to expenseName,
+              "Amount" to viewModel.redactMoney(SarimFormat.formatRs(amt)),
+              "Note" to quickDesc.ifBlank { "—" },
+            ),
+            isUpdate = false,
+          ) {
+            viewModel.launchSafely(
+              errorTitle = "Save Expense Failed",
+              successMessage = "Saved $expenseName expense",
+              onSuccess = {
+                quickAmount = ""
+                quickDesc = ""
+              },
+            ) {
+              viewModel.repository.savePaymentTransaction(
+                editingId = null,
+                dateEpoch = System.currentTimeMillis(),
+                type = "EXPENSE",
+                name = expenseName,
+                amount = amt,
+                description = quickDesc,
+                photoUri = "",
+                addToLedger = false,
+              )
+              viewModel.repository.saveCategoryIfNew("categories", expenseName)
+            }
+          }
+        },
+      )
+      Text("* Adds a new expense record under \"$expenseName\" for today's date.", color = palette.textMuted, fontSize = 11.5.sp)
     }
 
     SarimTextField(

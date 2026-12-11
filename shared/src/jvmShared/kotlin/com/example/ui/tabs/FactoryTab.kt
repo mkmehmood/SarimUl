@@ -168,127 +168,120 @@ fun FactoryTab(
 
     // 1. New Production Entry
     item {
-      SarimEntryComposerCard(
-        badge = "FACTORY BATCH",
-        title = if (editingBatchId == null) "New Production Entry" else "Edit Factory Batch",
-        accent = palette.green,
-        icon = SolarIcons.Factory,
-        isEditing = editingBatchId != null,
-        headerTrailing = if (editingBatchId != null) {
-          {
-            val origBatch = state.factoryBatches.firstOrNull { it.id == editingBatchId }
-            val hasEdits = origBatch == null ||
-              selectedFormulaId != origBatch.formulaId ||
-              unitsInt != origBatch.unitsProduced.toInt().coerceAtLeast(1)
-            TextButton(onClick = {
-              viewModel.requestCancelEdit(hasEdits) { editingBatchId = null; unitsText = "1" }
-            }) {
-              Text("Cancel Edit", color = palette.amber)
-            }
-          }
-        } else null,
-        content = {
-          SarimContextWell(label = "Date & Formula") {
-            SarimDatePickerField("Date", factoryDate, onDateSelected = { factoryDate = it }, testTag = "factory_date")
-            SarimFieldLabel("Formula")
-            FormulaChoice(entryFormulas, selectedFormula, testTagPrefix = "factory_formula") { selectedFormulaId = it.id }
-          }
-
-          SarimContextWell(label = "Batch Volume") {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-              SarimTextField(
-                value = unitsText,
-                onValueChange = { unitsText = it.filter { ch -> ch.isDigit() } },
-                label = "Units to Produce",
-                keyboardType = KeyboardType.Number,
-                modifier = Modifier.weight(1f),
-                testTag = "factory_production_units",
-              )
-              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                SarimFieldLabel("Total Cost")
-                SarimCallout(
-                  text = SarimFormat.formatRs(batchTotalCost, true, hideMoney),
-                  toneColor = palette.red,
-                  icon = null,
-                  modifier = Modifier.defaultMinSize(minHeight = SarimFieldDefaults.MinHeight),
-                )
+      SarimCard {
+        SarimSectionHeader(
+          title = if (editingBatchId == null) "New Production Entry" else "Edit Factory Batch",
+          icon = SolarIcons.Factory,
+          accent = palette.green,
+          trailing = if (editingBatchId != null) {
+            {
+              val origBatch = state.factoryBatches.firstOrNull { it.id == editingBatchId }
+              val hasEdits = origBatch == null ||
+                selectedFormulaId != origBatch.formulaId ||
+                unitsInt != origBatch.unitsProduced.toInt().coerceAtLeast(1)
+              TextButton(onClick = {
+                viewModel.requestCancelEdit(hasEdits) { editingBatchId = null; unitsText = "1" }
+              }) {
+                Text("Cancel Edit", color = palette.amber)
               }
             }
-          }
+          } else null,
+        )
+        SarimDatePickerField("Date", factoryDate, onDateSelected = { factoryDate = it }, testTag = "factory_date")
 
-          val previewAccent = if (selectedFormula != null) palette.green else palette.textMuted
-          val recipeLines = buildList {
-            ingredientLines.forEach { line ->
-              val statusNote = when {
-                line.missing -> " · MISSING"
-                line.shortKg > 0.0 -> " · short ${SarimFormat.formatKg(line.shortKg)}"
-                else -> ""
-              }
-              add(
-                ReceiptMetricLine(
-                  label = "${line.name} (${SarimFormat.formatKg(line.kg)})$statusNote",
-                  value = SarimFormat.formatRs(line.cost, true, hideMoney),
-                  valueColor = when {
-                    line.missing -> palette.red
-                    line.shortKg > 0.0 -> palette.amber
-                    else -> palette.textPrimary
-                  },
-                ),
-              )
-            }
-            if (selectedFormula != null && selectedFormula.additionalCostPerUnit > 0.0) {
-              add(
-                ReceiptMetricLine(
-                  label = "Additional Cost (${SarimFormat.formatRs(selectedFormula.additionalCostPerUnit, false, hideMoney)}/unit)",
-                  value = SarimFormat.formatRs(selectedFormula.additionalCostPerUnit * previewUnits, true, hideMoney),
-                  valueColor = palette.red,
-                ),
-              )
-            }
-            if (selectedFormula != null && ingredientLines.isNotEmpty()) {
-              add(
-                ReceiptMetricLine(
-                  label = "Estimated Batch Cost",
-                  value = SarimFormat.formatRs(batchTotalCost, true, hideMoney),
-                  valueColor = palette.red,
-                  emphasized = true,
-                ),
-              )
-            }
-          }
+        SarimFieldLabel("Formula")
+        FormulaChoice(entryFormulas, selectedFormula, testTagPrefix = "factory_formula") { selectedFormulaId = it.id }
 
-          SarimPerforatedReceiptWell(
-            title = selectedFormula?.let { "${it.name} Recipe" } ?: "Formula Recipe",
-            accent = previewAccent,
-            trailingTag = if (selectedFormula != null) "$previewUnits ${if (previewUnits == 1) "Unit" else "Units"}" else null,
-            lines = recipeLines,
-            extraContent = when {
-              selectedFormula == null -> {
-                {
-                  Text(
-                    "No formula selected. Choose a formula for a store in Store Manager first.",
-                    color = palette.textMuted,
-                    fontSize = 12.5.sp,
-                  )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+          SarimTextField(
+            value = unitsText,
+            onValueChange = { unitsText = it.filter { ch -> ch.isDigit() } },
+            label = "Units to Produce",
+            keyboardType = KeyboardType.Number,
+            modifier = Modifier.weight(1f),
+            testTag = "factory_production_units",
+          )
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SarimFieldLabel("Total Cost")
+            SarimCallout(
+              text = SarimFormat.formatRs(batchTotalCost, true, hideMoney),
+              toneColor = palette.red,
+              icon = null,
+              modifier = Modifier.defaultMinSize(minHeight = SarimFieldDefaults.MinHeight),
+            )
+          }
+        }
+
+        // Formula preview (flattened through sub-formulas, live cost + stock check, like the web tab)
+        val previewAccent = if (selectedFormula != null) palette.green else palette.textMuted
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, previewAccent, if (selectedFormula != null) 0.08f else 0.03f))
+            .height(IntrinsicSize.Min),
+        ) {
+          Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(previewAccent))
+          Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (selectedFormula == null) {
+              Text(
+                "No formula selected. Choose a formula for a store in Store Manager first.",
+                color = palette.textMuted,
+                fontSize = 12.5.sp,
+              )
+            } else {
+              Text(
+                "${selectedFormula.name} Formula ($previewUnits ${if (previewUnits == 1) "Unit" else "Units"})",
+                color = palette.green,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+              )
+              if (ingredientLines.isEmpty()) {
+                Text("No ingredients configured yet. Edit in Formula Store.", color = palette.textMuted, fontSize = 12.sp)
+                TextButton(
+                  onClick = { viewModel.openStandalone(StandaloneScreen.FormulaEdit(selectedFormula.id)) },
+                  contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                ) {
+                  Text("Edit ${selectedFormula.name} in Formula Store", color = palette.cyan, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 }
-              }
-              ingredientLines.isEmpty() -> {
-                {
-                  Text("No ingredients configured yet. Edit in Formula Store.", color = palette.textMuted, fontSize = 12.sp)
-                  TextButton(
-                    onClick = { viewModel.openStandalone(StandaloneScreen.FormulaEdit(selectedFormula.id)) },
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                  ) {
-                    Text("Edit ${selectedFormula.name} in Formula Store", color = palette.cyan, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+              } else {
+                ingredientLines.forEach { line ->
+                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                      Text("${line.name} (${SarimFormat.formatKg(line.kg)})", color = palette.textPrimary, fontSize = 12.sp)
+                      when {
+                        line.missing -> Text("not in inventory", color = palette.red, fontSize = 11.sp)
+                        line.shortKg > 0.0 -> Text("short ${SarimFormat.formatKg(line.shortKg)}", color = palette.amber, fontSize = 11.sp)
+                      }
+                    }
+                    Text(
+                      SarimFormat.formatRs(line.cost, true, hideMoney),
+                      color = palette.textPrimary,
+                      style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                    )
+                  }
+                }
+                if (selectedFormula.additionalCostPerUnit > 0.0) {
+                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                      "Additional Cost (${SarimFormat.formatRs(selectedFormula.additionalCostPerUnit, false, hideMoney)} per unit)",
+                      color = palette.red,
+                      fontSize = 12.sp,
+                      modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    )
+                    Text(
+                      SarimFormat.formatRs(selectedFormula.additionalCostPerUnit * previewUnits, true, hideMoney),
+                      color = palette.red,
+                      style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                    )
                   }
                 }
               }
-              else -> null
-            },
-          )
-        },
-        footer = {
-          SarimPrimaryButton(
+            }
+          }
+        }
+
+        SarimPrimaryButton(
           text = if (editingBatchId == null) "Save Factory Production" else "Update Factory Production",
           icon = if (editingBatchId == null) SolarIcons.Save else SolarIcons.Check,
           testTag = "btn_save_factory",
@@ -356,8 +349,7 @@ fun FactoryTab(
             }
           },
         )
-        },
-      )
+      }
     }
 
     // 2. Units Available + Raw Material Inventory + Performance Summary (consolidated wide admin card)
@@ -475,12 +467,21 @@ fun FactoryTab(
             Text("MATERIALS BREAKDOWN (${state.rawMaterials.size})", color = palette.cyan, fontWeight = FontWeight.Bold)
           }
           AnimatedVisibility(visible = showMaterialsBreakdown) {
-            SarimContextWell(accent = palette.cyan, label = "Current Material Stock") {
-              state.rawMaterials.forEachIndexed { idx, m ->
-                if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                  Text(m.name, color = palette.textMuted, fontSize = 12.sp)
-                  Text("${SarimFormat.formatKg(m.stockKg)} in stock", color = palette.textPrimary, style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f))
+                .height(IntrinsicSize.Min),
+            ) {
+              Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.cyan))
+              Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                state.rawMaterials.forEachIndexed { idx, m ->
+                  if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(m.name, color = palette.textMuted, fontSize = 12.sp)
+                    Text("${SarimFormat.formatKg(m.stockKg)} in stock", color = palette.textPrimary, style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
+                  }
                 }
               }
             }

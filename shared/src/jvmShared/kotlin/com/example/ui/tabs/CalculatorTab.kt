@@ -246,9 +246,8 @@ fun CalculatorTab(
 
       item {
         SarimCard {
-          SarimContextWell(accent = palette.cyan, label = "Comparison Scope & Dates") {
-            renderTopControls()
-          }
+          renderTopControls()
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
           SarimSectionHeader(
             title = "Comparison",
@@ -442,164 +441,166 @@ fun CalculatorTab(
       }
 
       item {
-        SarimEntryComposerCard(
-          badge = "REP SETTLEMENT",
-          title = if (editingSettlementId == null) "Settlement: $selectedRepOption" else "Edit Settlement ($selectedRepOption)",
-          accent = palette.green,
-          icon = SolarIcons.Calculate,
-          isEditing = editingSettlementId != null,
-          headerTrailing = if (editingSettlementId != null) {
-            {
-              val origSettle = state.settlements.firstOrNull { it.id == editingSettlementId }
-              val origRetMode = if (origSettle?.returnType.equals("TRANSFER", true)) ReturnTargetMode.TRANSFER else ReturnTargetMode.RETURN
-              val hasEdits = origSettle == null ||
-                sharedNum != origSettle.sharedDeductionKg ||
-                creditQtyNum != origSettle.creditSalesQty ||
-                recoveredNum != origSettle.recoveredCredit ||
-                receivedNum != origSettle.receivedCash ||
-                commPerUnit != origSettle.commissionPerUnit ||
-                commPaidTotal != origSettle.commissionPaid ||
-                fieldExpTotal != origSettle.fieldExpenses ||
-                addToLedger != origSettle.addToLedger ||
-                returnTargetMode != origRetMode ||
-                SarimFormat.dateInput(fromDate) != SarimFormat.dateInput(origSettle.fromDateEpoch) ||
-                SarimFormat.dateInput(toDate) != SarimFormat.dateInput(origSettle.toDateEpoch) ||
-                (returnTargetMode == ReturnTargetMode.TRANSFER && !transferTargetRep.equals(origSettle.returnRep.orEmpty(), true)) ||
-                (returnTargetMode == ReturnTargetMode.RETURN && origSettle.returnedKg > 0.0 && !returnStoreKey.equals(origSettle.returnStoreKey, true))
-              TextButton(
-                onClick = {
-                  viewModel.requestCancelEdit(hasEdits) {
-                    editingSettlementId = null
-                    manualFromOverride = false
-                    sharedQtyText = "0"
-                    returnTargetMode = ReturnTargetMode.RETURN
-                    transferTargetRep = reps.firstOrNull { !it.equals(selectedRepOption, ignoreCase = true) } ?: ""
-                    commissionPerUnitText = "0"
-                    commissionItems = emptyList()
-                    expenseItems = emptyList()
-                    receivedCashText = ""
-                    addToLedger = true
+        SarimCard {
+          renderTopControls()
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+          SarimSectionHeader(
+            title = if (editingSettlementId == null) "Product Quantities" else "Edit Settlement",
+            icon = SolarIcons.Calculate,
+            accent = palette.green,
+            trailing = if (editingSettlementId != null) {
+              {
+                val origSettle = state.settlements.firstOrNull { it.id == editingSettlementId }
+                val origRetMode = if (origSettle?.returnType.equals("TRANSFER", true)) ReturnTargetMode.TRANSFER else ReturnTargetMode.RETURN
+                val hasEdits = origSettle == null ||
+                  sharedNum != origSettle.sharedDeductionKg ||
+                  creditQtyNum != origSettle.creditSalesQty ||
+                  recoveredNum != origSettle.recoveredCredit ||
+                  receivedNum != origSettle.receivedCash ||
+                  commPerUnit != origSettle.commissionPerUnit ||
+                  commPaidTotal != origSettle.commissionPaid ||
+                  fieldExpTotal != origSettle.fieldExpenses ||
+                  addToLedger != origSettle.addToLedger ||
+                  returnTargetMode != origRetMode ||
+                  SarimFormat.dateInput(fromDate) != SarimFormat.dateInput(origSettle.fromDateEpoch) ||
+                  SarimFormat.dateInput(toDate) != SarimFormat.dateInput(origSettle.toDateEpoch) ||
+                  (returnTargetMode == ReturnTargetMode.TRANSFER && !transferTargetRep.equals(origSettle.returnRep.orEmpty(), true)) ||
+                  (returnTargetMode == ReturnTargetMode.RETURN && origSettle.returnedKg > 0.0 && !returnStoreKey.equals(origSettle.returnStoreKey, true))
+                TextButton(
+                  onClick = {
+                    viewModel.requestCancelEdit(hasEdits) {
+                      editingSettlementId = null
+                      manualFromOverride = false
+                      sharedQtyText = "0"
+                      returnTargetMode = ReturnTargetMode.RETURN
+                      transferTargetRep = reps.firstOrNull { !it.equals(selectedRepOption, ignoreCase = true) } ?: ""
+                      commissionPerUnitText = "0"
+                      commissionItems = emptyList()
+                      expenseItems = emptyList()
+                      receivedCashText = ""
+                      addToLedger = true
+                    }
+                  },
+                  modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("btn_cancel_edit_calc"),
+                ) { Text("Cancel Edit", color = palette.amber) }
+              }
+            } else null,
+          )
+          if (cycle != null) {
+            SarimCallout(
+              "Pending cycle: ${cycle.selectedDeliveries.size} deliveries · ${cycle.pendingReturns.size} rep returns · ${cycle.pendingRepSales.size} rep tx",
+              palette.cyan,
+            )
+          }
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SarimTextField(SarimFormat.formatQty(totalSoldKg), {}, "Total Sold Qty", readOnly = true, suffixText = "kg", modifier = Modifier.weight(1f).tripleTapTo { viewModel.selectTab(MainTab.SALES) })
+            SarimTextField(SarimFormat.formatQty(returnedKg), {}, "Returned Qty", readOnly = true, suffixText = "kg", modifier = Modifier.weight(1f))
+          }
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SarimTextField(SarimFormat.formatQty(expiredKg), {}, "Expired / Damage", readOnly = true, suffixText = "kg", modifier = Modifier.weight(1f))
+            SarimTextField(sharedQtyText, { sharedQtyText = it }, "Shared (Deduction)", suffixText = "kg", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+          }
+          SarimTextField(SarimFormat.formatQty(netSoldKg), {}, "Net Sold Qty", readOnly = true, dashedReadOnly = true, suffixText = "kg")
+
+          if (returnedKg > 0.0 && (activeStores.isNotEmpty() || otherReps.isNotEmpty())) {
+            if (otherReps.isNotEmpty()) {
+              SarimFieldLabel("Returned Stock Destination")
+              SarimToggleGroup(
+                options = ReturnTargetMode.entries,
+                selected = returnTargetMode,
+                labelOf = { it.label },
+                onSelect = {
+                  returnTargetMode = it
+                  if (it == ReturnTargetMode.TRANSFER && transferTargetRep.isBlank()) {
+                    transferTargetRep = otherReps.first()
                   }
                 },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("btn_cancel_edit_calc"),
-              ) { Text("Cancel Edit", color = palette.amber) }
+                testTagPrefix = "calc_return_mode",
+              )
             }
-          } else null,
-          content = {
-            SarimContextWell(accent = palette.cyan, label = "Representative & Cycle") {
-              renderTopControls()
-              if (cycle != null) {
-                SarimCallout(
-                  "Pending cycle: ${cycle.selectedDeliveries.size} deliveries · ${cycle.pendingReturns.size} rep returns · ${cycle.pendingRepSales.size} rep tx",
-                  palette.cyan,
-                )
-              }
+            if (returnTargetMode == ReturnTargetMode.TRANSFER && otherReps.isNotEmpty()) {
+              val chosenTarget = if (transferTargetRep in otherReps) transferTargetRep else otherReps.first()
+              SarimPopoverSelector(
+                label = "Transfer Returned Stock To Rep",
+                selectedText = chosenTarget,
+                options = otherReps,
+                onSelect = { _, opt -> transferTargetRep = opt },
+                testTag = "calc_transfer_rep_btn",
+              )
+            } else if (activeStores.isNotEmpty()) {
+              SarimFieldLabel("Return Stock To Physical Inventory")
+              SarimToggleGroup(
+                activeStores,
+                activeStores.firstOrNull { it.storeKey == returnStoreKey } ?: activeStores.first(),
+                { it.name },
+                { returnStoreKey = it.storeKey },
+                testTagPrefix = "calc_return_store",
+              )
             }
+          }
 
-            SarimContextWell(label = "Product Quantities") {
-              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SarimTextField(SarimFormat.formatQty(totalSoldKg), {}, "Total Sold Qty", readOnly = true, suffixText = "kg", modifier = Modifier.weight(1f).tripleTapTo { viewModel.selectTab(MainTab.SALES) })
-                SarimTextField(SarimFormat.formatQty(returnedKg), {}, "Returned Qty", readOnly = true, suffixText = "kg", modifier = Modifier.weight(1f))
-              }
-              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SarimTextField(SarimFormat.formatQty(expiredKg), {}, "Expired / Damage", readOnly = true, suffixText = "kg", modifier = Modifier.weight(1f))
-                SarimTextField(sharedQtyText, { sharedQtyText = it }, "Shared (Deduction)", suffixText = "kg", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
-              }
-              SarimTextField(SarimFormat.formatQty(netSoldKg), {}, "Net Sold Qty", readOnly = true, dashedReadOnly = true, suffixText = "kg")
+          if (expiredKg > 0.0) {
+            SarimCallout("Expired Stock — Added to CHORA Raw Material (${SarimFormat.formatKg(expiredKg)})", palette.amber)
+          }
 
-              if (returnedKg > 0.0 && (activeStores.isNotEmpty() || otherReps.isNotEmpty())) {
-                if (otherReps.isNotEmpty()) {
-                  SarimFieldLabel("Returned Stock Destination")
-                  SarimToggleGroup(
-                    options = ReturnTargetMode.entries,
-                    selected = returnTargetMode,
-                    labelOf = { it.label },
-                    onSelect = {
-                      returnTargetMode = it
-                      if (it == ReturnTargetMode.TRANSFER && transferTargetRep.isBlank()) {
-                        transferTargetRep = otherReps.first()
-                      }
-                    },
-                    testTagPrefix = "calc_return_mode",
-                  )
-                }
-                if (returnTargetMode == ReturnTargetMode.TRANSFER && otherReps.isNotEmpty()) {
-                  val chosenTarget = if (transferTargetRep in otherReps) transferTargetRep else otherReps.first()
-                  SarimPopoverSelector(
-                    label = "Transfer Returned Stock To Rep",
-                    selectedText = chosenTarget,
-                    options = otherReps,
-                    onSelect = { _, opt -> transferTargetRep = opt },
-                    testTag = "calc_transfer_rep_btn",
-                  )
-                } else if (activeStores.isNotEmpty()) {
-                  SarimFieldLabel("Return Stock To Physical Inventory")
-                  SarimToggleGroup(
-                    activeStores,
-                    activeStores.firstOrNull { it.storeKey == returnStoreKey } ?: activeStores.first(),
-                    { it.name },
-                    { returnStoreKey = it.storeKey },
-                    testTagPrefix = "calc_return_store",
-                  )
-                }
-              }
+          SarimTextField(creditSalesQtyText, { creditSalesQtyText = it }, "Credit Sales Qty", suffixText = "kg", keyboardType = KeyboardType.Decimal, testTag = "calc_credit_qty", modifier = Modifier.tripleTapTo { viewModel.selectTab(MainTab.REP_SALES) })
 
-              if (expiredKg > 0.0) {
-                SarimCallout("Expired Stock — Added to CHORA Raw Material (${SarimFormat.formatKg(expiredKg)})", palette.amber)
-              }
-
-              SarimTextField(creditSalesQtyText, { creditSalesQtyText = it }, "Credit Sales Qty", suffixText = "kg", keyboardType = KeyboardType.Decimal, testTag = "calc_credit_qty", modifier = Modifier.tripleTapTo { viewModel.selectTab(MainTab.REP_SALES) })
-            }
-
-            SarimContextWell(label = "Commission & Cash Handover") {
-              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SarimTextField(commissionPerUnitText, { commissionPerUnitText = it }, "Commission / Unit", prefixText = "Rs", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
-                SarimTextField(
-                  value = if (commPaidTotal > 0) SarimFormat.formatRs(commPaidTotal, false) else "",
-                  onValueChange = {},
-                  label = "Commission Paid",
-                  placeholder = "Tap to add commission",
-                  readOnly = true,
-                  onClickIfReadOnly = { showCommissionPopup = true },
-                  modifier = Modifier.weight(1f),
-                )
-              }
-              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SarimTextField(recoveredCreditText, { recoveredCreditText = it }, "Recovered Credit", prefixText = "Rs", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f).tripleTapTo { viewModel.selectTab(MainTab.REP_SALES) }, testTag = "calc_recovered_credit")
-                SarimTextField(
-                  value = if (fieldExpTotal > 0) SarimFormat.formatRs(fieldExpTotal, false) else "",
-                  onValueChange = {},
-                  label = "Field Expenses",
-                  placeholder = "Tap to add expenses",
-                  readOnly = true,
-                  onClickIfReadOnly = { showExpensesPopup = true },
-                  modifier = Modifier.weight(1f),
-                )
-              }
-              SarimTextField(receivedCashText, { receivedCashText = it }, "Physical Cash Received from Rep", prefixText = "Rs", keyboardType = KeyboardType.Decimal, testTag = "calc_received_cash")
-            }
-
-            SarimPerforatedReceiptWell(
-              title = "Settlement Reconciliation",
-              accent = statusColor,
-              trailingTag = statusText,
-              lines = listOf(
-                ReceiptMetricLine("Expected Cash", SarimFormat.formatRs(expectedCash, true, hideMoney), palette.cyan),
-                ReceiptMetricLine("Status", statusText, statusColor),
-                ReceiptMetricLine("Gross Commission Earned", SarimFormat.formatRs(grossCommission, false, hideMoney), palette.cyan),
-                ReceiptMetricLine("Commission Paid", SarimFormat.formatRs(commPaidTotal, false, hideMoney), palette.red),
-                ReceiptMetricLine("Commission Payable", SarimFormat.formatRs(commPayable, false, hideMoney), if (commPayable <= 0.01) palette.green else palette.red, emphasized = true),
-              ),
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+          SarimSectionHeader("Commission", icon = SolarIcons.Percent, accent = palette.purple)
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SarimTextField(commissionPerUnitText, { commissionPerUnitText = it }, "Commission / Unit", prefixText = "Rs", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+            SarimTextField(
+              value = if (commPaidTotal > 0) SarimFormat.formatRs(commPaidTotal, false) else "",
+              onValueChange = {},
+              label = "Commission Paid",
+              placeholder = "Tap to add commission",
+              readOnly = true,
+              onClickIfReadOnly = { showCommissionPopup = true },
+              modifier = Modifier.weight(1f),
             )
-          },
-          footer = {
-            SarimCheckboxRow(
-              checked = addToLedger,
-              onCheckedChange = { addToLedger = it },
-              label = "Add cash received, expenses and commission to Daily Ledger",
-            )
+          }
 
-            SarimPrimaryButton(
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+          SarimSectionHeader("Collections & Handover Cash", icon = SolarIcons.Payments, accent = palette.cyan)
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SarimTextField(recoveredCreditText, { recoveredCreditText = it }, "Recovered Credit", prefixText = "Rs", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f).tripleTapTo { viewModel.selectTab(MainTab.REP_SALES) }, testTag = "calc_recovered_credit")
+            SarimTextField(
+              value = if (fieldExpTotal > 0) SarimFormat.formatRs(fieldExpTotal, false) else "",
+              onValueChange = {},
+              label = "Field Expenses",
+              placeholder = "Tap to add expenses",
+              readOnly = true,
+              onClickIfReadOnly = { showExpensesPopup = true },
+              modifier = Modifier.weight(1f),
+            )
+          }
+          SarimTextField(receivedCashText, { receivedCashText = it }, "Physical Cash Received from Rep", prefixText = "Rs", keyboardType = KeyboardType.Decimal, testTag = "calc_received_cash")
+
+          // Result box (web: #calc-result-card) — flat left-accented inline summary.
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(10.dp))
+              .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, statusColor, 0.08f))
+              .height(IntrinsicSize.Min),
+          ) {
+            Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(statusColor))
+            Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              CalcResultLine("Expected Cash:", SarimFormat.formatRs(expectedCash, true, hideMoney), palette.cyan)
+              CalcResultLine("Status:", statusText, statusColor)
+              CalcResultLine("Gross Commission Earned:", SarimFormat.formatRs(grossCommission, false, hideMoney), palette.cyan)
+              CalcResultLine("Commission Paid:", SarimFormat.formatRs(commPaidTotal, false, hideMoney), palette.red)
+              CalcResultLine("Commission Payable:", SarimFormat.formatRs(commPayable, false, hideMoney), if (commPayable <= 0.01) palette.green else palette.red)
+            }
+          }
+
+          SarimCheckboxRow(
+            checked = addToLedger,
+            onCheckedChange = { addToLedger = it },
+            label = "Add cash received, expenses and commission to Daily Ledger",
+          )
+
+          SarimPrimaryButton(
             text = if (editingSettlementId == null) "Save Transaction" else "Update Settlement",
             icon = if (editingSettlementId == null) SolarIcons.Save else SolarIcons.Check,
             testTag = "btn_save_calc_settlement",
@@ -739,8 +740,7 @@ fun CalculatorTab(
               }
             },
           )
-          },
-        )
+        }
       }
 
       // Performance Overview + Performance Chart + Market Debt Tracker (merged wide card)
@@ -834,18 +834,24 @@ fun CalculatorTab(
           }
           AnimatedVisibility(visible = showExpensesBreakdown) {
             val allExp = periodFiltered.flatMap { JsonCodecs.decodeLineItems(it.expenseItemsJson) }
-            SarimPerforatedReceiptWell(
-              title = "Expenses Breakdown",
-              accent = palette.cyan,
-              trailingTag = "${allExp.size} items",
-              lines = if (allExp.isEmpty()) {
-                listOf(ReceiptMetricLine("No field expenses", "—", valueColor = palette.textMuted))
-              } else {
-                allExp.map { row ->
-                  ReceiptMetricLine(row.category, SarimFormat.formatRs(row.amount, true, hideMoney))
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f))
+                .height(IntrinsicSize.Min),
+            ) {
+              Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.cyan))
+              Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                allExp.forEachIndexed { idx, row ->
+                  if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(row.category, color = palette.textMuted, fontSize = 12.sp)
+                    Text(SarimFormat.formatRs(row.amount, true, hideMoney), color = palette.textPrimary, style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
+                  }
                 }
-              },
-            )
+              }
+            }
           }
           TextButton(
             onClick = { showCommissionBreakdown = !showCommissionBreakdown },
@@ -855,18 +861,24 @@ fun CalculatorTab(
           }
           AnimatedVisibility(visible = showCommissionBreakdown) {
             val allComm = periodFiltered.flatMap { JsonCodecs.decodeLineItems(it.commissionItemsJson) }
-            SarimPerforatedReceiptWell(
-              title = "Commission Breakdown",
-              accent = palette.green,
-              trailingTag = "${allComm.size} items",
-              lines = if (allComm.isEmpty()) {
-                listOf(ReceiptMetricLine("No commission items", "—", valueColor = palette.textMuted))
-              } else {
-                allComm.map { row ->
-                  ReceiptMetricLine(row.category, SarimFormat.formatRs(row.amount, true, hideMoney))
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f))
+                .height(IntrinsicSize.Min),
+            ) {
+              Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.green))
+              Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                allComm.forEachIndexed { idx, row ->
+                  if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(row.category, color = palette.textMuted, fontSize = 12.sp)
+                    Text(SarimFormat.formatRs(row.amount, true, hideMoney), color = palette.textPrimary, style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold))
+                  }
                 }
-              },
-            )
+              }
+            }
           }
 
           if (!hideMoney) {

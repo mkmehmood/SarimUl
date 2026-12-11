@@ -62,13 +62,7 @@ data class SarimPalette(
   val gradientStart: Color,
   val gradientEnd: Color,
   val cardGlow: Color,
-) {
-  val ink: Color get() = textPrimary
-  val onInk: Color get() = contrastInkOn(textPrimary)
-  val accent: Color get() = green
-  val onAccent: Color get() = contrastInkOn(green)
-  val accentText: Color get() = green
-}
+)
 
 val DarkSarimPalette = SarimPalette(
   isDark = true,

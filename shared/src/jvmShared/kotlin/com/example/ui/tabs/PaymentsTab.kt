@@ -301,179 +301,142 @@ fun PaymentsTab(
 
     // 1. Transaction Manager
     item {
-      val txAccent = when (txType) {
-        PayTxType.EXPENSE -> palette.red
-        PayTxType.PAYMENT_IN -> palette.green
-        PayTxType.PAYMENT_OUT -> palette.amber
-      }
-      val previewMatchedEntity = if (txType == PayTxType.EXPENSE) null else {
-        pickedEntityId?.let { eid -> activeEntities.firstOrNull { it.id == eid } }
-          ?: activeEntities.firstOrNull { it.name.equals(nameText.trim(), ignoreCase = true) }
-      }
-      SarimEntryComposerCard(
-        badge = txType.code.replace('_', ' '),
-        title = if (editingTxId == null) "Transaction Manager" else "Edit Transaction",
-        accent = txAccent,
-        icon = SolarIcons.AccountBalanceWallet,
-        isEditing = editingTxId != null,
-        headerTrailing = if (editingTxId == null) {
-          { TextButton(onClick = { resetForm() }) { Text("Clear", color = palette.cyan) } }
-        } else null,
-        content = {
-          SarimContextWell(accent = txAccent, label = if (editingTxId != null) "Transaction Mode (Locked)" else "Transaction Mode") {
-            SarimToggleGroup(
-              options = PayTxType.entries.toList(),
-              selected = txType,
-              labelOf = { it.title },
-              subLabelOf = { it.sub.takeIf { sub -> sub.isNotBlank() } },
-              colorOf = {
-                when (it) {
-                  PayTxType.EXPENSE -> palette.red
-                  PayTxType.PAYMENT_IN -> palette.green
-                  PayTxType.PAYMENT_OUT -> palette.amber
+      SarimCard {
+        SarimSectionHeader(
+          title = if (editingTxId == null) "Transaction Manager" else "Edit Transaction",
+          icon = SolarIcons.AccountBalanceWallet,
+          accent = palette.green,
+          trailing = if (editingTxId == null) {
+            { TextButton(onClick = { resetForm() }) { Text("Clear", color = palette.cyan) } }
+          } else null,
+        )
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+          SarimDatePickerField(
+            "Date",
+            dateEpoch,
+            onDateSelected = { dateEpoch = it },
+            modifier = Modifier.weight(1f),
+            testTag = "expense_date",
+          )
+          SarimIdSearchFieldWithDropdown(
+            value = nameText,
+            onValueChange = { v ->
+              nameText = v
+              if ((pickedKind != null || pickedEntityId != null) && !v.trim().equals(pickedName, ignoreCase = true)) {
+                pickedKind = null
+                pickedName = ""
+                pickedEntityId = null
+              }
+            },
+            label = "Name/Entity",
+            placeholder = "Search expenses or entities...",
+            options = paymentOptions,
+            selectedId = pickedEntityId?.let { "ENTITY|$it" },
+            onOptionSelected = { picked ->
+              nameText = picked.label
+              pickedName = picked.label.trim()
+              if (picked.id.startsWith("ENTITY|")) {
+                val entId = picked.id.removePrefix("ENTITY|")
+                pickedKind = PickedKind.ENTITY
+                pickedEntityId = entId
+                if (editingOriginal == null && txType == PayTxType.EXPENSE) {
+                  txType = PayTxType.PAYMENT_OUT
                 }
-              },
-              enabledOf = { !typeLocked(it) },
-              onSelect = { txType = it },
-              testTagOf = { "expense_type_${it.code.lowercase()}" },
+              } else {
+                pickedKind = PickedKind.EXPENSE
+                pickedEntityId = null
+                if (editingOriginal == null && txType != PayTxType.EXPENSE) {
+                  txType = PayTxType.EXPENSE
+                }
+              }
+            },
+            modifier = Modifier.weight(1.4f),
+            testTag = "expense_name",
+          )
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+          SarimTextField(
+            value = amountText,
+            onValueChange = { amountText = it },
+            label = "Amount",
+            placeholder = "0",
+            keyboardType = KeyboardType.Decimal,
+            modifier = Modifier.weight(1f),
+            testTag = "expense_amount",
+            groupDigits = true,
+          )
+          SarimTextField(
+            value = descriptionText,
+            onValueChange = { descriptionText = it },
+            label = "Description (Optional)",
+            placeholder = "Add details...",
+            modifier = Modifier.weight(1.2f),
+            testTag = "expense_description",
+          )
+          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SarimFieldLabel(" ")
+            PhotoAttachmentBar(
+              photoUris = photoUris,
+              onAddUris = { if (it.isNotEmpty()) photoUris = listOf(it.last()) },
+              onClearAll = { photoUris = emptyList() },
+              onViewPhotos = { idx -> viewModel.openPhotoViewer(photoUris, idx) },
+              onError = { msg -> viewModel.showDialog(AppDialogRequest("Photo Error", msg, tone = DialogTone.ERROR, cancelLabel = null)) },
+              compact = true,
             )
           }
+        }
 
-          SarimContextWell(label = "Date & Counterparty") {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-              SarimDatePickerField(
-                "Date",
-                dateEpoch,
-                onDateSelected = { dateEpoch = it },
-                modifier = Modifier.weight(1f),
-                testTag = "expense_date",
-              )
-              SarimIdSearchFieldWithDropdown(
-                value = nameText,
-                onValueChange = { v ->
-                  nameText = v
-                  if ((pickedKind != null || pickedEntityId != null) && !v.trim().equals(pickedName, ignoreCase = true)) {
-                    pickedKind = null
-                    pickedName = ""
-                    pickedEntityId = null
-                  }
-                },
-                label = "Name/Entity",
-                placeholder = "Search expenses or entities...",
-                options = paymentOptions,
-                selectedId = pickedEntityId?.let { "ENTITY|$it" },
-                onOptionSelected = { picked ->
-                  nameText = picked.label
-                  pickedName = picked.label.trim()
-                  if (picked.id.startsWith("ENTITY|")) {
-                    val entId = picked.id.removePrefix("ENTITY|")
-                    pickedKind = PickedKind.ENTITY
-                    pickedEntityId = entId
-                    if (editingOriginal == null && txType == PayTxType.EXPENSE) {
-                      txType = PayTxType.PAYMENT_OUT
-                    }
-                  } else {
-                    pickedKind = PickedKind.EXPENSE
-                    pickedEntityId = null
-                    if (editingOriginal == null && txType != PayTxType.EXPENSE) {
-                      txType = PayTxType.EXPENSE
-                    }
-                  }
-                },
-                modifier = Modifier.weight(1.4f),
-                testTag = "expense_name",
-              )
+        SarimFieldLabel(if (editingTxId != null) "Transaction Type (Locked while editing)" else "Transaction Type")
+        SarimToggleGroup(
+          options = PayTxType.entries.toList(),
+          selected = txType,
+          labelOf = { it.title },
+          subLabelOf = { it.sub.takeIf { sub -> sub.isNotBlank() } },
+          colorOf = {
+            when (it) {
+              PayTxType.EXPENSE -> palette.red
+              PayTxType.PAYMENT_IN -> palette.green
+              PayTxType.PAYMENT_OUT -> palette.amber
             }
-            if (previewMatchedEntity != null) {
-              val entBal = previewMatchedEntity.currentBalance
-              val balLabel = when {
-                entBal > 0.01 -> "Payable"
-                entBal < -0.01 -> "Receivable"
-                else -> "Settled"
-              }
-              val balColor = when {
-                entBal > 0.01 -> palette.red
-                entBal < -0.01 -> palette.emerald
-                else -> palette.green
-              }
-              SarimInlineBalanceDeck(
-                leftLabel = "Counterparty Balance ($balLabel)",
-                leftValue = SarimFormat.formatRs(kotlin.math.abs(entBal), true, hideMoney),
-                leftColor = balColor,
-                rightLabel = if (previewMatchedEntity.id in supplierIds) "Role" else "Wallet",
-                rightValue = if (previewMatchedEntity.id in supplierIds) "Supplier" else previewMatchedEntity.wallet.ifBlank { "Entity" },
-                rightColor = if (previewMatchedEntity.id in supplierIds) palette.purple else palette.cyan,
-                accent = balColor,
-              )
-            }
+          },
+          enabledOf = { !typeLocked(it) },
+          onSelect = { txType = it },
+          testTagOf = { "expense_type_${it.code.lowercase()}" },
+        )
+
+        // Web hides `#expense-ledger-wrap` for operating expenses.
+        if (txType != PayTxType.EXPENSE) {
+          SarimCheckboxRow(checked = addToLedger, onCheckedChange = { addToLedger = it }, label = "Add to Daily Ledger")
+        }
+
+        val cancelEditAction: (() -> Unit)? = if (editingTxId != null) {
+          {
+            val hasEdits = editingOriginal == null ||
+              nameText.trim() != editingOriginal.entityOrExpenseName ||
+              (SarimFormat.parseSafeDouble(amountText) ?: 0.0) != editingOriginal.amount ||
+              descriptionText.trim() != editingOriginal.description ||
+              SarimFormat.dateInput(dateEpoch) != SarimFormat.dateInput(editingOriginal.dateEpoch) ||
+              (photoUris.firstOrNull() ?: "") != editingOriginal.photoUri ||
+              addToLedger != editingOriginal.addToLedger
+            viewModel.requestCancelEdit(hasEdits) { resetForm() }
           }
+        } else null
 
-          SarimContextWell(label = "Amount & Documentation") {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-              SarimTextField(
-                value = amountText,
-                onValueChange = { amountText = it },
-                label = "Amount",
-                placeholder = "0",
-                keyboardType = KeyboardType.Decimal,
-                modifier = Modifier.weight(1f),
-                testTag = "expense_amount",
-                groupDigits = true,
-              )
-              SarimTextField(
-                value = descriptionText,
-                onValueChange = { descriptionText = it },
-                label = "Description (Optional)",
-                placeholder = "Add details...",
-                modifier = Modifier.weight(1.2f),
-                testTag = "expense_description",
-              )
-              Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                SarimFieldLabel(" ")
-                PhotoAttachmentBar(
-                  photoUris = photoUris,
-                  onAddUris = { if (it.isNotEmpty()) photoUris = listOf(it.last()) },
-                  onClearAll = { photoUris = emptyList() },
-                  onViewPhotos = { idx -> viewModel.openPhotoViewer(photoUris, idx) },
-                  onError = { msg -> viewModel.showDialog(AppDialogRequest("Photo Error", msg, tone = DialogTone.ERROR, cancelLabel = null)) },
-                  compact = true,
-                )
-              }
-            }
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          if (cancelEditAction != null) {
+            SarimSecondaryButton(
+              text = "Cancel Edit",
+              onClick = cancelEditAction,
+              modifier = Modifier.weight(1f),
+              testTag = "btn_cancel_edit_payment",
+            )
           }
-        },
-        footer = {
-          if (txType != PayTxType.EXPENSE) {
-            SarimCheckboxRow(checked = addToLedger, onCheckedChange = { addToLedger = it }, label = "Add to Daily Ledger")
-          }
-
-          val cancelEditAction: (() -> Unit)? = if (editingTxId != null) {
-            {
-              val hasEdits = editingOriginal == null ||
-                nameText.trim() != editingOriginal.entityOrExpenseName ||
-                (SarimFormat.parseSafeDouble(amountText) ?: 0.0) != editingOriginal.amount ||
-                descriptionText.trim() != editingOriginal.description ||
-                SarimFormat.dateInput(dateEpoch) != SarimFormat.dateInput(editingOriginal.dateEpoch) ||
-                (photoUris.firstOrNull() ?: "") != editingOriginal.photoUri ||
-                addToLedger != editingOriginal.addToLedger
-              viewModel.requestCancelEdit(hasEdits) { resetForm() }
-            }
-          } else null
-
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            if (cancelEditAction != null) {
-              SarimSecondaryButton(
-                text = "Cancel Edit",
-                onClick = cancelEditAction,
-                modifier = Modifier.weight(1f),
-                testTag = "btn_cancel_edit_payment",
-              )
-            }
-            SarimPrimaryButton(
+          SarimPrimaryButton(
             modifier = Modifier.weight(1f),
             text = if (editingTxId == null) "Save Transaction" else "Update Transaction",
             icon = if (editingTxId == null) SolarIcons.Save else SolarIcons.Check,
@@ -597,8 +560,7 @@ fun PaymentsTab(
             },
           )
         }
-        },
-      )
+      }
     }
 
     if (state.isAdmin && !hideMoney && snap != null) {

@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -68,138 +67,125 @@ fun StockTransferScreen(
       .padding(SarimLayout.ScreenPadding),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
-    SarimEntryComposerCard(
-      badge = "STOCK TRANSFER",
-      title = "Move Stock Between Stores",
-      accent = palette.cyan,
-      icon = SolarIcons.LocalShipping,
-      footer = {
-        SarimPrimaryButton(
-          text = "Transfer Stock",
-          icon = SolarIcons.SwapHoriz,
-          testTag = "stock_transfer_save_btn",
-          onClick = {
-            if (fromStore == null || toStore == null) {
-              viewModel.showDialog(AppDialogRequest("Select Stores", "Choose both From Store and To Store.", tone = DialogTone.ERROR, cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            if (fromStore.storeKey == toStore.storeKey) {
-              viewModel.showDialog(AppDialogRequest("Invalid Transfer", "Source and destination store must be different.", tone = DialogTone.ERROR, cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            if (SarimFormat.isFutureDate(dateEpoch)) {
-              viewModel.showDialog(AppDialogRequest("Invalid Date", "Transfer date cannot be in the future.", tone = DialogTone.ERROR, cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            val qty = SarimFormat.parseSafeDouble(qtyText)
-            if (qty == null || qty < 0.001 || qty > 1_000_000.0) {
-              viewModel.showDialog(AppDialogRequest("Invalid Quantity", "Enter a quantity between 0.001 and 1,000,000 kg.", tone = DialogTone.ERROR, cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            if (qty > availableAtSource + 0.0001) {
-              viewModel.showDialog(
-                AppDialogRequest(
-                  title = "Insufficient Stock",
-                  body = "${fromStore.name} only has ${SarimFormat.formatKg(availableAtSource)} available.",
-                  tone = DialogTone.ERROR,
-                  cancelLabel = null,
-                )
-              )
-              return@SarimPrimaryButton
-            }
-            viewModel.confirmSave(
-              "Stock Transfer",
-              listOf("From" to fromStore.name, "To" to toStore.name, "Quantity" to SarimFormat.formatKg(qty), "Date" to SarimFormat.formatDate(dateEpoch), "Note" to noteText),
-            ) {
-              viewModel.launchSafely(
-                errorTitle = "Transfer Failed",
-                successMessage = "Transferred ${SarimFormat.formatKg(qty)} from ${fromStore.name} to ${toStore.name}",
-                onSuccess = {
-                  qtyText = ""
-                  noteText = ""
-                },
-              ) {
-                viewModel.repository.saveStockTransfer(fromStore, toStore, dateEpoch, qty, noteText)
-              }
-            }
-          },
-        )
-      },
-    ) {
-      SarimContextWell(accent = palette.cyan, label = "Store Route") {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            val fromOpts = storeOptions
-            SarimPopoverSelector(
-              label = "From Store",
-              selectedText = fromStore?.name ?: "Select Store",
-              options = fromOpts.map { it.second },
-              onSelect = { idx, _ -> fromStoreKey = fromOpts.getOrNull(idx)?.first.orEmpty() },
-              testTag = "stockTransferFromBtn",
-            )
-          }
-          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            val toOpts = storeOptions
-            SarimPopoverSelector(
-              label = "To Store",
-              selectedText = toStore?.name ?: "Select Store",
-              options = toOpts.map { it.second },
-              onSelect = { idx, _ -> toStoreKey = toOpts.getOrNull(idx)?.first.orEmpty() },
-              testTag = "stockTransferToBtn",
-            )
-          }
+    SarimCard {
+      SarimSectionHeader(
+        title = "Move Stock Between Stores",
+        icon = SolarIcons.LocalShipping,
+        accent = palette.cyan,
+      )
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          val fromOpts = storeOptions
+          SarimPopoverSelector(
+            label = "From Store",
+            selectedText = fromStore?.name ?: "Select Store",
+            options = fromOpts.map { it.second },
+            onSelect = { idx, _ -> fromStoreKey = fromOpts.getOrNull(idx)?.first.orEmpty() },
+            testTag = "stockTransferFromBtn",
+          )
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          val toOpts = storeOptions
+          SarimPopoverSelector(
+            label = "To Store",
+            selectedText = toStore?.name ?: "Select Store",
+            options = toOpts.map { it.second },
+            onSelect = { idx, _ -> toStoreKey = toOpts.getOrNull(idx)?.first.orEmpty() },
+            testTag = "stockTransferToBtn",
+          )
         }
       }
 
-      val availabilityTone = if (fromStore != null && availableAtSource <= 0.0) palette.amber else palette.cyan
-      Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        color = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceContainerHighest, availabilityTone, 0.08f),
-        border = BorderStroke(0.8.dp, androidx.compose.ui.graphics.lerp(palette.border, availabilityTone, 0.35f)),
-      ) {
-        Text(
-          text = if (fromStore != null) {
-            "Available at ${fromStore.name}: ${SarimFormat.formatKg(availableAtSource)}"
-          } else {
-            "Select a source store to view available stock."
-          },
-          color = availabilityTone,
-          fontSize = 12.sp,
-          fontWeight = FontWeight.SemiBold,
-          modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp).testTag("stockTransferAvailability"),
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+        SarimDatePickerField(
+          label = "Date",
+          dateEpoch = dateEpoch,
+          onDateSelected = { dateEpoch = it },
+          modifier = Modifier.weight(1f),
+          testTag = "stock_transfer_date",
         )
-      }
-
-      SarimContextWell(label = "Date, Quantity & Notes") {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-          SarimDatePickerField(
-            label = "Date",
-            dateEpoch = dateEpoch,
-            onDateSelected = { dateEpoch = it },
-            modifier = Modifier.weight(1f),
-            testTag = "stock_transfer_date",
-          )
-          SarimTextField(
-            value = qtyText,
-            onValueChange = { qtyText = it },
-            label = "Quantity (kg)",
-            placeholder = "0.00",
-            suffixText = "kg",
-            keyboardType = KeyboardType.Decimal,
-            modifier = Modifier.weight(1f),
-            testTag = "stock_transfer_qty",
-          )
-        }
         SarimTextField(
-          value = noteText,
-          onValueChange = { noteText = it },
-          label = "Note (optional)",
-          placeholder = "e.g. Balancing stock ahead of weekend rush",
-          maxLength = 120,
-          testTag = "stock_transfer_note",
+          value = qtyText,
+          onValueChange = { qtyText = it },
+          label = "Quantity (kg)",
+          placeholder = "0.00",
+          suffixText = "kg",
+          keyboardType = KeyboardType.Decimal,
+          modifier = Modifier.weight(1f),
+          testTag = "stock_transfer_qty",
         )
       }
+      SarimTextField(
+        value = noteText,
+        onValueChange = { noteText = it },
+        label = "Note (optional)",
+        placeholder = "e.g. Balancing stock ahead of weekend rush",
+        maxLength = 120,
+        testTag = "stock_transfer_note",
+      )
+
+      Text(
+        text = if (fromStore != null) {
+          "Available at ${fromStore.name}: ${SarimFormat.formatKg(availableAtSource)}"
+        } else {
+          "Select a source store to view available stock."
+        },
+        color = if (fromStore != null && availableAtSource <= 0.0) palette.amber else palette.cyan,
+        fontSize = 12.5.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier.testTag("stockTransferAvailability"),
+      )
+
+      SarimPrimaryButton(
+        text = "Transfer Stock",
+        icon = SolarIcons.SwapHoriz,
+        testTag = "stock_transfer_save_btn",
+        onClick = {
+          if (fromStore == null || toStore == null) {
+            viewModel.showDialog(AppDialogRequest("Select Stores", "Choose both From Store and To Store.", tone = DialogTone.ERROR, cancelLabel = null))
+            return@SarimPrimaryButton
+          }
+          if (fromStore.storeKey == toStore.storeKey) {
+            viewModel.showDialog(AppDialogRequest("Invalid Transfer", "Source and destination store must be different.", tone = DialogTone.ERROR, cancelLabel = null))
+            return@SarimPrimaryButton
+          }
+          if (SarimFormat.isFutureDate(dateEpoch)) {
+            viewModel.showDialog(AppDialogRequest("Invalid Date", "Transfer date cannot be in the future.", tone = DialogTone.ERROR, cancelLabel = null))
+            return@SarimPrimaryButton
+          }
+          val qty = SarimFormat.parseSafeDouble(qtyText)
+          if (qty == null || qty < 0.001 || qty > 1_000_000.0) {
+            viewModel.showDialog(AppDialogRequest("Invalid Quantity", "Enter a quantity between 0.001 and 1,000,000 kg.", tone = DialogTone.ERROR, cancelLabel = null))
+            return@SarimPrimaryButton
+          }
+          if (qty > availableAtSource + 0.0001) {
+            viewModel.showDialog(
+              AppDialogRequest(
+                title = "Insufficient Stock",
+                body = "${fromStore.name} only has ${SarimFormat.formatKg(availableAtSource)} available.",
+                tone = DialogTone.ERROR,
+                cancelLabel = null,
+              )
+            )
+            return@SarimPrimaryButton
+          }
+          viewModel.confirmSave(
+"Stock Transfer",
+listOf("From" to fromStore.name, "To" to toStore.name, "Quantity" to SarimFormat.formatKg(qty), "Date" to SarimFormat.formatDate(dateEpoch), "Note" to noteText),
+) {
+viewModel.launchSafely(
+            errorTitle = "Transfer Failed",
+            successMessage = "Transferred ${SarimFormat.formatKg(qty)} from ${fromStore.name} to ${toStore.name}",
+            onSuccess = {
+              qtyText = ""
+              noteText = ""
+            },
+          ) {
+            viewModel.repository.saveStockTransfer(fromStore, toStore, dateEpoch, qty, noteText)
+          }
+}
+        },
+      )
     }
 
     SarimSectionHeader(
@@ -371,13 +357,14 @@ fun PaymentTransferScreen(
       .padding(SarimLayout.ScreenPadding),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
-    SarimEntryComposerCard(
-      badge = "BALANCE TRANSFER",
-      title = if (editingTransferId == null) "Move Balance Between Entities" else "Edit Balance Transfer",
-      accent = palette.purple,
-      icon = SolarIcons.CurrencyExchange,
-      isEditing = editingTransferId != null,
-      headerTrailing = {
+    SarimCard {
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        SarimSectionHeader(
+          title = if (editingTransferId == null) "Move Balance Between Entities" else "Edit Balance Transfer",
+          icon = SolarIcons.CurrencyExchange,
+          accent = palette.purple,
+          modifier = Modifier.weight(1f),
+        )
         TextButton(
           onClick = {
             if (editingTransferId != null) {
@@ -397,204 +384,194 @@ fun PaymentTransferScreen(
         ) {
           Text(if (editingTransferId == null) "Clear" else "Cancel Edit", color = if (editingTransferId == null) palette.cyan else palette.amber)
         }
-      },
-      footer = {
-        SarimPrimaryButton(
-          text = if (editingTransferId == null) "Transfer Payment" else "Update Transfer",
-          icon = SolarIcons.SwapHoriz,
-          testTag = "payment_transfer_save_btn",
-          onClick = {
-            if (fromEntity == null || toEntity == null) {
-              viewModel.showDialog(AppDialogRequest("Select Entities", "Pick valid From Entity and To Entity records.", tone = DialogTone.ERROR, cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            if (fromEntity.id == toEntity.id) {
-              viewModel.showDialog(AppDialogRequest("Invalid Transfer", "Source and destination entities must differ.", tone = DialogTone.ERROR, cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            if (SarimFormat.isFutureDate(dateEpoch)) {
-              viewModel.showDialog(AppDialogRequest("Invalid Date", "Future dates are not allowed.", tone = DialogTone.ERROR, cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            val amt = SarimFormat.parseSafeDouble(amountText)
-            if (amt == null || amt <= 0.0) {
-              viewModel.showDialog(AppDialogRequest("Invalid Amount", "Enter a positive transfer amount.", tone = DialogTone.ERROR, cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            if (effectiveFromBalance + 0.004 < amt) {
+      }
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          SarimIdSearchFieldWithDropdown(
+            value = fromQuery,
+            selectedId = fromEntityId,
+            onValueChange = { typed ->
+              fromQuery = typed
+              val matched = fromEntityId?.let { id -> entities.firstOrNull { it.id == id } }
+              if (matched == null || !matched.name.equals(typed.trim(), ignoreCase = true)) {
+                fromEntityId = null
+              }
+            },
+            label = "From Entity",
+            placeholder = "Search entity...",
+            options = entityOptions,
+            onOptionSelected = { opt ->
+              fromEntityId = opt.id
+              fromQuery = opt.label
+            },
+            testTag = "payment_transfer_from_search",
+          )
+          if (fromEntity != null) {
+            Text(
+              "Balance: ${SarimFormat.formatRs(effectiveFromBalance, privacyHidden = state.hideMoneyFigures)}",
+              color = if (effectiveFromBalance > 0) palette.green else palette.amber,
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Medium,
+            )
+          }
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          SarimIdSearchFieldWithDropdown(
+            value = toQuery,
+            selectedId = toEntityId,
+            onValueChange = { typed ->
+              toQuery = typed
+              val matched = toEntityId?.let { id -> entities.firstOrNull { it.id == id } }
+              if (matched == null || !matched.name.equals(typed.trim(), ignoreCase = true)) {
+                toEntityId = null
+              }
+            },
+            label = "To Entity",
+            placeholder = "Search entity...",
+            options = entityOptions,
+            onOptionSelected = { opt ->
+              toEntityId = opt.id
+              toQuery = opt.label
+            },
+            testTag = "payment_transfer_to_search",
+          )
+        }
+      }
+
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+        SarimDatePickerField(
+          label = "Date",
+          dateEpoch = dateEpoch,
+          onDateSelected = { dateEpoch = it },
+          modifier = Modifier.weight(1f),
+          testTag = "payment_transfer_date",
+        )
+        SarimTextField(
+          value = amountText,
+          onValueChange = { amountText = it },
+          label = "Amount",
+          placeholder = "0.00",
+          prefixText = "Rs",
+          keyboardType = KeyboardType.Decimal,
+          modifier = Modifier.weight(1f),
+          testTag = "payment_transfer_amount",
+        )
+      }
+
+      SarimTextField(
+        value = noteText,
+        onValueChange = { noteText = it },
+        label = "Note (optional)",
+        placeholder = "e.g. Settling shared supplier bill",
+        maxLength = 120,
+        testTag = "payment_transfer_note",
+      )
+
+      PhotoAttachmentBar(
+        photoUris = photoUris,
+        onAddUris = { if (it.isNotEmpty()) photoUris = listOf(it.last()) },
+        onClearAll = { photoUris = emptyList() },
+        onViewPhotos = { idx -> viewModel.openPhotoViewer(photoUris, idx) },
+        onError = { msg -> viewModel.postStatus(msg) },
+      )
+
+      SarimPrimaryButton(
+        text = if (editingTransferId == null) "Transfer Payment" else "Update Transfer",
+        icon = SolarIcons.SwapHoriz,
+        testTag = "payment_transfer_save_btn",
+        onClick = {
+          if (fromEntity == null || toEntity == null) {
+            viewModel.showDialog(AppDialogRequest("Select Entities", "Pick valid From Entity and To Entity records.", tone = DialogTone.ERROR, cancelLabel = null))
+            return@SarimPrimaryButton
+          }
+          if (fromEntity.id == toEntity.id) {
+            viewModel.showDialog(AppDialogRequest("Invalid Transfer", "Source and destination entities must differ.", tone = DialogTone.ERROR, cancelLabel = null))
+            return@SarimPrimaryButton
+          }
+          if (SarimFormat.isFutureDate(dateEpoch)) {
+            viewModel.showDialog(AppDialogRequest("Invalid Date", "Future dates are not allowed.", tone = DialogTone.ERROR, cancelLabel = null))
+            return@SarimPrimaryButton
+          }
+          val amt = SarimFormat.parseSafeDouble(amountText)
+          if (amt == null || amt <= 0.0) {
+            viewModel.showDialog(AppDialogRequest("Invalid Amount", "Enter a positive transfer amount.", tone = DialogTone.ERROR, cancelLabel = null))
+            return@SarimPrimaryButton
+          }
+          if (effectiveFromBalance + 0.004 < amt) {
+            viewModel.showDialog(
+              AppDialogRequest(
+                title = "Insufficient Entity Balance",
+                body = "${fromEntity.name} has ${SarimFormat.formatRs(effectiveFromBalance.coerceAtLeast(0.0), privacyHidden = state.hideMoneyFigures)}, which is less than ${SarimFormat.formatRs(amt, privacyHidden = state.hideMoneyFigures)}.",
+                tone = DialogTone.ERROR,
+                cancelLabel = null,
+              )
+            )
+            return@SarimPrimaryButton
+          }
+          val currentEditId = editingTransferId
+          if (currentEditId != null) {
+            val availCash = SarimLinkEngine.computeCashInHandBreakdown(
+              sales = state.sales,
+              settlements = state.settlements,
+              payments = state.paymentTransactions,
+              factoryBatches = state.factoryBatches,
+              productions = state.productionEntries,
+              expenses = state.expenses,
+            ).netCash
+            if (availCash < -0.01) {
               viewModel.showDialog(
                 AppDialogRequest(
-                  title = "Insufficient Entity Balance",
-                  body = "${fromEntity.name} has ${SarimFormat.formatRs(effectiveFromBalance.coerceAtLeast(0.0), privacyHidden = state.hideMoneyFigures)}, which is less than ${SarimFormat.formatRs(amt, privacyHidden = state.hideMoneyFigures)}.",
-                  tone = DialogTone.ERROR,
+                  title = "Cash Position Negative",
+                  body = "Cash position is negative; fix that before editing transfers.",
+                  tone = DialogTone.WARNING,
+                  confirmLabel = "OK",
                   cancelLabel = null,
                 )
               )
               return@SarimPrimaryButton
             }
-            val currentEditId = editingTransferId
-            if (currentEditId != null) {
-              val availCash = SarimLinkEngine.computeCashInHandBreakdown(
-                sales = state.sales,
-                settlements = state.settlements,
-                payments = state.paymentTransactions,
-                factoryBatches = state.factoryBatches,
-                productions = state.productionEntries,
-                expenses = state.expenses,
-              ).netCash
-              if (availCash < -0.01) {
-                viewModel.showDialog(
-                  AppDialogRequest(
-                    title = "Cash Position Negative",
-                    body = "Cash position is negative; fix that before editing transfers.",
-                    tone = DialogTone.WARNING,
-                    confirmLabel = "OK",
-                    cancelLabel = null,
-                  )
-                )
-                return@SarimPrimaryButton
-              }
-            }
-            viewModel.confirmSave(
-              "Transfer",
-              listOf(
-                "From" to fromEntity.name,
-                "To" to toEntity.name,
-                "Amount" to SarimFormat.formatRs(amt, privacyHidden = state.hideMoneyFigures),
-                "Date" to SarimFormat.formatDate(dateEpoch),
-                "Note" to noteText,
-              ),
-              isUpdate = currentEditId != null,
-            ) {
-              viewModel.launchSafely(
-                errorTitle = "Transfer Failed",
-                successMessage = if (currentEditId != null) {
-                  "Updated transfer: ${fromEntity.name} to ${toEntity.name}"
+          }
+          viewModel.confirmSave(
+            "Transfer",
+            listOf(
+              "From" to fromEntity.name,
+              "To" to toEntity.name,
+              "Amount" to SarimFormat.formatRs(amt, privacyHidden = state.hideMoneyFigures),
+              "Date" to SarimFormat.formatDate(dateEpoch),
+              "Note" to noteText,
+            ),
+            isUpdate = currentEditId != null,
+          ) {
+            viewModel.launchSafely(
+              errorTitle = "Transfer Failed",
+              successMessage = if (currentEditId != null) {
+                "Updated transfer: ${fromEntity.name} to ${toEntity.name}"
+              } else {
+                "Transferred ${SarimFormat.formatRs(amt)} to ${toEntity.name}"
+              },
+              onSuccess = {
+                if (currentEditId != null) {
+                  resetForm()
                 } else {
-                  "Transferred ${SarimFormat.formatRs(amt)} to ${toEntity.name}"
-                },
-                onSuccess = {
-                  if (currentEditId != null) {
-                    resetForm()
-                  } else {
-                    amountText = ""
-                    noteText = ""
-                    photoUris = emptyList()
-                  }
-                },
-              ) {
-                viewModel.repository.savePaymentTransfer(
-                  from = fromEntity,
-                  to = toEntity,
-                  dateEpoch = dateEpoch,
-                  amount = amt,
-                  note = noteText,
-                  photoUri = photoUris.firstOrNull().orEmpty(),
-                  editingId = currentEditId,
-                )
-              }
+                  amountText = ""
+                  noteText = ""
+                  photoUris = emptyList()
+                }
+              },
+            ) {
+              viewModel.repository.savePaymentTransfer(
+                from = fromEntity,
+                to = toEntity,
+                dateEpoch = dateEpoch,
+                amount = amt,
+                note = noteText,
+                photoUri = photoUris.firstOrNull().orEmpty(),
+                editingId = currentEditId,
+              )
             }
-          },
-        )
-      },
-    ) {
-      SarimContextWell(accent = palette.purple, label = "Transfer Route") {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            SarimIdSearchFieldWithDropdown(
-              value = fromQuery,
-              selectedId = fromEntityId,
-              onValueChange = { typed ->
-                fromQuery = typed
-                val matched = fromEntityId?.let { id -> entities.firstOrNull { it.id == id } }
-                if (matched == null || !matched.name.equals(typed.trim(), ignoreCase = true)) {
-                  fromEntityId = null
-                }
-              },
-              label = "From Entity",
-              placeholder = "Search entity...",
-              options = entityOptions,
-              onOptionSelected = { opt ->
-                fromEntityId = opt.id
-                fromQuery = opt.label
-              },
-              testTag = "payment_transfer_from_search",
-            )
           }
-          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            SarimIdSearchFieldWithDropdown(
-              value = toQuery,
-              selectedId = toEntityId,
-              onValueChange = { typed ->
-                toQuery = typed
-                val matched = toEntityId?.let { id -> entities.firstOrNull { it.id == id } }
-                if (matched == null || !matched.name.equals(typed.trim(), ignoreCase = true)) {
-                  toEntityId = null
-                }
-              },
-              label = "To Entity",
-              placeholder = "Search entity...",
-              options = entityOptions,
-              onOptionSelected = { opt ->
-                toEntityId = opt.id
-                toQuery = opt.label
-              },
-              testTag = "payment_transfer_to_search",
-            )
-          }
-        }
-      }
-
-      if (fromEntity != null) {
-        SarimInlineBalanceDeck(
-          leftLabel = "${fromEntity.name} Available",
-          leftValue = "Balance: ${SarimFormat.formatRs(effectiveFromBalance, privacyHidden = state.hideMoneyFigures)}",
-          leftColor = if (effectiveFromBalance > 0) palette.green else palette.amber,
-          rightLabel = toEntity?.let { "${it.name} Balance" },
-          rightValue = toEntity?.let { SarimFormat.formatRs(it.currentBalance, privacyHidden = state.hideMoneyFigures) },
-          rightColor = palette.purple,
-          accent = palette.purple,
-        )
-      }
-
-      SarimContextWell(label = "Date, Amount & Attachment") {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-          SarimDatePickerField(
-            label = "Date",
-            dateEpoch = dateEpoch,
-            onDateSelected = { dateEpoch = it },
-            modifier = Modifier.weight(1f),
-            testTag = "payment_transfer_date",
-          )
-          SarimTextField(
-            value = amountText,
-            onValueChange = { amountText = it },
-            label = "Amount",
-            placeholder = "0.00",
-            prefixText = "Rs",
-            keyboardType = KeyboardType.Decimal,
-            modifier = Modifier.weight(1f),
-            testTag = "payment_transfer_amount",
-          )
-        }
-
-        SarimTextField(
-          value = noteText,
-          onValueChange = { noteText = it },
-          label = "Note (optional)",
-          placeholder = "e.g. Settling shared supplier bill",
-          maxLength = 120,
-          testTag = "payment_transfer_note",
-        )
-
-        PhotoAttachmentBar(
-          photoUris = photoUris,
-          onAddUris = { if (it.isNotEmpty()) photoUris = listOf(it.last()) },
-          onClearAll = { photoUris = emptyList() },
-          onViewPhotos = { idx -> viewModel.openPhotoViewer(photoUris, idx) },
-          onError = { msg -> viewModel.postStatus(msg) },
-        )
-      }
+        },
+      )
     }
 
     SarimSectionHeader(
@@ -712,141 +689,149 @@ fun ApprovalsScreen(
       .padding(SarimLayout.ScreenPadding),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
-    SarimEntryComposerCard(
-      badge = if (pending.isEmpty()) "APPROVAL QUEUE" else "${groups.size} PENDING",
-      title = if (pending.isEmpty()) "All Caught Up" else "Staff Approval Queue",
-      subtitle = if (pending.isEmpty()) "No staff requests waiting for review" else "Inspect requests before committing to shared books",
-      accent = if (pending.isEmpty()) palette.green else palette.amber,
-      icon = SolarIcons.FactCheck,
-    ) {
+    // Single wide Approvals Card
+    SarimCard(tonalAccent = if (pending.isEmpty()) palette.green else palette.amber) {
       if (pending.isEmpty()) {
-        SarimContextWell(accent = palette.green) {
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SarimChip("All caught up", palette.green)
-            Text("No staff requests waiting for approval.", color = palette.textMuted, fontSize = 13.sp)
-          }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          SarimChip("All caught up", palette.green)
+          Text("No staff requests waiting for approval.", color = palette.textMuted, fontSize = 13.sp)
         }
       } else {
-        SarimContextWell(label = "Filter & Bulk Actions") {
-          SarimTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            label = "",
-            placeholder = "Search by name, item or amount",
-            leadingIcon = SolarIcons.Search,
-            testTag = "approvals_search",
-          )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SarimChip("${groups.size}", palette.amber)
+            Text("waiting for approval", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+          }
+          Text("Tap any request to inspect details before committing to shared books.", color = palette.textMuted, fontSize = 12.sp)
+        }
 
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+        SarimTextField(
+          value = searchQuery,
+          onValueChange = { searchQuery = it },
+          label = "",
+          placeholder = "Search by name, item or amount",
+          leadingIcon = SolarIcons.Search,
+          testTag = "approvals_search",
+        )
+
+        // Type chips
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          categories.forEach { cat ->
+            val count = if (cat == "All") pending.size else pending.count { it.category.equals(cat, ignoreCase = true) }
+            if (cat == "All" || count > 0) {
+              FilterChip(
+                selected = selectedType == cat,
+                onClick = { selectedType = cat },
+                label = { Text("$cat ($count)") },
+                modifier = Modifier.minimumInteractiveComponentSize(),
+              )
+            }
+          }
+        }
+
+        // Person chips
+        if (people.size > 2) {
           Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            categories.forEach { cat ->
-              val count = if (cat == "All") pending.size else pending.count { it.category.equals(cat, ignoreCase = true) }
-              if (cat == "All" || count > 0) {
-                FilterChip(
-                  selected = selectedType == cat,
-                  onClick = { selectedType = cat },
-                  label = { Text("$cat ($count)") },
-                  modifier = Modifier.minimumInteractiveComponentSize(),
-                )
-              }
-            }
-          }
-
-          if (people.size > 2) {
-            Row(
-              modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-              people.forEach { person ->
-                FilterChip(
-                  selected = selectedPerson == person,
-                  onClick = { selectedPerson = person },
-                  label = { Text(person) },
-                  modifier = Modifier.minimumInteractiveComponentSize(),
-                )
-              }
-            }
-          }
-
-          if (groups.isNotEmpty()) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              SarimSecondaryButton(
-                text = "Approve all (${groups.size})",
-                icon = SolarIcons.Check,
-                modifier = Modifier.weight(1f),
-                onClick = {
-                  if (!state.isOnline) {
-                    viewModel.showDialog(AppDialogRequest("No Internet", "Approvals require an active internet connection so every device stays in sync.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-                    return@SarimSecondaryButton
-                  }
-                  val prompt = ApprovalGrouping.buildBulkPrompt(
-                    approve = true,
-                    groups = groups,
-                    storeNames = storeNames,
-                    hideMoney = state.hideMoneyFigures,
-                  )
-                  viewModel.showDialog(
-                    AppDialogRequest(
-                      title = prompt.title,
-                      body = prompt.body,
-                      tone = DialogTone.CONFIRM,
-                      confirmLabel = prompt.confirmLabel,
-                      onConfirm = {
-                        viewModel.launchSafely(
-                          errorTitle = "Approve All Failed",
-                          successMessage = "Approved ${prompt.members.size} record(s)",
-                        ) {
-                          viewModel.resolveApprovals(prompt.members, approved = true)
-                        }
-                      },
-                    )
-                  )
-                },
-              )
-              SarimDangerButton(
-                text = "Discard all (${groups.size})",
-                icon = SolarIcons.Close,
-                modifier = Modifier.weight(1f),
-                onClick = {
-                  if (!state.isOnline) {
-                    viewModel.showDialog(AppDialogRequest("No Internet", "Approvals require an active internet connection so every device stays in sync.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-                    return@SarimDangerButton
-                  }
-                  val prompt = ApprovalGrouping.buildBulkPrompt(
-                    approve = false,
-                    groups = groups,
-                    storeNames = storeNames,
-                    hideMoney = state.hideMoneyFigures,
-                  )
-                  viewModel.showDialog(
-                    AppDialogRequest(
-                      title = prompt.title,
-                      body = prompt.body,
-                      tone = DialogTone.PERMANENT,
-                      confirmLabel = prompt.confirmLabel,
-                      onConfirm = {
-                        viewModel.launchSafely(
-                          errorTitle = "Discard All Failed",
-                          successMessage = "Discarded ${prompt.members.size} record(s)",
-                        ) {
-                          viewModel.resolveApprovals(prompt.members, approved = false)
-                        }
-                      },
-                    )
-                  )
-                },
+            people.forEach { person ->
+              FilterChip(
+                selected = selectedPerson == person,
+                onClick = { selectedPerson = person },
+                label = { Text(person) },
+                modifier = Modifier.minimumInteractiveComponentSize(),
               )
             }
           }
         }
+
+        // Bulk buttons
+        if (groups.isNotEmpty()) {
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SarimSecondaryButton(
+              text = "Approve all (${groups.size})",
+              icon = SolarIcons.Check,
+              modifier = Modifier.weight(1f),
+              onClick = {
+                if (!state.isOnline) {
+                  viewModel.showDialog(AppDialogRequest("No Internet", "Approvals require an active internet connection so every device stays in sync.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                  return@SarimSecondaryButton
+                }
+                val prompt = ApprovalGrouping.buildBulkPrompt(
+                  approve = true,
+                  groups = groups,
+                  storeNames = storeNames,
+                  hideMoney = state.hideMoneyFigures,
+                )
+                viewModel.showDialog(
+                  AppDialogRequest(
+                    title = prompt.title,
+                    body = prompt.body,
+                    tone = DialogTone.CONFIRM,
+                    confirmLabel = prompt.confirmLabel,
+                    onConfirm = {
+                      viewModel.launchSafely(
+                        errorTitle = "Approve All Failed",
+                        successMessage = "Approved ${prompt.members.size} record(s)",
+                      ) {
+                        viewModel.resolveApprovals(prompt.members, approved = true)
+                      }
+                    },
+                  )
+                )
+              },
+            )
+            SarimDangerButton(
+              text = "Discard all (${groups.size})",
+              icon = SolarIcons.Close,
+              modifier = Modifier.weight(1f),
+              onClick = {
+                if (!state.isOnline) {
+                  viewModel.showDialog(AppDialogRequest("No Internet", "Approvals require an active internet connection so every device stays in sync.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                  return@SarimDangerButton
+                }
+                val prompt = ApprovalGrouping.buildBulkPrompt(
+                  approve = false,
+                  groups = groups,
+                  storeNames = storeNames,
+                  hideMoney = state.hideMoneyFigures,
+                )
+                viewModel.showDialog(
+                  AppDialogRequest(
+                    title = prompt.title,
+                    body = prompt.body,
+                    tone = DialogTone.PERMANENT,
+                    confirmLabel = prompt.confirmLabel,
+                    onConfirm = {
+                      viewModel.launchSafely(
+                        errorTitle = "Discard All Failed",
+                        successMessage = "Discarded ${prompt.members.size} record(s)",
+                      ) {
+                        viewModel.resolveApprovals(prompt.members, approved = false)
+                      }
+                    },
+                  )
+                )
+              },
+            )
+          }
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
         if (buckets.isEmpty()) {
           Text("No matches. Nothing matches your search or filter.", color = palette.textMuted, fontSize = 12.5.sp)
         } else {
           buckets.forEachIndexed { bucketIdx, bucket ->
-            if (bucketIdx > 0) Spacer(Modifier.height(4.dp))
+            if (bucketIdx > 0) {
+              HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            }
             Row(
               modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
               horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -860,102 +845,94 @@ fun ApprovalsScreen(
                 fontWeight = FontWeight.Medium,
               )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              bucket.rows.forEach { row ->
-                key(row.group.id) {
-                  val ticketBorderColor = if (row.actionBadge == "Delete") palette.red.copy(alpha = 0.35f) else palette.border.copy(alpha = 0.85f)
-                  Surface(
+            bucket.rows.forEachIndexed { idx, row ->
+              if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+              key(row.group.id) {
+                Column(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { inspectedGroup = row.group }
+                    .padding(vertical = 6.dp, horizontal = 2.dp),
+                  verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  Row(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(13.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(0.8.dp, ticketBorderColor),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                   ) {
-                    Column(
-                      modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { inspectedGroup = row.group }
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                      verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                      Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                      ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(row.title, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
-                            if (row.actionBadge.isNotEmpty()) {
-                              SarimChip(row.actionBadge, if (row.actionBadge == "Delete") palette.red else palette.cyan)
-                            }
-                          }
-                          if (row.subtitle.isNotBlank()) {
-                            Text(row.subtitle, color = palette.textMuted, fontSize = 11.5.sp)
-                          }
-                          if (row.byline.isNotBlank()) {
-                            Text(row.byline, color = palette.textMuted.copy(alpha = 0.8f), fontSize = 10.5.sp)
-                          }
-                        }
-                        if (row.amountText.isNotBlank()) {
-                          val amtColor = when {
-                            row.isMoneyIn -> palette.green
-                            row.isCredit -> palette.amber
-                            else -> palette.textPrimary
-                          }
-                          Text(
-                            row.amountText,
-                            color = amtColor,
-                            style = TabularNumberStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.ExtraBold),
-                          )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(row.title, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        if (row.actionBadge.isNotEmpty()) {
+                          SarimChip(row.actionBadge, if (row.actionBadge == "Delete") palette.red else palette.cyan)
                         }
                       }
-                      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SarimSecondaryButton(
-                          text = "Approve",
-                          icon = SolarIcons.Check,
-                          modifier = Modifier.weight(1f),
-                          onClick = {
-                            if (!state.isOnline) {
-                              viewModel.showDialog(AppDialogRequest("No Internet", "Approvals require an active internet connection so every device stays in sync.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-                              return@SarimSecondaryButton
-                            }
-                            viewModel.launchSafely(
-                              errorTitle = "Approval Failed",
-                              successMessage = "Approved",
-                            ) {
-                              viewModel.resolveApprovals(row.group.members, approved = true)
-                            }
-                          },
-                        )
-                        SarimDangerButton(
-                          text = "Discard",
-                          icon = SolarIcons.Close,
-                          modifier = Modifier.weight(1f),
-                          onClick = {
-                            if (!state.isOnline) {
-                              viewModel.showDialog(AppDialogRequest("No Internet", "Approvals require an active internet connection so every device stays in sync.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-                              return@SarimDangerButton
-                            }
-                            viewModel.showDialog(
-                              AppDialogRequest(
-                                title = "Discard Request?",
-                                body = "Discard ${row.title} (${row.subtitle}) from ${row.submitter}?",
-                                tone = DialogTone.PERMANENT,
-                                confirmLabel = "Discard",
-                                onConfirm = {
-                                  viewModel.launchSafely(
-                                    errorTitle = "Discard Failed",
-                                    successMessage = "Discarded by admin",
-                                  ) {
-                                    viewModel.resolveApprovals(row.group.members, approved = false)
-                                  }
-                                },
-                              )
-                            )
-                          },
-                        )
+                      if (row.subtitle.isNotBlank()) {
+                        Text(row.subtitle, color = palette.textMuted, fontSize = 12.sp)
+                      }
+                      if (row.byline.isNotBlank()) {
+                        Text(row.byline, color = palette.textMuted.copy(alpha = 0.8f), fontSize = 11.sp)
                       }
                     }
+                    if (row.amountText.isNotBlank()) {
+                      val amtColor = when {
+                        row.isMoneyIn -> palette.green
+                        row.isCredit -> palette.amber
+                        else -> palette.textPrimary
+                      }
+                      Text(
+                        row.amountText,
+                        color = amtColor,
+                        style = TabularNumberStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                      )
+                    }
+                  }
+                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SarimSecondaryButton(
+                      text = "Approve",
+                      icon = SolarIcons.Check,
+                      modifier = Modifier.weight(1f),
+                      onClick = {
+                        if (!state.isOnline) {
+                          viewModel.showDialog(AppDialogRequest("No Internet", "Approvals require an active internet connection so every device stays in sync.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                          return@SarimSecondaryButton
+                        }
+                        viewModel.launchSafely(
+                          errorTitle = "Approval Failed",
+                          successMessage = "Approved",
+                        ) {
+                          viewModel.resolveApprovals(row.group.members, approved = true)
+                        }
+                      },
+                    )
+                    SarimDangerButton(
+                      text = "Discard",
+                      icon = SolarIcons.Close,
+                      modifier = Modifier.weight(1f),
+                      onClick = {
+                        if (!state.isOnline) {
+                          viewModel.showDialog(AppDialogRequest("No Internet", "Approvals require an active internet connection so every device stays in sync.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                          return@SarimDangerButton
+                        }
+                        viewModel.showDialog(
+                          AppDialogRequest(
+                            title = "Discard Request?",
+                            body = "Discard ${row.title} (${row.subtitle}) from ${row.submitter}?",
+                            tone = DialogTone.PERMANENT,
+                            confirmLabel = "Discard",
+                            onConfirm = {
+                              viewModel.launchSafely(
+                                errorTitle = "Discard Failed",
+                                successMessage = "Discarded by admin",
+                              ) {
+                                viewModel.resolveApprovals(row.group.members, approved = false)
+                              }
+                            },
+                          )
+                        )
+                      },
+                    )
                   }
                 }
               }

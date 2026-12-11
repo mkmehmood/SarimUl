@@ -41,7 +41,6 @@ import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.SarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.contrastInkOn
-import com.example.ui.theme.readableOn
 import com.example.util.SarimFormat
 
 /**
@@ -101,29 +100,22 @@ fun balanceAfterToneColor(tone: BalanceAfterTone): Color {
   }
 }
 
-/** Recessed bottom balance band inside a detached ticket entry card. */
+/** Web `balanceAfterHtml`: a hairline-topped "Balance after ··· amount" strip. */
 @Composable
 fun BalanceAfterStrip(text: String, tone: BalanceAfterTone, label: String = "Balance after", modifier: Modifier = Modifier) {
   val palette = LocalSarimPalette.current
-  val scheme = MaterialTheme.colorScheme
-  val toneColor = balanceAfterToneColor(tone)
-  val bg = lerp(scheme.surfaceContainerLow, toneColor, if (palette.isDark) 0.07f else 0.04f)
-  Surface(
-    modifier = modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(8.dp),
-    color = bg,
-    border = BorderStroke(0.7.dp, lerp(palette.border, toneColor, 0.25f)),
-  ) {
+  Column(modifier.fillMaxWidth().padding(top = 3.dp)) {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border))
     Row(
-      Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+      Modifier.fillMaxWidth().padding(top = 4.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text(label.uppercase(), color = palette.textMuted, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, maxLines = 1)
+      Text(label, color = palette.textMuted, fontSize = 11.sp, maxLines = 1)
       Text(
         text,
-        color = toneColor.readableOn(bg),
-        style = TabularNumberStyle.copy(fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold),
+        color = balanceAfterToneColor(tone),
+        style = TabularNumberStyle.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Bold),
         maxLines = 1,
       )
     }
@@ -439,26 +431,24 @@ private fun <T> buildLedger(records: List<HistoryRecordDisplay<T>>): List<YearGr
 
 private fun entriesWord(n: Int) = if (n == 1) "1 entry" else "$n entries"
 
-/** Architectural group rail for Year / Month accordions. */
+/** Web `.cm-month-head`: name, entry pill badge, optional sums line, expressive chevron. */
 @Composable
 private fun LedgerGroupHeader(name: String, count: String, sum: String, open: Boolean, onToggle: () -> Unit) {
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
   val headerBg by animateColorAsState(
-    targetValue = if (open) lerp(scheme.surfaceContainerHigh, palette.green, if (palette.isDark) 0.12f else 0.07f) else scheme.surfaceContainer,
+    targetValue = if (open) lerp(scheme.surfaceContainerHigh, palette.green, 0.10f) else scheme.surfaceContainerLow,
     label = "ledgerGroupBg",
   )
-  val borderColor = if (open) lerp(palette.border, palette.green, 0.35f) else palette.border.copy(alpha = 0.7f)
   val source = remember { MutableInteractionSource() }
-  val (scale, corner) = rememberExpressivePress(source, restCorner = 12.dp, pressedCorner = 9.dp, pressedScale = 0.985f)
+  val (scale, corner) = rememberExpressivePress(source, restCorner = 12.dp, pressedCorner = 8.dp, pressedScale = 0.985f)
   val shape = RoundedCornerShape(corner)
   Surface(
     shape = shape,
     color = headerBg,
-    border = BorderStroke(0.8.dp, borderColor),
     modifier = Modifier
       .fillMaxWidth()
-      .defaultMinSize(minHeight = 48.dp)
+      .defaultMinSize(minHeight = 52.dp)
       .graphicsLayer { scaleX = scale; scaleY = scale }
       .clip(shape)
       .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onToggle),
@@ -466,17 +456,17 @@ private fun LedgerGroupHeader(name: String, count: String, sum: String, open: Bo
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 10.dp, vertical = 7.dp),
+        .padding(horizontal = 12.dp, vertical = 8.dp),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          Text(name, color = palette.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold)
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(name, color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
           HistoryStatusBadge(count, if (open) palette.green else palette.textMuted)
         }
         if (sum.isNotBlank()) {
-          Text(sum, color = palette.textMuted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+          Text(sum, color = palette.textMuted, fontSize = 11.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
       }
       HistoryChevron(open = open)
@@ -582,101 +572,101 @@ fun <T> AccordionHistoryList(
                   val firstEpoch = d.items.first().dateEpoch
                   val scheme = MaterialTheme.colorScheme
                   val daySource = remember { MutableInteractionSource() }
-                  val (dayScale, dayCorner) = rememberExpressivePress(daySource, restCorner = 12.dp, pressedCorner = 9.dp, pressedScale = 0.985f)
-                  val isToday = d.key == today
-                  val dayHeaderBg by animateColorAsState(
-                    if (dOpen) lerp(scheme.surfaceContainerHigh, palette.green, if (palette.isDark) 0.10f else 0.06f) else scheme.surfaceContainerLow,
+                  val (dayScale, dayCorner) = rememberExpressivePress(daySource, restCorner = 12.dp, pressedCorner = 8.dp, pressedScale = 0.985f)
+                  val daySurfaceColor by animateColorAsState(
+                    if (dOpen) scheme.surfaceContainer else scheme.surfaceContainerLow,
                     label = "daySurface",
                   )
-                  val dayBorder = if (isToday || dOpen) lerp(palette.border, palette.green, 0.30f) else palette.border.copy(alpha = 0.65f)
-                  val dayAction = actions?.onDayAction
-                  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    // Compact Day Header Rail
-                    Surface(
-                      shape = RoundedCornerShape(dayCorner),
-                      color = dayHeaderBg,
-                      border = BorderStroke(0.8.dp, dayBorder),
-                      modifier = Modifier.graphicsLayer { scaleX = dayScale; scaleY = dayScale },
-                    ) {
+                  val isToday = d.key == today
+                  Surface(
+                    shape = RoundedCornerShape(dayCorner),
+                    color = daySurfaceColor,
+                    modifier = Modifier.graphicsLayer { scaleX = dayScale; scaleY = dayScale },
+                  ) {
+                    Column {
                       Row(
                         modifier = Modifier
                           .fillMaxWidth()
-                          .defaultMinSize(minHeight = 48.dp)
+                          .defaultMinSize(minHeight = 52.dp)
                           .clickable(interactionSource = daySource, indication = LocalIndication.current) { openState[dKey] = !dOpen }
-                          .padding(horizontal = 8.dp, vertical = 6.dp),
+                          .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                       ) {
                         Surface(
-                          shape = RoundedCornerShape(9.dp),
+                          shape = RoundedCornerShape(12.dp),
                           color = if (isToday) lerp(scheme.surfaceContainerHighest, palette.green, 0.24f) else scheme.surfaceContainerHighest,
-                          border = BorderStroke(0.8.dp, if (isToday) palette.green.copy(alpha = 0.45f) else palette.border.copy(alpha = 0.50f)),
-                          modifier = Modifier.width(36.dp).defaultMinSize(minHeight = 36.dp),
+                          modifier = Modifier.width(42.dp).defaultMinSize(minHeight = 44.dp),
                         ) {
                           Column(
-                            modifier = Modifier.padding(vertical = 2.dp),
+                            modifier = Modifier.padding(vertical = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                           ) {
                             Text(
                               if (d.key == UNDATED) "--" else SarimFormat.formatDayNumber(firstEpoch),
                               color = if (isToday) palette.green else palette.textPrimary,
-                              style = TabularNumberStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.ExtraBold),
+                              style = TabularNumberStyle.copy(fontSize = 16.5.sp, fontWeight = FontWeight.ExtraBold),
                             )
                             if (d.key != UNDATED) {
                               Text(
                                 SarimFormat.formatWeekday(firstEpoch),
                                 color = if (isToday) palette.green else palette.textMuted,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
                               )
                             }
                           }
                         }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                          Text(entriesWord(d.items.size), color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                          Text(entriesWord(d.items.size), color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                           val sum = daySummary(d.items)
                           if (sum.isNotBlank()) {
-                            Text(sum, color = palette.textMuted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                          }
-                        }
-                        if (dayAction != null && dOpen) {
-                          Surface(
-                            shape = RoundedCornerShape(50),
-                            color = lerp(scheme.surfaceContainerHighest, palette.cyan, 0.18f),
-                            border = BorderStroke(0.8.dp, palette.cyan.copy(alpha = 0.4f)),
-                            modifier = Modifier
-                              .defaultMinSize(minHeight = 48.dp)
-                              .clip(RoundedCornerShape(50))
-                              .clickable { dayAction(d.items.map { it.item }) },
-                          ) {
-                            Row(
-                              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                              verticalAlignment = Alignment.CenterVertically,
-                              horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                              Icon(SolarIcons.Share, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(14.dp))
-                              Text(actions?.dayActionLabel ?: "Invoice", color = palette.cyan, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                            }
+                            Text(sum, color = palette.textMuted, fontSize = 11.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                           }
                         }
                         if (!expandAll) HistoryChevron(open = dOpen)
                       }
-                    }
-
-                    // Compact Detached Ticket Entry Cards
-                    AnimatedVisibility(visible = dOpen) {
-                      Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                      ) {
-                        val seenRowKeys = HashSet<Any>(d.items.size)
-                        d.items.forEachIndexed { idx, rec ->
-                          val rawKey = itemKey?.invoke(rec.item)?.takeIf { it.isNotBlank() }
-                          val rowKey: Any = if (rawKey != null && seenRowKeys.add(rawKey)) rawKey else "${rawKey ?: "row"}#$idx"
-                          key(rowKey) {
-                            LedgerRow(rec, idx) {
-                              if (onItemClick != null) onItemClick(rec) else sheetRec = rec
+                      AnimatedVisibility(visible = dOpen) {
+                        Column {
+                          HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.4f))
+                          Column(
+                            modifier = Modifier.fillMaxWidth(),
+                          ) {
+                            val seenRowKeys = HashSet<Any>(d.items.size)
+                            d.items.forEachIndexed { idx, rec ->
+                              if (idx > 0) {
+                                HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.35f))
+                              }
+                              val rawKey = itemKey?.invoke(rec.item)?.takeIf { it.isNotBlank() }
+                              val rowKey: Any = if (rawKey != null && seenRowKeys.add(rawKey)) rawKey else "${rawKey ?: "row"}#$idx"
+                              key(rowKey) {
+                                LedgerRow(rec, idx) {
+                                  if (onItemClick != null) onItemClick(rec) else sheetRec = rec
+                                }
+                              }
+                            }
+                            val dayAction = actions?.onDayAction
+                            if (dayAction != null) {
+                              Row(modifier = Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.End) {
+                                Surface(
+                                  shape = RoundedCornerShape(50),
+                                  color = lerp(scheme.surfaceContainerHigh, palette.cyan, 0.16f),
+                                  modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { dayAction(d.items.map { it.item }) },
+                                ) {
+                                  Row(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                  ) {
+                                    Icon(SolarIcons.Share, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(16.dp))
+                                    Text(actions?.dayActionLabel ?: "Invoice", color = palette.cyan, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                  }
+                                }
+                              }
                             }
                           }
                         }
@@ -814,7 +804,7 @@ fun SarimRecordBottomSheet(
   val resolved = historyToneOf(amountColor, tone)
   val toneColor = historyToneColor(resolved, palette)
   val (g1, g2) = sheetToneGradient(resolved, palette)
-  val sheetShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+  val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
   val borderLine = lerp(palette.textPrimary.copy(alpha = 0.14f), toneColor, 0.28f)
   val maxSheetHeight = windowHeightDp() * 0.88f
   val hasActions = onEdit != null || onDelete != null ||
@@ -845,30 +835,30 @@ fun SarimRecordBottomSheet(
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(top = 8.dp, bottom = 6.dp),
+          .padding(top = 10.dp, bottom = 10.dp),
         contentAlignment = Alignment.Center,
       ) {
         Box(
           modifier = Modifier
-            .width(38.dp)
-            .height(4.dp)
+            .width(44.dp)
+            .height(4.5.dp)
             .clip(RoundedCornerShape(50))
             .background(lerp(scheme.outlineVariant, toneColor, 0.45f)),
         )
       }
 
-      // Compact glass header
+      // Glass header: gradient tone glyph + title/subtitle + tabular hero amount
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 14.dp),
+          .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         Box(
           modifier = Modifier
-            .size(34.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .size(42.dp)
+            .clip(RoundedCornerShape(13.dp))
             .background(Brush.linearGradient(listOf(g1, g2))),
           contentAlignment = Alignment.Center,
         ) {
@@ -876,15 +866,15 @@ fun SarimRecordBottomSheet(
             imageVector = sheetToneIcon(resolved),
             contentDescription = null,
             tint = contrastInkOn(lerp(g1, g2, 0.5f)),
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(22.dp),
           )
         }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           Text(
             text = title,
             color = palette.textPrimary,
-            fontSize = 16.5.sp,
-            lineHeight = 20.sp,
+            fontSize = 18.5.sp,
+            lineHeight = 23.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -893,17 +883,17 @@ fun SarimRecordBottomSheet(
             Text(
               text = subtitle,
               color = palette.textMuted,
-              fontSize = 11.5.sp,
+              fontSize = 12.5.sp,
               maxLines = 2,
               overflow = TextOverflow.Ellipsis,
             )
           }
         }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
           Text(
             text = amountText,
             color = amountColor,
-            style = TabularNumberStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold),
+            style = TabularNumberStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold),
             maxLines = 1,
           )
           if (badgeText.isNotBlank()) {
@@ -918,71 +908,30 @@ fun SarimRecordBottomSheet(
           .weight(1f, fill = false)
           .verticalScroll(rememberScrollState())
           .padding(
-            start = 14.dp,
-            end = 14.dp,
-            top = 10.dp,
-            bottom = if (hasActions) 10.dp else 14.dp,
+            start = 20.dp,
+            end = 20.dp,
+            top = 16.dp,
+            bottom = if (hasActions) 16.dp else 20.dp,
           ),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         if (metrics.isNotEmpty()) {
           Surface(
-            shape = RoundedCornerShape(13.dp),
+            shape = RoundedCornerShape(22.dp),
             color = lerp(scheme.surfaceContainerHigh, toneColor, if (palette.isDark) 0.06f else 0.04f),
-            border = BorderStroke(0.8.dp, lerp(palette.border, toneColor, 0.25f)),
+            border = BorderStroke(1.dp, palette.textPrimary.copy(alpha = 0.10f)),
             modifier = Modifier.fillMaxWidth(),
           ) {
-            Column(
-              modifier = Modifier.padding(7.dp),
-              verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-              val pairs = metrics.chunked(2)
-              pairs.forEach { rowMetrics ->
-                Row(
-                  modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                  rowMetrics.forEach { (label, value) ->
-                    Surface(
-                      modifier = Modifier.weight(1f),
-                      shape = RoundedCornerShape(9.dp),
-                      color = scheme.surfaceContainerLow,
-                      border = BorderStroke(0.7.dp, palette.border.copy(alpha = 0.60f)),
-                    ) {
-                      Column(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                        verticalArrangement = Arrangement.spacedBy(1.dp),
-                      ) {
-                        Text(
-                          text = label.uppercase(),
-                          color = palette.textMuted,
-                          fontSize = 9.5.sp,
-                          fontWeight = FontWeight.Bold,
-                          letterSpacing = 0.45.sp,
-                          maxLines = 1,
-                          overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                          text = value,
-                          color = palette.textPrimary,
-                          style = TabularNumberStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold),
-                          maxLines = 2,
-                          overflow = TextOverflow.Ellipsis,
-                        )
-                      }
-                    }
-                  }
-                  if (rowMetrics.size == 1) {
-                    Spacer(Modifier.weight(1f))
-                  }
-                }
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+              metrics.forEachIndexed { idx, (label, value) ->
+                HistoryKeyValueRow(label, value, showDivider = idx > 0)
               }
             }
           }
         }
 
         if (extraContent != null) {
-          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             extraContent()
           }
         }
@@ -1003,7 +952,7 @@ fun SarimRecordBottomSheet(
               )
             }
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 20.dp, vertical = 14.dp),
         ) {
           val hasExtra = onExtraAction != null && extraActionLabel != null
           Row(
@@ -1046,143 +995,76 @@ fun SarimRecordBottomSheet(
   }
 }
 
-/**
- * Detached Architectural Ticket Entry Card: squircle monogram seal, bold title + chip,
- * right-aligned tabular hero value, clean micro-metadata pills, and recessed balance-after band.
- */
-@OptIn(ExperimentalLayoutApi::class)
+/** Web `.hl-row`: expressive tonal transaction card with leading accent bar, dot, title, badge, subtitle, and amount. */
 @Composable
 fun <T> LedgerRow(rec: HistoryRecordDisplay<T>, index: Int, onClick: () -> Unit) {
   val palette = LocalSarimPalette.current
-  val scheme = MaterialTheme.colorScheme
   val tone = historyToneOf(rec.amountColor, rec.tone)
   val toneColor = historyToneColor(tone, palette)
   val source = remember { MutableInteractionSource() }
-  val (scale, corner) = rememberExpressivePress(source, restCorner = 13.dp, pressedCorner = 10.dp, pressedScale = 0.985f)
-  val cardShape = RoundedCornerShape(corner)
-  val cardBg = lerp(scheme.surfaceContainer, toneColor, if (palette.isDark) 0.045f else 0.025f)
-  val cardBorder = lerp(palette.border.copy(alpha = 0.72f), toneColor, 0.28f)
-
-  Surface(
-    shape = cardShape,
-    color = cardBg,
-    border = BorderStroke(0.8.dp, cardBorder),
+  Column(
     modifier = Modifier
       .fillMaxWidth()
-      .graphicsLayer { scaleX = scale; scaleY = scale }
-      .clip(cardShape)
+      .defaultMinSize(minHeight = 52.dp)
+      .historyToneBackground(
+        tone = tone,
+        color = toneColor,
+        base = palette.textPrimary,
+        stripeColor = if (rec.showStripe) palette.amber.copy(alpha = 0.10f) else null,
+        dotColor = if (rec.showDots) palette.purple.copy(alpha = 0.16f) else null,
+      )
       .testTag("history_row_$index")
-      .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick),
+      .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick)
+      .padding(horizontal = 10.dp, vertical = 10.dp),
   ) {
-    Column(
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Box(
       modifier = Modifier
-        .fillMaxWidth()
-        .defaultMinSize(minHeight = 48.dp)
-        .historyToneBackground(
-          tone = tone,
-          color = toneColor,
-          base = palette.textPrimary,
-          stripeColor = if (rec.showStripe) palette.amber.copy(alpha = 0.10f) else null,
-          dotColor = if (rec.showDots) palette.purple.copy(alpha = 0.16f) else null,
-        )
-        .padding(horizontal = 10.dp, vertical = 7.dp),
-      verticalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        // Compact Monogram Seal Tile
-        val sealBg = lerp(scheme.surfaceContainerHighest, rec.amountColor, if (palette.isDark) 0.22f else 0.14f)
-        Box(
-          modifier = Modifier
-            .size(30.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .background(sealBg)
-            .border(0.8.dp, rec.amountColor.copy(alpha = 0.35f), RoundedCornerShape(9.dp)),
-          contentAlignment = Alignment.Center,
-        ) {
-          val initials = remember(rec.title) { SarimFormat.initials(rec.title).take(2) }
-          Text(
-            text = initials.ifBlank { "•" },
-            color = rec.amountColor.readableOn(sealBg),
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.ExtraBold,
-          )
-        }
-
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(
-              rec.title,
-              color = palette.textPrimary,
-              fontSize = 13.5.sp,
-              fontWeight = FontWeight.Bold,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.weight(1f, fill = false),
-            )
-            if (rec.chipText.isNotBlank()) HistoryStatusBadge(rec.chipText, rec.chipColor ?: rec.amountColor)
-          }
-          if (rec.subtitle.isNotBlank()) {
-            val parts = remember(rec.subtitle) {
-              rec.subtitle.split(" · ").map { it.trim() }.filter { it.isNotEmpty() }
-            }
-            if (parts.size in 2..3 && parts.all { it.length <= 26 }) {
-              FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-              ) {
-                parts.forEach { part ->
-                  Surface(
-                    shape = RoundedCornerShape(5.dp),
-                    color = scheme.surfaceContainerHigh,
-                    border = BorderStroke(0.6.dp, palette.border.copy(alpha = 0.55f)),
-                  ) {
-                    Text(
-                      text = part,
-                      color = palette.textMuted,
-                      fontSize = 10.sp,
-                      fontWeight = FontWeight.Medium,
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis,
-                      modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                    )
-                  }
-                }
-              }
-            } else {
-              Text(
-                rec.subtitle,
-                color = palette.textMuted,
-                fontSize = 11.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-          }
-          RecordBadgeRow(rec.badges)
-        }
-
+        .width(3.dp)
+        .height(26.dp)
+        .clip(RoundedCornerShape(50))
+        .background(toneColor.copy(alpha = 0.85f)),
+    )
+    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(rec.amountColor))
         Text(
-          rec.amountText,
-          color = rec.amountColor.readableOn(cardBg),
-          style = TabularNumberStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.ExtraBold),
+          rec.title,
+          color = palette.textPrimary,
+          fontSize = 14.sp,
+          fontWeight = FontWeight.SemiBold,
           maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f, fill = false),
         )
+        if (rec.chipText.isNotBlank()) HistoryStatusBadge(rec.chipText, rec.chipColor ?: rec.amountColor)
       }
-
-      if (rec.balanceAfterText.isNotBlank()) {
-        BalanceAfterStrip(
-          rec.balanceAfterText,
-          rec.balanceAfterTone,
-          rec.balanceAfterLabel,
-        )
+      if (rec.subtitle.isNotBlank()) {
+        Text(rec.subtitle, color = palette.textMuted, fontSize = 11.8.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
       }
-      rec.footer?.let { f ->
-        Box(modifier = Modifier.fillMaxWidth()) { f() }
-      }
+      RecordBadgeRow(rec.badges)
     }
+    Text(
+      rec.amountText,
+      color = rec.amountColor,
+      style = TabularNumberStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Bold),
+      maxLines = 1,
+    )
+  }
+  if (rec.balanceAfterText.isNotBlank()) {
+    BalanceAfterStrip(
+      rec.balanceAfterText,
+      rec.balanceAfterTone,
+      rec.balanceAfterLabel,
+      Modifier.padding(start = 11.dp, top = 4.dp),
+    )
+  }
+  rec.footer?.let { f ->
+    Box(Modifier.padding(start = 11.dp, top = 6.dp)) { f() }
+  }
   }
 }
