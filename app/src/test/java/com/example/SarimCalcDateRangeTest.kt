@@ -30,12 +30,19 @@ class SarimCalcDateRangeTest {
   )
 
   @Test
-  fun fromDateEqualToAutomaticStartStillCarriesOverEarlierReturns() {
-    val auto = SarimLinkEngine.getCalcCycleSelection("RepX", sales, emptyList(), null, today)
-    val sameDay = SarimLinkEngine.getCalcCycleSelection("RepX", sales, emptyList(), auto.effectiveFromEpoch, today)
-    assertEquals(auto.pendingReturns.map { it.id }, sameDay.pendingReturns.map { it.id })
-    assertTrue(sameDay.pendingReturns.any { it.id == "r0" })
-    assertEquals(60.0, sameDay.totalSoldKg, 0.001)
+  fun withoutAManualFromTheCycleIsOnlyTheMonthOfTheToDate() {
+    val c = SarimLinkEngine.getCalcCycleSelection("RepX", sales, emptyList(), null, today)
+    val monthStart = SarimFormat.startOfDay(today).let { java.util.Calendar.getInstance().apply { timeInMillis = it; set(java.util.Calendar.DAY_OF_MONTH, 1) }.timeInMillis }
+    assertTrue(c.selectedDeliveries.all { it.dateEpoch >= monthStart })
+    assertTrue(c.pendingReturns.all { it.dateEpoch >= monthStart })
+    assertEquals(SarimFormat.dateInput(monthStart), SarimFormat.dateInput(c.effectiveFromEpoch))
+  }
+
+  @Test
+  fun unpaidCreditSalesWithAStaleSettlementLinkStillJoinTheWindow() {
+    val stale = delivery("s1", 3, 35.0).copy(usedInCalcId = "old-calc")
+    val c = SarimLinkEngine.getCalcCycleSelection("RepX", listOf(stale), emptyList(), today - 5 * day, today)
+    assertEquals(listOf("s1"), c.selectedDeliveries.map { it.id })
   }
 
   @Test
@@ -65,8 +72,28 @@ class SarimCalcDateRangeTest {
       sale("b", "Noman", 10, 35.0), // saved before a rename
       sale("c", "Noman Shah", 1, 42.0),
     )
-    val c = SarimLinkEngine.getCalcCycleSelection("Noman Shah", rows, emptyList(), null, today)
+    val c = SarimLinkEngine.getCalcCycleSelection("Noman Shah", rows, emptyList(), today - 30 * day, today)
     assertEquals(listOf("a", "b", "c"), c.selectedDeliveries.map { it.id })
     assertEquals(117.0, c.totalSoldKg, 0.001)
+  }
+
+  @Test
+  fun repCreditSalesInsideTheWindowAreSelectedAndConvertedCashRowsStayCountedOnEdit() {
+    fun repSale(id: String, daysAgo: Int, pay: String, calc: String? = null) = SaleTransactionEntity(
+      id = id, dateEpoch = today - daysAgo * day, mode = "SALE", customerId = "c1", customerName = "Shop",
+      repName = "RepX", isRepSale = true, quantityKg = 10.0, pricePerKg = 400.0, totalValue = 4000.0,
+      paymentType = pay, usedInCalcId = calc,
+    )
+    val rows = listOf(
+      delivery("d2", 5, 20.0),
+      repSale("in", 4, "CREDIT"),
+      repSale("out", 1, "CREDIT"), // after the To date, must stay credit
+    )
+    val c = SarimLinkEngine.getCalcCycleSelection("RepX", rows, emptyList(), today - 5 * day, today - 3 * day)
+    assertEquals(listOf("in"), c.pendingRepSales.map { it.id })
+
+    val converted = repSale("in", 4, "CASH", "calc1")
+    assertTrue(SarimLinkEngine.isRepReconciledCashSale(converted))
+    assertTrue(!SarimLinkEngine.isRepReconciledCashSale(repSale("plain", 4, "CASH")))
   }
 }

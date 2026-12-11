@@ -1083,6 +1083,8 @@ class SarimRecycleRestoreEngine(
       } else if (sale.isRepSale && sale.id in linkedRepSalesIds) {
         val markPaid = SarimLinkEngine.isRepCreditSale(sale)
         val relinked = sale.copy(
+          paymentType = if (markPaid) "CASH" else sale.paymentType,
+          amountReceived = if (markPaid) sale.totalValue else sale.amountReceived,
           usedInCalcId = s.id,
           creditReceived = if (markPaid) true else sale.creditReceived,
           creditReceivedDate = if (markPaid) (sale.creditReceivedDate ?: settleDate) else sale.creditReceivedDate,
