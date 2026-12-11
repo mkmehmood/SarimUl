@@ -232,7 +232,7 @@ object SarimLayout {
   /** The one gap between consecutive cards, sections and history groups, on every screen. */
   val CardGap = 10.dp
   val SectionGap = CardGap
-  val CardCorner = 14.dp
+  val CardCorner = 18.dp
   val CardHorizontalPadding = 12.dp
 }
 
@@ -254,16 +254,18 @@ fun SarimCard(
   borderColor: Color? = null,
   containerColor: Color? = null,
   tonalAccent: Color? = null,
-  contentPadding: Dp = 12.dp,
+  contentPadding: Dp = 14.dp,
   content: @Composable ColumnScope.() -> Unit,
 ) {
+  val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
-  val resolvedColor = containerColor ?: sarimTonalSurface(scheme.surfaceContainer, tonalAccent, 0.10f)
+  val resolvedColor = containerColor ?: sarimTonalSurface(scheme.surfaceContainer, tonalAccent, if (palette.isDark) 0.08f else 0.05f)
+  val resolvedBorder = borderColor ?: lerp(palette.border.copy(alpha = 0.72f), tonalAccent ?: palette.border, 0.24f)
   Surface(
     modifier = modifier.fillMaxWidth(),
     shape = RoundedCornerShape(SarimLayout.CardCorner),
     color = resolvedColor,
-    border = borderColor?.let { BorderStroke(1.5.dp, it) },
+    border = BorderStroke(1.dp, resolvedBorder),
     tonalElevation = 0.dp,
   ) {
     Column(
@@ -977,36 +979,44 @@ fun SarimStatTile(
   subText: String? = null,
 ) {
   val palette = LocalSarimPalette.current
-  val barColor = accentColor ?: palette.border
-  Row(
-    modifier = modifier
-      .padding(vertical = 4.dp, horizontal = 2.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalAlignment = Alignment.CenterVertically,
+  val scheme = MaterialTheme.colorScheme
+  val accent = accentColor ?: palette.border
+  val tileBg = if (accentColor != null) {
+    lerp(scheme.surfaceContainerHigh, accent, if (palette.isDark) 0.09f else 0.05f)
+  } else {
+    scheme.surfaceContainerLow
+  }
+  val tileBorder = lerp(palette.border.copy(alpha = 0.65f), accent, if (accentColor != null) 0.30f else 0f)
+  Surface(
+    modifier = modifier,
+    shape = RoundedCornerShape(14.dp),
+    color = tileBg,
+    border = BorderStroke(1.dp, tileBorder),
   ) {
-    Box(
-      modifier = Modifier
-        .width(3.dp)
-        .height(if (subText.isNullOrBlank()) 34.dp else 46.dp)
-        .clip(RoundedCornerShape(50))
-        .background(barColor.copy(alpha = 0.8f)),
-    )
     Column(
-      modifier = Modifier.weight(1f),
-      verticalArrangement = Arrangement.spacedBy(2.dp),
+      modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+      verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-      Text(
-        text = label.uppercase(),
-        color = palette.textMuted,
-        fontSize = 10.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.7.sp,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+      ) {
+        if (accentColor != null) {
+          Box(Modifier.size(6.dp).clip(CircleShape).background(accent))
+        }
+        Text(
+          text = label.uppercase(),
+          color = palette.textMuted,
+          fontSize = 10.sp,
+          fontWeight = FontWeight.Bold,
+          letterSpacing = 0.7.sp,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
       Text(
         text = value,
-        color = accentColor ?: palette.textPrimary,
+        color = accentColor?.readableOn(tileBg) ?: palette.textPrimary,
         style = TabularNumberStyle.copy(fontSize = 16.5.sp, fontWeight = FontWeight.ExtraBold),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -1055,28 +1065,33 @@ fun SarimCallout(
   icon: ImageVector? = SolarIcons.Warning,
 ) {
   val palette = LocalSarimPalette.current
-  val tint = toneColor.copy(alpha = 0.10f)
-  val textColor = toneColor.readableOn(tint.compositeOver(palette.surface))
-  Row(
-    modifier = modifier
-      .fillMaxWidth()
-      .clip(RoundedCornerShape(8.dp))
-      .background(tint)
-      .padding(horizontal = 10.dp, vertical = 8.dp),
-    horizontalArrangement = Arrangement.spacedBy(10.dp),
-    verticalAlignment = Alignment.CenterVertically,
+  val tint = toneColor.copy(alpha = if (palette.isDark) 0.13f else 0.09f)
+  val bg = tint.compositeOver(palette.surface)
+  val textColor = toneColor.readableOn(bg)
+  Surface(
+    modifier = modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(13.dp),
+    color = tint,
+    border = BorderStroke(1.dp, toneColor.copy(alpha = 0.35f)),
   ) {
-    Box(
-      modifier = Modifier
-        .width(3.dp)
-        .height(22.dp)
-        .clip(RoundedCornerShape(50))
-        .background(toneColor),
-    )
-    if (icon != null) {
-      Icon(icon, contentDescription = null, tint = textColor, modifier = Modifier.size(18.dp))
+    Row(
+      modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+      horizontalArrangement = Arrangement.spacedBy(9.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      if (icon != null) {
+        Box(
+          modifier = Modifier
+            .size(26.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(toneColor.copy(alpha = 0.18f)),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(icon, contentDescription = null, tint = textColor, modifier = Modifier.size(15.dp))
+        }
+      }
+      Text(text, color = textColor, fontSize = 12.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
     }
-    Text(text, color = textColor, fontSize = 12.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
   }
 }
 

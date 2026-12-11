@@ -64,44 +64,20 @@ fun BalanceMathCard(
 ) {
   val palette = LocalSarimPalette.current
   val tone = balanceStatusColor(after)
-  Row(
-    modifier = modifier
-      .fillMaxWidth()
-      .clip(RoundedCornerShape(10.dp))
-      .background(tone.copy(alpha = 0.08f))
-      .padding(horizontal = 10.dp, vertical = 8.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    Box(
-      modifier = Modifier
-        .width(3.dp)
-        .height(40.dp)
-        .clip(RoundedCornerShape(50))
-        .background(tone),
-    )
-    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      MathRow(currentLabel, balanceStatusText(current, hideMoney), balanceStatusColor(current), bold = false)
-      steps.filter { kotlin.math.abs(it.amount) > 0.004 }.forEach { st ->
-        val sign = if (st.amount >= 0) "+" else "−"
-        MathRow("$sign ${st.label}", SarimFormat.formatRs(kotlin.math.abs(st.amount), true, hideMoney), palette.textMuted, bold = false)
-      }
-      Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border))
-      MathRow(afterLabel, balanceStatusText(after, hideMoney), tone, bold = true)
+  val lines = buildList {
+    add(ReceiptMetricLine(currentLabel, balanceStatusText(current, hideMoney), balanceStatusColor(current)))
+    steps.filter { kotlin.math.abs(it.amount) > 0.004 }.forEach { st ->
+      val sign = if (st.amount >= 0) "+" else "−"
+      add(ReceiptMetricLine("$sign ${st.label}", SarimFormat.formatRs(kotlin.math.abs(st.amount), true, hideMoney), palette.textPrimary))
     }
+    add(ReceiptMetricLine(afterLabel, balanceStatusText(after, hideMoney), tone, emphasized = true))
   }
-}
-
-@Composable
-private fun MathRow(label: String, value: String, valueColor: Color, bold: Boolean) {
-  val palette = LocalSarimPalette.current
-  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-    Text(label, color = palette.textMuted, fontSize = 12.5.sp, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal)
-    Text(
-      value,
-      color = valueColor,
-      style = TabularNumberStyle.copy(fontSize = if (bold) 13.sp else 12.5.sp, fontWeight = if (bold) FontWeight.ExtraBold else FontWeight.Medium),
-    )
-  }
+  SarimPerforatedReceiptWell(
+    title = "Balance Projection",
+    accent = tone,
+    lines = lines,
+    modifier = modifier,
+  )
 }
 
 /**

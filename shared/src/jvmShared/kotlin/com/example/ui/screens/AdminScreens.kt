@@ -3,6 +3,7 @@ package com.example.ui.screens
 import com.example.ui.components.LocalSarimFeedback
 import com.example.util.FeedbackTone
 import com.example.util.FeedbackKind
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -68,109 +69,113 @@ fun AppAccountsScreen(
       .padding(SarimLayout.ScreenPadding),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
-    SarimCard {
-      SarimSectionHeader(
-        title = "Add Account",
-        icon = SolarIcons.PersonAdd,
-        accent = palette.green,
-        uppercase = true,
-      )
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.Top,
-      ) {
-        SarimTextField(
-          value = email,
-          onValueChange = { email = it },
-          label = "Email",
-          placeholder = "user@example.com",
-          keyboardType = KeyboardType.Email,
-          modifier = Modifier.weight(1f),
-          testTag = "acct_new_email",
+    SarimEntryComposerCard(
+      badge = "NEW ACCOUNT",
+      title = "Add Account",
+      subtitle = "Invite team member & combine role permissions",
+      accent = palette.green,
+      icon = SolarIcons.PersonAdd,
+      footer = {
+        SarimPrimaryButton(
+          text = if (state.isAccountActionBusy) "Working..." else "Add Account",
+          icon = SolarIcons.PersonAdd,
+          enabled = !state.isAccountActionBusy,
+          testTag = "acct_add_btn",
+          onClick = {
+            val eClean = email.trim()
+            if (!eClean.contains("@") || !eClean.contains(".")) {
+              viewModel.showDialog(AppDialogRequest("Invalid Email", "Enter a valid email address.", tone = DialogTone.ERROR, cancelLabel = null))
+              return@SarimPrimaryButton
+            }
+            if (password.length < 8) {
+              viewModel.showDialog(AppDialogRequest("Weak Password", "Password must be at least 8 characters.", tone = DialogTone.ERROR, cancelLabel = null))
+              return@SarimPrimaryButton
+            }
+            if (fullName.trim().isEmpty()) {
+              viewModel.showDialog(AppDialogRequest("Name Required", "Enter the person's full name.", tone = DialogTone.ERROR, cancelLabel = null))
+              return@SarimPrimaryButton
+            }
+            viewModel.submitNewAccount(
+              email = eClean,
+              password = password,
+              name = fullName.trim(),
+              roles = selectedRoles,
+              onClearForm = {
+                email = ""
+                password = ""
+                fullName = ""
+              },
+            )
+          },
         )
-        SarimTextField(
-          value = fullName,
-          onValueChange = { fullName = it },
-          label = "Name",
-          maxLength = 80,
-          placeholder = "full name",
-          modifier = Modifier.weight(1f),
-          testTag = "acct_new_name",
-        )
-      }
-      SarimTextField(
-        value = password,
-        onValueChange = { password = it },
-        label = "Password",
-        placeholder = "min 8 characters",
-        isPassword = true,
-        passwordVisible = showPassword,
-        trailingContent = {
-          IconButton(
-            onClick = { showPassword = !showPassword },
-            modifier = Modifier.minimumInteractiveComponentSize().testTag("acct_toggle_pwd_btn"),
-          ) {
-            Icon(if (showPassword) SolarIcons.VisibilityOff else SolarIcons.Visibility, contentDescription = "Toggle password", tint = palette.textMuted)
-          }
-        },
-        testTag = "acct_new_password",
-      )
-
-      SarimFieldLabel("Roles (Combinable)")
-      @OptIn(ExperimentalLayoutApi::class)
-      FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        UserRole.entries.forEach { role ->
-          val active = role in selectedRoles
-          FilterChip(
-            selected = active,
-            onClick = {
-              selectedRoles = if (active && selectedRoles.size > 1) selectedRoles - role else selectedRoles + role
-            },
-            label = { Text(role.label) },
-            modifier = Modifier
-              .minimumInteractiveComponentSize()
-              .testTag("acct_role_${role.name.lowercase()}"),
+      },
+    ) {
+      SarimContextWell(label = "Credentials", accent = palette.green) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          verticalAlignment = Alignment.Top,
+        ) {
+          SarimTextField(
+            value = email,
+            onValueChange = { email = it },
+            label = "Email",
+            placeholder = "user@example.com",
+            keyboardType = KeyboardType.Email,
+            modifier = Modifier.weight(1f),
+            testTag = "acct_new_email",
+          )
+          SarimTextField(
+            value = fullName,
+            onValueChange = { fullName = it },
+            label = "Name",
+            maxLength = 80,
+            placeholder = "full name",
+            modifier = Modifier.weight(1f),
+            testTag = "acct_new_name",
           )
         }
+        SarimTextField(
+          value = password,
+          onValueChange = { password = it },
+          label = "Password",
+          placeholder = "min 8 characters",
+          isPassword = true,
+          passwordVisible = showPassword,
+          trailingContent = {
+            IconButton(
+              onClick = { showPassword = !showPassword },
+              modifier = Modifier.minimumInteractiveComponentSize().testTag("acct_toggle_pwd_btn"),
+            ) {
+              Icon(if (showPassword) SolarIcons.VisibilityOff else SolarIcons.Visibility, contentDescription = "Toggle password", tint = palette.textMuted)
+            }
+          },
+          testTag = "acct_new_password",
+        )
       }
 
-      SarimPrimaryButton(
-        text = if (state.isAccountActionBusy) "Working..." else "Add Account",
-        icon = SolarIcons.PersonAdd,
-        enabled = !state.isAccountActionBusy,
-        testTag = "acct_add_btn",
-        onClick = {
-          val eClean = email.trim()
-          if (!eClean.contains("@") || !eClean.contains(".")) {
-            viewModel.showDialog(AppDialogRequest("Invalid Email", "Enter a valid email address.", tone = DialogTone.ERROR, cancelLabel = null))
-            return@SarimPrimaryButton
+      SarimContextWell(label = "Roles (Combinable)", accent = palette.cyan) {
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          UserRole.entries.forEach { role ->
+            val active = role in selectedRoles
+            FilterChip(
+              selected = active,
+              onClick = {
+                selectedRoles = if (active && selectedRoles.size > 1) selectedRoles - role else selectedRoles + role
+              },
+              label = { Text(role.label) },
+              modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("acct_role_${role.name.lowercase()}"),
+            )
           }
-          if (password.length < 8) {
-            viewModel.showDialog(AppDialogRequest("Weak Password", "Password must be at least 8 characters.", tone = DialogTone.ERROR, cancelLabel = null))
-            return@SarimPrimaryButton
-          }
-          if (fullName.trim().isEmpty()) {
-            viewModel.showDialog(AppDialogRequest("Name Required", "Enter the person's full name.", tone = DialogTone.ERROR, cancelLabel = null))
-            return@SarimPrimaryButton
-          }
-          viewModel.submitNewAccount(
-            email = eClean,
-            password = password,
-            name = fullName.trim(),
-            roles = selectedRoles,
-            onClearForm = {
-              email = ""
-              password = ""
-              fullName = ""
-            },
-          )
-        },
-      )
+        }
+      }
     }
 
     SarimCard {
@@ -193,95 +198,103 @@ fun AppAccountsScreen(
       if (state.accounts.isEmpty()) {
         Text("No accounts configured. Add an account above to assign role permissions.", color = palette.textMuted, fontSize = 12.5.sp)
       } else {
-        state.accounts.forEachIndexed { idx, acct ->
-          if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-          val targetUid = acct.uid.ifBlank { acct.id }
-          val isOwner = targetUid == wsRootUid
-          val isSelf = targetUid == state.currentUid
-          val acctRoles = RolesHelper.parseRolesCsv(acct.rolesCsv)
-          Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            Row(
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          state.accounts.forEach { acct ->
+            val targetUid = acct.uid.ifBlank { acct.id }
+            val isOwner = targetUid == wsRootUid
+            val isSelf = targetUid == state.currentUid
+            val acctRoles = RolesHelper.parseRolesCsv(acct.rolesCsv)
+            Surface(
               modifier = Modifier.fillMaxWidth(),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              shape = RoundedCornerShape(16.dp),
+              color = MaterialTheme.colorScheme.surfaceContainerLow,
+              border = BorderStroke(1.dp, palette.border.copy(alpha = 0.75f)),
             ) {
-              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                  Text(acct.name.ifBlank { acct.email }, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
-                  if (isOwner) SarimChip("Owner", palette.green)
-                  if (isSelf) SarimChip("You", palette.cyan)
-                  if (!acct.approved) SarimChip("Suspended", palette.red)
-                }
-                Text(acct.email, color = palette.textMuted, fontSize = 12.sp)
-                Text(
-                  text = "Roles: ${RolesHelper.roleNames(acctRoles)}",
-                  color = palette.cyan,
-                  fontSize = 11.5.sp,
-                  fontWeight = FontWeight.Medium,
-                )
-              }
-              IconButton(
-                enabled = !state.isAccountActionBusy,
-                onClick = { passwordTarget = acct },
-                modifier = Modifier
-                  .minimumInteractiveComponentSize()
-                  .testTag("acct_pwd_$targetUid"),
+              Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
               ) {
-                Icon(
-                  imageVector = SolarIcons.VpnKey,
-                  contentDescription = "Update password",
-                  tint = palette.cyan,
-                )
-              }
-              if (!isOwner && !isSelf) {
-                IconButton(
-                  enabled = !state.isAccountActionBusy,
-                  onClick = { viewModel.toggleAccountSuspension(acct) },
-                  modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("acct_suspend_$targetUid"),
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                  Icon(
-                    imageVector = if (acct.approved) SolarIcons.Block else SolarIcons.CheckCircle,
-                    contentDescription = if (acct.approved) "Suspend account" else "Reinstate account",
-                    tint = if (acct.approved) palette.amber else palette.green,
-                  )
+                  Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                      Text(acct.name.ifBlank { acct.email }, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+                      if (isOwner) SarimChip("Owner", palette.green)
+                      if (isSelf) SarimChip("You", palette.cyan)
+                      if (!acct.approved) SarimChip("Suspended", palette.red)
+                    }
+                    Text(acct.email, color = palette.textMuted, fontSize = 12.sp)
+                    Text(
+                      text = "Roles: ${RolesHelper.roleNames(acctRoles)}",
+                      color = palette.cyan,
+                      fontSize = 11.5.sp,
+                      fontWeight = FontWeight.Medium,
+                    )
+                  }
+                  IconButton(
+                    enabled = !state.isAccountActionBusy,
+                    onClick = { passwordTarget = acct },
+                    modifier = Modifier
+                      .minimumInteractiveComponentSize()
+                      .testTag("acct_pwd_$targetUid"),
+                  ) {
+                    Icon(
+                      imageVector = SolarIcons.VpnKey,
+                      contentDescription = "Update password",
+                      tint = palette.cyan,
+                    )
+                  }
+                  if (!isOwner && !isSelf) {
+                    IconButton(
+                      enabled = !state.isAccountActionBusy,
+                      onClick = { viewModel.toggleAccountSuspension(acct) },
+                      modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("acct_suspend_$targetUid"),
+                    ) {
+                      Icon(
+                        imageVector = if (acct.approved) SolarIcons.Block else SolarIcons.CheckCircle,
+                        contentDescription = if (acct.approved) "Suspend account" else "Reinstate account",
+                        tint = if (acct.approved) palette.amber else palette.green,
+                      )
+                    }
+                    IconButton(
+                      enabled = !state.isAccountActionBusy,
+                      onClick = { viewModel.removeAccount(acct) },
+                      modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("acct_remove_$targetUid"),
+                    ) {
+                      Icon(SolarIcons.Delete, contentDescription = "Remove account", tint = palette.red)
+                    }
+                  }
                 }
-                IconButton(
-                  enabled = !state.isAccountActionBusy,
-                  onClick = { viewModel.removeAccount(acct) },
-                  modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("acct_remove_$targetUid"),
-                ) {
-                  Icon(SolarIcons.Delete, contentDescription = "Remove account", tint = palette.red)
-                }
-              }
-            }
 
-            @OptIn(ExperimentalLayoutApi::class)
-            FlowRow(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-              verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-              RolesHelper.ROLE_KEYS.forEach { roleKey ->
-                val active = roleKey in acctRoles
-                FilterChip(
-                  selected = active,
-                  enabled = !state.isAccountActionBusy,
-                  onClick = { viewModel.toggleAccountRole(acct, roleKey) },
-                  label = { Text(RolesHelper.ROLE_LABELS[roleKey] ?: roleKey, fontSize = 11.5.sp) },
-                  modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("acct_chip_${targetUid}_$roleKey"),
-                )
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  RolesHelper.ROLE_KEYS.forEach { roleKey ->
+                    val active = roleKey in acctRoles
+                    FilterChip(
+                      selected = active,
+                      enabled = !state.isAccountActionBusy,
+                      onClick = { viewModel.toggleAccountRole(acct, roleKey) },
+                      label = { Text(RolesHelper.ROLE_LABELS[roleKey] ?: roleKey, fontSize = 11.5.sp) },
+                      modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("acct_chip_${targetUid}_$roleKey"),
+                    )
+                  }
+                }
               }
             }
           }
@@ -501,139 +514,144 @@ fun StoreManagerScreen(
       .padding(SarimLayout.ScreenPadding),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
-    SarimCard {
-      SarimSectionHeader(
-        title = if (editingStoreKey == null) "New Store" else storeName.uppercase(),
-        icon = SolarIcons.Storefront,
-        accent = palette.green,
-        modifier = Modifier.testTag("store_form_heading"),
-      )
-      SarimTextField(
-        value = storeName,
-        onValueChange = { storeName = it },
-        label = "Store Name",
-        placeholder = "e.g. KARACHI",
-        maxLength = 32,
-        readOnly = editingStoreKey != null,
-        testTag = "store_name_input",
-      )
-      if (editingStoreKey == null && storeName.isNotBlank()) {
-        Text(
-          "Generated key: ${SarimSeedHelper.storeKeyFromName(storeName)}",
-          color = palette.textMuted,
-          fontSize = 11.5.sp,
-        )
-      }
-      val selectedFormula = formulas.firstOrNull { it.id == selectedFormulaId }
-      val selectedFormulaLabel = formulaOptions.firstOrNull { it.first == selectedFormulaId }?.second ?: "Select formula"
-      SarimPopoverSelector(
-        label = "Formula",
-        selectedText = selectedFormulaLabel,
-        options = formulaOptions.map { it.second },
-        onSelect = { idx, _ -> selectedFormulaId = formulaOptions.getOrNull(idx)?.first.orEmpty() },
-        testTag = "store_formula_btn",
-      )
-      if (selectedFormula != null && JsonCodecs.decodeIngredients(selectedFormula.ingredientsJson).isEmpty()) {
-        SarimCallout(
-          text = "Selected formula \"${selectedFormula.name}\" has no materials configured yet. Configure materials in Formula Store before producing.",
-          toneColor = palette.amber,
-        )
-      }
-      SarimTextField(
-        value = salePriceText,
-        onValueChange = { salePriceText = it },
-        label = "Sale Price (per kg)",
-        placeholder = "0.00",
-        prefixText = "Rs",
-        keyboardType = KeyboardType.Decimal,
-        testTag = "store_sale_price_input",
-      )
-
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (editingStoreKey != null) {
-          val origStore = stores.firstOrNull { it.storeKey == editingStoreKey }
-          val currentPrice = if (salePriceText.isBlank()) (origStore?.salePricePerKg ?: 0.0) else (SarimFormat.parseSafeDouble(salePriceText) ?: 0.0)
-          val hasEdits = origStore == null ||
-            selectedFormulaId != origStore.formulaId ||
-            kotlin.math.abs(currentPrice - origStore.salePricePerKg) > 1e-6
-          SarimSecondaryButton(
-            text = "Cancel",
-            icon = SolarIcons.Close,
+    SarimEntryComposerCard(
+      badge = if (editingStoreKey == null) "NEW STORE" else "EDIT STORE",
+      title = if (editingStoreKey == null) "New Store" else storeName.uppercase(),
+      subtitle = "Store identity, linked formula & base rate",
+      accent = palette.green,
+      icon = SolarIcons.Storefront,
+      isEditing = editingStoreKey != null,
+      modifier = Modifier.testTag("store_form_heading"),
+      footer = {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          if (editingStoreKey != null) {
+            val origStore = stores.firstOrNull { it.storeKey == editingStoreKey }
+            val currentPrice = if (salePriceText.isBlank()) (origStore?.salePricePerKg ?: 0.0) else (SarimFormat.parseSafeDouble(salePriceText) ?: 0.0)
+            val hasEdits = origStore == null ||
+              selectedFormulaId != origStore.formulaId ||
+              kotlin.math.abs(currentPrice - origStore.salePricePerKg) > 1e-6
+            SarimSecondaryButton(
+              text = "Cancel",
+              icon = SolarIcons.Close,
+              modifier = Modifier.weight(1f),
+              onClick = {
+                viewModel.requestCancelEdit(hasEdits) {
+                  editingStoreKey = null; storeName = ""; selectedFormulaId = ""; salePriceText = ""
+                }
+              },
+            )
+          }
+          SarimPrimaryButton(
+            text = if (editingStoreKey == null) "Add Store" else "Update",
+            icon = if (editingStoreKey == null) SolarIcons.AddBusiness else SolarIcons.Save,
             modifier = Modifier.weight(1f),
             onClick = {
-              viewModel.requestCancelEdit(hasEdits) {
-                editingStoreKey = null; storeName = ""; selectedFormulaId = ""; salePriceText = ""
+              val clean = storeName.trim()
+              if (clean.isEmpty()) {
+                viewModel.showDialog(AppDialogRequest("Name Required", "Enter a store name.", tone = DialogTone.ERROR, cancelLabel = null))
+                return@SarimPrimaryButton
               }
+              val chosenFormula = formulas.firstOrNull { it.id == selectedFormulaId }
+              if (chosenFormula == null) {
+                viewModel.showDialog(AppDialogRequest("Formula Required", "Choose a formula for this store.", tone = DialogTone.ERROR, cancelLabel = null))
+                return@SarimPrimaryButton
+              }
+              if (clean.length > 80) {
+                viewModel.showDialog(AppDialogRequest("Invalid Name", "Store name is too long (at most 80 characters).", tone = DialogTone.ERROR, cancelLabel = null))
+                return@SarimPrimaryButton
+              }
+              val priceBlank = salePriceText.isBlank()
+              val typedPrice = SarimFormat.parseSafeDouble(salePriceText)
+              val price: Double? = if (priceBlank) null else typedPrice
+              if (!priceBlank && (typedPrice == null || typedPrice < 0.01 || typedPrice > 100_000_000.0)) {
+                val msg = when {
+                  typedPrice == null -> "Sale price must be a plain number such as 12.5."
+                  typedPrice < 0.01 -> "Sale price cannot be less than 0.01."
+                  else -> "Sale price cannot be more than 100,000,000."
+                }
+                viewModel.showDialog(AppDialogRequest("Invalid Price", msg, tone = DialogTone.ERROR, cancelLabel = null))
+                return@SarimPrimaryButton
+              }
+              val dupStore = stores.any { it.storeKey != editingStoreKey && it.name.equals(clean, ignoreCase = true) }
+              if (dupStore) {
+                viewModel.showDialog(AppDialogRequest("Duplicate Store", "A store named \"$clean\" already exists.", tone = DialogTone.WARNING, cancelLabel = null))
+                return@SarimPrimaryButton
+              }
+              val isEditing = editingStoreKey != null
+              viewModel.showDialog(
+                AppDialogRequest(
+                  title = if (isEditing) "Update Store?" else "Save Store?",
+                  body = "${if (isEditing) "Update" else "Add"} store \"$clean\"?\nFormula: ${chosenFormula.name}\nSale Price: ${if (price != null) SarimFormat.formatRs(price) else "unchanged"}/kg",
+                  tone = if (isEditing) DialogTone.WARNING else DialogTone.CONFIRM,
+                  confirmLabel = if (isEditing) "Update" else "Save",
+                  onConfirm = {
+                    viewModel.launchSafely(
+                      errorTitle = "Save Store Failed",
+                      successMessage = "Store saved",
+                      onSuccess = {
+                        editingStoreKey = null
+                        storeName = ""
+                        selectedFormulaId = ""
+                        salePriceText = ""
+                      },
+                    ) {
+                      viewModel.repository.saveStore(clean, chosenFormula.id, price, editingStoreKey)
+                    }
+                  },
+                )
+              )
             },
           )
         }
-        SarimPrimaryButton(
-          text = if (editingStoreKey == null) "Add Store" else "Update",
-          icon = if (editingStoreKey == null) SolarIcons.AddBusiness else SolarIcons.Save,
-          modifier = Modifier.weight(1f),
-          onClick = {
-            val clean = storeName.trim()
-            if (clean.isEmpty()) {
-              viewModel.showDialog(AppDialogRequest("Name Required", "Enter a store name.", tone = DialogTone.ERROR, cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            val chosenFormula = formulas.firstOrNull { it.id == selectedFormulaId }
-            if (chosenFormula == null) {
-              viewModel.showDialog(AppDialogRequest("Formula Required", "Choose a formula for this store.", tone = DialogTone.ERROR, cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            if (clean.length > 80) {
-              viewModel.showDialog(AppDialogRequest("Invalid Name", "Store name is too long (at most 80 characters).", tone = DialogTone.ERROR, cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            val priceBlank = salePriceText.isBlank()
-            val typedPrice = SarimFormat.parseSafeDouble(salePriceText)
-            val price: Double? = if (priceBlank) null else typedPrice
-            if (!priceBlank && (typedPrice == null || typedPrice < 0.01 || typedPrice > 100_000_000.0)) {
-              val msg = when {
-                typedPrice == null -> "Sale price must be a plain number such as 12.5."
-                typedPrice < 0.01 -> "Sale price cannot be less than 0.01."
-                else -> "Sale price cannot be more than 100,000,000."
-              }
-              viewModel.showDialog(AppDialogRequest("Invalid Price", msg, tone = DialogTone.ERROR, cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            val dupStore = stores.any { it.storeKey != editingStoreKey && it.name.equals(clean, ignoreCase = true) }
-            if (dupStore) {
-              viewModel.showDialog(AppDialogRequest("Duplicate Store", "A store named \"$clean\" already exists.", tone = DialogTone.WARNING, cancelLabel = null))
-              return@SarimPrimaryButton
-            }
-            val isEditing = editingStoreKey != null
-            viewModel.showDialog(
-              AppDialogRequest(
-                title = if (isEditing) "Update Store?" else "Save Store?",
-                body = "${if (isEditing) "Update" else "Add"} store \"$clean\"?\nFormula: ${chosenFormula.name}\nSale Price: ${if (price != null) SarimFormat.formatRs(price) else "unchanged"}/kg",
-                tone = if (isEditing) DialogTone.WARNING else DialogTone.CONFIRM,
-                confirmLabel = if (isEditing) "Update" else "Save",
-                onConfirm = {
-                  viewModel.launchSafely(
-                    errorTitle = "Save Store Failed",
-                    successMessage = "Store saved",
-                    onSuccess = {
-                      editingStoreKey = null
-                      storeName = ""
-                      selectedFormulaId = ""
-                      salePriceText = ""
-                    },
-                  ) {
-                    viewModel.repository.saveStore(clean, chosenFormula.id, price, editingStoreKey)
-                  }
-                },
-              )
-            )
-          },
+        Text(
+          "A store's key is generated from its name when created (ZUBAIR becomes zubair) and stays locked.",
+          color = palette.textMuted,
+          fontSize = 11.5.sp,
+        )
+      },
+    ) {
+      SarimContextWell(label = "Store & Formula", accent = palette.green) {
+        SarimTextField(
+          value = storeName,
+          onValueChange = { storeName = it },
+          label = "Store Name",
+          placeholder = "e.g. KARACHI",
+          maxLength = 32,
+          readOnly = editingStoreKey != null,
+          testTag = "store_name_input",
+        )
+        if (editingStoreKey == null && storeName.isNotBlank()) {
+          Text(
+            "Generated key: ${SarimSeedHelper.storeKeyFromName(storeName)}",
+            color = palette.textMuted,
+            fontSize = 11.5.sp,
+          )
+        }
+        val selectedFormula = formulas.firstOrNull { it.id == selectedFormulaId }
+        val selectedFormulaLabel = formulaOptions.firstOrNull { it.first == selectedFormulaId }?.second ?: "Select formula"
+        SarimPopoverSelector(
+          label = "Formula",
+          selectedText = selectedFormulaLabel,
+          options = formulaOptions.map { it.second },
+          onSelect = { idx, _ -> selectedFormulaId = formulaOptions.getOrNull(idx)?.first.orEmpty() },
+          testTag = "store_formula_btn",
+        )
+        if (selectedFormula != null && JsonCodecs.decodeIngredients(selectedFormula.ingredientsJson).isEmpty()) {
+          SarimCallout(
+            text = "Selected formula \"${selectedFormula.name}\" has no materials configured yet. Configure materials in Formula Store before producing.",
+            toneColor = palette.amber,
+          )
+        }
+        SarimTextField(
+          value = salePriceText,
+          onValueChange = { salePriceText = it },
+          label = "Sale Price (per kg)",
+          placeholder = "0.00",
+          prefixText = "Rs",
+          keyboardType = KeyboardType.Decimal,
+          testTag = "store_sale_price_input",
         )
       }
-      Text(
-        "A store's key is generated from its name when created (ZUBAIR becomes zubair) and stays locked.",
-        color = palette.textMuted,
-        fontSize = 11.5.sp,
-      )
     }
 
     SarimCard {
@@ -643,93 +661,101 @@ fun StoreManagerScreen(
         accent = palette.cyan,
         badge = "${stores.size}",
       )
-      stores.forEachIndexed { idx, st ->
-        if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-        val linkedFormula = formulas.firstOrNull { it.id == st.formulaId }
-        val formulaHasMaterials = linkedFormula != null && JsonCodecs.decodeIngredients(linkedFormula.ingredientsJson).isNotEmpty()
-        val formulaStatus = when {
-          linkedFormula == null -> "Unlinked"
-          !formulaHasMaterials -> "${linkedFormula.name} (No materials)"
-          else -> linkedFormula.name
-        }
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Column(modifier = Modifier.weight(1f)) {
-            val hasRecords = SarimLinkEngine.storeUsage(
-              storeKey = st.storeKey, production = state.productionEntries, factoryBatches = state.factoryBatches,
-              sales = state.sales, returns = state.returnLogs, stockTransfers = state.stockTransfers, settlements = state.settlements,
-            ).totalCount > 0
-            Text(st.name, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            Text(
-              "Key: ${st.storeKey} · $formulaStatus" + if (hasRecords) " · Has records" else "",
-              color = if (linkedFormula == null || !formulaHasMaterials) palette.amber else palette.textMuted,
-              fontSize = 12.sp,
-            )
-            Text("Sale Price: ${if (st.salePricePerKg > 0.0) SarimFormat.formatQty(st.salePricePerKg, 2) else "0"}/kg", color = palette.textMuted, fontSize = 12.sp)
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        stores.forEach { st ->
+          val linkedFormula = formulas.firstOrNull { it.id == st.formulaId }
+          val formulaHasMaterials = linkedFormula != null && JsonCodecs.decodeIngredients(linkedFormula.ingredientsJson).isNotEmpty()
+          val formulaStatus = when {
+            linkedFormula == null -> "Unlinked"
+            !formulaHasMaterials -> "${linkedFormula.name} (No materials)"
+            else -> linkedFormula.name
           }
-          val isDefaultStore = com.example.util.DefaultStore.resolve(stores, state.defaultStoreKey)?.storeKey == st.storeKey
-          Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("DEFAULT", color = if (isDefaultStore) palette.green else palette.textMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-            val feedback = LocalSarimFeedback.current
-            Switch(
-              checked = isDefaultStore,
-              modifier = Modifier.scale(0.75f).testTag("store_default_switch_${st.storeKey}"),
-              onCheckedChange = { on ->
-                if (on && !isDefaultStore) {
-                  feedback(FeedbackKind.TOGGLE_ON, FeedbackTone.PRIMARY)
-                  viewModel.launchSafely(errorTitle = "Set Default Store Failed", successMessage = "${st.name} is now the default store") {
-                    viewModel.repository.setDefaultStore(st.storeKey)
-                  }
-                }
-              },
-            )
-          }
-          IconButton(
-            modifier = Modifier.minimumInteractiveComponentSize(),
-            onClick = {
-              editingStoreKey = st.storeKey
-              storeName = st.name
-              selectedFormulaId = formulas.firstOrNull { it.id == st.formulaId }?.id.orEmpty()
-              salePriceText = if (st.salePricePerKg <= 0.0) "" else if (st.salePricePerKg % 1.0 == 0.0) st.salePricePerKg.toLong().toString() else st.salePricePerKg.toString()
-              scope.launch { scrollState.animateScrollTo(0) }
-            },
+          Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(15.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, palette.border.copy(alpha = 0.75f)),
           ) {
-            Icon(SolarIcons.Edit, contentDescription = "Edit store", tint = palette.cyan)
-          }
-          if (!SarimSeedHelper.isBuiltinStoreKey(st.storeKey)) IconButton(
-            modifier = Modifier.minimumInteractiveComponentSize(),
-            onClick = {
-              val blockMsg = SarimLinkEngine.storeUsage(
-                storeKey = st.storeKey,
-                production = state.productionEntries,
-                factoryBatches = state.factoryBatches,
-                sales = state.sales,
-                returns = state.returnLogs,
-                stockTransfers = state.stockTransfers,
-                settlements = state.settlements,
-              ).blockMessage(st.name)
-              if (blockMsg != null) {
-                viewModel.showDialog(AppDialogRequest("Cannot Delete Store", blockMsg, tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-              } else {
-                viewModel.showDialog(
-                  AppDialogRequest(
-                    title = "Delete Store",
-                    body = "Delete store ${st.name}? It will no longer appear in Production or Sales.",
-                    tone = DialogTone.PERMANENT,
-                    confirmLabel = "Delete",
-                    onConfirm = {
-                      viewModel.launchSafely(errorTitle = "Delete Store Failed", successMessage = "Deleted store ${st.name}") {
-                        viewModel.repository.deleteStore(st.storeKey)
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                val hasRecords = SarimLinkEngine.storeUsage(
+                  storeKey = st.storeKey, production = state.productionEntries, factoryBatches = state.factoryBatches,
+                  sales = state.sales, returns = state.returnLogs, stockTransfers = state.stockTransfers, settlements = state.settlements,
+                ).totalCount > 0
+                Text(st.name, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(
+                  "Key: ${st.storeKey} · $formulaStatus" + if (hasRecords) " · Has records" else "",
+                  color = if (linkedFormula == null || !formulaHasMaterials) palette.amber else palette.textMuted,
+                  fontSize = 12.sp,
+                )
+                Text("Sale Price: ${if (st.salePricePerKg > 0.0) SarimFormat.formatQty(st.salePricePerKg, 2) else "0"}/kg", color = palette.textMuted, fontSize = 12.sp)
+              }
+              val isDefaultStore = com.example.util.DefaultStore.resolve(stores, state.defaultStoreKey)?.storeKey == st.storeKey
+              Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("DEFAULT", color = if (isDefaultStore) palette.green else palette.textMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                val feedback = LocalSarimFeedback.current
+                Switch(
+                  checked = isDefaultStore,
+                  modifier = Modifier.scale(0.75f).testTag("store_default_switch_${st.storeKey}"),
+                  onCheckedChange = { on ->
+                    if (on && !isDefaultStore) {
+                      feedback(FeedbackKind.TOGGLE_ON, FeedbackTone.PRIMARY)
+                      viewModel.launchSafely(errorTitle = "Set Default Store Failed", successMessage = "${st.name} is now the default store") {
+                        viewModel.repository.setDefaultStore(st.storeKey)
                       }
-                    },
-                  )
+                    }
+                  },
                 )
               }
-            },
-          ) {
-            Icon(SolarIcons.Delete, contentDescription = "Delete store", tint = palette.red)
+              IconButton(
+                modifier = Modifier.minimumInteractiveComponentSize(),
+                onClick = {
+                  editingStoreKey = st.storeKey
+                  storeName = st.name
+                  selectedFormulaId = formulas.firstOrNull { it.id == st.formulaId }?.id.orEmpty()
+                  salePriceText = if (st.salePricePerKg <= 0.0) "" else if (st.salePricePerKg % 1.0 == 0.0) st.salePricePerKg.toLong().toString() else st.salePricePerKg.toString()
+                  scope.launch { scrollState.animateScrollTo(0) }
+                },
+              ) {
+                Icon(SolarIcons.Edit, contentDescription = "Edit store", tint = palette.cyan)
+              }
+              if (!SarimSeedHelper.isBuiltinStoreKey(st.storeKey)) IconButton(
+                modifier = Modifier.minimumInteractiveComponentSize(),
+                onClick = {
+                  val blockMsg = SarimLinkEngine.storeUsage(
+                    storeKey = st.storeKey,
+                    production = state.productionEntries,
+                    factoryBatches = state.factoryBatches,
+                    sales = state.sales,
+                    returns = state.returnLogs,
+                    stockTransfers = state.stockTransfers,
+                    settlements = state.settlements,
+                  ).blockMessage(st.name)
+                  if (blockMsg != null) {
+                    viewModel.showDialog(AppDialogRequest("Cannot Delete Store", blockMsg, tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                  } else {
+                    viewModel.showDialog(
+                      AppDialogRequest(
+                        title = "Delete Store",
+                        body = "Delete store ${st.name}? It will no longer appear in Production or Sales.",
+                        tone = DialogTone.PERMANENT,
+                        confirmLabel = "Delete",
+                        onConfirm = {
+                          viewModel.launchSafely(errorTitle = "Delete Store Failed", successMessage = "Deleted store ${st.name}") {
+                            viewModel.repository.deleteStore(st.storeKey)
+                          }
+                        },
+                      )
+                    )
+                  }
+                },
+              ) {
+                Icon(SolarIcons.Delete, contentDescription = "Delete store", tint = palette.red)
+              }
+            }
           }
         }
       }
@@ -857,45 +883,55 @@ fun CloseFinancialYearScreen(
     }
 
     if (!cy.running && !isComplete) {
-      SarimCard(tonalAccent = palette.red) {
-        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          Icon(SolarIcons.WarningAmber, contentDescription = null, tint = palette.red, modifier = Modifier.size(20.dp))
-          Column {
-            Text("Irreversible — original records will be compacted", color = palette.red, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            Text("Enter your account password to encrypt the year-end backup and confirm this action.", color = palette.textMuted, fontSize = 12.sp)
+      SarimEntryComposerCard(
+        badge = "YEAR-END CLOSE",
+        title = "Confirm Year Close",
+        subtitle = "Irreversible compaction & encrypted backup",
+        accent = palette.red,
+        icon = SolarIcons.LockClock,
+        footer = {
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SarimSecondaryButton(
+              text = "Cancel",
+              icon = SolarIcons.Close,
+              modifier = Modifier.weight(1f),
+              onClick = { viewModel.resetCloseYear(); viewModel.closeStandalone() },
+            )
+            SarimDangerButton(
+              text = "Close Financial Year",
+              icon = SolarIcons.LockClock,
+              enabled = password.isNotBlank(),
+              modifier = Modifier.weight(1f),
+              onClick = { startClose() },
+            )
           }
-        }
-        SarimTextField(
-          value = password,
-          onValueChange = { password = it; viewModel.clearCloseYearError() },
-          label = "Account password",
-          placeholder = "Account password",
-          isPassword = true,
-          passwordVisible = showPassword,
-          trailingContent = {
-            IconButton(onClick = { showPassword = !showPassword }) {
-              Icon(if (showPassword) SolarIcons.VisibilityOff else SolarIcons.Visibility, contentDescription = "Toggle password", tint = palette.textMuted)
+        },
+      ) {
+        SarimContextWell(label = "Security Verification", accent = palette.red) {
+          Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(SolarIcons.WarningAmber, contentDescription = null, tint = palette.red, modifier = Modifier.size(20.dp))
+            Column {
+              Text("Irreversible — original records will be compacted", color = palette.red, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+              Text("Enter your account password to encrypt the year-end backup and confirm this action.", color = palette.textMuted, fontSize = 12.sp)
             }
-          },
-          testTag = "close_year_confirm_input",
-        )
-        cy.error?.let { msg ->
-          Text(if (cy.wrongPassword) " Incorrect password — please try again." else msg, color = palette.red, fontSize = 12.sp)
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          SarimSecondaryButton(
-            text = "Cancel",
-            icon = SolarIcons.Close,
-            modifier = Modifier.weight(1f),
-            onClick = { viewModel.resetCloseYear(); viewModel.closeStandalone() },
+          }
+          SarimTextField(
+            value = password,
+            onValueChange = { password = it; viewModel.clearCloseYearError() },
+            label = "Account password",
+            placeholder = "Account password",
+            isPassword = true,
+            passwordVisible = showPassword,
+            trailingContent = {
+              IconButton(onClick = { showPassword = !showPassword }) {
+                Icon(if (showPassword) SolarIcons.VisibilityOff else SolarIcons.Visibility, contentDescription = "Toggle password", tint = palette.textMuted)
+              }
+            },
+            testTag = "close_year_confirm_input",
           )
-          SarimDangerButton(
-            text = "Close Financial Year",
-            icon = SolarIcons.LockClock,
-            enabled = password.isNotBlank(),
-            modifier = Modifier.weight(1f),
-            onClick = { startClose() },
-          )
+          cy.error?.let { msg ->
+            Text(if (cy.wrongPassword) " Incorrect password — please try again." else msg, color = palette.red, fontSize = 12.sp)
+          }
         }
       }
     }

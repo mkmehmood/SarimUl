@@ -463,8 +463,9 @@ fun CustomerDetailsScreen(
     ) {
       Surface(
         modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 460.dp),
-        shape = RoundedCornerShape(32.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, palette.border.copy(alpha = 0.8f)),
         tonalElevation = 6.dp,
       ) {
         Column(modifier = Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -626,159 +627,150 @@ fun CustomerEditScreen(
       .padding(SarimLayout.ScreenPadding),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
-    // Customer Form (Identity + Contact + Account consolidated into 1 wide card)
-    SarimCard {
-      SarimSectionHeader(
-        title = "Identity",
-        icon = SolarIcons.Badge,
-        accent = palette.green,
-        uppercase = true,
-      )
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        val curPhoto = photoUris.firstOrNull()
-        val renderer = LocalSarimPhotoRenderer.current
-        val curPhotoModel = if (!curPhoto.isNullOrBlank() && renderer != null) renderer.rememberModel(curPhoto, 1024) else null
-        Box(
-          modifier = Modifier
-            .size(66.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .testTag("cust_photo_preview")
-            .clickable { if (!curPhoto.isNullOrBlank()) viewModel.openPhotoViewer(listOf(curPhoto), 0) },
-          contentAlignment = Alignment.Center,
-        ) {
-          if (curPhotoModel != null && renderer != null) {
-            renderer.Image(
-              model = curPhotoModel,
-              contentDescription = "Customer photo",
-              modifier = Modifier.fillMaxSize(),
-              contentScale = ContentScale.Crop,
+    // Customer Form (Identity + Contact + Account in stepped architectural wells)
+    SarimEntryComposerCard(
+      badge = if (existing == null) "NEW CUSTOMER" else "CUSTOMER PROFILE",
+      title = if (existing == null) (if (isRep) "Add Rep Customer" else "Add Customer") else existing.name.ifBlank { "Edit Customer" },
+      subtitle = "Profile, delivery location & opening balance",
+      accent = palette.green,
+      icon = SolarIcons.Badge,
+      isEditing = existing != null,
+    ) {
+      SarimContextWell(label = "Identity", accent = palette.green) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+          val curPhoto = photoUris.firstOrNull()
+          val renderer = LocalSarimPhotoRenderer.current
+          val curPhotoModel = if (!curPhoto.isNullOrBlank() && renderer != null) renderer.rememberModel(curPhoto, 1024) else null
+          Box(
+            modifier = Modifier
+              .size(66.dp)
+              .clip(CircleShape)
+              .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+              .testTag("cust_photo_preview")
+              .clickable { if (!curPhoto.isNullOrBlank()) viewModel.openPhotoViewer(listOf(curPhoto), 0) },
+            contentAlignment = Alignment.Center,
+          ) {
+            if (curPhotoModel != null && renderer != null) {
+              renderer.Image(
+                model = curPhotoModel,
+                contentDescription = "Customer photo",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+              )
+            } else {
+              Text(SarimFormat.initials(name.ifBlank { "CU" }), color = palette.green, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            }
+          }
+          Column(modifier = Modifier.weight(1f)) {
+            PhotoAttachmentBar(
+              photoUris = photoUris,
+              onAddUris = { if (it.isNotEmpty()) photoUris = listOf(it.last()) },
+              onClearAll = { photoUris = emptyList() },
+              onViewPhotos = { idx -> viewModel.openPhotoViewer(photoUris, idx) },
+              onError = { msg -> viewModel.postStatus(msg) },
             )
-          } else {
-            Text(SarimFormat.initials(name.ifBlank { "CU" }), color = palette.green, fontWeight = FontWeight.Bold, fontSize = 20.sp)
           }
         }
-        Column(modifier = Modifier.weight(1f)) {
-          PhotoAttachmentBar(
-            photoUris = photoUris,
-            onAddUris = { if (it.isNotEmpty()) photoUris = listOf(it.last()) },
-            onClearAll = { photoUris = emptyList() },
-            onViewPhotos = { idx -> viewModel.openPhotoViewer(photoUris, idx) },
-            onError = { msg -> viewModel.postStatus(msg) },
-          )
-        }
-      }
 
-      SarimTextField(
-        value = name,
-        onValueChange = { name = it },
-        label = "Customer Name",
-        placeholder = if (existing == null) "Type name to search or add..." else "Customer name",
-        maxLength = 80,
-        testTag = "edit_cust_name",
-      )
-
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-      SarimSectionHeader(
-        title = "Contact",
-        icon = SolarIcons.ContactPhone,
-        accent = palette.cyan,
-        uppercase = true,
-      )
-      SarimTextField(
-        value = phone,
-        onValueChange = { phone = it },
-        label = "Phone number",
-        placeholder = "03XX-XXXXXXX",
-        keyboardType = KeyboardType.Phone,
-        testTag = "edit_cust_phone",
-      )
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-        Box(modifier = Modifier.weight(1f)) {
-          SarimTextField(
-            value = address,
-            onValueChange = { address = it },
-            label = "Address / location",
-            placeholder = "Area, shop no., etc.",
-            testTag = "edit_cust_address",
-          )
-        }
-        SarimSecondaryButton(
-          text = "Locate",
-          icon = SolarIcons.MyLocation,
-          onClick = locateAddress,
-        )
-      }
-      if (SarimPlatformUiHooks.locationIsApproximate) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          SarimChip(
-            text = "Approximate (IP)",
-            color = palette.amber,
-            modifier = Modifier.testTag("location_approx_badge"),
-          )
-          Text(
-            text = "Estimated via IP & OpenStreetMap; verify street address.",
-            color = palette.textMuted,
-            fontSize = 11.5.sp,
-          )
-        }
-      }
-      if (locationStatus.isNotBlank()) {
-        Text(
-          text = locationStatus,
-          color = if (SarimPlatformUiHooks.locationIsApproximate) palette.amber else palette.cyan,
-          fontSize = 12.sp,
-          modifier = Modifier.testTag("location_status"),
-        )
-      }
-
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-      SarimSectionHeader(
-        title = "Account",
-        icon = SolarIcons.AccountBalanceWallet,
-        accent = palette.amber,
-        uppercase = true,
-      )
-      SarimTextField(
-        value = oldDebitText,
-        onValueChange = { oldDebitText = it },
-        label = "Previous balance (old debt)",
-        placeholder = "0.00",
-        prefixText = "Rs",
-        keyboardType = KeyboardType.Decimal,
-        testTag = "edit_cust_old_debit",
-      )
-      if (!isRep) {
         SarimTextField(
-          value = customPriceText,
-          onValueChange = { customPriceText = it },
-          label = "Custom sale price",
-          placeholder = "Factory default",
-          prefixText = "Rs",
-          suffixText = "/kg",
-          keyboardType = KeyboardType.Decimal,
-          testTag = "edit_cust_custom_price",
+          value = name,
+          onValueChange = { name = it },
+          label = "Customer Name",
+          placeholder = if (existing == null) "Type name to search or add..." else "Customer name",
+          maxLength = 80,
+          testTag = "edit_cust_name",
         )
       }
-      SarimTextField(
-        value = ledgerPage,
-        onValueChange = { ledgerPage = it },
-        label = "Manual ledger book page",
-        placeholder = "e.g. 45",
-        maxLength = 12,
-        testTag = "edit_cust_ledger_page",
-      )
-      Text(
-        if (isRep) "Shown as a small badge on the customer's photo." else "Shown as a small badge on the customer avatar.",
-        color = palette.textMuted,
-        fontSize = 11.5.sp,
-      )
+
+      SarimContextWell(label = "Contact & Location", accent = palette.cyan) {
+        SarimTextField(
+          value = phone,
+          onValueChange = { phone = it },
+          label = "Phone number",
+          placeholder = "03XX-XXXXXXX",
+          keyboardType = KeyboardType.Phone,
+          testTag = "edit_cust_phone",
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+          Box(modifier = Modifier.weight(1f)) {
+            SarimTextField(
+              value = address,
+              onValueChange = { address = it },
+              label = "Address / location",
+              placeholder = "Area, shop no., etc.",
+              testTag = "edit_cust_address",
+            )
+          }
+          SarimSecondaryButton(
+            text = "Locate",
+            icon = SolarIcons.MyLocation,
+            onClick = locateAddress,
+          )
+        }
+        if (SarimPlatformUiHooks.locationIsApproximate) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            SarimChip(
+              text = "Approximate (IP)",
+              color = palette.amber,
+              modifier = Modifier.testTag("location_approx_badge"),
+            )
+            Text(
+              text = "Estimated via IP & OpenStreetMap; verify street address.",
+              color = palette.textMuted,
+              fontSize = 11.5.sp,
+            )
+          }
+        }
+        if (locationStatus.isNotBlank()) {
+          Text(
+            text = locationStatus,
+            color = if (SarimPlatformUiHooks.locationIsApproximate) palette.amber else palette.cyan,
+            fontSize = 12.sp,
+            modifier = Modifier.testTag("location_status"),
+          )
+        }
+      }
+
+      SarimContextWell(label = "Account & Opening Balance", accent = palette.amber) {
+        SarimTextField(
+          value = oldDebitText,
+          onValueChange = { oldDebitText = it },
+          label = "Previous balance (old debt)",
+          placeholder = "0.00",
+          prefixText = "Rs",
+          keyboardType = KeyboardType.Decimal,
+          testTag = "edit_cust_old_debit",
+        )
+        if (!isRep) {
+          SarimTextField(
+            value = customPriceText,
+            onValueChange = { customPriceText = it },
+            label = "Custom sale price",
+            placeholder = "Factory default",
+            prefixText = "Rs",
+            suffixText = "/kg",
+            keyboardType = KeyboardType.Decimal,
+            testTag = "edit_cust_custom_price",
+          )
+        }
+        SarimTextField(
+          value = ledgerPage,
+          onValueChange = { ledgerPage = it },
+          label = "Manual ledger book page",
+          placeholder = "e.g. 45",
+          maxLength = 12,
+          testTag = "edit_cust_ledger_page",
+        )
+        Text(
+          if (isRep) "Shown as a small badge on the customer's photo." else "Shown as a small badge on the customer avatar.",
+          color = palette.textMuted,
+          fontSize = 11.5.sp,
+        )
+      }
     }
 
     if (existing != null) {

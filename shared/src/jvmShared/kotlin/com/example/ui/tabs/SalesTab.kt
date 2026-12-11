@@ -1,5 +1,6 @@
 package com.example.ui.tabs
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -242,488 +243,475 @@ fun SalesTab(
 
     // 1. New Sale / Collection / Rep Return Card
     item {
-      SarimCard {
-        val formHeaderAccent = when {
-          mode == SalesMode.REP_RETURN -> palette.amber
-          isRepSelected -> palette.cyan
-          else -> palette.green
-        }
-        SarimSectionHeader(
-          title = when {
-            editingSaleId == null && mode == SalesMode.REP_RETURN -> "Rep Return ($selectedRep)"
-            editingSaleId == null && isRepSelected -> "Deliver to Rep ($selectedRep)"
-            editingSaleId == null -> "New Sale"
-            mode == SalesMode.COLLECTION -> "Edit Collection"
-            mode == SalesMode.REP_RETURN -> "Edit Rep Return"
-            else -> "Edit Sale"
-          },
-          accent = formHeaderAccent,
-          // New Sale (or the edit title) and the Sale / Collection toggle share one row.
-          trailing = {
-            SarimToggleGroup(
-              options = availableModes,
-              selected = if (mode in availableModes) mode else availableModes.first(),
-              labelOf = { it.label },
-              onSelect = { if (editingSaleId == null) mode = it },
-              modifier = Modifier.width(210.dp),
-              testTagPrefix = "sales_mode",
-            )
-          },
-        )
-
-        val lockRepReturnIdentity = editingSaleId != null && mode == SalesMode.REP_RETURN
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-          Box(modifier = Modifier.weight(1f)) {
-            SarimDatePickerField("Date", dateEpoch, onDateSelected = {
-              if (lockRepReturnIdentity) {
-                viewModel.showDialog(AppDialogRequest("Action Not Allowed", "The rep and date of a return cannot be changed. Delete it and enter it again.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
-              } else {
-                dateEpoch = it
-              }
-            }, testTag = "cust_date")
-          }
-          Box(modifier = Modifier.weight(1f)) {
-            if (isRepSelected) {
-            SarimTextField(
-              value = selectedRep,
-              onValueChange = {},
-              label = "Customer Name",
-              maxLength = 80,
-              readOnly = true,
-              dashedReadOnly = true,
-              testTag = "cust_name",
-            )
-            } else {
-            val custOptions = remember(directCustomers) {
-              directCustomers.map { SarimDropdownOption(id = it.id, label = it.name) }
-            }
-            SarimIdSearchFieldWithDropdown(
-              value = customerName,
-              selectedId = selectedCustomerId,
-              onValueChange = { typed ->
-                val clipped = typed.take(80)
-                customerName = clipped
-                val picked = selectedCustomerId?.let { id -> directCustomers.firstOrNull { it.id == id } }
-                if (picked == null || !picked.name.equals(clipped.trim(), ignoreCase = true)) {
-                  selectedCustomerId = null
-                }
-              },
-              label = "Customer Name",
-              placeholder = "Search or type new...",
-              options = custOptions,
-              onOptionSelected = { opt ->
-                selectedCustomerId = opt.id
-                customerName = opt.label
-              },
-              testTag = "cust_name",
-            )
-
-            }
-          }
-        }
-
-        SarimFieldLabel("Sales Representative (For Calculator Link)")
-        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          val scheme = MaterialTheme.colorScheme
-          repOptions.forEach { rep ->
-            val sel = rep.equals(selectedRep, ignoreCase = true)
-            val chipSource = remember { MutableInteractionSource() }
-            val (scale, corner) = rememberExpressivePress(chipSource, restCorner = 12.dp, pressedCorner = 8.dp)
-            val chipShape = RoundedCornerShape(corner)
-            Surface(
-              shape = chipShape,
-              color = if (sel) lerp(scheme.surfaceContainerHigh, palette.green, 0.22f) else scheme.surfaceContainerHigh,
-              modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .graphicsLayer { scaleX = scale; scaleY = scale }
-                .clip(chipShape)
-                .testTag("sales_rep_chip_${rep.lowercase().replace(" ", "_")}")
-                .clickable(interactionSource = chipSource, indication = LocalIndication.current) {
-                  if (lockRepReturnIdentity && !sel) {
+      val formHeaderAccent = when {
+        mode == SalesMode.REP_RETURN -> palette.amber
+        isRepSelected -> palette.cyan
+        else -> palette.green
+      }
+      val formBadge = when {
+        mode == SalesMode.REP_RETURN -> "REP RETURN"
+        isRepSelected -> "DELIVER TO REP"
+        mode == SalesMode.COLLECTION -> "COLLECTION"
+        else -> "NEW SALE"
+      }
+      val formTitle = when {
+        editingSaleId == null && mode == SalesMode.REP_RETURN -> "Rep Return ($selectedRep)"
+        editingSaleId == null && isRepSelected -> "Deliver to Rep ($selectedRep)"
+        editingSaleId == null -> "New Sale"
+        mode == SalesMode.COLLECTION -> "Edit Collection"
+        mode == SalesMode.REP_RETURN -> "Edit Rep Return"
+        else -> "Edit Sale"
+      }
+      SarimEntryComposerCard(
+        badge = formBadge,
+        title = formTitle,
+        accent = formHeaderAccent,
+        icon = SolarIcons.PointOfSale,
+        isEditing = editingSaleId != null,
+        headerTrailing = {
+          SarimToggleGroup(
+            options = availableModes,
+            selected = if (mode in availableModes) mode else availableModes.first(),
+            labelOf = { it.label },
+            onSelect = { if (editingSaleId == null) mode = it },
+            modifier = Modifier.width(196.dp),
+            testTagPrefix = "sales_mode",
+          )
+        },
+        content = {
+          val lockRepReturnIdentity = editingSaleId != null && mode == SalesMode.REP_RETURN
+          SarimContextWell(accent = formHeaderAccent, label = "Party & Dispatch Date") {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+              Box(modifier = Modifier.weight(1f)) {
+                SarimDatePickerField("Date", dateEpoch, onDateSelected = {
+                  if (lockRepReturnIdentity) {
                     viewModel.showDialog(AppDialogRequest("Action Not Allowed", "The rep and date of a return cannot be changed. Delete it and enter it again.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
                   } else {
-                    selectedRep = rep
+                    dateEpoch = it
                   }
-                },
-            ) {
-              Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Text(rep, color = if (sel) palette.green else palette.textMuted, fontSize = 12.5.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold)
+                }, testTag = "cust_date")
+              }
+              Box(modifier = Modifier.weight(1f)) {
+                if (isRepSelected) {
+                  SarimTextField(
+                    value = selectedRep,
+                    onValueChange = {},
+                    label = "Customer Name",
+                    maxLength = 80,
+                    readOnly = true,
+                    dashedReadOnly = true,
+                    testTag = "cust_name",
+                  )
+                } else {
+                  val custOptions = remember(directCustomers) {
+                    directCustomers.map { SarimDropdownOption(id = it.id, label = it.name) }
+                  }
+                  SarimIdSearchFieldWithDropdown(
+                    value = customerName,
+                    selectedId = selectedCustomerId,
+                    onValueChange = { typed ->
+                      val clipped = typed.take(80)
+                      customerName = clipped
+                      val picked = selectedCustomerId?.let { id -> directCustomers.firstOrNull { it.id == id } }
+                      if (picked == null || !picked.name.equals(clipped.trim(), ignoreCase = true)) {
+                        selectedCustomerId = null
+                      }
+                    },
+                    label = "Customer Name",
+                    placeholder = "Search or type new...",
+                    options = custOptions,
+                    onOptionSelected = { opt ->
+                      selectedCustomerId = opt.id
+                      customerName = opt.label
+                    },
+                    testTag = "cust_name",
+                  )
+                }
               }
             }
-          }
-        }
 
-        if (isRepSelected) {
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .clip(RoundedCornerShape(10.dp))
-              .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.cyan, 0.08f))
-              .height(IntrinsicSize.Min),
-          ) {
-            Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.cyan))
-            Row(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-              Column {
-                Text("Rep Balance", color = palette.textMuted, fontSize = 11.sp)
-                Text(balanceStatusText(repBalance, hideMoney), color = balanceStatusColor(repBalance), style = TabularNumberStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold))
-              }
-              Column(horizontalAlignment = Alignment.End) {
-                Text("Awaiting Calc", color = palette.textMuted, fontSize = 11.sp)
-                Text(SarimFormat.formatKg(repPendingDeliveriesKg), color = palette.textPrimary, style = TabularNumberStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold))
+            SarimFieldLabel("Sales Representative (For Calculator Link)")
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              val scheme = MaterialTheme.colorScheme
+              repOptions.forEach { rep ->
+                val sel = rep.equals(selectedRep, ignoreCase = true)
+                val chipSource = remember { MutableInteractionSource() }
+                val (scale, corner) = rememberExpressivePress(chipSource, restCorner = 12.dp, pressedCorner = 8.dp)
+                val chipShape = RoundedCornerShape(corner)
+                Surface(
+                  shape = chipShape,
+                  color = if (sel) lerp(scheme.surfaceContainerHigh, palette.green, 0.22f) else scheme.surfaceContainerHigh,
+                  border = BorderStroke(1.dp, if (sel) palette.green.copy(alpha = 0.50f) else palette.border.copy(alpha = 0.65f)),
+                  modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .graphicsLayer { scaleX = scale; scaleY = scale }
+                    .clip(chipShape)
+                    .testTag("sales_rep_chip_${rep.lowercase().replace(" ", "_")}")
+                    .clickable(interactionSource = chipSource, indication = LocalIndication.current) {
+                      if (lockRepReturnIdentity && !sel) {
+                        viewModel.showDialog(AppDialogRequest("Action Not Allowed", "The rep and date of a return cannot be changed. Delete it and enter it again.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                      } else {
+                        selectedRep = rep
+                      }
+                    },
+                ) {
+                  Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(rep, color = if (sel) palette.green else palette.textMuted, fontSize = 12.5.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold)
+                  }
+                }
               }
             }
           }
-          repBreakdown?.let { b ->
-            val rows = listOf(
-              "Unpaid, awaiting Calculator" to b.awaitingCalc,
-              "Unpaid, already linked to a settlement" to b.linkedButUnpaid,
-              "Opening / old debt" to b.openingDebt,
-              "Money out" to b.moneyOut,
-              "Returns & collections" to b.returnsAndCollections,
-            ).filter { kotlin.math.abs(it.second) > 0.005 }
-            if (rows.isNotEmpty()) {
-              Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) {
-                Text("Where this balance comes from", color = palette.textMuted, fontSize = 11.sp)
-                rows.forEach { (label, amount) ->
-                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(label, color = palette.textPrimary, fontSize = 12.sp)
+
+          if (isRepSelected) {
+            val rows = repBreakdown?.let { b ->
+              listOf(
+                "Unpaid, awaiting Calculator" to b.awaitingCalc,
+                "Unpaid, already linked to a settlement" to b.linkedButUnpaid,
+                "Opening / old debt" to b.openingDebt,
+                "Money out" to b.moneyOut,
+                "Returns & collections" to b.returnsAndCollections,
+              ).filter { kotlin.math.abs(it.second) > 0.005 }
+            }.orEmpty()
+            SarimInlineBalanceDeck(
+              leftLabel = "Rep Balance",
+              leftValue = balanceStatusText(repBalance, hideMoney),
+              leftColor = balanceStatusColor(repBalance),
+              rightLabel = "Awaiting Calc",
+              rightValue = SarimFormat.formatKg(repPendingDeliveriesKg),
+              rightColor = palette.textPrimary,
+              accent = palette.cyan,
+              detailContent = if (rows.isNotEmpty()) {
+                {
+                  Text("Where this balance comes from", color = palette.textMuted, fontSize = 11.sp)
+                  rows.forEach { (label, amount) ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                      Text(label, color = palette.textPrimary, fontSize = 12.sp)
+                      Text(
+                        SarimFormat.formatRs(amount, privacyHidden = hideMoney),
+                        color = if (amount < 0) palette.green else palette.textPrimary,
+                        style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                      )
+                    }
+                  }
+                  if ((repBreakdown?.linkedButUnpaid ?: 0.0) > 0.005) {
                     Text(
-                      SarimFormat.formatRs(amount, privacyHidden = hideMoney),
-                      color = if (amount < 0) palette.green else palette.textPrimary,
-                      style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                      "The linked amount is already counted by a settlement but still shows unpaid.",
+                      color = palette.amber, fontSize = 11.sp,
                     )
+                    TextButton(onClick = { viewModel.alignCalculatorLinks() }, modifier = Modifier.testTag("btn_sales_mark_settled")) {
+                      Text("Mark settled records as paid", color = palette.cyan, fontSize = 12.sp)
+                    }
                   }
                 }
-                if (b.linkedButUnpaid > 0.005) {
-                  Text(
-                    "The linked amount is already counted by a settlement but still shows unpaid.",
-                    color = palette.amber, fontSize = 11.sp,
-                  )
-                  TextButton(onClick = { viewModel.alignCalculatorLinks() }, modifier = Modifier.testTag("btn_sales_mark_settled")) {
-                    Text("Mark settled records as paid", color = palette.cyan, fontSize = 12.sp)
-                  }
-                }
-              }
-            }
-          }
-        } else {
-          if (isNewCustomer) {
-            Text(
-              "No customer named \"${customerName.trim()}\". Pick an existing customer, or add one first with Add Customer.",
-              color = palette.amber,
-              fontSize = 12.sp,
-              modifier = Modifier.testTag("new_cust_not_found"),
+              } else null,
             )
-          }
+          } else {
+            if (isNewCustomer) {
+              Text(
+                "No customer named \"${customerName.trim()}\". Pick an existing customer, or add one first with Add Customer.",
+                color = palette.amber,
+                fontSize = 12.sp,
+                modifier = Modifier.testTag("new_cust_not_found"),
+              )
+            }
 
-          if (matchedCustomer != null) {
-            Row(
-              modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.amber, 0.08f))
-                .height(IntrinsicSize.Min),
-            ) {
-              Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.amber))
-              Row(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column {
-                  val custBal = SarimLinkEngine.partyBalance(matchedCustomer.name, state.sales, false, state.settlements, editingSaleId)
-                  Text("Current Balance", color = palette.textMuted, fontSize = 11.sp)
-                  Text(balanceStatusText(custBal, hideMoney), color = balanceStatusColor(custBal), style = TabularNumberStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold))
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                  Text("Total Quantity", color = palette.textMuted, fontSize = 11.sp)
-                  Text(SarimFormat.formatKg(matchedCustomer.totalQuantityKg), color = palette.textPrimary, style = TabularNumberStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold))
-                }
-              }
+            if (matchedCustomer != null) {
+              val custBal = SarimLinkEngine.partyBalance(matchedCustomer.name, state.sales, false, state.settlements, editingSaleId)
+              SarimInlineBalanceDeck(
+                leftLabel = "Current Balance",
+                leftValue = balanceStatusText(custBal, hideMoney),
+                leftColor = balanceStatusColor(custBal),
+                rightLabel = "Total Quantity",
+                rightValue = SarimFormat.formatKg(matchedCustomer.totalQuantityKg),
+                rightColor = palette.textPrimary,
+                accent = palette.amber,
+              )
             }
           }
-        }
 
-        when (mode) {
-          SalesMode.SALE -> {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-              SarimTextField(
-                value = quantityText,
-                onValueChange = { quantityText = it },
-                label = "Quantity (kg)",
-                placeholder = "0.000",
-                suffixText = "kg",
-                keyboardType = KeyboardType.Decimal,
-                modifier = Modifier.weight(1f),
-                testTag = "cust_quantity",
-              )
-              if (!isRepSelected) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                  SarimFieldLabel("Payment")
+          when (mode) {
+            SalesMode.SALE -> {
+              SarimContextWell(label = "Order & Supply Stock") {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                  SarimTextField(
+                    value = quantityText,
+                    onValueChange = { quantityText = it },
+                    label = "Quantity (kg)",
+                    placeholder = "0.000",
+                    suffixText = "kg",
+                    keyboardType = KeyboardType.Decimal,
+                    modifier = Modifier.weight(1f),
+                    testTag = "cust_quantity",
+                  )
+                  if (!isRepSelected) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                      SarimFieldLabel("Payment")
+                      SarimToggleGroup(
+                        options = PaymentChoice.entries,
+                        selected = paymentChoice,
+                        labelOf = { it.label },
+                        onSelect = { paymentChoice = it },
+                        colorOf = { if (it == PaymentChoice.CASH) palette.green else palette.amber },
+                        testTagPrefix = "sales_payment",
+                      )
+                    }
+                  }
+                }
+
+                if (activeStores.isNotEmpty()) {
+                  SarimFieldLabel("Supply")
                   SarimToggleGroup(
-                    options = PaymentChoice.entries,
-                    selected = paymentChoice,
-                    labelOf = { it.label },
-                    onSelect = { paymentChoice = it },
-                    colorOf = { if (it == PaymentChoice.CASH) palette.green else palette.amber },
-                    testTagPrefix = "sales_payment",
+                    options = activeStores,
+                    selected = store ?: activeStores.first(),
+                    labelOf = { it.name },
+                    onSelect = { selectedStoreKey = it.storeKey },
+                    colorOf = { storeColorForKey(it.storeKey, palette.isDark) },
+                    testTagPrefix = "sales_store",
                   )
                 }
-              }
-            }
 
-            if (activeStores.isNotEmpty()) {
-              SarimFieldLabel("Supply")
-              SarimToggleGroup(
-                options = activeStores,
-                selected = store ?: activeStores.first(),
-                labelOf = { it.name },
-                onSelect = { selectedStoreKey = it.storeKey },
-                colorOf = { storeColorForKey(it.storeKey, palette.isDark) },
-                testTagPrefix = "sales_store",
+                val tileTone = SarimStockCheck.tone(inStockKg, qtyNum)
+                val stockTone = when (tileTone) {
+                  StockTone.SHORT -> palette.red
+                  StockTone.LOW -> palette.amber
+                  StockTone.OK -> palette.green
+                }
+                val stockSource = remember { MutableInteractionSource() }
+                val (stockScale, stockCorner) = rememberExpressivePress(stockSource, restCorner = 13.dp, pressedCorner = 10.dp, pressedScale = 0.99f)
+                val stockShape = RoundedCornerShape(stockCorner)
+                Surface(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer { scaleX = stockScale; scaleY = stockScale }
+                    .clip(stockShape)
+                    .clickable(interactionSource = stockSource, indication = LocalIndication.current) { showStockDetails = !showStockDetails },
+                  shape = stockShape,
+                  color = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, stockTone, 0.10f),
+                  border = BorderStroke(1.dp, lerp(palette.border, stockTone, 0.35f)),
+                ) {
+                  Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                      Text("In Stock: ${SarimFormat.formatKg(inStockKg.coerceAtLeast(0.0))}", color = stockTone, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                      SarimChip(SarimStockCheck.note(inStockKg, qtyNum), stockTone)
+                    }
+                    LinearProgressIndicator(
+                      progress = { SarimStockCheck.usedFraction(inStockKg, qtyNum) },
+                      modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
+                      color = stockTone,
+                      trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    )
+                    if (showStockDetails && daySnap != null) {
+                      Text(
+                        "Produced: ${SarimFormat.formatKg(daySnap.producedKg)} · Returned: ${SarimFormat.formatKg(daySnap.returnsKg + daySnap.transferInKg)} · Sold: ${SarimFormat.formatKg(daySnap.soldKg + daySnap.transferOutKg)}",
+                        color = palette.textMuted,
+                        fontSize = 11.5.sp,
+                      )
+                    }
+                  }
+                }
+              }
+
+              SarimPerforatedReceiptWell(
+                title = "Sale Valuation",
+                accent = palette.emerald,
+                trailingTag = if (unitPriceKg > 0.0) "@ ${SarimFormat.formatRs(unitPriceKg, false, hideMoney)}/kg" else null,
+                lines = listOf(
+                  ReceiptMetricLine("Total Cost", SarimFormat.formatRs(totalCost, true, hideMoney), palette.red),
+                  ReceiptMetricLine("Total Value", SarimFormat.formatRs(totalValue, true, hideMoney), palette.green),
+                  ReceiptMetricLine("Net Profit", SarimFormat.formatRs(profit, true, hideMoney), palette.emerald, emphasized = true),
+                ),
               )
-            }
 
-            if (!isRepSelected) {
-              if (paymentChoice == PaymentChoice.CASH) {
-                SarimCheckboxRow(
-                  checked = saleAddToLedger,
-                  onCheckedChange = { saleAddToLedger = it },
-                  label = "Add cash sale to Daily Ledger (Cash In +)",
+              val salePartyName = if (isRepSelected) selectedRep else customerName.trim()
+              val saleIsCredit = isRepSelected || paymentChoice == PaymentChoice.CREDIT
+              if (saleIsCredit && qtyNum > 0.0 && salePartyName.isNotBlank() && salePartyName != "Direct") {
+                val saleBase = SarimLinkEngine.partyBalance(salePartyName, state.sales, false, state.settlements, editingSaleId)
+                val salePartial = origEditSale?.takeIf { it.mode == "SALE" }?.partialPaymentReceived ?: 0.0
+                BalanceMathCard(
+                  currentLabel = "Current balance",
+                  current = saleBase,
+                  steps = listOf(BalanceStep("This credit sale", totalValue), BalanceStep("Already received on this sale", -salePartial)),
+                  afterLabel = "Balance after sale",
+                  after = saleBase + totalValue - salePartial,
+                  hideMoney = hideMoney,
                 )
               }
             }
 
-            Row(
-              modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.emerald, 0.08f))
-                .height(IntrinsicSize.Min),
-            ) {
-              Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.emerald))
-              Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                  Text("Total Cost:", color = palette.textMuted, fontSize = 12.5.sp)
-                  Text(SarimFormat.formatRs(totalCost, true, hideMoney), color = palette.red, style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold))
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                  Text("Total Value:", color = palette.textMuted, fontSize = 12.5.sp)
-                  Text(SarimFormat.formatRs(totalValue, true, hideMoney), color = palette.green, style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.ExtraBold))
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                  Text("Profit:", color = palette.textMuted, fontSize = 12.5.sp)
-                  Text(SarimFormat.formatRs(profit, true, hideMoney), color = palette.emerald, style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.ExtraBold))
-                }
-              }
-            }
+            SalesMode.COLLECTION -> {
+              val amtRec = SarimFormat.parseSafeDouble(amountReceivedText) ?: 0.0
+              val expQty = SarimFormat.parseSafeDouble(expiredQtyText) ?: 0.0
+              val currentDebt = SarimLinkEngine.partyBalance(customerName.trim(), state.sales, false, state.settlements, editingSaleId)
+              val expUnitPrice = SarimLinkEngine.goodsCreditUnitPrice(
+                name = customerName.trim(),
+                sales = state.sales,
+                fallbackPrice = unitPriceKg,
+                isRepProfile = false,
+                excludeSaleId = editingSaleId,
+              )
+              val expPlan = SarimLinkEngine.planGoodsCredit(expQty, expUnitPrice, (currentDebt - amtRec).coerceAtLeast(0.0))
+              val afterDebt = currentDebt - amtRec - expPlan.value
 
-            val tileTone = SarimStockCheck.tone(inStockKg, qtyNum)
-            val stockTone = when (tileTone) {
-              StockTone.SHORT -> palette.red
-              StockTone.LOW -> palette.amber
-              StockTone.OK -> palette.green
-            }
-            val stockSource = remember { MutableInteractionSource() }
-            val (stockScale, stockCorner) = rememberExpressivePress(stockSource, restCorner = 10.dp, pressedCorner = 8.dp, pressedScale = 0.99f)
-            val stockShape = RoundedCornerShape(stockCorner)
-            Row(
-              modifier = Modifier
-                .fillMaxWidth()
-                .graphicsLayer { scaleX = stockScale; scaleY = stockScale }
-                .clip(stockShape)
-                .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, stockTone, 0.10f))
-                .height(IntrinsicSize.Min)
-                .clickable(interactionSource = stockSource, indication = LocalIndication.current) { showStockDetails = !showStockDetails },
-            ) {
-              Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(stockTone))
-              Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                  Text("In Stock: ${SarimFormat.formatKg(inStockKg.coerceAtLeast(0.0))}", color = stockTone, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                  SarimChip(SarimStockCheck.note(inStockKg, qtyNum), stockTone)
+              SarimContextWell(label = "Collection Details") {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                  SarimTextField(
+                    value = amountReceivedText,
+                    onValueChange = { amountReceivedText = it },
+                    label = "Amount Received (₨)",
+                    placeholder = "0.00",
+                    prefixText = "Rs",
+                    keyboardType = KeyboardType.Decimal,
+                    modifier = Modifier.weight(1f),
+                    testTag = "cust_amount_collected",
+                  )
+                  SarimTextField(
+                    value = expiredQtyText,
+                    onValueChange = { expiredQtyText = it },
+                    label = "Expired / Damage Qty (kg)",
+                    placeholder = "0",
+                    suffixText = "kg",
+                    keyboardType = KeyboardType.Decimal,
+                    modifier = Modifier.weight(1f),
+                    testTag = "cust_expired_qty",
+                  )
                 }
-                LinearProgressIndicator(
-                  progress = { SarimStockCheck.usedFraction(inStockKg, qtyNum) },
-                  modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
-                  color = stockTone,
-                  trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                )
-                if (showStockDetails && daySnap != null) {
-                  Text(
-                    "Produced: ${SarimFormat.formatKg(daySnap.producedKg)} · Returned: ${SarimFormat.formatKg(daySnap.returnsKg + daySnap.transferInKg)} · Sold: ${SarimFormat.formatKg(daySnap.soldKg + daySnap.transferOutKg)}",
-                    color = palette.textMuted,
-                    fontSize = 11.5.sp,
+                if (expQty > 0.0) {
+                  SarimCallout(
+                    "Expired goods credit: ${SarimFormat.formatRs(expPlan.value, true, hideMoney)} (@ ${SarimFormat.formatRs(expUnitPrice)}/kg) — moves to CHORA",
+                    palette.amber,
                   )
                 }
               }
-            }
-            val salePartyName = if (isRepSelected) selectedRep else customerName.trim()
-            val saleIsCredit = isRepSelected || paymentChoice == PaymentChoice.CREDIT
-            if (saleIsCredit && qtyNum > 0.0 && salePartyName.isNotBlank() && salePartyName != "Direct") {
-              val saleBase = SarimLinkEngine.partyBalance(salePartyName, state.sales, false, state.settlements, editingSaleId)
-              val salePartial = origEditSale?.takeIf { it.mode == "SALE" }?.partialPaymentReceived ?: 0.0
               BalanceMathCard(
                 currentLabel = "Current balance",
-                current = saleBase,
-                steps = listOf(BalanceStep("This credit sale", totalValue), BalanceStep("Already received on this sale", -salePartial)),
-                afterLabel = "Balance after sale",
-                after = saleBase + totalValue - salePartial,
+                current = currentDebt,
+                steps = listOf(BalanceStep("Amount received", -amtRec), BalanceStep("Expired goods credit", -expPlan.value)),
+                afterLabel = "Balance after collection",
+                after = afterDebt,
                 hideMoney = hideMoney,
               )
+              if (afterDebt < -0.01) {
+                SarimCallout("Exceeds the balance by ${SarimFormat.formatRs(-afterDebt, true, hideMoney)}. A collection can't move Debt or Settled into Credit.", palette.red)
+              } else if (amtRec > 0.0 && customerName.isNotBlank()) {
+                val datedBlock = SarimLinkEngine.creditBlockForChange(
+                  state.sales, state.settlements, editingSaleId?.let { id -> state.sales.firstOrNull { it.id == id } },
+                  customerName.trim(), false, dateEpoch, -(amtRec + expPlan.value),
+                )
+                if (datedBlock != null) {
+                  SarimCallout(
+                    "On ${SarimFormat.formatDate(dateEpoch)} the balance would be ${SarimFormat.formatRs(-datedBlock.lowestBalance, true, hideMoney)} Credit (earlier entries are smaller than this amount). Pick a later date or reduce the amount.",
+                    palette.red,
+                  )
+                }
+              }
+            }
+
+            SalesMode.REP_RETURN -> {
+              val repExp = SarimFormat.parseSafeDouble(repExpiredQtyText) ?: 0.0
+              val repRet = SarimFormat.parseSafeDouble(repReturnedQtyText) ?: 0.0
+              val allowanceKg = (repPendingDeliveriesKg - repPendingReturnsKg).coerceAtLeast(0.0)
+              val repUnitPrice = SarimLinkEngine.goodsCreditUnitPrice(
+                name = selectedRep,
+                sales = state.sales,
+                fallbackPrice = unitPriceKg,
+                isRepProfile = false,
+                excludeSaleId = editingSaleId,
+              )
+              val creditPlan = SarimLinkEngine.planGoodsCredit(repExp + repRet, repUnitPrice, repOutstanding)
+
+              SarimContextWell(label = "Return Quantities") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  SarimTextField(
+                    value = repExpiredQtyText,
+                    onValueChange = { repExpiredQtyText = it },
+                    label = "Expired Qty (kg)",
+                    placeholder = "0",
+                    suffixText = "kg",
+                    keyboardType = KeyboardType.Decimal,
+                    modifier = Modifier.weight(1f),
+                    testTag = "rep_return_expired_qty",
+                  )
+                  SarimTextField(
+                    value = repReturnedQtyText,
+                    onValueChange = { repReturnedQtyText = it },
+                    label = "Returned Qty (kg)",
+                    placeholder = "0",
+                    suffixText = "kg",
+                    keyboardType = KeyboardType.Decimal,
+                    modifier = Modifier.weight(1f),
+                    testTag = "rep_return_returned_qty",
+                  )
+                }
+              }
+              SarimInlineBalanceDeck(
+                leftLabel = "Return Allowance",
+                leftValue = SarimFormat.formatKg(allowanceKg),
+                leftColor = palette.cyan,
+                rightLabel = "Goods Credit",
+                rightValue = SarimFormat.formatRs(creditPlan.value, false, hideMoney),
+                rightColor = palette.green,
+                accent = palette.amber,
+              )
+              if (repExp + repRet > 0.0) {
+                BalanceMathCard(
+                  currentLabel = "Current balance",
+                  current = repBalance,
+                  steps = listOf(BalanceStep("Goods credit (expired + returned)", -creditPlan.value)),
+                  afterLabel = "Balance after return",
+                  after = repBalance - creditPlan.value,
+                  hideMoney = hideMoney,
+                )
+              }
             }
           }
-
-          SalesMode.COLLECTION -> {
-            val amtRec = SarimFormat.parseSafeDouble(amountReceivedText) ?: 0.0
-            val expQty = SarimFormat.parseSafeDouble(expiredQtyText) ?: 0.0
-            val currentDebt = SarimLinkEngine.partyBalance(customerName.trim(), state.sales, false, state.settlements, editingSaleId)
-            val expUnitPrice = SarimLinkEngine.goodsCreditUnitPrice(
-              name = customerName.trim(),
-              sales = state.sales,
-              fallbackPrice = unitPriceKg,
-              isRepProfile = false,
-              excludeSaleId = editingSaleId,
+        },
+        footer = {
+          if (!isRepSelected && mode == SalesMode.SALE && paymentChoice == PaymentChoice.CASH) {
+            SarimCheckboxRow(
+              checked = saleAddToLedger,
+              onCheckedChange = { saleAddToLedger = it },
+              label = "Add cash sale to Daily Ledger (Cash In +)",
             )
-            val expPlan = SarimLinkEngine.planGoodsCredit(expQty, expUnitPrice, (currentDebt - amtRec).coerceAtLeast(0.0))
-            val afterDebt = currentDebt - amtRec - expPlan.value
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-              SarimTextField(
-                value = amountReceivedText,
-                onValueChange = { amountReceivedText = it },
-                label = "Amount Received (₨)",
-                placeholder = "0.00",
-                prefixText = "Rs",
-                keyboardType = KeyboardType.Decimal,
-                modifier = Modifier.weight(1f),
-                testTag = "cust_amount_collected",
-              )
-              SarimTextField(
-                value = expiredQtyText,
-                onValueChange = { expiredQtyText = it },
-                label = "Expired / Damage Qty (kg)",
-                placeholder = "0",
-                suffixText = "kg",
-                keyboardType = KeyboardType.Decimal,
-                modifier = Modifier.weight(1f),
-                testTag = "cust_expired_qty",
-              )
-            }
-            if (expQty > 0.0) {
-              SarimCallout(
-                "Expired goods credit: ${SarimFormat.formatRs(expPlan.value, true, hideMoney)} (@ ${SarimFormat.formatRs(expUnitPrice)}/kg) — moves to CHORA",
-                palette.amber,
-              )
-            }
+          } else if (mode == SalesMode.COLLECTION) {
             SarimCheckboxRow(
               checked = collAddToLedger,
               onCheckedChange = { collAddToLedger = it },
               label = "Add to Daily Ledger",
             )
-            BalanceMathCard(
-              currentLabel = "Current balance",
-              current = currentDebt,
-              steps = listOf(BalanceStep("Amount received", -amtRec), BalanceStep("Expired goods credit", -expPlan.value)),
-              afterLabel = "Balance after collection",
-              after = afterDebt,
-              hideMoney = hideMoney,
-            )
-            if (afterDebt < -0.01) {
-              SarimCallout("Exceeds the balance by ${SarimFormat.formatRs(-afterDebt, true, hideMoney)}. A collection can't move Debt or Settled into Credit.", palette.red)
-            } else if (amtRec > 0.0 && customerName.isNotBlank()) {
-              // Same dated check the Save button runs, so the preview never promises a save that gets blocked.
-              val datedBlock = SarimLinkEngine.creditBlockForChange(
-                state.sales, state.settlements, editingSaleId?.let { id -> state.sales.firstOrNull { it.id == id } },
-                customerName.trim(), false, dateEpoch, -(amtRec + expPlan.value),
-              )
-              if (datedBlock != null) {
-                SarimCallout(
-                  "On ${SarimFormat.formatDate(dateEpoch)} the balance would be ${SarimFormat.formatRs(-datedBlock.lowestBalance, true, hideMoney)} Credit (earlier entries are smaller than this amount). Pick a later date or reduce the amount.",
-                  palette.red,
-                )
+          }
+
+          val cancelEditAction: (() -> Unit)? = if (editingSaleId != null) {
+            {
+              val origSale = state.sales.firstOrNull { it.id == editingSaleId }
+              val hasEdits = origSale == null ||
+                customerName.trim() != origSale.customerName ||
+                quantityText != origSale.quantityKg.toString() ||
+                (SarimFormat.parseSafeDouble(amountReceivedText) ?: 0.0) != displaySaleAmount(origSale) ||
+                (SarimFormat.parseSafeDouble(expiredQtyText) ?: 0.0) != origSale.expiredQtyKg ||
+                (SarimFormat.parseSafeDouble(repExpiredQtyText) ?: 0.0) != origSale.expiredQtyKg ||
+                (SarimFormat.parseSafeDouble(repReturnedQtyText) ?: 0.0) != origSale.returnedQtyKg
+              viewModel.requestCancelEdit(hasEdits) {
+                editingSaleId = null; selectedCustomerId = null; customerName = ""; newCustPhone = ""; quantityText = ""
+                amountReceivedText = ""; expiredQtyText = ""; repExpiredQtyText = ""; repReturnedQtyText = ""
               }
             }
-          }
+          } else null
 
-          SalesMode.REP_RETURN -> {
-            val repExp = SarimFormat.parseSafeDouble(repExpiredQtyText) ?: 0.0
-            val repRet = SarimFormat.parseSafeDouble(repReturnedQtyText) ?: 0.0
-            val allowanceKg = (repPendingDeliveriesKg - repPendingReturnsKg).coerceAtLeast(0.0)
-            val repUnitPrice = SarimLinkEngine.goodsCreditUnitPrice(
-              name = selectedRep,
-              sales = state.sales,
-              fallbackPrice = unitPriceKg,
-              isRepProfile = false,
-              excludeSaleId = editingSaleId,
-            )
-            val creditPlan = SarimLinkEngine.planGoodsCredit(repExp + repRet, repUnitPrice, repOutstanding)
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              SarimTextField(
-                value = repExpiredQtyText,
-                onValueChange = { repExpiredQtyText = it },
-                label = "Expired Qty (kg)",
-                placeholder = "0",
-                suffixText = "kg",
-                keyboardType = KeyboardType.Decimal,
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            if (cancelEditAction != null) {
+              SarimSecondaryButton(
+                text = "Cancel Edit",
+                onClick = cancelEditAction,
                 modifier = Modifier.weight(1f),
-                testTag = "rep_return_expired_qty",
-              )
-              SarimTextField(
-                value = repReturnedQtyText,
-                onValueChange = { repReturnedQtyText = it },
-                label = "Returned Qty (kg)",
-                placeholder = "0",
-                suffixText = "kg",
-                keyboardType = KeyboardType.Decimal,
-                modifier = Modifier.weight(1f),
-                testTag = "rep_return_returned_qty",
+                testTag = "btn_cancel_edit_sale",
               )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              SarimStatTile("Return Allowance", SarimFormat.formatKg(allowanceKg), Modifier.weight(1f), palette.cyan)
-              SarimStatTile("Goods Credit", SarimFormat.formatRs(creditPlan.value, false, hideMoney), Modifier.weight(1f), palette.green)
-            }
-            if (repExp + repRet > 0.0) {
-              BalanceMathCard(
-                currentLabel = "Current balance",
-                current = repBalance,
-                steps = listOf(BalanceStep("Goods credit (expired + returned)", -creditPlan.value)),
-                afterLabel = "Balance after return",
-                after = repBalance - creditPlan.value,
-                hideMoney = hideMoney,
-              )
-            }
-          }
-        }
-
-        val cancelEditAction: (() -> Unit)? = if (editingSaleId != null) {
-          {
-            val origSale = state.sales.firstOrNull { it.id == editingSaleId }
-            val hasEdits = origSale == null ||
-              customerName.trim() != origSale.customerName ||
-              quantityText != origSale.quantityKg.toString() ||
-              (SarimFormat.parseSafeDouble(amountReceivedText) ?: 0.0) != displaySaleAmount(origSale) ||
-              (SarimFormat.parseSafeDouble(expiredQtyText) ?: 0.0) != origSale.expiredQtyKg ||
-              (SarimFormat.parseSafeDouble(repExpiredQtyText) ?: 0.0) != origSale.expiredQtyKg ||
-              (SarimFormat.parseSafeDouble(repReturnedQtyText) ?: 0.0) != origSale.returnedQtyKg
-            viewModel.requestCancelEdit(hasEdits) {
-              editingSaleId = null; selectedCustomerId = null; customerName = ""; newCustPhone = ""; quantityText = ""
-              amountReceivedText = ""; expiredQtyText = ""; repExpiredQtyText = ""; repReturnedQtyText = ""
-            }
-          }
-        } else null
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          if (cancelEditAction != null) {
-            SarimSecondaryButton(
-              text = "Cancel Edit",
-              onClick = cancelEditAction,
-              modifier = Modifier.weight(1f),
-              testTag = "btn_cancel_edit_sale",
-            )
-          }
-          SarimPrimaryButton(
+            SarimPrimaryButton(
             modifier = Modifier.weight(1f),
             text = if (editingSaleId == null) "Save Transaction" else "Update Transaction",
             icon = if (editingSaleId == null) SolarIcons.Save else SolarIcons.Check,
@@ -966,7 +954,8 @@ fun SalesTab(
             },
           )
         }
-      }
+        },
+      )
     }
 
     if (state.isAdmin) {

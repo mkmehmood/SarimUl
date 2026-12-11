@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -12,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -84,121 +86,112 @@ fun AddEntityScreen(
       .padding(SarimLayout.ScreenPadding),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
-    // Consolidated Identity + Contact & payment + Account card
-    SarimCard {
-      SarimSectionHeader(
-        title = "Identity",
-        icon = SolarIcons.AccountBalance,
-        accent = palette.green,
-        uppercase = true,
-      )
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-      ) {
-        val currentPhoto = photoUris.firstOrNull()
-        Box(
-          modifier = Modifier
-            .size(68.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .testTag("entity_photo_preview")
-            .clickable {
-              if (!currentPhoto.isNullOrBlank()) viewModel.openPhotoViewer(listOf(currentPhoto), 0)
-            },
-          contentAlignment = Alignment.Center,
+    // Consolidated Architectural Entry Form
+    SarimEntryComposerCard(
+      badge = if (editingEntity == null) "NEW ENTITY" else "PAYMENT ENTITY",
+      title = if (editingEntity == null) "Create Payment Entity" else editingEntity.name.ifBlank { "Edit Entity" },
+      subtitle = "Payee, vendor, or supplier account profile",
+      accent = palette.green,
+      icon = SolarIcons.AccountBalance,
+      isEditing = editingEntity != null,
+    ) {
+      SarimContextWell(accent = palette.green, label = "Identity") {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-          if (!currentPhoto.isNullOrBlank()) {
-            val photoRenderer = LocalSarimPhotoRenderer.current
-            val photoModel = photoRenderer?.rememberModel(currentPhoto.orEmpty(), 1024)
-            if (photoRenderer != null && photoModel != null) {
-              photoRenderer.Image(photoModel, "Entity photo", Modifier.fillMaxSize())
+          val currentPhoto = photoUris.firstOrNull()
+          Box(
+            modifier = Modifier
+              .size(68.dp)
+              .clip(CircleShape)
+              .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+              .testTag("entity_photo_preview")
+              .clickable {
+                if (!currentPhoto.isNullOrBlank()) viewModel.openPhotoViewer(listOf(currentPhoto), 0)
+              },
+            contentAlignment = Alignment.Center,
+          ) {
+            if (!currentPhoto.isNullOrBlank()) {
+              val photoRenderer = LocalSarimPhotoRenderer.current
+              val photoModel = photoRenderer?.rememberModel(currentPhoto.orEmpty(), 1024)
+              if (photoRenderer != null && photoModel != null) {
+                photoRenderer.Image(photoModel, "Entity photo", Modifier.fillMaxSize())
+              } else {
+                Text(SarimFormat.initials(name.ifBlank { "EN" }), color = palette.green, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+              }
             } else {
               Text(SarimFormat.initials(name.ifBlank { "EN" }), color = palette.green, fontWeight = FontWeight.Bold, fontSize = 20.sp)
             }
-          } else {
-            Text(SarimFormat.initials(name.ifBlank { "EN" }), color = palette.green, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+          }
+          Column(modifier = Modifier.weight(1f)) {
+            PhotoAttachmentBar(
+              photoUris = photoUris,
+              onAddUris = { if (it.isNotEmpty()) photoUris = listOf(it.last()) },
+              onClearAll = { photoUris = emptyList() },
+              onViewPhotos = { idx -> viewModel.openPhotoViewer(photoUris, idx) },
+              onError = { msg -> viewModel.postStatus(msg) },
+            )
           }
         }
-        Column(modifier = Modifier.weight(1f)) {
-          PhotoAttachmentBar(
-            photoUris = photoUris,
-            onAddUris = { if (it.isNotEmpty()) photoUris = listOf(it.last()) },
-            onClearAll = { photoUris = emptyList() },
-            onViewPhotos = { idx -> viewModel.openPhotoViewer(photoUris, idx) },
-            onError = { msg -> viewModel.postStatus(msg) },
-          )
-        }
+
+        SarimTextField(
+          value = name,
+          onValueChange = { name = it },
+          label = "Entity Name",
+          placeholder = "Name",
+          maxLength = 80,
+          testTag = "entityName",
+        )
       }
 
-      SarimTextField(
-        value = name,
-        onValueChange = { name = it },
-        label = "Entity Name",
-        placeholder = "Name",
-        maxLength = 80,
-        testTag = "entityName",
-      )
+      SarimContextWell(accent = palette.cyan, label = "Contact and payment details") {
+        SarimTextField(
+          value = phone,
+          onValueChange = { phone = it },
+          label = "Phone number",
+          placeholder = "03XX-XXXXXXX",
+          keyboardType = KeyboardType.Phone,
+          testTag = "entityPhone",
+        )
+        SarimTextField(
+          value = wallet,
+          onValueChange = { wallet = it },
+          label = "Wallet / account details",
+          placeholder = "JazzCash, Easypaisa or bank account",
+          maxLength = 120,
+          testTag = "entityWallet",
+        )
+        SarimTextField(
+          value = ledgerPage,
+          onValueChange = { ledgerPage = it },
+          label = "Manual ledger book page",
+          placeholder = "e.g. 45",
+          maxLength = 12,
+          testTag = "entityLedgerPage",
+        )
+        Text("Shown as a small badge on the entity's photo.", color = palette.textMuted, fontSize = 11.5.sp)
+      }
 
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-      SarimSectionHeader(
-        title = "Contact and payment details",
-        icon = SolarIcons.ContactPhone,
-        accent = palette.cyan,
-        uppercase = true,
-      )
-      SarimTextField(
-        value = phone,
-        onValueChange = { phone = it },
-        label = "Phone number",
-        placeholder = "03XX-XXXXXXX",
-        keyboardType = KeyboardType.Phone,
-        testTag = "entityPhone",
-      )
-      SarimTextField(
-        value = wallet,
-        onValueChange = { wallet = it },
-        label = "Wallet / account details",
-        placeholder = "JazzCash, Easypaisa or bank account",
-        maxLength = 120,
-        testTag = "entityWallet",
-      )
-      SarimTextField(
-        value = ledgerPage,
-        onValueChange = { ledgerPage = it },
-        label = "Manual ledger book page",
-        placeholder = "e.g. 45",
-        maxLength = 12,
-        testTag = "entityLedgerPage",
-      )
-      Text("Shown as a small badge on the entity's photo.", color = palette.textMuted, fontSize = 11.5.sp)
-
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-      SarimSectionHeader(
-        title = "Account",
-        icon = SolarIcons.AccountBalanceWallet,
-        accent = palette.amber,
-        uppercase = true,
-      )
-      SarimPopoverSelector(
-        label = "Old balance (already credit or debit)",
-        selectedText = openingOptions.firstOrNull { it.first == openingType }?.second ?: openingOptions.first().second,
-        options = openingOptions.map { it.second },
-        onSelect = { idx, _ -> openingType = openingOptions.getOrNull(idx)?.first ?: "CREDIT" },
-        testTag = "entityOpeningType",
-      )
-      SarimTextField(
-        value = openingAmountText,
-        onValueChange = { openingAmountText = it },
-        label = "Old balance amount",
-        placeholder = "0.00",
-        prefixText = "Rs",
-        keyboardType = KeyboardType.Decimal,
-        testTag = "entityOpeningAmount",
-      )
+      SarimContextWell(accent = palette.amber, label = "Account") {
+        SarimPopoverSelector(
+          label = "Old balance (already credit or debit)",
+          selectedText = openingOptions.firstOrNull { it.first == openingType }?.second ?: openingOptions.first().second,
+          options = openingOptions.map { it.second },
+          onSelect = { idx, _ -> openingType = openingOptions.getOrNull(idx)?.first ?: "CREDIT" },
+          testTag = "entityOpeningType",
+        )
+        SarimTextField(
+          value = openingAmountText,
+          onValueChange = { openingAmountText = it },
+          label = "Old balance amount",
+          placeholder = "0.00",
+          prefixText = "Rs",
+          keyboardType = KeyboardType.Decimal,
+          testTag = "entityOpeningAmount",
+        )
+      }
     }
 
     // Edit history (only when editing)
@@ -734,251 +727,242 @@ fun AddRawMaterialScreen(
       verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
     ) {
       // Card 1: Material + New purchase + Supplier consolidated
-      SarimCard {
-        SarimSectionHeader(
-          title = "Material",
-          icon = SolarIcons.Inventory2,
-          accent = palette.green,
-          uppercase = true,
-        )
-        // Web .pf-inline-row: material search grows, date sits beside it
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-          Box(modifier = Modifier.weight(1.4f)) {
-            val materialOptions = remember(materials) {
-              materials.map { SarimDropdownOption(id = it.id, label = it.name) }
-            }
-            SarimIdSearchFieldWithDropdown(
-              value = materialName,
-              selectedId = selectedMaterialId,
-              onValueChange = { typed ->
-                val clipped = typed.take(80)
-                materialName = clipped
-                val pickedMat = selectedMaterialId?.let { id -> materials.firstOrNull { it.id == id } }
-                if (pickedMat == null || !pickedMat.name.equals(clipped.trim(), ignoreCase = true)) {
-                  selectedMaterialId = null
-                }
-              },
-              label = "Search or add material",
-              placeholder = "Search saved materials or type a new one",
-              options = materialOptions,
-              onOptionSelected = { opt ->
-                selectedMaterialId = opt.id
-                materialName = opt.label
-                materials.firstOrNull { it.id == opt.id }?.let { m ->
-                  unitName = m.unitName
-                  weightPerUnitText = m.conversionFactorKg.toString()
-                }
-              },
-              leadingIcon = SolarIcons.Inventory2,
-              testTag = "factoryMaterialName",
-            )
-          }
-          Box(modifier = Modifier.weight(1f)) {
-            SarimDatePickerField(
-              label = "Date",
-              dateEpoch = dateEpoch,
-              onDateSelected = { dateEpoch = it },
-              testTag = "factoryPurchaseDate",
-            )
-          }
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          SarimStatTile("Collected", SarimFormat.formatKg(matchedMaterial?.collectedKg ?: 0.0), modifier = Modifier.weight(1f), accentColor = palette.cyan)
-          SarimStatTile("In stock", SarimFormat.formatKg(matchedMaterial?.stockKg ?: 0.0), modifier = Modifier.weight(1f), accentColor = palette.green)
-          SarimStatTile("Pending suppliers", SarimFormat.formatRs(matchedMaterial?.pendingSupplierAmount ?: 0.0, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f), accentColor = palette.amber)
-        }
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-        SarimSectionHeader(
-          title = "New purchase",
-          icon = SolarIcons.ShoppingCart,
-          accent = palette.cyan,
-          uppercase = true,
-        )
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          SarimTextField(
-            value = unitName,
-            onValueChange = { unitName = it },
-            label = "Unit name",
-            placeholder = "bag, box, carton",
-            maxLength = 30,
-            modifier = Modifier.weight(1f),
-            testTag = "factoryMaterialUnitName",
-          )
-          SarimTextField(
-            value = qtyText,
-            onValueChange = { qtyText = it },
-            label = "Units bought",
-            placeholder = "0",
-            keyboardType = KeyboardType.Decimal,
-            modifier = Modifier.weight(1f),
-            testTag = "factoryMaterialQuantity",
-          )
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          SarimTextField(
-            value = weightPerUnitText,
-            onValueChange = { weightPerUnitText = it },
-            label = "Weight per unit",
-            placeholder = "1",
-            suffixText = "kg",
-            keyboardType = KeyboardType.Decimal,
-            modifier = Modifier.weight(1f),
-            testTag = "factoryMaterialConversionFactor",
-          )
-          SarimTextField(
-            value = costPerUnitText,
-            onValueChange = { costPerUnitText = it },
-            label = "Cost per unit",
-            placeholder = "0.00",
-            prefixText = "Rs",
-            keyboardType = KeyboardType.Decimal,
-            modifier = Modifier.weight(1f),
-            testTag = "factoryMaterialCost",
-          )
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          SarimStatTile("Stock (kg)", SarimFormat.formatKg(stockKgAdd), modifier = Modifier.weight(1f))
-          SarimStatTile("Cost per kg", SarimFormat.formatRs(costPerKg, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f))
-          SarimStatTile("Total amount", SarimFormat.formatRs(totalAmt, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f), accentColor = palette.green)
-        }
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-        SarimSectionHeader(
-          title = "Supplier",
-          icon = SolarIcons.LocalShipping,
-          accent = palette.amber,
-          uppercase = true,
-        )
-        SarimToggleGroup(
-          options = listOf("NONE", "EXISTING", "NEW"),
-          selected = supplierMode,
-          labelOf = { it.lowercase().replaceFirstChar { c -> c.uppercase() } },
-          onSelect = { supplierMode = it },
-          testTagPrefix = "factorySupplierSeg",
-        )
-        when (supplierMode) {
-          "EXISTING" -> {
-            val supplierOptions = remember(entities) {
-              entities.filter { !it.isExpenseEntity }.map { SarimDropdownOption(id = it.id, label = it.name) }
-            }
-            SarimIdSearchFieldWithDropdown(
-              value = existingSupplierName,
-              selectedId = selectedExistingSupplierId,
-              onValueChange = { typed ->
-                existingSupplierName = typed
-                val matched = selectedExistingSupplierId?.let { id -> entities.firstOrNull { it.id == id } }
-                if (matched == null || !matched.name.equals(typed.trim(), ignoreCase = true)) {
-                  selectedExistingSupplierId = null
-                }
-              },
-              label = "Select supplier",
-              placeholder = "Search or select supplier...",
-              options = supplierOptions,
-              onOptionSelected = { opt ->
-                selectedExistingSupplierId = opt.id
-                existingSupplierName = opt.label
-              },
-              testTag = "factoryExistingSupplier",
-            )
-          }
-          "NEW" -> {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-              SarimTextField(
-                value = newSupplierName,
-                onValueChange = { newSupplierName = it },
-                label = "Supplier name",
-                maxLength = 80,
-                placeholder = "Company or person",
-                modifier = Modifier.weight(1f),
-                testTag = "factorySupplierName",
-              )
-              SarimTextField(
-                value = newSupplierPhone,
-                onValueChange = { newSupplierPhone = it },
-                label = "Phone",
-                placeholder = "Phone number",
-                keyboardType = KeyboardType.Phone,
-                modifier = Modifier.weight(1f),
-                testTag = "factorySupplierPhone",
-              )
-            }
-            SarimCheckboxRow(
-              checked = true,
-              onCheckedChange = {},
-              enabled = false,
-              label = "Also add to Quick Entity Selection as a PAYEE",
-              testTag = "factorySupplierAutoEntity",
-            )
-          }
-        }
-        val linkedSupId = matchedMaterial?.supplierId?.takeIf { it.isNotBlank() }
-        if (matchedMaterial != null && linkedSupId != null && editingLot == null) {
-          val linkedSupName = matchedMaterial.supplierName?.ifBlank { "Supplier" } ?: "Supplier"
-          val linkedPayableCount = state.paymentTransactions.count {
-            !it.isDeleted && it.isPayable && it.entityId == linkedSupId &&
-              (it.materialId == matchedMaterial.id || matchedMaterial.id in JsonCodecs.decodeStrings(it.materialIdsJson))
-          }
-          val linkedLotsCount = state.purchases.count {
-            !it.isDeleted && it.materialId == matchedMaterial.id && it.supplierId == linkedSupId
-          }
-          HorizontalDivider(color = palette.border)
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .clip(RoundedCornerShape(10.dp))
-              .background(androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.amber, 0.10f))
-              .height(IntrinsicSize.Min),
-          ) {
-            Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.amber))
-            Column(modifier = Modifier.weight(1f).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                  Text("Linked Supplier: $linkedSupName", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
-                  Text(
-                    "Stock ${SarimFormat.formatKg(matchedMaterial.stockKg)} · Payable ${SarimFormat.formatRs(matchedMaterial.pendingSupplierAmount, privacyHidden = state.hideMoneyFigures)}",
-                    color = palette.textMuted,
-                    fontSize = 11.5.sp,
-                  )
-                }
-                SarimChip("Linked", palette.amber)
+      SarimEntryComposerCard(
+        badge = if (editingLot != null) "EDIT PURCHASE" else "RAW MATERIAL",
+        title = if (editingLot != null) "Edit Purchase Lot" else (matchedMaterial?.name ?: "Material & Purchase"),
+        subtitle = "Inventory intake, unit conversion & supplier payable",
+        accent = palette.green,
+        icon = SolarIcons.Inventory2,
+        isEditing = editingLot != null,
+      ) {
+        SarimContextWell(accent = palette.green, label = "Material") {
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+            Box(modifier = Modifier.weight(1.4f)) {
+              val materialOptions = remember(materials) {
+                materials.map { SarimDropdownOption(id = it.id, label = it.name) }
               }
-              SarimDangerButton(
-                text = "Unlink Supplier & Reverse",
-                icon = SolarIcons.LinkOff,
-                modifier = Modifier.fillMaxWidth(),
-                testTag = "unlink_supplier_btn",
-                onClick = {
-                  val txMsg = if (linkedPayableCount > 0) "\n\n$linkedPayableCount payable transaction(s) will be reversed." else ""
-                  val lotsMsg = if (linkedLotsCount > 0) "\n$linkedLotsCount purchase lot link(s) will be cleared." else ""
-                  viewModel.showDialog(
-                    AppDialogRequest(
-                      title = "Unlink $linkedSupName?",
-                      body = "Unlink $linkedSupName from \"${matchedMaterial.name}\"?\nCurrent Stock: ${SarimFormat.formatKg(matchedMaterial.stockKg)}\nOutstanding Payable: ${viewModel.redactMoney(SarimFormat.formatRs(matchedMaterial.pendingSupplierAmount))}$txMsg$lotsMsg\n\nThe material stays in inventory as Pending Payable and can be linked to another supplier.",
-                      tone = DialogTone.PERMANENT,
-                      confirmLabel = "Unlink",
-                      onConfirm = {
-                        viewModel.launchSafely(
-                          errorTitle = "Unlink Supplier Failed",
-                          successMessage = "Unlinked $linkedSupName from ${matchedMaterial.name}",
-                          onSuccess = {
-                            supplierMode = "NONE"
-                            existingSupplierName = ""
-                          },
-                        ) {
-                          viewModel.repository.unlinkSupplierFromMaterial(matchedMaterial.id)
-                        }
-                      },
-                    )
-                  )
+              SarimIdSearchFieldWithDropdown(
+                value = materialName,
+                selectedId = selectedMaterialId,
+                onValueChange = { typed ->
+                  val clipped = typed.take(80)
+                  materialName = clipped
+                  val pickedMat = selectedMaterialId?.let { id -> materials.firstOrNull { it.id == id } }
+                  if (pickedMat == null || !pickedMat.name.equals(clipped.trim(), ignoreCase = true)) {
+                    selectedMaterialId = null
+                  }
                 },
+                label = "Search or add material",
+                placeholder = "Search saved materials or type a new one",
+                options = materialOptions,
+                onOptionSelected = { opt ->
+                  selectedMaterialId = opt.id
+                  materialName = opt.label
+                  materials.firstOrNull { it.id == opt.id }?.let { m ->
+                    unitName = m.unitName
+                    weightPerUnitText = m.conversionFactorKg.toString()
+                  }
+                },
+                leadingIcon = SolarIcons.Inventory2,
+                testTag = "factoryMaterialName",
               )
+            }
+            Box(modifier = Modifier.weight(1f)) {
+              SarimDatePickerField(
+                label = "Date",
+                dateEpoch = dateEpoch,
+                onDateSelected = { dateEpoch = it },
+                testTag = "factoryPurchaseDate",
+              )
+            }
+          }
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SarimStatTile("Collected", SarimFormat.formatKg(matchedMaterial?.collectedKg ?: 0.0), modifier = Modifier.weight(1f), accentColor = palette.cyan)
+            SarimStatTile("In stock", SarimFormat.formatKg(matchedMaterial?.stockKg ?: 0.0), modifier = Modifier.weight(1f), accentColor = palette.green)
+            SarimStatTile("Pending suppliers", SarimFormat.formatRs(matchedMaterial?.pendingSupplierAmount ?: 0.0, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f), accentColor = palette.amber)
+          }
+        }
+
+        SarimContextWell(accent = palette.cyan, label = "New purchase") {
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SarimTextField(
+              value = unitName,
+              onValueChange = { unitName = it },
+              label = "Unit name",
+              placeholder = "bag, box, carton",
+              maxLength = 30,
+              modifier = Modifier.weight(1f),
+              testTag = "factoryMaterialUnitName",
+            )
+            SarimTextField(
+              value = qtyText,
+              onValueChange = { qtyText = it },
+              label = "Units bought",
+              placeholder = "0",
+              keyboardType = KeyboardType.Decimal,
+              modifier = Modifier.weight(1f),
+              testTag = "factoryMaterialQuantity",
+            )
+          }
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SarimTextField(
+              value = weightPerUnitText,
+              onValueChange = { weightPerUnitText = it },
+              label = "Weight per unit",
+              placeholder = "1",
+              suffixText = "kg",
+              keyboardType = KeyboardType.Decimal,
+              modifier = Modifier.weight(1f),
+              testTag = "factoryMaterialConversionFactor",
+            )
+            SarimTextField(
+              value = costPerUnitText,
+              onValueChange = { costPerUnitText = it },
+              label = "Cost per unit",
+              placeholder = "0.00",
+              prefixText = "Rs",
+              keyboardType = KeyboardType.Decimal,
+              modifier = Modifier.weight(1f),
+              testTag = "factoryMaterialCost",
+            )
+          }
+          SarimPerforatedReceiptWell(
+            title = "Purchase Valuation",
+            accent = palette.green,
+            lines = listOf(
+              ReceiptMetricLine("Stock (kg)", SarimFormat.formatKg(stockKgAdd)),
+              ReceiptMetricLine("Cost per kg", SarimFormat.formatRs(costPerKg, privacyHidden = state.hideMoneyFigures)),
+              ReceiptMetricLine("Total amount", SarimFormat.formatRs(totalAmt, privacyHidden = state.hideMoneyFigures), palette.green, emphasized = true),
+            ),
+          )
+        }
+
+        SarimContextWell(accent = palette.amber, label = "Supplier") {
+          SarimToggleGroup(
+            options = listOf("NONE", "EXISTING", "NEW"),
+            selected = supplierMode,
+            labelOf = { it.lowercase().replaceFirstChar { c -> c.uppercase() } },
+            onSelect = { supplierMode = it },
+            testTagPrefix = "factorySupplierSeg",
+          )
+          when (supplierMode) {
+            "EXISTING" -> {
+              val supplierOptions = remember(entities) {
+                entities.filter { !it.isExpenseEntity }.map { SarimDropdownOption(id = it.id, label = it.name) }
+              }
+              SarimIdSearchFieldWithDropdown(
+                value = existingSupplierName,
+                selectedId = selectedExistingSupplierId,
+                onValueChange = { typed ->
+                  existingSupplierName = typed
+                  val matched = selectedExistingSupplierId?.let { id -> entities.firstOrNull { it.id == id } }
+                  if (matched == null || !matched.name.equals(typed.trim(), ignoreCase = true)) {
+                    selectedExistingSupplierId = null
+                  }
+                },
+                label = "Select supplier",
+                placeholder = "Search or select supplier...",
+                options = supplierOptions,
+                onOptionSelected = { opt ->
+                  selectedExistingSupplierId = opt.id
+                  existingSupplierName = opt.label
+                },
+                testTag = "factoryExistingSupplier",
+              )
+            }
+            "NEW" -> {
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                SarimTextField(
+                  value = newSupplierName,
+                  onValueChange = { newSupplierName = it },
+                  label = "Supplier name",
+                  maxLength = 80,
+                  placeholder = "Company or person",
+                  modifier = Modifier.weight(1f),
+                  testTag = "factorySupplierName",
+                )
+                SarimTextField(
+                  value = newSupplierPhone,
+                  onValueChange = { newSupplierPhone = it },
+                  label = "Phone",
+                  placeholder = "Phone number",
+                  keyboardType = KeyboardType.Phone,
+                  modifier = Modifier.weight(1f),
+                  testTag = "factorySupplierPhone",
+                )
+              }
+              SarimCheckboxRow(
+                checked = true,
+                onCheckedChange = {},
+                enabled = false,
+                label = "Also add to Quick Entity Selection as a PAYEE",
+                testTag = "factorySupplierAutoEntity",
+              )
+            }
+          }
+          val linkedSupId = matchedMaterial?.supplierId?.takeIf { it.isNotBlank() }
+          if (matchedMaterial != null && linkedSupId != null && editingLot == null) {
+            val linkedSupName = matchedMaterial.supplierName?.ifBlank { "Supplier" } ?: "Supplier"
+            val linkedPayableCount = state.paymentTransactions.count {
+              !it.isDeleted && it.isPayable && it.entityId == linkedSupId &&
+                (it.materialId == matchedMaterial.id || matchedMaterial.id in JsonCodecs.decodeStrings(it.materialIdsJson))
+            }
+            val linkedLotsCount = state.purchases.count {
+              !it.isDeleted && it.materialId == matchedMaterial.id && it.supplierId == linkedSupId
+            }
+            Surface(
+              modifier = Modifier.fillMaxWidth(),
+              shape = RoundedCornerShape(14.dp),
+              color = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.amber, 0.10f),
+              border = BorderStroke(1.dp, lerp(palette.border, palette.amber, 0.38f)),
+            ) {
+              Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Linked Supplier: $linkedSupName", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                    Text(
+                      "Stock ${SarimFormat.formatKg(matchedMaterial.stockKg)} · Payable ${SarimFormat.formatRs(matchedMaterial.pendingSupplierAmount, privacyHidden = state.hideMoneyFigures)}",
+                      color = palette.textMuted,
+                      fontSize = 11.5.sp,
+                    )
+                  }
+                  SarimChip("Linked", palette.amber)
+                }
+                SarimDangerButton(
+                  text = "Unlink Supplier & Reverse",
+                  icon = SolarIcons.LinkOff,
+                  modifier = Modifier.fillMaxWidth(),
+                  testTag = "unlink_supplier_btn",
+                  onClick = {
+                    val txMsg = if (linkedPayableCount > 0) "\n\n$linkedPayableCount payable transaction(s) will be reversed." else ""
+                    val lotsMsg = if (linkedLotsCount > 0) "\n$linkedLotsCount purchase lot link(s) will be cleared." else ""
+                    viewModel.showDialog(
+                      AppDialogRequest(
+                        title = "Unlink $linkedSupName?",
+                        body = "Unlink $linkedSupName from \"${matchedMaterial.name}\"?\nCurrent Stock: ${SarimFormat.formatKg(matchedMaterial.stockKg)}\nOutstanding Payable: ${viewModel.redactMoney(SarimFormat.formatRs(matchedMaterial.pendingSupplierAmount))}$txMsg$lotsMsg\n\nThe material stays in inventory as Pending Payable and can be linked to another supplier.",
+                        tone = DialogTone.PERMANENT,
+                        confirmLabel = "Unlink",
+                        onConfirm = {
+                          viewModel.launchSafely(
+                            errorTitle = "Unlink Supplier Failed",
+                            successMessage = "Unlinked $linkedSupName from ${matchedMaterial.name}",
+                            onSuccess = {
+                              supplierMode = "NONE"
+                              existingSupplierName = ""
+                            },
+                          ) {
+                            viewModel.repository.unlinkSupplierFromMaterial(matchedMaterial.id)
+                          }
+                        },
+                      )
+                    )
+                  },
+                )
+              }
             }
           }
         }

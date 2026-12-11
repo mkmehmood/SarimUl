@@ -198,207 +198,172 @@ fun ProductionTab(
 
     if (topView == ProdTopView.STORE_ENTRY || !state.isAdmin) {
       item {
-        SarimCard {
-          SarimSectionHeader(
-            title = if (editingEntryId == null) "New Entry" else "Edit Production Entry",
-            icon = SolarIcons.PrecisionManufacturing,
-            accent = palette.green,
-          )
-
-          // 1. Formula Units Available
-          // Web badge colours: good >= 10, warning < 10, danger <= 0
-          if (selectedStore != null && linkedFormula == null) {
-            SarimCallout(
-              text = "No formula is linked to ${selectedStore.name}. Assign a formula in Store Manager first.",
-              toneColor = palette.red,
-            )
-          } else {
-            val availTone = when {
-              unitsAvailable <= 0.0 -> palette.red
-              unitsAvailable < 10.0 -> palette.amber
-              else -> palette.green
+        SarimEntryComposerCard(
+          badge = "PRODUCTION MIX",
+          title = if (editingEntryId == null) "New Production Entry" else "Edit Production Entry",
+          accent = palette.green,
+          icon = SolarIcons.PrecisionManufacturing,
+          isEditing = editingEntryId != null,
+          content = {
+            // 1. Formula Units Available
+            if (selectedStore != null && linkedFormula == null) {
+              SarimCallout(
+                text = "No formula is linked to ${selectedStore.name}. Assign a formula in Store Manager first.",
+                toneColor = palette.red,
+              )
+            } else {
+              val availTone = when {
+                unitsAvailable <= 0.0 -> palette.red
+                unitsAvailable < 10.0 -> palette.amber
+                else -> palette.green
+              }
+              SarimInlineBalanceDeck(
+                leftLabel = linkedFormula?.name?.let { "$it · Available" } ?: "Formula Units Available",
+                leftValue = "${SarimFormat.formatQty(unitsAvailable, 2)} units",
+                leftColor = availTone,
+                rightLabel = "Sale Price",
+                rightValue = "${SarimFormat.formatSouthAsian(salePricePerKg, 0)}/kg",
+                rightColor = palette.green,
+                accent = availTone,
+              )
             }
-            SarimCallout(
-              text = "Formula Units Available: ${SarimFormat.formatQty(unitsAvailable, 2)} units available" + (linkedFormula?.name?.let { " · $it" } ?: ""),
-              toneColor = availTone,
-            )
-          }
 
-          // 2. Date
-          SarimDatePickerField("Select Date", selectedDate, onDateSelected = { selectedDate = it }, testTag = "prod_date")
+            SarimContextWell(label = "Batch Date & Weights") {
+              SarimDatePickerField("Select Date", selectedDate, onDateSelected = { selectedDate = it }, testTag = "prod_date")
 
-          // 3-4. Gross & Container weight
-          Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SarimTextField(
-              value = grossWeight,
-              onValueChange = { grossWeight = it },
-              label = "Gross Weight (kg)",
-              placeholder = "0.000",
-              suffixText = "kg",
-              keyboardType = KeyboardType.Decimal,
-              modifier = Modifier.weight(1f),
-              testTag = "gross_wt",
-            )
-            SarimTextField(
-              value = containerWeight,
-              onValueChange = { containerWeight = it },
-              label = "Container Weight (kg)",
-              placeholder = "0.000",
-              suffixText = "kg",
-              keyboardType = KeyboardType.Decimal,
-              modifier = Modifier.weight(1f),
-              testTag = "cont_wt",
-            )
-          }
-
-          // 5-6. Net Production + Dynamic Cost Value
-          SarimTextField(
-            value = SarimFormat.formatQty(netKg, 3),
-            onValueChange = {},
-            label = "Net Production (kg)",
-            suffixText = "kg",
-            readOnly = true,
-            dashedReadOnly = true,
-            testTag = "net_wt",
-          )
-          Text(
-            // Per kg of net production (formula cost of the units used / net kg), with the units total as context.
-            "Dynamic Cost: ${SarimFormat.formatRs(costPerKg, true, hideMoney)}/kg" +
-              if (netKg > 0.0001) "  (${SarimFormat.formatRs(totalFormulaCost, true, hideMoney)} for ${SarimFormat.formatQty(unitsNum, 2)} unit(s))" else "",
-            color = palette.red,
-            style = TabularNumberStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
-          )
-
-          // 7. Select Store
-          if (activeStores.isNotEmpty()) {
-            SarimFieldLabel("Select Store")
-            SarimToggleGroup(
-              options = activeStores,
-              selected = selectedStore ?: activeStores.first(),
-              labelOf = { it.name },
-              onSelect = { selectedStoreKey = it.storeKey },
-              colorOf = { storeColorForKey(it.storeKey, palette.isDark) },
-              testTagPrefix = "prod_store",
-            )
-          }
-
-          // 8-10. Formula Units Used, Sale Price and Photo in a single row
-          Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-            SarimTextField(
-              value = formulaUnits,
-              onValueChange = { formulaUnits = it },
-              label = "Formula Units Used",
-              keyboardType = KeyboardType.Decimal,
-              modifier = Modifier.weight(1f),
-              testTag = "formula_units",
-            )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              SarimFieldLabel("Sale Price (per kg)")
-              Box(modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp), contentAlignment = Alignment.CenterStart) {
-                Text(
-                  "${SarimFormat.formatSouthAsian(salePricePerKg, 0)}/kg",
-                  color = palette.green,
-                  style = TabularNumberStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                  maxLines = 1,
+              Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SarimTextField(
+                  value = grossWeight,
+                  onValueChange = { grossWeight = it },
+                  label = "Gross Weight (kg)",
+                  placeholder = "0.000",
+                  suffixText = "kg",
+                  keyboardType = KeyboardType.Decimal,
+                  modifier = Modifier.weight(1f),
+                  testTag = "gross_wt",
+                )
+                SarimTextField(
+                  value = containerWeight,
+                  onValueChange = { containerWeight = it },
+                  label = "Container Weight (kg)",
+                  placeholder = "0.000",
+                  suffixText = "kg",
+                  keyboardType = KeyboardType.Decimal,
+                  modifier = Modifier.weight(1f),
+                  testTag = "cont_wt",
                 )
               }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              SarimFieldLabel(" ")
-              PhotoAttachmentBar(
-                photoUris = attachedPhotos,
-                onAddUris = { attachedPhotos = attachedPhotos + it },
-                onClearAll = { attachedPhotos = emptyList() },
-                onViewPhotos = { idx -> viewModel.openPhotoViewer(attachedPhotos, idx) },
-                onError = { msg -> viewModel.showDialog(AppDialogRequest("Photo Error", msg, tone = com.example.util.DialogTone.ERROR, cancelLabel = null)) },
-                compact = true,
+
+              SarimTextField(
+                value = SarimFormat.formatQty(netKg, 3),
+                onValueChange = {},
+                label = "Net Production (kg)",
+                suffixText = "kg",
+                readOnly = true,
+                dashedReadOnly = true,
+                testTag = "net_wt",
+              )
+              Text(
+                "Dynamic Cost: ${SarimFormat.formatRs(costPerKg, true, hideMoney)}/kg" +
+                  if (netKg > 0.0001) "  (${SarimFormat.formatRs(totalFormulaCost, true, hideMoney)} for ${SarimFormat.formatQty(unitsNum, 2)} unit(s))" else "",
+                color = palette.red,
+                style = TabularNumberStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
               )
             }
-          }
-          Text("Units of factory mixture consumed", color = palette.textMuted, fontSize = 11.sp)
 
-          // Formula cost panel (web: prod-formula-cost-block)
-          val scheme = MaterialTheme.colorScheme
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .clip(RoundedCornerShape(10.dp))
-              .background(lerp(scheme.surfaceContainerHigh, palette.red, 0.08f))
-              .height(IntrinsicSize.Min),
-          ) {
-            Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.red))
-            Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Formula Unit Cost:", color = palette.textMuted, fontSize = 12.sp)
-                Text(SarimFormat.formatRs(unitCost, true, hideMoney) + "/unit", color = palette.red, style = TabularNumberStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold))
+            SarimContextWell(label = "Store Allocation & Mixture") {
+              if (activeStores.isNotEmpty()) {
+                SarimFieldLabel("Select Store")
+                SarimToggleGroup(
+                  options = activeStores,
+                  selected = selectedStore ?: activeStores.first(),
+                  labelOf = { it.name },
+                  onSelect = { selectedStoreKey = it.storeKey },
+                  colorOf = { storeColorForKey(it.storeKey, palette.isDark) },
+                  testTagPrefix = "prod_store",
+                )
               }
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Total Formula Cost:", color = palette.textMuted, fontSize = 12.sp)
-                Text(SarimFormat.formatRs(totalFormulaCost, true, hideMoney), color = palette.red, style = TabularNumberStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold))
+
+              Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                SarimTextField(
+                  value = formulaUnits,
+                  onValueChange = { formulaUnits = it },
+                  label = "Formula Units Used",
+                  keyboardType = KeyboardType.Decimal,
+                  modifier = Modifier.weight(1f),
+                  testTag = "formula_units",
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                  SarimFieldLabel("Sale Price (per kg)")
+                  Box(modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp), contentAlignment = Alignment.CenterStart) {
+                    Text(
+                      "${SarimFormat.formatSouthAsian(salePricePerKg, 0)}/kg",
+                      color = palette.green,
+                      style = TabularNumberStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                      maxLines = 1,
+                    )
+                  }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                  SarimFieldLabel(" ")
+                  PhotoAttachmentBar(
+                    photoUris = attachedPhotos,
+                    onAddUris = { attachedPhotos = attachedPhotos + it },
+                    onClearAll = { attachedPhotos = emptyList() },
+                    onViewPhotos = { idx -> viewModel.openPhotoViewer(attachedPhotos, idx) },
+                    onError = { msg -> viewModel.showDialog(AppDialogRequest("Photo Error", msg, tone = com.example.util.DialogTone.ERROR, cancelLabel = null)) },
+                    compact = true,
+                  )
+                }
               }
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Cost per kg:", color = palette.textMuted, fontSize = 12.sp)
-                Text(SarimFormat.formatRs(costPerKg, true, hideMoney) + "/kg", color = palette.red, style = TabularNumberStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold))
-              }
+              Text("Units of factory mixture consumed", color = palette.textMuted, fontSize = 11.sp)
             }
-          }
 
-          // Result box (web: prod-profit-block)
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .clip(RoundedCornerShape(10.dp))
-              .background(lerp(scheme.surfaceContainerHigh, palette.emerald, 0.08f))
-              .height(IntrinsicSize.Min),
-          ) {
-            Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.emerald))
-            Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Dynamic Cost Price:", color = palette.textMuted, fontSize = 12.5.sp)
-                Text(SarimFormat.formatRs(costPerKg, true, hideMoney) + "/kg", color = palette.red, style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold))
-              }
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Sale Price:", color = palette.textMuted, fontSize = 12.5.sp)
-                Text(SarimFormat.formatRs(salePricePerKg, true, hideMoney) + "/kg", color = palette.green, style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.ExtraBold))
-              }
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Profit (per kg):", color = palette.textMuted, fontSize = 12.5.sp)
-                Text(SarimFormat.formatRs(if (netKg > 0.0) profitPerKg else 0.0, true, hideMoney), color = palette.emerald, style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.ExtraBold))
-              }
+            SarimPerforatedReceiptWell(
+              title = "Cost & Profit Telemetry",
+              accent = palette.emerald,
+              trailingTag = if (netKg > 0.0001) SarimFormat.formatKg(netKg) else null,
+              lines = listOf(
+                ReceiptMetricLine("Formula Unit Cost", SarimFormat.formatRs(unitCost, true, hideMoney) + "/unit", palette.red),
+                ReceiptMetricLine("Total Formula Cost", SarimFormat.formatRs(totalFormulaCost, true, hideMoney), palette.red),
+                ReceiptMetricLine("Dynamic Cost / kg", SarimFormat.formatRs(costPerKg, true, hideMoney) + "/kg", palette.red),
+                ReceiptMetricLine("Sale Price", SarimFormat.formatRs(salePricePerKg, true, hideMoney) + "/kg", palette.green),
+                ReceiptMetricLine("Profit (per kg)", SarimFormat.formatRs(if (netKg > 0.0) profitPerKg else 0.0, true, hideMoney), palette.emerald, emphasized = true),
+              ),
+            )
+
+            if (insufficientUnits) {
+              SarimCallout("Insufficient formula units available! Please reduce formula units used.", palette.amber)
             }
-          }
-
-          if (insufficientUnits) {
-            SarimCallout("Insufficient formula units available! Please reduce formula units used.", palette.amber)
-          }
-
-          val cancelEditAction: (() -> Unit)? = if (editingEntryId != null) {
-            {
-              val hasEdits = editingOriginal == null ||
-                grossWeight != editingOriginal.grossWeightKg.toString() ||
-                containerWeight != editingOriginal.containerWeightKg.toString() ||
-                formulaUnits != editingOriginal.formulaUnitsUsed.toString() ||
-                selectedStoreKey != editingOriginal.storeKey
-              viewModel.requestCancelEdit(hasEdits) {
-                editingEntryId = null; grossWeight = ""; containerWeight = "0"; formulaUnits = "1"; attachedPhotos = emptyList()
+          },
+          footer = {
+            val cancelEditAction: (() -> Unit)? = if (editingEntryId != null) {
+              {
+                val hasEdits = editingOriginal == null ||
+                  grossWeight != editingOriginal.grossWeightKg.toString() ||
+                  containerWeight != editingOriginal.containerWeightKg.toString() ||
+                  formulaUnits != editingOriginal.formulaUnitsUsed.toString() ||
+                  selectedStoreKey != editingOriginal.storeKey
+                viewModel.requestCancelEdit(hasEdits) {
+                  editingEntryId = null; grossWeight = ""; containerWeight = "0"; formulaUnits = "1"; attachedPhotos = emptyList()
+                }
               }
-            }
-          } else null
+            } else null
 
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            if (cancelEditAction != null) {
-              SarimSecondaryButton(
-                text = "Cancel Edit",
-                onClick = cancelEditAction,
-                modifier = Modifier.weight(1f),
-                testTag = "btn_cancel_edit_production",
-              )
-            }
-            SarimPrimaryButton(
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              if (cancelEditAction != null) {
+                SarimSecondaryButton(
+                  text = "Cancel Edit",
+                  onClick = cancelEditAction,
+                  modifier = Modifier.weight(1f),
+                  testTag = "btn_cancel_edit_production",
+                )
+              }
+              SarimPrimaryButton(
               modifier = Modifier.weight(1f),
               text = if (editingEntryId == null) "Save Production" else "Update Production",
               icon = if (editingEntryId == null) SolarIcons.Save else SolarIcons.Check,
@@ -484,7 +449,8 @@ fun ProductionTab(
               },
             )
           }
-        }
+        },
+        )
       }
       if (state.isAdmin) {
         item {

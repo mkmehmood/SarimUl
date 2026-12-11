@@ -1,13 +1,37 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.ui.draw.clip
-import androidx.compose.runtime.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -16,7 +40,6 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.EditHistoryEntry
 import com.example.ui.theme.LocalSarimPalette
 import com.example.util.DialogTone
-import com.example.util.SarimFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -32,32 +55,23 @@ fun EditHistoryCard(
 ) {
   if (entries.isEmpty() && (createdAt == null || createdAt <= 0L)) return
   val palette = LocalSarimPalette.current
+  val scheme = MaterialTheme.colorScheme
   var confirmDelete by remember { mutableStateOf<Pair<Int, EditHistoryEntry>?>(null) }
   val dateTimeFmt = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US) }
 
-  SarimCard(modifier = modifier) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        Icon(
-          SolarIcons.History,
-          contentDescription = null,
-          tint = palette.cyan,
-          modifier = Modifier.size(16.dp),
-        )
-        SarimFieldLabel("Edit History")
-      }
+  SarimEntryComposerCard(
+    badge = "AUDIT LOG",
+    title = "Edit History",
+    subtitle = if (createdAt != null && createdAt > 0L) "Added · ${dateTimeFmt.format(Date(createdAt))}" else null,
+    accent = palette.cyan,
+    icon = SolarIcons.History,
+    modifier = modifier,
+    headerTrailing = {
       if (entries.isNotEmpty()) {
         SarimChip("${entries.size} edit${if (entries.size == 1) "" else "s"}", palette.cyan)
       }
-    }
-
+    },
+  ) {
     if (entries.isEmpty()) {
       Text(
         "No edits recorded yet.",
@@ -65,108 +79,134 @@ fun EditHistoryCard(
         fontSize = 12.sp,
       )
     } else {
-      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        val scheme = MaterialTheme.colorScheme
+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         entries.forEachIndexed { idx, entry ->
-          if (idx > 0) {
-            HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.35f))
-          }
+          val hasNext = idx < entries.lastIndex
           Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            Box(
-              modifier = Modifier
-                .padding(top = 4.dp)
-                .width(3.dp)
-                .height(26.dp)
-                .clip(RoundedCornerShape(50))
-                .background(palette.cyan.copy(alpha = 0.75f)),
-            )
+            // Vertical timeline node & connector stem
             Column(
-              modifier = Modifier.weight(1f),
-              verticalArrangement = Arrangement.spacedBy(4.dp),
+              modifier = Modifier.fillMaxHeight().width(14.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                Text(
-                  text = if (entry.timestamp > 0L) dateTimeFmt.format(Date(entry.timestamp)) else "—",
-                  color = palette.textMuted,
-                  fontSize = 11.sp,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                )
-                if (entry.by.isNotBlank()) {
-                  SarimChip(entry.by, palette.green)
-                }
-              }
-              if (entry.changes.isNotEmpty()) {
-                entry.changes.forEach { ch ->
-                  val fromTxt = ch.from.ifBlank { "—" }
-                  val toTxt = ch.to.ifBlank { "—" }
-                  FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.Center,
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                  ) {
-                    Text(
-                      text = "${ch.label}: $fromTxt",
-                      color = palette.textPrimary,
-                      fontSize = 12.5.sp,
-                      fontWeight = FontWeight.Medium,
-                    )
-                    Icon(
-                      imageVector = SolarIcons.ArrowForward,
-                      contentDescription = "to",
-                      tint = palette.textMuted,
-                      modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                      text = toTxt,
-                      color = palette.textPrimary,
-                      fontSize = 12.5.sp,
-                      fontWeight = FontWeight.Medium,
-                    )
-                  }
-                }
-              } else if (entry.summary.isNotBlank()) {
-                Text(
-                  text = entry.summary,
-                  color = palette.textPrimary,
-                  fontSize = 12.5.sp,
+              Box(
+                modifier = Modifier
+                  .padding(top = 6.dp)
+                  .size(10.dp)
+                  .clip(CircleShape)
+                  .background(palette.cyan.copy(alpha = 0.25f))
+                  .border(2.dp, palette.cyan, CircleShape),
+              )
+              if (hasNext) {
+                Box(
+                  modifier = Modifier
+                    .padding(vertical = 3.dp)
+                    .width(2.dp)
+                    .weight(1f)
+                    .background(palette.border),
                 )
               }
             }
-            IconButton(
-              onClick = { confirmDelete = idx to entry },
+
+            Surface(
               modifier = Modifier
-                .size(48.dp)
-                .testTag("edit_history_delete_$idx"),
+                .weight(1f)
+                .padding(bottom = if (hasNext) 8.dp else 0.dp),
+              shape = RoundedCornerShape(13.dp),
+              color = scheme.surfaceContainerLow,
+              border = BorderStroke(0.8.dp, palette.border.copy(alpha = 0.7f)),
             ) {
-              Icon(
-                SolarIcons.DeleteOutline,
-                contentDescription = "Delete history entry",
-                tint = palette.red,
-                modifier = Modifier.size(18.dp),
-              )
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                Column(
+                  modifier = Modifier.weight(1f),
+                  verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    Text(
+                      text = if (entry.timestamp > 0L) dateTimeFmt.format(Date(entry.timestamp)) else "—",
+                      color = palette.textMuted,
+                      fontSize = 11.sp,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                    if (entry.by.isNotBlank()) {
+                      SarimChip(entry.by, palette.green)
+                    }
+                  }
+                  if (entry.changes.isNotEmpty()) {
+                    entry.changes.forEach { ch ->
+                      val fromTxt = ch.from.ifBlank { "—" }
+                      val toTxt = ch.to.ifBlank { "—" }
+                      Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = lerp(scheme.surfaceContainerHigh, palette.cyan, 0.06f),
+                      ) {
+                        FlowRow(
+                          modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                          horizontalArrangement = Arrangement.spacedBy(4.dp),
+                          verticalArrangement = Arrangement.Center,
+                          itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                          Text(
+                            text = "${ch.label}: $fromTxt",
+                            color = palette.textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                          )
+                          Icon(
+                            imageVector = SolarIcons.ArrowForward,
+                            contentDescription = "to",
+                            tint = palette.cyan,
+                            modifier = Modifier.size(13.dp),
+                          )
+                          Text(
+                            text = toTxt,
+                            color = palette.textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                          )
+                        }
+                      }
+                    }
+                  } else if (entry.summary.isNotBlank()) {
+                    Text(
+                      text = entry.summary,
+                      color = palette.textPrimary,
+                      fontSize = 12.sp,
+                    )
+                  }
+                }
+                IconButton(
+                  onClick = { confirmDelete = idx to entry },
+                  modifier = Modifier
+                    .size(48.dp)
+                    .testTag("edit_history_delete_$idx"),
+                ) {
+                  Icon(
+                    SolarIcons.DeleteOutline,
+                    contentDescription = "Delete history entry",
+                    tint = palette.red,
+                    modifier = Modifier.size(18.dp),
+                  )
+                }
+              }
             }
           }
         }
       }
-    }
-
-    if (createdAt != null && createdAt > 0L) {
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-      Text(
-        text = "Added · ${dateTimeFmt.format(Date(createdAt))}",
-        color = palette.textMuted,
-        fontSize = 11.5.sp,
-        fontWeight = FontWeight.Medium,
-      )
     }
   }
 
