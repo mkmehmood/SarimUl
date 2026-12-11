@@ -1070,9 +1070,6 @@ fun SalesTab(
           isRepLinked -> {
             if (item.paymentType == "CREDIT" && !item.creditReceived) {
               pendingCredits += (item.totalValue - item.partialPaymentReceived).coerceAtLeast(0.0)
-            } else if (item.mode == "SALE" && (item.paymentType == "CASH" || item.creditReceived)) {
-              // Rep credit reconciled through the Calculator is cash now: it leaves pending credit and lands here.
-              cashIncl += item.totalValue
             }
           }
           item.paymentType == "CREDIT" && !item.creditReceived -> {
@@ -1129,8 +1126,7 @@ fun SalesTab(
         val isCash = s.paymentType == "CASH" || s.mode == "COLLECTION"
         val dispAmt = displaySaleAmount(s)
         val subtitle = when {
-          s.isRepReturn -> "Exp ${SarimFormat.formatKg(s.expiredQtyKg)} · Ret ${SarimFormat.formatKg(s.returnedQtyKg)}" +
-            if (s.id in reconciledReturns) " · Settled (Calc)" else ""
+          s.isRepReturn -> "Exp ${SarimFormat.formatKg(s.expiredQtyKg)} · Ret ${SarimFormat.formatKg(s.returnedQtyKg)}"
           s.isRepTransfer -> "${SarimFormat.formatKg(s.quantityKg)} · From ${s.repTransferFrom ?: "Rep"}"
           s.mode == "SALE" -> {
             val supplyPart = if (hasDistinctSupplyDate(s)) " · Supply ${SarimFormat.formatDate(SarimFormat.parseDateInput(s.supplyDate) ?: s.dateEpoch)}" else ""

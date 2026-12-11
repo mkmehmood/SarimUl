@@ -806,14 +806,6 @@ object SarimLinkEngine {
   fun isRepCreditSale(s: SaleTransactionEntity): Boolean =
     s.isRepSale && s.mode == "SALE" && s.paymentType == "CREDIT"
 
-  /**
-   * Rep credit sub-sale that a Calculator settlement already converted to cash. Rep cash sales are never linkable on
-   * their own, so a linked, unrelated CASH rep SALE row can only be a reconciled credit sale.
-   */
-  fun isRepReconciledCashSale(s: SaleTransactionEntity): Boolean =
-    s.isRepSale && s.mode == "SALE" && s.transactionType != "OLD_DEBT" && s.paymentType == "CASH" &&
-      !s.usedInCalcId.isNullOrBlank() && s.relatedSaleId.isNullOrBlank()
-
   /** Credit state after a Calculator settlement stops covering [s] (delete / edit): paid only if collections fully cover it. */
   fun creditReceivedWithoutCalc(s: SaleTransactionEntity): Boolean =
     s.totalValue > 0.0 && s.partialPaymentReceived >= s.totalValue - 0.01
@@ -824,22 +816,6 @@ object SarimLinkEngine {
     return isCollection || isCreditSale
   }
 
-  private fun normParty(name: String): String = name.trim().replace(Regex("\\s+"), " ").lowercase()
-
-  /**
-   * Matches the sales that belong to one party the way the customer ledger does: by name (ignoring case and stray
-   * spaces) or by customer id. A party renamed after some sales were saved keeps those older rows via its id,
-   * so the calculator cycle sees the same rows the ledger shows.
-   */
-  private fun partyMatcher(name: String, sales: List<SaleTransactionEntity>): (SaleTransactionEntity) -> Boolean {
-    val n = normParty(name)
-    val ids = sales.asSequence()
-      .filter { !it.isDeleted && it.customerId.isNotBlank() && normParty(it.customerName) == n }
-      .map { it.customerId }
-      .toSet()
-    return { s -> normParty(s.customerName) == n || (s.customerId.isNotBlank() && s.customerId in ids) }
-  }
-
   fun getPendingRepDeliveries(
     repName: String,
     sales: List<SaleTransactionEntity>,
@@ -848,21 +824,20 @@ object SarimLinkEngine {
   ): List<SaleTransactionEntity> {
     val clean = repName.trim()
     if (clean.isBlank() || clean.equals("COMPARISON", true) || clean.equals("COMBINED", true)) return emptyList()
+    val taken = reconciledAdminSalesIds(settlements, excludeCalcId)
     val ownIds = excludeCalcId?.let { id ->
       settlements.firstOrNull { !it.isDeleted && it.id == id }
         ?.let { JsonCodecs.decodeStrings(it.linkedSalesIdsJson).toSet() }
     }.orEmpty()
-    val isParty = partyMatcher(clean, sales)
     return sales.filter { s ->
       !s.isDeleted &&
         !s.isRepSale &&
-        isParty(s) &&
+        s.customerName.equals(clean, ignoreCase = true) &&
         s.mode == "SALE" &&
         s.transactionType != "OLD_DEBT" &&
         (
-          // Still-unpaid credit sales belong to the cycle even if an older settlement link is stale: a reconciled
-          // sale is always converted to CASH / received, so an unpaid CREDIT row is by definition unreconciled.
-          (s.paymentType.equals("CREDIT", ignoreCase = true) && !s.creditReceived) ||
+          (s.paymentType == "CREDIT" && !s.creditReceived && s.id !in taken &&
+            (s.usedInCalcId.isNullOrBlank() || s.usedInCalcId == excludeCalcId)) ||
             s.id in ownIds
           )
     }.sortedBy { it.dateEpoch }
@@ -878,12 +853,11 @@ object SarimLinkEngine {
     val clean = repName.trim()
     if (clean.isBlank()) return emptyList()
     val done = reconciledRepReturnIds(settlements, excludeCalcId)
-    val isParty = partyMatcher(clean, sales)
     return sales.filter { s ->
       !s.isDeleted &&
         !s.isRepSale &&
         (s.isRepReturn || s.paymentType == "REP_RETURN") &&
-        isParty(s) &&
+        s.customerName.equals(clean, ignoreCase = true) &&
         s.id !in done &&
         (toDateStr.isNullOrBlank() || s.dateStr.ifBlank { SarimFormat.dateInput(s.dateEpoch) } <= toDateStr)
     }.sortedBy { it.dateEpoch }
@@ -997,20 +971,26 @@ object SarimLinkEngine {
     fallbackUnitPrice: Double = 400.0,
     excludeCalcId: String? = null,
   ): CalcCycleSelection {
-    // One cycle at a time: every figure (deliveries, returns, rep sales) comes only from the From–To window. With no
-    // manual From the window is the month of the To date, so the screen and the save step always agree.
     val pendingDeliveries = getPendingRepDeliveries(repName, sales, settlements, excludeCalcId)
     val toDateStr = SarimFormat.dateInput(toEpoch)
     fun saleDayStr(s: SaleTransactionEntity): String = s.dateStr.ifBlank { SarimFormat.dateInput(s.dateEpoch) }
+    val earliestPending = pendingDeliveries
+      .filter { saleDayStr(it) <= toDateStr }
+      .minByOrNull { saleDayStr(it) }
     val effectiveFrom = when {
       manualFromEpoch != null -> minOf(SarimFormat.startOfDay(manualFromEpoch), SarimFormat.startOfDay(toEpoch))
-      else -> monthStart(toEpoch)
+      earliestPending != null -> SarimFormat.startOfDay(earliestPending.dateEpoch)
+      else -> SarimFormat.startOfDay(toEpoch)
     }
     val fromDateStr = minOf(SarimFormat.dateInput(effectiveFrom), toDateStr)
 
     val deliveriesInWindow = pendingDeliveries.filter { saleDayStr(it) in fromDateStr..toDateStr }
     val allPendingReturns = getPendingRepReturns(repName, sales, settlements, toDateStr, excludeCalcId)
-    val pendingReturns = allPendingReturns.filter { saleDayStr(it) in fromDateStr..toDateStr }
+    val pendingReturns = if (manualFromEpoch != null) {
+      allPendingReturns.filter { saleDayStr(it) in fromDateStr..toDateStr }
+    } else {
+      allPendingReturns
+    }
 
     val takenRepSales = reconciledRepSalesIds(settlements, excludeCalcId)
     val ownRepIds = excludeCalcId?.let { id ->
@@ -1038,7 +1018,7 @@ object SarimLinkEngine {
     val avgPrice = if (totalSoldKg > 0.0001 && totalDelivValue > 0.0) round2(totalDelivValue / totalSoldKg) else fallbackUnitPrice
     val returnedKg = round2(pendingReturns.sumOf { it.returnedQtyKg })
     val expiredKg = round2(pendingReturns.sumOf { it.expiredQtyKg })
-    val creditSalesQty = round2(pendingRepSales.filter { it.mode == "SALE" && (it.paymentType == "CREDIT" || isRepReconciledCashSale(it)) }.sumOf { it.quantityKg })
+    val creditSalesQty = round2(pendingRepSales.filter { it.mode == "SALE" && it.paymentType == "CREDIT" }.sumOf { it.quantityKg })
     // Web autoFillTotalSoldQuantity: recovered cash is the collection's totalValue.
     val recoveredCredit = round2(
       pendingRepSales.filter { it.mode == "COLLECTION" || it.isCollection }
@@ -1061,11 +1041,6 @@ object SarimLinkEngine {
       totalCost = totalCost,
       avgUnitPrice = avgPrice,
     )
-  }
-
-  private fun monthStart(epoch: Long): Long {
-    val cal = java.util.Calendar.getInstance().apply { timeInMillis = epoch; set(java.util.Calendar.DAY_OF_MONTH, 1) }
-    return SarimFormat.startOfDay(cal.timeInMillis)
   }
 
   /** Matches `link-graph.js::planSupplierCreditConsumption`. */

@@ -4216,11 +4216,8 @@ class SarimRepository(
 
     // Revert Rep sub-sales (`rep`) linked by this settlement
     allSales.filter { !it.isDeleted && it.isRepSale && (it.id in linkedRepSalesIds || it.usedInCalcId == s.id) }.forEach { repSale ->
-      val wasConverted = SarimLinkEngine.isRepReconciledCashSale(repSale)
-      val revertedCredit = if (wasConverted || SarimLinkEngine.isRepCreditSale(repSale)) SarimLinkEngine.creditReceivedWithoutCalc(repSale) else repSale.creditReceived
+      val revertedCredit = if (SarimLinkEngine.isRepCreditSale(repSale)) SarimLinkEngine.creditReceivedWithoutCalc(repSale) else repSale.creditReceived
       val reverted = repSale.copy(
-        paymentType = if (wasConverted) "CREDIT" else repSale.paymentType,
-        amountReceived = if (wasConverted) 0.0 else repSale.amountReceived,
         usedInCalcId = null,
         creditReceived = revertedCredit,
         creditReceivedDate = if (revertedCredit) repSale.creditReceivedDate else null,
@@ -4349,7 +4346,6 @@ class SarimRepository(
       val newRetTarget = if (newRetType.equals("TRANSFER", true)) settlement.returnRep.orEmpty() else settlement.returnStoreKey
       !settlement.repName.equals(existing.repName, ignoreCase = false) ||
         dateStr != origDateStr ||
-        SarimFormat.dateInput(settlement.fromDateEpoch) != SarimFormat.dateInput(existing.fromDateEpoch) ||
         kotlin.math.abs(SarimLinkEngine.round2(settlement.totalSoldKg) - SarimLinkEngine.round2(existing.totalSoldKg)) > 0.005 ||
         kotlin.math.abs(SarimLinkEngine.round2(settlement.returnedKg) - SarimLinkEngine.round2(existing.returnedKg)) > 0.005 ||
         kotlin.math.abs(SarimLinkEngine.round2(settlement.expiredKg) - SarimLinkEngine.round2(existing.expiredKg)) > 0.005 ||
@@ -4554,8 +4550,7 @@ class SarimRepository(
       excludeCalcId = settlement.id,
     )
 
-    // Stamp credit as received on the settlement's own date so back-dated settlements stay inside their From–To statement range.
-    val settleDate = dateStr
+    val settleDate = SarimFormat.dateInput(now)
     val settleTime = SarimFormat.formatTime(now)
     val linkedSalesIds = mutableListOf<String>()
     cycle.selectedDeliveries.forEach { delivery ->
@@ -4578,11 +4573,9 @@ class SarimRepository(
 
     val linkedRepSalesIds = mutableListOf<String>()
     cycle.pendingRepSales.forEach { repSale ->
-      // Reconciled credit sales inside the From–To window become cash sales (Collections stay as-is).
+      // Reconciled credit sales are settled by the Calculator, so mark them received (Collections stay as-is).
       val markPaid = SarimLinkEngine.isRepCreditSale(repSale)
       val reconciled = repSale.copy(
-        paymentType = if (markPaid) "CASH" else repSale.paymentType,
-        amountReceived = if (markPaid) repSale.totalValue else repSale.amountReceived,
         usedInCalcId = settlement.id,
         creditReceived = if (markPaid) true else repSale.creditReceived,
         creditReceivedDate = if (markPaid) settleDate else repSale.creditReceivedDate,
