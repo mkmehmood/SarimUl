@@ -488,7 +488,7 @@ fun CalculatorTab(
           )
           if (cycle != null) {
             SarimCallout(
-              "Pending cycle: ${cycle.selectedDeliveries.size} deliveries · ${cycle.pendingReturns.size} rep returns · ${cycle.pendingRepSales.size} rep tx",
+              "Pending cycle: ${cycle.selectedDeliveries.size} ${if (cycle.selectedDeliveries.size == 1) "delivery" else "deliveries"} · ${cycle.pendingReturns.size} rep ${if (cycle.pendingReturns.size == 1) "return" else "returns"} · ${cycle.pendingRepSales.size} rep tx",
               palette.cyan,
             )
           }

@@ -53,4 +53,20 @@ class SarimCalcDateRangeTest {
     val c = SarimLinkEngine.getCalcCycleSelection("RepX", sales, emptyList(), today - 10 * day, today - 5 * day)
     assertEquals(listOf("d1", "d2"), c.selectedDeliveries.map { it.id })
   }
+
+  @Test
+  fun deliveriesSavedUnderAnOldOrMessyNameStillJoinTheCycleViaCustomerId() {
+    fun sale(id: String, name: String, daysAgo: Int, kg: Double) = SaleTransactionEntity(
+      id = id, dateEpoch = today - daysAgo * day, mode = "SALE", customerId = "cust-1", customerName = name,
+      repName = "Noman Shah", quantityKg = kg, pricePerKg = 400.0, totalValue = kg * 400.0, paymentType = "CREDIT",
+    )
+    val rows = listOf(
+      sale("a", "NOMAN  SHAH ", 20, 40.0), // stray spaces
+      sale("b", "Noman", 10, 35.0), // saved before a rename
+      sale("c", "Noman Shah", 1, 42.0),
+    )
+    val c = SarimLinkEngine.getCalcCycleSelection("Noman Shah", rows, emptyList(), null, today)
+    assertEquals(listOf("a", "b", "c"), c.selectedDeliveries.map { it.id })
+    assertEquals(117.0, c.totalSoldKg, 0.001)
+  }
 }

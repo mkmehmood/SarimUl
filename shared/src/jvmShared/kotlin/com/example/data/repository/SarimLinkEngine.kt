@@ -816,6 +816,22 @@ object SarimLinkEngine {
     return isCollection || isCreditSale
   }
 
+  private fun normParty(name: String): String = name.trim().replace(Regex("\\s+"), " ").lowercase()
+
+  /**
+   * Matches the sales that belong to one party the way the customer ledger does: by name (ignoring case and stray
+   * spaces) or by customer id. A party renamed after some sales were saved keeps those older rows via its id,
+   * so the calculator cycle sees the same rows the ledger shows.
+   */
+  private fun partyMatcher(name: String, sales: List<SaleTransactionEntity>): (SaleTransactionEntity) -> Boolean {
+    val n = normParty(name)
+    val ids = sales.asSequence()
+      .filter { !it.isDeleted && it.customerId.isNotBlank() && normParty(it.customerName) == n }
+      .map { it.customerId }
+      .toSet()
+    return { s -> normParty(s.customerName) == n || (s.customerId.isNotBlank() && s.customerId in ids) }
+  }
+
   fun getPendingRepDeliveries(
     repName: String,
     sales: List<SaleTransactionEntity>,
@@ -829,10 +845,11 @@ object SarimLinkEngine {
       settlements.firstOrNull { !it.isDeleted && it.id == id }
         ?.let { JsonCodecs.decodeStrings(it.linkedSalesIdsJson).toSet() }
     }.orEmpty()
+    val isParty = partyMatcher(clean, sales)
     return sales.filter { s ->
       !s.isDeleted &&
         !s.isRepSale &&
-        s.customerName.equals(clean, ignoreCase = true) &&
+        isParty(s) &&
         s.mode == "SALE" &&
         s.transactionType != "OLD_DEBT" &&
         (
@@ -853,11 +870,12 @@ object SarimLinkEngine {
     val clean = repName.trim()
     if (clean.isBlank()) return emptyList()
     val done = reconciledRepReturnIds(settlements, excludeCalcId)
+    val isParty = partyMatcher(clean, sales)
     return sales.filter { s ->
       !s.isDeleted &&
         !s.isRepSale &&
         (s.isRepReturn || s.paymentType == "REP_RETURN") &&
-        s.customerName.equals(clean, ignoreCase = true) &&
+        isParty(s) &&
         s.id !in done &&
         (toDateStr.isNullOrBlank() || s.dateStr.ifBlank { SarimFormat.dateInput(s.dateEpoch) } <= toDateStr)
     }.sortedBy { it.dateEpoch }
