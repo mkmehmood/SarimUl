@@ -946,6 +946,131 @@ object SarimLinkEngine {
     return chosen
   }
 
+  // ---- Settlement marking (shared by the Calculator save and the history alignment) ----
+
+  /** A rep delivery (Sales tab, credit to a rep) settled by a Calculator cycle: becomes paid and is stamped with the settlement. */
+  fun markDeliveryReconciled(d: SaleTransactionEntity, calcId: String, settleDate: String, settleTime: String, now: Long): SaleTransactionEntity {
+    val isDeliverySale = d.mode == "SALE" && d.transactionType != "OLD_DEBT"
+    return d.copy(
+      paymentType = if (isDeliverySale) "CASH" else d.paymentType,
+      amountReceived = if (isDeliverySale) d.totalValue else d.amountReceived,
+      creditReceived = true,
+      creditReceivedDate = settleDate,
+      creditReceivedTime = settleTime,
+      creditReceivedManually = true,
+      usedInCalcId = calcId,
+      syncPending = true,
+      updatedAt = now,
+    )
+  }
+
+  /** A Rep Sales tab row in the cycle: credit sales become received; collections keep their state; both carry the settlement stamp. */
+  fun markRepSaleReconciled(r: SaleTransactionEntity, calcId: String, settleDate: String, settleTime: String, now: Long): SaleTransactionEntity {
+    val markPaid = isRepCreditSale(r)
+    return r.copy(
+      usedInCalcId = calcId,
+      creditReceived = if (markPaid) true else r.creditReceived,
+      creditReceivedDate = if (markPaid) settleDate else r.creditReceivedDate,
+      creditReceivedTime = if (markPaid) settleTime else r.creditReceivedTime,
+      creditReceivedManually = if (markPaid) true else r.creditReceivedManually,
+      syncPending = true,
+      updatedAt = now,
+    )
+  }
+
+  /** A rep return covered by a settlement carries the link on the row. */
+  fun stampReturnReconciled(r: SaleTransactionEntity, calcId: String, now: Long): SaleTransactionEntity =
+    r.copy(usedInCalcId = calcId, syncPending = true, updatedAt = now)
+
+  data class AlignmentLine(
+    val settlementId: String,
+    val repName: String,
+    val deliveries: Int,
+    val deliveryKg: Double,
+    val returns: Int,
+    val returnKg: Double,
+    val repCreditSales: Int,
+    val collections: Int,
+  )
+
+  data class SettlementAlignmentPlan(
+    val updatedSales: List<SaleTransactionEntity>,
+    val updatedSettlements: List<CalculatorSettlementEntity>,
+    val lines: List<AlignmentLine>,
+  ) {
+    val isEmpty: Boolean get() = updatedSales.isEmpty() && updatedSettlements.isEmpty()
+  }
+
+  /**
+   * Re-applies every live settlement's From–To period to the records it should have marked: the rep's credit
+   * deliveries (Sales tab), rep returns (Sales tab), and the rep's credit sales and collections (Rep Sales tab) that
+   * fall inside the period and are not claimed by another settlement. Oldest settlement first, so each period claims
+   * its own rows. Nothing is changed for rows that are already marked by that settlement.
+   */
+  fun planSettlementAlignment(
+    sales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity>,
+    now: Long,
+  ): SettlementAlignmentPlan {
+    var work = sales.associateBy { it.id }
+    val workSettlements = settlements.associateBy { it.id }.toMutableMap()
+    val changedSales = linkedMapOf<String, SaleTransactionEntity>()
+    val changedSettlements = linkedMapOf<String, CalculatorSettlementEntity>()
+    val lines = mutableListOf<AlignmentLine>()
+
+    settlements.filter { !it.isDeleted && it.repName.isNotBlank() }
+      .sortedWith(compareBy({ it.dateEpoch }, { it.createdAt }))
+      .forEach { original ->
+        val cur = workSettlements[original.id] ?: return@forEach
+        val cycle = getCalcCycleSelection(
+          repName = cur.repName,
+          sales = work.values.toList(),
+          settlements = workSettlements.values.toList(),
+          manualFromEpoch = cur.fromDateEpoch,
+          toEpoch = cur.toDateEpoch,
+          excludeCalcId = cur.id,
+        )
+        val settleDate = cur.dateStr.ifBlank { SarimFormat.dateInput(cur.dateEpoch) }
+        val settleTime = SarimFormat.formatTime(now)
+
+        val newDeliveries = cycle.selectedDeliveries.filter { !(it.usedInCalcId == cur.id && it.creditReceived) }
+          .map { markDeliveryReconciled(it, cur.id, settleDate, settleTime, now) }
+        val newReturns = cycle.pendingReturns.filter { it.usedInCalcId != cur.id }
+          .map { stampReturnReconciled(it, cur.id, now) }
+        val newRepSales = cycle.pendingRepSales.filter { r ->
+          r.usedInCalcId != cur.id || (isRepCreditSale(r) && !r.creditReceived)
+        }.map { markRepSaleReconciled(it, cur.id, settleDate, settleTime, now) }
+
+        val touched = newDeliveries + newReturns + newRepSales
+        if (touched.isEmpty()) return@forEach
+        touched.forEach { changedSales[it.id] = it }
+        work = work + touched.associateBy { it.id }
+
+        fun union(json: String, add: List<SaleTransactionEntity>): String =
+          JsonCodecs.encodeStrings((JsonCodecs.decodeStrings(json) + add.map { it.id }).distinct())
+        val updated = cur.copy(
+          linkedSalesIdsJson = union(cur.linkedSalesIdsJson, newDeliveries),
+          linkedRepSalesIdsJson = union(cur.linkedRepSalesIdsJson, newRepSales),
+          linkedRepReturnIdsJson = union(cur.linkedRepReturnIdsJson, newReturns),
+          syncPending = true,
+          updatedAt = now,
+        )
+        workSettlements[cur.id] = updated
+        changedSettlements[cur.id] = updated
+        lines += AlignmentLine(
+          settlementId = cur.id,
+          repName = cur.repName,
+          deliveries = newDeliveries.size,
+          deliveryKg = round2(newDeliveries.sumOf { it.quantityKg }),
+          returns = newReturns.size,
+          returnKg = round2(newReturns.sumOf { it.returnedQtyKg + it.expiredQtyKg }),
+          repCreditSales = newRepSales.count { isRepCreditSale(it) },
+          collections = newRepSales.count { !isRepCreditSale(it) },
+        )
+      }
+    return SettlementAlignmentPlan(changedSales.values.toList(), changedSettlements.values.toList(), lines)
+  }
+
   data class CalcCycleSelection(
     val effectiveFromEpoch: Long,
     val effectiveToEpoch: Long,

@@ -4550,22 +4550,12 @@ class SarimRepository(
       excludeCalcId = settlement.id,
     )
 
-    val settleDate = SarimFormat.dateInput(now)
+    // Credit is stamped as received on the settlement's own date so a back-dated settlement stays inside its period.
+    val settleDate = dateStr
     val settleTime = SarimFormat.formatTime(now)
     val linkedSalesIds = mutableListOf<String>()
     cycle.selectedDeliveries.forEach { delivery ->
-      val isDeliverySale = delivery.mode == "SALE" && delivery.transactionType != "OLD_DEBT"
-      val reconciled = delivery.copy(
-        paymentType = if (isDeliverySale) "CASH" else delivery.paymentType,
-        amountReceived = if (isDeliverySale) delivery.totalValue else delivery.amountReceived,
-        creditReceived = true,
-        creditReceivedDate = settleDate,
-        creditReceivedTime = settleTime,
-        creditReceivedManually = true,
-        usedInCalcId = settlement.id,
-        syncPending = true,
-        updatedAt = now,
-      )
+      val reconciled = SarimLinkEngine.markDeliveryReconciled(delivery, settlement.id, settleDate, settleTime, now)
       dao.upsertSale(reconciled)
       enqueueOutboxSet(SarimWebSchema.COL_SALES, reconciled.id, SarimWebSchema.saleToMap(reconciled))
       linkedSalesIds += reconciled.id
@@ -4574,16 +4564,7 @@ class SarimRepository(
     val linkedRepSalesIds = mutableListOf<String>()
     cycle.pendingRepSales.forEach { repSale ->
       // Reconciled credit sales are settled by the Calculator, so mark them received (Collections stay as-is).
-      val markPaid = SarimLinkEngine.isRepCreditSale(repSale)
-      val reconciled = repSale.copy(
-        usedInCalcId = settlement.id,
-        creditReceived = if (markPaid) true else repSale.creditReceived,
-        creditReceivedDate = if (markPaid) settleDate else repSale.creditReceivedDate,
-        creditReceivedTime = if (markPaid) settleTime else repSale.creditReceivedTime,
-        creditReceivedManually = if (markPaid) true else repSale.creditReceivedManually,
-        syncPending = true,
-        updatedAt = now,
-      )
+      val reconciled = SarimLinkEngine.markRepSaleReconciled(repSale, settlement.id, settleDate, settleTime, now)
       dao.upsertSale(reconciled)
       enqueueOutboxSet(SarimWebSchema.COL_REP, reconciled.id, SarimWebSchema.saleToMap(reconciled))
       linkedRepSalesIds += reconciled.id
@@ -4599,7 +4580,7 @@ class SarimRepository(
     // the balance logic reads `linkedRepReturnIds`, and the row is locked / reverted together with the settlement.
     val coveredReturnSet = coveredReturnIds.toSet()
     cycle.pendingReturns.filter { it.id in coveredReturnSet }.forEach { ret ->
-      val stamped = ret.copy(usedInCalcId = settlement.id, syncPending = true, updatedAt = now)
+      val stamped = SarimLinkEngine.stampReturnReconciled(ret, settlement.id, now)
       dao.upsertSale(stamped)
       enqueueOutboxSet(SarimWebSchema.COL_SALES, stamped.id, SarimWebSchema.saleToMap(stamped))
     }
@@ -5238,6 +5219,47 @@ class SarimRepository(
       }
     }
     return fixed
+  }
+
+  data class AlignmentSummary(
+    val settlements: Int,
+    val deliveries: Int,
+    val deliveryKg: Double,
+    val returns: Int,
+    val returnKg: Double,
+    val repCreditSales: Int,
+    val collections: Int,
+  ) {
+    val isEmpty: Boolean get() = deliveries + returns + repCreditSales + collections == 0
+  }
+
+  /**
+   * Marks, for every live Calculator settlement, the records inside its From–To period that it should already have
+   * settled (see [SarimLinkEngine.planSettlementAlignment]). With [apply] false nothing is written and the counts are a preview.
+   */
+  suspend fun alignSettlementLinks(apply: Boolean): AlignmentSummary {
+    val now = System.currentTimeMillis()
+    val plan = SarimLinkEngine.planSettlementAlignment(dao.getAllSales(), dao.getAllSettlements(), now)
+    val summary = AlignmentSummary(
+      settlements = plan.lines.size,
+      deliveries = plan.lines.sumOf { it.deliveries },
+      deliveryKg = SarimLinkEngine.round2(plan.lines.sumOf { it.deliveryKg }),
+      returns = plan.lines.sumOf { it.returns },
+      returnKg = SarimLinkEngine.round2(plan.lines.sumOf { it.returnKg }),
+      repCreditSales = plan.lines.sumOf { it.repCreditSales },
+      collections = plan.lines.sumOf { it.collections },
+    )
+    if (!apply || plan.isEmpty) return summary
+    plan.updatedSales.forEach { sale ->
+      dao.upsertSale(sale)
+      enqueueOutboxSet(if (sale.isRepSale) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES, sale.id, SarimWebSchema.saleToMap(sale))
+    }
+    plan.updatedSettlements.forEach { st ->
+      dao.upsertSettlement(st)
+      enqueueOutboxSet(SarimWebSchema.COL_CALCULATOR, st.id, SarimWebSchema.settlementToMap(st))
+    }
+    rebuildCustomerBalances()
+    return summary
   }
 
   suspend fun repairSaleLinks(): Int {

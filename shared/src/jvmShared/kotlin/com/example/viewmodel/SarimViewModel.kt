@@ -2651,6 +2651,35 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
   }
 
+  /** Shows what each Calculator history period still has unmarked, and marks it after confirmation. */
+  fun alignCalculatorLinks() {
+    launchSafely(errorTitle = "Link Alignment Failed") {
+      val p = repository.alignSettlementLinks(apply = false)
+      if (p.isEmpty) {
+        postStatus("Calculator history is already fully marked.")
+        return@launchSafely
+      }
+      showDialog(
+        AppDialogRequest(
+          title = "Mark History Records",
+          body = "${p.settlements} settlement period(s) have records that are not marked yet:\n" +
+            "• ${p.deliveries} credit delivery(ies) to reps (${SarimFormat.formatKg(p.deliveryKg)}) will be marked paid\n" +
+            "• ${p.returns} rep return(s) (${SarimFormat.formatKg(p.returnKg)}) will be marked reconciled\n" +
+            "• ${p.repCreditSales} rep credit sale(s) to customers will be marked paid\n" +
+            "• ${p.collections} collection(s) from customers will be linked\n\n" +
+            "Only records inside each settlement's From–To period are changed.",
+          tone = DialogTone.WARNING,
+          confirmLabel = "Mark Now",
+          onConfirm = {
+            launchSafely(errorTitle = "Link Alignment Failed", successMessage = "Calculator history records marked") {
+              repository.alignSettlementLinks(apply = true)
+            }
+          },
+        )
+      )
+    }
+  }
+
   fun repairSaleLinks() {
     launchSafely(errorTitle = "Link Repair Failed") {
       val repaired = repository.repairSaleLinks()
