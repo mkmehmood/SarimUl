@@ -4198,8 +4198,7 @@ class SarimRepository(
 
     // Revert Admin sales reconciled by this settlement (restores CREDIT status, zeroes amountReceived, clears usedInCalcId)
     allSales.filter { !it.isDeleted && (!it.isRepSale && (it.id in linkedSalesIds || it.usedInCalcId == s.id)) }.forEach { sale ->
-      // Rep returns carry the settlement link too but are never credit deliveries: only un-link them.
-      val isDeliverySale = sale.mode == "SALE" && sale.transactionType != "OLD_DEBT" && !sale.isRepReturn && sale.paymentType != "REP_RETURN"
+      val isDeliverySale = sale.mode == "SALE" && sale.transactionType != "OLD_DEBT"
       val reverted = sale.copy(
         paymentType = if (isDeliverySale) "CREDIT" else sale.paymentType,
         amountReceived = if (isDeliverySale) 0.0 else sale.amountReceived,
