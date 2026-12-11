@@ -4346,6 +4346,7 @@ class SarimRepository(
       val newRetTarget = if (newRetType.equals("TRANSFER", true)) settlement.returnRep.orEmpty() else settlement.returnStoreKey
       !settlement.repName.equals(existing.repName, ignoreCase = false) ||
         dateStr != origDateStr ||
+        SarimFormat.dateInput(settlement.fromDateEpoch) != SarimFormat.dateInput(existing.fromDateEpoch) ||
         kotlin.math.abs(SarimLinkEngine.round2(settlement.totalSoldKg) - SarimLinkEngine.round2(existing.totalSoldKg)) > 0.005 ||
         kotlin.math.abs(SarimLinkEngine.round2(settlement.returnedKg) - SarimLinkEngine.round2(existing.returnedKg)) > 0.005 ||
         kotlin.math.abs(SarimLinkEngine.round2(settlement.expiredKg) - SarimLinkEngine.round2(existing.expiredKg)) > 0.005 ||
@@ -4550,7 +4551,8 @@ class SarimRepository(
       excludeCalcId = settlement.id,
     )
 
-    val settleDate = SarimFormat.dateInput(now)
+    // Stamp credit as received on the settlement's own date so back-dated settlements stay inside their From–To statement range.
+    val settleDate = dateStr
     val settleTime = SarimFormat.formatTime(now)
     val linkedSalesIds = mutableListOf<String>()
     cycle.selectedDeliveries.forEach { delivery ->

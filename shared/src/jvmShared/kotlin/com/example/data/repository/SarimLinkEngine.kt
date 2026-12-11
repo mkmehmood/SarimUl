@@ -971,6 +971,15 @@ object SarimLinkEngine {
     fallbackUnitPrice: Double = 400.0,
     excludeCalcId: String? = null,
   ): CalcCycleSelection {
+    // A From date equal to the automatic one (earliest unsettled delivery) is not a manual window, so
+    // earlier unsettled returns still carry over. The screen and the save step both go through here, which
+    // keeps the numbers shown and the rows marked on save identical.
+    if (manualFromEpoch != null) {
+      val auto = getCalcCycleSelection(repName, sales, settlements, null, toEpoch, fallbackUnitPrice, excludeCalcId)
+      if (SarimFormat.dateInput(auto.effectiveFromEpoch) == SarimFormat.dateInput(manualFromEpoch)) {
+        return auto
+      }
+    }
     val pendingDeliveries = getPendingRepDeliveries(repName, sales, settlements, excludeCalcId)
     val toDateStr = SarimFormat.dateInput(toEpoch)
     fun saleDayStr(s: SaleTransactionEntity): String = s.dateStr.ifBlank { SarimFormat.dateInput(s.dateEpoch) }

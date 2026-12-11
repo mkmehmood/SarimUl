@@ -36,6 +36,8 @@ object StatementData {
     fromEpoch <= 0L && toEpoch == Long.MAX_VALUE -> "All Time"
     fromEpoch > 0L && toEpoch != Long.MAX_VALUE && SarimFormat.startOfDay(fromEpoch) == SarimFormat.startOfDay(toEpoch) ->
       SarimFormat.formatDate(fromEpoch)
+    fromEpoch <= 0L -> "Up to ${SarimFormat.formatDate(toEpoch)}"
+    toEpoch == Long.MAX_VALUE || toEpoch <= 0L -> "From ${SarimFormat.formatDate(fromEpoch)}"
     else -> "${SarimFormat.formatDate(fromEpoch)} – ${SarimFormat.formatDate(toEpoch)}"
   }
 

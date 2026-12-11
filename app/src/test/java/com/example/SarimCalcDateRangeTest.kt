@@ -1,0 +1,56 @@
+package com.example
+
+import com.example.data.local.SaleTransactionEntity
+import com.example.data.repository.SarimLinkEngine
+import com.example.util.SarimFormat
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SarimCalcDateRangeTest {
+  private val day = 24L * 60 * 60 * 1000
+  private val today = SarimFormat.startOfDay(System.currentTimeMillis()) + 12 * 60 * 60 * 1000
+
+  private fun delivery(id: String, daysAgo: Int, kg: Double) = SaleTransactionEntity(
+    id = id, dateEpoch = today - daysAgo * day, mode = "SALE", customerId = "", customerName = "RepX",
+    repName = "RepX", quantityKg = kg, pricePerKg = 400.0, totalValue = kg * 400.0, paymentType = "CREDIT",
+  )
+
+  private fun repReturn(id: String, daysAgo: Int, kg: Double) = SaleTransactionEntity(
+    id = id, dateEpoch = today - daysAgo * day, mode = "SALE", customerId = "", customerName = "RepX",
+    repName = "RepX", paymentType = "REP_RETURN", isRepReturn = true, returnedQtyKg = kg,
+  )
+
+  private val sales = listOf(
+    delivery("d1", 10, 10.0),
+    delivery("d2", 5, 20.0),
+    delivery("d3", 1, 30.0),
+    repReturn("r0", 12, 2.0), // older than the earliest unsettled delivery
+    repReturn("r1", 5, 3.0),
+  )
+
+  @Test
+  fun fromDateEqualToAutomaticStartStillCarriesOverEarlierReturns() {
+    val auto = SarimLinkEngine.getCalcCycleSelection("RepX", sales, emptyList(), null, today)
+    val sameDay = SarimLinkEngine.getCalcCycleSelection("RepX", sales, emptyList(), auto.effectiveFromEpoch, today)
+    assertEquals(auto.pendingReturns.map { it.id }, sameDay.pendingReturns.map { it.id })
+    assertTrue(sameDay.pendingReturns.any { it.id == "r0" })
+    assertEquals(60.0, sameDay.totalSoldKg, 0.001)
+  }
+
+  @Test
+  fun manualFromDateBoundsDeliveriesAndReturnsToTheWindow() {
+    val from = today - 5 * day
+    val to = today - 2 * day
+    val c = SarimLinkEngine.getCalcCycleSelection("RepX", sales, emptyList(), from, to)
+    assertEquals(listOf("d2"), c.selectedDeliveries.map { it.id })
+    assertEquals(listOf("r1"), c.pendingReturns.map { it.id })
+    assertEquals(20.0, c.totalSoldKg, 0.001)
+  }
+
+  @Test
+  fun toDateIsInclusiveOfThatWholeDay() {
+    val c = SarimLinkEngine.getCalcCycleSelection("RepX", sales, emptyList(), today - 10 * day, today - 5 * day)
+    assertEquals(listOf("d1", "d2"), c.selectedDeliveries.map { it.id })
+  }
+}
