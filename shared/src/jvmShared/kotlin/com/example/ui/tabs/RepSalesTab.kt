@@ -154,14 +154,16 @@ fun RepSalesTab(
         accent = repHeaderAccent,
         icon = SolarIcons.LocalShipping,
         isEditing = editingRepTxId != null,
-        headerTrailing = {
-          Box(modifier = Modifier.width(176.dp)) {
-            SarimToggleGroup(RepTxMode.entries, mode, { it.label }, { mode = it })
-          }
-        },
         content = {
+          SarimToggleGroup(
+            options = RepTxMode.entries,
+            selected = mode,
+            labelOf = { it.label },
+            onSelect = { mode = it },
+            colorOf = { if (it == RepTxMode.SALE) palette.green else palette.cyan },
+          )
           SarimContextWell(accent = repHeaderAccent, label = "Visit Date & Customer") {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
               Box(modifier = Modifier.weight(1f)) {
                 SarimDatePickerField("Date", dateEpoch, onDateSelected = { dateEpoch = it }, testTag = "rep_date")
               }
@@ -214,9 +216,9 @@ fun RepSalesTab(
 
           SarimContextWell(label = if (mode == RepTxMode.SALE) "Order & Payment Mode" else "Collection Details") {
             if (mode == RepTxMode.SALE) {
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                 SarimTextField(quantityText, { quantityText = it }, "Quantity (kg)", modifier = Modifier.weight(1f), placeholder = "0.000", suffixText = "kg", keyboardType = KeyboardType.Decimal)
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                   SarimFieldLabel("Payment Type")
                   SarimToggleGroup(RepPayType.entries, payType, { it.label }, { payType = it }, colorOf = { if (it == RepPayType.CASH) palette.green else palette.amber })
                 }

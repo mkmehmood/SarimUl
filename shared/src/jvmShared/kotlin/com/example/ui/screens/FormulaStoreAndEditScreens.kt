@@ -85,36 +85,36 @@ fun FormulaStoreScreen(
 
             Surface(
               modifier = Modifier.fillMaxWidth(),
-              shape = RoundedCornerShape(18.dp),
+              shape = RoundedCornerShape(14.dp),
               color = MaterialTheme.colorScheme.surfaceContainerLow,
-              border = BorderStroke(1.dp, androidx.compose.ui.graphics.lerp(palette.border, toneColor, 0.28f)),
+              border = BorderStroke(0.8.dp, androidx.compose.ui.graphics.lerp(palette.border, toneColor, 0.28f)),
             ) {
               Column(
                 modifier = Modifier
                   .fillMaxWidth()
                   .clickable { viewModel.openStandalone(StandaloneScreen.FormulaEdit(formula.id)) }
-                  .padding(horizontal = 13.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp),
+                  .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
               ) {
                 Row(
                   modifier = Modifier.fillMaxWidth(),
                   verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(10.dp),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                  InitialsAvatar(formula.name.ifBlank { "Untitled" }, toneColor, sizeDp = 38.dp)
-                  Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                  InitialsAvatar(formula.name.ifBlank { "Untitled" }, toneColor, sizeDp = 32.dp)
+                  Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
                       text = "${formula.name.ifBlank { "Untitled" }} (1 Unit)",
                       color = palette.textPrimary,
                       fontWeight = FontWeight.Bold,
-                      fontSize = 15.sp,
+                      fontSize = 14.sp,
                     )
                     val footerParts = buildList {
                       if (usedByStores.isNotEmpty()) add("Used by ${usedByStores.joinToString(", ")}")
                       if (linkedInFormulas.isNotEmpty()) add("Linked in ${linkedInFormulas.joinToString(", ")}")
                       add("Tap to edit")
                     }
-                    Text(footerParts.joinToString(" · "), color = palette.textMuted, fontSize = 11.sp)
+                    Text(footerParts.joinToString(" · "), color = palette.textMuted, fontSize = 10.5.sp)
                   }
                   SarimChip("${SarimFormat.formatQty(formula.unitsAvailable, 1)} avail", toneColor)
                 }

@@ -730,13 +730,12 @@ fun AddRawMaterialScreen(
       SarimEntryComposerCard(
         badge = if (editingLot != null) "EDIT PURCHASE" else "RAW MATERIAL",
         title = if (editingLot != null) "Edit Purchase Lot" else (matchedMaterial?.name ?: "Material & Purchase"),
-        subtitle = "Inventory intake, unit conversion & supplier payable",
         accent = palette.green,
         icon = SolarIcons.Inventory2,
         isEditing = editingLot != null,
       ) {
         SarimContextWell(accent = palette.green, label = "Material") {
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
             Box(modifier = Modifier.weight(1.4f)) {
               val materialOptions = remember(materials) {
                 materials.map { SarimDropdownOption(id = it.id, label = it.name) }
@@ -871,7 +870,7 @@ fun AddRawMaterialScreen(
               )
             }
             "NEW" -> {
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                 SarimTextField(
                   value = newSupplierName,
                   onValueChange = { newSupplierName = it },
@@ -912,11 +911,11 @@ fun AddRawMaterialScreen(
             }
             Surface(
               modifier = Modifier.fillMaxWidth(),
-              shape = RoundedCornerShape(14.dp),
+              shape = RoundedCornerShape(10.dp),
               color = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.amber, 0.10f),
-              border = BorderStroke(1.dp, lerp(palette.border, palette.amber, 0.38f)),
+              border = BorderStroke(0.8.dp, lerp(palette.border, palette.amber, 0.38f)),
             ) {
-              Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(
                   modifier = Modifier.fillMaxWidth(),
                   horizontalArrangement = Arrangement.SpaceBetween,

@@ -320,8 +320,7 @@ fun PaymentsTab(
           { TextButton(onClick = { resetForm() }) { Text("Clear", color = palette.cyan) } }
         } else null,
         content = {
-          SarimContextWell(accent = txAccent, label = "Transaction Mode") {
-            SarimFieldLabel(if (editingTxId != null) "Transaction Type (Locked while editing)" else "Transaction Type")
+          SarimContextWell(accent = txAccent, label = if (editingTxId != null) "Transaction Mode (Locked)" else "Transaction Mode") {
             SarimToggleGroup(
               options = PayTxType.entries.toList(),
               selected = txType,
@@ -429,7 +428,7 @@ fun PaymentsTab(
                 modifier = Modifier.weight(1.2f),
                 testTag = "expense_description",
               )
-              Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 SarimFieldLabel(" ")
                 PhotoAttachmentBar(
                   photoUris = photoUris,

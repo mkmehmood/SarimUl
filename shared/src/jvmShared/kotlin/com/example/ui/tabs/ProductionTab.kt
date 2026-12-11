@@ -231,7 +231,7 @@ fun ProductionTab(
             SarimContextWell(label = "Batch Date & Weights") {
               SarimDatePickerField("Select Date", selectedDate, onDateSelected = { selectedDate = it }, testTag = "prod_date")
 
-              Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SarimTextField(
                   value = grossWeight,
                   onValueChange = { grossWeight = it },
@@ -284,7 +284,7 @@ fun ProductionTab(
                 )
               }
 
-              Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                 SarimTextField(
                   value = formulaUnits,
                   onValueChange = { formulaUnits = it },
@@ -293,18 +293,18 @@ fun ProductionTab(
                   modifier = Modifier.weight(1f),
                   testTag = "formula_units",
                 )
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                   SarimFieldLabel("Sale Price (per kg)")
                   Box(modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp), contentAlignment = Alignment.CenterStart) {
                     Text(
                       "${SarimFormat.formatSouthAsian(salePricePerKg, 0)}/kg",
                       color = palette.green,
-                      style = TabularNumberStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                      style = TabularNumberStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
                       maxLines = 1,
                     )
                   }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                   SarimFieldLabel(" ")
                   PhotoAttachmentBar(
                     photoUris = attachedPhotos,

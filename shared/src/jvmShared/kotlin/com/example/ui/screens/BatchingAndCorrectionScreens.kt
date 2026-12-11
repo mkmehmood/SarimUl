@@ -234,7 +234,6 @@ fun BatchingScreen(
     SarimEntryComposerCard(
       badge = "BATCH MIX",
       title = if (editingCalcId != null) "Edit Batch Calculation" else "Batch Mix Calculator",
-      subtitle = "Scale exact raw weights by batch weight, units, or hand stock",
       accent = palette.cyan,
       icon = SolarIcons.Scale,
       isEditing = editingCalcId != null,
@@ -550,7 +549,6 @@ fun BatchCorrectionScreen(
     SarimEntryComposerCard(
       badge = "FORMULA CORRECTION",
       title = "Batch Adjustment",
-      subtitle = "Re-balance remaining batch to target formula weights",
       accent = palette.amber,
       icon = SolarIcons.Tune,
       isEditing = editingCalcId != null,
@@ -718,7 +716,6 @@ fun BatchCorrectionScreen(
       SarimEntryComposerCard(
         badge = "CORRECTION PLAN",
         title = "Add to Remaining ${fmtAmt(plan.remaining, unit)} $unit",
-        subtitle = "Incremental additions to restore formula ratio",
         accent = palette.amber,
         icon = SolarIcons.Science,
         isEditing = editingCalcId != null,

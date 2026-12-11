@@ -268,20 +268,17 @@ fun SalesTab(
         accent = formHeaderAccent,
         icon = SolarIcons.PointOfSale,
         isEditing = editingSaleId != null,
-        headerTrailing = {
+        content = {
           SarimToggleGroup(
             options = availableModes,
             selected = if (mode in availableModes) mode else availableModes.first(),
             labelOf = { it.label },
             onSelect = { if (editingSaleId == null) mode = it },
-            modifier = Modifier.width(196.dp),
             testTagPrefix = "sales_mode",
           )
-        },
-        content = {
           val lockRepReturnIdentity = editingSaleId != null && mode == SalesMode.REP_RETURN
           SarimContextWell(accent = formHeaderAccent, label = "Party & Dispatch Date") {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
               Box(modifier = Modifier.weight(1f)) {
                 SarimDatePickerField("Date", dateEpoch, onDateSelected = {
                   if (lockRepReturnIdentity) {
@@ -331,17 +328,17 @@ fun SalesTab(
             }
 
             SarimFieldLabel("Sales Representative (For Calculator Link)")
-            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
               val scheme = MaterialTheme.colorScheme
               repOptions.forEach { rep ->
                 val sel = rep.equals(selectedRep, ignoreCase = true)
                 val chipSource = remember { MutableInteractionSource() }
-                val (scale, corner) = rememberExpressivePress(chipSource, restCorner = 12.dp, pressedCorner = 8.dp)
+                val (scale, corner) = rememberExpressivePress(chipSource, restCorner = 10.dp, pressedCorner = 7.dp)
                 val chipShape = RoundedCornerShape(corner)
                 Surface(
                   shape = chipShape,
                   color = if (sel) lerp(scheme.surfaceContainerHigh, palette.green, 0.22f) else scheme.surfaceContainerHigh,
-                  border = BorderStroke(1.dp, if (sel) palette.green.copy(alpha = 0.50f) else palette.border.copy(alpha = 0.65f)),
+                  border = BorderStroke(0.8.dp, if (sel) palette.green.copy(alpha = 0.50f) else palette.border.copy(alpha = 0.65f)),
                   modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .graphicsLayer { scaleX = scale; scaleY = scale }
@@ -355,8 +352,8 @@ fun SalesTab(
                       }
                     },
                 ) {
-                  Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Text(rep, color = if (sel) palette.green else palette.textMuted, fontSize = 12.5.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold)
+                  Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    Text(rep, color = if (sel) palette.green else palette.textMuted, fontSize = 12.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold)
                   }
                 }
               }
@@ -433,7 +430,7 @@ fun SalesTab(
           when (mode) {
             SalesMode.SALE -> {
               SarimContextWell(label = "Order & Supply Stock") {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                   SarimTextField(
                     value = quantityText,
                     onValueChange = { quantityText = it },
@@ -445,7 +442,7 @@ fun SalesTab(
                     testTag = "cust_quantity",
                   )
                   if (!isRepSelected) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                       SarimFieldLabel("Payment")
                       SarimToggleGroup(
                         options = PaymentChoice.entries,
@@ -478,7 +475,7 @@ fun SalesTab(
                   StockTone.OK -> palette.green
                 }
                 val stockSource = remember { MutableInteractionSource() }
-                val (stockScale, stockCorner) = rememberExpressivePress(stockSource, restCorner = 13.dp, pressedCorner = 10.dp, pressedScale = 0.99f)
+                val (stockScale, stockCorner) = rememberExpressivePress(stockSource, restCorner = 10.dp, pressedCorner = 8.dp, pressedScale = 0.99f)
                 val stockShape = RoundedCornerShape(stockCorner)
                 Surface(
                   modifier = Modifier
@@ -488,16 +485,16 @@ fun SalesTab(
                     .clickable(interactionSource = stockSource, indication = LocalIndication.current) { showStockDetails = !showStockDetails },
                   shape = stockShape,
                   color = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, stockTone, 0.10f),
-                  border = BorderStroke(1.dp, lerp(palette.border, stockTone, 0.35f)),
+                  border = BorderStroke(0.8.dp, lerp(palette.border, stockTone, 0.35f)),
                 ) {
-                  Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                  Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                      Text("In Stock: ${SarimFormat.formatKg(inStockKg.coerceAtLeast(0.0))}", color = stockTone, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                      Text("In Stock: ${SarimFormat.formatKg(inStockKg.coerceAtLeast(0.0))}", color = stockTone, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
                       SarimChip(SarimStockCheck.note(inStockKg, qtyNum), stockTone)
                     }
                     LinearProgressIndicator(
                       progress = { SarimStockCheck.usedFraction(inStockKg, qtyNum) },
-                      modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
+                      modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
                       color = stockTone,
                       trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     )
@@ -505,7 +502,7 @@ fun SalesTab(
                       Text(
                         "Produced: ${SarimFormat.formatKg(daySnap.producedKg)} · Returned: ${SarimFormat.formatKg(daySnap.returnsKg + daySnap.transferInKg)} · Sold: ${SarimFormat.formatKg(daySnap.soldKg + daySnap.transferOutKg)}",
                         color = palette.textMuted,
-                        fontSize = 11.5.sp,
+                        fontSize = 11.sp,
                       )
                     }
                   }

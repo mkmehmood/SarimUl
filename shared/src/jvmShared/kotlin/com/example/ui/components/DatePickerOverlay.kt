@@ -48,7 +48,7 @@ fun SarimDatePickerField(
   val palette = LocalSarimPalette.current
   var open by remember { mutableStateOf(false) }
 
-  Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+  Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
     if (label.isNotBlank()) SarimFieldLabel(label)
     val scheme = MaterialTheme.colorScheme
     Surface(

@@ -86,27 +86,27 @@ fun EditHistoryCard(
             modifier = Modifier
               .fillMaxWidth()
               .height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.Top,
           ) {
             // Vertical timeline node & connector stem
             Column(
-              modifier = Modifier.fillMaxHeight().width(14.dp),
+              modifier = Modifier.fillMaxHeight().width(10.dp),
               horizontalAlignment = Alignment.CenterHorizontally,
             ) {
               Box(
                 modifier = Modifier
-                  .padding(top = 6.dp)
-                  .size(10.dp)
+                  .padding(top = 5.dp)
+                  .size(8.dp)
                   .clip(CircleShape)
                   .background(palette.cyan.copy(alpha = 0.25f))
-                  .border(2.dp, palette.cyan, CircleShape),
+                  .border(1.5.dp, palette.cyan, CircleShape),
               )
               if (hasNext) {
                 Box(
                   modifier = Modifier
-                    .padding(vertical = 3.dp)
-                    .width(2.dp)
+                    .padding(vertical = 2.dp)
+                    .width(1.5.dp)
                     .weight(1f)
                     .background(palette.border),
                 )
@@ -116,29 +116,29 @@ fun EditHistoryCard(
             Surface(
               modifier = Modifier
                 .weight(1f)
-                .padding(bottom = if (hasNext) 8.dp else 0.dp),
-              shape = RoundedCornerShape(13.dp),
+                .padding(bottom = if (hasNext) 5.dp else 0.dp),
+              shape = RoundedCornerShape(10.dp),
               color = scheme.surfaceContainerLow,
-              border = BorderStroke(0.8.dp, palette.border.copy(alpha = 0.7f)),
+              border = BorderStroke(0.7.dp, palette.border.copy(alpha = 0.65f)),
             ) {
               Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 2.dp, top = 5.dp, bottom = 5.dp),
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
               ) {
                 Column(
                   modifier = Modifier.weight(1f),
-                  verticalArrangement = Arrangement.spacedBy(5.dp),
+                  verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                   Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                   ) {
                     Text(
                       text = if (entry.timestamp > 0L) dateTimeFmt.format(Date(entry.timestamp)) else "—",
                       color = palette.textMuted,
-                      fontSize = 11.sp,
+                      fontSize = 10.5.sp,
                       maxLines = 1,
                       overflow = TextOverflow.Ellipsis,
                     )
@@ -151,31 +151,31 @@ fun EditHistoryCard(
                       val fromTxt = ch.from.ifBlank { "—" }
                       val toTxt = ch.to.ifBlank { "—" }
                       Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(6.dp),
                         color = lerp(scheme.surfaceContainerHigh, palette.cyan, 0.06f),
                       ) {
                         FlowRow(
-                          modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                          horizontalArrangement = Arrangement.spacedBy(4.dp),
+                          modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                          horizontalArrangement = Arrangement.spacedBy(3.dp),
                           verticalArrangement = Arrangement.Center,
                           itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
                           Text(
                             text = "${ch.label}: $fromTxt",
                             color = palette.textPrimary,
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
                           )
                           Icon(
                             imageVector = SolarIcons.ArrowForward,
                             contentDescription = "to",
                             tint = palette.cyan,
-                            modifier = Modifier.size(13.dp),
+                            modifier = Modifier.size(11.dp),
                           )
                           Text(
                             text = toTxt,
                             color = palette.textPrimary,
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                           )
                         }
@@ -185,7 +185,7 @@ fun EditHistoryCard(
                     Text(
                       text = entry.summary,
                       color = palette.textPrimary,
-                      fontSize = 12.sp,
+                      fontSize = 11.sp,
                     )
                   }
                 }

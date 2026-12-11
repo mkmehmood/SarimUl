@@ -330,11 +330,6 @@ fun DailyLedgerScreen(
             entryType == "TRANSFER" -> "Transfer Between Channels"
             else -> "Add Cashbook Entry"
           },
-          subtitle = when (entryType) {
-            "TRANSFER" -> "Moves liquidity between channels without altering total cash"
-            "IN" -> "Record incoming cash or bank receipt"
-            else -> "Record expense or outgoing cash disbursement"
-          },
           accent = entryAccent,
           icon = when {
             editingId != null -> SolarIcons.Edit

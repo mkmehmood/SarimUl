@@ -204,7 +204,7 @@ fun FactoryTab(
                 modifier = Modifier.weight(1f),
                 testTag = "factory_production_units",
               )
-              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 SarimFieldLabel("Total Cost")
                 SarimCallout(
                   text = SarimFormat.formatRs(batchTotalCost, true, hideMoney),

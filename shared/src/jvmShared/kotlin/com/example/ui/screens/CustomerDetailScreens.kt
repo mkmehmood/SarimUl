@@ -631,19 +631,18 @@ fun CustomerEditScreen(
     SarimEntryComposerCard(
       badge = if (existing == null) "NEW CUSTOMER" else "CUSTOMER PROFILE",
       title = if (existing == null) (if (isRep) "Add Rep Customer" else "Add Customer") else existing.name.ifBlank { "Edit Customer" },
-      subtitle = "Profile, delivery location & opening balance",
       accent = palette.green,
       icon = SolarIcons.Badge,
       isEditing = existing != null,
     ) {
       SarimContextWell(label = "Identity", accent = palette.green) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           val curPhoto = photoUris.firstOrNull()
           val renderer = LocalSarimPhotoRenderer.current
           val curPhotoModel = if (!curPhoto.isNullOrBlank() && renderer != null) renderer.rememberModel(curPhoto, 1024) else null
           Box(
             modifier = Modifier
-              .size(66.dp)
+              .size(56.dp)
               .clip(CircleShape)
               .background(MaterialTheme.colorScheme.surfaceContainerHigh)
               .testTag("cust_photo_preview")

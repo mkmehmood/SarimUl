@@ -71,7 +71,6 @@ fun StockTransferScreen(
     SarimEntryComposerCard(
       badge = "STOCK TRANSFER",
       title = "Move Stock Between Stores",
-      subtitle = "Inter-store warehouse inventory allocation",
       accent = palette.cyan,
       icon = SolarIcons.LocalShipping,
       footer = {
@@ -128,8 +127,8 @@ fun StockTransferScreen(
       },
     ) {
       SarimContextWell(accent = palette.cyan, label = "Store Route") {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             val fromOpts = storeOptions
             SarimPopoverSelector(
               label = "From Store",
@@ -139,7 +138,7 @@ fun StockTransferScreen(
               testTag = "stockTransferFromBtn",
             )
           }
-          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             val toOpts = storeOptions
             SarimPopoverSelector(
               label = "To Store",
@@ -155,9 +154,9 @@ fun StockTransferScreen(
       val availabilityTone = if (fromStore != null && availableAtSource <= 0.0) palette.amber else palette.cyan
       Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(10.dp),
         color = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceContainerHighest, availabilityTone, 0.08f),
-        border = BorderStroke(1.dp, androidx.compose.ui.graphics.lerp(palette.border, availabilityTone, 0.35f)),
+        border = BorderStroke(0.8.dp, androidx.compose.ui.graphics.lerp(palette.border, availabilityTone, 0.35f)),
       ) {
         Text(
           text = if (fromStore != null) {
@@ -166,9 +165,9 @@ fun StockTransferScreen(
             "Select a source store to view available stock."
           },
           color = availabilityTone,
-          fontSize = 12.5.sp,
+          fontSize = 12.sp,
           fontWeight = FontWeight.SemiBold,
-          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp).testTag("stockTransferAvailability"),
+          modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp).testTag("stockTransferAvailability"),
         )
       }
 
@@ -375,7 +374,6 @@ fun PaymentTransferScreen(
     SarimEntryComposerCard(
       badge = "BALANCE TRANSFER",
       title = if (editingTransferId == null) "Move Balance Between Entities" else "Edit Balance Transfer",
-      subtitle = "Atomic transfer across counterparty accounts",
       accent = palette.purple,
       icon = SolarIcons.CurrencyExchange,
       isEditing = editingTransferId != null,
@@ -501,8 +499,8 @@ fun PaymentTransferScreen(
       },
     ) {
       SarimContextWell(accent = palette.purple, label = "Transfer Route") {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             SarimIdSearchFieldWithDropdown(
               value = fromQuery,
               selectedId = fromEntityId,
@@ -523,7 +521,7 @@ fun PaymentTransferScreen(
               testTag = "payment_transfer_from_search",
             )
           }
-          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             SarimIdSearchFieldWithDropdown(
               value = toQuery,
               selectedId = toEntityId,
@@ -868,34 +866,34 @@ fun ApprovalsScreen(
                   val ticketBorderColor = if (row.actionBadge == "Delete") palette.red.copy(alpha = 0.35f) else palette.border.copy(alpha = 0.85f)
                   Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(13.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, ticketBorderColor),
+                    border = BorderStroke(0.8.dp, ticketBorderColor),
                   ) {
                     Column(
                       modifier = Modifier
                         .fillMaxWidth()
                         .clickable { inspectedGroup = row.group }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                      verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                      verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                       Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                       ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(row.title, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(row.title, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
                             if (row.actionBadge.isNotEmpty()) {
                               SarimChip(row.actionBadge, if (row.actionBadge == "Delete") palette.red else palette.cyan)
                             }
                           }
                           if (row.subtitle.isNotBlank()) {
-                            Text(row.subtitle, color = palette.textMuted, fontSize = 12.sp)
+                            Text(row.subtitle, color = palette.textMuted, fontSize = 11.5.sp)
                           }
                           if (row.byline.isNotBlank()) {
-                            Text(row.byline, color = palette.textMuted.copy(alpha = 0.8f), fontSize = 11.sp)
+                            Text(row.byline, color = palette.textMuted.copy(alpha = 0.8f), fontSize = 10.5.sp)
                           }
                         }
                         if (row.amountText.isNotBlank()) {
@@ -907,7 +905,7 @@ fun ApprovalsScreen(
                           Text(
                             row.amountText,
                             color = amtColor,
-                            style = TabularNumberStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold),
+                            style = TabularNumberStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.ExtraBold),
                           )
                         }
                       }
