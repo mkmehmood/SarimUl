@@ -86,4 +86,19 @@ class SarimSettlementAlignmentTest {
     val plan = SarimLinkEngine.planSettlementAlignment(listOf(claimed), listOf(other, settlement(10, 5)), today)
     assertTrue(plan.updatedSales.none { it.id == "d-claimed" })
   }
+
+  @Test
+  fun repBalanceBreakdownExplainsDebtThatAwaitingCalcDoesNotShow() {
+    val linkedUnpaid = delivery("held", 20).copy(usedInCalcId = "calc-live")
+    val opening = delivery("open", 40).copy(mode = "OLD_DEBT", transactionType = "OLD_DEBT")
+    val live = settlement(25, 15).copy(id = "calc-live", linkedSalesIdsJson = JsonCodecs.encodeStrings(listOf("held")))
+    val sales = listOf(linkedUnpaid, opening)
+
+    val b = SarimLinkEngine.repBalanceBreakdown("RepX", sales, listOf(live))
+    assertEquals(0.0, b.awaitingCalc, 0.001)
+    assertEquals(4000.0, b.linkedButUnpaid, 0.001)
+    assertEquals(4000.0, b.openingDebt, 0.001)
+    assertEquals(SarimLinkEngine.partyBalance("RepX", sales, false, listOf(live)), b.total, 0.001)
+    assertEquals(0.0, SarimLinkEngine.getPendingRepDeliveries("RepX", sales, listOf(live)).sumOf { it.quantityKg }, 0.001)
+  }
 }

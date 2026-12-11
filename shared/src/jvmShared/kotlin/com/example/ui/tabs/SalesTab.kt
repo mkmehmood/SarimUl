@@ -217,6 +217,10 @@ fun SalesTab(
     if (!isRepSelected) 0.0
     else SarimLinkEngine.partyBalance(selectedRep, state.sales, false, state.settlements, editingSaleId)
   }
+  val repBreakdown = remember(selectedRep, isRepSelected, state.sales, state.settlements, editingSaleId) {
+    if (!isRepSelected) null
+    else SarimLinkEngine.repBalanceBreakdown(selectedRep, state.sales, state.settlements, editingSaleId)
+  }
   val repPendingDeliveriesKg = remember(selectedRep, isRepSelected, state.sales, state.settlements) {
     if (!isRepSelected) 0.0
     else SarimLinkEngine.getPendingRepDeliveries(selectedRep, state.sales, state.settlements).sumOf { it.quantityKg }
@@ -366,6 +370,36 @@ fun SalesTab(
               Column(horizontalAlignment = Alignment.End) {
                 Text("Awaiting Calc", color = palette.textMuted, fontSize = 11.sp)
                 Text(SarimFormat.formatKg(repPendingDeliveriesKg), color = palette.textPrimary, style = TabularNumberStyle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold))
+              }
+            }
+          }
+          repBreakdown?.let { b ->
+            val rows = listOf(
+              "Unpaid, awaiting Calculator" to b.awaitingCalc,
+              "Unpaid, already linked to a settlement" to b.linkedButUnpaid,
+              "Opening / old debt" to b.openingDebt,
+              "Money out" to b.moneyOut,
+              "Returns & collections" to b.returnsAndCollections,
+            ).filter { kotlin.math.abs(it.second) > 0.005 }
+            if (rows.isNotEmpty()) {
+              Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)) {
+                Text("Where this balance comes from", color = palette.textMuted, fontSize = 11.sp)
+                rows.forEach { (label, amount) ->
+                  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(label, color = palette.textPrimary, fontSize = 12.sp)
+                    Text(
+                      SarimFormat.formatRs(amount, privacyHidden = hideMoney),
+                      color = if (amount < 0) palette.green else palette.textPrimary,
+                      style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                    )
+                  }
+                }
+                if (b.linkedButUnpaid > 0.005) {
+                  Text(
+                    "The linked amount is already counted by a settlement but still shows unpaid. Calculator → History → \"Mark linked records from history periods\" fixes it.",
+                    color = palette.amber, fontSize = 11.sp,
+                  )
+                }
               }
             }
           }
