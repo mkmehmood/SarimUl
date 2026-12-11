@@ -806,6 +806,14 @@ object SarimLinkEngine {
   fun isRepCreditSale(s: SaleTransactionEntity): Boolean =
     s.isRepSale && s.mode == "SALE" && s.paymentType == "CREDIT"
 
+  /**
+   * Rep credit sub-sale that a Calculator settlement already converted to cash. Rep cash sales are never linkable on
+   * their own, so a linked, unrelated CASH rep SALE row can only be a reconciled credit sale.
+   */
+  fun isRepReconciledCashSale(s: SaleTransactionEntity): Boolean =
+    s.isRepSale && s.mode == "SALE" && s.transactionType != "OLD_DEBT" && s.paymentType == "CASH" &&
+      !s.usedInCalcId.isNullOrBlank() && s.relatedSaleId.isNullOrBlank()
+
   /** Credit state after a Calculator settlement stops covering [s] (delete / edit): paid only if collections fully cover it. */
   fun creditReceivedWithoutCalc(s: SaleTransactionEntity): Boolean =
     s.totalValue > 0.0 && s.partialPaymentReceived >= s.totalValue - 0.01
@@ -1045,7 +1053,7 @@ object SarimLinkEngine {
     val avgPrice = if (totalSoldKg > 0.0001 && totalDelivValue > 0.0) round2(totalDelivValue / totalSoldKg) else fallbackUnitPrice
     val returnedKg = round2(pendingReturns.sumOf { it.returnedQtyKg })
     val expiredKg = round2(pendingReturns.sumOf { it.expiredQtyKg })
-    val creditSalesQty = round2(pendingRepSales.filter { it.mode == "SALE" && it.paymentType == "CREDIT" }.sumOf { it.quantityKg })
+    val creditSalesQty = round2(pendingRepSales.filter { it.mode == "SALE" && (it.paymentType == "CREDIT" || isRepReconciledCashSale(it)) }.sumOf { it.quantityKg })
     // Web autoFillTotalSoldQuantity: recovered cash is the collection's totalValue.
     val recoveredCredit = round2(
       pendingRepSales.filter { it.mode == "COLLECTION" || it.isCollection }

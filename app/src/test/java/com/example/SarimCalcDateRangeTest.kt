@@ -69,4 +69,24 @@ class SarimCalcDateRangeTest {
     assertEquals(listOf("a", "b", "c"), c.selectedDeliveries.map { it.id })
     assertEquals(117.0, c.totalSoldKg, 0.001)
   }
+
+  @Test
+  fun repCreditSalesInsideTheWindowAreSelectedAndConvertedCashRowsStayCountedOnEdit() {
+    fun repSale(id: String, daysAgo: Int, pay: String, calc: String? = null) = SaleTransactionEntity(
+      id = id, dateEpoch = today - daysAgo * day, mode = "SALE", customerId = "c1", customerName = "Shop",
+      repName = "RepX", isRepSale = true, quantityKg = 10.0, pricePerKg = 400.0, totalValue = 4000.0,
+      paymentType = pay, usedInCalcId = calc,
+    )
+    val rows = listOf(
+      delivery("d2", 5, 20.0),
+      repSale("in", 4, "CREDIT"),
+      repSale("out", 1, "CREDIT"), // after the To date, must stay credit
+    )
+    val c = SarimLinkEngine.getCalcCycleSelection("RepX", rows, emptyList(), today - 5 * day, today - 3 * day)
+    assertEquals(listOf("in"), c.pendingRepSales.map { it.id })
+
+    val converted = repSale("in", 4, "CASH", "calc1")
+    assertTrue(SarimLinkEngine.isRepReconciledCashSale(converted))
+    assertTrue(!SarimLinkEngine.isRepReconciledCashSale(repSale("plain", 4, "CASH")))
+  }
 }

@@ -4216,8 +4216,11 @@ class SarimRepository(
 
     // Revert Rep sub-sales (`rep`) linked by this settlement
     allSales.filter { !it.isDeleted && it.isRepSale && (it.id in linkedRepSalesIds || it.usedInCalcId == s.id) }.forEach { repSale ->
-      val revertedCredit = if (SarimLinkEngine.isRepCreditSale(repSale)) SarimLinkEngine.creditReceivedWithoutCalc(repSale) else repSale.creditReceived
+      val wasConverted = SarimLinkEngine.isRepReconciledCashSale(repSale)
+      val revertedCredit = if (wasConverted || SarimLinkEngine.isRepCreditSale(repSale)) SarimLinkEngine.creditReceivedWithoutCalc(repSale) else repSale.creditReceived
       val reverted = repSale.copy(
+        paymentType = if (wasConverted) "CREDIT" else repSale.paymentType,
+        amountReceived = if (wasConverted) 0.0 else repSale.amountReceived,
         usedInCalcId = null,
         creditReceived = revertedCredit,
         creditReceivedDate = if (revertedCredit) repSale.creditReceivedDate else null,
@@ -4575,9 +4578,11 @@ class SarimRepository(
 
     val linkedRepSalesIds = mutableListOf<String>()
     cycle.pendingRepSales.forEach { repSale ->
-      // Reconciled credit sales are settled by the Calculator, so mark them received (Collections stay as-is).
+      // Reconciled credit sales inside the From–To window become cash sales (Collections stay as-is).
       val markPaid = SarimLinkEngine.isRepCreditSale(repSale)
       val reconciled = repSale.copy(
+        paymentType = if (markPaid) "CASH" else repSale.paymentType,
+        amountReceived = if (markPaid) repSale.totalValue else repSale.amountReceived,
         usedInCalcId = settlement.id,
         creditReceived = if (markPaid) true else repSale.creditReceived,
         creditReceivedDate = if (markPaid) settleDate else repSale.creditReceivedDate,
