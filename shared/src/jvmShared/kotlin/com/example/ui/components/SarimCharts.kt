@@ -473,27 +473,86 @@ fun SplitRatioBar(
   }
 }
 
-/** One ring: a faint full track plus an arc whose sweep is [fraction] (0..1) of the circle, starting at 12 o'clock. */
+private data class RingSpec(val label: String, val valueText: String, val fraction: Float, val color: Color)
+
+/**
+ * One chart made of nested rings, biggest on the outside and each next one smaller, down to the smallest in the middle.
+ * A ring's sweep is its [RingSpec.fraction] of the full circle from 12 o'clock over a faint track. The legend beside
+ * it lists the rings in the same order with their figures; tapping a legend row highlights that ring.
+ */
 @Composable
-private fun RingGauge(fraction: Float, color: Color, size: androidx.compose.ui.unit.Dp, strokeDp: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+private fun ConcentricRings(
+  rings: List<RingSpec>,
+  modifier: Modifier = Modifier,
+  chartSize: androidx.compose.ui.unit.Dp = 150.dp,
+  onRowClick: ((Int) -> Unit)? = null,
+) {
+  val palette = LocalSarimPalette.current
   val track = MaterialTheme.colorScheme.surfaceContainerHighest
-  Canvas(modifier = modifier.size(size)) {
-    if (this.size.width <= 0f) return@Canvas
-    val stroke = strokeDp.toPx()
-    val inset = stroke / 2f
-    val box = Size(this.size.width - stroke, this.size.height - stroke)
-    drawArc(color = track, startAngle = 0f, sweepAngle = 360f, useCenter = false, topLeft = Offset(inset, inset), size = box, style = Stroke(stroke))
-    val sweep = fraction.coerceIn(0f, 1f) * 360f
-    if (sweep.isFinite() && sweep > 0.5f) {
-      drawArc(color = color, startAngle = -90f, sweepAngle = sweep, useCenter = false, topLeft = Offset(inset, inset), size = box, style = Stroke(stroke, cap = StrokeCap.Round))
+  var selected by remember(rings.size) { mutableStateOf<Int?>(null) }
+  Row(
+    modifier = modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    Canvas(modifier = Modifier.size(chartSize)) {
+      if (size.width <= 0f || rings.isEmpty()) return@Canvas
+      val outer = size.minDimension / 2f
+      val hole = outer * 0.16f
+      val pitch = (outer - hole) / rings.size
+      val stroke = (pitch * 0.74f).coerceAtMost(11.dp.toPx())
+      rings.forEachIndexed { i, r ->
+        val radius = outer - pitch * i - stroke / 2f
+        if (radius <= stroke / 2f) return@forEachIndexed
+        val topLeft = Offset(center.x - radius, center.y - radius)
+        val box = Size(radius * 2f, radius * 2f)
+        drawArc(color = track, startAngle = 0f, sweepAngle = 360f, useCenter = false, topLeft = topLeft, size = box, style = Stroke(stroke))
+        val sweep = r.fraction.coerceIn(0f, 1f) * 360f
+        if (sweep.isFinite() && sweep > 0.5f) {
+          val c = if (selected == null || selected == i) r.color else r.color.copy(alpha = 0.35f)
+          drawArc(color = c, startAngle = -90f, sweepAngle = sweep, useCenter = false, topLeft = topLeft, size = box, style = Stroke(stroke, cap = StrokeCap.Round))
+        }
+      }
+    }
+    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      rings.forEachIndexed { i, r ->
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable {
+              selected = if (selected == i) null else i
+              onRowClick?.invoke(i)
+            }
+            .padding(vertical = 3.dp, horizontal = 2.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Box(Modifier.size(8.dp).clip(CircleShape).background(r.color))
+          Text(
+            r.label,
+            color = if (selected == null || selected == i) palette.textPrimary else palette.textMuted,
+            fontSize = 11.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+          )
+          Text(
+            r.valueText,
+            color = if (selected == null || selected == i) palette.textPrimary else palette.textMuted,
+            style = TabularNumberStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
+            maxLines = 1,
+          )
+        }
+      }
     }
   }
 }
 
 /**
- * Ring version of [ColumnBarChart] with the same inputs: one compact ring per month (six to a row). A ring's fill is
- * that month's size relative to the largest month; the centre shows that share and a negative month keeps the
- * colour it was given (red for losses). Tap a ring for its exact figure; the average is shown below.
+ * Ring version of [ColumnBarChart] with the same inputs: every month is one ring of a single nested chart, the biggest
+ * month outermost. A ring's fill is that month's size relative to the biggest; a loss month keeps its red colour and
+ * shows a minus in the legend. The average is shown below.
  */
 @Composable
 fun RingBarChart(
@@ -503,47 +562,24 @@ fun RingBarChart(
   modifier: Modifier = Modifier,
 ) {
   val palette = LocalSarimPalette.current
-  var selectedIdx by remember { mutableStateOf<Int?>(null) }
   val safeValues = remember(values) { values.map(::safeFinite) }
   if (safeValues.isEmpty() || safeValues.all { it == 0.0 }) {
     SarimEmptyState("No data yet", "Records will appear as rings here.", icon = SolarIcons.BarChart, accent = palette.green)
     return
   }
   val maxAbs = safeValues.maxOf { kotlin.math.abs(it) }.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
-  val perRow = 6
-  Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    safeValues.indices.chunked(perRow).forEach { rowIdx ->
-      Row(modifier = Modifier.fillMaxWidth()) {
-        rowIdx.forEach { i ->
-          val v = safeValues[i]
-          val c = colors.getOrElse(i) { palette.green }
-          val drawColor = if (selectedIdx == null || selectedIdx == i) c else c.copy(alpha = 0.45f)
-          val pct = (kotlin.math.abs(v) / maxAbs * 100.0).toInt().coerceIn(0, 100)
-          Column(
-            modifier = Modifier
-              .weight(1f)
-              .clip(RoundedCornerShape(10.dp))
-              .clickable { selectedIdx = if (selectedIdx == i) null else i }
-              .padding(vertical = 2.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-          ) {
-            Box(contentAlignment = Alignment.Center) {
-              RingGauge((kotlin.math.abs(v) / maxAbs).toFloat(), drawColor, 38.dp, 5.dp)
-              Text(
-                (if (v < 0.0) "-" else "") + pct,
-                color = palette.textPrimary,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-              )
-            }
-            Text(labels.getOrElse(i) { "" }.take(8), fontSize = 10.sp, color = palette.textMuted, maxLines = 1)
-          }
-        }
-        repeat(perRow - rowIdx.size) { Spacer(Modifier.weight(1f)) }
-      }
+  val rings = safeValues.indices
+    .sortedByDescending { kotlin.math.abs(safeValues[it]) }
+    .map { i ->
+      RingSpec(
+        label = labels.getOrElse(i) { "" }.take(8),
+        valueText = SarimFormat.formatSouthAsian(safeValues[i]),
+        fraction = (kotlin.math.abs(safeValues[i]) / maxAbs).toFloat(),
+        color = colors.getOrElse(i) { palette.green },
+      )
     }
+  Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    ConcentricRings(rings, chartSize = 160.dp)
     if (safeValues.size > 1) {
       Text(
         "Average: ${SarimFormat.formatSouthAsian(safeValues.average())}",
@@ -551,22 +587,13 @@ fun RingBarChart(
         style = TabularNumberStyle.copy(fontSize = 11.sp),
       )
     }
-    selectedIdx?.let { idx ->
-      if (idx in labels.indices && idx in safeValues.indices) {
-        val selVal = safeValues[idx]
-        Text(
-          "${labels[idx]}: ${SarimFormat.formatSouthAsian(selVal)}",
-          color = if (selVal < 0.0) palette.red else palette.green,
-          style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
-        )
-      }
-    }
   }
 }
 
 /**
- * Ring version of [RankedHorizontalBars] with the same inputs: a small ring per row filled relative to the top item
- * (its centre shows that share), then the label and the figure. Rows stay tappable when [onItemClick] is given.
+ * Ring version of [RankedHorizontalBars] with the same inputs: the items become nested rings in one chart, the top item
+ * outermost and filled fully, the rest filled relative to it. The legend carries each label and figure, and
+ * tapping a row highlights its ring and still calls [onItemClick].
  */
 @Composable
 fun RankedRingBars(
@@ -582,31 +609,25 @@ fun RankedRingBars(
     SarimEmptyState("No records", emptyMessage, icon = emptyIcon, accent = barColor)
     return
   }
-  val maxVal = (items.maxOfOrNull { safeFinite(it.value) } ?: 1.0).coerceAtLeast(1.0)
-  Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    items.forEach { item ->
-      val safeVal = safeFinite(item.value)
-      val ratio = (safeVal / maxVal).toFloat().let { if (it.isFinite()) it else 0f }.coerceIn(0f, 1f)
-      val base = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-      Row(
-        modifier = (if (onItemClick != null) base.clickable { onItemClick(item) } else base).padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        Box(contentAlignment = Alignment.Center) {
-          RingGauge(ratio, barColor, 30.dp, 4.dp)
-          Text("${(ratio * 100f).toInt()}", color = palette.textMuted, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-          Text(item.label, color = palette.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-          if (item.badge.isNotBlank()) SarimChip(item.badge, palette.purple)
-        }
-        Text(
-          item.secondaryText.ifBlank { SarimFormat.formatSouthAsian(safeVal) },
-          color = palette.textPrimary,
-          style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
-        )
-      }
+  val shown = remember(items) { items.sortedByDescending { safeFinite(it.value) }.take(8) }
+  val maxVal = (shown.maxOfOrNull { safeFinite(it.value) } ?: 1.0).coerceAtLeast(1.0)
+  val rings = shown.mapIndexed { i, item ->
+    RingSpec(
+      label = item.label,
+      valueText = item.secondaryText.ifBlank { SarimFormat.formatSouthAsian(safeFinite(item.value)) },
+      fraction = (safeFinite(item.value) / maxVal).toFloat().coerceIn(0f, 1f),
+      // Shades of the list colour, strongest outside, so the rings read as one family.
+      color = barColor.copy(alpha = (1f - i * 0.09f).coerceAtLeast(0.4f)),
+    )
+  }
+  Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val rowClick: ((Int) -> Unit)? = if (onItemClick == null) null else { idx: Int ->
+      val hit = shown.getOrNull(idx)
+      if (hit != null) onItemClick(hit)
+    }
+    ConcentricRings(rings, onRowClick = rowClick)
+    if (items.size > shown.size) {
+      Text("+${items.size - shown.size} more", color = palette.textMuted, fontSize = 11.sp)
     }
   }
 }
