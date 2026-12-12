@@ -82,6 +82,10 @@ class AndroidSarimPlatform(private val app: Application) : SarimPlatform {
     com.example.util.BuyerInsightNotifier.show(app, plan)
   }
 
+  override fun showAppAlertNotifications(plan: com.example.data.ai.AlertPlan<com.example.data.ai.AppAlert>) {
+    com.example.util.BuyerInsightNotifier.showApp(app, plan)
+  }
+
   override fun setBuyerInsightsBackgroundEnabled(enabled: Boolean) {
     if (enabled) com.example.work.BuyerInsightsWorker.schedulePeriodic(app) else com.example.work.BuyerInsightsWorker.cancel(app)
   }

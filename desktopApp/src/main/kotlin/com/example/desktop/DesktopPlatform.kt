@@ -228,6 +228,26 @@ class DesktopPlatform(
     }
   }
 
+  override fun showAppAlertNotifications(plan: com.example.data.ai.AlertPlan<com.example.data.ai.AppAlert>) {
+    plan.individual.forEach { a ->
+      a.customerId?.let { lastNotificationTarget = NotificationTarget("customer", it) }
+      postDesktopNotification(a.title, a.detail, TrayIcon.MessageType.WARNING)
+    }
+    if (plan.digest.isNotEmpty()) {
+      if (plan.digest.size == 1) {
+        val a = plan.digest.first()
+        a.customerId?.let { lastNotificationTarget = NotificationTarget("customer", it) }
+        postDesktopNotification(a.title, a.detail, TrayIcon.MessageType.INFO)
+      } else {
+        postDesktopNotification(
+          "${plan.digest.size} business and data alerts",
+          plan.digest.take(5).joinToString("\n") { it.title },
+          TrayIcon.MessageType.INFO,
+        )
+      }
+    }
+  }
+
   override fun notifyFailure(title: String, detail: String) {
     System.err.println("[Sarim] $title: $detail")
     actionBatcher.notifyFailure(title, detail)

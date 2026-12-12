@@ -3,6 +3,8 @@ package com.example.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ai.BuyerForecast
+import com.example.data.ai.AppAlert
+import com.example.data.ai.AuditReport
 import com.example.data.ai.BuyerInsight
 import com.example.data.ai.BuyerInsightsRunner
 import com.example.data.local.*
@@ -108,6 +110,10 @@ data class SarimUiState(
   val buyerModelSummary: String = "",
   /** Whether device notifications for buyer insights are on (default on). */
   val buyerAlertsOn: Boolean = true,
+  /** Whole-app business trends from the on-device engine (admin only). */
+  val businessInsights: List<AppAlert> = emptyList(),
+  /** Latest data-audit result over every record type (admin only); null until the first run. */
+  val auditReport: AuditReport? = null,
 ) {
   val isAdmin: Boolean get() = UserRole.ADMIN in activeRoles
 
@@ -431,7 +437,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         .distinctUntilChanged()
         .collectLatest { (_, customers, eligible) ->
           if (!eligible || customers.isEmpty()) {
-            _uiState.update { st -> if (st.buyerInsights.isEmpty() && st.buyerForecasts.isEmpty()) st else st.copy(buyerInsights = emptyList(), buyerForecasts = emptyList(), buyerModelSummary = "") }
+            _uiState.update { st -> if (st.buyerInsights.isEmpty() && st.buyerForecasts.isEmpty() && st.businessInsights.isEmpty() && st.auditReport == null) st else st.copy(buyerInsights = emptyList(), buyerForecasts = emptyList(), buyerModelSummary = "", businessInsights = emptyList(), auditReport = null) }
             return@collectLatest
           }
           delay(4_000L)
@@ -463,9 +469,12 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         buyerInsights = result.analysis.insights,
         buyerForecasts = result.analysis.forecasts,
         buyerModelSummary = result.analysis.summary,
+        businessInsights = result.business,
+        auditReport = result.audit ?: it.auditReport,
       )
     }
     if (!result.plan.isEmpty) runCatching { platform.showBuyerInsightNotifications(result.plan) }
+    if (!result.appPlan.isEmpty) runCatching { platform.showAppAlertNotifications(result.appPlan) }
   }
 
   /** Turns buyer-insight device notifications on or off (the model keeps learning either way). */

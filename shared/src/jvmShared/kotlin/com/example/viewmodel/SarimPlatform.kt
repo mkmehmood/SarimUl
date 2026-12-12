@@ -68,6 +68,11 @@ interface SarimPlatform {
    * outranks every other Sarim channel; the rest are grouped into one digest. Tap opens the customer.
    */
   fun showBuyerInsightNotifications(plan: com.example.data.ai.BuyerNotificationPlan) {}
+  /**
+   * Whole-app alerts from the business-insight and data-audit engines. Same channel and rules as the buyer
+   * alerts: audit errors and business trends only, one heads-up each for HIGH, one digest for the rest.
+   */
+  fun showAppAlertNotifications(plan: com.example.data.ai.AlertPlan<com.example.data.ai.AppAlert>) {}
   /** Starts or stops the periodic background run of the buyer-insights model (Android WorkManager). */
   fun setBuyerInsightsBackgroundEnabled(enabled: Boolean) {}
 }

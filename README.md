@@ -50,7 +50,7 @@ UI, tabs, navigation, theme (WCAG AA tested), `SarimViewModel`, Room schema/DAO,
 | App lock | Biometric prompt | Account-password prompt (`rememberSplashUnlockController`) |
 | Cloud backend & auth | `FirebaseSyncManager` (Firebase SDK + `AndroidFirebaseGateway`) | `DesktopFirebaseCloudBackend` (Firebase Auth/Firestore REST; shared `CloudBackendContractSuite` verified) |
 | Notifications | FCM push + local | Tray pop-ups while the app runs |
-| Buyer-insight alerts | `BuyerInsightsWorker` every 3 h (no network needed) + high-importance "Buyer Insights" channel (`BuyerInsightNotifier`) | Tray pop-ups while the app runs |
+| Buyer-insight alerts | `BuyerInsightsWorker` every 3 h (no network needed) + high-importance "AI Insights & Audit" channel (`BuyerInsightNotifier`) | Tray pop-ups while the app runs |
 | Background sync | WorkManager, 15 min, app closed | Timer, 2 min, only while the app runs |
 | Realtime updates | Firestore snapshot listeners | 4-second polling |
 | Photos | In-app camera (CameraX) or gallery | File picker (up to 6), same 1280 px JPEG compression |
@@ -91,6 +91,23 @@ ML library, identical on Android and Desktop).
   Each is announced once, again only if it gets worse or after a cooldown (3 days HIGH, 7 days MEDIUM). Nothing is posted 22:00 to 07:00.
   The "Alerts on/off" switch on the card controls notifications; the model keeps learning either way.
 - **Tap target:** notifications open the customer through the `customer:<id>` notification target.
+
+### Whole-app insights and data audit
+
+The same local pass also covers the rest of the app (`BusinessInsightEngine`, `DataAuditEngine`, shared `AlertPlanner`); results show in a
+"Business insights" and "Data audit" card under the buyer card.
+
+- **Business insights** compare this week with the last eight weeks (needs about a month of history): sales down or up, collections slowing,
+  credit share rising, a rep selling less, production below cost or margin falling, factory cost per kg rising per formula, operating
+  expenses spiking, and no sales entered on a day that is normally busy.
+- **Data audit** checks every record type for numbers that do not add up: duplicate customers, stale customer totals (reusing the same
+  live-balance rules as the ledger), orphan sales and payments, sale totals, overpaid credit, collections allocating more than collected,
+  future dates, duplicate saves, broken payment transfers, supplier link gaps, factory cost and output, production weights, negative raw
+  material, stores that sold more than they produced, daily ledger rows and a stuck sync queue. It gives a 0 to 100 health score; each
+  distinct problem costs points by severity, not by record count.
+- **Notifications:** business trends notify at MEDIUM and up (HIGH individually, MEDIUM in a digest). Audit findings notify only for errors,
+  at most once a week each; warnings stay in the card. Everything shares the buyer alerts' channel, quiet hours and on/off switch, and the
+  notification memory is shared in the same state row without the planners erasing each other's marks.
 
 ## CI
 

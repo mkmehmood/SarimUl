@@ -41,6 +41,7 @@ class BuyerInsightsWorker(context: Context, params: WorkerParameters) : Coroutin
       val dao = SarimDatabaseProvider.getInstance(app).dao()
       val result = BuyerInsightsRunner(dao).run(allowNotify = !quiet)
       BuyerInsightNotifier.show(app, result.plan)
+      BuyerInsightNotifier.showApp(app, result.appPlan)
       Result.success()
     } catch (e: CancellationException) {
       throw e

@@ -42,19 +42,19 @@ enum class InsightSeverity { LOW, MEDIUM, HIGH }
 
 data class BuyerInsight(
   /** Stable id: customer + kind, used for de-duplication across runs. */
-  val key: String,
+  override val key: String,
   val customerId: String,
   val customerName: String,
   val isRepCustomer: Boolean,
   val kind: InsightKind,
-  val severity: InsightSeverity,
+  override val severity: InsightSeverity,
   val title: String,
   val detail: String,
   /** Higher = more important (severity, customer value, strength of the signal, confidence). */
-  val priority: Double,
+  override val priority: Double,
   /** 0..1, grows with the amount of history behind the insight. */
   val confidence: Double,
-)
+) : AlertItem
 
 data class BuyerForecast(
   val customerId: String,
@@ -589,12 +589,11 @@ data class BuyerNotificationPlan(
 }
 
 object BuyerNotificationPlanner {
-  private fun cooldownDays(s: InsightSeverity): Int = if (s == InsightSeverity.HIGH) 3 else 7
-
   /**
    * Chooses what to notify now. An insight is announced when it is new, when it got more severe, or when
-   * its cooldown has passed. Marks for insights that no longer apply are dropped so a recurrence is announced again.
-   * LOW insights never notify (they stay in the app). With [allowNotify] false nothing is marked, so it is announced later.
+   * its cooldown has passed (3 days HIGH, 7 days MEDIUM). Marks for insights that no longer apply are dropped so a
+   * recurrence is announced again. LOW insights never notify (they stay in the app). With [allowNotify] false
+   * nothing is marked, so it is announced later. Marks owned by other alert kinds (business, audit) are preserved.
    */
   fun plan(
     insights: List<BuyerInsight>,
@@ -604,22 +603,15 @@ object BuyerNotificationPlanner {
     maxIndividual: Int = 4,
     maxDigest: Int = 8,
   ): Pair<BuyerNotificationPlan, BuyerModelState> {
-    val active = insights.map { it.key }.toSet()
-    val kept = state.notified.filterKeys { it in active }
-    if (!allowNotify) return BuyerNotificationPlan(emptyList(), emptyList()) to state.copy(notified = kept)
-
-    val due = insights
-      .filter { it.severity != InsightSeverity.LOW }
-      .filter { ins ->
-        val m = kept[ins.key]
-        m == null || ins.severity.ordinal > m.severityOrdinal || today - m.dayIndex >= cooldownDays(ins.severity)
-      }
-      .sortedByDescending { it.priority }
-    val individual = due.filter { it.severity == InsightSeverity.HIGH }.take(maxIndividual)
-    val digest = due.filter { it !in individual }.take(maxDigest)
-
-    val marks = kept.toMutableMap()
-    (individual + digest).forEach { marks[it.key] = NotifiedMark(today, it.severity.ordinal) }
-    return BuyerNotificationPlan(individual, digest) to state.copy(notified = marks)
+    val (p, marks) = AlertPlanner.plan(
+      items = insights,
+      notified = state.notified,
+      today = today,
+      allowNotify = allowNotify,
+      maxIndividual = maxIndividual,
+      maxDigest = maxDigest,
+      owns = { !it.startsWith("biz|") && !it.startsWith("audit|") },
+    )
+    return BuyerNotificationPlan(p.individual, p.digest) to state.copy(notified = marks)
   }
 }
