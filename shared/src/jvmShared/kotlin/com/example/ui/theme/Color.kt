@@ -29,7 +29,7 @@ val LightSurfaceElevated = Color(0xFFE3EFE8) // Travertine clay elevated
 val LightTextPrimary = Color(0xFF14201A) // Deep loam ink
 val LightTextMuted = Color(0xFF5B6F65) // Olive stone muted text
 val LightBorder = Color(0xFFD5E2DB) // Limestone hairline
-val LightGreen = Color(0xFF0B7A4B) // Deep forest leaf
+val LightGreen = Color(0xFF096F43) // Deep forest leaf
 val LightEmerald = Color(0xFF08705A) // Pine moss
 val LightAmber = Color(0xFF8A5A00) // Roasted ochre sienna
 val LightRed = Color(0xFFB50C00) // Terracotta iron oxide
@@ -98,8 +98,8 @@ val LightSarimPalette = SarimPalette(
   purple = LightPurple,
   cyan = LightCyan,
   gradientStart = Color(0xFF0A6A84),
-  gradientEnd = Color(0xFF0B7A4B),
-  cardGlow = Color(0x1A0B7A4B),
+  gradientEnd = Color(0xFF096F43),
+  cardGlow = Color(0x1A096F43),
 )
 
 val LocalSarimPalette = staticCompositionLocalOf { DarkSarimPalette }
