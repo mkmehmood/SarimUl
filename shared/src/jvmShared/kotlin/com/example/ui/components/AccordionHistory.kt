@@ -104,17 +104,18 @@ fun balanceAfterToneColor(tone: BalanceAfterTone): Color {
 @Composable
 fun BalanceAfterStrip(text: String, tone: BalanceAfterTone, label: String = "Balance after", modifier: Modifier = Modifier) {
   val palette = LocalSarimPalette.current
-  Column(modifier.fillMaxWidth()) {
+  Column(modifier.fillMaxWidth().padding(top = 3.dp)) {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border))
     Row(
-      Modifier.fillMaxWidth(),
+      Modifier.fillMaxWidth().padding(top = 4.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text(label, color = palette.textMuted, fontSize = 12.sp, maxLines = 1)
+      Text(label, color = palette.textMuted, fontSize = 11.sp, maxLines = 1)
       Text(
         text,
         color = balanceAfterToneColor(tone),
-        style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+        style = TabularNumberStyle.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Bold),
         maxLines = 1,
       )
     }
@@ -994,20 +995,7 @@ fun SarimRecordBottomSheet(
   }
 }
 
-/** Single-glyph status marker so the kind of entry reads at a glance without colour alone. */
-private fun historyToneGlyph(tone: HistoryTone): String = when (tone) {
-  HistoryTone.GOOD -> "+"
-  HistoryTone.BAD -> "\u2212"
-  HistoryTone.WARN -> "!"
-  HistoryTone.INFO -> "\u21BA"
-  HistoryTone.MUTED -> "\u00B7"
-}
-
-/**
- * Redesigned history row: a status circle on the left, title + chip + one-line detail in the middle, the amount
- * (large, tabular) on the right and a quiet "Balance after" line underneath. A flat tone wash replaces the old
- * hatch and dot patterns; unpaid credit now carries an explicit UNPAID chip instead of relying on the hatch.
- */
+/** Web `.hl-row`: expressive tonal transaction card with leading accent bar, dot, title, badge, subtitle, and amount. */
 @Composable
 fun <T> LedgerRow(rec: HistoryRecordDisplay<T>, index: Int, onClick: () -> Unit) {
   val palette = LocalSarimPalette.current
@@ -1017,62 +1005,66 @@ fun <T> LedgerRow(rec: HistoryRecordDisplay<T>, index: Int, onClick: () -> Unit)
   Column(
     modifier = Modifier
       .fillMaxWidth()
-      .defaultMinSize(minHeight = 64.dp)
-      .background(toneColor.copy(alpha = 0.06f))
+      .defaultMinSize(minHeight = 52.dp)
+      .historyToneBackground(
+        tone = tone,
+        color = toneColor,
+        base = palette.textPrimary,
+        stripeColor = if (rec.showStripe) palette.amber.copy(alpha = 0.10f) else null,
+        dotColor = if (rec.showDots) palette.purple.copy(alpha = 0.16f) else null,
+      )
       .testTag("history_row_$index")
       .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick)
-      .padding(horizontal = 12.dp, vertical = 12.dp),
+      .padding(horizontal = 10.dp, vertical = 10.dp),
   ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      Box(
-        modifier = Modifier.size(38.dp).clip(CircleShape).background(toneColor.copy(alpha = 0.18f)),
-        contentAlignment = Alignment.Center,
-      ) {
-        Text(historyToneGlyph(tone), color = toneColor, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-      }
-      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Box(
+      modifier = Modifier
+        .width(3.dp)
+        .height(26.dp)
+        .clip(RoundedCornerShape(50))
+        .background(toneColor.copy(alpha = 0.85f)),
+    )
+    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(rec.amountColor))
         Text(
           rec.title,
           color = palette.textPrimary,
-          fontSize = 15.sp,
+          fontSize = 14.sp,
           fontWeight = FontWeight.SemiBold,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f, fill = false),
         )
-        if (rec.subtitle.isNotBlank()) {
-          Text(rec.subtitle, color = palette.textMuted, fontSize = 12.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        val chipLabel = rec.chipText.ifBlank { if (rec.showStripe) "Unpaid" else "" }
-        if (chipLabel.isNotBlank() || rec.badges.isNotEmpty()) {
-          Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (chipLabel.isNotBlank()) {
-              HistoryStatusBadge(chipLabel, rec.chipColor ?: if (rec.chipText.isBlank()) palette.amber else rec.amountColor)
-            }
-            RecordBadgeRow(rec.badges)
-          }
-        }
+        if (rec.chipText.isNotBlank()) HistoryStatusBadge(rec.chipText, rec.chipColor ?: rec.amountColor)
       }
-      Text(
-        rec.amountText,
-        color = rec.amountColor,
-        style = TabularNumberStyle.copy(fontSize = 16.5.sp, fontWeight = FontWeight.ExtraBold),
-        maxLines = 1,
-      )
+      if (rec.subtitle.isNotBlank()) {
+        Text(rec.subtitle, color = palette.textMuted, fontSize = 11.8.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      }
+      RecordBadgeRow(rec.badges)
     }
-    if (rec.balanceAfterText.isNotBlank()) {
-      BalanceAfterStrip(
-        rec.balanceAfterText,
-        rec.balanceAfterTone,
-        rec.balanceAfterLabel,
-        Modifier.padding(start = 50.dp, top = 6.dp),
-      )
-    }
-    rec.footer?.let { f ->
-      Box(Modifier.padding(start = 50.dp, top = 6.dp)) { f() }
-    }
+    Text(
+      rec.amountText,
+      color = rec.amountColor,
+      style = TabularNumberStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Bold),
+      maxLines = 1,
+    )
+  }
+  if (rec.balanceAfterText.isNotBlank()) {
+    BalanceAfterStrip(
+      rec.balanceAfterText,
+      rec.balanceAfterTone,
+      rec.balanceAfterLabel,
+      Modifier.padding(start = 11.dp, top = 4.dp),
+    )
+  }
+  rec.footer?.let { f ->
+    Box(Modifier.padding(start = 11.dp, top = 6.dp)) { f() }
+  }
   }
 }
