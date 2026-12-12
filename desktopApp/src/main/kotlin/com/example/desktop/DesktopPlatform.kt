@@ -207,6 +207,27 @@ class DesktopPlatform(
   override fun deliverActionNotification(message: String): Boolean =
     !GraphicsEnvironment.isHeadless() && SystemTray.isSupported() && actionBatcher.tryNotifyStatus(message)
 
+  override fun showBuyerInsightNotifications(plan: com.example.data.ai.BuyerNotificationPlan) {
+    // Tray pop-ups while the app runs: one per HIGH insight, one digest for the rest. Tap opens the customer.
+    plan.individual.forEach { ins ->
+      lastNotificationTarget = NotificationTarget("customer", ins.customerId)
+      postDesktopNotification(ins.title, ins.detail, TrayIcon.MessageType.WARNING)
+    }
+    if (plan.digest.isNotEmpty()) {
+      val first = plan.digest.first()
+      if (plan.digest.size == 1) {
+        lastNotificationTarget = NotificationTarget("customer", first.customerId)
+        postDesktopNotification(first.title, first.detail, TrayIcon.MessageType.INFO)
+      } else {
+        postDesktopNotification(
+          "${plan.digest.size} buyer insights to review",
+          plan.digest.take(5).joinToString("\n") { "${it.customerName}: ${it.kind.label}" },
+          TrayIcon.MessageType.INFO,
+        )
+      }
+    }
+  }
+
   override fun notifyFailure(title: String, detail: String) {
     System.err.println("[Sarim] $title: $detail")
     actionBatcher.notifyFailure(title, detail)

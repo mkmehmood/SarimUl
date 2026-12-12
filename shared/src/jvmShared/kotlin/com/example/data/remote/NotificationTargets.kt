@@ -13,6 +13,7 @@ object SarimNotificationTargets {
     "production",
     "factory",
     "clients",
+    "customer",
     "calculator",
     "daily_ledger",
   )

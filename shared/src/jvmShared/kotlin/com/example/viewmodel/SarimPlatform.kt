@@ -63,6 +63,13 @@ interface SarimPlatform {
   fun onForegroundChanged(foreground: Boolean) {}
   /** Initializes notification channels when the host platform uses OS notification channels. */
   fun ensureNotificationChannels() {}
+  /**
+   * On-device buyer-behaviour alerts. HIGH insights are individual heads-up notifications on a channel that
+   * outranks every other Sarim channel; the rest are grouped into one digest. Tap opens the customer.
+   */
+  fun showBuyerInsightNotifications(plan: com.example.data.ai.BuyerNotificationPlan) {}
+  /** Starts or stops the periodic background run of the buyer-insights model (Android WorkManager). */
+  fun setBuyerInsightsBackgroundEnabled(enabled: Boolean) {}
 }
 
 class SarimDependencies(

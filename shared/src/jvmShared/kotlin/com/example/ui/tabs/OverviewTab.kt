@@ -300,6 +300,11 @@ fun OverviewTab(
       }
     }
 
+    // 4b. On-device buyer-behaviour model (admin only; the insights use money figures)
+    if (state.isAdmin) {
+      item { BuyerInsightsCard(state, viewModel) }
+    }
+
     // 5. Panel Content consolidated into a single wide card per panel
     item {
       val scheme = MaterialTheme.colorScheme

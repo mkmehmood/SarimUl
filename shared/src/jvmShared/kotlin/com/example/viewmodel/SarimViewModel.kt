@@ -2,6 +2,9 @@ package com.example.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.ai.BuyerForecast
+import com.example.data.ai.BuyerInsight
+import com.example.data.ai.BuyerInsightsRunner
 import com.example.data.local.*
 import com.example.data.backup.BackupPreview
 import com.example.data.backup.CloseYearResult
@@ -25,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 data class SarimUiState(
@@ -97,6 +101,13 @@ data class SarimUiState(
   val pendingSaleEdit: PendingSaleEdit? = null,
   val statusMessage: String? = null,
   val lastUpdatedMillis: Long = System.currentTimeMillis(),
+  /** On-device buyer-behaviour model output (admin only). */
+  val buyerInsights: List<BuyerInsight> = emptyList(),
+  val buyerForecasts: List<BuyerForecast> = emptyList(),
+  /** What the model has learned so far, one line for the Overview card. */
+  val buyerModelSummary: String = "",
+  /** Whether device notifications for buyer insights are on (default on). */
+  val buyerAlertsOn: Boolean = true,
 ) {
   val isAdmin: Boolean get() = UserRole.ADMIN in activeRoles
 
@@ -404,6 +415,70 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     viewModelScope.launch {
       repository.localTxEvents.collect { event -> runCatching { platform.notifyLocalTransaction(event) } }
     }
+    startBuyerInsights()
+  }
+
+  // ---------------------------------------------------------------- on-device buyer insights
+
+  private fun startBuyerInsights() {
+    val on = platform.getFlag(BuyerInsightsRunner.FLAG_ALERTS, true)
+    _uiState.update { it.copy(buyerAlertsOn = on) }
+    platform.setBuyerInsightsBackgroundEnabled(on)
+    // Re-learn a few seconds after the ledger changes (new sale, collection, sync), and every 30 min while open.
+    viewModelScope.launch {
+      _uiState
+        .map { Triple(it.sales, it.customers, it.isAdmin && it.isAuthenticated) }
+        .distinctUntilChanged()
+        .collectLatest { (_, customers, eligible) ->
+          if (!eligible || customers.isEmpty()) {
+            _uiState.update { st -> if (st.buyerInsights.isEmpty() && st.buyerForecasts.isEmpty()) st else st.copy(buyerInsights = emptyList(), buyerForecasts = emptyList(), buyerModelSummary = "") }
+            return@collectLatest
+          }
+          delay(4_000L)
+          refreshBuyerInsights()
+        }
+    }
+    viewModelScope.launch {
+      while (true) {
+        delay(30 * 60_000L)
+        refreshBuyerInsights()
+      }
+    }
+  }
+
+  private suspend fun refreshBuyerInsights() {
+    val st = _uiState.value
+    if (!st.isAdmin || !st.isAuthenticated || st.customers.isEmpty()) return
+    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    val allowNotify = st.buyerAlertsOn && !BuyerInsightsRunner.isQuietHour(hour)
+    val result = try {
+      withContext(Dispatchers.Default) { BuyerInsightsRunner(dao).run(allowNotify = allowNotify) }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      return
+    }
+    _uiState.update {
+      it.copy(
+        buyerInsights = result.analysis.insights,
+        buyerForecasts = result.analysis.forecasts,
+        buyerModelSummary = result.analysis.summary,
+      )
+    }
+    if (!result.plan.isEmpty) runCatching { platform.showBuyerInsightNotifications(result.plan) }
+  }
+
+  /** Turns buyer-insight device notifications on or off (the model keeps learning either way). */
+  fun setBuyerAlertsEnabled(on: Boolean) {
+    platform.setFlag(BuyerInsightsRunner.FLAG_ALERTS, on)
+    platform.setBuyerInsightsBackgroundEnabled(on)
+    _uiState.update { it.copy(buyerAlertsOn = on) }
+  }
+
+  /** Opens the customer behind a buyer insight (rep customers have their own screen). */
+  fun openBuyerInsightCustomer(customerId: String) {
+    val c = _uiState.value.customers.firstOrNull { !it.isDeleted && it.id == customerId } ?: return
+    openStandalone(if (c.isRepCustomer) StandaloneScreen.RepCustomerDetails(c.id) else StandaloneScreen.CustomerDetails(c.id))
   }
 
   override fun onCleared() {
@@ -1093,6 +1168,10 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           selectTab(if (isRep) MainTab.REP_SALES else MainTab.SALES)
           if (sale == null) postStatus("That transaction is not available locally yet.")
         }
+      }
+      "customer" -> {
+        if (st.customers.any { !it.isDeleted && it.id == target.id }) openBuyerInsightCustomer(target.id)
+        else postStatus("That customer is not available locally yet.")
       }
       "clients" -> {
         val client = st.customers.firstOrNull { !it.isDeleted && it.isRepCustomer && it.id == target.id }

@@ -50,6 +50,7 @@ UI, tabs, navigation, theme (WCAG AA tested), `SarimViewModel`, Room schema/DAO,
 | App lock | Biometric prompt | Account-password prompt (`rememberSplashUnlockController`) |
 | Cloud backend & auth | `FirebaseSyncManager` (Firebase SDK + `AndroidFirebaseGateway`) | `DesktopFirebaseCloudBackend` (Firebase Auth/Firestore REST; shared `CloudBackendContractSuite` verified) |
 | Notifications | FCM push + local | Tray pop-ups while the app runs |
+| Buyer-insight alerts | `BuyerInsightsWorker` every 3 h (no network needed) + high-importance "Buyer Insights" channel (`BuyerInsightNotifier`) | Tray pop-ups while the app runs |
 | Background sync | WorkManager, 15 min, app closed | Timer, 2 min, only while the app runs |
 | Realtime updates | Firestore snapshot listeners | 4-second polling |
 | Photos | In-app camera (CameraX) or gallery | File picker (up to 6), same 1280 px JPEG compression |
@@ -72,6 +73,24 @@ UI, tabs, navigation, theme (WCAG AA tested), `SarimViewModel`, Room schema/DAO,
 - Any change to `CloudBackend` behaviour must be mirrored in both backends and covered by `CloudBackendContractSuite`.
 - Any change to PDF/statement/report/invoice layout must happen in `StatementPdfLayoutBuilder` / `InvoiceDrawLayoutBuilder` (`shared`) and stay verified by `PdfLayoutParityContractSuite`.
 - CI must pass `:app` unit tests and `:shared:desktopTest :desktopApp:compileKotlin :desktopApp:test` before merging.
+
+## On-device buyer insights (local AI)
+
+Admin accounts get a "Buyer insights" card on Overview and device alerts for buyer behaviour. It is learned only from this
+device's own ledger and never leaves it (`shared/.../data/ai`: `BuyerInsightEngine`, `BuyerInsightsRunner`; plain Kotlin, no
+ML library, identical on Android and Desktop).
+
+- **What it learns per customer:** reorder rhythm, order size, rate per kg, how long credit takes to settle, how often they pay.
+  Recent behaviour is weighted more, so profiles follow changing habits. The ledger stays the source of truth, so edits and deletes correct it.
+- **Insights:** overdue to buy, gone quiet, paying late, credit building up, smaller or bigger orders, lower or higher rate, order expected soon, plus a "next orders expected" forecast.
+- **It scores itself:** every run compares the reorder gap it predicted last time with what actually happened and keeps the error per customer
+  (`CustomerLearned.errEwmaDays`). Customers it predicts badly get wider thresholds, so alerts get quieter and more accurate over time.
+  The learned state is one local `kv_store` row (`ai.buyerModel.v1`, row type `config`, never synced).
+- **Importance:** every insight is ranked by severity, the customer's 90-day revenue share, signal strength and confidence.
+  HIGH ones are individual heads-up notifications on their own `IMPORTANCE_HIGH` channel; MEDIUM ones are one digest; LOW stay in the app.
+  Each is announced once, again only if it gets worse or after a cooldown (3 days HIGH, 7 days MEDIUM). Nothing is posted 22:00 to 07:00.
+  The "Alerts on/off" switch on the card controls notifications; the model keeps learning either way.
+- **Tap target:** notifications open the customer through the `customer:<id>` notification target.
 
 ## CI
 

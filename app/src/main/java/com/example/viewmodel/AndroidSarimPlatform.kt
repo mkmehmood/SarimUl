@@ -58,6 +58,7 @@ class AndroidSarimPlatform(private val app: Application) : SarimPlatform {
 
   init {
     SarimPush.ensureChannel(app)
+    com.example.util.BuyerInsightNotifier.ensureChannel(app)
   }
 
   override fun setBackgroundSyncEnabled(enabled: Boolean) {
@@ -74,6 +75,15 @@ class AndroidSarimPlatform(private val app: Application) : SarimPlatform {
 
   override fun ensureNotificationChannels() {
     SarimPush.ensureChannel(app)
+    com.example.util.BuyerInsightNotifier.ensureChannel(app)
+  }
+
+  override fun showBuyerInsightNotifications(plan: com.example.data.ai.BuyerNotificationPlan) {
+    com.example.util.BuyerInsightNotifier.show(app, plan)
+  }
+
+  override fun setBuyerInsightsBackgroundEnabled(enabled: Boolean) {
+    if (enabled) com.example.work.BuyerInsightsWorker.schedulePeriodic(app) else com.example.work.BuyerInsightsWorker.cancel(app)
   }
 
   override fun showRemoteActivityNotifications(alerts: List<RemoteActivityAlert>) {
