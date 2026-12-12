@@ -22,26 +22,31 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.ai.AuditAutoFix
 import com.example.data.ai.InsightSeverity
 import com.example.ui.theme.LocalSarimPalette
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
 
 private const val MAX_BUSINESS_SHOWN = 5
-private const val MAX_AUDIT_SHOWN = 6
+private const val MAX_AUDIT_SHOWN = 8
 
 /**
- * Overview card for the whole-app engines, below the buyer card (admin only): business trends found in the
- * sales, collections, rep, factory, production and expense records, and the data audit that checks every
- * record type for numbers that do not add up. All of it is computed on this device from the local database.
- * Rows carry a plain status dot only. A row about one customer opens that customer.
+ * Admin-only addition to the Overview "Checks" panel. It sits under the existing Profit check and Data check
+ * and adds what the on-device engines learn from the same records: business trends, and the audit problems the
+ * ledger checks above do not already list (stale customer totals, over-allocated collections, factory and
+ * stock inconsistencies, a stuck sync queue...). Findings with a safe automatic repair get a one-tap button.
+ * Status is a plain dot, no pills. A row about one customer opens that customer.
  */
 @Composable
-fun BusinessAuditCard(state: SarimUiState, viewModel: SarimViewModel) {
+fun AiChecksSection(state: SarimUiState, viewModel: SarimViewModel) {
   val palette = LocalSarimPalette.current
   val business = state.businessInsights
   val report = state.auditReport
-  SarimCard(modifier = Modifier.testTag("business_audit_card")) {
+  val extra = report?.additional.orEmpty()
+  if (business.isEmpty() && extra.isEmpty() && report == null) return
+
+  Column(modifier = Modifier.fillMaxWidth().testTag("ai_checks_section"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
     SarimSectionHeader(
       title = "Business insights",
       icon = SolarIcons.Analytics,
@@ -53,38 +58,52 @@ fun BusinessAuditCard(state: SarimUiState, viewModel: SarimViewModel) {
         text = "No unusual change in sales, collections, reps, production or expenses this week.",
         color = palette.textMuted,
         fontSize = 12.5.sp,
-        modifier = Modifier.padding(top = 8.dp).testTag("business_insights_empty"),
+        modifier = Modifier.padding(top = 6.dp).testTag("business_insights_empty"),
       )
     } else {
-      Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        business.take(MAX_BUSINESS_SHOWN).forEach { a ->
-          AlertRow(a.severity, a.title, a.detail, a.customerId, "business_insight_row", viewModel)
-        }
-        if (business.size > MAX_BUSINESS_SHOWN) MoreText(business.size - MAX_BUSINESS_SHOWN)
+      business.take(MAX_BUSINESS_SHOWN).forEach { a ->
+        AlertRow(a.severity, a.title, a.detail, a.customerId, "business_insight_row", viewModel)
       }
+      if (business.size > MAX_BUSINESS_SHOWN) MoreText(business.size - MAX_BUSINESS_SHOWN)
     }
 
-    Box(Modifier.padding(top = 14.dp)) {
-      SarimSectionHeader(
-        title = "Data audit",
-        icon = SolarIcons.FactCheck,
-        accent = palette.cyan,
-        subtitle = report?.summary ?: "Checking your records on this device",
-      )
-    }
-    if (report != null && report.findings.isEmpty()) {
-      Text(
-        text = "Every sale, payment, expense and production record adds up.",
-        color = palette.textMuted,
-        fontSize = 12.5.sp,
-        modifier = Modifier.padding(top = 8.dp).testTag("audit_clean"),
-      )
-    } else if (report != null) {
-      Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        report.findings.take(MAX_AUDIT_SHOWN).forEach { f ->
+    if (report != null) {
+      Box(Modifier.padding(top = 12.dp)) {
+        SarimSectionHeader(
+          title = "More data checks",
+          icon = SolarIcons.FactCheck,
+          accent = palette.cyan,
+          subtitle = report.summary,
+        )
+      }
+      if (extra.isEmpty()) {
+        Text(
+          text = "Balances, collections, factory, production, stock and sync all add up.",
+          color = palette.textMuted,
+          fontSize = 12.5.sp,
+          modifier = Modifier.padding(top = 6.dp).testTag("audit_clean"),
+        )
+      } else {
+        extra.take(MAX_AUDIT_SHOWN).forEach { f ->
           AlertRow(f.severity, f.title, f.detail + "\nFix: " + f.fix, f.customerId, "audit_finding_row", viewModel)
         }
-        if (report.findings.size > MAX_AUDIT_SHOWN) MoreText(report.findings.size - MAX_AUDIT_SHOWN)
+        if (extra.size > MAX_AUDIT_SHOWN) MoreText(extra.size - MAX_AUDIT_SHOWN)
+        val fixes = extra.map { it.autoFix }.filter { it != AuditAutoFix.NONE }.distinct()
+        fixes.forEach { fix ->
+          val (label, tag) = when (fix) {
+            AuditAutoFix.REBUILD_BALANCES -> "Recalculate customer balances" to "ai_fix_balances"
+            AuditAutoFix.REPAIR_LINKS -> "Repair collection links" to "ai_fix_links"
+            AuditAutoFix.NONE -> "" to ""
+          }
+          Box(Modifier.padding(top = 8.dp)) {
+            SarimSecondaryButton(
+              text = label,
+              onClick = { viewModel.runAuditAutoFix(fix) },
+              modifier = Modifier.fillMaxWidth(),
+              testTag = tag,
+            )
+          }
+        }
       }
     }
   }
@@ -122,7 +141,7 @@ private fun AlertRow(
     Box(Modifier.padding(top = 5.dp).size(8.dp).clip(CircleShape).background(dot))
     Column(modifier = Modifier.weight(1f)) {
       Text(text = title, color = palette.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-      Text(text = detail, color = palette.textMuted, fontSize = 12.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+      Text(text = detail, color = palette.textMuted, fontSize = 12.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
     }
   }
 }

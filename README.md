@@ -94,8 +94,10 @@ ML library, identical on Android and Desktop).
 
 ### Whole-app insights and data audit
 
-The same local pass also covers the rest of the app (`BusinessInsightEngine`, `DataAuditEngine`, shared `AlertPlanner`); results show in a
-"Business insights" and "Data audit" card under the buyer card.
+The same local pass also covers the rest of the app (`BusinessInsightEngine`, `DataAuditEngine`, shared `AlertPlanner`); results are merged into the Overview **Checks** panel, under the existing
+Profit check and Data check: a "Business insights" list, then "More data checks" with the problems the ledger checks above do not already list
+(findings they cover are not shown twice, but still count toward the score and alerts). Findings with a safe repair get a one-tap button:
+stale customer balances run the existing balance rebuild, collection-link problems run the existing link repair. Everything else stays manual.
 
 - **Business insights** compare this week with the last eight weeks (needs about a month of history): sales down or up, collections slowing,
   credit share rising, a rep selling less, production below cost or margin falling, factory cost per kg rising per formula, operating

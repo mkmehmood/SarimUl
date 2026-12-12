@@ -2768,6 +2768,20 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
   }
 
+  /** One-tap repair for an AI data-audit finding that has a safe automatic fix, then re-runs the audit. */
+  fun runAuditAutoFix(fix: com.example.data.ai.AuditAutoFix) {
+    if (fix == com.example.data.ai.AuditAutoFix.NONE) return
+    launchSafely(errorTitle = "Repair Failed") {
+      val n = when (fix) {
+        com.example.data.ai.AuditAutoFix.REBUILD_BALANCES -> repository.rebuildCustomerBalances()
+        com.example.data.ai.AuditAutoFix.REPAIR_LINKS -> repository.repairSaleLinks()
+        com.example.data.ai.AuditAutoFix.NONE -> 0
+      }
+      postStatus(if (n > 0) fixSyncMessage("Repaired $n record(s)") else "Nothing needed repairing")
+      refreshBuyerInsights()
+    }
+  }
+
   fun repairSaleLinks() {
     launchSafely(errorTitle = "Link Repair Failed") {
       val repaired = repository.repairSaleLinks()

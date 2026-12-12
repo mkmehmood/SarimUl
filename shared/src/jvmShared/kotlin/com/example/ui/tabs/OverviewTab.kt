@@ -287,10 +287,11 @@ fun OverviewTab(
                 fontSize = 13.sp,
                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
               )
-              if (panel == OverviewPanel.CHECKS && snap.auditFindings.isNotEmpty()) {
-                val hasError = snap.auditFindings.any { it.severity == "ERROR" }
+              val aiExtra = if (state.isAdmin) state.auditReport?.additional.orEmpty() else emptyList()
+              if (panel == OverviewPanel.CHECKS && (snap.auditFindings.isNotEmpty() || aiExtra.isNotEmpty())) {
+                val hasError = snap.auditFindings.any { it.severity == "ERROR" } || aiExtra.any { it.severity == com.example.data.ai.InsightSeverity.HIGH }
                 SarimChip(
-                  snap.auditFindings.size.toString(),
+                  (snap.auditFindings.size + aiExtra.size).toString(),
                   if (hasError) palette.red else palette.amber,
                 )
               }
@@ -300,10 +301,10 @@ fun OverviewTab(
       }
     }
 
-    // 4b. On-device buyer-behaviour model (admin only; the insights use money figures)
+    // 4b. On-device buyer-behaviour model (admin only; the insights use money figures). Business insights and
+    // the extra data checks live in the Checks panel below, merged with the ledger checks.
     if (state.isAdmin) {
       item { BuyerInsightsCard(state, viewModel) }
-      item { BusinessAuditCard(state, viewModel) }
     }
 
     // 5. Panel Content consolidated into a single wide card per panel
@@ -823,6 +824,11 @@ fun OverviewTab(
                   }
                 }
               }
+            }
+
+            if (state.isAdmin) {
+              HorizontalDivider(color = divColor)
+              AiChecksSection(state, viewModel)
             }
           }
 

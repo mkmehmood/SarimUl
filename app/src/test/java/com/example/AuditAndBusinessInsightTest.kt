@@ -3,7 +3,10 @@ package com.example
 import com.example.data.ai.AlertArea
 import com.example.data.ai.AlertPlanner
 import com.example.data.ai.AppAlert
+import com.example.data.ai.AuditAutoFix
 import com.example.data.ai.AuditCode
+import com.example.data.ai.autoFix
+import com.example.data.ai.coveredByLedgerChecks
 import com.example.data.ai.AuditInput
 import com.example.data.ai.BusinessInsightEngine
 import com.example.data.ai.BuyerInsight
@@ -452,5 +455,31 @@ class AuditAndBusinessInsightTest {
     val (_, m2) = AlertPlanner.planApp(emptyList(), m1, 101L, true)
     assertNull(m2["audit|X"])
     assertNotNull(AlertPlanner.planApp(list, m2, 102L, true).first.individual.firstOrNull())
+  }
+
+  @Test
+  fun mergedChecksPanelListsOnlyWhatTheLedgerChecksDoNot() {
+    val input = AuditInput(
+      customers = listOf(customer(credit = 0.0)),
+      sales = listOf(
+        sale("s1", paymentType = "CREDIT"), // stale balance: not covered by the ledger checks
+        sale("s2", qty = 10.0, price = 100.0, total = 900.0), // total mismatch: covered
+      ),
+    )
+    val r = audit(input)
+    assertTrue(r.findings.any { it.code == AuditCode.SALE_TOTAL_MISMATCH })
+    assertTrue(r.additional.none { it.code.coveredByLedgerChecks })
+    assertTrue(r.additional.any { it.code == AuditCode.STALE_CUSTOMER_TOTALS })
+  }
+
+  @Test
+  fun onlyKnownSafeRepairsAreOfferedAsOneTapFixes() {
+    assertEquals(AuditAutoFix.REBUILD_BALANCES, AuditCode.STALE_CUSTOMER_TOTALS.autoFix)
+    assertEquals(AuditAutoFix.REPAIR_LINKS, AuditCode.COLLECTION_OVER_ALLOCATED.autoFix)
+    assertEquals(AuditAutoFix.REPAIR_LINKS, AuditCode.COLLECTION_MISSING_SALE.autoFix)
+    // Anything that would change money or delete records stays manual.
+    assertEquals(AuditAutoFix.NONE, AuditCode.OVERPAID_CREDIT.autoFix)
+    assertEquals(AuditAutoFix.NONE, AuditCode.DUPLICATE_CUSTOMER.autoFix)
+    assertEquals(AuditAutoFix.NONE, AuditCode.STOCK_SOLD_OVER.autoFix)
   }
 }

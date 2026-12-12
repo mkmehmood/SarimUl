@@ -73,6 +73,29 @@ enum class AuditCode {
   SYNC_BACKLOG,
 }
 
+/** A repair the app already knows how to run safely. NONE means the fix is manual (see [AuditFinding.fix]). */
+enum class AuditAutoFix { NONE, REBUILD_BALANCES, REPAIR_LINKS }
+
+/**
+ * True for problems the Overview "Data check" already lists record by record (with its own fix dialog), so
+ * the merged Checks panel does not show them twice. They still count toward the score and the alerts.
+ */
+val AuditCode.coveredByLedgerChecks: Boolean
+  get() = when (this) {
+    AuditCode.SALE_TOTAL_MISMATCH, AuditCode.BAD_SALE_AMOUNT, AuditCode.DUPLICATE_SALE,
+    AuditCode.FUTURE_DATED, AuditCode.FUTURE_DATED_PAYMENT, AuditCode.FUTURE_DATED_EXPENSE,
+    AuditCode.BAD_PAYMENT_AMOUNT, AuditCode.ORPHAN_PAYMENT, AuditCode.BAD_EXPENSE, AuditCode.DUPLICATE_EXPENSE,
+    AuditCode.PRODUCTION_NO_OUTPUT, AuditCode.NEGATIVE_MATERIAL -> true
+    else -> false
+  }
+
+val AuditCode.autoFix: AuditAutoFix
+  get() = when (this) {
+    AuditCode.STALE_CUSTOMER_TOTALS -> AuditAutoFix.REBUILD_BALANCES
+    AuditCode.COLLECTION_OVER_ALLOCATED, AuditCode.COLLECTION_MISSING_SALE -> AuditAutoFix.REPAIR_LINKS
+    else -> AuditAutoFix.NONE
+  }
+
 data class AuditFinding(
   val code: AuditCode,
   val area: AlertArea,
@@ -88,6 +111,7 @@ data class AuditFinding(
   val customerId: String? = null,
 ) {
   val key: String get() = "audit|${code.name}"
+  val autoFix: AuditAutoFix get() = code.autoFix
 }
 
 data class AuditReport(
@@ -98,6 +122,8 @@ data class AuditReport(
   val ranAtMillis: Long,
 ) {
   val errors: Int get() = findings.count { it.severity == InsightSeverity.HIGH }
+  /** Findings the Overview ledger checks do not already list; shown in the merged Checks panel. */
+  val additional: List<AuditFinding> get() = findings.filterNot { it.code.coveredByLedgerChecks }
   val warnings: Int get() = findings.count { it.severity == InsightSeverity.MEDIUM }
   val notes: Int get() = findings.count { it.severity == InsightSeverity.LOW }
 
