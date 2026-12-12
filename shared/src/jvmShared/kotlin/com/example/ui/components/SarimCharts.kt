@@ -472,3 +472,141 @@ fun SplitRatioBar(
     }
   }
 }
+
+/** One ring: a faint full track plus an arc whose sweep is [fraction] (0..1) of the circle, starting at 12 o'clock. */
+@Composable
+private fun RingGauge(fraction: Float, color: Color, size: androidx.compose.ui.unit.Dp, strokeDp: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+  val track = MaterialTheme.colorScheme.surfaceContainerHighest
+  Canvas(modifier = modifier.size(size)) {
+    if (this.size.width <= 0f) return@Canvas
+    val stroke = strokeDp.toPx()
+    val inset = stroke / 2f
+    val box = Size(this.size.width - stroke, this.size.height - stroke)
+    drawArc(color = track, startAngle = 0f, sweepAngle = 360f, useCenter = false, topLeft = Offset(inset, inset), size = box, style = Stroke(stroke))
+    val sweep = fraction.coerceIn(0f, 1f) * 360f
+    if (sweep.isFinite() && sweep > 0.5f) {
+      drawArc(color = color, startAngle = -90f, sweepAngle = sweep, useCenter = false, topLeft = Offset(inset, inset), size = box, style = Stroke(stroke, cap = StrokeCap.Round))
+    }
+  }
+}
+
+/**
+ * Ring version of [ColumnBarChart] with the same inputs: one compact ring per month (six to a row). A ring's fill is
+ * that month's size relative to the largest month; the centre shows that share and a negative month keeps the
+ * colour it was given (red for losses). Tap a ring for its exact figure; the average is shown below.
+ */
+@Composable
+fun RingBarChart(
+  labels: List<String>,
+  values: List<Double>,
+  colors: List<Color>,
+  modifier: Modifier = Modifier,
+) {
+  val palette = LocalSarimPalette.current
+  var selectedIdx by remember { mutableStateOf<Int?>(null) }
+  val safeValues = remember(values) { values.map(::safeFinite) }
+  if (safeValues.isEmpty() || safeValues.all { it == 0.0 }) {
+    SarimEmptyState("No data yet", "Records will appear as rings here.", icon = SolarIcons.BarChart, accent = palette.green)
+    return
+  }
+  val maxAbs = safeValues.maxOf { kotlin.math.abs(it) }.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
+  val perRow = 6
+  Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    safeValues.indices.chunked(perRow).forEach { rowIdx ->
+      Row(modifier = Modifier.fillMaxWidth()) {
+        rowIdx.forEach { i ->
+          val v = safeValues[i]
+          val c = colors.getOrElse(i) { palette.green }
+          val drawColor = if (selectedIdx == null || selectedIdx == i) c else c.copy(alpha = 0.45f)
+          val pct = (kotlin.math.abs(v) / maxAbs * 100.0).toInt().coerceIn(0, 100)
+          Column(
+            modifier = Modifier
+              .weight(1f)
+              .clip(RoundedCornerShape(10.dp))
+              .clickable { selectedIdx = if (selectedIdx == i) null else i }
+              .padding(vertical = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              RingGauge((kotlin.math.abs(v) / maxAbs).toFloat(), drawColor, 38.dp, 5.dp)
+              Text(
+                (if (v < 0.0) "-" else "") + pct,
+                color = palette.textPrimary,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+              )
+            }
+            Text(labels.getOrElse(i) { "" }.take(8), fontSize = 10.sp, color = palette.textMuted, maxLines = 1)
+          }
+        }
+        repeat(perRow - rowIdx.size) { Spacer(Modifier.weight(1f)) }
+      }
+    }
+    if (safeValues.size > 1) {
+      Text(
+        "Average: ${SarimFormat.formatSouthAsian(safeValues.average())}",
+        color = palette.textMuted,
+        style = TabularNumberStyle.copy(fontSize = 11.sp),
+      )
+    }
+    selectedIdx?.let { idx ->
+      if (idx in labels.indices && idx in safeValues.indices) {
+        val selVal = safeValues[idx]
+        Text(
+          "${labels[idx]}: ${SarimFormat.formatSouthAsian(selVal)}",
+          color = if (selVal < 0.0) palette.red else palette.green,
+          style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+        )
+      }
+    }
+  }
+}
+
+/**
+ * Ring version of [RankedHorizontalBars] with the same inputs: a small ring per row filled relative to the top item
+ * (its centre shows that share), then the label and the figure. Rows stay tappable when [onItemClick] is given.
+ */
+@Composable
+fun RankedRingBars(
+  items: List<RankedBarItem>,
+  barColor: Color,
+  modifier: Modifier = Modifier,
+  emptyMessage: String = "Nothing recorded in this period",
+  emptyIcon: ImageVector = SolarIcons.FormatListBulleted,
+  onItemClick: ((RankedBarItem) -> Unit)? = null,
+) {
+  val palette = LocalSarimPalette.current
+  if (items.isEmpty()) {
+    SarimEmptyState("No records", emptyMessage, icon = emptyIcon, accent = barColor)
+    return
+  }
+  val maxVal = (items.maxOfOrNull { safeFinite(it.value) } ?: 1.0).coerceAtLeast(1.0)
+  Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    items.forEach { item ->
+      val safeVal = safeFinite(item.value)
+      val ratio = (safeVal / maxVal).toFloat().let { if (it.isFinite()) it else 0f }.coerceIn(0f, 1f)
+      val base = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+      Row(
+        modifier = (if (onItemClick != null) base.clickable { onItemClick(item) } else base).padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Box(contentAlignment = Alignment.Center) {
+          RingGauge(ratio, barColor, 30.dp, 4.dp)
+          Text("${(ratio * 100f).toInt()}", color = palette.textMuted, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
+          Text(item.label, color = palette.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+          if (item.badge.isNotBlank()) SarimChip(item.badge, palette.purple)
+        }
+        Text(
+          item.secondaryText.ifBlank { SarimFormat.formatSouthAsian(safeVal) },
+          color = palette.textPrimary,
+          style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+        )
+      }
+    }
+  }
+}

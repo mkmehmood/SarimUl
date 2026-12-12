@@ -324,7 +324,7 @@ fun OverviewTab(
             if (snap.monthlyRows.any { abs(it.netProfit) > 0.01 }) {
               HorizontalDivider(color = divColor)
               SarimSectionHeader("Net profit by month", icon = SolarIcons.BarChart, accent = palette.green)
-              ColumnBarChart(
+              RingBarChart(
                 labels = snap.monthlyRows.map { it.monthLabel.take(3) },
                 values = snap.monthlyRows.map { it.netProfit },
                 colors = snap.monthlyRows.map { if (it.netProfit >= 0.0) palette.green else palette.red },
@@ -356,7 +356,7 @@ fun OverviewTab(
               RankedBarItem("Remaining", snap.remainingKg.coerceAtLeast(0.0), SarimFormat.formatKg(snap.remainingKg.coerceAtLeast(0.0))),
               RankedBarItem("Production + returns in", snap.rangeInKg, SarimFormat.formatKg(snap.rangeInKg)),
             ).filter { it.value > 0.001 }.sortedByDescending { it.value }
-            RankedHorizontalBars(items = movementBars, barColor = palette.amber, emptyMessage = "No stock movement recorded in this range.")
+            RankedRingBars(items = movementBars, barColor = palette.amber, emptyMessage = "No stock movement recorded in this range.")
 
             HorizontalDivider(color = divColor)
             SarimSectionHeader("Sold by customer (kg)", icon = SolarIcons.Scale, accent = palette.amber)
@@ -364,7 +364,7 @@ fun OverviewTab(
               if (!hideMoney) snap.soldByCustomerKg
               else snap.soldByCustomerKg.map { it.copy(secondaryText = "${SarimFormat.formatKg(it.value)} · ${SarimFormat.formatRs(0.0, false, true)}") }
             }
-            RankedHorizontalBars(items = custKgBars, barColor = palette.amber, emptyMessage = "No customer quantities recorded in this range.")
+            RankedRingBars(items = custKgBars, barColor = palette.amber, emptyMessage = "No customer quantities recorded in this range.")
 
             HorizontalDivider(color = divColor)
             SarimSectionHeader("Who owes you", icon = SolarIcons.Payments, accent = palette.amber)
@@ -387,7 +387,7 @@ fun OverviewTab(
               if (!hideMoney) snap.owedCustomers
               else snap.owedCustomers.map { it.copy(secondaryText = SarimFormat.formatRs(it.value, true, true)) }
             }
-            RankedHorizontalBars(items = debtorBars, barColor = palette.amber, emptyMessage = "No outstanding customer balances.")
+            RankedRingBars(items = debtorBars, barColor = palette.amber, emptyMessage = "No outstanding customer balances.")
 
             HorizontalDivider(color = divColor)
             SarimSectionHeader("Top customers", icon = SolarIcons.EmojiEvents, accent = palette.green)
@@ -395,11 +395,11 @@ fun OverviewTab(
               if (!hideMoney) snap.topCustomers
               else snap.topCustomers.map { it.copy(secondaryText = SarimFormat.formatRs(it.value, false, true)) }
             }
-            RankedHorizontalBars(items = topCustBars, barColor = palette.green, emptyMessage = "No customer sales recorded in this range.")
+            RankedRingBars(items = topCustBars, barColor = palette.green, emptyMessage = "No customer sales recorded in this range.")
 
             HorizontalDivider(color = divColor)
             SarimSectionHeader("Sales by store", icon = SolarIcons.Storefront, accent = palette.green)
-            RankedHorizontalBars(snap.salesByStore, palette.green, emptyMessage = "No store sales recorded in this range.")
+            RankedRingBars(snap.salesByStore, palette.green, emptyMessage = "No store sales recorded in this range.")
 
             HorizontalDivider(color = divColor)
             SarimSectionHeader("Cash and credit sales", icon = SolarIcons.PieChart, accent = palette.green)
@@ -414,7 +414,7 @@ fun OverviewTab(
 
           OverviewPanel.PRODUCTION -> {
             SarimSectionHeader("Production (kg)", icon = SolarIcons.BarChart, accent = palette.purple)
-            ColumnBarChart(
+            RingBarChart(
               labels = snap.monthlyRows.map { it.monthLabel.take(3) },
               values = snap.monthlyRows.map { it.producedKg },
               colors = snap.monthlyRows.map { palette.purple },
@@ -441,7 +441,7 @@ fun OverviewTab(
             HorizontalDivider(color = divColor)
             SarimSectionHeader("Factory output (units)", icon = SolarIcons.Factory, accent = palette.purple)
             if (snap.factoryOutputByMonth.any { it > 0.0 }) {
-              ColumnBarChart(
+              RingBarChart(
                 labels = snap.monthlyRows.map { it.monthLabel.take(3) },
                 values = snap.factoryOutputByMonth,
                 colors = snap.monthlyRows.map { palette.purple },
@@ -452,15 +452,15 @@ fun OverviewTab(
 
             HorizontalDivider(color = divColor)
             SarimSectionHeader("Production by formula", icon = SolarIcons.Science, accent = palette.cyan)
-            RankedHorizontalBars(snap.prodByFormula + snap.prodFormulaMoves, palette.cyan, emptyMessage = "No formula production recorded.")
+            RankedRingBars(snap.prodByFormula + snap.prodFormulaMoves, palette.cyan, emptyMessage = "No formula production recorded.")
 
             HorizontalDivider(color = divColor)
             SarimSectionHeader("Production by store", icon = SolarIcons.Storefront, accent = palette.cyan)
-            RankedHorizontalBars(snap.prodByStore + snap.prodStoreMoves, palette.cyan, emptyMessage = "No store production recorded in this range.")
+            RankedRingBars(snap.prodByStore + snap.prodStoreMoves, palette.cyan, emptyMessage = "No store production recorded in this range.")
 
             HorizontalDivider(color = divColor)
             SarimSectionHeader("Factory output by formula", icon = SolarIcons.Science, accent = palette.purple)
-            RankedHorizontalBars(snap.factoryOutputByFormula, palette.purple, emptyMessage = "No factory output recorded.")
+            RankedRingBars(snap.factoryOutputByFormula, palette.purple, emptyMessage = "No factory output recorded.")
 
             HorizontalDivider(color = divColor)
             SarimSectionHeader("Formula cost per kg", icon = SolarIcons.Science, accent = palette.purple)
@@ -475,7 +475,7 @@ fun OverviewTab(
                 }
               }
               .sortedByDescending { it.value }
-            RankedHorizontalBars(fBars, palette.purple, emptyMessage = "No formula costs calculated yet.")
+            RankedRingBars(fBars, palette.purple, emptyMessage = "No formula costs calculated yet.")
           }
 
           OverviewPanel.MONEY -> {
@@ -496,7 +496,7 @@ fun OverviewTab(
               if (!hideMoney) snap.expensesByCategory
               else snap.expensesByCategory.map { it.copy(secondaryText = SarimFormat.formatRs(it.value, true, true)) }
             }
-            RankedHorizontalBars(expBars, palette.amber, emptyMessage = "No expenses recorded in this range.")
+            RankedRingBars(expBars, palette.amber, emptyMessage = "No expenses recorded in this range.")
           }
 
           OverviewPanel.STOCK -> {
@@ -505,7 +505,7 @@ fun OverviewTab(
               if (!hideMoney) snap.stockByValue
               else snap.stockByValue.map { it.copy(secondaryText = SarimFormat.formatRs(it.value, false, true)) }
             }
-            RankedHorizontalBars(stockBars, palette.purple, emptyMessage = "No raw material stock on hand.")
+            RankedRingBars(stockBars, palette.purple, emptyMessage = "No raw material stock on hand.")
 
             HorizontalDivider(color = divColor)
             val oos = state.rawMaterials.filter { !it.isDeleted && !it.name.equals("CHORA", ignoreCase = true) && it.stockKg <= 0.001 }
@@ -574,7 +574,7 @@ fun OverviewTab(
 
               HorizontalDivider(color = divColor)
               SarimSectionHeader("Profit by month", icon = SolarIcons.BarChart, accent = palette.green)
-              ColumnBarChart(
+              RingBarChart(
                 labels = pa.monthlyLabels,
                 values = pa.monthlyProfits,
                 colors = pa.monthlyProfits.map { if (it >= 0.0) palette.green else palette.red },
@@ -583,10 +583,10 @@ fun OverviewTab(
               if (pa.lossByCustomer.isNotEmpty() || pa.lossByStore.isNotEmpty()) {
                 HorizontalDivider(color = divColor)
                 SarimSectionHeader("Loss by customer", icon = SolarIcons.TrendingDown, accent = palette.red)
-                RankedHorizontalBars(items = pa.lossByCustomer, barColor = palette.red, emptyMessage = "No customer losses in this period.")
+                RankedRingBars(items = pa.lossByCustomer, barColor = palette.red, emptyMessage = "No customer losses in this period.")
                 HorizontalDivider(color = divColor)
                 SarimSectionHeader("Loss by store", icon = SolarIcons.Storefront, accent = palette.amber)
-                RankedHorizontalBars(items = pa.lossByStore, barColor = palette.amber, emptyMessage = "No store losses in this period.")
+                RankedRingBars(items = pa.lossByStore, barColor = palette.amber, emptyMessage = "No store losses in this period.")
               }
 
               if (pa.worstSales.isNotEmpty()) {
