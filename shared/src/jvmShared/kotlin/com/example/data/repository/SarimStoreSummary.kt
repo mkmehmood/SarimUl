@@ -39,6 +39,17 @@ object SarimStoreSummary {
     }
   }
 
+  /**
+   * The day a sale takes its stock from: its Supply Date (Sales tab) when set, otherwise the day it was recorded
+   * (which is today for a sale entered today). Same rule as [SarimStockCheck.snapshot], so the Sales tab's
+   * inventory tile and this overview count a sale on the same day.
+   */
+  fun saleSupplyEpoch(s: SaleTransactionEntity): Long {
+    val raw = s.supplyDate.trim()
+    if (raw.length >= 10) com.example.util.SarimFormat.parseDateInput(raw.take(10))?.let { return it }
+    return s.dateEpoch
+  }
+
   data class Stats(
     val qty: Double = 0.0,
     val value: Double = 0.0,
@@ -104,9 +115,10 @@ object SarimStoreSummary {
   ): Overview {
     val prod = production.filter { !it.isDeleted && inPeriod(it.dateEpoch, period, anchor) }
     // Same sale filter as the stock metrics: plain sales only, not rep sales / returns / transfers.
+    // A sale counts in the period of its supply date (the Sales tab's inventory day), not of the day it was entered.
     val soldRows = sales.filter {
       !it.isDeleted && it.mode == "SALE" && !it.isRepSale && !it.isRepReturn && !it.isRepTransfer &&
-        inPeriod(it.dateEpoch, period, anchor)
+        inPeriod(saleSupplyEpoch(it), period, anchor)
     }
     val moves = transfers.filter { !it.isDeleted && inPeriod(it.dateEpoch, period, anchor) }
 

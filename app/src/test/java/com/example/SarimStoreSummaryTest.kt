@@ -54,4 +54,22 @@ class SarimStoreSummaryTest {
     assertEquals(100.0, st[Period.DAY]!!.qty, 1e-9); assertEquals(150.0, st[Period.MONTH]!!.qty, 1e-9)
     assertEquals(1, SarimStoreSummary.storeDayHistory(rows, "a", ep(29)).size)
   }
+
+  @Test fun soldFollowsTheSupplyDateAndFallsBackToTheSaleDay() {
+    fun supplied(day: Int, supply: String) = SaleTransactionEntity(
+      dateEpoch = ep(day), mode = "SALE", customerId = "c1", customerName = "Ali", storeKey = "a", quantityKg = 30.0, supplyDate = supply,
+    )
+    val prod = listOf(prod("a", 100.0, 8))
+    val sales = listOf(
+      supplied(7, "2026-11-08"), // entered on the 7th, supplied from the 8th's stock
+      supplied(8, "2026-11-09"), // entered on the 8th, supplied on the 9th
+      supplied(8, ""),           // no supply date: counts on the day it was entered
+    )
+    val day8 = SarimStoreSummary.summarize(stores, prod, sales, emptyList(), Period.DAY, ep(8)).stores[0]
+    assertEquals(60.0, day8.sold, 1e-9) // supplied on the 8th + no supply date on the 8th
+    val day9 = SarimStoreSummary.summarize(stores, prod, sales, emptyList(), Period.DAY, ep(9)).stores[0]
+    assertEquals(30.0, day9.sold, 1e-9)
+    val day7 = SarimStoreSummary.summarize(stores, prod, sales, emptyList(), Period.DAY, ep(7)).stores[0]
+    assertEquals(0.0, day7.sold, 1e-9)
+  }
 }
