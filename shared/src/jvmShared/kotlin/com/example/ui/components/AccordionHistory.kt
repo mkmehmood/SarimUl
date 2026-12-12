@@ -1006,7 +1006,7 @@ private fun historyToneGlyph(tone: HistoryTone): String = when (tone) {
 /**
  * Redesigned history row: a status circle on the left, title + chip + one-line detail in the middle, the amount
  * (large, tabular) on the right and a quiet "Balance after" line underneath. A flat tone wash replaces the old
- * heavy gradients; unpaid credit keeps a lighter hatch because history rows show no status pills.
+ * hatch and dot patterns; unpaid credit now carries an explicit UNPAID chip instead of relying on the hatch.
  */
 @Composable
 fun <T> LedgerRow(rec: HistoryRecordDisplay<T>, index: Int, onClick: () -> Unit) {
@@ -1018,14 +1018,7 @@ fun <T> LedgerRow(rec: HistoryRecordDisplay<T>, index: Int, onClick: () -> Unit)
     modifier = Modifier
       .fillMaxWidth()
       .defaultMinSize(minHeight = 64.dp)
-      .historyToneBackground(
-        tone = HistoryTone.MUTED,
-        color = toneColor,
-        base = toneColor,
-        // Credit keeps its light hatch (the app shows no status pills on history rows).
-        stripeColor = if (rec.showStripe) palette.amber.copy(alpha = 0.08f) else null,
-      )
-      .background(toneColor.copy(alpha = 0.05f))
+      .background(toneColor.copy(alpha = 0.06f))
       .testTag("history_row_$index")
       .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick)
       .padding(horizontal = 12.dp, vertical = 12.dp),
@@ -1053,9 +1046,12 @@ fun <T> LedgerRow(rec: HistoryRecordDisplay<T>, index: Int, onClick: () -> Unit)
         if (rec.subtitle.isNotBlank()) {
           Text(rec.subtitle, color = palette.textMuted, fontSize = 12.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        if (rec.chipText.isNotBlank() || rec.badges.isNotEmpty()) {
+        val chipLabel = rec.chipText.ifBlank { if (rec.showStripe) "Unpaid" else "" }
+        if (chipLabel.isNotBlank() || rec.badges.isNotEmpty()) {
           Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (rec.chipText.isNotBlank()) HistoryStatusBadge(rec.chipText, rec.chipColor ?: rec.amountColor)
+            if (chipLabel.isNotBlank()) {
+              HistoryStatusBadge(chipLabel, rec.chipColor ?: if (rec.chipText.isBlank()) palette.amber else rec.amountColor)
+            }
             RecordBadgeRow(rec.badges)
           }
         }
