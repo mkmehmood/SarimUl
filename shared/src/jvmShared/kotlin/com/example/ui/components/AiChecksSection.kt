@@ -93,6 +93,7 @@ fun AiChecksSection(state: SarimUiState, viewModel: SarimViewModel) {
           val (label, tag) = when (fix) {
             AuditAutoFix.REBUILD_BALANCES -> "Recalculate customer balances" to "ai_fix_balances"
             AuditAutoFix.REPAIR_LINKS -> "Repair collection links" to "ai_fix_links"
+            AuditAutoFix.FILL_PAYMENT_DATES -> "Fill payment dates from settlements" to "ai_fix_dates"
             AuditAutoFix.NONE -> "" to ""
           }
           Box(Modifier.padding(top = 8.dp)) {

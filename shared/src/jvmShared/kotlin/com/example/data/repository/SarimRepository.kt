@@ -5255,6 +5255,26 @@ class SarimRepository(
     }
   }
 
+  /**
+   * Gives settled credit sales that lack a payment date the date of the Calculator settlement that paid them.
+   * Sales without a linked, dated settlement are left alone (the real day is unknown). Balances are untouched.
+   */
+  suspend fun fillSettledPaymentDates(): Int {
+    val now = System.currentTimeMillis()
+    val dates = dao.getAllSettlements().filter { !it.isDeleted && it.dateStr.isNotBlank() }.associate { it.id to it.dateStr }
+    var n = 0
+    dao.getAllSales()
+      .filter { !it.isDeleted && it.mode == "SALE" && it.paymentType == "CREDIT" && it.creditReceived && it.creditReceivedDate.isNullOrBlank() }
+      .forEach { s ->
+        val d = s.usedInCalcId?.let { dates[it] } ?: return@forEach
+        val u = s.copy(creditReceivedDate = d, syncPending = true, updatedAt = now)
+        dao.upsertSale(u)
+        enqueueOutboxSet(if (u.isRepSale) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES, u.id, SarimWebSchema.saleToMap(u))
+        n++
+      }
+    return n
+  }
+
   suspend fun rebuildCustomerBalances(): Int {
     val now = System.currentTimeMillis()
     val sales = dao.getAllSales()

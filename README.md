@@ -97,7 +97,7 @@ ML library, identical on Android and Desktop).
 The same local pass also covers the rest of the app (`BusinessInsightEngine`, `DataAuditEngine`, shared `AlertPlanner`); results are merged into the Overview **Checks** panel, under the existing
 Profit check and Data check: a "Business insights" list, then "More data checks" with the problems the ledger checks above do not already list
 (findings they cover are not shown twice, but still count toward the score and alerts). Findings with a safe repair get a one-tap button:
-stale customer balances run the existing balance rebuild, collection-link problems run the existing link repair. Everything else stays manual.
+stale customer balances run the existing balance rebuild, collection-link problems run the existing link repair. collection-link problems run the existing link repair, and settled credit sales missing a payment date get the date of the Calculator settlement that paid them (sales with no dated settlement are left alone, since the real day is unknown). Everything else stays manual. Stale balances are judged on the owed balance only. A "sold more than available" finding names the sales involved and says when the same store has unsold stock a day or two away, which usually means a supply date one day off.
 
 - **Business insights** compare this week with the last eight weeks (needs about a month of history): sales down or up, collections slowing,
   credit share rising, a rep selling less, production below cost or margin falling, factory cost per kg rising per formula, operating

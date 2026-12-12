@@ -74,7 +74,7 @@ enum class AuditCode {
 }
 
 /** A repair the app already knows how to run safely. NONE means the fix is manual (see [AuditFinding.fix]). */
-enum class AuditAutoFix { NONE, REBUILD_BALANCES, REPAIR_LINKS }
+enum class AuditAutoFix { NONE, REBUILD_BALANCES, REPAIR_LINKS, FILL_PAYMENT_DATES }
 
 /**
  * True for problems the Overview "Data check" already lists record by record (with its own fix dialog), so
@@ -109,9 +109,11 @@ data class AuditFinding(
   val sampleIds: List<String>,
   val fix: String,
   val customerId: String? = null,
+  /** Set when only some findings of this code can be repaired automatically (see [autoFix]). */
+  val autoFixOverride: AuditAutoFix? = null,
 ) {
   val key: String get() = "audit|${code.name}"
-  val autoFix: AuditAutoFix get() = code.autoFix
+  val autoFix: AuditAutoFix get() = autoFixOverride ?: code.autoFix
 }
 
 data class AuditReport(
@@ -233,20 +235,19 @@ object DataAuditEngine {
     // Stored totals that no longer match the rows. Screens show the live figure; this flags rows that would sync stale.
     if (input.sales.isNotEmpty()) {
       val healed = SarimLinkEngine.withLiveDebt(customers, input.sales, input.settlements)
-      val stale = customers.zip(healed).filter { (a, b) ->
-        abs(a.currentCredit - b.currentCredit) > 1.0 || abs(a.totalSaleValue - b.totalSaleValue) > 1.0 ||
-          abs(a.totalReceived - b.totalReceived) > 1.0 || abs(a.totalQuantityKg - b.totalQuantityKg) > 0.01
-      }
+      // Only the owed balance is judged: it is what the "Recalculate customer balances" repair rewrites, and what
+      // matters for money. Stored quantity / sale / received totals are display caches that the screens recompute.
+      val stale = customers.zip(healed).filter { (a, b) -> abs(a.currentCredit - b.currentCredit) > 1.0 }
       if (stale.isNotEmpty()) {
         val worst = stale.maxByOrNull { (a, b) -> abs(a.currentCredit - b.currentCredit) }!!
         val big = stale.any { (a, b) -> abs(a.currentCredit - b.currentCredit) >= 100.0 }
         out += finding(
           AuditCode.STALE_CUSTOMER_TOTALS, AlertArea.RECEIVABLES, if (big) InsightSeverity.MEDIUM else InsightSeverity.LOW,
-          "${plural(stale.size, "customer")} with out-of-date stored totals",
+          "${plural(stale.size, "customer")} with an out-of-date stored balance",
           "For example ${worst.first.name}: stored balance ${SarimFormat.formatRs(worst.first.currentCredit)}, " +
             "live ${SarimFormat.formatRs(worst.second.currentCredit)}. Screens already show the live figure.",
           stale.map { it.first.id },
-          "Open and save the customer, or run a sync, to refresh the stored totals.",
+          "Tap Recalculate customer balances to refresh the stored balances.",
           customerId = worst.first.id,
         )
       }
@@ -299,12 +300,17 @@ object DataAuditEngine {
 
     val undated = sales.filter { it.mode == "SALE" && it.paymentType == "CREDIT" && it.creditReceived && it.creditReceivedDate.isNullOrBlank() }
     if (undated.isNotEmpty()) {
+      // A date can be filled in safely only when the sale was settled by a Calculator settlement that has a date.
+      val calcDates = input.settlements.filter { !it.isDeleted && it.dateStr.isNotBlank() }.associate { it.id to it.dateStr }
+      val fillable = undated.count { it.usedInCalcId?.let(calcDates::containsKey) == true }
       out += finding(
         AuditCode.CREDIT_WITHOUT_DATE, AlertArea.RECEIVABLES, InsightSeverity.LOW,
         "${plural(undated.size, "settled credit sale")} without a payment date",
-        "Without a date the app cannot learn how long each customer takes to pay.",
+        "These are marked paid but the day the money came in was not saved, so the app cannot learn how long each customer takes to pay. " +
+          "It does not change any balance." + if (fillable > 0) " $fillable can be dated from their Calculator settlement." else "",
         undated.map { it.id },
-        "Edit the sale and add the date it was paid.",
+        if (fillable > 0) "Tap Fill payment dates for the ones with a settlement; edit the rest and add the day they paid." else "Edit the sale and add the day it was paid.",
+        autoFix = if (fillable > 0) AuditAutoFix.FILL_PAYMENT_DATES else null,
       )
     }
 
@@ -594,14 +600,48 @@ object DataAuditEngine {
     }
     if (short.isNotEmpty()) {
       val (store, day, kg) = short.maxByOrNull { -it.third }!!
+      val onDay = sales.filter {
+        it.mode == "SALE" && !it.isRepSale && !it.isRepReturn && !it.isRepTransfer && it.storeKey == store &&
+          it.supplyDate.ifBlank { it.dateStr } == day
+      }
+      // A sale supplied on a different day than it was entered is the usual cause: the stock check counts it on the supply day.
+      val shifted = onDay.filter { it.dateStr.isNotBlank() && it.supplyDate.isNotBlank() && it.dateStr != it.supplyDate }
+      val sample = (shifted.ifEmpty { onDay }).sortedByDescending { it.quantityKg }.take(3)
+      val sampleText = sample.joinToString("; ") {
+        "${it.customerName} ${SarimFormat.formatKg(it.quantityKg)} (sold ${it.dateStr.ifBlank { "?" }}" +
+          (if (it.supplyDate.isNotBlank()) ", supply ${it.supplyDate}" else "") + ")"
+      }
+      val spare = nearbySurplus(store, day, production, sales, settlements, liveTransfers)
       out += finding(
         AuditCode.STOCK_SOLD_OVER, AlertArea.STOCK, InsightSeverity.MEDIUM,
         "${plural(short.size, "store-day")} sold more than was available",
-        "Worst: $store on $day by ${SarimFormat.formatKg(-kg)}. Either production or returns are missing or a sale is on the wrong day or store.",
+        "Worst: $store on $day by ${SarimFormat.formatKg(-kg)}. Sales counted on that day: $sampleText." +
+          (spare?.let { " $store has ${SarimFormat.formatKg(it.second)} unsold on ${it.first}, so a supply date may be one day off." }
+            ?: " Either production is missing or a sale is on the wrong store.") +
+          (if (shifted.isNotEmpty()) " ${shifted.size} of them were supplied on a different day than they were sold." else ""),
         short.map { "${it.first}@${it.second}" },
-        "Check that day's production, returns and transfers.",
+        "Open the sales listed above and check their supply date and store.",
+        customerId = sample.firstOrNull()?.customerId,
       )
     }
+  }
+
+  /** The nearest day within 3 days (before or after) on which [store] ended with unsold stock, if any. */
+  private fun nearbySurplus(
+    store: String,
+    day: String,
+    production: List<ProductionEntryEntity>,
+    sales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity>,
+    transfers: List<StockTransferEntity>,
+  ): Pair<String, Double>? {
+    val base = runCatching { java.time.LocalDate.parse(day) }.getOrNull() ?: return null
+    for (d in listOf(-1L, 1L, -2L, 2L, -3L, 3L)) {
+      val other = base.plusDays(d).toString()
+      val left = SarimStockCheck.snapshot(store, other, production, sales, settlements, transfers).availableKg
+      if (left > 0.5) return other to left
+    }
+    return null
   }
 
   private fun dailyLedgerChecks(rows: List<DailyLedgerEntity>, out: MutableList<AuditFinding>) {
@@ -657,7 +697,8 @@ object DataAuditEngine {
     fix: String,
     customerId: String? = null,
     count: Int = ids.size,
-  ) = AuditFinding(code, area, severity, title, detail, count, ids.take(5), fix, customerId)
+    autoFix: AuditAutoFix? = null,
+  ) = AuditFinding(code, area, severity, title, detail, count, ids.take(5), fix, customerId, autoFix)
 
   private fun plural(n: Int, noun: String, many: String = noun + "s"): String = if (n == 1) "1 $noun" else "$n $many"
 }

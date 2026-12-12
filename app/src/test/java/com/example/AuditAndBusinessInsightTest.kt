@@ -17,6 +17,7 @@ import com.example.data.ai.InsightKind
 import com.example.data.ai.InsightSeverity
 import com.example.data.ai.NotifiedMark
 import com.example.data.ai.OutboxStat
+import com.example.data.local.CalculatorSettlementEntity
 import com.example.data.local.CustomerEntity
 import com.example.data.local.DailyLedgerEntity
 import com.example.data.local.ExpenseRecordEntity
@@ -481,5 +482,49 @@ class AuditAndBusinessInsightTest {
     assertEquals(AuditAutoFix.NONE, AuditCode.OVERPAID_CREDIT.autoFix)
     assertEquals(AuditAutoFix.NONE, AuditCode.DUPLICATE_CUSTOMER.autoFix)
     assertEquals(AuditAutoFix.NONE, AuditCode.STOCK_SOLD_OVER.autoFix)
+  }
+
+  @Test
+  fun differingCachedTotalsAloneAreNotAStaleBalance() {
+    // Balance matches the ledger (nothing owed); only the cached quantity / sale totals differ.
+    val input = AuditInput(
+      customers = listOf(customer(credit = 0.0, qty = 5.0, sale = 1.0, received = 0.0)),
+      sales = listOf(sale("s1")),
+    )
+    assertFalse(AuditCode.STALE_CUSTOMER_TOTALS in codes(input))
+  }
+
+  @Test
+  fun stockShortageNamesTheSaleAndHintsAtASupplyDateOffByOneDay() {
+    val input = AuditInput(
+      customers = listOf(customer()),
+      // Sold on the 8th out of stock made on the 7th: supplied on the 8th, nothing was produced that day.
+      sales = listOf(sale("s1", daysAgo = 2, qty = 150.0, storeKey = "s1").copy(dateStr = "2026-11-07", supplyDate = "2026-11-08")),
+      production = listOf(production("p1", daysAgo = 3, net = 200.0).copy(dateStr = "2026-11-07")),
+    )
+    val f = audit(input).findings.single { it.code == AuditCode.STOCK_SOLD_OVER }
+    assertTrue(f.detail, f.detail.contains("2026-11-07") && f.detail.contains("supply date may be one day off"))
+    assertTrue(f.detail.contains("Ali"))
+    assertEquals("c1", f.customerId)
+  }
+
+  @Test
+  fun undatedSettledCreditOnlyOffersTheFixWhenASettlementDateExists() {
+    val undated = sale("u1", paymentType = "CREDIT").copy(creditReceived = true, creditReceivedDate = null)
+    val noCalc = audit(AuditInput(customers = listOf(customer()), sales = listOf(undated)))
+    val f1 = noCalc.findings.single { it.code == AuditCode.CREDIT_WITHOUT_DATE }
+    assertEquals(AuditAutoFix.NONE, f1.autoFix)
+    assertFalse(f1.detail.contains("can be dated"))
+
+    val calc = CalculatorSettlementEntity(
+      id = "calc1", repName = "r", fromDateEpoch = now, toDateEpoch = now, dateEpoch = now, totalSoldKg = 0.0, returnedKg = 0.0,
+      expiredKg = 0.0, sharedDeductionKg = 0.0, netSoldKg = 0.0, creditSalesQty = 0.0, commissionPerUnit = 0.0, commissionPaid = 0.0,
+      recoveredCredit = 0.0, fieldExpenses = 0.0, receivedCash = 0.0, expectedCash = 0.0, status = "OK", statusDiff = 0.0,
+      grossCommission = 0.0, commissionPayable = 0.0, totalCost = 0.0, grossRevenue = 0.0, netProfit = 0.0, creditIssuedValue = 0.0,
+    ).copy(dateStr = "2026-11-09")
+    val linked = audit(AuditInput(customers = listOf(customer()), sales = listOf(undated.copy(usedInCalcId = "calc1")), settlements = listOf(calc)))
+    val f2 = linked.findings.single { it.code == AuditCode.CREDIT_WITHOUT_DATE }
+    assertEquals(AuditAutoFix.FILL_PAYMENT_DATES, f2.autoFix)
+    assertTrue(f2.detail.contains("1 can be dated"))
   }
 }

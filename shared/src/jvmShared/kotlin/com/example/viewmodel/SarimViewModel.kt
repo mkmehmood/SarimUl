@@ -2775,6 +2775,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
       val n = when (fix) {
         com.example.data.ai.AuditAutoFix.REBUILD_BALANCES -> repository.rebuildCustomerBalances()
         com.example.data.ai.AuditAutoFix.REPAIR_LINKS -> repository.repairSaleLinks()
+        com.example.data.ai.AuditAutoFix.FILL_PAYMENT_DATES -> repository.fillSettledPaymentDates()
         com.example.data.ai.AuditAutoFix.NONE -> 0
       }
       postStatus(if (n > 0) fixSyncMessage("Repaired $n record(s)") else "Nothing needed repairing")
