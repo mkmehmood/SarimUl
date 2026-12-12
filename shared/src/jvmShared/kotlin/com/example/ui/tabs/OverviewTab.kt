@@ -97,7 +97,7 @@ fun OverviewTab(
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
         Column {
-          ShimmerHeading("Overview", fontSizeSp = 24)
+          ShimmerHeading("Overview", fontSizeSp = 22)
           Text(
             "Updated ${SarimFormat.formatTime(state.lastUpdatedMillis)}",
             color = palette.textMuted,
@@ -127,7 +127,7 @@ fun OverviewTab(
       val netCash = snap.cashIn - snap.cashOut
       val netCashWave = monthly.map { it.cashIn - it.cashOut }
 
-      SarimCard(tonalAccent = palette.green) {
+      SarimCard(tonalAccent = palette.green, contentPadding = 10.dp) {
         Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
           KpiWaveTile(
             title = "Net profit",
@@ -155,7 +155,7 @@ fun OverviewTab(
         }
         HorizontalDivider(color = dividerColor)
         Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-          KpiWaveTile(
+          KpiMiniTile(
             title = "Produced (kg)",
             value = SarimFormat.formatKg(snap.producedKg),
             subLine = if (snap.returnsKg > 0.01) {
@@ -165,72 +165,64 @@ fun OverviewTab(
             },
             wave = prodWave,
             accent = palette.purple,
-            icon = SolarIcons.PrecisionManufacturing,
             modifier = Modifier.weight(1f).padding(end = 6.dp),
             testTag = "kpi_production_tile",
           )
           Box(Modifier.fillMaxHeight().width(1.dp).background(dividerColor))
-          KpiWaveTile(
+          KpiMiniTile(
             title = "Remaining (kg)",
             value = SarimFormat.formatKg(snap.remainingKg),
             subLine = "${SarimFormat.formatQty(snap.rangeInKg, 1)} in · ${SarimFormat.formatQty(snap.rangeSoldKg, 1)} sold",
             wave = emptyList(),
             accent = if (snap.remainingKg < 0.0) palette.red else palette.amber,
-            icon = SolarIcons.Inventory2,
-            modifier = Modifier.weight(1f).padding(start = 8.dp),
+            modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
             testTag = "kpi_remaining_tile",
           )
-        }
-        HorizontalDivider(color = dividerColor)
-        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-          KpiWaveTile(
+          Box(Modifier.fillMaxHeight().width(1.dp).background(dividerColor))
+          KpiMiniTile(
             title = "Net cash",
             value = SarimFormat.formatRs(netCash, privacyHidden = hideMoney),
             subLine = "In ${SarimFormat.formatRs(snap.cashIn, false, hideMoney)} · Out ${SarimFormat.formatRs(snap.cashOut, false, hideMoney)}",
             wave = netCashWave,
             accent = if (netCash < 0.0) palette.red else palette.green,
-            icon = SolarIcons.AccountBalanceWallet,
-            modifier = Modifier.weight(1f).padding(end = 6.dp),
+            modifier = Modifier.weight(1f).padding(start = 6.dp),
             testTag = "kpi_ledger_tile",
           )
-          Box(Modifier.fillMaxHeight().width(1.dp).background(dividerColor))
-          KpiWaveTile(
+        }
+        HorizontalDivider(color = dividerColor)
+        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+          KpiMiniTile(
             title = "Expenses",
             value = SarimFormat.formatRs(snap.expensesTotal, privacyHidden = hideMoney),
             subLine = "",
             wave = monthly.map { it.expenses },
             accent = palette.amber,
-            icon = SolarIcons.ReceiptLong,
-            modifier = Modifier.weight(1f).padding(start = 8.dp),
+            modifier = Modifier.weight(1f).padding(end = 6.dp),
             testTag = "kpi_expenses_tile",
           )
-        }
-        HorizontalDivider(color = dividerColor)
-        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-          KpiWaveTile(
+          Box(Modifier.fillMaxHeight().width(1.dp).background(dividerColor))
+          KpiMiniTile(
             title = "Owed to you",
             value = SarimFormat.formatRs(snap.owedToYou, privacyHidden = hideMoney),
             subLine = "${snap.unpaidSalesCount} unreceived",
             wave = emptyList(),
             accent = palette.amber,
-            icon = SolarIcons.Payments,
-            modifier = Modifier.weight(1f).padding(end = 6.dp),
+            modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
             testTag = "kpi_owed_tile",
           )
           Box(Modifier.fillMaxHeight().width(1.dp).background(dividerColor))
-          KpiWaveTile(
+          KpiMiniTile(
             title = "Stock",
             value = SarimFormat.formatRs(snap.totalStockValue, privacyHidden = hideMoney),
             subLine = "${snap.stockItemsCount} material${if (snap.stockItemsCount == 1) "" else "s"}${if (snap.outOfStockCount > 0) " · ${snap.outOfStockCount} out" else ""}",
             wave = emptyList(),
             accent = palette.purple,
-            icon = SolarIcons.Warehouse,
-            modifier = Modifier.weight(1f).padding(start = 8.dp),
+            modifier = Modifier.weight(1f).padding(start = 6.dp),
             testTag = "kpi_inventory_tile",
           )
         }
         HorizontalDivider(color = dividerColor)
-        Text("RIGHT NOW", color = palette.textMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+        Text("RIGHT NOW", color = palette.textMuted, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
         Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
           RightNowPill("Production", SarimFormat.formatKg(snap.todayProducedKg), palette.purple, Modifier.weight(1f))
           Box(Modifier.fillMaxHeight().width(1.dp).background(dividerColor))
@@ -250,7 +242,7 @@ fun OverviewTab(
         modifier = Modifier
           .fillMaxWidth()
           .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         OverviewPanel.entries.forEach { panel ->
           val active = state.prefs.activeOverviewPanel == panel
@@ -266,25 +258,25 @@ fun OverviewTab(
             shape = RoundedCornerShape(50),
             color = if (active) lerp(scheme.surfaceContainerHigh, palette.green, 0.22f) else scheme.surfaceContainer,
             modifier = Modifier
-              .defaultMinSize(minHeight = 48.dp)
+              .defaultMinSize(minHeight = 40.dp)
               .clip(RoundedCornerShape(50))
               .clickable { viewModel.setOverviewPanel(panel) },
           ) {
             Row(
-              modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
               Icon(
                 imageVector = panelIcon,
                 contentDescription = null,
                 tint = if (active) palette.green else palette.textMuted,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(15.dp),
               )
               Text(
                 panel.label,
                 color = if (active) palette.green else palette.textPrimary,
-                fontSize = 13.sp,
+                fontSize = 12.5.sp,
                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
               )
               val aiExtra = if (state.isAdmin) state.auditReport?.additional.orEmpty() else emptyList()
@@ -1207,5 +1199,65 @@ private fun RightNowPill(label: String, value: String, color: Color, modifier: M
   ) {
     Text(label, color = palette.textMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Text(value, color = color, style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+  }
+}
+
+/**
+ * Compact KPI cell for the three-across rows of the Overview card: label, one figure, one short note. Month-on-month
+ * movement (from the same monthly series the big tiles use) is shown as a coloured arrow and percentage, no badge.
+ */
+@Composable
+private fun KpiMiniTile(
+  title: String,
+  value: String,
+  subLine: String,
+  wave: List<Double>,
+  accent: Color,
+  modifier: Modifier = Modifier,
+  testTag: String? = null,
+) {
+  val palette = LocalSarimPalette.current
+  val deltaPct = if (wave.size >= 2 && abs(wave[wave.size - 2]) > 0.01) {
+    val prev = wave[wave.size - 2]
+    ((wave.last() - prev) / abs(prev)) * 100.0
+  } else 0.0
+  Column(
+    modifier = modifier
+      .padding(vertical = 4.dp)
+      .let { m -> if (testTag != null) m.testTag(testTag) else m },
+    verticalArrangement = Arrangement.spacedBy(2.dp),
+  ) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+      Box(Modifier.width(3.dp).height(10.dp).clip(RoundedCornerShape(50)).background(accent))
+      Text(
+        title,
+        color = palette.textMuted,
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f, fill = false),
+      )
+      if (deltaPct != 0.0) {
+        val up = deltaPct >= 0
+        Text(
+          (if (up) "▲" else "▼") + abs(deltaPct).toInt() + "%",
+          color = if (up) palette.green else palette.red,
+          fontSize = 9.sp,
+          fontWeight = FontWeight.Bold,
+          maxLines = 1,
+        )
+      }
+    }
+    Text(
+      value,
+      color = palette.textPrimary,
+      style = TabularNumberStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.ExtraBold),
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+    if (subLine.isNotBlank()) {
+      Text(subLine, color = palette.textMuted, fontSize = 9.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 12.sp)
+    }
   }
 }
