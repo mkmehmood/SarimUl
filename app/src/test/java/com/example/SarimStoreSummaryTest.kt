@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.data.local.CalculatorSettlementEntity
 import com.example.data.local.ProductionEntryEntity
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.local.StockTransferEntity
@@ -79,5 +80,26 @@ class SarimStoreSummaryTest {
     )
     assertEquals(10.0, SarimStoreSummary.summarize(stores, emptyList(), listOf(s), emptyList(), Period.DAY, ep(8)).stores[0].sold, 1e-9)
     assertEquals(0.0, SarimStoreSummary.summarize(stores, emptyList(), listOf(s), emptyList(), Period.DAY, ep(9)).stores[0].sold, 1e-9)
+  }
+
+  @Test fun calculatorReturnsOverrideTheReturnEntriesLikeWeb() {
+    fun calc(returned: Double, merged: Boolean = false, store: String = "") = CalculatorSettlementEntity(
+      repName = "r1", fromDateEpoch = ep(29), toDateEpoch = ep(29), dateEpoch = ep(29), totalSoldKg = 0.0, returnedKg = returned,
+      expiredKg = 0.0, sharedDeductionKg = 0.0, netSoldKg = 0.0, returnStoreKey = store, creditSalesQty = 0.0, commissionPerUnit = 0.0,
+      commissionPaid = 0.0, recoveredCredit = 0.0, fieldExpenses = 0.0, receivedCash = 0.0, expectedCash = 0.0, status = "OK", statusDiff = 0.0,
+      grossCommission = 0.0, commissionPayable = 0.0, totalCost = 0.0, grossRevenue = 0.0, netProfit = 0.0, creditIssuedValue = 0.0,
+      isMerged = merged,
+    )
+    val ret = prod("a", 20.0, 29, isReturn = true).copy(returnedBy = "r1")
+    val other = prod("a", 5.0, 29, isReturn = true).copy(returnedBy = "someone-else")
+    // Entries total 25 kg, but the settlement's own return entry for rep r1 is 20 kg: Calculator figure wins.
+    val a = SarimStoreSummary.summarize(stores, listOf(ret, other), emptyList(), emptyList(), Period.DAY, ep(29), listOf(calc(20.0))).stores[0]
+    assertEquals(20.0, a.returns, 1e-9)
+    // No settlement: plain sum of return entries.
+    assertEquals(25.0, SarimStoreSummary.summarize(stores, listOf(ret, other), emptyList(), emptyList(), Period.DAY, ep(29)).stores[0].returns, 1e-9)
+    // Merged settlement counts for its recorded return store only.
+    val m = SarimStoreSummary.summarize(stores, listOf(ret), emptyList(), emptyList(), Period.DAY, ep(29), listOf(calc(12.0, merged = true, store = "b")))
+    assertEquals(20.0, m.stores[0].returns, 1e-9)
+    assertEquals(12.0, m.stores[1].returns, 1e-9)
   }
 }

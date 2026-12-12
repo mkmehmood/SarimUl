@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import com.example.data.local.CalculatorSettlementEntity
 import com.example.data.local.ProductionEntryEntity
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.local.StockTransferEntity
@@ -114,6 +115,7 @@ object SarimStoreSummary {
     transfers: List<StockTransferEntity>,
     period: Period,
     anchor: Long,
+    settlements: List<CalculatorSettlementEntity> = emptyList(),
   ): Overview {
     val prod = production.filter { !it.isDeleted && inPeriod(it.dateEpoch, period, anchor) }
     // Same sale filter as the stock metrics: plain sales only, not rep sales / returns / transfers.
@@ -138,10 +140,24 @@ object SarimStoreSummary {
       // Stock moved between stores counts as production in / out, as web does for transfer records.
       val transferNet = moves.filter { it.toStoreKey == key }.sumOf { it.quantityKg } -
         moves.filter { it.fromStoreKey == key }.sumOf { it.quantityKg }
+      // Web: when the Calculator-tab settlements in the period report a different returned total for this store
+      // than the return entries, the Calculator figure wins. A settlement that was merged at year close has no
+      // per-store split here, so it counts toward its recorded return store.
+      var calcReturns = 0.0
+      settlements.filter { !it.isDeleted && it.returnedKg > 0.0 && inPeriod(it.dateEpoch, period, anchor) }.forEach { h ->
+        calcReturns += if (h.isMerged) {
+          if (h.returnStoreKey == key) h.returnedKg else 0.0
+        } else {
+          production.filter {
+            !it.isDeleted && it.isReturn && it.returnedBy == h.repName && it.storeKey == key && it.dateStr == h.dateStr
+          }.sumOf { it.netWeightKg }
+        }
+      }
+      val returned = back.sumOf { it.netWeightKg }.let { if (calcReturns > 0.0 && kotlin.math.abs(it - calcReturns) > 0.01) calcReturns else it }
       StoreSummary(
         storeKey = key, name = name,
         production = made.sumOf { it.netWeightKg } + transferNet,
-        returns = back.sumOf { it.netWeightKg },
+        returns = returned,
         sold = sold,
         value = made.sumOf { it.totalValue },
         cost = made.sumOf { it.totalFormulaCost },

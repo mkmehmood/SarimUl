@@ -134,11 +134,12 @@ fun ProductionTab(
   val unitsAvailable = linkedFormula?.unitsAvailable ?: 0.0
   val insufficientUnits = unitsNum > unitsAvailable + unitCredit + 1e-9
 
-  val overview = remember(activeStores, state.productionEntries, state.sales, state.stockTransfers, combinedPeriod, selectedDate, state.isAdmin, topView) {
+  val overview = remember(activeStores, state.productionEntries, state.sales, state.stockTransfers, state.settlements, combinedPeriod, selectedDate, state.isAdmin, topView) {
     if (state.isAdmin && topView == ProdTopView.COMBINED) {
       SarimStoreSummary.summarize(
         activeStores.map { it.storeKey to it.name },
         state.productionEntries, state.sales, state.stockTransfers, combinedPeriod, selectedDate,
+        state.settlements,
       )
     } else null
   }
