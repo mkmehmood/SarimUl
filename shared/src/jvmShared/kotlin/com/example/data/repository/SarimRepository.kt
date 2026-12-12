@@ -1537,7 +1537,8 @@ class SarimRepository(
     }
     val nextHistoryJson = if (existing == null) "[]" else {
       val changes = formulaEditChanges(existing, cleanName.uppercase(), additionalCost, costFactor, ingredients)
-      if (changes.isEmpty()) existing.editHistoryJson else {
+      // Ingredient lines are always recorded (changed or not) so each entry shows the full recipe; only a real change adds an entry.
+      if (changes.none { it.from != it.to }) existing.editHistoryJson else {
         val history = JsonCodecs.decodeEditHistory(existing.editHistoryJson).toMutableList()
         history.add(0, EditHistoryEntry(now, "Edited formula ${cleanName.uppercase()}", by = actor, changes = changes))
         JsonCodecs.encodeEditHistory(history.take(100))
@@ -1557,7 +1558,10 @@ class SarimRepository(
     touchTimestampKey("formulas_timestamp", SarimWebSchema.COL_FORMULAS, now)
   }
 
-  /** What changed between the stored formula and the values being saved (name, costs, and each ingredient line). */
+  /**
+   * The edit-history lines for one formula save: name / cost / factor only when they changed, plus EVERY ingredient
+   * line of the saved recipe (unchanged ones have the same from and to), followed by ingredients that were removed.
+   */
   private fun formulaEditChanges(
     existing: FormulaEntity,
     newName: String,
@@ -1570,25 +1574,24 @@ class SarimRepository(
     fun key(i: FormulaIngredient) = "${i.refType}:${i.refId}"
     val oldBy = oldIngs.associateBy { key(it) }
     val newBy = ingredients.associateBy { key(it) }
-    val ingredientDiffs = mutableListOf<QuadrupleDiff>()
-    (oldIngs.map { key(it) } + ingredients.map { key(it) }).distinct().forEach { k ->
-      val o = oldBy[k]
-      val n = newBy[k]
-      val label = (n ?: o)!!.refName.ifBlank { "Ingredient" }
-      ingredientDiffs += QuadrupleDiff(
-        "ingredient:$k",
-        label,
-        o?.let { "${num(it.qtyKg)} kg" } ?: "",
-        n?.let { "${num(it.qtyKg)} kg" } ?: "Removed",
-      )
-    }
-    return SarimLinkEngine.buildEditDiffs(
+    val core = SarimLinkEngine.buildEditDiffs(
       listOf(
         QuadrupleDiff("name", "Name", existing.name, newName),
         QuadrupleDiff("additionalCost", "Additional cost / unit", num(existing.additionalCostPerUnit), num(additionalCost)),
         QuadrupleDiff("factor", "Cost factor", num(existing.costAdjustmentFactor), num(costFactor)),
-      ) + ingredientDiffs
+      )
     )
+    val lines = (ingredients.map { key(it) } + oldIngs.map { key(it) }).distinct().map { k ->
+      val o = oldBy[k]
+      val n = newBy[k]
+      com.example.data.model.EditHistoryChange(
+        fieldKey = "ingredient:$k",
+        label = (n ?: o)!!.refName.ifBlank { "Ingredient" },
+        from = o?.let { "${num(it.qtyKg)} kg" } ?: "—",
+        to = n?.let { "${num(it.qtyKg)} kg" } ?: "Removed",
+      )
+    }
+    return core + lines
   }
 
   suspend fun deleteFormulaEditHistoryEntry(formulaId: String, index: Int, expected: EditHistoryEntry? = null): Boolean {

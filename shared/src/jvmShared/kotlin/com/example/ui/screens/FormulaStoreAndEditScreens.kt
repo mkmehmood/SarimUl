@@ -535,7 +535,7 @@ fun FormulaEditScreen(
 
     if (existing != null) {
       val history = remember(existing.editHistoryJson) { JsonCodecs.decodeEditHistory(existing.editHistoryJson) }
-      EditHistoryCard(
+      FormulaEditHistorySection(
         entries = history,
         createdAt = existing.createdAt,
         onDeleteEntry = { idx, entry -> viewModel.deleteFormulaEditHistoryEntry(existing.id, idx, entry) },
