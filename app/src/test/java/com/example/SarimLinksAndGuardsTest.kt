@@ -839,7 +839,7 @@ class SarimLinksAndGuardsTest {
     repo.saveRawMaterialPurchase("Flour", now, "kg", 50.0, 10.0, 500.0, "NONE", null, "", "")
     repo.saveRawMaterialPurchase("Salt", now, "kg", 50.0, 10.0, 500.0, "NONE", null, "", "")
     repo.saveRawMaterialPurchase("Oil", now, "kg", 50.0, 10.0, 500.0, "NONE", null, "", "")
-    fun ing(name: String, qty: Double) = dao.getAllRawMaterials().first { it.name == name && !it.isDeleted }
+    suspend fun ing(name: String, qty: Double) = dao.getAllRawMaterials().first { it.name == name && !it.isDeleted }
       .let { FormulaIngredient(refType = "MATERIAL", refId = it.id, refName = it.name, qtyKg = qty) }
     repo.saveFormula(null, "Full Hist", 0.0, 1.0, listOf(ing("Flour", 10.0), ing("Salt", 5.0), ing("Oil", 2.0)))
     val created = dao.getAllFormulas().first { it.name == "FULL HIST" && !it.isDeleted }

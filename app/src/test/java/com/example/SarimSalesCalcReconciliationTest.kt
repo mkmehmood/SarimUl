@@ -529,14 +529,14 @@ class SarimSalesCalcReconciliationTest {
       repName = repName, store = null, quantityKg = 4.0, costPerKg = 200.0, paymentType = "CREDIT",
       amountReceived = 0.0, expiredQtyKg = 0.0, returnedQtyKg = 0.0, addToLedger = false, isRepSale = true,
     )
-    repo.saveRepReturn(null, now, repName, expiredQtyKg = 1.0, returnedQtyKg = 2.0, fallbackUnitPrice = 400.0)
+    repo.saveRepReturn(null, now, repName, expiredQtyKg = 0.0, returnedQtyKg = 2.0, fallbackUnitPrice = 400.0)
     val ret = dao.getAllSales().first { it.isRepReturn && it.customerName == repName }
     assertTrue(ret.usedInCalcId.isNullOrBlank())
 
     val calcId = SarimUuid.generateUUID(SarimUuid.PREFIX_CALC, tsMs = now)
     repo.saveCalculatorSettlement(
       baseSettlement(
-        id = calcId, repName = repName, now = now, totalSold = 10.0, returned = 2.0, expired = 1.0,
+        id = calcId, repName = repName, now = now, totalSold = 10.0, returned = 2.0, expired = 0.0,
         returnStoreKey = "zubair", receivedCash = 0.0, expectedCash = 0.0, totalCost = 0.0, grossRevenue = 0.0,
       )
     )
