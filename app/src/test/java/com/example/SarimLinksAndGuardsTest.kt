@@ -834,6 +834,27 @@ class SarimLinksAndGuardsTest {
   }
 
   @Test
+  fun formulaEditHistory_listsEveryIngredientIncludingUnchangedAndRemovedOnes() = runBlocking {
+    val now = System.currentTimeMillis()
+    repo.saveRawMaterialPurchase("Flour", now, "kg", 50.0, 10.0, 500.0, "NONE", null, "", "")
+    repo.saveRawMaterialPurchase("Salt", now, "kg", 50.0, 10.0, 500.0, "NONE", null, "", "")
+    repo.saveRawMaterialPurchase("Oil", now, "kg", 50.0, 10.0, 500.0, "NONE", null, "", "")
+    fun ing(name: String, qty: Double) = dao.getAllRawMaterials().first { it.name == name && !it.isDeleted }
+      .let { FormulaIngredient(refType = "MATERIAL", refId = it.id, refName = it.name, qtyKg = qty) }
+    repo.saveFormula(null, "Full Hist", 0.0, 1.0, listOf(ing("Flour", 10.0), ing("Salt", 5.0), ing("Oil", 2.0)))
+    val created = dao.getAllFormulas().first { it.name == "FULL HIST" && !it.isDeleted }
+
+    // Flour changes, Salt stays, Oil is removed.
+    repo.saveFormula(created.id, "Full Hist", 0.0, 1.0, listOf(ing("Flour", 12.0), ing("Salt", 5.0)))
+    val entry = JsonCodecs.decodeEditHistory(dao.getAllFormulas().first { it.id == created.id }.editHistoryJson).single()
+    val byLabel = entry.changes.filter { it.fieldKey.startsWith("ingredient:") }.associateBy { it.label }
+    assertEquals(setOf("Flour", "Salt", "Oil"), byLabel.keys)
+    assertEquals("10 kg" to "12 kg", byLabel.getValue("Flour").let { it.from to it.to })
+    assertEquals("5 kg" to "5 kg", byLabel.getValue("Salt").let { it.from to it.to })
+    assertEquals("2 kg" to "Removed", byLabel.getValue("Oil").let { it.from to it.to })
+  }
+
+  @Test
   fun formulaEdits_areRecordedInEditHistoryAndEntriesCanBeDeleted() = runBlocking {
     val now = System.currentTimeMillis()
     repo.saveRawMaterialPurchase("Sugar", now, "kg", 50.0, 10.0, 500.0, "NONE", null, "", "")
