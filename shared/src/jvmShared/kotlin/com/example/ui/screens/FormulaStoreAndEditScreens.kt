@@ -533,6 +533,15 @@ fun FormulaEditScreen(
       SummaryLine("Cost per kg (Sales/Calc)", SarimFormat.formatRs(liveSummary.salesCalcCost, privacyHidden = state.hideMoneyFigures))
     }
 
+    if (existing != null) {
+      val history = remember(existing.editHistoryJson) { JsonCodecs.decodeEditHistory(existing.editHistoryJson) }
+      EditHistoryCard(
+        entries = history,
+        createdAt = existing.createdAt,
+        onDeleteEntry = { idx, entry -> viewModel.deleteFormulaEditHistoryEntry(existing.id, idx, entry) },
+      )
+    }
+
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
       if (existing != null) {
         SarimDangerButton(
@@ -634,7 +643,7 @@ viewModel.launchSafely(
             successMessage = "Formula saved",
             onSuccess = { viewModel.closeStandalone() },
           ) {
-            viewModel.repository.saveFormula(existing?.id, clean, addCostVal, factorVal, validRows)
+            viewModel.repository.saveFormula(existing?.id, clean, addCostVal, factorVal, validRows, actor = state.signedInDisplayName.ifBlank { "Admin" })
           }
 }
         },

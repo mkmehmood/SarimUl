@@ -407,6 +407,7 @@ object SarimWebPullMappers {
         syncPending = false,
         createdAt = existing?.createdAt ?: ts,
         updatedAt = ts,
+        editHistoryJson = if (m.containsKey("editHistory")) SarimWebSchema.mapEditHistoryFromWeb(m["editHistory"]) else (existing?.editHistoryJson ?: "[]"),
       )
       val savedCalcsRaw = m["savedCalcs"] as? List<*> ?: emptyList<Any>()
       savedCalcsRaw.forEach { scRaw ->

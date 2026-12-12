@@ -2899,6 +2899,12 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
   }
 
+  fun deleteFormulaEditHistoryEntry(formulaId: String, index: Int, expected: EditHistoryEntry? = null) {
+    launchSafely(errorTitle = "Delete History Entry Failed", successMessage = "Edit history entry removed") {
+      repository.deleteFormulaEditHistoryEntry(formulaId, index, expected)
+    }
+  }
+
   fun deletePaymentEntityEditHistoryEntry(entityId: String, index: Int, expected: EditHistoryEntry? = null) {
     launchSafely(errorTitle = "Delete History Entry Failed", successMessage = "Edit history entry removed") {
       repository.deletePaymentEntityEditHistoryEntry(entityId, index, expected)

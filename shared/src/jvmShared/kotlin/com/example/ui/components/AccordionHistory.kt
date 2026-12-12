@@ -827,109 +827,73 @@ fun SarimRecordBottomSheet(
         .fillMaxWidth()
         .heightIn(max = maxSheetHeight)
         .clip(sheetShape)
-        .background(Brush.verticalGradient(listOf(palette.surfaceElevated, palette.surface)))
-        .historyToneBackground(resolved, toneColor, palette.textPrimary)
-        .border(BorderStroke(1.dp, borderLine), sheetShape),
+        .background(palette.surface)
+        .border(BorderStroke(0.5.dp, palette.border), sheetShape),
     ) {
-      // Top tonal grab handle
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(top = 10.dp, bottom = 10.dp),
-        contentAlignment = Alignment.Center,
-      ) {
-        Box(
-          modifier = Modifier
-            .width(44.dp)
-            .height(4.5.dp)
-            .clip(RoundedCornerShape(50))
-            .background(lerp(scheme.outlineVariant, toneColor, 0.45f)),
-        )
+      Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(36.dp).height(4.dp).clip(RoundedCornerShape(50)).background(palette.border))
       }
 
-      // Glass header: gradient tone glyph + title/subtitle + tabular hero amount
+      // Compact header: status icon, party + kind/date, amount on one row.
       Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 20.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         Box(
-          modifier = Modifier
-            .size(42.dp)
-            .clip(RoundedCornerShape(13.dp))
-            .background(Brush.linearGradient(listOf(g1, g2))),
+          modifier = Modifier.size(40.dp).clip(CircleShape).background(toneColor.copy(alpha = 0.18f)),
           contentAlignment = Alignment.Center,
         ) {
-          Icon(
-            imageVector = sheetToneIcon(resolved),
-            contentDescription = null,
-            tint = contrastInkOn(lerp(g1, g2, 0.5f)),
-            modifier = Modifier.size(22.dp),
-          )
+          Icon(sheetToneIcon(resolved), contentDescription = null, tint = toneColor, modifier = Modifier.size(20.dp))
         }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          Text(
-            text = title,
-            color = palette.textPrimary,
-            fontSize = 18.5.sp,
-            lineHeight = 23.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-          )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+          Text(title, color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
           if (subtitle.isNotBlank()) {
-            Text(
-              text = subtitle,
-              color = palette.textMuted,
-              fontSize = 12.5.sp,
-              maxLines = 2,
-              overflow = TextOverflow.Ellipsis,
-            )
+            Text(subtitle, color = palette.textMuted, fontSize = 12.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
           }
         }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          Text(
-            text = amountText,
-            color = amountColor,
-            style = TabularNumberStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold),
-            maxLines = 1,
-          )
-          if (badgeText.isNotBlank()) {
-            HistoryStatusBadge(badgeText, badgeColor ?: amountColor)
-          }
-        }
+        Text(
+          amountText,
+          color = amountColor,
+          style = TabularNumberStyle.copy(fontSize = 22.sp, fontWeight = FontWeight.ExtraBold),
+          maxLines = 1,
+        )
+      }
+      // Plain status line (no pill) under the header.
+      if (badgeText.isNotBlank()) {
+        Text(
+          badgeText,
+          color = badgeColor ?: amountColor,
+          fontSize = 12.5.sp,
+          fontWeight = FontWeight.Medium,
+          modifier = Modifier.padding(start = 68.dp, end = 16.dp, top = 6.dp),
+        )
       }
 
-      // Scrollable body
       Column(
         modifier = Modifier
           .weight(1f, fill = false)
           .verticalScroll(rememberScrollState())
-          .padding(
-            start = 20.dp,
-            end = 20.dp,
-            top = 16.dp,
-            bottom = if (hasActions) 16.dp else 20.dp,
-          ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+          .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = if (hasActions) 12.dp else 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        if (metrics.isNotEmpty()) {
-          Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = lerp(scheme.surfaceContainerHigh, toneColor, if (palette.isDark) 0.06f else 0.04f),
-            border = BorderStroke(1.dp, palette.textPrimary.copy(alpha = 0.10f)),
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
-              metrics.forEachIndexed { idx, (label, value) ->
-                HistoryKeyValueRow(label, value, showDivider = idx > 0)
+        // Two-column tiles; a lone last tile spans the full width.
+        metrics.chunked(2).forEach { pair ->
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            pair.forEach { (label, value) ->
+              Column(
+                modifier = Modifier
+                  .weight(1f)
+                  .clip(RoundedCornerShape(12.dp))
+                  .background(palette.surfaceElevated)
+                  .padding(horizontal = 11.dp, vertical = 8.dp),
+              ) {
+                Text(label, color = palette.textMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(value, color = palette.textPrimary, style = TabularNumberStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
               }
             }
           }
         }
-
         if (extraContent != null) {
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             extraContent()
@@ -937,55 +901,45 @@ fun SarimRecordBottomSheet(
         }
       }
 
-      // Pinned frosted footer action dock (or safe navigation-bar clearance)
       if (hasActions) {
-        Column(
+        Row(
           modifier = Modifier
             .fillMaxWidth()
-            .background(palette.textPrimary.copy(alpha = 0.055f))
-            .drawBehind {
-              drawLine(
-                color = palette.textPrimary.copy(alpha = 0.10f),
-                start = Offset(0f, 0f),
-                end = Offset(size.width, 0f),
-                strokeWidth = 1.dp.toPx(),
-              )
-            }
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
         ) {
-          val hasExtra = onExtraAction != null && extraActionLabel != null
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            if (onDelete != null) {
-              HistorySheetButton(
-                text = deleteLabel,
-                kind = SheetButtonKind.DANGER,
-                icon = deleteIcon,
-                onClick = { onDismiss(); onDelete() },
-                modifier = Modifier.weight(1f),
-              )
+          if (onDelete != null) {
+            Box(
+              modifier = Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .border(BorderStroke(0.5.dp, palette.border), RoundedCornerShape(14.dp))
+                .testTag("danger_button")
+                .clickable { onDismiss(); onDelete() },
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(deleteIcon ?: SolarIcons.DeleteOutline, contentDescription = deleteLabel, tint = palette.red, modifier = Modifier.size(20.dp))
             }
-            if (hasExtra) {
-              HistorySheetButton(
-                text = extraActionLabel!!,
-                kind = SheetButtonKind.SECONDARY,
-                icon = extraActionIcon,
-                onClick = { onDismiss(); onExtraAction!!() },
-                modifier = Modifier.weight(1.4f).testTag("sheet_extra_action_btn"),
-              )
-            }
-            if (onEdit != null) {
-              HistorySheetButton(
-                text = editLabel,
-                kind = SheetButtonKind.PRIMARY,
-                icon = editIcon,
-                onClick = { onDismiss(); onEdit() },
-                modifier = Modifier.weight(3f),
-              )
-            }
+          }
+          if (onExtraAction != null && extraActionLabel != null) {
+            HistorySheetButton(
+              text = extraActionLabel,
+              kind = SheetButtonKind.SECONDARY,
+              icon = extraActionIcon,
+              onClick = { onDismiss(); onExtraAction() },
+              modifier = Modifier.weight(1f).testTag("sheet_extra_action_btn"),
+            )
+          }
+          if (onEdit != null) {
+            HistorySheetButton(
+              text = editLabel,
+              kind = SheetButtonKind.PRIMARY,
+              icon = editIcon,
+              onClick = { onDismiss(); onEdit() },
+              modifier = Modifier.weight(1.4f),
+            )
           }
         }
       } else {

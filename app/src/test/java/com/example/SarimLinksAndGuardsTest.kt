@@ -832,4 +832,29 @@ class SarimLinksAndGuardsTest {
     assertEquals(1250.0, snapNow().supplierPayables, 0.01)
     assertEquals(1250.0, dao.getAllPaymentEntities().first { it.id == vendor.id }.currentBalance, 0.01)
   }
+
+  @Test
+  fun formulaEdits_areRecordedInEditHistoryAndEntriesCanBeDeleted() = runBlocking {
+    val now = System.currentTimeMillis()
+    repo.saveRawMaterialPurchase("Sugar", now, "kg", 50.0, 10.0, 500.0, "NONE", null, "", "")
+    val mat = dao.getAllRawMaterials().first { it.name == "Sugar" && !it.isDeleted }
+    val ing = FormulaIngredient(refType = "MATERIAL", refId = mat.id, refName = mat.name, qtyKg = 10.0)
+    repo.saveFormula(null, "Hist F", 100.0, 1.0, listOf(ing))
+    val created = dao.getAllFormulas().first { it.name == "HIST F" && !it.isDeleted }
+    assertTrue(JsonCodecs.decodeEditHistory(created.editHistoryJson).isEmpty())
+
+    repo.saveFormula(created.id, "Hist F", 100.0, 1.0, listOf(ing)) // nothing changed
+    assertTrue(JsonCodecs.decodeEditHistory(dao.getAllFormulas().first { it.id == created.id }.editHistoryJson).isEmpty())
+
+    repo.saveFormula(created.id, "Hist F", 150.0, 1.0, listOf(ing.copy(qtyKg = 12.0)), actor = "Ali")
+    val edited = dao.getAllFormulas().first { it.id == created.id }
+    val history = JsonCodecs.decodeEditHistory(edited.editHistoryJson)
+    assertEquals(1, history.size)
+    assertEquals("Ali", history[0].by)
+    assertTrue(history[0].changes.any { it.fieldKey == "additionalCost" && it.from == "100" && it.to == "150" })
+    assertTrue(history[0].changes.any { it.fieldKey.startsWith("ingredient:") && it.from == "10 kg" && it.to == "12 kg" })
+
+    repo.deleteFormulaEditHistoryEntry(created.id, 0, history[0])
+    assertTrue(JsonCodecs.decodeEditHistory(dao.getAllFormulas().first { it.id == created.id }.editHistoryJson).isEmpty())
+  }
 }

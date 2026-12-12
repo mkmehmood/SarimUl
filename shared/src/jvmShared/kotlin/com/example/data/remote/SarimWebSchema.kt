@@ -1348,6 +1348,7 @@ object SarimWebSchema {
         "additionalCost" to f.additionalCostPerUnit,
         "factor" to f.costAdjustmentFactor,
         "ingredients" to ings,
+        "editHistory" to editHistoryToMaps(f.editHistoryJson),
         "savedCalcs" to calcs,
       )
     }

@@ -1508,6 +1508,7 @@ class SarimRepository(
     additionalCost: Double,
     costFactor: Double,
     ingredients: List<FormulaIngredient>,
+    actor: String = "Admin",
   ) {
     val now = System.currentTimeMillis()
     val liveFormulas = dao.getAllFormulas().filter { !it.isDeleted }.associateBy { it.id }
@@ -1534,17 +1535,71 @@ class SarimRepository(
         throw IllegalStateException("Cannot link ${link.refName}: it already uses this formula, which would create a loop.")
       }
     }
+    val nextHistoryJson = if (existing == null) "[]" else {
+      val changes = formulaEditChanges(existing, cleanName.uppercase(), additionalCost, costFactor, ingredients)
+      if (changes.isEmpty()) existing.editHistoryJson else {
+        val history = JsonCodecs.decodeEditHistory(existing.editHistoryJson).toMutableList()
+        history.add(0, EditHistoryEntry(now, "Edited formula ${cleanName.uppercase()}", by = actor, changes = changes))
+        JsonCodecs.encodeEditHistory(history.take(100))
+      }
+    }
     dao.upsertFormula(
       (existing ?: FormulaEntity(name = cleanName)).copy(
         name = cleanName.uppercase(),
         additionalCostPerUnit = additionalCost,
         costAdjustmentFactor = costFactor,
         ingredientsJson = JsonCodecs.encodeIngredients(ingredients),
+        editHistoryJson = nextHistoryJson,
         syncPending = true,
         updatedAt = now,
       )
     )
     touchTimestampKey("formulas_timestamp", SarimWebSchema.COL_FORMULAS, now)
+  }
+
+  /** What changed between the stored formula and the values being saved (name, costs, and each ingredient line). */
+  private fun formulaEditChanges(
+    existing: FormulaEntity,
+    newName: String,
+    additionalCost: Double,
+    costFactor: Double,
+    ingredients: List<FormulaIngredient>,
+  ): List<com.example.data.model.EditHistoryChange> {
+    fun num(v: Double) = if (v % 1.0 == 0.0) v.toLong().toString() else v.toString()
+    val oldIngs = JsonCodecs.decodeIngredients(existing.ingredientsJson)
+    fun key(i: FormulaIngredient) = "${i.refType}:${i.refId}"
+    val oldBy = oldIngs.associateBy { key(it) }
+    val newBy = ingredients.associateBy { key(it) }
+    val ingredientDiffs = mutableListOf<QuadrupleDiff>()
+    (oldIngs.map { key(it) } + ingredients.map { key(it) }).distinct().forEach { k ->
+      val o = oldBy[k]
+      val n = newBy[k]
+      val label = (n ?: o)!!.refName.ifBlank { "Ingredient" }
+      ingredientDiffs += QuadrupleDiff(
+        "ingredient:$k",
+        label,
+        o?.let { "${num(it.qtyKg)} kg" } ?: "",
+        n?.let { "${num(it.qtyKg)} kg" } ?: "Removed",
+      )
+    }
+    return SarimLinkEngine.buildEditDiffs(
+      listOf(
+        QuadrupleDiff("name", "Name", existing.name, newName),
+        QuadrupleDiff("additionalCost", "Additional cost / unit", num(existing.additionalCostPerUnit), num(additionalCost)),
+        QuadrupleDiff("factor", "Cost factor", num(existing.costAdjustmentFactor), num(costFactor)),
+      ) + ingredientDiffs
+    )
+  }
+
+  suspend fun deleteFormulaEditHistoryEntry(formulaId: String, index: Int, expected: EditHistoryEntry? = null): Boolean {
+    val now = System.currentTimeMillis()
+    val existing = dao.getAllFormulas().firstOrNull { it.id == formulaId && !it.isDeleted }
+      ?: throw IllegalStateException("This formula no longer exists.")
+    val history = JsonCodecs.decodeEditHistory(existing.editHistoryJson).toMutableList()
+    history.removeAt(resolveHistoryIndex(history, index, expected))
+    dao.upsertFormula(existing.copy(editHistoryJson = JsonCodecs.encodeEditHistory(history), syncPending = true, updatedAt = now))
+    touchTimestampKey("formulas_timestamp", SarimWebSchema.COL_FORMULAS, now)
+    return true
   }
 
   suspend fun deleteFormula(id: String) {

@@ -138,6 +138,8 @@ data class FormulaEntity(
   val syncPending: Boolean = true,
   val createdAt: Long = System.currentTimeMillis(),
   val updatedAt: Long = System.currentTimeMillis(),
+  /** Previous edits of this formula (newest first), same shape as every other record's edit history. */
+  @ColumnInfo(name = "editHistory") val editHistoryJson: String = "[]",
 )
 
 /** Firestore: users/{uid}/factory/{id} ({ id, date, time, store, formulaId, formulaName, units, rawMaterialsUsed, materialsCost, additionalCost, totalCost, materialsUsed }) */
