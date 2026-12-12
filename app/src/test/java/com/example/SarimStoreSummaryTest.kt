@@ -72,4 +72,12 @@ class SarimStoreSummaryTest {
     val day7 = SarimStoreSummary.summarize(stores, prod, sales, emptyList(), Period.DAY, ep(7)).stores[0]
     assertEquals(0.0, day7.sold, 1e-9)
   }
+
+  @Test fun noSupplyDateUsesTheEntryDateShownOnTheSalesTab() {
+    val s = SaleTransactionEntity(
+      dateEpoch = ep(9), dateStr = "2026-11-08", mode = "SALE", customerId = "c1", customerName = "Ali", storeKey = "a", quantityKg = 10.0,
+    )
+    assertEquals(10.0, SarimStoreSummary.summarize(stores, emptyList(), listOf(s), emptyList(), Period.DAY, ep(8)).stores[0].sold, 1e-9)
+    assertEquals(0.0, SarimStoreSummary.summarize(stores, emptyList(), listOf(s), emptyList(), Period.DAY, ep(9)).stores[0].sold, 1e-9)
+  }
 }

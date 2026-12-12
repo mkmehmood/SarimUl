@@ -40,13 +40,15 @@ object SarimStoreSummary {
   }
 
   /**
-   * The day a sale takes its stock from: its Supply Date (Sales tab) when set, otherwise the day it was recorded
-   * (which is today for a sale entered today). Same rule as [SarimStockCheck.snapshot], so the Sales tab's
+   * The day a sale takes its stock from: its Supply Date (Sales tab) when set, otherwise the entry date the Sales tab shows
+   * (web: `sale.supplyDate || sale.date`). Same rule as [SarimStockCheck.snapshot], so the Sales tab's
    * inventory tile and this overview count a sale on the same day.
    */
   fun saleSupplyEpoch(s: SaleTransactionEntity): Long {
     val raw = s.supplyDate.trim()
     if (raw.length >= 10) com.example.util.SarimFormat.parseDateInput(raw.take(10))?.let { return it }
+    // Web: `sale.supplyDate || sale.date`. The entry date shown on the Sales tab is dateStr.
+    if (s.dateStr.length >= 10) com.example.util.SarimFormat.parseDateInput(s.dateStr.take(10))?.let { return it }
     return s.dateEpoch
   }
 
