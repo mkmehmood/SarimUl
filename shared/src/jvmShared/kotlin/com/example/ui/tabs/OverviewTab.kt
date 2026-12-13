@@ -694,7 +694,7 @@ fun OverviewTab(
                   val isLinkGroup = group.code == "col_unapplied" || group.code == "link_orphan"
                   Surface(
                     shape = RoundedCornerShape(50),
-                    color = lerp(scheme.surfaceContainerHigh, gColor, 0.16f),
+                    color = Color.Transparent,
                     modifier = Modifier
                       .defaultMinSize(minHeight = 48.dp)
                       .clip(RoundedCornerShape(50))
@@ -717,7 +717,7 @@ fun OverviewTab(
                       },
                   ) {
                     Row(
-                      modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                      modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
                       verticalAlignment = Alignment.CenterVertically,
                       horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -1151,10 +1151,10 @@ private fun KpiWaveTile(
         val deltaColor = if (up) palette.green else palette.red
         Surface(
           shape = RoundedCornerShape(50),
-          color = deltaColor.copy(alpha = 0.16f),
+          color = Color.Transparent,
         ) {
           Row(
-            modifier = Modifier.padding(start = 2.dp, end = 5.dp, top = 1.dp, bottom = 1.dp),
+            modifier = Modifier.padding(start = 0.dp, end = 2.dp, top = 1.dp, bottom = 1.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Icon(

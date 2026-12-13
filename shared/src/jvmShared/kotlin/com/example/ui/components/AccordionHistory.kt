@@ -231,10 +231,10 @@ fun HistoryStatusBadge(
   Surface(
     modifier = modifier,
     shape = RoundedCornerShape(50),
-    color = lerp(scheme.surfaceContainerHighest, color, 0.22f),
+    color = Color.Transparent,
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp),
+      modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
       horizontalArrangement = Arrangement.spacedBy(4.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {

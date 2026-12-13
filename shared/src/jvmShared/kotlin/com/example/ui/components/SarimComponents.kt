@@ -111,12 +111,12 @@ fun SarimTonalIconBadge(
   contentDescription: String? = null,
 ) {
   val scheme = MaterialTheme.colorScheme
-  val bg = lerp(scheme.surfaceContainerHigh, accent, 0.16f)
-  val resolvedTint = tint ?: accent.readableOn(bg)
+  // No tinted tile behind the icon: it sits directly on the card and the tile's spare space is given back.
+  val resolvedTint = tint ?: accent.readableOn(scheme.surface)
   Surface(
-    modifier = modifier.size(size),
+    modifier = modifier.size(iconSize + 4.dp),
     shape = RoundedCornerShape(cornerRadius),
-    color = bg,
+    color = Color.Transparent,
   ) {
     Box(contentAlignment = Alignment.Center) {
       Icon(
@@ -142,8 +142,7 @@ fun SarimTonalIconButton(
   testTag: String? = null,
 ) {
   val scheme = MaterialTheme.colorScheme
-  val bg = lerp(scheme.surfaceContainerHigh, accent, 0.16f)
-  val fg = accent.readableOn(bg)
+  val fg = accent.readableOn(scheme.surface)
   Surface(
     modifier = modifier
       .size(48.dp)
@@ -151,7 +150,7 @@ fun SarimTonalIconButton(
       .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
       .clickable(onClick = onClick),
     shape = RoundedCornerShape(14.dp),
-    color = bg,
+    color = Color.Transparent,
   ) {
     Box(contentAlignment = Alignment.Center) {
       Icon(
@@ -1034,14 +1033,15 @@ fun SarimChip(
   Surface(
     modifier = modifier,
     shape = RoundedCornerShape(50),
-    color = lerp(scheme.surfaceContainerHighest, color, 0.20f),
+    color = Color.Transparent,
   ) {
+    // Badge text sits directly on the card: no tinted pill, just a little breathing room.
     Text(
       text = text,
-      color = color,
+      color = color.readableOn(scheme.surface),
       fontSize = 11.sp,
       fontWeight = FontWeight.Bold,
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+      modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
       maxLines = 1,
     )
   }
@@ -1130,8 +1130,7 @@ fun SarimEmptyState(
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
   val resolvedAccent = accent ?: palette.textMuted
-  val bg = if (accent != null) lerp(scheme.surfaceContainerHigh, accent, 0.14f) else scheme.surfaceContainerHigh
-  val fg = if (accent != null) resolvedAccent.readableOn(bg) else palette.textMuted
+  val fg = if (accent != null) resolvedAccent.readableOn(scheme.surface) else palette.textMuted
   Column(
     modifier = modifier
       .fillMaxWidth()
@@ -1141,8 +1140,8 @@ fun SarimEmptyState(
   ) {
     Surface(
       shape = RoundedCornerShape(14.dp),
-      color = bg,
-      modifier = Modifier.size(42.dp),
+      color = Color.Transparent,
+      modifier = Modifier.size(30.dp),
     ) {
       Box(contentAlignment = Alignment.Center) {
         Icon(
