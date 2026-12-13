@@ -1825,8 +1825,13 @@ class SarimRepository(
     )
     touchTimestampKey("formulas_timestamp", SarimWebSchema.COL_FORMULAS, now)
 
-    // Web keeps an edited batch's original date and time.
-    val batchEpoch = existing?.dateEpoch ?: dateEpoch
+    // The edit form shows the batch's date; left alone the batch keeps its date and time, changed on purpose it moves
+    // to the picked day at the same time of day.
+    val batchEpoch = when {
+      existing == null -> dateEpoch
+      SarimFormat.dateInput(dateEpoch) == existing.dateStr.ifBlank { SarimFormat.dateInput(existing.dateEpoch) } -> existing.dateEpoch
+      else -> SarimLinkEngine.moveToDay(existing.dateEpoch, dateEpoch)
+    }
     val batch = FactoryBatchEntity(
       id = existing?.id ?: SarimUuid.generateUUID(SarimUuid.PREFIX_FPROD, tsMs = now),
       dateEpoch = batchEpoch,
@@ -1843,7 +1848,7 @@ class SarimRepository(
       additionalCost = additionalTotal,
       totalCost = totalCost,
       costPerUnit = summary.totalCostPerUnit,
-      dateStr = existing?.dateStr?.takeIf { it.isNotBlank() } ?: SarimFormat.dateInput(batchEpoch),
+      dateStr = SarimFormat.dateInput(batchEpoch),
       timeStr = existing?.timeStr?.takeIf { it.isNotBlank() } ?: SarimFormat.formatTime(now),
       materialsUsedJson = JsonCodecs.encodeFormulaMaterialsUsed(matsUsedList),
       createdAt = existing?.createdAt ?: now,
@@ -2526,7 +2531,7 @@ class SarimRepository(
     val txId = editingId ?: SarimUuid.generateUUID(SarimUuid.PREFIX_SALE, tsMs = now)
     // Web parity: a customer sale is recorded on the device date (kept on edit) with the picked date as its supply
     // date; collections, money-out and rep-tab sales are recorded on the picked date. See SarimLinkEngine.recordDates.
-    val rd = SarimLinkEngine.recordDates(mode, isRepSale, dateEpoch, now, existing?.dateEpoch, existing?.dateStr)
+    val rd = SarimLinkEngine.recordDates(mode, isRepSale, dateEpoch, now, existing?.dateEpoch, existing?.dateStr, existing?.supplyDate)
     val recordEpoch = rd.recordEpoch
     val dateStr = rd.dateStr
     val supplyStr = rd.supplyStr
@@ -2787,9 +2792,15 @@ class SarimRepository(
       history.add(0, EditHistoryEntry(now, "Edited REP_RETURN · $cleanRep", by = actor, changes = changes))
     }
 
+    // Edit: the form shows the return's date; unchanged it keeps its date and time, changed it moves to the picked day.
+    val returnEpoch = when {
+      existing == null -> dateEpoch
+      SarimFormat.dateInput(dateEpoch) == existing.dateStr.ifBlank { SarimFormat.dateInput(existing.dateEpoch) } -> existing.dateEpoch
+      else -> SarimLinkEngine.moveToDay(existing.dateEpoch, dateEpoch)
+    }
     val entity = SaleTransactionEntity(
       id = txId,
-      dateEpoch = existing?.dateEpoch ?: dateEpoch,
+      dateEpoch = returnEpoch,
       mode = "REP_RETURN",
       customerId = "",
       customerName = cleanRep,
@@ -2810,8 +2821,8 @@ class SarimRepository(
       balanceAfter = (repOwed - creditPlan.value).coerceAtLeast(0.0),
       addToLedger = false,
       isRepSale = false,
-      dateStr = existing?.dateStr ?: dateStr,
-      supplyDate = existing?.supplyDate ?: dateStr,
+      dateStr = SarimFormat.dateInput(returnEpoch),
+      supplyDate = SarimFormat.dateInput(returnEpoch),
       timeStr = existing?.timeStr?.takeIf { it.isNotBlank() } ?: SarimFormat.formatTime(now),
       creditReceived = true,
       isCollection = false,

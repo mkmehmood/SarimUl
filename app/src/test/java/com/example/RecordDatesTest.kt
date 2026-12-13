@@ -38,15 +38,43 @@ class RecordDatesTest {
     assertEquals(now, SarimLinkEngine.recordDates("COLLECTION", false, now, now, null, null).recordEpoch)
   }
 
-  @Test fun editingKeepsTheOriginalRecordDateAndOnlyAFreshSaleMovesItsSupplyDate() {
+  @Test fun editLeftAloneKeepsTheRecordDateAndTime() {
     val old = now - 5 * day
     val oldStr = SarimFormat.dateInput(old)
-    val sale = SarimLinkEngine.recordDates("SALE", false, yesterday, now, old, oldStr)
+    for (mode in listOf("SALE", "COLLECTION", "MONEY_OUT")) {
+      val r = SarimLinkEngine.recordDates(mode, false, old, now, old, oldStr, oldStr)
+      assertEquals(old, r.recordEpoch)
+      assertEquals(oldStr, r.dateStr)
+      assertEquals(oldStr, r.supplyStr)
+    }
+    // A sale whose supply date differs from its record date: the picker shows the supply date, untouched keeps both.
+    val supply = SarimFormat.dateInput(old - day)
+    val r = SarimLinkEngine.recordDates("SALE", false, old - day, now, old, oldStr, supply)
+    assertEquals(old, r.recordEpoch)
+    assertEquals(oldStr, r.dateStr)
+    assertEquals(supply, r.supplyStr)
+  }
+
+  @Test fun explicitlyChangingTheDateOnAnEditUpdatesIt() {
+    val old = now - 5 * day
+    val oldStr = SarimFormat.dateInput(old)
+    // Customer sale: the supply date moves, the device record date stays.
+    val sale = SarimLinkEngine.recordDates("SALE", false, yesterday, now, old, oldStr, oldStr)
     assertEquals(old, sale.recordEpoch)
     assertEquals(oldStr, sale.dateStr)
     assertEquals(SarimFormat.dateInput(yesterday), sale.supplyStr)
-    val coll = SarimLinkEngine.recordDates("COLLECTION", false, yesterday, now, old, oldStr)
-    assertEquals(old, coll.recordEpoch)
-    assertEquals(oldStr, coll.supplyStr)
+    // Collection / rep-tab sale: the record date moves to the picked day and keeps its time of day.
+    for ((mode, rep) in listOf("COLLECTION" to false, "SALE" to true, "MONEY_OUT" to false)) {
+      val r = SarimLinkEngine.recordDates(mode, rep, yesterday, now, old, oldStr, oldStr)
+      assertEquals(SarimFormat.dateInput(yesterday), r.dateStr)
+      assertEquals(r.dateStr, r.supplyStr)
+      assertEquals(old - SarimFormat.startOfDay(old), r.recordEpoch - SarimFormat.startOfDay(r.recordEpoch))
+    }
+  }
+
+  @Test fun moveToDayKeepsTheTimeOfDay() {
+    val moved = SarimLinkEngine.moveToDay(now, now - 3 * day)
+    assertEquals(SarimFormat.dateInput(now - 3 * day), SarimFormat.dateInput(moved))
+    assertEquals(now - SarimFormat.startOfDay(now), moved - SarimFormat.startOfDay(moved))
   }
 }

@@ -1419,7 +1419,7 @@ private fun loadSaleIntoEditor(
 ) {
   onSetEditing(s.id)
   // Web parity: the editor's date field is the supply date; the record date itself is kept on save.
-  onSetDate(SarimFormat.parseDateInput(s.supplyDate) ?: s.dateEpoch)
+  onSetDate(com.example.data.repository.SarimLinkEngine.editPickerEpoch(s))
   val rep = s.repName.takeIf { it.isNotBlank() && !it.equals("NONE", true) && !it.equals("ADMIN", true) } ?: "Direct"
   onSetRep(rep)
   onSetCustomerId(s.customerId.takeIf { it.isNotBlank() })

@@ -2636,13 +2636,23 @@ object SarimLinkEngine {
   /** The dates a saved sale / collection carries: [recordEpoch] and [dateStr] order and group it, [supplyStr] feeds the inventory check. */
   data class RecordDates(val recordEpoch: Long, val dateStr: String, val supplyStr: String)
 
+  /** [pickedEpoch]'s day at [existingEpoch]'s time of day: how an edit moves a record to another day without losing its time. */
+  fun moveToDay(existingEpoch: Long, pickedEpoch: Long): Long =
+    SarimFormat.startOfDay(pickedEpoch) + (existingEpoch - SarimFormat.startOfDay(existingEpoch))
+
+  /** What an edit form shows in its date picker for a sale / collection: the supply date when there is one, else the record date. */
+  fun editPickerEpoch(s: SaleTransactionEntity): Long =
+    SarimFormat.parseDateInput(s.supplyDate) ?: s.dateEpoch
+
   /**
-   * Web rules for which date a transaction is recorded on:
-   * - a customer sale is recorded on the device date at entry (time included) and the picked date is only its supply
-   *   date; the web inventory check reads that supply date;
-   * - a collection, money-out or rep-tab sale is recorded on the picked date (at the current time of day) and has no
-   *   separate supply date, so its supply date simply equals its date;
-   * - editing keeps the original record date and time.
+   * Which date a transaction is recorded on:
+   * - a new customer sale is recorded on the device date and time, and the picked date is its supply date (what the
+   *   inventory check and the All Stores Overview read);
+   * - a new collection, money-out or rep-tab sale is recorded on the picked date at the current time of day, and its
+   *   supply date equals its date;
+   * - an edit feeds the picker with the supply date (see [editPickerEpoch]). Left alone, the record keeps its date and
+   *   time. Changed on purpose, a customer sale moves its supply date and the other kinds move their record date
+   *   (keeping the time of day).
    */
   fun recordDates(
     mode: String,
@@ -2651,15 +2661,24 @@ object SarimLinkEngine {
     nowMillis: Long,
     existingEpoch: Long?,
     existingDateStr: String?,
+    existingSupplyStr: String? = null,
   ): RecordDates {
     val splitsSupplyDate = mode == "SALE" && !isRepSale
-    val recordEpoch = existingEpoch ?: if (splitsSupplyDate) nowMillis else {
+    val pickedStr = SarimFormat.dateInput(pickedEpoch)
+    if (existingEpoch != null) {
+      val exDate = existingDateStr?.takeIf { it.isNotBlank() } ?: SarimFormat.dateInput(existingEpoch)
+      val exSupply = existingSupplyStr?.takeIf { it.isNotBlank() } ?: exDate
+      val changed = pickedStr != exSupply
+      if (splitsSupplyDate) return RecordDates(existingEpoch, exDate, if (changed) pickedStr else exSupply)
+      if (!changed) return RecordDates(existingEpoch, exDate, exSupply)
+      return RecordDates(moveToDay(existingEpoch, pickedEpoch), pickedStr, pickedStr)
+    }
+    val recordEpoch = if (splitsSupplyDate) nowMillis else {
       val pickedDay = SarimFormat.startOfDay(pickedEpoch)
       val nowDay = SarimFormat.startOfDay(nowMillis)
       if (pickedDay == nowDay) nowMillis else pickedDay + (nowMillis - nowDay)
     }
-    val dateStr = existingDateStr?.takeIf { it.isNotBlank() } ?: SarimFormat.dateInput(recordEpoch)
-    val supplyStr = if (splitsSupplyDate) SarimFormat.dateInput(pickedEpoch) else dateStr
-    return RecordDates(recordEpoch, dateStr, supplyStr)
+    val dateStr = SarimFormat.dateInput(recordEpoch)
+    return RecordDates(recordEpoch, dateStr, if (splitsSupplyDate) pickedStr else dateStr)
   }
 }

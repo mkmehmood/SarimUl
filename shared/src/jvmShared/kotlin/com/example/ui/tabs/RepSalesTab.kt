@@ -742,7 +742,7 @@ fun RepSalesTab(
           viewModel.showDialog(AppDialogRequest("Action Not Allowed", editBlock, tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
         } else {
           editingRepTxId = s.id
-          dateEpoch = s.dateEpoch
+          dateEpoch = SarimLinkEngine.editPickerEpoch(s)
           selectedCustomerId = s.customerId.takeIf { it.isNotBlank() }
           customerName = s.customerName
           if (s.mode == "COLLECTION") {
