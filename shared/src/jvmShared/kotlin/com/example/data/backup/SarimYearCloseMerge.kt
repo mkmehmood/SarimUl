@@ -72,7 +72,7 @@ object YearCloseMerge {
     else -> 0.0
   }
   fun str(v: Any?): String = when (v) { null -> ""; is String -> v; else -> v.toString() }
-  private fun round2(x: Double) = round(x * 100.0) / 100.0
+  private fun round2(x: Double) = com.example.data.repository.SarimLinkEngine.round2(x)
   private fun round4(x: Double) = round(x * 10000.0) / 10000.0
 
   /** `createdAt || timestamp || 0` — only numeric stamps count; anything else sorts as "old". */

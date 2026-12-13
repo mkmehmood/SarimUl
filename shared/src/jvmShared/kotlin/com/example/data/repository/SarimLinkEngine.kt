@@ -20,7 +20,6 @@ import com.example.data.local.StockTransferEntity
 import com.example.data.local.StoreEntity
 import com.example.util.SarimFormat
 import kotlin.math.abs
-import kotlin.math.round
 import kotlin.math.roundToLong
 
 /**
@@ -30,9 +29,14 @@ import kotlin.math.roundToLong
  */
 object SarimLinkEngine {
 
+  /**
+   * Web `round2`: `Math.round((n + sign(n) * EPSILON) * 100) / 100`, i.e. ties round UP. `kotlin.math.round` rounds ties
+   * to even, which made totals such as 1.5 kg x 333.33 differ from the web by one paisa.
+   */
   fun round2(v: Double): Double {
     if (!v.isFinite()) return 0.0
-    return round(v * 100.0) / 100.0
+    val n = v + Math.signum(v) * 2.220446049250313E-16
+    return Math.floor(n * 100.0 + 0.5) / 100.0
   }
 
   /** True when an Admin sale (`!isRepSale`) is delivered to a Rep ("Sales Representative (For Calculator Link)"). */
@@ -2052,7 +2056,8 @@ object SarimLinkEngine {
     // credit sale as partial cash. Using the full collected amount here double counted cash.
     var salesCashRaw = 0.0
     soldStockValue = 0.0
-    sales.filter { !it.isDeleted && inRange(it.dateEpoch) }.forEach { s ->
+    // Same as above: rep-customer rows would otherwise inflate sold stock value (their collections counted as stock sold).
+    sales.filter { !it.isDeleted && !it.isRepSale && inRange(it.dateEpoch) }.forEach { s ->
       val v = s.totalValue
       val pt = webPaymentType(s)
       val repLinked = isWebRepLinked(s)
@@ -2245,7 +2250,9 @@ object SarimLinkEngine {
   ): OutstandingCredits {
     fun inRange(epoch: Long) = epoch >= cutoffEpoch && epoch <= endEpoch
     var salesCredits = 0.0
-    sales.filter { !it.isDeleted && inRange(it.dateEpoch) }.forEach { s ->
+    // Web reads only the `sales` collection here; rep customers live in the separate `rep` collection. Android keeps
+    // both in one table, so rep-customer rows (isRepSale) must be left out or their collections get ADDED as credit.
+    sales.filter { !it.isDeleted && !it.isRepSale && inRange(it.dateEpoch) }.forEach { s ->
       val v = s.totalValue
       val pt = webPaymentType(s)
       val merged = webMergedAmounts(s)

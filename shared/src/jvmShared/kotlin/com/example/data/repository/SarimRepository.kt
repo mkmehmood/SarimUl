@@ -1811,7 +1811,9 @@ class SarimRepository(
       }
     }
 
-    val additionalTotal = targetFormula.additionalCostPerUnit * units
+    // Web `_freshFormula.additionalCost` is the FLATTENED additional cost (own + linked sub-formulas), the same figure
+    // costPerUnit is built from; using only the formula's own cost made totalCost != costPerUnit * units.
+    val additionalTotal = (summary.totalCostPerUnit - summary.rawMaterialCostPerUnit) * units
     val materialsTotal = summary.rawMaterialCostPerUnit * units
     val totalCost = materialsTotal + additionalTotal
     val outputKg = summary.unitWeightKg * units
