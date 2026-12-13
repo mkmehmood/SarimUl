@@ -2524,11 +2524,12 @@ class SarimRepository(
     val allSalesNow = dao.getAllSales()
     val allSettlementsNow = dao.getAllSettlements()
     val txId = editingId ?: SarimUuid.generateUUID(SarimUuid.PREFIX_SALE, tsMs = now)
-    // Web parity (saveCustomerSale): the record date/time is the device date at entry and is kept on edit;
-    // the picked date is only the supply date (what the inventory check reads).
-    val recordEpoch = existing?.dateEpoch ?: now
-    val dateStr = existing?.dateStr?.takeIf { it.isNotBlank() } ?: SarimFormat.dateInput(recordEpoch)
-    val supplyStr = SarimFormat.dateInput(dateEpoch)
+    // Web parity: a customer sale is recorded on the device date (kept on edit) with the picked date as its supply
+    // date; collections, money-out and rep-tab sales are recorded on the picked date. See SarimLinkEngine.recordDates.
+    val rd = SarimLinkEngine.recordDates(mode, isRepSale, dateEpoch, now, existing?.dateEpoch, existing?.dateStr)
+    val recordEpoch = rd.recordEpoch
+    val dateStr = rd.dateStr
+    val supplyStr = rd.supplyStr
     val saleCol = if (isRepSale) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES
 
     // Compute Goods Credit on Collection expired qty (matches web planGoodsCredit)

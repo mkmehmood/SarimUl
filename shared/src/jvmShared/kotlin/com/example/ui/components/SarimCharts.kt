@@ -473,6 +473,24 @@ fun SplitRatioBar(
   }
 }
 
+/** Distinct, well separated colours for the rings, outermost first. Red is left out: it is reserved for losses. */
+private val RingColors = listOf(
+  Color(0xFF4CC38A), // green
+  Color(0xFF4DB6E8), // sky
+  Color(0xFFB583F0), // violet
+  Color(0xFFF2B33D), // amber
+  Color(0xFFF0709C), // pink
+  Color(0xFF2EC4B6), // teal
+  Color(0xFFF08A4B), // orange
+  Color(0xFF8DA2FB), // periwinkle
+  Color(0xFFA6CE39), // lime
+  Color(0xFFC7A27C), // sand
+  Color(0xFF59C3C3), // aqua
+  Color(0xFFD57FD0), // orchid
+)
+
+private fun ringColor(rank: Int): Color = RingColors[rank % RingColors.size]
+
 private data class RingSpec(val label: String, val valueText: String, val fraction: Float, val color: Color)
 
 /**
@@ -575,9 +593,10 @@ fun RingBarChart(
         label = labels.getOrElse(i) { "" }.take(8),
         valueText = SarimFormat.formatSouthAsian(safeValues[i]),
         fraction = (kotlin.math.abs(safeValues[i]) / maxAbs).toFloat(),
-        color = colors.getOrElse(i) { palette.green },
+        color = if (safeValues[i] < 0.0) palette.red else Color.Unspecified,
       )
     }
+    .let { list -> list.mapIndexed { rank, r -> if (r.color == Color.Unspecified) r.copy(color = ringColor(rank)) else r } }
   Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
     ConcentricRings(rings, chartSize = 160.dp)
     if (safeValues.size > 1) {
@@ -616,8 +635,8 @@ fun RankedRingBars(
       label = item.label,
       valueText = item.secondaryText.ifBlank { SarimFormat.formatSouthAsian(safeFinite(item.value)) },
       fraction = (safeFinite(item.value) / maxVal).toFloat().coerceIn(0f, 1f),
-      // Shades of the list colour, strongest outside, so the rings read as one family.
-      color = barColor.copy(alpha = (1f - i * 0.09f).coerceAtLeast(0.4f)),
+      // Every ring gets its own colour so a row in the legend is easy to match to its ring.
+      color = ringColor(i),
     )
   }
   Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -2632,4 +2632,34 @@ object SarimLinkEngine {
       currentFieldEpoch
     }
   }
+
+  /** The dates a saved sale / collection carries: [recordEpoch] and [dateStr] order and group it, [supplyStr] feeds the inventory check. */
+  data class RecordDates(val recordEpoch: Long, val dateStr: String, val supplyStr: String)
+
+  /**
+   * Web rules for which date a transaction is recorded on:
+   * - a customer sale is recorded on the device date at entry (time included) and the picked date is only its supply
+   *   date; the web inventory check reads that supply date;
+   * - a collection, money-out or rep-tab sale is recorded on the picked date (at the current time of day) and has no
+   *   separate supply date, so its supply date simply equals its date;
+   * - editing keeps the original record date and time.
+   */
+  fun recordDates(
+    mode: String,
+    isRepSale: Boolean,
+    pickedEpoch: Long,
+    nowMillis: Long,
+    existingEpoch: Long?,
+    existingDateStr: String?,
+  ): RecordDates {
+    val splitsSupplyDate = mode == "SALE" && !isRepSale
+    val recordEpoch = existingEpoch ?: if (splitsSupplyDate) nowMillis else {
+      val pickedDay = SarimFormat.startOfDay(pickedEpoch)
+      val nowDay = SarimFormat.startOfDay(nowMillis)
+      if (pickedDay == nowDay) nowMillis else pickedDay + (nowMillis - nowDay)
+    }
+    val dateStr = existingDateStr?.takeIf { it.isNotBlank() } ?: SarimFormat.dateInput(recordEpoch)
+    val supplyStr = if (splitsSupplyDate) SarimFormat.dateInput(pickedEpoch) else dateStr
+    return RecordDates(recordEpoch, dateStr, supplyStr)
+  }
 }
