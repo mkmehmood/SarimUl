@@ -700,13 +700,18 @@ class SarimLinksAndGuardsTest {
     assertEquals(200.0, used.cost, 0.01)
     assertEquals(20.0, used.quantity, 0.0001)
 
-    // Editing keeps the original date even if the screen sends another one.
-    repo.saveFactoryBatch(now, dao.getAllFormulas().first { it.id == f.id }, 3.0, editingId = batch.id)
+    // Editing with the date the form was fed with (the batch's own date) keeps the batch's date and time.
+    repo.saveFactoryBatch(batch.dateEpoch, dao.getAllFormulas().first { it.id == f.id }, 3.0, editingId = batch.id)
     val edited = dao.getAllFactoryBatches().first { it.id == batch.id }
     assertEquals(batch.dateEpoch, edited.dateEpoch)
     assertEquals(batch.dateStr, edited.dateStr)
     assertEquals(70.0, dao.getAllRawMaterials().first { it.id == mat.id }.stockKg, 0.01)
     assertEquals(3.0, dao.getAllFormulas().first { it.id == f.id }.unitsAvailable, 0.0001)
+
+    // Changing the date on purpose moves the batch to that day.
+    repo.saveFactoryBatch(now, dao.getAllFormulas().first { it.id == f.id }, 3.0, editingId = batch.id)
+    val moved = dao.getAllFactoryBatches().first { it.id == batch.id }
+    assertEquals(com.example.util.SarimFormat.dateInput(now), moved.dateStr)
 
     // A batch deleted elsewhere must not be silently re-created by a stale edit.
     repo.deleteFactoryBatch(batch.id)
