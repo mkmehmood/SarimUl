@@ -26,14 +26,14 @@ class HistoryPillsRemovedTest {
     throw AssertionError("Source file not found: $relative")
   }
 
-  /** Text of every `HistoryRecordDisplay(...)` call in [src], parentheses balanced. */
-  private fun historyRecordCalls(src: String): List<String> {
+  /** Text of every `name(...)` call in [src], parentheses balanced. */
+  private fun callsOf(name: String, src: String): List<String> {
     val calls = mutableListOf<String>()
     var from = 0
     while (true) {
-      val start = src.indexOf("HistoryRecordDisplay(", from)
+      val start = src.indexOf("$name(", from)
       if (start < 0) break
-      var i = start + "HistoryRecordDisplay(".length
+      var i = start + "$name(".length
       var depth = 1
       while (i < src.length && depth > 0) {
         when (src[i]) { '(' -> depth++; ')' -> depth-- }
@@ -46,7 +46,7 @@ class HistoryPillsRemovedTest {
   }
 
   private fun assertNoPills(file: String) {
-    val calls = historyRecordCalls(source("$uiRoot/$file"))
+    val calls = callsOf("HistoryRecordDisplay", source("$uiRoot/$file"))
     assertTrue("$file should build history rows with HistoryRecordDisplay", calls.isNotEmpty())
     calls.forEach { call ->
       assertFalse("$file history rows must not set a status pill:\n$call", Regex("""\bchipText\s*=""").containsMatchIn(call))
@@ -60,7 +60,9 @@ class HistoryPillsRemovedTest {
 
   @Test
   fun customerLedgerNoLongerBuildsStatusPillLabels() {
-    val src = source("$uiRoot/screens/CustomerDetailScreens.kt")
+    val full = source("$uiRoot/screens/CustomerDetailScreens.kt")
+    // The balance stamp on the header summary card is not a history-row pill.
+    val src = callsOf("LedgerSummaryCard", full).fold(full) { rest, card -> rest.replace(card, "") }
     listOf("\"RECONCILED RET\"", "\"REP RETURN\"", "\"MONEY OUT\"", "\"PAID\"", "\"PENDING\"", "\"SETTLED\"", "\"PARTIAL (").forEach {
       assertFalse("Customer ledger should not build the $it pill", src.contains(it))
     }
