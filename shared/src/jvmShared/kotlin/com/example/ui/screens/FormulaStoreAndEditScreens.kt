@@ -364,7 +364,7 @@ fun FormulaEditScreen(
     // Consolidated Formula Name/Costs + Ingredients + Live Cost Summary card
     SarimCard {
       SarimSectionHeader(
-        title = if (existing == null) "Formula Setup" else "Edit Formula",
+        title = if (existing == null) "New Formula" else "Edit Formula",
         icon = SolarIcons.Science,
         accent = palette.green,
       )
@@ -430,6 +430,13 @@ fun FormulaEditScreen(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
               Box(modifier = Modifier.weight(1.4f)) {
                 val selectedOptionId = row.refId.takeIf { it.isNotBlank() }?.let { "${row.refType}|$it" }
+                // Web dropdown: typing a name that is not in inventory offers it as a custom material.
+                val typedName = searchLabel.trim()
+                val typedIsKnown = typedName.isBlank() || allMaterials.any { it.name.trim().equals(typedName, ignoreCase = true) } ||
+                  row.refId.isNotBlank()
+                val rowOptions = if (typedIsKnown) candidateOptions else {
+                  candidateOptions + SarimDropdownOption(id = "CUSTOM|$typedName", label = "+ Add \"$typedName\" (not in inventory)", filterText = typedName)
+                }
                 SarimIdSearchFieldWithDropdown(
                   value = searchLabel,
                   selectedId = selectedOptionId,
@@ -441,18 +448,27 @@ fun FormulaEditScreen(
                       rows[curIdx] = when {
                         r.refId.isNotBlank() && !r.refName.equals(v.trim(), ignoreCase = true) ->
                           r.copy(refType = "MATERIAL", refId = "", refName = v)
-                        r.refId.isBlank() -> r.copy(refName = v)
+                        r.refId.isBlank() -> {
+                          // Web blur handler: an exact inventory name links to that material straight away.
+                          val inv = allMaterials.firstOrNull { it.name.trim().equals(v.trim(), ignoreCase = true) && v.isNotBlank() }
+                          if (inv != null) r.copy(refType = "MATERIAL", refId = inv.id, refName = inv.name) else r.copy(refName = v)
+                        }
                         else -> r
                       }
                     }
                   },
                   label = "",
                   placeholder = "Material or Formula",
-                  options = candidateOptions,
+                  options = rowOptions,
                   onOptionSelected = { opt ->
                     val curIdx = rowKeys.indexOf(stableRowKey)
                     val sep = opt.id.indexOf('|')
-                    if (curIdx in rows.indices && sep > 0) {
+                    if (curIdx in rows.indices && sep > 0 && opt.id.startsWith("CUSTOM|")) {
+                      val customName = opt.id.substring(sep + 1)
+                      val stamp = java.lang.Long.toString(System.currentTimeMillis(), 36)
+                      searchLabel = customName
+                      rows[curIdx] = rows[curIdx].copy(refType = "MATERIAL", refId = "custom_${stamp}_$curIdx", refName = customName)
+                    } else if (curIdx in rows.indices && sep > 0) {
                       val refType = opt.id.substring(0, sep)
                       val refId = opt.id.substring(sep + 1)
                       val resolvedName = if (refType == "FORMULA") {
@@ -641,6 +657,10 @@ fun FormulaEditScreen(
           val clean = name.trim()
           if (clean.isEmpty() || clean.length > 60) {
             viewModel.showDialog(AppDialogRequest("Invalid Name", "Formula name is required (max 60 characters).", tone = DialogTone.ERROR, cancelLabel = null))
+            return@SarimPrimaryButton
+          }
+          if (clean.any { it.code < 32 }) {
+            viewModel.showDialog(AppDialogRequest("Invalid Name", "Formula name contains characters that are not allowed.", tone = DialogTone.ERROR, cancelLabel = null))
             return@SarimPrimaryButton
           }
           if (addCostVal !in 0.0..100_000_000.0) {
