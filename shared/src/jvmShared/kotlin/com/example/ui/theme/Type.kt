@@ -18,6 +18,8 @@ object SarimFonts {
   @Volatile var manrope: FontFamily = FontFamily.SansSerif
   @Volatile var jetBrainsMono: FontFamily = FontFamily.Monospace
   @Volatile var notoNastaliqUrdu: FontFamily = FontFamily.Default
+  @Volatile var fraunces: FontFamily = FontFamily.Serif
+  @Volatile var ibmPlexMono: FontFamily = FontFamily.Monospace
 
   fun install(
     playfairDisplay: FontFamily,
@@ -26,6 +28,8 @@ object SarimFonts {
     manrope: FontFamily,
     jetBrainsMono: FontFamily,
     notoNastaliqUrdu: FontFamily,
+    fraunces: FontFamily = this.fraunces,
+    ibmPlexMono: FontFamily = this.ibmPlexMono,
   ) {
     this.playfairDisplay = playfairDisplay
     this.cinzel = cinzel
@@ -33,6 +37,8 @@ object SarimFonts {
     this.manrope = manrope
     this.jetBrainsMono = jetBrainsMono
     this.notoNastaliqUrdu = notoNastaliqUrdu
+    this.fraunces = fraunces
+    this.ibmPlexMono = ibmPlexMono
   }
 }
 
@@ -42,6 +48,8 @@ val PlusJakartaFontFamily: FontFamily get() = SarimFonts.plusJakarta
 val ManropeFontFamily: FontFamily get() = SarimFonts.manrope
 val JetBrainsMonoFontFamily: FontFamily get() = SarimFonts.jetBrainsMono
 val NotoNastaliqUrduFontFamily: FontFamily get() = SarimFonts.notoNastaliqUrdu
+val FrauncesFontFamily: FontFamily get() = SarimFonts.fraunces
+val IbmPlexMonoFontFamily: FontFamily get() = SarimFonts.ibmPlexMono
 
 val TabularNumberStyle: TextStyle get() = TextStyle(
   fontFamily = ManropeFontFamily,

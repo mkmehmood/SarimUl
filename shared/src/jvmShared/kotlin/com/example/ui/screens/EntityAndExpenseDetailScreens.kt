@@ -56,6 +56,7 @@ fun EntityDetailsScreen(
   viewModel: SarimViewModel,
 ) {
   val palette = LocalSarimPalette.current
+  var showStatementFlow by remember { mutableStateOf(false) }
   val entity = remember(entityId, state.paymentEntities) { state.paymentEntities.firstOrNull { !it.isDeleted && it.id == entityId } }
 
   if (entity == null) {
@@ -167,7 +168,7 @@ fun EntityDetailsScreen(
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     // Ledger-style summary card (design: "Summary card · ledger concept"). The entity's photo fills the card
-    // background. No call / WhatsApp / statement actions here.
+    // background.
     LedgerSummaryCard(
       name = entity.name,
       page = entity.ledgerPage,
@@ -184,6 +185,15 @@ fun EntityDetailsScreen(
       stamp = if (settled) "SETTLED" else balLabel,
       photoUri = entity.photoUri,
       onPhotoClick = { viewModel.openPhotoViewer(listOf(entity.photoUri), 0) },
+      onContactClick = if (entity.phone.isNotBlank()) ({
+        runCatching {
+          com.example.util.AppLockGuard.suppressFor()
+          viewModel.platform.dial(entity.phone)
+        }.onFailure { viewModel.postStatus("No dialer app available") }
+      }) else null,
+      onContactLongClick = if (entity.phone.isNotBlank()) ({
+        if (!viewModel.platform.openWhatsAppChat(entity.phone)) viewModel.postStatus("WhatsApp or browser unavailable")
+      }) else null,
       menuTestTag = "entity_options_btn",
       menuDescription = "More actions",
       menuItems = { close ->
@@ -191,13 +201,25 @@ fun EntityDetailsScreen(
           SarimMenuItem(
             title = "Edit entity",
             index = 0,
-            count = 1,
+            count = 2,
             leadingIcon = SolarIcons.Edit,
             iconTint = palette.cyan,
             testTag = "entity_menu_edit",
             onClick = {
               close()
               viewModel.openStandalone(StandaloneScreen.AddEntity(entity.id))
+            },
+          )
+          SarimMenuItem(
+            title = "Share statement",
+            index = 1,
+            count = 2,
+            leadingIcon = SolarIcons.PictureAsPdf,
+            iconTint = palette.green,
+            testTag = "entity_menu_pdf",
+            onClick = {
+              close()
+              showStatementFlow = true
             },
           )
         }
@@ -377,6 +399,18 @@ fun EntityDetailsScreen(
       }
     }
     Spacer(Modifier.height(24.dp))
+  }
+
+  if (showStatementFlow) {
+    val validDates = txs.map { it.dateEpoch }.filter { it > 0L }
+    StatementShareFlow(
+      viewModel = viewModel,
+      personName = entity.name,
+      minEpoch = validDates.minOrNull() ?: 0L,
+      maxEpoch = validDates.maxOrNull() ?: 0L,
+      buildSpec = { from, to -> StatementData.entityStatement(entity, txs, from, to, hide) },
+      onDismiss = { showStatementFlow = false },
+    )
   }
 }
 

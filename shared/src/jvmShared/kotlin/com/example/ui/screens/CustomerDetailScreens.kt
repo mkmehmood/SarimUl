@@ -123,6 +123,7 @@ fun CustomerDetailsScreen(
   val pctReceived = if (totalReceivedNow + debtNow > 0.005) ((totalReceivedNow / (totalReceivedNow + debtNow)) * 100).roundToInt().coerceIn(0, 100) else 0
 
   val stmtKind = if (customer.isRepCustomer) StatementKind.REP else StatementKind.CUSTOMER
+  var showStatementFlow by remember { mutableStateOf(false) }
   val repAwaitingKg = remember(customer.name, customer.isRepCustomer, state.sales, state.settlements) {
     if (!customer.isRepCustomer) 0.0
     else SarimLinkEngine.getPendingRepDeliveries(customer.name, state.sales, state.settlements).sumOf { it.quantityKg }
@@ -137,7 +138,7 @@ fun CustomerDetailsScreen(
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     // Ledger-style summary card (design: "Summary card · ledger concept"). The customer's (or rep customer's)
-    // photo fills the card background. No call / WhatsApp / statement actions here.
+    // photo fills the card background.
     val hideFigs = state.hideMoneyFigures
     val repAwaitingRow: @Composable ColumnScope.() -> Unit = {
       SarimSecondaryButton(
@@ -165,6 +166,15 @@ fun CustomerDetailsScreen(
       tallyPercent = if (custSales.isNotEmpty()) pctReceived else null,
       photoUri = customer.photoUri,
       onPhotoClick = { viewModel.openPhotoViewer(listOf(customer.photoUri), 0) },
+      onContactClick = if (customer.phone.isNotBlank()) ({
+        runCatching {
+          com.example.util.AppLockGuard.suppressFor()
+          viewModel.platform.dial(customer.phone)
+        }.onFailure { viewModel.postStatus("No dialer app available") }
+      }) else null,
+      onContactLongClick = if (customer.phone.isNotBlank()) ({
+        if (!viewModel.platform.openWhatsAppChat(customer.phone)) viewModel.postStatus("WhatsApp or browser unavailable")
+      }) else null,
       menuTestTag = "customer_options_btn",
       menuDescription = "Customer menu",
       menuItems = { close ->
@@ -172,13 +182,25 @@ fun CustomerDetailsScreen(
           SarimMenuItem(
             title = if (isRep) "Edit rep customer" else "Edit customer",
             index = 0,
-            count = 1,
+            count = 2,
             leadingIcon = SolarIcons.Edit,
             iconTint = palette.cyan,
             testTag = "customer_menu_edit",
             onClick = {
               close()
               viewModel.openStandalone(if (isRep) StandaloneScreen.RepCustomerEdit(customer.id) else StandaloneScreen.CustomerEdit(customer.id))
+            },
+          )
+          SarimMenuItem(
+            title = "Share statement",
+            index = 1,
+            count = 2,
+            leadingIcon = SolarIcons.PictureAsPdf,
+            iconTint = palette.green,
+            testTag = "customer_menu_pdf",
+            onClick = {
+              close()
+              showStatementFlow = true
             },
           )
         }
@@ -382,6 +404,18 @@ fun CustomerDetailsScreen(
       ),
     )
     Spacer(Modifier.height(24.dp))
+  }
+
+  if (showStatementFlow) {
+    val validDates = custSales.map { it.dateEpoch }.filter { it > 0L }
+    StatementShareFlow(
+      viewModel = viewModel,
+      personName = customer.name,
+      minEpoch = validDates.minOrNull() ?: 0L,
+      maxEpoch = validDates.maxOrNull() ?: 0L,
+      buildSpec = { from, to -> StatementData.salesStatement(stmtKind, customer, custSales, from, to, state.hideMoneyFigures, state.settlements) },
+      onDismiss = { showStatementFlow = false },
+    )
   }
 
   if (showMoneyOutDialog) {

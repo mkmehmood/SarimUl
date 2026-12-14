@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
@@ -31,9 +32,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.FrauncesFontFamily
+import com.example.ui.theme.IbmPlexMonoFontFamily
 import com.example.ui.theme.LocalSarimPalette
-import com.example.ui.theme.PlayfairDisplayFontFamily
 
 /** One ruled line of the ledger card: label ........ value. */
 data class LedgerLine(val label: String, val value: String, val color: Color)
@@ -42,8 +43,9 @@ data class LedgerLine(val label: String, val value: String, val color: Color)
  * Ledger-page summary card (design: "Summary card · ledger concept") shared by the customer, rep customer and entity
  * detail screens: ruled paper, a margin line with the ledger PAGE number, name + contact in the header, dotted-leader
  * figure lines, a double rule above the big balance with a tilted stamp, an optional received tally bar, and an
- * optional photo backdrop. There are deliberately no call / WhatsApp / statement actions on this card.
+ * optional photo backdrop. Call / WhatsApp / statement hooks are supplied by the host screen.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun LedgerSummaryCard(
   name: String,
@@ -63,6 +65,9 @@ fun LedgerSummaryCard(
   onPhotoClick: (() -> Unit)? = null,
   menuTestTag: String? = null,
   menuDescription: String = "More",
+  /** Tap on the phone number (dial) / long-press (WhatsApp); null leaves the contact line as plain text. */
+  onContactClick: (() -> Unit)? = null,
+  onContactLongClick: (() -> Unit)? = null,
   menuItems: (@Composable (close: () -> Unit) -> Unit)? = null,
   extraContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
@@ -133,7 +138,7 @@ fun LedgerSummaryCard(
           Text(
             page.ifBlank { "–" },
             color = tone,
-            fontFamily = JetBrainsMonoFontFamily,
+            fontFamily = IbmPlexMonoFontFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 22.sp,
             maxLines = 1,
@@ -148,7 +153,7 @@ fun LedgerSummaryCard(
             Text(
               name,
               color = ink,
-              fontFamily = PlayfairDisplayFontFamily,
+              fontFamily = FrauncesFontFamily,
               fontWeight = FontWeight.SemiBold,
               fontSize = 26.sp,
               lineHeight = 30.sp,
@@ -157,7 +162,17 @@ fun LedgerSummaryCard(
               Spacer(Modifier.height(4.dp))
               SarimChip(badge, palette.purple)
             }
-            if (contactLine.isNotBlank()) Text(contactLine, color = palette.textMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+            if (contactLine.isNotBlank()) {
+              val contactMod = if (onContactClick != null || onContactLongClick != null) {
+                Modifier.combinedClickable(onClick = { onContactClick?.invoke() }, onLongClick = onContactLongClick)
+              } else Modifier
+              Text(
+                contactLine,
+                color = if (onContactClick != null) palette.cyan else palette.textMuted,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 4.dp).then(contactMod),
+              )
+            }
             if (address.isNotBlank()) Text(address, color = palette.textMuted, fontSize = 13.sp)
           }
           if (menuItems != null) {
@@ -192,7 +207,7 @@ fun LedgerSummaryCard(
             Text(
               amountText,
               color = tone,
-              fontFamily = PlayfairDisplayFontFamily,
+              fontFamily = FrauncesFontFamily,
               fontWeight = FontWeight.SemiBold,
               fontSize = 36.sp,
               lineHeight = 42.sp,
@@ -201,7 +216,7 @@ fun LedgerSummaryCard(
           Text(
             stamp,
             color = tone,
-            fontFamily = JetBrainsMonoFontFamily,
+            fontFamily = IbmPlexMonoFontFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 13.sp,
             letterSpacing = 1.8.sp,
@@ -260,7 +275,7 @@ private fun LedgerFigureLine(line: LedgerLine, leaderColor: Color) {
     Text(
       line.value,
       color = line.color,
-      fontFamily = JetBrainsMonoFontFamily,
+      fontFamily = IbmPlexMonoFontFamily,
       fontWeight = FontWeight.Medium,
       fontSize = 15.sp,
       modifier = Modifier.padding(bottom = 7.dp),
