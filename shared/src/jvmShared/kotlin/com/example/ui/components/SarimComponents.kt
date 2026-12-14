@@ -301,45 +301,23 @@ fun SarimCard(
             modifier = Modifier
               .fillMaxSize()
               .background(
-                // A dark scrim in both themes so the bright text above the photo always reads.
                 Brush.verticalGradient(
                   listOf(
-                    Color.Black.copy(alpha = 0.28f),
-                    Color.Black.copy(alpha = 0.58f),
+                    resolvedColor.copy(alpha = 0.30f),
+                    resolvedColor.copy(alpha = 0.62f),
                   ),
                 ),
               ),
           )
         }
-        CompositionLocalProvider(LocalOnPhotoCard provides true) {
-          Column(
-            modifier = Modifier.padding(horizontal = contentPadding, vertical = contentPadding),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            content = content,
-          )
-        }
+        Column(
+          modifier = Modifier.padding(horizontal = contentPadding, vertical = contentPadding),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+          content = content,
+        )
       }
     }
   }
-}
-
-/** True inside a [SarimCard] that is drawing a backdrop photo: text switches to bright, bold, shadowed styling. */
-val LocalOnPhotoCard = compositionLocalOf { false }
-
-val PhotoTextShadow = androidx.compose.ui.graphics.Shadow(
-  color = Color.Black.copy(alpha = 0.85f),
-  offset = androidx.compose.ui.geometry.Offset(0f, 2f),
-  blurRadius = 8f,
-)
-
-/** Lifts a status/accent colour so it glows over a photo. */
-fun Color.brightOnPhoto(): Color = lerp(this, Color.White, 0.38f)
-
-/** Current text style, with a soft shadow added while over a card photo. */
-@Composable
-fun photoTextStyle(): TextStyle {
-  val base = androidx.compose.material3.LocalTextStyle.current
-  return if (LocalOnPhotoCard.current) base.copy(shadow = PhotoTextShadow) else base
 }
 
 /** Spring-driven press feedback: the control squishes slightly and its corners tighten. */
@@ -1066,21 +1044,19 @@ fun SarimStatTile(
       modifier = Modifier.weight(1f),
       verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-      val onPhoto = LocalOnPhotoCard.current
       Text(
         text = label.uppercase(),
-        color = if (onPhoto) Color.White else palette.textMuted,
+        color = palette.textMuted,
         fontSize = 10.sp,
-        fontWeight = if (onPhoto) FontWeight.ExtraBold else FontWeight.SemiBold,
+        fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.7.sp,
-        style = photoTextStyle(),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
       Text(
         text = value,
-        color = if (onPhoto) (accentColor ?: Color.White).brightOnPhoto() else (accentColor ?: palette.textPrimary),
-        style = TabularNumberStyle.copy(fontSize = 16.5.sp, fontWeight = FontWeight.ExtraBold, shadow = if (onPhoto) PhotoTextShadow else null),
+        color = accentColor ?: palette.textPrimary,
+        style = TabularNumberStyle.copy(fontSize = 16.5.sp, fontWeight = FontWeight.ExtraBold),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )

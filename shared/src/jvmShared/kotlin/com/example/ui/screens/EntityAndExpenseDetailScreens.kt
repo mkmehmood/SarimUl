@@ -19,8 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -177,15 +175,11 @@ fun EntityDetailsScreen(
       backdropPhotoUri = entity.photoUri,
       onBackdropClick = { viewModel.openPhotoViewer(listOf(entity.photoUri), 0) },
     ) {
-      val onPhoto = LocalOnPhotoCard.current
       Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(modifier = Modifier.weight(1f)) {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(entity.name, color = if (onPhoto) Color.White else palette.textPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, style = photoTextStyle())
-            // Just the ledger page number, in italics (no "Page" word).
-            if (entity.ledgerPage.isNotBlank()) {
-              Text(entity.ledgerPage, color = if (onPhoto) Color(0xFFFFE066) else palette.cyan, fontStyle = FontStyle.Italic, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, style = photoTextStyle())
-            }
+            Text(entity.name, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            if (entity.ledgerPage.isNotBlank()) SarimChip("Page ${entity.ledgerPage}", palette.cyan)
             if (isSupplier) SarimChip("Supplier", palette.purple)
           }
           if (entity.phone.isNotBlank() || entity.wallet.isNotBlank()) {
@@ -193,10 +187,8 @@ fun EntityDetailsScreen(
               if (entity.phone.isNotBlank()) {
                 Text(
                   entity.phone,
-                  color = if (onPhoto) Color(0xFF5CE1FF) else palette.cyan,
-                  fontSize = 13.5.sp,
-                  fontWeight = FontWeight.Bold,
-                  style = photoTextStyle(),
+                  color = palette.cyan,
+                  fontSize = 13.sp,
                   modifier = Modifier.testTag("manageEntityStats").combinedClickable(
                     onClick = {
                       runCatching {
@@ -211,22 +203,22 @@ fun EntityDetailsScreen(
                 )
               }
               if (entity.phone.isNotBlank() && entity.wallet.isNotBlank()) {
-                Text(" · ", color = if (onPhoto) Color.White else palette.textMuted, fontSize = 13.sp, fontWeight = FontWeight.Bold, style = photoTextStyle())
+                Text(" · ", color = palette.textMuted, fontSize = 13.sp)
               }
               if (entity.wallet.isNotBlank()) {
-                Text(entity.wallet, color = if (onPhoto) Color(0xFF9DFFB8) else palette.textMuted, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, style = photoTextStyle())
+                Text(entity.wallet, color = palette.textMuted, fontSize = 13.sp)
               }
             }
           }
           if (entity.address.isNotBlank()) {
-            Text(entity.address, color = if (onPhoto) Color(0xFFFFD166) else palette.textMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold, style = photoTextStyle())
+            Text(entity.address, color = palette.textMuted, fontSize = 11.5.sp)
           }
         }
         Box {
           SarimTonalIconButton(
             icon = SolarIcons.MoreVert,
             contentDescription = "More actions",
-            accent = if (onPhoto) Color.White else palette.textPrimary,
+            accent = palette.textPrimary,
             onClick = { menuExpanded = !menuExpanded },
             testTag = "entity_options_btn",
           )
@@ -270,11 +262,11 @@ fun EntityDetailsScreen(
 
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-      Text(balLabel, color = if (onPhoto) Color.White else palette.textMuted, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, style = photoTextStyle())
+      Text(balLabel, color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
       Text(
         if (settled) "Settled" else SarimFormat.formatSignedRs(kotlin.math.abs(bal), bal > 0.0, hide),
-        color = if (onPhoto) balTone.brightOnPhoto() else balTone,
-        style = TabularNumberStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, shadow = if (onPhoto) PhotoTextShadow else null),
+        color = balTone,
+        style = TabularNumberStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold),
       )
       if (txs.isNotEmpty()) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
