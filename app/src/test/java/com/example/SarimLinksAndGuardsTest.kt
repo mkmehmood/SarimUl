@@ -888,7 +888,7 @@ class SarimLinksAndGuardsTest {
   @Test
   fun formula_customMaterialAndLinkedFormulaSaveAndCostCorrectly() = runBlocking {
     val now = System.currentTimeMillis()
-    repo.saveRawMaterialPurchase("Flour", now, "kg", 100.0, 10.0, 1000.0, "NONE", null, "", "")
+    repo.saveRawMaterialPurchase("Flour", now, "bag", 1.0, 100.0, 1000.0, "NONE", null, "", "") // 1 bag of 100 kg for 1000 = 10/kg
     val flour = dao.getAllRawMaterials().first { it.name == "Flour" && !it.isDeleted }
     repo.saveFormula(null, "Base", 0.0, 1.0, listOf(
       FormulaIngredient(refType = "MATERIAL", refId = flour.id, refName = "Flour", qtyKg = 10.0),
