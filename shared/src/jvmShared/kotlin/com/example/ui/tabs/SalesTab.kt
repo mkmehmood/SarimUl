@@ -189,7 +189,7 @@ fun SalesTab(
   val unitPriceKg = if (isSameSaleBasis && origEditSale!!.pricePerKg > 0.0) {
     origEditSale.pricePerKg
   } else {
-    matchedCustomer?.customSalePrice ?: repPriceContact?.customSalePrice ?: (store?.salePricePerKg ?: 400.0)
+    matchedCustomer?.customSalePrice ?: repPriceContact?.customSalePrice ?: (store?.salePricePerKg ?: com.example.util.DefaultStore.resolve(state.stores, state.defaultStoreKey)?.salePricePerKg ?: 0.0)
   }
 
   val qtyNum = SarimFormat.parseSafeDouble(quantityText) ?: 0.0

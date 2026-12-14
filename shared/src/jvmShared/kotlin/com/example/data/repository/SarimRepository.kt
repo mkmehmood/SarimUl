@@ -709,7 +709,15 @@ class SarimRepository(
       }
     }
 
-    val totalFormulaCost = unitsUsed * unitCost
+    // Standard costing: take the units out at the pool's moving-average cost (what they cost to make). An edit of the same
+    // formula keeps the entry's frozen cost; the caller's figure is only the fallback when the pool has no history.
+    val poolUnitCost = FormulaPool.averageUnitCost(formula.id, dao.getAllFactoryBatches(), dao.getAllProductionEntries(), excludeEntryId = existing?.id)
+    val resolvedUnitCost = when {
+      existing != null && existing.formulaId == formula.id && existing.formulaUnitCost > 0.0 -> existing.formulaUnitCost
+      poolUnitCost != null -> poolUnitCost
+      else -> unitCost
+    }
+    val totalFormulaCost = unitsUsed * resolvedUnitCost
     val costPerKg = if (netKg > 0.0001) totalFormulaCost / netKg else 0.0
     val salePrice = store.salePricePerKg
     val profitPerKg = salePrice - costPerKg
@@ -806,7 +814,7 @@ class SarimRepository(
       containerWeightKg = containerKg,
       netWeightKg = netKg,
       formulaUnitsUsed = unitsUsed,
-      formulaUnitCost = unitCost,
+      formulaUnitCost = resolvedUnitCost,
       totalFormulaCost = totalFormulaCost,
       costPerKg = costPerKg,
       salePricePerKg = salePrice,
@@ -823,7 +831,7 @@ class SarimRepository(
       containerWeightKg = containerKg,
       netWeightKg = netKg,
       formulaUnitsUsed = unitsUsed,
-      formulaUnitCost = unitCost,
+      formulaUnitCost = resolvedUnitCost,
       totalFormulaCost = totalFormulaCost,
       costPerKg = costPerKg,
       salePricePerKg = salePrice,
@@ -2483,7 +2491,10 @@ class SarimRepository(
     val repPriceContact = if (isRepLinkedAdmin) {
       allCusts.firstOrNull { !it.isRepCustomer && it.name.equals(effectiveCustomerName, ignoreCase = true) }
     } else null
-    val fallbackStorePrice = store?.salePricePerKg ?: 400.0
+    // No store on the entry (a collection) falls back to the default store's price, never an arbitrary constant.
+    val fallbackStorePrice = store?.salePricePerKg
+      ?: com.example.util.DefaultStore.resolve(dao.getAllStores(), "")?.salePricePerKg
+      ?: 0.0
     val isSameSaleBasis = existing != null && mode == "SALE" && existing.mode == "SALE" &&
       existing.isRepSale == isRepSale && (
         isRepSale ||
@@ -2496,6 +2507,32 @@ class SarimRepository(
     val anticipatedPricePerKg = lockedUnitPrice ?: existingCustMatch?.customSalePrice ?: repPriceContact?.customSalePrice ?: fallbackStorePrice
     val anticipatedTotal = if (mode == "SALE") SarimLinkEngine.round2(quantityKg * anticipatedPricePerKg) else amountReceived
 
+    // Standard control (also enforced in the forms): a customer's balance must stay Debt or Settled on every date. Doing it
+    // here as well means no other path (restore, approvals, direct calls) can silently create an overpayment that the
+    // clamped balance then hides. It runs before anything is reversed so a refusal leaves the data untouched.
+    val creditGuardDelta = when {
+      mode == "SALE" && effectivePaymentType.equals("CREDIT", ignoreCase = true) -> anticipatedTotal
+      mode == "COLLECTION" -> -amountReceived
+      else -> 0.0
+    }
+    val existingMovedDebt = existing != null &&
+      (existing.mode == "COLLECTION" || existing.isCollection || existing.mode == "OLD_DEBT" || existing.paymentType.equals("CREDIT", ignoreCase = true))
+    if (effectiveCustomerName.isNotBlank() && (creditGuardDelta != 0.0 || existingMovedDebt)) {
+      SarimLinkEngine.creditBlockForChange(
+        sales = dao.getAllSales().filter { !it.isDeleted },
+        settlements = dao.getAllSettlements(),
+        original = existing,
+        newParty = effectiveCustomerName,
+        newIsRep = isRepSale,
+        newDateEpoch = dateEpoch,
+        newDelta = creditGuardDelta,
+      )?.let { b ->
+        throw IllegalStateException(
+          "This would leave ${b.party} with a credit balance of ${SarimFormat.formatRs(-b.lowestBalance)} " +
+            "(more collected than owed). Reduce the amount or adjust the related entries first.",
+        )
+      }
+    }
     if (existing != null) {
       SarimLinkEngine.getSaleEditLinkIssue(
         existing = existing,
@@ -2856,6 +2893,22 @@ class SarimRepository(
       }
       SarimLinkEngine.getCollectionDeleteBlockReason(sale, dao.getAllRawMaterials(), dao.getAllSales())?.let { msg ->
         throw IllegalStateException(msg)
+      }
+      if (sale.customerName.isNotBlank()) {
+        SarimLinkEngine.creditBlockForChange(
+          sales = dao.getAllSales().filter { !it.isDeleted },
+          settlements = dao.getAllSettlements(),
+          original = sale,
+          newParty = null,
+          newIsRep = sale.isRepSale,
+          newDateEpoch = sale.dateEpoch,
+          newDelta = null,
+        )?.let { b ->
+          throw IllegalStateException(
+            "Deleting this entry would leave ${b.party} with a credit balance of ${SarimFormat.formatRs(-b.lowestBalance)} " +
+              "because collections were already received against it. Delete or reduce those collections first.",
+          )
+        }
       }
       applySaleReversalOnDeleteOrEdit(sale, now)
     }
@@ -3570,6 +3623,16 @@ class SarimRepository(
             isPayableOut = true
           }
         }
+      }
+      // Paying a supplier more than is owed is an ADVANCE (a prepayment the supplier owes back in goods), not money
+      // that disappears. It is recorded on this row and netted against the supplier's future payables.
+      val isSupplierEntity = entity.isSupplier ||
+        dao.getAllPurchases().any { !it.isDeleted && it.supplierId == entity.id } ||
+        dao.getAllRawMaterials().any { !it.isDeleted && it.supplierId == entity.id }
+      val advance = SarimLinkEngine.round2(remainingPay - consumedCredits.sumOf { it.amount })
+      if (isSupplierEntity && advance > 0.001) {
+        supplierCreditAmt = advance
+        isPayableOut = true
       }
     } else if (type == "PAYMENT_IN" && entity != null) {
       val hasSupMaterials = entity.isSupplier ||
@@ -4503,7 +4566,7 @@ class SarimRepository(
       }
       val fallbackStorePrice = dao.getAllStores().firstOrNull { !it.isDeleted && it.storeKey == settlement.returnStoreKey }?.salePricePerKg
         ?: dao.getAllStores().firstOrNull { !it.isDeleted }?.salePricePerKg
-        ?: 400.0
+        ?: 0.0
       val transferUnitPrice = targetContact?.customSalePrice?.takeIf { it > 0.0 } ?: fallbackStorePrice
       val transferTotal = SarimLinkEngine.round2(settlement.returnedKg * transferUnitPrice)
       val tId = SarimUuid.generateUUID(SarimUuid.PREFIX_SALE, tsMs = now)

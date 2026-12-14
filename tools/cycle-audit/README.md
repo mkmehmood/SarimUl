@@ -7,7 +7,10 @@ goods) -> supplier payments -> edits/deletes, and compares every figure with an 
 
     tools/cycle-audit/run.sh 150      # 150 seeded cycles; prints one line per failing check
 
-Findings that are web-parity behaviour (not Android defects) are reported with a `diag.` / explanatory name.
+The oracle follows standard accounting rules (the web app is archived, Android is the reference): moving-average
+inventory cost, advances to suppliers, receivables = customers' balances, revenue from invoices only, no credit balances.
+Lines starting `diag.` are informational only. `Scen.kt` replays the three repository scenarios used by
+`SarimStandardAccountingTest` (run it with `java ... com.example.audit.ScenKt`).
 
 ## One-time setup (Ubuntu)
     mkdir -p ~/cycle-audit-deps && cd ~/cycle-audit-deps

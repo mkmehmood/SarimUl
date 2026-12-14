@@ -278,7 +278,7 @@ object SarimLinkEngine {
     val supplierIds = hashSetOf<String>()
     docs.forEach { d -> d.supplierId?.takeIf { it.isNotBlank() }?.let { supplierIds += it } }
     live.forEach { t ->
-      if (t.isPayable && t.type == "PAYMENT_IN" && t.supplierCreditAmount > 0.0) t.entityId?.let { supplierIds += it }
+      if (t.isPayable && (t.type == "PAYMENT_IN" || t.type == "PAYMENT_OUT") && t.supplierCreditAmount > 0.0) t.entityId?.let { supplierIds += it }
     }
     val balances = HashMap<String, Double>()
     entities.forEach { e -> if (!e.isDeleted && !e.isExpenseEntity) balances[e.id] = signedOpening(e) }
@@ -302,9 +302,11 @@ object SarimLinkEngine {
       }
     }
     live.forEach { t ->
-      if (!t.isPayable || t.type != "PAYMENT_IN" || t.supplierCreditAmount <= 0.0) return@forEach
+      if (!t.isPayable || t.supplierCreditAmount <= 0.0) return@forEach
       val eid = t.entityId ?: return@forEach
-      balances[eid]?.let { balances[eid] = it + t.supplierCreditAmount }
+      // IN row: credit the business owes the supplier. OUT row: advance the supplier owes back (reduces what is payable).
+      if (t.type == "PAYMENT_IN") balances[eid]?.let { balances[eid] = it + t.supplierCreditAmount }
+      else if (t.type == "PAYMENT_OUT") balances[eid]?.let { balances[eid] = it - t.supplierCreditAmount }
     }
     return entities.map { e -> balances[e.id]?.let { e.copy(currentBalance = round2(it)) } ?: e }
   }
@@ -2067,6 +2069,9 @@ object SarimLinkEngine {
           salesCashRaw += merged.first
           soldStockValue += merged.first + merged.second
         }
+        // An opening balance (old debt) is a receivable carried in from before; it never came out of this stock, so it
+        // must not reduce the stock value or the cash derived from it.
+        s.mode == "OLD_DEBT" || s.transactionType == "OLD_DEBT" -> Unit
         pt == "CREDIT" && !s.creditReceived -> {
           salesCashRaw += webCollectionPartialCash(s)
           soldStockValue += v
@@ -2261,7 +2266,8 @@ object SarimLinkEngine {
         pt == "CREDIT" && !s.creditReceived -> salesCredits += (v - s.partialPaymentReceived).coerceAtLeast(0.0)
         isWebRepLinked(s) -> if (!s.creditReceived) salesCredits += (v - s.partialPaymentReceived).coerceAtLeast(0.0)
         (pt == "CASH" || s.creditReceived) && pt != "COLLECTION" && pt != "PARTIAL_PAYMENT" && pt != "MONEY_OUT" -> Unit
-        pt == "COLLECTION" -> salesCredits -= v
+        // Goods returned as expired settle debt too, so receivables here match the sum of the customers' balances.
+        pt == "COLLECTION" -> salesCredits -= v + s.expiredValue
         pt == "PARTIAL_PAYMENT" -> salesCredits -= v
         pt == "MONEY_OUT" -> salesCredits += v
       }

@@ -287,7 +287,7 @@ object SarimMetricsEngine {
     val supplierIds = hashSetOf<String>()
     docs.forEach { d -> d.supplierId?.takeIf { it.isNotBlank() }?.let { supplierIds += it } }
     payments.forEach { t ->
-      if (t.isPayable && t.type == "PAYMENT_IN" && t.supplierCreditAmount > 0.0) t.entityId?.let { supplierIds += it }
+      if (t.isPayable && (t.type == "PAYMENT_IN" || t.type == "PAYMENT_OUT") && t.supplierCreditAmount > 0.0) t.entityId?.let { supplierIds += it }
     }
     val balances = hashMapOf<String, Double>()
     entities.forEach { e -> if (!e.isExpenseEntity) balances[e.id] = 0.0 }
@@ -319,20 +319,30 @@ object SarimMetricsEngine {
     payments: List<PaymentTransactionEntity>,
     matIdsWithLots: Set<String> = emptySet(),
   ): Double {
-    var total = 0.0
+    // Per supplier: pending invoices + supplier credit - advances paid. A supplier we have over-paid is an asset, not a
+    // negative liability, so each supplier is floored at zero and the advance never cancels another supplier's debt.
+    val perSupplier = HashMap<String, Double>()
+    var unlinked = 0.0
     docs.forEach { d ->
       if (!d.isLot && d.id in matIdsWithLots) return@forEach
       val pending = d.paymentStatus == "pending" || d.paymentStatus.isBlank()
       if (!pending) return@forEach
-      if (!d.supplierId.isNullOrBlank()) {
-        if (d.totalPayable > 0.0 && SarimLinkEngine.hasLiveSupplierInvoice(d, payments)) total += d.totalPayable
+      val sid = d.supplierId?.takeIf { it.isNotBlank() }
+      if (sid != null) {
+        if (d.totalPayable > 0.0 && SarimLinkEngine.hasLiveSupplierInvoice(d, payments)) perSupplier[sid] = (perSupplier[sid] ?: 0.0) + d.totalPayable
       } else if (!d.isLot && !d.purchasesTracked && d.totalPayable > 0.0) {
-        total += d.totalPayable
+        unlinked += d.totalPayable
       }
     }
     payments.forEach { t ->
-      if (!t.isExpense && t.isPayable && t.type == "PAYMENT_IN" && t.supplierCreditAmount > 0.0) total += t.supplierCreditAmount
+      if (t.isExpense || !t.isPayable || t.supplierCreditAmount <= 0.0) return@forEach
+      val key = t.entityId?.takeIf { it.isNotBlank() }
+      when (t.type) {
+        "PAYMENT_IN" -> if (key != null) perSupplier[key] = (perSupplier[key] ?: 0.0) + t.supplierCreditAmount else unlinked += t.supplierCreditAmount
+        "PAYMENT_OUT" -> if (key != null) perSupplier[key] = (perSupplier[key] ?: 0.0) - t.supplierCreditAmount
+      }
     }
+    val total = unlinked + perSupplier.values.sumOf { it.coerceAtLeast(0.0) }
     return total
   }
 
@@ -508,8 +518,14 @@ object SarimMetricsEngine {
     }
     fun owedAge(s: SaleTransactionEntity) = ((now - s.dateEpoch) / dayMs).coerceAtLeast(0L)
 
-    val salesTotal = webSaleRows.sumOf { it.totalValue }
-    val salesProfit = webSaleRows.sumOf { it.profit }
+    // Revenue and profit come from sale invoices only. Collections, money-out, opening debt and rep returns move cash or
+    // debt; counting them here reported a credit sale and its later collection as two sales (and the collection's
+    // `profit = amount` as extra profit).
+    // Rep customers' sales are the rep's own sales; the business already booked that stock as a rep-linked sale, so
+    // counting them again would double the revenue.
+    val revenueRows = webSaleRows.filter { !webLedgerRow(it) && !it.isRepSale }
+    val salesTotal = revenueRows.sumOf { it.totalValue }
+    val salesProfit = revenueRows.sumOf { it.profit }
     val expensesTotal = rangePay.filter { it.type == "EXPENSE" }.sumOf { it.amount } + rangeStandaloneExp.sumOf { it.amount }
     // Web: Net profit = production profit (sold and unsold production); sales profit is measured separately.
     val netProfit = ovProdProfit
@@ -601,7 +617,7 @@ object SarimMetricsEngine {
     }
 
     val monthlyRows = monthWindows.map { (label, mStart, mEnd) ->
-      val mSales = webSaleRows.filter { it.dateEpoch in mStart until mEnd }
+      val mSales = revenueRows.filter { it.dateEpoch in mStart until mEnd }
       val mProd = rangeProd.filter { it.dateEpoch in mStart until mEnd }
       val mExp = rangePay.filter { it.dateEpoch in mStart until mEnd && it.type == "EXPENSE" }.sumOf { it.amount } +
         rangeStandaloneExp.filter { it.dateEpoch in mStart until mEnd }.sumOf { it.amount }
@@ -1664,7 +1680,7 @@ object SarimMetricsEngine {
       repsList = reps,
       netProfit = netProfit,
       salesTotal = salesTotal,
-      salesCount = webSaleRows.size,
+      salesCount = revenueRows.size,
       producedKg = producedKg,
       returnsKg = returnsKg,
       remainingKg = totalRemaining,

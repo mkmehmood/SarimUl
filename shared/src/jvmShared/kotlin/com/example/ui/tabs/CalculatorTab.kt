@@ -140,7 +140,7 @@ fun CalculatorTab(
   val otherReps = remember(reps, selectedRepOption) {
     reps.filter { !it.equals(selectedRepOption, ignoreCase = true) }
   }
-  val fallbackStorePrice = com.example.util.DefaultStore.resolve(activeStores, state.defaultStoreKey)?.salePricePerKg ?: 400.0
+  val fallbackStorePrice = com.example.util.DefaultStore.resolve(activeStores, state.defaultStoreKey)?.salePricePerKg ?: 0.0
   val cycle = remember(selectedRepOption, state.sales, state.settlements, fromDate, toDate, manualFromOverride, editingSettlementId, fallbackStorePrice) {
     if (isComparison) null
     else SarimLinkEngine.getCalcCycleSelection(

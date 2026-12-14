@@ -368,7 +368,7 @@ fun FactoryTab(
             val unitWeight = fSum?.unitWeightKg ?: 0.0
             val costPerUnit = fSum?.totalCostPerUnit ?: 0.0
             val linkedStore = state.stores.firstOrNull { it.formulaId == availFormula.id }
-            val salePrice = linkedStore?.salePricePerKg ?: 400.0
+            val salePrice = linkedStore?.salePricePerKg ?: 0.0
             val estProfitTotal = (availFormula.unitsAvailable * unitWeight * salePrice) - (availFormula.unitsAvailable * costPerUnit)
 
             FormulaChoice(availFormulas, availFormula, testTagPrefix = "factory_avail_formula") { availFormulaId = it.id }

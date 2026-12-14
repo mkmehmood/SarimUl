@@ -12,5 +12,5 @@ grep -rl "keys.next()" "$WORK/src" | xargs sed -i 's/val k = keys.next()$/val k 
 rm -f "$WORK/src/data/local/SarimDatabase.kt" "$WORK/src/util/AppUpdater.kt"
 CP="$K/lib/kotlinx-coroutines-core-jvm.jar:$AUDIT_HOME/json.jar:$K/lib/kotlin-reflect.jar:$AUDIT_HOME/sqlite-jdbc.jar:$AUDIT_HOME/slf4j-api.jar"
 FILES=$(ls "$WORK"/src/data/local/*.kt "$WORK"/src/data/model/*.kt "$WORK"/src/data/remote/*.kt "$WORK"/src/data/repository/*.kt "$WORK"/src/util/*.kt "$WORK"/src/data/backup/SarimYearCloseMerge.kt "$WORK"/src/viewmodel/SarimMetricsEngine.kt)
-"$K/bin/kotlinc" -nowarn -jvm-target 17 -cp "$CP" "$HERE"/*.kt $FILES -d "$WORK/out" 2>&1 | grep -v "^warning\|JAVA_TOOL" || true
+"$K/bin/kotlinc" -J-Xmx4g -nowarn -jvm-target 17 -cp "$CP" "$HERE"/*.kt $FILES -d "$WORK/out" 2>&1 | grep -v "^warning\|JAVA_TOOL" || true
 java -Djava.library.path="$AUDIT_HOME/sqlite-jni" -cp "$CP:$WORK/out:$K/lib/kotlin-stdlib.jar" com.example.audit.FuzzKt "${1:-150}" 2>&1 | grep -v "JAVA_TOOL\|SLF4J"

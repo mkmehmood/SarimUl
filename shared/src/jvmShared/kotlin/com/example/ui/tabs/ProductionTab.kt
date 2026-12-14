@@ -124,7 +124,11 @@ fun ProductionTab(
   // Web parity: editing an entry of the same formula keeps its original (frozen) unit cost and gets its own units back as credit.
   val editingOriginal = editingEntryId?.let { id -> state.productionEntries.firstOrNull { it.id == id } }
   val sameFormulaEdit = editingOriginal != null && editingOriginal.formulaId == linkedFormula?.id
-  val liveUnitCost = formulaSummary?.totalCostPerUnit ?: 0.0
+  // Standard costing: units carry what they actually cost to make (moving average of the pool), not today's material price.
+  val poolUnitCost = linkedFormula?.let {
+    com.example.data.repository.FormulaPool.averageUnitCost(it.id, state.factoryBatches, state.productionEntries, excludeEntryId = editingEntryId)
+  }
+  val liveUnitCost = poolUnitCost ?: formulaSummary?.totalCostPerUnit ?: 0.0
   val unitCost = if (sameFormulaEdit && editingOriginal!!.formulaUnitCost > 0.0 && netKg > 0.0) editingOriginal.formulaUnitCost else liveUnitCost
   val unitCredit = if (sameFormulaEdit) editingOriginal!!.formulaUnitsUsed else 0.0
   val totalFormulaCost = unitsNum * unitCost

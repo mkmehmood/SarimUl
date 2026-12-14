@@ -84,6 +84,9 @@ fun runSeed(seed: Long, rep: Report) = runBlocking {
   fun unitWeight(fid: String) = flat(fid).first.values.sum()
 
   var factoryAddAll = 0.0
+  val poolValue = hashMapOf("F1" to 0.0, "F2" to 0.0)
+  val adv = HashMap<String, Double>()
+  var guardBlocked = 0
   val poolAvail = hashMapOf("F1" to 0.0, "F2" to 0.0); val poolUsed = hashMapOf("F1" to 0.0, "F2" to 0.0)
 
   suspend fun batch(fid: String) {
@@ -96,6 +99,7 @@ fun runSeed(seed: Long, rep: Report) = runBlocking {
     m.forEach { (k, v) -> mats[k]!!.stock -= v * units }
     poolAvail[fid] = poolAvail[fid]!! + units
     factoryAddAll += flat(fid).second * units
+    poolValue[fid] = poolValue[fid]!! + before * units
     val b = dao.getAllFactoryBatches().maxByOrNull { it.createdAt }!!
     rep.check(seed, "batch.costPerUnit", b.costPerUnit, before, 0.01)
     rep.check(seed, "batch.totalCost", b.totalCost, before * units, 0.05)
@@ -114,14 +118,16 @@ fun runSeed(seed: Long, rep: Report) = runBlocking {
     val container = listOf(0.0, 1.5, 10.0).random(rnd)
     val gross = r2(unitWeight(fid) * units * (0.9 + rnd.nextDouble() * 0.15)) + container
     val net = gross - container
-    val uc = unitCost(fid)
+    val liveUc = unitCost(fid)
+    val uc = poolValue[fid]!! / avail   // standard costing: moving average of what the pooled units cost to make
     val entityUc = FormulaCalculator.computeFormulaSummary(dao.getAllFormulas().first { it.id == fid }, dao.getAllFormulas().filter { !it.isDeleted }.associateBy { it.id }, dao.getAllRawMaterials().associateBy { it.id }).totalCostPerUnit
-    rep.check(seed, "ui.formulaSummary.totalCostPerUnit", entityUc, uc, 0.01)
+    rep.check(seed, "ui.formulaSummary.totalCostPerUnit", entityUc, liveUc, 0.01)
     repo.saveProductionEntry(null, day(), stores[sn]!!, dao.getAllFormulas().first { it.id == fid }, gross, container, units, entityUc, emptyList())
-    poolAvail[fid] = avail - units; poolUsed[fid] = poolUsed[fid]!! + units
+    poolAvail[fid] = avail - units; poolUsed[fid] = poolUsed[fid]!! + units; poolValue[fid] = poolValue[fid]!! - units * uc
     storeNet[sn] = storeNet[sn]!! + net; prodCosts[sn] = prodCosts[sn]!! + units * uc
     val pe = dao.getAllProductionEntries().maxByOrNull { it.createdAt }!!
     rep.check(seed, "prod.netKg", pe.netWeightKg, net, 1e-6)
+    rep.check(seed, "prod.unitCost", pe.formulaUnitCost, uc, 1e-6)
     rep.check(seed, "prod.totalFormulaCost", pe.totalFormulaCost, units * uc, 0.05)
     rep.check(seed, "prod.costPerKg", pe.costPerKg, units * uc / net, 1e-4)
     rep.check(seed, "prod.totalValue", pe.totalValue, net * stores[sn]!!.salePricePerKg, 0.05)
@@ -187,7 +193,7 @@ fun runSeed(seed: Long, rep: Report) = runBlocking {
     if (owed < 100) continue
     val isRep = c in R
     val amt = r2(owed * (0.2 + rnd.nextDouble() * 0.5))
-    repo.saveSaleOrCollection(null, day(), "COLLECTION", c, "", if (isRep) repName else "Direct", null, 0.0, 0.0, "CASH", amt, 0.0, 0.0, false, isRep)
+    repo.saveSaleOrCollection(null, System.currentTimeMillis(), "COLLECTION", c, "", if (isRep) repName else "Direct", null, 0.0, 0.0, "CASH", amt, 0.0, 0.0, false, isRep)
     credit[c] = owed - amt; collections += amt; if (!isRep) directColl += amt
   }
 
@@ -201,7 +207,7 @@ fun runSeed(seed: Long, rep: Report) = runBlocking {
       val oldV = r2(r.qty * r.price); val newV = r2(newQty * r.price)
       credit[r.cust] = credit[r.cust]!! - oldV + newV; directCreditValue += newV - oldV; storeSold[r.sn] = storeSold[r.sn]!! + newQty - r.qty; r.qty = newQty
       rep.check(seed, "edit.sale.totalValue", tx.totalValue, newV, 0.005)
-    } catch (e: Exception) { rep.flag(seed, "edit.sale.exception", e.message ?: "?") }
+    } catch (e: Exception) { if (e.message?.contains("credit balance") == true) guardBlocked++ else rep.flag(seed, "edit.sale.exception", e.message ?: "?") }
   }
   for (kind in listOf("direct_cash", "rep_linked", "rep_cust_credit")) srecs.filter { it.kind == kind }.randomOrNull(rnd)?.let { r ->
     try {
@@ -215,14 +221,14 @@ fun runSeed(seed: Long, rep: Report) = runBlocking {
         else -> credit[r.cust] = credit[r.cust]!! - v
       }
       srecs.remove(r)
-    } catch (e: Exception) { rep.flag(seed, "delete.$kind.exception", e.message ?: "?") }
+    } catch (e: Exception) { if (e.message?.contains("credit balance") == true) guardBlocked++ else rep.flag(seed, "delete.$kind.exception", e.message ?: "?") }
   }
   // expired goods on a collection
   D.firstOrNull { (credit[it] ?: 0.0) > 2000 }?.let { c ->
     val owed = credit[c]!!; val amt = r2(owed * 0.1); val expKg = r2(0.5 + rnd.nextDouble() * 3)
     val before = custs0(dao, c).currentCredit
     try {
-      repo.saveSaleOrCollection(null, day(), "COLLECTION", c, "", "Direct", null, 0.0, 0.0, "CASH", amt, expKg, 0.0, false, false)
+      repo.saveSaleOrCollection(null, System.currentTimeMillis(), "COLLECTION", c, "", "Direct", null, 0.0, 0.0, "CASH", amt, expKg, 0.0, false, false)
       val after = custs0(dao, c).currentCredit
       val drop = before - after - amt
       val maxPrice = (srecs.filter { it.cust == c && it.kind.startsWith("direct") }.maxOfOrNull { it.price } ?: 0.0)
@@ -244,8 +250,9 @@ fun runSeed(seed: Long, rep: Report) = runBlocking {
     val pay = if (over) r2(payable * 1.25) else r2(payable * (0.1 + rnd.nextDouble() * 0.7))
     repo.savePaymentTransaction(null, day(), "PAYMENT_OUT", s, pay, "", "", false, entityId = sid)
     paidOut += pay
+    if (over && pay > payable) adv[s] = (adv[s] ?: 0.0) + (pay - payable)
     if (over) { val bal = SarimLinkEngine.withLiveEntityBalances(dao.getAllPaymentEntities(), dao.getAllRawMaterials(), dao.getAllPurchases(), dao.getAllPaymentTransactions()).first { it.name == s }.currentBalance
-      rep.flag(seed, "supplier.overpayment.advanceNotTracked", "paid=$pay payable=$payable liveBalanceAfter=$bal (excess ${r2(pay - payable)} vanishes from the ledger)") }
+      rep.check(seed, "diag.supplier.advanceVisible", bal, -(adv[s] ?: 0.0), 0.02); if (false) rep.flag(seed, "x", "paid=$pay payable=$payable liveBalanceAfter=$bal (excess ${r2(pay - payable)} vanishes from the ledger)") }
     var rem = pay
     for (l in lots.filter { it.supplier == s }.sortedBy { it.date }) { val take = minOf(rem, l.payable); l.payable -= take; rem -= take; if (rem <= 0.001) break }
     // oracle: material pending follows its lots
@@ -269,15 +276,15 @@ fun runSeed(seed: Long, rep: Report) = runBlocking {
   }
   val custs = dao.getAllCustomers().associateBy { it.name }
   for ((n, v) in credit) {
-    if (v < -0.01) { rep.flag(seed, "customer.overpaymentVanishes", "$n arithmetic balance=$v (customer paid more than owed) shown as ${custs[n]!!.currentCredit}"); credit[n] = 0.0 }
+    if (v < -0.01) { rep.flag(seed, "customer.negativeBalanceAfterGuard", "$n arithmetic balance=$v (customer paid more than owed) shown as ${custs[n]!!.currentCredit}"); credit[n] = 0.0 }
     rep.check(seed, "customer.currentCredit:$n", custs[n]!!.currentCredit, credit[n]!!, 0.02)
   }
   val liveEnts = SarimLinkEngine.withLiveEntityBalances(dao.getAllPaymentEntities(), dao.getAllRawMaterials(), dao.getAllPurchases(), dao.getAllPaymentTransactions())
-  for (s in supList) rep.check(seed, "supplier.liveBalance", liveEnts.first { it.name == s }.currentBalance, lots.filter { it.supplier == s }.sumOf { it.payable }, 0.02)
+  for (s in supList) rep.check(seed, "supplier.liveBalance", liveEnts.first { it.name == s }.currentBalance, lots.filter { it.supplier == s }.sumOf { it.payable } - (adv[s] ?: 0.0), 0.02)
   val cash = SarimLinkEngine.computeCashInHandBreakdown(dao.getAllSales(), dao.getAllSettlements(), dao.getAllPaymentTransactions(), dao.getAllFactoryBatches(), productions = dao.getAllProductionEntries(), expenses = dao.getAllExpenses())
   val prodValue = listOf("S1", "S2").sumOf { storeNet[it]!! * stores[it]!!.salePricePerKg }
   val oracleSalesCash = directCashSales + directColl
-  val oracleSold = directCreditValue + directCashValue + repLinkedValue + 5000.0 /* web counts the OLD_DEBT row as sold value too */
+  val oracleSold = directCreditValue + directCashValue + repLinkedValue
   val factoryAdd = dao.getAllFactoryBatches().sumOf { it.additionalCost }
   val factoryAddOracle = factoryAddAll
   rep.check(seed, "cash.productionValue", cash.productionValue, prodValue, 0.05)
@@ -295,7 +302,8 @@ fun runSeed(seed: Long, rep: Report) = runBlocking {
   val liveSalesAll = dao.getAllSales().filter { !it.isDeleted }
   rep.check(seed, "diag.sumProfit.includesCollections", liveSalesAll.filter { it.mode == "SALE" }.sumOf { it.profit }, liveSalesAll.sumOf { it.profit }, 0.01)
   val snap = SarimMetricsEngine.compute(dao.getAllStores(), dao.getAllRawMaterials(), dao.getAllFormulas(), dao.getAllProductionEntries(), dao.getAllSales(), dao.getAllCustomers(), liveEnts, dao.getAllPaymentTransactions(), emptyList(), dao.getAllSettlements(), emptyList(), emptyList(), 6, dao.getAllFactoryBatches(), listOf(repName), dao.getAllExpenses(), dao.getAllPurchases())
-  rep.check(seed, "snap.supplierPayables", snap.supplierPayables, lots.sumOf { it.payable }, 0.05)
+  rep.check(seed, "snap.supplierPayables", snap.supplierPayables, supList.sumOf { s -> max(0.0, lots.filter { it.supplier == s }.sumOf { it.payable } - (adv[s] ?: 0.0)) }, 0.05)
+  rep.check(seed, "snap.salesTotal", snap.salesTotal, directCreditValue + directCashValue + repLinkedValue, 0.05)
   rep.check(seed, "snap.rawInventoryValue", snap.rawInventoryValue, mats.values.sumOf { it.stock * it.avg }, 0.05)
   val dSum = D.sumOf { credit[it] ?: 0.0 }; val rSum = R.sumOf { credit[it] ?: 0.0 }
   val cand = mapOf("colls" to collections, "D+R+repLinked+colls" to dSum + rSum + repOwes + collections, "D" to dSum, "D+repLinked" to dSum + repOwes, "D+R" to dSum + rSum, "D+R+repLinked" to dSum + rSum + repOwes)

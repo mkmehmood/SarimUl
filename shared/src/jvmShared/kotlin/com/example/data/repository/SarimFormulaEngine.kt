@@ -130,7 +130,8 @@ object SarimFormulaEngine {
   const val MODE_UNITS = "units"
   const val MODE_INGREDIENT = "ingredient"
 
-  private fun r6(v: Double): Double = Math.round(v * 1e6) / 1e6
+  // Quantities are kept at full precision. Rounding each per-unit quantity to 6 decimals and then multiplying by the
+  // number of units compounded into stock drift (about 0.5 g per 1,000 units) and made cost and stock disagree.
 
   private fun isLink(i: FormulaIngredient) = i.refType.equals("FORMULA", ignoreCase = true) && i.refId.isNotBlank()
 
@@ -149,7 +150,7 @@ object SarimFormulaEngine {
 
     fun add(m: FlatItem) {
       val idx = out.indexOfFirst { it.id == m.id }
-      if (idx >= 0) out[idx] = out[idx].copy(quantity = r6(out[idx].quantity + m.quantity))
+      if (idx >= 0) out[idx] = out[idx].copy(quantity = out[idx].quantity + m.quantity)
       else out.add(m)
     }
 
@@ -185,7 +186,7 @@ object SarimFormulaEngine {
       val weight = flat.items.sumOf { it.quantity }
       if (weight <= 0.0) continue
       val scale = q / weight
-      flat.items.forEach { m -> add(m.copy(quantity = r6(m.quantity * scale))) }
+      flat.items.forEach { m -> add(m.copy(quantity = m.quantity * scale)) }
       extra += flat.additionalCost * scale
     }
     return FlatFormula(out, formula.additionalCost, extra, problems)
