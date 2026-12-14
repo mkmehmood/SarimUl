@@ -461,8 +461,25 @@ fun FormulaEditScreen(
                         materialsMap[refId]?.name
                       }
                       if (resolvedName != null) {
-                        searchLabel = resolvedName
-                        rows[curIdx] = rows[curIdx].copy(refType = refType, refId = refId, refName = resolvedName)
+                        if (refType == "FORMULA") {
+                          val alreadyLinked = rows.withIndex().any { (i, r) -> i != curIdx && r.refType == "FORMULA" && r.refId == refId }
+                          val subWeight = formulasMap[refId]
+                            ?.let { FormulaCalculator.computeFormulaSummary(it, formulasMap, materialsMap).unitWeightKg } ?: 0.0
+                          when {
+                            alreadyLinked -> viewModel.showDialog(AppDialogRequest("Already Linked", "\"$resolvedName\" is already linked here. Change its quantity instead.", tone = DialogTone.WARNING, cancelLabel = null))
+                            !(subWeight > 0.0) -> viewModel.showDialog(AppDialogRequest("Nothing To Link", "\"$resolvedName\" has no materials to link.", tone = DialogTone.WARNING, cancelLabel = null))
+                            else -> {
+                              // Web `_pickFormula`: a linked formula starts at its own full weight.
+                              val w6 = Math.round(subWeight * 1e6) / 1e6
+                              searchLabel = resolvedName
+                              qtyInput = if (w6 % 1.0 == 0.0) w6.toLong().toString() else w6.toString()
+                              rows[curIdx] = rows[curIdx].copy(refType = refType, refId = refId, refName = resolvedName, qtyKg = w6)
+                            }
+                          }
+                        } else {
+                          searchLabel = resolvedName
+                          rows[curIdx] = rows[curIdx].copy(refType = refType, refId = refId, refName = resolvedName)
+                        }
                       }
                     }
                   },
@@ -500,6 +517,39 @@ fun FormulaEditScreen(
                 modifier = Modifier.size(48.dp),
               ) {
                 Icon(SolarIcons.Delete, contentDescription = "Remove row", tint = palette.red, modifier = Modifier.size(18.dp))
+              }
+            }
+            if (row.refId.isBlank() && row.refName.isNotBlank()) {
+              Text(
+                "Not in inventory: saved as a custom material (cost 0).",
+                color = palette.amber,
+                fontSize = 11.sp,
+              )
+            }
+            // Web `_refreshChildren`: show the linked formula's own materials scaled to this quantity.
+            if (row.refType == "FORMULA" && row.qtyKg > 0.0) {
+              val sub = formulasMap[row.refId]
+              val d = sub?.let { FormulaCalculator.describe(it, formulasMap, materialsMap) }
+              if (d != null && d.weight > 0.0) {
+                val scale = row.qtyKg / d.weight
+                d.items.forEach { m ->
+                  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("\u21B3 ${m.name}", color = palette.textMuted, fontSize = 12.sp, modifier = Modifier.weight(1.4f), maxLines = 1)
+                    Text(
+                      SarimFormat.formatRs(m.costPerKg, showSymbol = false, privacyHidden = state.hideMoneyFigures),
+                      color = palette.textMuted,
+                      style = TabularNumberStyle.copy(fontSize = 12.sp),
+                      modifier = Modifier.weight(0.65f),
+                    )
+                    Text(
+                      (Math.round(m.quantity * scale * 1e6) / 1e6).toString(),
+                      color = palette.textMuted,
+                      style = TabularNumberStyle.copy(fontSize = 12.sp),
+                      modifier = Modifier.weight(0.75f),
+                    )
+                    Spacer(Modifier.width(48.dp))
+                  }
+                }
               }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
@@ -568,7 +618,10 @@ fun FormulaEditScreen(
                     viewModel.launchSafely(
                       errorTitle = "Delete Formula Failed",
                       successMessage = "Deleted formula ${existing.name}",
-                      onSuccess = { viewModel.closeStandalone() },
+                      onSuccess = {
+                        viewModel.platform.notifyStatus("Formula deleted. \"${existing.name}\" was removed from your formulas.")
+                        viewModel.closeStandalone()
+                      },
                     ) {
                       viewModel.repository.deleteFormula(existing.id)
                     }
@@ -603,7 +656,17 @@ fun FormulaEditScreen(
             viewModel.showDialog(AppDialogRequest("Duplicate Formula", "A formula named \"$clean\" already exists. Choose a different name or edit that formula.", tone = DialogTone.WARNING, cancelLabel = null))
             return@SarimPrimaryButton
           }
-          val formRows = rows.map { r ->
+          // Web editor: a typed name that matches inventory links to it; otherwise it becomes a custom material.
+          val invByName = allMaterials.associateBy { it.name.trim().lowercase() }
+          val stamp = java.lang.Long.toString(System.currentTimeMillis(), 36)
+          val saveRows = rows.mapIndexed { idx, r ->
+            if (r.refId.isNotBlank() || r.refName.isBlank()) r else {
+              val inv = invByName[r.refName.trim().lowercase()]
+              if (inv != null) r.copy(refType = "MATERIAL", refId = inv.id, refName = inv.name)
+              else r.copy(refType = "MATERIAL", refId = "custom_${stamp}_$idx", refName = r.refName.trim())
+            }
+          }
+          val formRows = saveRows.map { r ->
             FormRow(
               label = r.refName,
               qtyText = if (r.qtyKg == 0.0) "" else r.qtyKg.toString(),
@@ -617,7 +680,7 @@ fun FormulaEditScreen(
             viewModel.showDialog(AppDialogRequest("Check Ingredients", rowIssue, tone = DialogTone.ERROR, cancelLabel = null))
             return@SarimPrimaryButton
           }
-          val validRows = rows.filter { it.refId.isNotBlank() }
+          val validRows = saveRows.filter { it.refId.isNotBlank() }
           if (validRows.isEmpty()) {
             viewModel.showDialog(AppDialogRequest("Ingredients Required", "Add at least one ingredient with quantity.", tone = DialogTone.ERROR, cancelLabel = null))
             return@SarimPrimaryButton
@@ -641,7 +704,12 @@ isUpdate = existing != null,
 viewModel.launchSafely(
             errorTitle = "Save Formula Failed",
             successMessage = "Formula saved",
-            onSuccess = { viewModel.closeStandalone() },
+            onSuccess = {
+              viewModel.platform.notifyStatus(
+                "${if (existing != null) "Formula updated" else "Formula created"}. \"$clean\" was saved with ${validRows.size} ingredient${if (validRows.size == 1) "" else "s"}."
+              )
+              viewModel.closeStandalone()
+            },
           ) {
             viewModel.repository.saveFormula(existing?.id, clean, addCostVal, factorVal, validRows, actor = state.signedInDisplayName.ifBlank { "Admin" })
           }

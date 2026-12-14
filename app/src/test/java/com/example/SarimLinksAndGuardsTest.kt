@@ -5,6 +5,7 @@ import com.example.data.model.FormulaIngredient
 import com.example.data.model.SarimUuid
 import com.example.data.remote.InMemoryKvStorePersistence
 import com.example.data.remote.UuidSyncRegistry
+import com.example.data.repository.FormulaCalculator
 import com.example.data.repository.RecycleBinRecord
 import com.example.data.repository.SarimLinkEngine
 import com.example.data.repository.SarimRecycleRestoreEngine
@@ -882,5 +883,26 @@ class SarimLinksAndGuardsTest {
 
     repo.deleteFormulaEditHistoryEntry(created.id, 0, history[0])
     assertTrue(JsonCodecs.decodeEditHistory(dao.getAllFormulas().first { it.id == created.id }.editHistoryJson).isEmpty())
+  }
+
+  @Test
+  fun formula_customMaterialAndLinkedFormulaSaveAndCostCorrectly() = runBlocking {
+    val now = System.currentTimeMillis()
+    repo.saveRawMaterialPurchase("Flour", now, "kg", 100.0, 10.0, 1000.0, "NONE", null, "", "")
+    val flour = dao.getAllRawMaterials().first { it.name == "Flour" && !it.isDeleted }
+    repo.saveFormula(null, "Base", 0.0, 1.0, listOf(
+      FormulaIngredient(refType = "MATERIAL", refId = flour.id, refName = "Flour", qtyKg = 10.0),
+      FormulaIngredient(refType = "MATERIAL", refId = "custom_x_0", refName = "Secret Spice", qtyKg = 2.0),
+    ))
+    val base = dao.getAllFormulas().first { it.name == "BASE" && !it.isDeleted }
+    repo.saveFormula(null, "Top", 5.0, 1.0, listOf(FormulaIngredient(refType = "FORMULA", refId = base.id, refName = "BASE", qtyKg = 6.0)))
+    val top = dao.getAllFormulas().first { it.name == "TOP" && !it.isDeleted }
+    val all = dao.getAllFormulas().filter { !it.isDeleted }.associateBy { it.id }
+    val mats = dao.getAllRawMaterials().filter { !it.isDeleted }.associateBy { it.id }
+    val d = FormulaCalculator.describe(top, all, mats)
+    // 6 kg of a 12 kg base: 5 kg flour (cost 10/kg) + 1 kg custom spice (cost 0).
+    assertEquals(6.0, d.weight, 1e-6)
+    assertEquals(50.0, d.raw, 1e-6)
+    assertTrue(d.items.any { it.id == "custom_x_0" && it.costPerKg == 0.0 })
   }
 }
