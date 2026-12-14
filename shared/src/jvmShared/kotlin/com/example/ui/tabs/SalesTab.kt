@@ -279,7 +279,7 @@ fun SalesTab(
           },
         )
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
           Box(modifier = Modifier.weight(1f)) {
             if (isRepSelected) {
             SarimTextField(
@@ -313,22 +313,20 @@ fun SalesTab(
                 selectedCustomerId = opt.id
                 customerName = opt.label
               },
-              // Locked profiles (non-admin) add a new customer right from the name field; admins use the Customers card.
-              trailingContent = if (state.isLockedAccount && editingSaleId == null) {
-                {
-                  SarimTonalIconButton(
-                    icon = SolarIcons.PersonAdd,
-                    contentDescription = "Add customer",
-                    accent = palette.green,
-                    testTag = "sales_add_customer_btn",
-                    onClick = { viewModel.openStandalone(StandaloneScreen.CustomerEdit(null)) },
-                  )
-                }
-              } else null,
               testTag = "cust_name",
             )
 
             }
+          }
+          // Locked profiles (non-admin) add a new customer from beside the name field; admins use the Customers card.
+          if (state.isLockedAccount && editingSaleId == null) {
+            SarimTonalIconButton(
+              icon = SolarIcons.PersonAdd,
+              contentDescription = "Add customer",
+              accent = palette.green,
+              testTag = "sales_add_customer_btn",
+              onClick = { viewModel.openStandalone(StandaloneScreen.CustomerEdit(null)) },
+            )
           }
         }
 

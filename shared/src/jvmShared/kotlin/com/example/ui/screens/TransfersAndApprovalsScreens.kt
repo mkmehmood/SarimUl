@@ -68,11 +68,6 @@ fun StockTransferScreen(
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     SarimCard {
-      SarimSectionHeader(
-        title = "Move Stock Between Stores",
-        icon = SolarIcons.LocalShipping,
-        accent = palette.cyan,
-      )
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
           val fromOpts = storeOptions
@@ -358,9 +353,10 @@ fun PaymentTransferScreen(
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     SarimCard {
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+      // The "Move Balance Between Entities" title and the Clear button are gone; the header only shows while editing.
+      if (editingTransferId != null) Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         SarimSectionHeader(
-          title = if (editingTransferId == null) "Move Balance Between Entities" else "Edit Balance Transfer",
+          title = "Edit Balance Transfer",
           icon = SolarIcons.CurrencyExchange,
           accent = palette.purple,
           modifier = Modifier.weight(1f),
@@ -382,7 +378,7 @@ fun PaymentTransferScreen(
           },
           modifier = Modifier.testTag("payment_transfer_clear_cancel_btn"),
         ) {
-          Text(if (editingTransferId == null) "Clear" else "Cancel Edit", color = if (editingTransferId == null) palette.cyan else palette.amber)
+          Text("Cancel Edit", color = palette.amber)
         }
       }
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {

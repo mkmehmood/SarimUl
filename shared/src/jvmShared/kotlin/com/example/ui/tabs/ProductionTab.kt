@@ -522,7 +522,6 @@ fun ProductionTab(
             title = "Manufacturing",
             icon = SolarIcons.Storefront,
             accent = palette.purple,
-            subtitle = "Date: ${SarimFormat.formatDate(selectedDate)} (change it in Store Entry)",
           )
           SarimToggleGroup(SarimStoreSummary.Period.entries, combinedPeriod, { it.label }, { combinedPeriod = it })
           overview?.stores?.forEach { sum ->
