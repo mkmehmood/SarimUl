@@ -303,8 +303,8 @@ fun SarimCard(
               .background(
                 Brush.verticalGradient(
                   listOf(
+                    resolvedColor.copy(alpha = 0.30f),
                     resolvedColor.copy(alpha = 0.62f),
-                    resolvedColor.copy(alpha = 0.86f),
                   ),
                 ),
               ),
@@ -610,6 +610,8 @@ fun SarimSearchFieldWithDropdown(
   onSuggestionSelected: (String) -> Unit,
   modifier: Modifier = Modifier,
   leadingIcon: ImageVector? = null,
+  /** Optional control inside the field's trailing edge (e.g. an "add new" shortcut). */
+  trailingContent: (@Composable () -> Unit)? = null,
   testTag: String = "search_dropdown",
 ) {
   val palette = LocalSarimPalette.current
@@ -649,6 +651,7 @@ fun SarimSearchFieldWithDropdown(
         label = "",
         placeholder = placeholder,
         leadingIcon = leadingIcon,
+        trailingContent = trailingContent,
         textFieldModifier = Modifier
           .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true)
           .onFocusChanged { focusState ->

@@ -327,16 +327,7 @@ fun PaymentsTab(
             if (editingTxId == null) {
               TextButton(onClick = { resetForm() }) { Text("Clear", color = palette.cyan) }
             }
-            // Locked profiles (non-admin) get their own Add Entity shortcut; admins have it in Unified Records.
-            if (state.isLockedAccount && editingTxId == null) {
-              SarimTonalIconButton(
-                icon = SolarIcons.AddBusiness,
-                contentDescription = "Add entity",
-                accent = palette.green,
-                testTag = "payments_add_entity_btn",
-                onClick = { viewModel.openStandalone(StandaloneScreen.AddEntity(null)) },
-              )
-            }
+
             SarimDatePickerField("", dateEpoch, onDateSelected = { dateEpoch = it }, modifier = Modifier.width(140.dp), testTag = "expense_date")
           },
         )
@@ -375,6 +366,18 @@ fun PaymentsTab(
               }
             },
             modifier = Modifier.weight(1f),
+            // Locked profiles (non-admin) add a new entity right from the name field; admins use Unified Records.
+            trailingContent = if (state.isLockedAccount && editingTxId == null) {
+              {
+                SarimTonalIconButton(
+                  icon = SolarIcons.AddBusiness,
+                  contentDescription = "Add entity",
+                  accent = palette.green,
+                  testTag = "payments_add_entity_btn",
+                  onClick = { viewModel.openStandalone(StandaloneScreen.AddEntity(null)) },
+                )
+              }
+            } else null,
             testTag = "expense_name",
           )
         }
