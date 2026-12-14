@@ -169,12 +169,17 @@ fun EntityDetailsScreen(
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     // Consolidated Header + Payable/Receivable Summary Card
-    SarimCard(tonalAccent = balTone) {
+    // The entity's photo (when it has one) fills the summary card background instead of a round avatar.
+    SarimCard(
+      tonalAccent = balTone,
+      backdropPhotoUri = entity.photoUri,
+      onBackdropClick = { viewModel.openPhotoViewer(listOf(entity.photoUri), 0) },
+    ) {
       Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        InitialsAvatar(entity.name, avatarColorForName(entity.name), sizeDp = 50.dp, badgeText = entity.ledgerPage, photoUri = entity.photoUri, onPhotoClick = { viewModel.openPhotoViewer(listOf(entity.photoUri), 0) })
         Column(modifier = Modifier.weight(1f)) {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(entity.name, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            if (entity.ledgerPage.isNotBlank()) SarimChip("Page ${entity.ledgerPage}", palette.cyan)
             if (isSupplier) SarimChip("Supplier", palette.purple)
           }
           if (entity.phone.isNotBlank() || entity.wallet.isNotBlank()) {

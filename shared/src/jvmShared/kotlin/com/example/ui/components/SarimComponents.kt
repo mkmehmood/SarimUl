@@ -260,10 +260,16 @@ fun SarimCard(
   containerColor: Color? = null,
   tonalAccent: Color? = null,
   contentPadding: Dp = 12.dp,
+  /** Optional profile photo (data URL, URI or photo key) drawn behind the content under a readability scrim. */
+  backdropPhotoUri: String = "",
+  /** Tap on the backdrop photo (e.g. open the full-screen viewer). Only active while a photo is shown. */
+  onBackdropClick: (() -> Unit)? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val scheme = MaterialTheme.colorScheme
   val resolvedColor = containerColor ?: sarimTonalSurface(scheme.surfaceContainer, tonalAccent, 0.10f)
+  val renderer = LocalSarimPhotoRenderer.current
+  val photoModel = if (backdropPhotoUri.isNotBlank() && renderer != null) renderer.rememberModel(backdropPhotoUri, 1024) else null
   Surface(
     modifier = modifier.fillMaxWidth(),
     shape = RoundedCornerShape(SarimLayout.CardCorner),
@@ -271,11 +277,46 @@ fun SarimCard(
     border = borderColor?.let { BorderStroke(1.5.dp, it) },
     tonalElevation = 0.dp,
   ) {
-    Column(
-      modifier = Modifier.padding(horizontal = contentPadding, vertical = contentPadding),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
-      content = content,
-    )
+    if (photoModel == null) {
+      Column(
+        modifier = Modifier.padding(horizontal = contentPadding, vertical = contentPadding),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        content = content,
+      )
+    } else {
+      Box {
+        // The photo and its scrim size themselves to the content column, so the card keeps its normal height.
+        Box(
+          modifier = Modifier
+            .matchParentSize()
+            .then(if (onBackdropClick != null) Modifier.clickable(onClickLabel = "View photo") { onBackdropClick() } else Modifier),
+        ) {
+          renderer?.Image(
+            model = photoModel,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+          )
+          Box(
+            modifier = Modifier
+              .fillMaxSize()
+              .background(
+                Brush.verticalGradient(
+                  listOf(
+                    resolvedColor.copy(alpha = 0.62f),
+                    resolvedColor.copy(alpha = 0.86f),
+                  ),
+                ),
+              ),
+          )
+        }
+        Column(
+          modifier = Modifier.padding(horizontal = contentPadding, vertical = contentPadding),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+          content = content,
+        )
+      }
+    }
   }
 }
 

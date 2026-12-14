@@ -135,11 +135,18 @@ fun CustomerDetailsScreen(
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
     // Customer Profile Header + Balance Card
-    SarimCard(tonalAccent = debtColor) {
+    // The customer's (or rep customer's) photo fills the summary card background instead of a round avatar.
+    SarimCard(
+      tonalAccent = debtColor,
+      backdropPhotoUri = customer.photoUri,
+      onBackdropClick = { viewModel.openPhotoViewer(listOf(customer.photoUri), 0) },
+    ) {
       Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        InitialsAvatar(customer.name, palette.amber, sizeDp = 50.dp, badgeText = customer.ledgerPage, photoUri = customer.photoUri, onPhotoClick = { viewModel.openPhotoViewer(listOf(customer.photoUri), 0) })
         Column(modifier = Modifier.weight(1f)) {
-          Text(customer.name, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(customer.name, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            if (customer.ledgerPage.isNotBlank()) SarimChip("Page ${customer.ledgerPage}", palette.amber)
+          }
           if (customer.phone.isNotBlank()) {
             Text(
               customer.phone,

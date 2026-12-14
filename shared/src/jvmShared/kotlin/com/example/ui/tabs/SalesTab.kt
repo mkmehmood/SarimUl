@@ -269,6 +269,16 @@ fun SalesTab(
           accent = formHeaderAccent,
           // The date shares the title line (it used to be its own field in the card).
           trailing = {
+            // Locked profiles (non-admin) get their own Add Customer shortcut; admins have it in the Customers card.
+            if (state.isLockedAccount && editingSaleId == null) {
+              SarimTonalIconButton(
+                icon = SolarIcons.PersonAdd,
+                contentDescription = "Add customer",
+                accent = palette.green,
+                testTag = "sales_add_customer_btn",
+                onClick = { viewModel.openStandalone(StandaloneScreen.CustomerEdit(null)) },
+              )
+            }
             SarimDatePickerField("", dateEpoch, onDateSelected = {
               if (lockRepReturnIdentity) {
                 viewModel.showDialog(AppDialogRequest("Action Not Allowed", "The rep and date of a return cannot be changed. Delete it and enter it again.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
