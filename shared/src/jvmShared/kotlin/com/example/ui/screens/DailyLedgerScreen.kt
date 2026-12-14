@@ -117,7 +117,8 @@ fun DailyLedgerScreen(
     selectedScope = "Business"
   }
 
-  val showSkeleton = state.isSyncing || ledgerState.isLoading
+  // Sync progress is shown by the app-wide skeleton overlay; the ledger only shows its own while it loads.
+  val showSkeleton = ledgerState.isLoading
 
   Crossfade(
     targetState = showSkeleton,

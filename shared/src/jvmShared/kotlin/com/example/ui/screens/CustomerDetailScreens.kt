@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -141,17 +143,23 @@ fun CustomerDetailsScreen(
       backdropPhotoUri = customer.photoUri,
       onBackdropClick = { viewModel.openPhotoViewer(listOf(customer.photoUri), 0) },
     ) {
+      val onPhoto = LocalOnPhotoCard.current
       Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(modifier = Modifier.weight(1f)) {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(customer.name, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-            if (customer.ledgerPage.isNotBlank()) SarimChip("Page ${customer.ledgerPage}", palette.amber)
+            Text(customer.name, color = if (onPhoto) Color.White else palette.textPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, style = photoTextStyle())
+            // Just the ledger page number, in italics (no "Page" word).
+            if (customer.ledgerPage.isNotBlank()) {
+              Text(customer.ledgerPage, color = if (onPhoto) Color(0xFFFFE066) else palette.amber, fontStyle = FontStyle.Italic, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, style = photoTextStyle())
+            }
           }
           if (customer.phone.isNotBlank()) {
             Text(
               customer.phone,
-              color = palette.cyan,
-              fontSize = 13.sp,
+              color = if (onPhoto) Color(0xFF5CE1FF) else palette.cyan,
+              fontSize = 13.5.sp,
+              fontWeight = FontWeight.Bold,
+              style = photoTextStyle(),
               modifier = Modifier.combinedClickable(
                 onClick = {
                   runCatching {
@@ -168,14 +176,14 @@ fun CustomerDetailsScreen(
             )
           }
           if (customer.address.isNotBlank()) {
-            Text(customer.address, color = palette.textMuted, fontSize = 11.5.sp)
+            Text(customer.address, color = if (onPhoto) Color(0xFFFFD166) else palette.textMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold, style = photoTextStyle())
           }
         }
         Box {
           SarimTonalIconButton(
             icon = SolarIcons.MoreVert,
             contentDescription = "Customer menu",
-            accent = palette.textPrimary,
+            accent = if (onPhoto) Color.White else palette.textPrimary,
             onClick = { menuExpanded = !menuExpanded },
             testTag = "customer_options_btn",
           )
@@ -219,11 +227,11 @@ fun CustomerDetailsScreen(
 
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-      Text("CURRENT DEBT", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+      Text("CURRENT DEBT", color = if (onPhoto) Color.White else palette.textMuted, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, style = photoTextStyle())
       Text(
         SarimFormat.formatRs(debtNow, privacyHidden = state.hideMoneyFigures),
-        color = debtColor,
-        style = TabularNumberStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold),
+        color = if (onPhoto) debtColor.brightOnPhoto() else debtColor,
+        style = TabularNumberStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, shadow = if (onPhoto) PhotoTextShadow else null),
       )
       if (custSales.isNotEmpty()) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -233,8 +241,10 @@ fun CustomerDetailsScreen(
         if (moneyOutNow > 0.005) {
           Text(
             "+ ${SarimFormat.formatRs(moneyOutNow, privacyHidden = state.hideMoneyFigures)} money paid out to this customer (added to debt)",
-            color = palette.textMuted,
+            color = if (onPhoto) Color(0xFFFFD166) else palette.textMuted,
             fontSize = 12.sp,
+            fontWeight = if (onPhoto) FontWeight.Bold else null,
+            style = photoTextStyle(),
           )
         }
       }
@@ -245,7 +255,7 @@ fun CustomerDetailsScreen(
           color = palette.green,
           trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
-        Text("$pctReceived% of the amount owed has been received", color = palette.textMuted, fontSize = 12.sp)
+        Text("$pctReceived% of the amount owed has been received", color = if (onPhoto) Color(0xFF9DFFB8) else palette.textMuted, fontSize = 12.sp, fontWeight = if (onPhoto) FontWeight.Bold else null, style = photoTextStyle())
       }
     }
 

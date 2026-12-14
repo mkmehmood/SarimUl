@@ -1,6 +1,17 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -180,5 +191,67 @@ fun LedgerSkeletonContent(
     }
 
     Spacer(Modifier.height(24.dp))
+  }
+}
+
+/**
+ * Whole-app sync skeleton: sits on top of whatever screen is showing (the screen stays composed underneath,
+ * so typed form input is never lost) while the workspace syncs. Very short syncs never flash it.
+ */
+@Composable
+fun AppSyncSkeletonOverlay(
+  syncing: Boolean,
+  modifier: Modifier = Modifier,
+) {
+  var show by remember { mutableStateOf(false) }
+  LaunchedEffect(syncing) {
+    if (syncing) {
+      delay(250)
+      show = true
+    } else {
+      show = false
+    }
+  }
+  AnimatedVisibility(
+    visible = show,
+    enter = fadeIn(tween(180)),
+    exit = fadeOut(tween(220)),
+    modifier = modifier,
+  ) {
+    val source = remember { MutableInteractionSource() }
+    Column(
+      modifier = Modifier
+        .fillMaxSize()
+        .background(MaterialTheme.colorScheme.background)
+        // Swallow touches so nothing underneath is tapped while the skeleton is up.
+        .clickable(interactionSource = source, indication = null, onClick = {})
+        .verticalScroll(rememberScrollState())
+        .padding(SarimLayout.ScreenPadding)
+        .testTag("app_sync_skeleton"),
+      verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
+    ) {
+      SyncingSkeletonBanner(message = "Syncing your workspace with Firestore...", isSyncing = true)
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        repeat(3) { ShimmerPlaceholder(Modifier.weight(1f).height(44.dp), shape = RoundedCornerShape(50)) }
+      }
+      SarimCard {
+        ShimmerPlaceholder(Modifier.width(120.dp).height(18.dp))
+        ShimmerPlaceholder(Modifier.fillMaxWidth().height(48.dp))
+        ShimmerPlaceholder(Modifier.fillMaxWidth().height(48.dp))
+        ShimmerPlaceholder(Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(50))
+      }
+      repeat(2) {
+        SarimCard {
+          ShimmerPlaceholder(Modifier.width(150.dp).height(17.dp))
+          repeat(3) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+              ShimmerPlaceholder(Modifier.width(120.dp).height(14.dp))
+              ShimmerPlaceholder(Modifier.width(80.dp).height(14.dp))
+            }
+          }
+        }
+      }
+      Spacer(Modifier.height(24.dp))
+    }
   }
 }

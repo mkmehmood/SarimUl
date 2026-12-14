@@ -356,6 +356,7 @@ fun AppShell(
                   viewModel = viewModel,
                   ledgerViewModel = ledgerViewModel,
                 )
+                com.example.ui.components.AppSyncSkeletonOverlay(syncing = state.isSyncing)
               }
             }
           }
