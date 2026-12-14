@@ -142,31 +142,24 @@ fun RepSalesTab(
     contentPadding = sarimTabContentPadding(),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
-    item { ShimmerHeading("Rep Sales", fontSizeSp = 26) }
+    // The mode toggle sits right under the app header.
+    item {
+      SarimToggleGroup(RepTxMode.entries, mode, { it.label }, { mode = it })
+    }
 
     // 1. New Transaction Card
     item {
       SarimCard {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Column(modifier = Modifier.weight(1f)) {
-            SarimSectionHeader(
-              title = if (editingRepTxId == null) "New Transaction" else "Edit Transaction",
-              icon = SolarIcons.LocalShipping,
-              accent = palette.green,
-            )
-          }
-          Box(modifier = Modifier.width(184.dp)) {
-            SarimToggleGroup(RepTxMode.entries, mode, { it.label }, { mode = it })
-          }
-        }
+        SarimSectionHeader(
+          title = if (editingRepTxId == null) "Rep Sales" else "Edit Transaction",
+          icon = SolarIcons.LocalShipping,
+          accent = palette.green,
+          // The date shares the title line (it used to be its own field in the card).
+          trailing = {
+            SarimDatePickerField("", dateEpoch, onDateSelected = { dateEpoch = it }, modifier = Modifier.width(140.dp), testTag = "rep_date")
+          },
+        )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-          Box(modifier = Modifier.weight(1f)) {
-            SarimDatePickerField("Date", dateEpoch, onDateSelected = { dateEpoch = it }, testTag = "rep_date")
-          }
           Box(modifier = Modifier.weight(1f)) {
             val repCustOptions = remember(repCustomers) {
               repCustomers.map { SarimDropdownOption(id = it.id, label = it.name) }

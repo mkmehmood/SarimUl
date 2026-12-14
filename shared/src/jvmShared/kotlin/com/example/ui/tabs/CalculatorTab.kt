@@ -178,8 +178,6 @@ fun CalculatorTab(
     contentPadding = sarimTabContentPadding(),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
-    item { ShimmerHeading("Calculator", fontSizeSp = 26) }
-
     val renderTopControls: @Composable () -> Unit = {
       SarimPopoverSelector(
         label = "Sales Representative",
@@ -442,14 +440,12 @@ fun CalculatorTab(
 
       item {
         SarimCard {
-          renderTopControls()
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
           SarimSectionHeader(
-            title = if (editingSettlementId == null) "Product Quantities" else "Edit Settlement",
+            title = if (editingSettlementId == null) "Calculator" else "Edit Settlement",
             icon = SolarIcons.Calculate,
             accent = palette.green,
-            trailing = if (editingSettlementId != null) {
-              {
+            trailing = {
+              if (editingSettlementId != null) {
                 val origSettle = state.settlements.firstOrNull { it.id == editingSettlementId }
                 val origRetMode = if (origSettle?.returnType.equals("TRANSFER", true)) ReturnTargetMode.TRANSFER else ReturnTargetMode.RETURN
                 val hasEdits = origSettle == null ||
@@ -483,9 +479,12 @@ fun CalculatorTab(
                   },
                   modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("btn_cancel_edit_calc"),
                 ) { Text("Cancel Edit", color = palette.amber) }
+              } else {
+                SarimChip("${SarimFormat.formatDate(fromDate)} – ${SarimFormat.formatDate(toDate)}", palette.green)
               }
-            } else null,
+            },
           )
+          renderTopControls()
           if (cycle != null) {
             SarimCallout(
               "Pending cycle: ${cycle.selectedDeliveries.size} deliveries · ${cycle.pendingReturns.size} rep returns · ${cycle.pendingRepSales.size} rep tx",

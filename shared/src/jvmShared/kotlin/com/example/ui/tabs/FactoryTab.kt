@@ -164,17 +164,21 @@ fun FactoryTab(
     contentPadding = sarimTabContentPadding(),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
-    item { ShimmerHeading("Factory", fontSizeSp = 26) }
+    // The formula picker sits right under the app header.
+    item {
+      FormulaChoice(entryFormulas, selectedFormula, testTagPrefix = "factory_formula") { selectedFormulaId = it.id }
+    }
 
     // 1. New Production Entry
     item {
       SarimCard {
         SarimSectionHeader(
-          title = if (editingBatchId == null) "New Production Entry" else "Edit Factory Batch",
+          title = if (editingBatchId == null) "Factory" else "Edit Factory Batch",
           icon = SolarIcons.Factory,
           accent = palette.green,
-          trailing = if (editingBatchId != null) {
-            {
+          // The date shares the title line (it used to be its own field in the card).
+          trailing = {
+            if (editingBatchId != null) {
               val origBatch = state.factoryBatches.firstOrNull { it.id == editingBatchId }
               val hasEdits = origBatch == null ||
                 selectedFormulaId != origBatch.formulaId ||
@@ -185,12 +189,9 @@ fun FactoryTab(
                 Text("Cancel Edit", color = palette.amber)
               }
             }
-          } else null,
+            SarimDatePickerField("", factoryDate, onDateSelected = { factoryDate = it }, modifier = Modifier.width(140.dp), testTag = "factory_date")
+          },
         )
-        SarimDatePickerField("Date", factoryDate, onDateSelected = { factoryDate = it }, testTag = "factory_date")
-
-        SarimFieldLabel("Formula")
-        FormulaChoice(entryFormulas, selectedFormula, testTagPrefix = "factory_formula") { selectedFormulaId = it.id }
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
           SarimTextField(

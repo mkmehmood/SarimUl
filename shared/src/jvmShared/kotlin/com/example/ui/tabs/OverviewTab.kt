@@ -89,31 +89,15 @@ fun OverviewTab(
     contentPadding = sarimTabContentPadding(),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
-    // 1. Header row + 3M / 6M / 12M
+    // 1. 3M / 6M / 12M toggle right under the app header (the title moved into the card below).
     item {
-      Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-      ) {
-        Column {
-          ShimmerHeading("Overview", fontSizeSp = 22)
-          Text(
-            "Updated ${SarimFormat.formatTime(state.lastUpdatedMillis)}",
-            color = palette.textMuted,
-            fontSize = 11.5.sp,
-          )
-        }
-        Box(modifier = Modifier.width(164.dp)) {
-          SarimToggleGroup(
-            options = OverviewRange.entries,
-            selected = state.overviewRange,
-            labelOf = { it.label },
-            onSelect = { viewModel.setOverviewRange(it) },
-            testTagPrefix = "overview_range",
-          )
-        }
-      }
+      SarimToggleGroup(
+        options = OverviewRange.entries,
+        selected = state.overviewRange,
+        labelOf = { it.label },
+        onSelect = { viewModel.setOverviewRange(it) },
+        testTagPrefix = "overview_range",
+      )
     }
 
     // 2. Single Wide Card combining 8 KPI metrics + Right Now strip (no nested child cards)
@@ -128,6 +112,11 @@ fun OverviewTab(
       val netCashWave = monthly.map { it.cashIn - it.cashOut }
 
       SarimCard(tonalAccent = palette.green, contentPadding = 10.dp) {
+        SarimSectionHeader(
+          title = "Overview",
+          accent = palette.green,
+          trailing = { SarimChip("Updated ${SarimFormat.formatTime(state.lastUpdatedMillis)}", palette.textMuted) },
+        )
         Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
           KpiWaveTile(
             title = "Net profit",
