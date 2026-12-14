@@ -173,6 +173,7 @@ fun FactoryTab(
     item {
       SarimCard {
         SarimSectionHeader(
+          shimmer = true,
           title = if (editingBatchId == null) "Factory" else "Edit Factory Batch",
           icon = SolarIcons.Factory,
           accent = palette.green,

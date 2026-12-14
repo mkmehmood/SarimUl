@@ -301,7 +301,6 @@ fun PaymentsTab(
           options = PayTxType.entries.toList(),
           selected = txType,
           labelOf = { it.title },
-          subLabelOf = { it.sub.takeIf { sub -> sub.isNotBlank() } },
           colorOf = {
             when (it) {
               PayTxType.EXPENSE -> palette.red
@@ -319,6 +318,7 @@ fun PaymentsTab(
     item {
       SarimCard {
         SarimSectionHeader(
+          shimmer = true,
           title = if (editingTxId == null) "Payments" else "Edit Transaction",
           icon = SolarIcons.AccountBalanceWallet,
           accent = palette.green,

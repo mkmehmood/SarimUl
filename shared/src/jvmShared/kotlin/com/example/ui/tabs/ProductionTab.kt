@@ -200,6 +200,7 @@ fun ProductionTab(
       item {
         SarimCard {
           SarimSectionHeader(
+            shimmer = true,
             title = if (editingEntryId == null) "Manufacturing" else "Edit Production Entry",
             icon = SolarIcons.PrecisionManufacturing,
             accent = palette.green,
@@ -517,6 +518,7 @@ fun ProductionTab(
       item {
         SarimCard {
           SarimSectionHeader(
+            shimmer = true,
             title = "Manufacturing",
             icon = SolarIcons.Storefront,
             accent = palette.purple,

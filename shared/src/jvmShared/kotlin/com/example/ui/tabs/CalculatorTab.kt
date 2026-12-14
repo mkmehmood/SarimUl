@@ -441,6 +441,7 @@ fun CalculatorTab(
       item {
         SarimCard {
           SarimSectionHeader(
+            shimmer = true,
             title = if (editingSettlementId == null) "Calculator" else "Edit Settlement",
             icon = SolarIcons.Calculate,
             accent = palette.green,

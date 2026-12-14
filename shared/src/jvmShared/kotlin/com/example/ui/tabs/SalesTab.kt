@@ -259,6 +259,7 @@ fun SalesTab(
         }
         val lockRepReturnIdentity = editingSaleId != null && mode == SalesMode.REP_RETURN
         SarimSectionHeader(
+          shimmer = true,
           title = when {
             editingSaleId == null -> "Sales"
             mode == SalesMode.COLLECTION -> "Edit Collection"

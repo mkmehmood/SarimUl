@@ -175,6 +175,7 @@ fun SarimSectionHeader(
   subtitle: String? = null,
   badge: String? = null,
   uppercase: Boolean = false,
+  shimmer: Boolean = false,
   modifier: Modifier = Modifier,
   trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
@@ -191,15 +192,20 @@ fun SarimSectionHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Text(
-          text = if (uppercase) title.uppercase() else title,
-          color = if (uppercase) palette.textMuted else palette.textPrimary,
-          fontSize = if (uppercase) 11.5.sp else 14.5.sp,
-          fontWeight = FontWeight.Bold,
-          letterSpacing = if (uppercase) 0.8.sp else 0.sp,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
+        if (shimmer) {
+          // Tab names keep the shimmering heading style they had before the card-title layout.
+          ShimmerHeading(title, fontSizeSp = 22)
+        } else {
+          Text(
+            text = if (uppercase) title.uppercase() else title,
+            color = if (uppercase) palette.textMuted else palette.textPrimary,
+            fontSize = if (uppercase) 11.5.sp else 14.5.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = if (uppercase) 0.8.sp else 0.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
         if (!badge.isNullOrBlank()) {
           SarimChip(badge, resolvedAccent)
         }

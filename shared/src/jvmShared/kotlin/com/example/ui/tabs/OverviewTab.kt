@@ -113,6 +113,7 @@ fun OverviewTab(
 
       SarimCard(tonalAccent = palette.green, contentPadding = 10.dp) {
         SarimSectionHeader(
+          shimmer = true,
           title = "Overview",
           accent = palette.green,
           trailing = { SarimChip("Updated ${SarimFormat.formatTime(state.lastUpdatedMillis)}", palette.textMuted) },

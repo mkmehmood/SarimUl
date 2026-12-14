@@ -151,6 +151,7 @@ fun RepSalesTab(
     item {
       SarimCard {
         SarimSectionHeader(
+          shimmer = true,
           title = if (editingRepTxId == null) "Rep Sales" else "Edit Transaction",
           icon = SolarIcons.LocalShipping,
           accent = palette.green,

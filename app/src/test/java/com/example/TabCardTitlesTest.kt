@@ -74,4 +74,14 @@ class TabCardTitlesTest {
     assertTrue(src.contains("title = \"Overview\""))
     assertFalse(src.contains("ShimmerHeading(\"Overview\""))
   }
+
+  @Test fun paymentsToggleShowsOnlyTheTransactionTypeNames() {
+    val src = source("PaymentsTab.kt")
+    assertFalse("The Cash In + / Cash Out − sub-labels are gone from the toggle", src.contains("subLabelOf"))
+  }
+
+  @Test fun tabNamesKeepTheShimmerStyle() {
+    listOf("ProductionTab.kt", "SalesTab.kt", "RepSalesTab.kt", "CalculatorTab.kt", "FactoryTab.kt", "PaymentsTab.kt", "OverviewTab.kt")
+      .forEach { assertTrue("$it should show its name with the shimmering style", source(it).contains("shimmer = true")) }
+  }
 }
