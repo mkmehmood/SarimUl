@@ -1804,7 +1804,10 @@ class SarimSyncAndBackupRepository(
     } else {
       rawMap
     }
-    upsertSingleRemoteDocToRoom(req.targetCollection, req.docId, resolvedMap)
+    // An edit travels as a patch (e.g. a rename of the dependent sales/transactions carries only the name). Lay it over
+    // the local row so approving it cannot reset the fields it never mentioned; with no local row to land on it is dropped.
+    val applyMap = PatchOverlay.resolve(dao, req.targetCollection, req.docId, resolvedMap) ?: return
+    upsertSingleRemoteDocToRoom(req.targetCollection, req.docId, applyMap)
   }
 
   private suspend fun softOrHardDeleteRecordFromApproval(req: ApprovalRequestEntity) {

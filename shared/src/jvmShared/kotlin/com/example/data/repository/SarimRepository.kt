@@ -237,9 +237,23 @@ class SarimRepository(
    * Queues a partial field patch into `ndapp_outbox` without overwriting unsent creation or earlier
    * offline partial-edit fields already waiting for `(collection, docId)`.
    */
-  private suspend fun enqueueOutboxPatch(collection: String, docId: String, patchMap: Map<String, Any?>) {
+  private suspend fun enqueueOutboxPatch(
+    collection: String,
+    docId: String,
+    patchMap: Map<String, Any?>,
+    /**
+     * Supply the FULL document when the local row was already waiting to upload before this edit. If nothing is queued
+     * for it (e.g. an earlier upload failed), a patch alone would create a half-empty cloud document, so the whole
+     * document is sent instead.
+     */
+    fullIfNeverSynced: (() -> Map<String, Any?>)? = null,
+  ) {
     val existingOp = safeReader.getOutboxAllOnce()
       .lastOrNull { it.collection == collection && it.docId == docId && it.action == "set" && !it.payload.isNullOrBlank() }
+    if (existingOp == null && fullIfNeverSynced != null) {
+      enqueueOutboxSet(collection, docId, fullIfNeverSynced())
+      return
+    }
     val mergedPayload = if (existingOp != null) {
       val existingMap = JsonCodecs.decodeObjectPreservingNulls(existingOp.payload.orEmpty())
       if (existingMap.isNotEmpty()) {
@@ -2024,14 +2038,15 @@ class SarimRepository(
       } else {
         val patch = linkedMapOf<String, Any?>(
           "id" to tx.id,
-          "totalValue" to tx.totalValue,
-          "creditReceived" to tx.creditReceived,
           "updatedAt" to now,
           "syncedAt" to SarimWebSchema.isoUtc(now),
         )
+        // Only what changed: re-sending an unchanged amount would still overwrite a newer value written elsewhere.
+        if (kotlin.math.abs(existingOld.totalValue - tx.totalValue) > 0.001) patch["totalValue"] = tx.totalValue
+        if (existingOld.creditReceived != tx.creditReceived) patch["creditReceived"] = tx.creditReceived
         if (existingOld.customerName != tx.customerName) patch["customerName"] = tx.customerName
         if (existingOld.customerPhone != tx.customerPhone) patch["customerPhone"] = tx.customerPhone
-        enqueueOutboxPatch(col, tx.id, patch)
+        enqueueOutboxPatch(col, tx.id, patch, if (existingOld.syncPending) ({ SarimWebSchema.saleToMap(tx) }) else null)
       }
     } else if (existingOld != null && oldDebitChanged) {
       dao.softDeleteSale(existingOld.id, now)
@@ -2203,7 +2218,7 @@ class SarimRepository(
       locationConfirmed = entity.locationConfirmed.takeIf { locationConfirmedChanged },
       editHistoryJson = nextHistoryJson,
     )
-    enqueueOutboxPatch(targetCol, entity.id, patchMap)
+    enqueueOutboxPatch(targetCol, entity.id, patchMap, if (existing.syncPending) ({ SarimWebSchema.customerToMap(entity) }) else null)
 
     if (nameChanged || phoneChanged) {
       val saleCol = if (entity.isRepCustomer) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES
@@ -2237,6 +2252,7 @@ class SarimRepository(
                 customerName = nextTxName.takeIf { nameDiff },
                 customerPhone = nextTxPhone.takeIf { phoneDiff },
               ),
+              if (s.syncPending) ({ SarimWebSchema.saleToMap(updatedTx) }) else null,
             )
           }
         }
@@ -3070,7 +3086,7 @@ class SarimRepository(
       notes = rec.notes.takeIf { notesChanged },
       editHistoryJson = nextHistoryJson,
     )
-    enqueueOutboxPatch(SarimWebSchema.COL_ENTITIES, rec.id, patchMap)
+    enqueueOutboxPatch(SarimWebSchema.COL_ENTITIES, rec.id, patchMap, if (existing.syncPending) ({ SarimWebSchema.entityToMap(rec) }) else null)
 
     // Propagate entity rename across transactions, expenses, payment transfers, and inventory suppliers (matches web planEntityRename)
     if (nameChanged || nameKeyChanged) {
@@ -3089,6 +3105,7 @@ class SarimRepository(
               "updatedAt" to now,
               "syncedAt" to syncedIso,
             ),
+            if (tx.syncPending) ({ SarimWebSchema.transactionToMap(updatedTx) }) else null,
           )
         }
         tx.expenseId?.let { expId ->
@@ -3105,6 +3122,7 @@ class SarimRepository(
                   "updatedAt" to now,
                   "syncedAt" to syncedIso,
                 ),
+                if (exp.syncPending) ({ SarimWebSchema.expenseToMap(updatedExp) }) else null,
               )
             }
           }
@@ -3133,6 +3151,7 @@ class SarimRepository(
               "updatedAt" to now,
               "syncedAt" to syncedIso,
             ),
+            if (mat.syncPending) ({ SarimWebSchema.materialToMap(updatedMat) }) else null,
           )
         }
       }
@@ -3149,6 +3168,7 @@ class SarimRepository(
               "updatedAt" to now,
               "syncedAt" to syncedIso,
             ),
+            if (lot.syncPending) ({ SarimWebSchema.purchaseLotToMap(updatedLot) }) else null,
           )
         }
       }
