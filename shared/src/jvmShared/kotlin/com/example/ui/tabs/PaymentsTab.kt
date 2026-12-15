@@ -45,8 +45,8 @@ import kotlinx.coroutines.launch
 /** Web `#btn-category-operating / -in / -out` toggle group in the Transaction Manager. */
 private enum class PayTxType(val label: String, val title: String, val sub: String, val code: String) {
   EXPENSE("Operating Expense", "Operating Expense", "", "EXPENSE"),
-  PAYMENT_IN("Payment IN (Cash In +)", "Payment IN", "Cash In +", "PAYMENT_IN"),
-  PAYMENT_OUT("Payment OUT (Cash Out −)", "Payment OUT", "Cash Out −", "PAYMENT_OUT"),
+  PAYMENT_IN("Payment IN (Cash In)", "Payment IN", "Cash In", "PAYMENT_IN"),
+  PAYMENT_OUT("Payment OUT (Cash Out)", "Payment OUT", "Cash Out", "PAYMENT_OUT"),
 }
 
 /** Web `selectExpense(name, type)`: picking from the dropdown locks the type buttons that don't fit. */
@@ -637,7 +637,7 @@ fun PaymentsTab(
           HealthLine("Net Sales Cash (Direct Customers):", SarimFormat.formatRs(directSalesCash), palette.textPrimary)
           HealthLine("Net Production Cash:", SarimFormat.formatRs(windowedCash.productionValue), palette.textPrimary)
           HealthLine("Representative Collections:", SarimFormat.formatRs(windowedCash.calcCash), palette.textPrimary)
-          HealthLine("External Payments Received:", SarimFormat.formatSignedRs(windowedCash.paymentInCash, true), palette.textPrimary)
+          HealthLine("External Payments Received:", SarimFormat.formatSignedRs(windowedCash.paymentInCash, true), palette.green)
           HealthLine("External Payments Made:", SarimFormat.formatSignedRs(windowedCash.paymentOutCash, false), palette.red)
           HealthLine("Operating Expenses:", SarimFormat.formatSignedRs(operatingExpenses, false), palette.red)
           HealthLine("NET CASH IN HAND:", SarimFormat.formatRs(cashInHand), palette.green, bold = true)
@@ -874,7 +874,7 @@ fun PaymentsTab(
                 RecordStat("Net Balance", SarimFormat.formatSignedRs(kotlin.math.abs(net), net >= 0, hideMoney), if (net >= 0) palette.emerald else palette.red),
               ),
               emptyTitle = if (q.isBlank()) "No entities yet" else "No entities match your search",
-              emptyHint = if (q.isBlank()) "Add an entity using + Add Entity first." else "Try a different name.",
+              emptyHint = if (q.isBlank()) "Add an entity using Add Entity first." else "Try a different name.",
               emptyIcon = SolarIcons.AccountBalance,
               emptyAccent = palette.green,
             )

@@ -902,7 +902,7 @@ object SarimMetricsEngine {
                 isIn -> "Cash in"
                 else -> "Cash out"
               } + if (p.description.isNotBlank()) " · ${p.description}" else "",
-              amountText = (if (isIn && !isCreditPurchase) "+" else "-") + SarimFormat.formatRs(p.amount),
+              amountText = SarimFormat.formatRs(p.amount),
               toneHex = when {
                 isIn -> 0xFF67C49CL
                 isExp -> 0xFFE5B454L
@@ -921,7 +921,7 @@ object SarimMetricsEngine {
               id = "exp_${e.id}",
               title = e.name.ifBlank { e.category.ifBlank { "Expense" } },
               subtitle = "Expense" + if (e.category.isNotBlank() && !e.category.equals("operating", true)) " · ${e.category}" else "",
-              amountText = "-" + SarimFormat.formatRs(e.amount),
+              amountText = SarimFormat.formatRs(e.amount),
               toneHex = 0xFFE5B454L,
               dateEpoch = e.dateEpoch,
             ),
@@ -1748,7 +1748,7 @@ object SarimMetricsEngine {
     "future_date" -> "Dated in the future"
     "sale_bad_qty" -> "Sale with <= 0 kg"
     "sale_negative_value" -> "Sale with negative value"
-    "sale_total_mismatch" -> "Sale total != qty × price"
+    "sale_total_mismatch" -> "Sale total mismatches billed rate"
     "sale_profit_mismatch" -> "Sale profit mismatch"
     "sale_no_cost" -> "Sale with Rs 0 cost"
     "sale_loss" -> "Sale at a loss"

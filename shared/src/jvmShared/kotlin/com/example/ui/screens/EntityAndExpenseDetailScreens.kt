@@ -177,8 +177,8 @@ fun EntityDetailsScreen(
       tone = balTone,
       badge = if (isSupplier) "Supplier" else null,
       lines = listOf(
-        LedgerLine("Total in", "+ " + SarimFormat.formatRs(totalIn, privacyHidden = hide), palette.green),
-        LedgerLine("Total out", "− " + SarimFormat.formatRs(totalOut, privacyHidden = hide), palette.red),
+        LedgerLine("Total in", SarimFormat.formatRs(totalIn, privacyHidden = hide), palette.green),
+        LedgerLine("Total out", SarimFormat.formatRs(totalOut, privacyHidden = hide), palette.red),
       ),
       headLabel = balLabel,
       amountText = if (settled) "Settled" else SarimFormat.formatRs(kotlin.math.abs(bal), privacyHidden = hide),

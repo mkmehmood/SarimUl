@@ -45,7 +45,7 @@ class SarimCloseYearSummaryTest {
     assertEquals("ZUBAIR, MAHMOOD", m.details.first { it.first == "Stores" }.second)
     assertEquals("1 (Rep A)", m.details.first { it.first == "Returns" }.second)
     assertEquals("1 (kept as-is)", m.details.first { it.first == "Transfers" }.second)
-    assertEquals("3 cards (2 store + 1 ret) + 1 transfer kept", m.mergeNote)
+    assertEquals("3 cards (2 store, 1 ret), 1 transfer kept", m.mergeNote)
   }
 
   @Test fun paymentsCountsEntitiesAndNonZeroNetBalances() {

@@ -493,7 +493,7 @@ fun SalesTab(
                 SarimCheckboxRow(
                   checked = saleAddToLedger,
                   onCheckedChange = { saleAddToLedger = it },
-                  label = "Add cash sale to Daily Ledger (Cash In +)",
+                  label = "Add cash sale to Daily Ledger (Cash In)",
                 )
               }
             }
@@ -692,7 +692,7 @@ fun SalesTab(
               BalanceMathCard(
                 currentLabel = "Current balance",
                 current = repBalance,
-                steps = listOf(BalanceStep("Goods credit (expired + returned)", -creditPlan.value)),
+                steps = listOf(BalanceStep("Reclaimed goods credit", -creditPlan.value)),
                 afterLabel = "Balance after return",
                 after = repBalance - creditPlan.value,
                 hideMoney = hideMoney,

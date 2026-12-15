@@ -541,7 +541,7 @@ object DataAuditEngine {
     if (mismatch.isNotEmpty()) {
       out += finding(
         AuditCode.BATCH_COST_MISMATCH, AlertArea.FACTORY, InsightSeverity.MEDIUM,
-        "${plural(mismatch.size, "batch")} where materials + additional cost is not the total",
+        "${plural(mismatch.size, "batch")} where cumulative production charges diverge from total cost",
         "Batch cost feeds production cost per kg and profit.",
         mismatch.map { it.id },
         "Open the batch and save it again so costs are recalculated.",
@@ -580,7 +580,7 @@ object DataAuditEngine {
     if (weight.isNotEmpty()) {
       out += finding(
         AuditCode.PRODUCTION_WEIGHT_MISMATCH, AlertArea.PRODUCTION, InsightSeverity.MEDIUM,
-        "${plural(weight.size, "production entry", "production entries")} where gross - container is not the net weight",
+        "${plural(weight.size, "production entry", "production entries")} where tare-adjusted weight diverges from net weight",
         "The net weight drives stock and cost, so a wrong net skews both.",
         weight.map { it.id },
         "Open the entry and save it again.",

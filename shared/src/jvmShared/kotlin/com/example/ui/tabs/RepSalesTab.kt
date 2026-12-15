@@ -570,7 +570,7 @@ fun RepSalesTab(
           )
           SarimToggleGroup(TimePeriod.entries, analyticsPeriod, { it.label }, { analyticsPeriod = it })
           Text("Money in: ${SarimFormat.formatRs(moneyIn)}", color = palette.green, style = TabularNumberStyle.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold))
-          SplitRatioBar("Cash + Coll", moneyIn, palette.green, "Credit Sales", credSales, palette.amber)
+          SplitRatioBar("Realized Cash", moneyIn, palette.green, "Credit Sales", credSales, palette.amber)
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SarimStatTile("Collections", SarimFormat.formatRs(colls, false), Modifier.weight(1f), palette.cyan)
             SarimStatTile("Cash sales", SarimFormat.formatRs(cashSales, false), Modifier.weight(1f), palette.green)
@@ -661,7 +661,7 @@ fun RepSalesTab(
             RecordStat("Collections", SarimFormat.formatRs(repCustomers.sumOf { it.totalReceived }, false, hideMoney), palette.emerald),
           ),
           emptyTitle = if (custFilter.isBlank()) "No customers yet" else "No customers match your search",
-          emptyHint = if (custFilter.isBlank()) "Save a rep transaction or tap + to add a rep customer." else "Try a different name.",
+          emptyHint = if (custFilter.isBlank()) "Save a rep transaction or tap Add Customer to register a rep customer." else "Try a different name.",
           emptyIcon = SolarIcons.Groups,
           emptyAccent = palette.green,
         )

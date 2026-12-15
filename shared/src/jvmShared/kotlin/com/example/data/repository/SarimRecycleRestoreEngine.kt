@@ -33,6 +33,7 @@ class SarimRecycleRestoreEngine(
         .thenBy { it.key.second }
     ).map { it.key }
     try {
+      assertPrimaryInRecycleBin(item)
       preValidateRestoreTargets(ordered, targets.keys)
     } catch (e: Exception) {
       return RecycleRestorePreview(
@@ -72,20 +73,8 @@ class SarimRecycleRestoreEngine(
     )
   }
 
-  suspend fun removeTombstoneAndEnqueueCloudDelete(docId: String, now: Long) {
-    dao.deleteDeletion(docId)
-    dao.removeOutboxForDoc(SarimWebSchema.COL_DELETIONS, docId)
-    dao.insertOutbox(
-      NdappOutboxEntity(
-        id = SarimUuid.generateUUID(SarimUuid.PREFIX_OB, tsMs = now),
-        action = "delete",
-        collection = SarimWebSchema.COL_DELETIONS,
-        docId = docId,
-        payload = null,
-        createdAt = now,
-      )
-    )
-  }
+  suspend fun removeTombstoneAndEnqueueCloudDelete(docId: String, now: Long) =
+    RecycleBinStateHelper.removeTombstoneAndEnqueueCloudDelete(dao, docId, now, enqueueCloudDelete = true)
 
   private fun mapValToJson(v: Any?): Any = when (v) {
     null -> JSONObject.NULL
@@ -147,20 +136,7 @@ class SarimRecycleRestoreEngine(
   }
 
   private suspend fun clearHardDeletedGuards(pairs: List<Pair<String, String>>, now: Long) {
-    if (pairs.isEmpty()) return
-    val kv = safeReader.getKvByUserKeyOnce("hard_deleted_ids") ?: return
-    val raw = kv.value?.takeIf { it.isNotBlank() } ?: return
-    val map = JsonCodecs.decodeObjectPreservingNulls(raw).toMutableMap()
-    var changed = false
-    pairs.forEach { (col, docId) ->
-      if (map.remove("$col:$docId") != null) changed = true
-    }
-    if (!changed) return
-    if (map.isEmpty()) {
-      dao.deleteKv("hard_deleted_ids")
-    } else {
-      dao.upsertKv(kv.copy(value = JsonCodecs.encodeMap(map), ts = now))
-    }
+    RecycleBinStateHelper.clearHardDeletedGuards(dao, safeReader, pairs, now)
   }
 
   private suspend fun restorePhotosMatching(keys: List<String> = emptyList(), prefix: String? = null, now: Long) {
@@ -220,7 +196,88 @@ class SarimRecycleRestoreEngine(
     else -> emptyList()
   }
 
+  private suspend fun assertPrimaryInRecycleBin(item: RecycleBinRecord) {
+    val (activeExists, deletedExists) = when (item.entityType) {
+      "STORE" -> {
+        val row = dao.getAllStores().firstOrNull { it.storeKey == item.id }
+        (row != null && !row.isDeleted) to (row?.isDeleted == true)
+      }
+      "CUSTOMER" -> {
+        val row = dao.getAllCustomers().firstOrNull { it.id == item.id }
+        (row != null && !row.isDeleted) to (row?.isDeleted == true)
+      }
+      "ENTITY" -> {
+        val row = dao.getAllPaymentEntities().firstOrNull { it.id == item.id }
+        (row != null && !row.isDeleted) to (row?.isDeleted == true)
+      }
+      "MATERIAL" -> {
+        val row = dao.getAllRawMaterials().firstOrNull { it.id == item.id }
+        (row != null && !row.isDeleted) to (row?.isDeleted == true)
+      }
+      "PURCHASE_LOT" -> {
+        val row = dao.getAllPurchases().firstOrNull { it.id == item.id }
+        (row != null && !row.isDeleted) to (row?.isDeleted == true)
+      }
+      "FORMULA" -> {
+        val row = dao.getAllFormulas().firstOrNull { it.id == item.id }
+        (row != null && !row.isDeleted) to (row?.isDeleted == true)
+      }
+      "MIX_CALC" -> {
+        val row = dao.getAllMixCalcs().firstOrNull { it.id == item.id }
+        (row != null && !row.isDeleted) to (row?.isDeleted == true)
+      }
+      "BATCH" -> {
+        val row = dao.getAllFactoryBatches().firstOrNull { it.id == item.id }
+        (row != null && !row.isDeleted) to (row?.isDeleted == true)
+      }
+      "PRODUCTION" -> {
+        val row = dao.getAllProductionEntries().firstOrNull { it.id == item.id }
+        (row != null && !row.isDeleted) to (row?.isDeleted == true)
+      }
+      "RETURN" -> {
+        val row = dao.getAllReturns().firstOrNull { it.id == item.id }
+        (row != null && !row.isDeleted) to (row?.isDeleted == true)
+      }
+      "EXPENSE" -> {
+        val row = dao.getAllExpenses().firstOrNull { it.id == item.id }
+        (row != null && !row.isDeleted) to (row?.isDeleted == true)
+      }
+      "SALE" -> {
+        val row = dao.getAllSales().firstOrNull { it.id == item.id }
+        (row != null && !row.isDeleted) to (row?.isDeleted == true)
+      }
+      "PAYMENT" -> {
+        val row = dao.getAllPaymentTransactions().firstOrNull { it.id == item.id }
+        (row != null && !row.isDeleted) to (row?.isDeleted == true)
+      }
+      "LEDGER" -> {
+        val row = dao.getAllDailyLedger().firstOrNull { it.id == item.id }
+        (row != null && !row.isDeleted) to (row?.isDeleted == true)
+      }
+      "STOCK_TRANSFER" -> {
+        val row = dao.getAllStockTransfers().firstOrNull { it.id == item.id }
+        (row != null && !row.isDeleted) to (row?.isDeleted == true)
+      }
+      "PAYMENT_TRANSFER" -> {
+        val row = dao.getAllPaymentTransfers().firstOrNull { it.id == item.id }
+        (row != null && !row.isDeleted) to (row?.isDeleted == true)
+      }
+      "SETTLEMENT" -> {
+        val row = dao.getAllSettlements().firstOrNull { it.id == item.id }
+        (row != null && !row.isDeleted) to (row?.isDeleted == true)
+      }
+      else -> false to false
+    }
+    if (activeExists) {
+      throw IllegalStateException("Record must be in the Recycle Bin before restoring.")
+    }
+    if (!deletedExists) {
+      throw IllegalStateException("Deleted record was not found in the Recycle Bin.")
+    }
+  }
+
   suspend fun restoreRecycleItem(item: RecycleBinRecord) {
+    assertPrimaryInRecycleBin(item)
     val now = System.currentTimeMillis()
     val targets = collectRestoreTargets(item)
     val targetIdsSet = targets.keys.map { it.second }.toSet()
@@ -820,6 +877,8 @@ class SarimRecycleRestoreEngine(
     finalSale.ledgerId?.takeIf { it.isNotBlank() && finalSale.addToLedger }?.let { lid ->
       if (dao.getAllDailyLedger().any { it.id == lid && it.isDeleted }) {
         dao.restoreLedgerEntry(lid, now)
+        removeTombstoneAndEnqueueCloudDelete(lid, now)
+        clearHardDeletedGuards(listOf(SarimWebSchema.COL_DAILY_LEDGER to lid), now)
         state.touchedLedger = true
       }
     }
@@ -988,6 +1047,8 @@ class SarimRecycleRestoreEngine(
     tx.ledgerId?.takeIf { it.isNotBlank() && tx.addToLedger }?.let { lid ->
       if (dao.getAllDailyLedger().any { it.id == lid && it.isDeleted }) {
         dao.restoreLedgerEntry(lid, now)
+        removeTombstoneAndEnqueueCloudDelete(lid, now)
+        clearHardDeletedGuards(listOf(SarimWebSchema.COL_DAILY_LEDGER to lid), now)
         state.touchedLedger = true
       }
     }
@@ -999,6 +1060,14 @@ class SarimRecycleRestoreEngine(
     dao.getAllStockTransfers().firstOrNull { it.id == id }?.let { tr ->
       removeTombstoneAndEnqueueCloudDelete(tr.outDocId, now)
       removeTombstoneAndEnqueueCloudDelete(tr.inDocId, now)
+      clearHardDeletedGuards(
+        listOf(
+          SarimWebSchema.COL_PRODUCTION to tr.id,
+          SarimWebSchema.COL_PRODUCTION to tr.outDocId,
+          SarimWebSchema.COL_PRODUCTION to tr.inDocId,
+        ),
+        now,
+      )
       val (o, i) = SarimWebSchema.stockTransferToOutInMaps(tr.copy(isDeleted = false, deletedAt = null, updatedAt = now))
       enqueueOutboxSet(SarimWebSchema.COL_PRODUCTION, o.first, o.second, now)
       enqueueOutboxSet(SarimWebSchema.COL_PRODUCTION, i.first, i.second, now)
@@ -1043,6 +1112,7 @@ class SarimRecycleRestoreEngine(
         enqueueOutboxSet(SarimWebSchema.COL_RETURNS, log.id, SarimWebSchema.returnLogToMap(log.copy(updatedAt = now)), now)
       }
       removeTombstoneAndEnqueueCloudDelete(rLogId, now)
+      clearHardDeletedGuards(listOf(SarimWebSchema.COL_RETURNS to rLogId), now)
     }
     s.returnEntryId?.takeIf { it.isNotBlank() && it !in targetIdsSet }?.let { rEntryId ->
       dao.restoreProductionEntry(rEntryId, now)
@@ -1050,6 +1120,7 @@ class SarimRecycleRestoreEngine(
         enqueueOutboxSet(SarimWebSchema.COL_PRODUCTION, prod.id, SarimWebSchema.productionToMap(prod.copy(updatedAt = now)), now)
       }
       removeTombstoneAndEnqueueCloudDelete(rEntryId, now)
+      clearHardDeletedGuards(listOf(SarimWebSchema.COL_PRODUCTION to rEntryId), now)
     }
     s.transferSaleId?.takeIf { it.isNotBlank() && it !in targetIdsSet }?.let { tSaleId ->
       dao.restoreSale(tSaleId, now)
@@ -1057,6 +1128,7 @@ class SarimRecycleRestoreEngine(
         enqueueOutboxSet(SarimWebSchema.COL_SALES, trSale.id, SarimWebSchema.saleToMap(trSale.copy(updatedAt = now)), now)
       }
       removeTombstoneAndEnqueueCloudDelete(tSaleId, now)
+      clearHardDeletedGuards(listOf(SarimWebSchema.COL_SALES to tSaleId), now)
     }
 
     val linkedSalesIds = JsonCodecs.decodeStrings(s.linkedSalesIdsJson).toSet()
@@ -1116,6 +1188,8 @@ class SarimRecycleRestoreEngine(
     if (s.addToLedger) {
       dao.getAllDailyLedger().filter { it.isDeleted && it.sourceType == "CALCULATOR" && it.sourceId == s.id }.forEach { l ->
         dao.restoreLedgerEntry(l.id, now)
+        removeTombstoneAndEnqueueCloudDelete(l.id, now)
+        clearHardDeletedGuards(listOf(SarimWebSchema.COL_DAILY_LEDGER to l.id), now)
         state.touchedLedger = true
       }
     }

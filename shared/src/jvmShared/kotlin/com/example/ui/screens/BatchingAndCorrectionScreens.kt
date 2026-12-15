@@ -101,7 +101,7 @@ private fun SavedCalcCard(
           add("Units" to SarimFormat.formatQty(units, 3))
           add("Total batch weight" to amt(d["totalWeight"] ?: calc.inputValue))
         }
-        rows.forEach { (n, v, fix) -> add(n to "${if (fix && v > 0.0) "+" else ""}${fmtAmt(v, unit)} $unit") }
+        rows.forEach { (n, v, _) -> add(n to "${fmtAmt(v, unit)} $unit") }
       }
     }
     HistoryRecordDisplay(
@@ -723,7 +723,7 @@ fun BatchCorrectionScreen(
             toAdd.forEach { r ->
               Row(modifier = Modifier.fillMaxWidth().testTag("bfAddRow_${r.id}"), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(r.name, color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text("+ ${fmtAmt(r.add, unit)} $unit", color = palette.amber, style = TabularNumberStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold))
+                Text("${fmtAmt(r.add, unit)} $unit", color = palette.amber, style = TabularNumberStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold))
               }
             }
             HorizontalDivider(color = divider)

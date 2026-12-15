@@ -82,8 +82,8 @@ fun BalanceMathCard(
     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       MathRow(currentLabel, balanceStatusText(current, hideMoney), balanceStatusColor(current), bold = false)
       steps.filter { kotlin.math.abs(it.amount) > 0.004 }.forEach { st ->
-        val sign = if (st.amount >= 0) "+" else "−"
-        MathRow("$sign ${st.label}", SarimFormat.formatRs(kotlin.math.abs(st.amount), true, hideMoney), palette.textMuted, bold = false)
+        val stepColor = if (st.amount >= 0) palette.amber else palette.green
+        MathRow(st.label, SarimFormat.formatRs(kotlin.math.abs(st.amount), true, hideMoney), stepColor, bold = false)
       }
       Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border))
       MathRow(afterLabel, balanceStatusText(after, hideMoney), tone, bold = true)

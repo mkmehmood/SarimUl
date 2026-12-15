@@ -157,8 +157,8 @@ fun CustomerDetailsScreen(
       tone = debtColor,
       lines = buildList {
         add(LedgerLine("Total sale", SarimFormat.formatRs(totalSaleNow, privacyHidden = hideFigs), palette.textPrimary))
-        add(LedgerLine("Received", "− " + SarimFormat.formatRs(totalReceivedNow, privacyHidden = hideFigs), palette.green))
-        if (moneyOutNow > 0.005) add(LedgerLine("Paid out to customer", "+ " + SarimFormat.formatRs(moneyOutNow, privacyHidden = hideFigs), palette.amber))
+        add(LedgerLine("Received", SarimFormat.formatRs(totalReceivedNow, privacyHidden = hideFigs), palette.green))
+        if (moneyOutNow > 0.005) add(LedgerLine("Paid out to customer", SarimFormat.formatRs(moneyOutNow, privacyHidden = hideFigs), palette.amber))
       },
       headLabel = "BALANCE DUE",
       amountText = if (settledNow) "Settled" else SarimFormat.formatRs(debtNow, privacyHidden = hideFigs),
@@ -221,7 +221,7 @@ fun CustomerDetailsScreen(
       }
       if (!isRep) {
         SarimSecondaryButton(
-          text = "Money Out −",
+          text = "Money Out",
           icon = SolarIcons.ArrowUpward,
           onClick = { showMoneyOutDialog = true },
           testTag = "cust_money_out_btn",

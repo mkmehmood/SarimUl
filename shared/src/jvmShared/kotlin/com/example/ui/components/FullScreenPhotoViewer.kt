@@ -113,7 +113,7 @@ fun FullScreenPhotoViewer(
       ) {
         Surface(shape = RoundedCornerShape(50), color = Color.Black.copy(alpha = 0.65f)) {
           Text(
-            "${String.format(Locale.US, "%.1f", scale)}×",
+            "${String.format(Locale.US, "%.1f", scale)}x",
             color = Color.White,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
@@ -140,9 +140,13 @@ fun FullScreenPhotoViewer(
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          FilledTonalButton(onClick = { scale = (scale - 0.5f).coerceAtLeast(1f) }) { Text("−") }
+          FilledTonalButton(onClick = { scale = (scale - 0.5f).coerceAtLeast(1f) }) {
+            Icon(SolarIcons.Remove, contentDescription = "Zoom out")
+          }
           FilledTonalButton(onClick = { scale = 1f; offsetX = 0f; offsetY = 0f }) { Text("Fit") }
-          FilledTonalButton(onClick = { scale = (scale + 0.5f).coerceAtMost(5f) }) { Text("+") }
+          FilledTonalButton(onClick = { scale = (scale + 0.5f).coerceAtMost(5f) }) {
+            Icon(SolarIcons.Add, contentDescription = "Zoom in")
+          }
         }
         if (uris.size > 1) {
           Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

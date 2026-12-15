@@ -118,7 +118,7 @@ object StatementData {
   private fun saleDetails(t: SaleTransactionEntity, hide: Boolean): String {
     val key = saleType(t)
     fun at(price: Double) = if (price > 0.0) " @${amt(price, hide)}" else ""
-    val qty = "${fmtAmt(t.quantityKg)} kg × ${amt(t.pricePerKg, hide)}"
+    val qty = "${fmtAmt(t.quantityKg)} kg @ ${amt(t.pricePerKg, hide)}"
     return when {
       t.transactionType == "OLD_DEBT" -> t.notes.ifBlank { "Previous balance" }.take(55)
       key == "CASH" -> qty + (if (t.storeName.isNotBlank()) "\n${t.storeName}" else "")

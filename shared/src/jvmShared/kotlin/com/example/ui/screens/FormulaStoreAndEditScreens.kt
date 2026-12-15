@@ -64,7 +64,7 @@ fun FormulaStoreScreen(
       if (formulas.isEmpty()) {
         SarimEmptyState(
           title = "No formulas saved",
-          subtitle = "Tap + to create a manufacturing formula.",
+          subtitle = "Tap Add to create a manufacturing formula.",
           icon = SolarIcons.Science,
           accent = palette.green,
         )
@@ -435,7 +435,7 @@ fun FormulaEditScreen(
                 val typedIsKnown = typedName.isBlank() || allMaterials.any { it.name.trim().equals(typedName, ignoreCase = true) } ||
                   row.refId.isNotBlank()
                 val rowOptions = if (typedIsKnown) candidateOptions else {
-                  candidateOptions + SarimDropdownOption(id = "CUSTOM|$typedName", label = "+ Add \"$typedName\" (not in inventory)", filterText = typedName)
+                  candidateOptions + SarimDropdownOption(id = "CUSTOM|$typedName", label = "Create \"$typedName\" (not in inventory)", filterText = typedName)
                 }
                 SarimIdSearchFieldWithDropdown(
                   value = searchLabel,
@@ -574,7 +574,7 @@ fun FormulaEditScreen(
       }
 
       SarimSecondaryButton(
-        text = "+ Add Ingredient Row",
+        text = "Add Ingredient Row",
         icon = SolarIcons.Add,
         modifier = Modifier.fillMaxWidth(),
         onClick = {

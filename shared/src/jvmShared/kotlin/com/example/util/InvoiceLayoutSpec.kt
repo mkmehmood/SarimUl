@@ -57,7 +57,7 @@ object InvoiceLayoutSpec {
     val kind: RowKind,
     val incoming: Boolean,
   ) {
-    val displayAmount: String get() = (if (incoming) "+ " else "") + amount
+    val displayAmount: String get() = amount
   }
 
   data class DialPoint(val x: Float, val y: Float)

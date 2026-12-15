@@ -347,7 +347,7 @@ fun InAppCameraOverlay(
         ) {
           Surface(shape = RoundedCornerShape(50), color = Color.Black.copy(alpha = 0.65f)) {
             Text(
-              String.format(Locale.US, "%.1f×", currentZoom),
+              String.format(Locale.US, "%.1fx", currentZoom),
               color = palette.amber,
               fontSize = 12.sp,
               fontWeight = FontWeight.Bold,
@@ -367,7 +367,7 @@ fun InAppCameraOverlay(
             ) {
               Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
                 Text(
-                  "${stop.toInt()}×",
+                  "${stop.toInt()}x",
                   color = Color.White,
                   fontSize = 12.5.sp,
                   fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium,

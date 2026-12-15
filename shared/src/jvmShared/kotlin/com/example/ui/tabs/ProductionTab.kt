@@ -1116,7 +1116,7 @@ private fun ProdPhotoActions(
       ) {
         Icon(SolarIcons.Visibility, contentDescription = null, tint = palette.cyan, modifier = Modifier.size(16.dp))
         Text(
-          if (photoCount > 1) "Photo ×$photoCount" else "Photo",
+          if (photoCount > 1) "$photoCount Photos" else "Photo",
           color = palette.cyan,
           fontSize = 12.5.sp,
           fontWeight = FontWeight.Bold,

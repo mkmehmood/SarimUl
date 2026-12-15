@@ -733,7 +733,10 @@ class SarimCompleteKeyDeletionAuditTest {
 
     val encryptedOldBackup = backupService.createEncryptedBackup("admin@sarim.test", "secret123", "admin_1")
 
-    // 2. Forever-delete store, mix calc, and expense+photo; soft-delete customer+photo
+    // 2. Soft-delete into Recycle Bin first, then forever-delete store, mix calc, and expense+photo; leave customer+photo in Recycle Bin
+    repo.deleteStore("st_bak_1")
+    repo.deleteMixCalc("mc_bak_1")
+    repo.deleteAuditRecord("EXPENSE", "exp_bak_1")
     syncRepo.deleteForeverRecycleItem(RecycleBinRecord("st_bak_1", "Settings / Stores", "Store", "st_bak_1", "", now, "STORE"))
     syncRepo.deleteForeverRecycleItem(RecycleBinRecord("mc_bak_1", "Formula Store", "Calc", "mc_bak_1", "", now, "MIX_CALC"))
     syncRepo.deleteForeverRecycleItem(RecycleBinRecord("exp_bak_1", "Payments Tab", "Exp", "exp_bak_1", "", now, "EXPENSE"))

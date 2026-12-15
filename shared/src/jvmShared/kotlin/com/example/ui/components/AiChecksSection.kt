@@ -113,7 +113,7 @@ fun AiChecksSection(state: SarimUiState, viewModel: SarimViewModel) {
 @Composable
 private fun MoreText(n: Int) {
   val palette = LocalSarimPalette.current
-  Text(text = "+$n more", color = palette.textMuted, fontSize = 12.sp, modifier = Modifier.padding(start = 18.dp, top = 4.dp))
+  Text(text = "$n more", color = palette.textMuted, fontSize = 12.sp, modifier = Modifier.padding(start = 18.dp, top = 4.dp))
 }
 
 @Composable

@@ -22,9 +22,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.*
@@ -149,7 +152,7 @@ fun OverviewTab(
             title = "Produced (kg)",
             value = SarimFormat.formatKg(snap.producedKg),
             subLine = if (snap.returnsKg > 0.01) {
-              "+${SarimFormat.formatKg(snap.returnsKg)} returns"
+              "${SarimFormat.formatKg(snap.returnsKg)} returned"
             } else {
               "Cost ${SarimFormat.formatRs(snap.prodCostTotal, false, hideMoney)}"
             },
@@ -165,6 +168,7 @@ fun OverviewTab(
             subLine = "${SarimFormat.formatQty(snap.rangeInKg, 1)} in · ${SarimFormat.formatQty(snap.rangeSoldKg, 1)} sold",
             wave = emptyList(),
             accent = if (snap.remainingKg < 0.0) palette.red else palette.amber,
+            valueColor = if (snap.remainingKg < 0.0) palette.red else null,
             modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
             testTag = "kpi_remaining_tile",
           )
@@ -175,6 +179,7 @@ fun OverviewTab(
             subLine = "In ${SarimFormat.formatRs(snap.cashIn, false, hideMoney)} · Out ${SarimFormat.formatRs(snap.cashOut, false, hideMoney)}",
             wave = netCashWave,
             accent = if (netCash < 0.0) palette.red else palette.green,
+            valueColor = if (netCash < 0.0) palette.red else palette.emerald,
             modifier = Modifier.weight(1f).padding(start = 6.dp),
             testTag = "kpi_ledger_tile",
           )
@@ -344,7 +349,7 @@ fun OverviewTab(
             val movementBars = listOf(
               RankedBarItem("Sold", snap.rangeSoldKg, SarimFormat.formatKg(snap.rangeSoldKg)),
               RankedBarItem("Remaining", snap.remainingKg.coerceAtLeast(0.0), SarimFormat.formatKg(snap.remainingKg.coerceAtLeast(0.0))),
-              RankedBarItem("Production + returns in", snap.rangeInKg, SarimFormat.formatKg(snap.rangeInKg)),
+              RankedBarItem("Inbound Inventory", snap.rangeInKg, SarimFormat.formatKg(snap.rangeInKg)),
             ).filter { it.value > 0.001 }.sortedByDescending { it.value }
             RankedRingBars(items = movementBars, barColor = palette.amber, emptyMessage = "No stock movement recorded in this range.")
 
@@ -538,15 +543,28 @@ fun OverviewTab(
                   if (pa.salesProfit < 0.0) palette.red else palette.cyan,
                 )
               }
-              Text(
-                if (pa.totalSalesCount > 0) {
-                  "${pa.losingCount} of ${pa.totalSalesCount} sales made a loss (-${SarimFormat.formatRs(pa.losingSum, false, hideMoney)}) · ${pa.gainingCount} earned +${SarimFormat.formatRs(pa.gainingSum, false, hideMoney)}"
-                } else {
-                  "No sales recorded in this range."
-                },
-                color = palette.textMuted,
-                fontSize = 12.sp,
-              )
+              if (pa.totalSalesCount > 0) {
+                Text(
+                  buildAnnotatedString {
+                    append("${pa.losingCount} of ${pa.totalSalesCount} sales made a loss (")
+                    withStyle(SpanStyle(color = palette.red, fontWeight = FontWeight.SemiBold)) {
+                      append(SarimFormat.formatRs(pa.losingSum, false, hideMoney))
+                    }
+                    append(") · ${pa.gainingCount} earned ")
+                    withStyle(SpanStyle(color = palette.green, fontWeight = FontWeight.SemiBold)) {
+                      append(SarimFormat.formatRs(pa.gainingSum, false, hideMoney))
+                    }
+                  },
+                  color = palette.textMuted,
+                  fontSize = 12.sp,
+                )
+              } else {
+                Text(
+                  "No sales recorded in this range.",
+                  color = palette.textMuted,
+                  fontSize = 12.sp,
+                )
+              }
               if (pa.totalQtyKg > 0.001) {
                 Text(
                   "Avg sell ${SarimFormat.formatRs(pa.avgPricePerKg, true, hideMoney)}/kg vs avg cost ${SarimFormat.formatRs(pa.avgCostPerKg, true, hideMoney)}/kg${if (pa.avgPricePerKg < pa.avgCostPerKg) ", so on average you sold below cost." else "."}",
@@ -630,7 +648,7 @@ fun OverviewTab(
                       }
                       Column(horizontalAlignment = Alignment.End) {
                         Text(
-                          "-${SarimFormat.formatRs(w.lossAmount, false, hideMoney)}",
+                          SarimFormat.formatRs(w.lossAmount, false, hideMoney),
                           color = palette.red,
                           style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
                         )
@@ -1204,6 +1222,7 @@ private fun KpiMiniTile(
   wave: List<Double>,
   accent: Color,
   modifier: Modifier = Modifier,
+  valueColor: Color? = null,
   testTag: String? = null,
 ) {
   val palette = LocalSarimPalette.current
@@ -1241,7 +1260,7 @@ private fun KpiMiniTile(
     }
     Text(
       value,
-      color = palette.textPrimary,
+      color = valueColor ?: palette.textPrimary,
       style = TabularNumberStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.ExtraBold),
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,

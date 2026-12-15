@@ -562,8 +562,8 @@ object YearCloseMerge {
       }
       val retCards = if (sellerStoreCards.isNotEmpty()) sellerStoreCards.size else sellerReturns.size
       val totalCards = stores.size + retCards
-      val note = "$totalCards cards (${stores.size} store + $retCards ret)" +
-        if (transfers > 0) " + $transfers transfer${if (transfers != 1) "s" else ""} kept" else ""
+      val note = "$totalCards cards (${stores.size} store, $retCards ret)" +
+        if (transfers > 0) ", $transfers transfer${if (transfers != 1) "s" else ""} kept" else ""
       modules += CloseYearModule(
         "prod", "production", "Production", nonMerged,
         listOf(
@@ -666,7 +666,7 @@ object YearCloseMerge {
       modules += CloseYearModule(
         "repsales", "rep", "Rep Sales", nonMerged,
         listOf("Customers/Reps" to "${customers.size}/${reps.size}", "Settled/Credit" to "$settled/$credit"),
-        "1 per cust \u00d7 rep",
+        "1 per cust & rep",
       )
     }
 
@@ -682,7 +682,7 @@ object YearCloseMerge {
       modules += CloseYearModule(
         "exp", "expenses", "Expenses", nonMerged,
         listOf("Categories" to joined(categories)),
-        "1 per category + name",
+        "1 per category & name",
       )
     }
 
@@ -698,7 +698,7 @@ object YearCloseMerge {
       modules += CloseYearModule(
         "ret", "returns", "Stock Returns", nonMerged,
         listOf("Stores" to joined(stores.map(storeLabel))),
-        "1 per store + date",
+        "1 per store & date",
       )
     }
     return CloseYearSummary(modules)

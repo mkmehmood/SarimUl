@@ -283,9 +283,10 @@ fun ColumnBarChart(
       }
     }
     if (safeValues.size > 1) {
+      val avg = safeValues.average()
       Text(
-        "Average: ${SarimFormat.formatSouthAsian(safeValues.average())}",
-        color = palette.textMuted,
+        "Average: ${SarimFormat.formatSouthAsian(avg)}",
+        color = if (avg < 0.0) palette.red else palette.textMuted,
         style = TabularNumberStyle.copy(fontSize = 11.sp),
       )
     }
@@ -491,7 +492,7 @@ private val RingColors = listOf(
 
 private fun ringColor(rank: Int): Color = RingColors[rank % RingColors.size]
 
-private data class RingSpec(val label: String, val valueText: String, val fraction: Float, val color: Color)
+private data class RingSpec(val label: String, val valueText: String, val fraction: Float, val color: Color, val valueColor: Color? = null)
 
 /**
  * One chart made of nested rings, biggest on the outside and each next one smaller, down to the smallest in the middle.
@@ -557,7 +558,7 @@ private fun ConcentricRings(
           )
           Text(
             r.valueText,
-            color = if (selected == null || selected == i) palette.textPrimary else palette.textMuted,
+            color = r.valueColor ?: if (selected == null || selected == i) palette.textPrimary else palette.textMuted,
             style = TabularNumberStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
             maxLines = 1,
           )
@@ -594,15 +595,17 @@ fun RingBarChart(
         valueText = SarimFormat.formatSouthAsian(safeValues[i]),
         fraction = (kotlin.math.abs(safeValues[i]) / maxAbs).toFloat(),
         color = if (safeValues[i] < 0.0) palette.red else Color.Unspecified,
+        valueColor = if (safeValues[i] < 0.0) palette.red else null,
       )
     }
     .let { list -> list.mapIndexed { rank, r -> if (r.color == Color.Unspecified) r.copy(color = ringColor(rank)) else r } }
   Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
     ConcentricRings(rings, chartSize = 160.dp)
     if (safeValues.size > 1) {
+      val avg = safeValues.average()
       Text(
-        "Average: ${SarimFormat.formatSouthAsian(safeValues.average())}",
-        color = palette.textMuted,
+        "Average: ${SarimFormat.formatSouthAsian(avg)}",
+        color = if (avg < 0.0) palette.red else palette.textMuted,
         style = TabularNumberStyle.copy(fontSize = 11.sp),
       )
     }
@@ -646,7 +649,7 @@ fun RankedRingBars(
     }
     ConcentricRings(rings, onRowClick = rowClick)
     if (items.size > shown.size) {
-      Text("+${items.size - shown.size} more", color = palette.textMuted, fontSize = 11.sp)
+      Text("${items.size - shown.size} more", color = palette.textMuted, fontSize = 11.sp)
     }
   }
 }

@@ -564,6 +564,7 @@ class SarimLinksAndGuardsTest {
     assertEquals(10.0, remainExcl, 0.01)
 
     // Preview recycle restore for batch without stock vs with stock
+    dao.softDeletePurchase(lot.id, now)
     val preview = restoreEngine.previewRecycleRestore(
       RecycleBinRecord(lot.id, "Inventory", "Purchase", "", "", now, "PURCHASE_LOT")
     )

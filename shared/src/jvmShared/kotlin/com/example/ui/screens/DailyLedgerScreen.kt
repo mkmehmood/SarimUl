@@ -279,8 +279,8 @@ fun DailyLedgerScreen(
             selected = entryType,
             labelOf = {
               when (it) {
-                "IN" -> "+ In"
-                "OUT" -> "− Out"
+                "IN" -> "Cash In"
+                "OUT" -> "Cash Out"
                 else -> "Transfer"
               }
             },
@@ -464,7 +464,7 @@ fun DailyLedgerScreen(
                   val toCh = toModeText.trim().take(40)
                   val bodyText = buildString {
                     append("Transfer ${SarimFormat.formatRs(amt)} from $fromCh to $toCh?\n\nThis only moves money between channels. Cash in hand does not change.")
-                    if (insufficient) append("\n\nWarning: $fromCh balance is ${if (chBal < 0) "-" else ""}${SarimFormat.formatRs(kotlin.math.abs(chBal))}. This transfer will leave it at -${SarimFormat.formatRs(kotlin.math.abs(after))}.")
+                    if (insufficient) append("\n\nWarning: $fromCh balance is ${if (chBal < 0) "a deficit of " else ""}${SarimFormat.formatRs(kotlin.math.abs(chBal))}. This transfer will leave it overdrawn by ${SarimFormat.formatRs(kotlin.math.abs(after))}.")
                   }
                   viewModel.showDialog(
                     AppDialogRequest(

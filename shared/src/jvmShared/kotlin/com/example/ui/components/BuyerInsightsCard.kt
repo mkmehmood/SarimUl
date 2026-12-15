@@ -77,7 +77,7 @@ fun BuyerInsightsCard(state: SarimUiState, viewModel: SarimViewModel) {
         }
         if (insights.size > MAX_INSIGHTS_SHOWN) {
           Text(
-            text = "+${insights.size - MAX_INSIGHTS_SHOWN} more",
+            text = "${insights.size - MAX_INSIGHTS_SHOWN} more",
             color = palette.textMuted,
             fontSize = 12.sp,
             modifier = Modifier.padding(start = 18.dp, top = 4.dp),

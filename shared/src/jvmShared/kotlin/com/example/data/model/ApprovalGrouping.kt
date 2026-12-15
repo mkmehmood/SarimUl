@@ -399,7 +399,7 @@ object ApprovalGrouping {
     val preview = groups.take(8).map { g ->
       val r = toRowDisplay(g, storeNames, hideMoney)
       "• ${r.title}${if (r.amountText.isNotEmpty()) " — ${r.amountText}" else ""}"
-    } + if (groups.size > 8) listOf("+ ${groups.size - 8} more") else emptyList()
+    } + if (groups.size > 8) listOf("${groups.size - 8} more") else emptyList()
     val body = buildString {
       if (people.isNotEmpty()) append("From $people\n\n")
       append(preview.joinToString("\n"))

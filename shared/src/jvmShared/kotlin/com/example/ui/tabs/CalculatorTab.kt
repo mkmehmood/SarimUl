@@ -630,7 +630,7 @@ fun CalculatorTab(
                 return@SarimPrimaryButton
               }
               if ((returnedKg + expiredKg + sharedNum) > totalSoldKg + 1e-6) {
-                viewModel.showDialog(AppDialogRequest("Invalid Quantities", "Combined returned + expired + shared quantity cannot exceed total sold.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                viewModel.showDialog(AppDialogRequest("Invalid Quantities", "Combined returned, expired, and shared quantity cannot exceed total sold.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
                 return@SarimPrimaryButton
               }
               if (creditQtyNum < 0.0 || recoveredNum < 0.0 || receivedNum < 0.0 || fieldExpTotal < 0.0 || commPerUnit < 0.0 || commPaidTotal < 0.0) {
@@ -764,8 +764,8 @@ fun CalculatorTab(
         val ovDisc = ovReceived - ovExpected
         val ovDiscLabel = when {
           abs(ovDisc) < 0.01 -> "Match"
-          ovDisc < 0 -> "-${SarimFormat.formatRs(abs(ovDisc), false, hideMoney)}"
-          else -> "+${SarimFormat.formatRs(ovDisc, false, hideMoney)}"
+          ovDisc < 0 -> "${SarimFormat.formatRs(abs(ovDisc), false, hideMoney)} Short"
+          else -> "${SarimFormat.formatRs(ovDisc, false, hideMoney)} Over"
         }
         val ovDiscColor = when {
           abs(ovDisc) < 0.01 -> palette.green
@@ -807,7 +807,8 @@ fun CalculatorTab(
             SarimStatTile("Gross Revenue", SarimFormat.formatRs(periodFiltered.sumOf { it.grossRevenue }, false, hideMoney), Modifier.weight(1f), palette.cyan)
           }
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SarimStatTile("Net Profit", SarimFormat.formatRs(periodFiltered.sumOf { it.grossRevenue - it.totalCost }, false, hideMoney), Modifier.weight(1f), palette.emerald)
+            val ovProfit = periodFiltered.sumOf { it.grossRevenue - it.totalCost }
+            SarimStatTile("Net Profit", SarimFormat.formatRs(ovProfit, false, hideMoney), Modifier.weight(1f), if (ovProfit < 0.0) palette.red else palette.emerald)
             SarimStatTile("Net Debt", SarimFormat.formatRs(ovNetDebt, false, hideMoney), Modifier.weight(1f), if (ovNetDebt > 0.01) palette.red else palette.green)
           }
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

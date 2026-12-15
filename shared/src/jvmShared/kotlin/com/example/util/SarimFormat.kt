@@ -96,11 +96,11 @@ object SarimFormat {
   }
 
   /**
-   * Formats a number using South Asian digit grouping (e.g., 14,09,764 or 1,72,578.64).
+   * Formats a number using South Asian digit grouping (e.g., 14,09,764 or 1,72,578.64) without leading signs;
+   * negative or directional states are conveyed by UI color and labels.
    */
   fun formatSouthAsian(value: Double, decimals: Int = 2, trimTrailingZero: Boolean = true): String {
     if (value.isNaN() || value.isInfinite()) return "0"
-    val negative = value < -0.0001
     val absVal = abs(value)
     val factor = when (decimals) {
       0 -> 1.0
@@ -133,7 +133,7 @@ object SarimFormat {
         ".$padded"
       }
     }
-    return (if (negative) "-" else "") + grouped + fracStr
+    return grouped + fracStr
   }
 
   /**

@@ -229,6 +229,7 @@ class SarimRepository(
         createdAt = now,
       )
     )
+    touchRecycleOnUpsert(collection, docId, now)
     uuidRegistry?.markLocalModified(collection, docId, now)
     touchTimestampKey("${collection}_timestamp", collection, now)
   }
@@ -354,6 +355,49 @@ class SarimRepository(
     touchTimestampKey("${collection}_timestamp", collection, now)
   }
 
+  private suspend fun touchRecycleOnUpsert(
+    collection: String,
+    docId: String,
+    now: Long = System.currentTimeMillis(),
+  ) {
+    RecycleBinStateHelper.clearRecycleStateForUpsert(
+      dao = dao,
+      safeReader = safeReader,
+      collectionAndDocIds = listOf(collection to docId),
+      enqueueCloudDeletionDelete = true,
+      now = now,
+    )
+  }
+
+  private suspend fun softDeleteLedgerWithTombstone(
+    ledger: DailyLedgerEntity,
+    now: Long,
+    groupId: String? = null,
+  ): Boolean {
+    if (ledger.isDeleted) return false
+    dao.softDeleteLedgerEntry(ledger.id, now)
+    recordSingletonDeletion(
+      collection = SarimWebSchema.COL_DAILY_LEDGER,
+      docId = ledger.id,
+      title = ledger.party.ifBlank { ledger.mode },
+      subtitle = ledger.category.ifBlank { ledger.type },
+      amountText = "${ledger.amount}",
+      snapshotMap = SarimWebSchema.dailyLedgerEntryToMap(ledger),
+      groupId = groupId,
+    )
+    return true
+  }
+
+  private suspend fun softDeleteLedgerByIdWithTombstone(
+    ledgerId: String,
+    now: Long,
+    groupId: String? = null,
+  ): Boolean {
+    if (ledgerId.isBlank()) return false
+    val ledger = dao.getAllDailyLedger().firstOrNull { it.id == ledgerId } ?: return false
+    return softDeleteLedgerWithTombstone(ledger, now, groupId)
+  }
+
   private suspend fun touchTimestampKey(userKey: String, collection: String = "", now: Long = System.currentTimeMillis()) {
     dao.upsertKv(
       KvStoreEntity(
@@ -400,16 +444,18 @@ class SarimRepository(
   private fun editedAtIso(now: Long): String = SarimWebSchema.isoUtc(now)
 
   private suspend fun upsertPhotoKey(photoKey: String, data: String, now: Long = System.currentTimeMillis()) {
+    val docId = SarimWebSchema.photoDocId(photoKey)
     dao.upsertPhoto(
       PhotoRecordEntity(
         photoKey = photoKey,
-        docId = SarimWebSchema.photoDocId(photoKey),
+        docId = docId,
         data = data,
         deleted = false,
         updatedAt = now,
         syncPending = true,
       )
     )
+    touchRecycleOnUpsert(SarimWebSchema.COL_PHOTOS, docId, now)
   }
 
   private suspend fun markPhotoDeleted(photoKey: String, now: Long = System.currentTimeMillis()) {
@@ -503,6 +549,7 @@ class SarimRepository(
         updatedAt = now,
       )
     )
+    touchRecycleOnUpsert(SarimWebSchema.COL_STORES, key, now)
     touchTimestampKey("stores_timestamp", SarimWebSchema.COL_STORES, now)
   }
 
@@ -1463,8 +1510,7 @@ class SarimRepository(
         txRevertedAmount += if (tx.type == "PAYMENT_IN") tx.amount else -tx.amount
         revertPaymentTransactionEffects(tx, now, unlinkSupplierTargets = false)
         tx.ledgerId?.takeIf { it.isNotBlank() }?.let { lid ->
-          dao.softDeleteLedgerEntry(lid, now)
-          touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
+          softDeleteLedgerByIdWithTombstone(lid, now, groupId = groupId)
         }
         dao.softDeletePaymentTransaction(tx.id, now)
         enqueueOutboxDelete(
@@ -1566,17 +1612,17 @@ class SarimRepository(
         JsonCodecs.encodeEditHistory(history.take(100))
       }
     }
-    dao.upsertFormula(
-      (existing ?: FormulaEntity(name = cleanName)).copy(
-        name = cleanName.uppercase(),
-        additionalCostPerUnit = additionalCost,
-        costAdjustmentFactor = costFactor,
-        ingredientsJson = JsonCodecs.encodeIngredients(ingredients),
-        editHistoryJson = nextHistoryJson,
-        syncPending = true,
-        updatedAt = now,
-      )
+    val savedFormula = (existing ?: FormulaEntity(name = cleanName)).copy(
+      name = cleanName.uppercase(),
+      additionalCostPerUnit = additionalCost,
+      costAdjustmentFactor = costFactor,
+      ingredientsJson = JsonCodecs.encodeIngredients(ingredients),
+      editHistoryJson = nextHistoryJson,
+      syncPending = true,
+      updatedAt = now,
     )
+    dao.upsertFormula(savedFormula)
+    touchRecycleOnUpsert(SarimWebSchema.COL_FORMULAS, savedFormula.id, now)
     touchTimestampKey("formulas_timestamp", SarimWebSchema.COL_FORMULAS, now)
   }
 
@@ -2377,7 +2423,12 @@ class SarimRepository(
     )
   }
 
-  private suspend fun applySaleReversalOnDeleteOrEdit(sale: SaleTransactionEntity, now: Long, adjustCustomer: Boolean = true) {
+  private suspend fun applySaleReversalOnDeleteOrEdit(
+    sale: SaleTransactionEntity,
+    now: Long,
+    adjustCustomer: Boolean = true,
+    groupId: String? = null,
+  ) {
     val saleCol = if (sale.isRepSale) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES
 
     // Reverse FIFO child -> parent allocations
@@ -2457,8 +2508,7 @@ class SarimRepository(
 
     // Remove linked ledger entry if present
     sale.ledgerId?.takeIf { it.isNotBlank() }?.let { lid ->
-      dao.softDeleteLedgerEntry(lid, now)
-      touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
+      softDeleteLedgerByIdWithTombstone(lid, now, groupId = groupId)
     }
   }
 
@@ -2787,6 +2837,7 @@ class SarimRepository(
             updatedAt = now,
           )
         )
+        touchRecycleOnUpsert(SarimWebSchema.COL_DAILY_LEDGER, ledgerId, now)
         touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
       }
     }
@@ -3327,8 +3378,7 @@ class SarimRepository(
     // Cascade delete linked payment transactions + expenses + ledger + photos
     linkedTxs.forEach { tx ->
       tx.ledgerId?.takeIf { it.isNotBlank() }?.let { lid ->
-        dao.softDeleteLedgerEntry(lid, now)
-        touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
+        softDeleteLedgerByIdWithTombstone(lid, now, groupId = groupId)
       }
       tx.expenseId?.let { expId ->
         val exp = dao.getAllExpenses().firstOrNull { it.id == expId }
@@ -3777,10 +3827,10 @@ class SarimRepository(
             updatedAt = now,
           )
         )
+        touchRecycleOnUpsert(SarimWebSchema.COL_DAILY_LEDGER, ledgerId, now)
         touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
       } else if (existing?.ledgerId != null) {
-        dao.softDeleteLedgerEntry(existing.ledgerId!!, now)
-        touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
+        softDeleteLedgerByIdWithTombstone(existing.ledgerId!!, now)
       }
     }
     if (existing != null) {
@@ -3822,16 +3872,14 @@ class SarimRepository(
       revertPaymentTransactionEffects(tx, now)
 
       tx.ledgerId?.takeIf { it.isNotBlank() }?.let { lid ->
-        dao.softDeleteLedgerEntry(lid, now)
-        touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
+        softDeleteLedgerByIdWithTombstone(lid, now, groupId = groupId)
       }
     }
 
     exclusiveOuts.forEach { outTx ->
       revertPaymentTransactionEffects(outTx, now, unlinkSupplierTargets = false, restoreLotPayables = false)
       outTx.ledgerId?.takeIf { it.isNotBlank() }?.let { lid ->
-        dao.softDeleteLedgerEntry(lid, now)
-        touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
+        softDeleteLedgerByIdWithTombstone(lid, now, groupId = groupId)
       }
       outTx.expenseId?.takeIf { it.isNotBlank() }?.let { eid ->
         allExpenses.firstOrNull { !it.isDeleted && it.id == eid }?.let { outExp ->
@@ -4017,10 +4065,10 @@ class SarimRepository(
           if (sale != null) {
             SarimLinkEngine.getSaleBlockReason(sale, dao.getAllSettlements())?.let { throw IllegalStateException(it) }
             SarimLinkEngine.getCollectionDeleteBlockReason(sale, dao.getAllRawMaterials(), dao.getAllSales())?.let { throw IllegalStateException(it) }
-            applySaleReversalOnDeleteOrEdit(sale, now)
+            applySaleReversalOnDeleteOrEdit(sale, now, groupId = groupId)
             dao.softDeleteSale(sale.id, now)
             enqueueOutboxDelete(
-              collection = SarimWebSchema.COL_SALES,
+              collection = if (sale.isRepSale) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES,
               docId = sale.id,
               title = "${sale.mode}: ${sale.customerName}",
               subtitle = "${sale.quantityKg} kg",
@@ -4180,6 +4228,7 @@ class SarimRepository(
     val linkJson = postLedgerLink(draft, resolvedTarget)
 
     dao.upsertLedgerEntry(draft.copy(linkJson = linkJson))
+    touchRecycleOnUpsert(SarimWebSchema.COL_DAILY_LEDGER, entryId, now)
     touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
   }
 
@@ -4228,8 +4277,7 @@ class SarimRepository(
         else -> true
       }
       if (!keep) {
-        dao.softDeleteLedgerEntry(led.id, now)
-        changed = true
+        if (softDeleteLedgerWithTombstone(led, now)) changed = true
       }
     }
 
@@ -4272,6 +4320,7 @@ class SarimRepository(
             updatedAt = now,
           )
         )
+        touchRecycleOnUpsert(SarimWebSchema.COL_DAILY_LEDGER, lid, now)
         changed = true
       }
     }
@@ -4312,6 +4361,7 @@ class SarimRepository(
             updatedAt = now,
           )
         )
+        touchRecycleOnUpsert(SarimWebSchema.COL_DAILY_LEDGER, lid, now)
         changed = true
       }
     }
@@ -4390,34 +4440,30 @@ class SarimRepository(
       val log = dao.getAllReturns().firstOrNull { !it.isDeleted && it.id == rLogId }
       if (log != null) {
         dao.softDeleteReturnLog(rLogId, now)
-        if (groupId != null) {
-          enqueueOutboxDelete(
-            collection = SarimWebSchema.COL_RETURNS,
-            docId = rLogId,
-            title = "Return: ${log.seller}",
-            subtitle = "${s.returnedKg} kg",
-            amountText = "${s.returnedKg} kg",
-            snapshotMap = SarimWebSchema.returnLogToMap(log),
-            groupId = groupId,
-          )
-        }
+        enqueueOutboxDelete(
+          collection = SarimWebSchema.COL_RETURNS,
+          docId = rLogId,
+          title = "Return: ${log.seller}",
+          subtitle = "${s.returnedKg} kg",
+          amountText = "${s.returnedKg} kg",
+          snapshotMap = SarimWebSchema.returnLogToMap(log),
+          groupId = groupId,
+        )
       }
     }
     s.returnEntryId?.takeIf { it.isNotBlank() }?.let { rEntryId ->
       val prodRet = dao.getAllProductionEntries().firstOrNull { !it.isDeleted && it.id == rEntryId }
       if (prodRet != null) {
         dao.softDeleteProductionEntry(rEntryId, now)
-        if (groupId != null) {
-          enqueueOutboxDelete(
-            collection = SarimWebSchema.COL_PRODUCTION,
-            docId = rEntryId,
-            title = "Return: ${s.repName}",
-            subtitle = "${s.returnedKg} kg",
-            amountText = "${s.returnedKg} kg",
-            snapshotMap = SarimWebSchema.productionToMap(prodRet),
-            groupId = groupId,
-          )
-        }
+        enqueueOutboxDelete(
+          collection = SarimWebSchema.COL_PRODUCTION,
+          docId = rEntryId,
+          title = "Return: ${s.repName}",
+          subtitle = "${s.returnedKg} kg",
+          amountText = "${s.returnedKg} kg",
+          snapshotMap = SarimWebSchema.productionToMap(prodRet),
+          groupId = groupId,
+        )
       }
     }
 
@@ -4438,8 +4484,7 @@ class SarimRepository(
     // Soft-delete prior ledger rows created by this settlement
     var touchedLedger = false
     dao.getAllDailyLedger().filter { !it.isDeleted && it.sourceType == "CALCULATOR" && it.sourceId == s.id }.forEach { l ->
-      dao.softDeleteLedgerEntry(l.id, now)
-      touchedLedger = true
+      if (softDeleteLedgerWithTombstone(l, now, groupId = groupId)) touchedLedger = true
     }
     if (touchedLedger) touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
   }
@@ -4516,8 +4561,7 @@ class SarimRepository(
       }
       var touchedLedger = false
       dao.getAllDailyLedger().filter { !it.isDeleted && it.sourceType == "CALCULATOR" && it.sourceId == existing.id }.forEach { l ->
-        dao.softDeleteLedgerEntry(l.id, now)
-        touchedLedger = true
+        if (softDeleteLedgerWithTombstone(l, now)) touchedLedger = true
       }
       val quickUpdated = settlement.copy(
         fromDateEpoch = existing.fromDateEpoch,
@@ -4804,60 +4848,60 @@ class SarimRepository(
     if (settlement.addToLedger) {
       val calcLink = JsonCodecs.encodeLedgerLink(mapOf("calcId" to settlement.id))
       if (settlement.receivedCash > 0.0) {
-        dao.upsertLedgerEntry(
-          DailyLedgerEntity(
-            dateEpoch = settlement.dateEpoch,
-            type = "IN",
-            amount = settlement.receivedCash,
-            mode = "Cash",
-            party = settlement.repName,
-            note = "Rep Settlement Cash",
-            category = "Calculator",
-            sourceType = "CALCULATOR",
-            sourceId = settlement.id,
-            dateStr = dateStr,
-            linkJson = calcLink,
-            updatedAt = now,
-          )
+        val row = DailyLedgerEntity(
+          dateEpoch = settlement.dateEpoch,
+          type = "IN",
+          amount = settlement.receivedCash,
+          mode = "Cash",
+          party = settlement.repName,
+          note = "Rep Settlement Cash",
+          category = "Calculator",
+          sourceType = "CALCULATOR",
+          sourceId = settlement.id,
+          dateStr = dateStr,
+          linkJson = calcLink,
+          updatedAt = now,
         )
+        dao.upsertLedgerEntry(row)
+        touchRecycleOnUpsert(SarimWebSchema.COL_DAILY_LEDGER, row.id, now)
         touched = true
       }
       if (settlement.fieldExpenses > 0.0) {
-        dao.upsertLedgerEntry(
-          DailyLedgerEntity(
-            dateEpoch = settlement.dateEpoch,
-            type = "OUT",
-            amount = settlement.fieldExpenses,
-            mode = "Cash",
-            party = settlement.repName,
-            note = "Rep Field Expenses",
-            category = "Field Expenses",
-            sourceType = "CALCULATOR",
-            sourceId = settlement.id,
-            dateStr = dateStr,
-            linkJson = calcLink,
-            updatedAt = now,
-          )
+        val row = DailyLedgerEntity(
+          dateEpoch = settlement.dateEpoch,
+          type = "OUT",
+          amount = settlement.fieldExpenses,
+          mode = "Cash",
+          party = settlement.repName,
+          note = "Rep Field Expenses",
+          category = "Field Expenses",
+          sourceType = "CALCULATOR",
+          sourceId = settlement.id,
+          dateStr = dateStr,
+          linkJson = calcLink,
+          updatedAt = now,
         )
+        dao.upsertLedgerEntry(row)
+        touchRecycleOnUpsert(SarimWebSchema.COL_DAILY_LEDGER, row.id, now)
         touched = true
       }
       if (settlement.commissionPaid > 0.0) {
-        dao.upsertLedgerEntry(
-          DailyLedgerEntity(
-            dateEpoch = settlement.dateEpoch,
-            type = "OUT",
-            amount = settlement.commissionPaid,
-            mode = "Cash",
-            party = settlement.repName,
-            note = "Rep Commission Paid",
-            category = "Commission",
-            sourceType = "CALCULATOR",
-            sourceId = settlement.id,
-            dateStr = dateStr,
-            linkJson = calcLink,
-            updatedAt = now,
-          )
+        val row = DailyLedgerEntity(
+          dateEpoch = settlement.dateEpoch,
+          type = "OUT",
+          amount = settlement.commissionPaid,
+          mode = "Cash",
+          party = settlement.repName,
+          note = "Rep Commission Paid",
+          category = "Commission",
+          sourceType = "CALCULATOR",
+          sourceId = settlement.id,
+          dateStr = dateStr,
+          linkJson = calcLink,
+          updatedAt = now,
         )
+        dao.upsertLedgerEntry(row)
+        touchRecycleOnUpsert(SarimWebSchema.COL_DAILY_LEDGER, row.id, now)
         touched = true
       }
     }
@@ -4936,6 +4980,7 @@ class SarimRepository(
       updatedAt = now,
     )
     dao.upsertStockTransfer(transfer)
+    touchRecycleOnUpsert(SarimWebSchema.COL_PRODUCTION, transfer.id, now)
     val (outPair, inPair) = SarimWebSchema.stockTransferToOutInMaps(transfer)
     enqueueOutboxSet(SarimWebSchema.COL_PRODUCTION, outPair.first, outPair.second)
     enqueueOutboxSet(SarimWebSchema.COL_PRODUCTION, inPair.first, inPair.second)
@@ -5061,6 +5106,7 @@ class SarimRepository(
       updatedAt = now,
     )
     dao.upsertPaymentTransfer(transfer)
+    touchRecycleOnUpsert(SarimWebSchema.COL_TRANSACTIONS, transfer.id, now)
     val (outPair, inPair) = SarimWebSchema.paymentTransferToOutInMaps(transfer)
     enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, outPair.first, outPair.second)
     enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, inPair.first, inPair.second)
@@ -5124,6 +5170,7 @@ class SarimRepository(
   suspend fun saveMixCalc(entity: SavedMixCalcEntity) {
     val now = System.currentTimeMillis()
     dao.upsertMixCalc(entity.copy(updatedAt = now, syncPending = true))
+    touchRecycleOnUpsert(SarimWebSchema.COL_FORMULAS, entity.id, now)
     touchTimestampKey("formulas_timestamp", SarimWebSchema.COL_FORMULAS, now)
   }
 
@@ -5607,7 +5654,7 @@ class SarimRepository(
           "PAYMENT" -> {
             val t = dao.getAllPaymentTransactions().firstOrNull { it.id == o.id } ?: return@runCatching
             revertPaymentTransactionEffects(t, now)
-            t.ledgerId?.takeIf { it.isNotBlank() }?.let { dao.softDeleteLedgerEntry(it, now) }
+            t.ledgerId?.takeIf { it.isNotBlank() }?.let { softDeleteLedgerByIdWithTombstone(it, now) }
             dao.softDeletePaymentTransaction(t.id, now)
             enqueueOutboxDelete(
               collection = SarimWebSchema.COL_TRANSACTIONS, docId = t.id, title = o.label,
@@ -5760,6 +5807,7 @@ class SarimRepository(
       .forEach { l ->
         val moved = l.copy(sourceId = newId, syncPending = true, updatedAt = now)
         dao.upsertLedgerEntry(moved)
+        touchRecycleOnUpsert(SarimWebSchema.COL_DAILY_LEDGER, moved.id, now)
         enqueueOutboxSet(SarimWebSchema.COL_DAILY_LEDGER, moved.id, SarimWebSchema.dailyLedgerEntryToMap(moved))
       }
   }
