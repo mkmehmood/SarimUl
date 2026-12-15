@@ -123,6 +123,16 @@ class AndroidSarimPlatform(private val app: Application) : SarimPlatform {
     if (dialable.isEmpty()) return
     runCatching { app.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$dialable")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
   }
+  override fun sendSms(phone: String?): Boolean {
+    val p = phone.orEmpty().trim()
+    val dialable = (if (p.startsWith("+")) "+" else "") + p.filter { it.isDigit() }
+    if (dialable.isEmpty()) return false
+    com.example.util.AppLockGuard.suppressFor()
+    return runCatching {
+      app.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$dialable")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.isSuccess
+  }
+
   override fun openWhatsAppChat(phone: String?): Boolean = DirectShare.openWhatsAppChat(app, phone)
   override fun sendReport(spec: ReportSpec, format: String): String? = ReportSender.send(app, spec, format)
   override fun sendStatement(spec: StatementSpec, format: String): String? = StatementSender.send(app, spec, format)

@@ -295,30 +295,40 @@ fun PaymentsTab(
     contentPadding = sarimTabContentPadding(),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
+    // The transaction type toggle sits right under the app header.
     item {
-      ShimmerHeading("Payments", fontSizeSp = 24, modifier = Modifier.padding(horizontal = 4.dp))
+        SarimToggleGroup(
+          options = PayTxType.entries.toList(),
+          selected = txType,
+          labelOf = { it.title },
+          colorOf = {
+            when (it) {
+              PayTxType.EXPENSE -> palette.red
+              PayTxType.PAYMENT_IN -> palette.green
+              PayTxType.PAYMENT_OUT -> palette.amber
+            }
+          },
+          enabledOf = { !typeLocked(it) },
+          onSelect = { txType = it },
+          testTagOf = { "expense_type_${it.code.lowercase()}" },
+        )
     }
 
     // 1. Transaction Manager
     item {
       SarimCard {
         SarimSectionHeader(
-          title = if (editingTxId == null) "Transaction Manager" else "Edit Transaction",
+          shimmer = true,
+          title = if (editingTxId == null) "Payments" else "Edit Transaction",
           icon = SolarIcons.AccountBalanceWallet,
           accent = palette.green,
-          trailing = if (editingTxId == null) {
-            { TextButton(onClick = { resetForm() }) { Text("Clear", color = palette.cyan) } }
-          } else null,
+          // The date shares the title line (it used to be its own field in the card).
+          trailing = {
+            SarimDatePickerField("", dateEpoch, onDateSelected = { dateEpoch = it }, modifier = Modifier.width(140.dp), testTag = "expense_date")
+          },
         )
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-          SarimDatePickerField(
-            "Date",
-            dateEpoch,
-            onDateSelected = { dateEpoch = it },
-            modifier = Modifier.weight(1f),
-            testTag = "expense_date",
-          )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
           SarimIdSearchFieldWithDropdown(
             value = nameText,
             onValueChange = { v ->
@@ -351,9 +361,19 @@ fun PaymentsTab(
                 }
               }
             },
-            modifier = Modifier.weight(1.4f),
+            modifier = Modifier.weight(1f),
             testTag = "expense_name",
           )
+          // Locked profiles (non-admin) add a new entity from beside the name field; admins use Unified Records.
+          if (state.isLockedAccount && editingTxId == null) {
+            SarimTonalIconButton(
+              icon = SolarIcons.AddBusiness,
+              contentDescription = "Add entity",
+              accent = palette.green,
+              testTag = "payments_add_entity_btn",
+              onClick = { viewModel.openStandalone(StandaloneScreen.AddEntity(null)) },
+            )
+          }
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
           SarimTextField(
@@ -387,23 +407,6 @@ fun PaymentsTab(
           }
         }
 
-        SarimFieldLabel(if (editingTxId != null) "Transaction Type (Locked while editing)" else "Transaction Type")
-        SarimToggleGroup(
-          options = PayTxType.entries.toList(),
-          selected = txType,
-          labelOf = { it.title },
-          subLabelOf = { it.sub.takeIf { sub -> sub.isNotBlank() } },
-          colorOf = {
-            when (it) {
-              PayTxType.EXPENSE -> palette.red
-              PayTxType.PAYMENT_IN -> palette.green
-              PayTxType.PAYMENT_OUT -> palette.amber
-            }
-          },
-          enabledOf = { !typeLocked(it) },
-          onSelect = { txType = it },
-          testTagOf = { "expense_type_${it.code.lowercase()}" },
-        )
 
         // Web hides `#expense-ledger-wrap` for operating expenses.
         if (txType != PayTxType.EXPENSE) {

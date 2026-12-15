@@ -57,7 +57,6 @@ fun EntityDetailsScreen(
 ) {
   val palette = LocalSarimPalette.current
   var showStatementFlow by remember { mutableStateOf(false) }
-  var menuExpanded by remember { mutableStateOf(false) }
   val entity = remember(entityId, state.paymentEntities) { state.paymentEntities.firstOrNull { !it.isDeleted && it.id == entityId } }
 
   if (entity == null) {
@@ -168,108 +167,76 @@ fun EntityDetailsScreen(
       .padding(SarimLayout.ScreenPadding),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
-    // Consolidated Header + Payable/Receivable Summary Card
-    SarimCard(tonalAccent = balTone) {
-      Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        InitialsAvatar(entity.name, avatarColorForName(entity.name), sizeDp = 50.dp, badgeText = entity.ledgerPage, photoUri = entity.photoUri, onPhotoClick = { viewModel.openPhotoViewer(listOf(entity.photoUri), 0) })
-        Column(modifier = Modifier.weight(1f)) {
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(entity.name, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-            if (isSupplier) SarimChip("Supplier", palette.purple)
-          }
-          if (entity.phone.isNotBlank() || entity.wallet.isNotBlank()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              if (entity.phone.isNotBlank()) {
-                Text(
-                  entity.phone,
-                  color = palette.cyan,
-                  fontSize = 13.sp,
-                  modifier = Modifier.testTag("manageEntityStats").combinedClickable(
-                    onClick = {
-                      runCatching {
-                        com.example.util.AppLockGuard.suppressFor()
-                        viewModel.platform.dial(entity.phone)
-                      }.onFailure { viewModel.postStatus("No dialer app available") }
-                    },
-                    onLongClick = {
-                      if (!viewModel.platform.openWhatsAppChat(entity.phone)) viewModel.postStatus("WhatsApp or browser unavailable")
-                    },
-                  ),
-                )
-              }
-              if (entity.phone.isNotBlank() && entity.wallet.isNotBlank()) {
-                Text(" · ", color = palette.textMuted, fontSize = 13.sp)
-              }
-              if (entity.wallet.isNotBlank()) {
-                Text(entity.wallet, color = palette.textMuted, fontSize = 13.sp)
-              }
-            }
-          }
-          if (entity.address.isNotBlank()) {
-            Text(entity.address, color = palette.textMuted, fontSize = 11.5.sp)
-          }
-        }
-        Box {
-          SarimTonalIconButton(
-            icon = SolarIcons.MoreVert,
-            contentDescription = "More actions",
-            accent = palette.textPrimary,
-            onClick = { menuExpanded = !menuExpanded },
-            testTag = "entity_options_btn",
+    // Ledger-style summary card (design: "Summary card · ledger concept"). The entity's photo fills the card
+    // background.
+    LedgerSummaryCard(
+      name = entity.name,
+      page = entity.ledgerPage,
+      contactLine = listOf(entity.phone, entity.wallet).filter { it.isNotBlank() }.joinToString(" · "),
+      address = entity.address,
+      tone = balTone,
+      badge = if (isSupplier) "Supplier" else null,
+      lines = listOf(
+        LedgerLine("Total in", "+ " + SarimFormat.formatRs(totalIn, privacyHidden = hide), palette.green),
+        LedgerLine("Total out", "− " + SarimFormat.formatRs(totalOut, privacyHidden = hide), palette.red),
+      ),
+      headLabel = balLabel,
+      amountText = if (settled) "Settled" else SarimFormat.formatRs(kotlin.math.abs(bal), privacyHidden = hide),
+      stamp = if (settled) "SETTLED" else balLabel,
+      photoUri = entity.photoUri,
+      onPhotoClick = { viewModel.openPhotoViewer(listOf(entity.photoUri), 0) },
+      onContactClick = if (entity.phone.isNotBlank()) ({
+        runCatching {
+          com.example.util.AppLockGuard.suppressFor()
+          viewModel.platform.dial(entity.phone)
+        }.onFailure { viewModel.postStatus("No dialer app available") }
+      }) else null,
+      onContactLongClick = if (entity.phone.isNotBlank()) ({
+        if (!viewModel.platform.openWhatsAppChat(entity.phone)) viewModel.postStatus("WhatsApp or browser unavailable")
+      }) else null,
+      onCall = if (entity.phone.isNotBlank()) ({
+        runCatching {
+          com.example.util.AppLockGuard.suppressFor()
+          viewModel.platform.dial(entity.phone)
+        }.onFailure { viewModel.postStatus("No dialer app available") }
+      }) else null,
+      onWhatsApp = if (entity.phone.isNotBlank()) ({
+        if (!viewModel.platform.openWhatsAppChat(entity.phone)) viewModel.postStatus("WhatsApp or browser unavailable")
+      }) else null,
+      onSms = if (entity.phone.isNotBlank()) ({
+        if (!viewModel.platform.sendSms(entity.phone)) viewModel.postStatus("No messaging app available")
+      }) else null,
+      menuTestTag = "entity_options_btn",
+      menuDescription = "More actions",
+      menuItems = { close ->
+        SarimMenuGroup {
+          SarimMenuItem(
+            title = "Edit entity",
+            index = 0,
+            count = 2,
+            leadingIcon = SolarIcons.Edit,
+            iconTint = palette.cyan,
+            testTag = "entity_menu_edit",
+            onClick = {
+              close()
+              viewModel.openStandalone(StandaloneScreen.AddEntity(entity.id))
+            },
           )
-          DropdownMenu(
-            expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
-            shape = SarimMenuDefaults.ContainerShape,
-            containerColor = palette.surfaceElevated,
-            shadowElevation = 12.dp,
-            border = BorderStroke(1.dp, palette.textPrimary.copy(alpha = 0.12f)),
-          ) {
-            SarimMenuGroup {
-              SarimMenuItem(
-                title = "Edit entity",
-                index = 0,
-                count = 2,
-                leadingIcon = SolarIcons.Edit,
-                iconTint = palette.cyan,
-                testTag = "entity_menu_edit",
-                onClick = {
-                  menuExpanded = false
-                  viewModel.openStandalone(StandaloneScreen.AddEntity(entity.id))
-                },
-              )
-              SarimMenuItem(
-                title = "Share statement",
-                index = 1,
-                count = 2,
-                leadingIcon = SolarIcons.PictureAsPdf,
-                iconTint = palette.green,
-                testTag = "entity_menu_pdf",
-                onClick = {
-                  menuExpanded = false
-                  showStatementFlow = true
-                },
-              )
-            }
-          }
+          SarimMenuItem(
+            title = "Share statement",
+            index = 1,
+            count = 2,
+            leadingIcon = SolarIcons.PictureAsPdf,
+            iconTint = palette.green,
+            testTag = "entity_menu_pdf",
+            onClick = {
+              close()
+              showStatementFlow = true
+            },
+          )
         }
-      }
-
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-      Text(balLabel, color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-      Text(
-        if (settled) "Settled" else SarimFormat.formatSignedRs(kotlin.math.abs(bal), bal > 0.0, hide),
-        color = balTone,
-        style = TabularNumberStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold),
-      )
-      if (txs.isNotEmpty()) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          SarimStatTile("TOTAL IN", SarimFormat.formatSignedRs(totalIn, true, hide), modifier = Modifier.weight(1f), accentColor = palette.green)
-          SarimStatTile("TOTAL OUT", SarimFormat.formatSignedRs(totalOut, false, hide), modifier = Modifier.weight(1f), accentColor = palette.red)
-        }
-      }
-    }
+      },
+    )
 
     SarimTextField(
       value = searchQuery,

@@ -188,7 +188,6 @@ fun ProductionTab(
     // Header
     item {
       Column(verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap)) {
-        ShimmerHeading("Manufacturing", fontSizeSp = 26)
         if (state.isAdmin) {
           SarimToggleGroup(
             options = ProdTopView.entries,
@@ -205,29 +204,28 @@ fun ProductionTab(
       item {
         SarimCard {
           SarimSectionHeader(
-            title = if (editingEntryId == null) "New Entry" else "Edit Production Entry",
+            shimmer = true,
+            title = if (editingEntryId == null) "Manufacturing" else "Edit Production Entry",
             icon = SolarIcons.PrecisionManufacturing,
             accent = palette.green,
+            subtitle = if (selectedStore != null && linkedFormula == null) "Assign a formula in Store Manager first." else null,
+            // The units-available warning now shares the title line (web colours: good >= 10, warning < 10, danger <= 0).
+            trailing = {
+              if (selectedStore != null && linkedFormula == null) {
+                SarimChip("No formula linked", palette.red)
+              } else {
+                val availTone = when {
+                  unitsAvailable <= 0.0 -> palette.red
+                  unitsAvailable < 10.0 -> palette.amber
+                  else -> palette.green
+                }
+                SarimChip(
+                  "${SarimFormat.formatQty(unitsAvailable, 2)} units available" + (linkedFormula?.name?.let { " · $it" } ?: ""),
+                  availTone,
+                )
+              }
+            },
           )
-
-          // 1. Formula Units Available
-          // Web badge colours: good >= 10, warning < 10, danger <= 0
-          if (selectedStore != null && linkedFormula == null) {
-            SarimCallout(
-              text = "No formula is linked to ${selectedStore.name}. Assign a formula in Store Manager first.",
-              toneColor = palette.red,
-            )
-          } else {
-            val availTone = when {
-              unitsAvailable <= 0.0 -> palette.red
-              unitsAvailable < 10.0 -> palette.amber
-              else -> palette.green
-            }
-            SarimCallout(
-              text = "Formula Units Available: ${SarimFormat.formatQty(unitsAvailable, 2)} units available" + (linkedFormula?.name?.let { " · $it" } ?: ""),
-              toneColor = availTone,
-            )
-          }
 
           // 2. Date
           SarimDatePickerField("Select Date", selectedDate, onDateSelected = { selectedDate = it }, testTag = "prod_date")
@@ -524,10 +522,10 @@ fun ProductionTab(
       item {
         SarimCard {
           SarimSectionHeader(
-            title = "All Stores Overview",
+            shimmer = true,
+            title = "Manufacturing",
             icon = SolarIcons.Storefront,
             accent = palette.purple,
-            subtitle = "Date: ${SarimFormat.formatDate(selectedDate)} (change it in Store Entry)",
           )
           SarimToggleGroup(SarimStoreSummary.Period.entries, combinedPeriod, { it.label }, { combinedPeriod = it })
           overview?.stores?.forEach { sum ->

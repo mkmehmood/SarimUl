@@ -43,6 +43,9 @@ interface SarimPlatform {
 
   /** Opens the dialer for [phone] (no-op where there is none). */
   fun dial(phone: String) {}
+  /** Opens the messaging app with a new text to [phone]. Returns false when there is no number or no messaging app. */
+  fun sendSms(phone: String?): Boolean = false
+
   /** Opens a WhatsApp chat (or wa.me in a browser). Returns false when nothing could be opened. */
   fun openWhatsAppChat(phone: String?): Boolean = false
   /** Sends a report in a StatementFormat. Returns an error message, or null on success. */

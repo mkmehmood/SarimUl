@@ -2062,7 +2062,13 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   fun openStandalone(screen: StandaloneScreen, replaceCurrent: Boolean = false) {
     val st = _uiState.value
     // Lock: non-admin accounts can only reach Settings and Sound & Haptics (reps keep their own detail screens).
-    if (st.isLockedAccount && screen !is StandaloneScreen.Settings && screen !is StandaloneScreen.SoundHaptics) {
+    // Locked profiles may also start a NEW entity (Payments role) or NEW customer (Sales role) from their own tab.
+    val lockedAllowed = when (screen) {
+      is StandaloneScreen.AddEntity -> screen.entityId == null && UserRole.PAYMENTS in st.activeRoles
+      is StandaloneScreen.CustomerEdit -> screen.customerId == null && UserRole.SALES in st.activeRoles
+      else -> false
+    }
+    if (st.isLockedAccount && !lockedAllowed && screen !is StandaloneScreen.Settings && screen !is StandaloneScreen.SoundHaptics) {
       postStatus("Not available for your account")
       return
     }

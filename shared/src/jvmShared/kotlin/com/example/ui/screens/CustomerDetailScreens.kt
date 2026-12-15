@@ -100,7 +100,6 @@ fun CustomerDetailsScreen(
       filterChip = "All"
     }
   }
-  var menuExpanded by remember { mutableStateOf(false) }
   var showMoneyOutDialog by remember { mutableStateOf(false) }
 
   val filtered = remember(custSales, searchQuery, filterChip) {
@@ -125,6 +124,10 @@ fun CustomerDetailsScreen(
 
   val stmtKind = if (customer.isRepCustomer) StatementKind.REP else StatementKind.CUSTOMER
   var showStatementFlow by remember { mutableStateOf(false) }
+  val repAwaitingKg = remember(customer.name, customer.isRepCustomer, state.sales, state.settlements) {
+    if (!customer.isRepCustomer) 0.0
+    else SarimLinkEngine.getPendingRepDeliveries(customer.name, state.sales, state.settlements).sumOf { it.quantityKg }
+  }
 
   val debtColor = if (debtNow > 0.005) palette.amber else palette.emerald
   Column(
@@ -134,113 +137,88 @@ fun CustomerDetailsScreen(
       .padding(SarimLayout.ScreenPadding),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
-    // Customer Profile Header + Balance Card
-    SarimCard(tonalAccent = debtColor) {
-      Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        InitialsAvatar(customer.name, palette.amber, sizeDp = 50.dp, badgeText = customer.ledgerPage, photoUri = customer.photoUri, onPhotoClick = { viewModel.openPhotoViewer(listOf(customer.photoUri), 0) })
-        Column(modifier = Modifier.weight(1f)) {
-          Text(customer.name, color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-          if (customer.phone.isNotBlank()) {
-            Text(
-              customer.phone,
-              color = palette.cyan,
-              fontSize = 13.sp,
-              modifier = Modifier.combinedClickable(
-                onClick = {
-                  runCatching {
-                    com.example.util.AppLockGuard.suppressFor()
-                    viewModel.platform.dial(customer.phone)
-                  }.onFailure {
-                    viewModel.postStatus("No dialer app available")
-                  }
-                },
-                onLongClick = {
-                  if (!viewModel.platform.openWhatsAppChat(customer.phone)) viewModel.postStatus("WhatsApp or browser unavailable")
-                },
-              ),
-            )
-          }
-          if (customer.address.isNotBlank()) {
-            Text(customer.address, color = palette.textMuted, fontSize = 11.5.sp)
-          }
-        }
-        Box {
-          SarimTonalIconButton(
-            icon = SolarIcons.MoreVert,
-            contentDescription = "Customer menu",
-            accent = palette.textPrimary,
-            onClick = { menuExpanded = !menuExpanded },
-            testTag = "customer_options_btn",
-          )
-          DropdownMenu(
-            expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
-            shape = SarimMenuDefaults.ContainerShape,
-            containerColor = palette.surfaceElevated,
-            shadowElevation = 12.dp,
-            border = BorderStroke(1.dp, palette.textPrimary.copy(alpha = 0.12f)),
-          ) {
-            SarimMenuGroup {
-              SarimMenuItem(
-                title = "Edit customer",
-                index = 0,
-                count = 2,
-                leadingIcon = SolarIcons.Edit,
-                iconTint = palette.cyan,
-                testTag = "customer_menu_edit",
-                onClick = {
-                  menuExpanded = false
-                  viewModel.openStandalone(if (isRep) StandaloneScreen.RepCustomerEdit(customer.id) else StandaloneScreen.CustomerEdit(customer.id))
-                },
-              )
-              SarimMenuItem(
-                title = "Share statement",
-                index = 1,
-                count = 2,
-                leadingIcon = SolarIcons.PictureAsPdf,
-                iconTint = palette.green,
-                testTag = "customer_menu_pdf",
-                onClick = {
-                  menuExpanded = false
-                  showStatementFlow = true
-                },
-              )
-            }
-          }
-        }
-      }
-
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-      Text("CURRENT DEBT", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-      Text(
-        SarimFormat.formatRs(debtNow, privacyHidden = state.hideMoneyFigures),
-        color = debtColor,
-        style = TabularNumberStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold),
+    // Ledger-style summary card (design: "Summary card · ledger concept"). The customer's (or rep customer's)
+    // photo fills the card background.
+    val hideFigs = state.hideMoneyFigures
+    val repAwaitingRow: @Composable ColumnScope.() -> Unit = {
+      SarimSecondaryButton(
+        text = "Awaiting calculator · open  ${SarimFormat.formatKg(repAwaitingKg)}",
+        icon = SolarIcons.ArrowUpward,
+        onClick = { viewModel.selectTab(com.example.data.model.MainTab.CALCULATOR, clearSubScreens = true) },
+        testTag = "rep_awaiting_calc_btn",
       )
-      if (custSales.isNotEmpty()) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          SarimStatTile("TOTAL SALE", SarimFormat.formatRs(totalSaleNow, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f), accentColor = palette.cyan)
-          SarimStatTile("RECEIVED", SarimFormat.formatRs(totalReceivedNow, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f), accentColor = palette.green)
-        }
-        if (moneyOutNow > 0.005) {
-          Text(
-            "+ ${SarimFormat.formatRs(moneyOutNow, privacyHidden = state.hideMoneyFigures)} money paid out to this customer (added to debt)",
-            color = palette.textMuted,
-            fontSize = 12.sp,
+    }
+    val settledNow = debtNow <= 0.005
+    LedgerSummaryCard(
+      name = customer.name,
+      page = customer.ledgerPage,
+      contactLine = customer.phone,
+      address = customer.address,
+      tone = debtColor,
+      lines = buildList {
+        add(LedgerLine("Total sale", SarimFormat.formatRs(totalSaleNow, privacyHidden = hideFigs), palette.textPrimary))
+        add(LedgerLine("Received", "− " + SarimFormat.formatRs(totalReceivedNow, privacyHidden = hideFigs), palette.green))
+        if (moneyOutNow > 0.005) add(LedgerLine("Paid out to customer", "+ " + SarimFormat.formatRs(moneyOutNow, privacyHidden = hideFigs), palette.amber))
+      },
+      headLabel = "BALANCE DUE",
+      amountText = if (settledNow) "Settled" else SarimFormat.formatRs(debtNow, privacyHidden = hideFigs),
+      stamp = if (settledNow) "SETTLED" else "UNPAID",
+      tallyPercent = if (custSales.isNotEmpty()) pctReceived else null,
+      photoUri = customer.photoUri,
+      onPhotoClick = { viewModel.openPhotoViewer(listOf(customer.photoUri), 0) },
+      onContactClick = if (customer.phone.isNotBlank()) ({
+        runCatching {
+          com.example.util.AppLockGuard.suppressFor()
+          viewModel.platform.dial(customer.phone)
+        }.onFailure { viewModel.postStatus("No dialer app available") }
+      }) else null,
+      onContactLongClick = if (customer.phone.isNotBlank()) ({
+        if (!viewModel.platform.openWhatsAppChat(customer.phone)) viewModel.postStatus("WhatsApp or browser unavailable")
+      }) else null,
+      onCall = if (customer.phone.isNotBlank()) ({
+        runCatching {
+          com.example.util.AppLockGuard.suppressFor()
+          viewModel.platform.dial(customer.phone)
+        }.onFailure { viewModel.postStatus("No dialer app available") }
+      }) else null,
+      onWhatsApp = if (customer.phone.isNotBlank()) ({
+        if (!viewModel.platform.openWhatsAppChat(customer.phone)) viewModel.postStatus("WhatsApp or browser unavailable")
+      }) else null,
+      onSms = if (customer.phone.isNotBlank()) ({
+        if (!viewModel.platform.sendSms(customer.phone)) viewModel.postStatus("No messaging app available")
+      }) else null,
+      menuTestTag = "customer_options_btn",
+      menuDescription = "Customer menu",
+      menuItems = { close ->
+        SarimMenuGroup {
+          SarimMenuItem(
+            title = if (isRep) "Edit rep customer" else "Edit customer",
+            index = 0,
+            count = 2,
+            leadingIcon = SolarIcons.Edit,
+            iconTint = palette.cyan,
+            testTag = "customer_menu_edit",
+            onClick = {
+              close()
+              viewModel.openStandalone(if (isRep) StandaloneScreen.RepCustomerEdit(customer.id) else StandaloneScreen.CustomerEdit(customer.id))
+            },
+          )
+          SarimMenuItem(
+            title = "Share statement",
+            index = 1,
+            count = 2,
+            leadingIcon = SolarIcons.PictureAsPdf,
+            iconTint = palette.green,
+            testTag = "customer_menu_pdf",
+            onClick = {
+              close()
+              showStatementFlow = true
+            },
           )
         }
-      }
-      if (custSales.size >= 3) {
-        LinearProgressIndicator(
-          progress = { pctReceived / 100f },
-          modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
-          color = palette.green,
-          trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        )
-        Text("$pctReceived% of the amount owed has been received", color = palette.textMuted, fontSize = 12.sp)
-      }
-    }
+      },
+      extraContent = if (isRep) repAwaitingRow else null,
+    )
 
     // Search & Money Out button (Sales only)
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

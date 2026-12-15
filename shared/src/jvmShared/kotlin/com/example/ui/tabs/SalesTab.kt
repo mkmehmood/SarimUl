@@ -238,7 +238,16 @@ fun SalesTab(
     contentPadding = sarimTabContentPadding(),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
-    item { ShimmerHeading("Sales", fontSizeSp = 26) }
+    // The mode toggle sits right under the app header.
+    item {
+      SarimToggleGroup(
+        options = availableModes,
+        selected = if (mode in availableModes) mode else availableModes.first(),
+        labelOf = { it.label },
+        onSelect = { if (editingSaleId == null) mode = it },
+        testTagPrefix = "sales_mode",
+      )
+    }
 
     // 1. New Sale / Collection / Rep Return Card
     item {
@@ -248,40 +257,29 @@ fun SalesTab(
           isRepSelected -> palette.cyan
           else -> palette.green
         }
+        val lockRepReturnIdentity = editingSaleId != null && mode == SalesMode.REP_RETURN
         SarimSectionHeader(
+          shimmer = true,
           title = when {
-            editingSaleId == null && mode == SalesMode.REP_RETURN -> "Rep Return ($selectedRep)"
-            editingSaleId == null && isRepSelected -> "Deliver to Rep ($selectedRep)"
-            editingSaleId == null -> "New Sale"
+            editingSaleId == null -> "Sales"
             mode == SalesMode.COLLECTION -> "Edit Collection"
             mode == SalesMode.REP_RETURN -> "Edit Rep Return"
             else -> "Edit Sale"
           },
           accent = formHeaderAccent,
-          // New Sale (or the edit title) and the Sale / Collection toggle share one row.
+          // The date shares the title line (it used to be its own field in the card).
           trailing = {
-            SarimToggleGroup(
-              options = availableModes,
-              selected = if (mode in availableModes) mode else availableModes.first(),
-              labelOf = { it.label },
-              onSelect = { if (editingSaleId == null) mode = it },
-              modifier = Modifier.width(210.dp),
-              testTagPrefix = "sales_mode",
-            )
-          },
-        )
-
-        val lockRepReturnIdentity = editingSaleId != null && mode == SalesMode.REP_RETURN
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-          Box(modifier = Modifier.weight(1f)) {
-            SarimDatePickerField("Date", dateEpoch, onDateSelected = {
+            SarimDatePickerField("", dateEpoch, onDateSelected = {
               if (lockRepReturnIdentity) {
                 viewModel.showDialog(AppDialogRequest("Action Not Allowed", "The rep and date of a return cannot be changed. Delete it and enter it again.", tone = DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
               } else {
                 dateEpoch = it
               }
-            }, testTag = "cust_date")
-          }
+            }, modifier = Modifier.width(140.dp), testTag = "cust_date")
+          },
+        )
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
           Box(modifier = Modifier.weight(1f)) {
             if (isRepSelected) {
             SarimTextField(
@@ -319,6 +317,16 @@ fun SalesTab(
             )
 
             }
+          }
+          // Locked profiles (non-admin) add a new customer from beside the name field; admins use the Customers card.
+          if (state.isLockedAccount && editingSaleId == null) {
+            SarimTonalIconButton(
+              icon = SolarIcons.PersonAdd,
+              contentDescription = "Add customer",
+              accent = palette.green,
+              testTag = "sales_add_customer_btn",
+              onClick = { viewModel.openStandalone(StandaloneScreen.CustomerEdit(null)) },
+            )
           }
         }
 

@@ -151,15 +151,6 @@ fun DailyLedgerScreen(
               )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-              if (!state.isOfflineSession) {
-                SarimTonalIconButton(
-                  icon = SolarIcons.Sync,
-                  contentDescription = "Sync ledger with Firestore",
-                  accent = palette.cyan,
-                  onClick = { viewModel.syncDataNow() },
-                  testTag = "dl_sync_btn",
-                )
-              }
               Box(
                 modifier = Modifier
                   .size(48.dp)
@@ -256,67 +247,7 @@ fun DailyLedgerScreen(
           }
         }
 
-        // Card 2: Payment Channels & Category Breakdown
-        SarimCard {
-          SarimSectionHeader(
-            title = "Payment Channels",
-            icon = SolarIcons.AccountBalanceWallet,
-            accent = palette.cyan,
-          )
-          if (channelBalances.isEmpty()) {
-            Text("No channel movements yet.", color = palette.textMuted, fontSize = 12.5.sp)
-          } else {
-            Column {
-              channelBalances.entries.forEachIndexed { idx, (channel, bal) ->
-                val balTone = if (bal >= 0) palette.green else palette.red
-                if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                Row(
-                  modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  Text(channel, color = palette.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                  Text(
-                    text = SarimFormat.formatSignedRs(kotlin.math.abs(bal), bal >= 0, state.hideMoneyFigures),
-                    color = balTone,
-                    style = TabularNumberStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold),
-                  )
-                }
-              }
-            }
-          }
-
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-          SarimSectionHeader(
-            title = "Category Summary",
-            icon = SolarIcons.Category,
-            accent = palette.amber,
-          )
-          if (categorySummary.isEmpty()) {
-            Text("No expense categories recorded yet.", color = palette.textMuted, fontSize = 12.5.sp)
-          } else {
-            Column {
-              categorySummary.forEachIndexed { idx, (cat, sum) ->
-                if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                Row(
-                  modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  Text(cat, color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                  Text(
-                    SarimFormat.formatRs(sum, privacyHidden = state.hideMoneyFigures),
-                    color = palette.amber,
-                    style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
-                  )
-                }
-              }
-            }
-          }
-        }
-
-        // Card 3: Entry Form
+        // Card 2: Entry Form (right below the Cash In Hand hero)
         SarimCard(modifier = Modifier.onGloballyPositioned { formTopPx = it.positionInParent().y.toInt() }) {
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -566,6 +497,66 @@ fun DailyLedgerScreen(
                 }
               },
             )
+          }
+        }
+
+        // Card 3: Payment Channels & Category Breakdown
+        SarimCard {
+          SarimSectionHeader(
+            title = "Payment Channels",
+            icon = SolarIcons.AccountBalanceWallet,
+            accent = palette.cyan,
+          )
+          if (channelBalances.isEmpty()) {
+            Text("No channel movements yet.", color = palette.textMuted, fontSize = 12.5.sp)
+          } else {
+            Column {
+              channelBalances.entries.forEachIndexed { idx, (channel, bal) ->
+                val balTone = if (bal >= 0) palette.green else palette.red
+                if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                Row(
+                  modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Text(channel, color = palette.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                  Text(
+                    text = SarimFormat.formatSignedRs(kotlin.math.abs(bal), bal >= 0, state.hideMoneyFigures),
+                    color = balTone,
+                    style = TabularNumberStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold),
+                  )
+                }
+              }
+            }
+          }
+
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+          SarimSectionHeader(
+            title = "Category Summary",
+            icon = SolarIcons.Category,
+            accent = palette.amber,
+          )
+          if (categorySummary.isEmpty()) {
+            Text("No expense categories recorded yet.", color = palette.textMuted, fontSize = 12.5.sp)
+          } else {
+            Column {
+              categorySummary.forEachIndexed { idx, (cat, sum) ->
+                if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                Row(
+                  modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Text(cat, color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                  Text(
+                    SarimFormat.formatRs(sum, privacyHidden = state.hideMoneyFigures),
+                    color = palette.amber,
+                    style = TabularNumberStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                  )
+                }
+              }
+            }
           }
         }
 

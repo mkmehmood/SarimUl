@@ -35,5 +35,14 @@ fun installSarimFonts() {
       Font(R.font.jetbrains_mono, FontWeight.Medium),
     ),
     notoNastaliqUrdu = FontFamily(Font(R.font.noto_nastaliq_urdu, FontWeight.Normal)),
+    fraunces = FontFamily(
+      Font(R.font.fraunces_semibold, FontWeight.Normal),
+      Font(R.font.fraunces_semibold, FontWeight.SemiBold),
+    ),
+    ibmPlexMono = FontFamily(
+      Font(R.font.ibm_plex_mono_medium, FontWeight.Normal),
+      Font(R.font.ibm_plex_mono_medium, FontWeight.Medium),
+      Font(R.font.ibm_plex_mono_semibold, FontWeight.SemiBold),
+    ),
   )
 }

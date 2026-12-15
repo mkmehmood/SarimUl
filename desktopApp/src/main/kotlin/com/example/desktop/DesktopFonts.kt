@@ -65,8 +65,31 @@ object DesktopFonts {
         listOf(FontWeight.Normal),
         FontFamily.Default,
       ),
+      fraunces = fontFamilyOrFallback(
+        "fraunces_semibold.ttf",
+        listOf(FontWeight.Normal, FontWeight.SemiBold),
+        FontFamily.Serif,
+      ),
+      ibmPlexMono = mixedFamily(
+        listOf(
+          Triple("ibm_plex_mono_medium.ttf", FontWeight.Normal, 0),
+          Triple("ibm_plex_mono_medium.ttf", FontWeight.Medium, 0),
+          Triple("ibm_plex_mono_semibold.ttf", FontWeight.SemiBold, 0),
+        ),
+        FontFamily.Monospace,
+      ),
     )
   }
+
+  private fun mixedFamily(parts: List<Triple<String, FontWeight, Int>>, fallback: FontFamily): FontFamily =
+    runCatching {
+      FontFamily(
+        parts.map { (file, w, _) ->
+          val bytes = readFontBytes(file) ?: error("missing $file")
+          Font(identity = "${file}_${w.weight}", data = bytes, weight = w)
+        },
+      )
+    }.getOrDefault(fallback)
 
   private fun awtBase(fileName: String, fallbackFamily: String): AwtFont = awtBaseCache.getOrPut(fileName) {
     val bytes = readFontBytes(fileName)

@@ -1336,7 +1336,7 @@ object SarimWebSchema {
             "name" to ing.refName,
             "quantity" to ing.qtyKg,
             "cost" to (materials[ing.refId]?.avgCostPerKg ?: 0.0),
-          )
+          ).also { if (ing.refId.startsWith("custom_")) it["custom"] = true }
         }
       }
       val calcs = calcsByFormula[f.id].orEmpty()

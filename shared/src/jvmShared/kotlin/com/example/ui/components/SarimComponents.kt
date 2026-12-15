@@ -175,6 +175,7 @@ fun SarimSectionHeader(
   subtitle: String? = null,
   badge: String? = null,
   uppercase: Boolean = false,
+  shimmer: Boolean = false,
   modifier: Modifier = Modifier,
   trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
@@ -191,15 +192,20 @@ fun SarimSectionHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Text(
-          text = if (uppercase) title.uppercase() else title,
-          color = if (uppercase) palette.textMuted else palette.textPrimary,
-          fontSize = if (uppercase) 11.5.sp else 14.5.sp,
-          fontWeight = FontWeight.Bold,
-          letterSpacing = if (uppercase) 0.8.sp else 0.sp,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
+        if (shimmer) {
+          // Tab names keep the shimmering heading style they had before the card-title layout.
+          ShimmerHeading(title, fontSizeSp = 22)
+        } else {
+          Text(
+            text = if (uppercase) title.uppercase() else title,
+            color = if (uppercase) palette.textMuted else palette.textPrimary,
+            fontSize = if (uppercase) 11.5.sp else 14.5.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = if (uppercase) 0.8.sp else 0.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
         if (!badge.isNullOrBlank()) {
           SarimChip(badge, resolvedAccent)
         }
@@ -254,10 +260,16 @@ fun SarimCard(
   containerColor: Color? = null,
   tonalAccent: Color? = null,
   contentPadding: Dp = 12.dp,
+  /** Optional profile photo (data URL, URI or photo key) drawn behind the content under a readability scrim. */
+  backdropPhotoUri: String = "",
+  /** Tap on the backdrop photo (e.g. open the full-screen viewer). Only active while a photo is shown. */
+  onBackdropClick: (() -> Unit)? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val scheme = MaterialTheme.colorScheme
   val resolvedColor = containerColor ?: sarimTonalSurface(scheme.surfaceContainer, tonalAccent, 0.10f)
+  val renderer = LocalSarimPhotoRenderer.current
+  val photoModel = if (backdropPhotoUri.isNotBlank() && renderer != null) renderer.rememberModel(backdropPhotoUri, 1024) else null
   Surface(
     modifier = modifier.fillMaxWidth(),
     shape = RoundedCornerShape(SarimLayout.CardCorner),
@@ -265,11 +277,46 @@ fun SarimCard(
     border = borderColor?.let { BorderStroke(1.5.dp, it) },
     tonalElevation = 0.dp,
   ) {
-    Column(
-      modifier = Modifier.padding(horizontal = contentPadding, vertical = contentPadding),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
-      content = content,
-    )
+    if (photoModel == null) {
+      Column(
+        modifier = Modifier.padding(horizontal = contentPadding, vertical = contentPadding),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        content = content,
+      )
+    } else {
+      Box {
+        // The photo and its scrim size themselves to the content column, so the card keeps its normal height.
+        Box(
+          modifier = Modifier
+            .matchParentSize()
+            .then(if (onBackdropClick != null) Modifier.clickable(onClickLabel = "View photo") { onBackdropClick() } else Modifier),
+        ) {
+          renderer?.Image(
+            model = photoModel,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+          )
+          Box(
+            modifier = Modifier
+              .fillMaxSize()
+              .background(
+                Brush.verticalGradient(
+                  listOf(
+                    resolvedColor.copy(alpha = 0.30f),
+                    resolvedColor.copy(alpha = 0.62f),
+                  ),
+                ),
+              ),
+          )
+        }
+        Column(
+          modifier = Modifier.padding(horizontal = contentPadding, vertical = contentPadding),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+          content = content,
+        )
+      }
+    }
   }
 }
 
@@ -666,6 +713,8 @@ fun SarimIdSearchFieldWithDropdown(
   onOptionSelected: (SarimDropdownOption) -> Unit,
   modifier: Modifier = Modifier,
   leadingIcon: ImageVector? = null,
+  /** Optional control inside the field's trailing edge (e.g. an "add new" shortcut). */
+  trailingContent: (@Composable () -> Unit)? = null,
   testTag: String = "search_dropdown",
 ) {
   val palette = LocalSarimPalette.current
@@ -709,6 +758,7 @@ fun SarimIdSearchFieldWithDropdown(
         label = "",
         placeholder = placeholder,
         leadingIcon = leadingIcon,
+        trailingContent = trailingContent,
         textFieldModifier = Modifier
           .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true)
           .onFocusChanged { focusState ->
