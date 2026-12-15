@@ -343,6 +343,15 @@ fun ProductionTab(
                 Text("Cost per kg:", color = palette.textMuted, fontSize = 12.sp)
                 Text(SarimFormat.formatRs(costPerKg, true, hideMoney) + "/kg", color = palette.red, style = TabularNumberStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold))
               }
+              val recipeToday = formulaSummary?.totalCostPerUnit
+              if (poolUnitCost != null && recipeToday != null && kotlin.math.abs(recipeToday - unitCost) > 0.5) {
+                Text(
+                  "Average cost of the units on hand (what they cost to make). Today's recipe costs " +
+                    SarimFormat.formatRs(recipeToday, true, hideMoney) + " per unit.",
+                  color = palette.textMuted,
+                  fontSize = 11.sp,
+                )
+              }
             }
           }
 
