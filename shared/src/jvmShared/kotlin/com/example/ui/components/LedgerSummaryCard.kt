@@ -30,6 +30,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.FrauncesFontFamily
@@ -43,7 +45,7 @@ data class LedgerLine(val label: String, val value: String, val color: Color)
  * Ledger-page summary card (design: "Summary card · ledger concept") shared by the customer, rep customer and entity
  * detail screens: ruled paper, a margin line with the ledger PAGE number, name + contact in the header, dotted-leader
  * figure lines, a double rule above the big balance with a tilted stamp, an optional received tally bar, and an
- * optional photo backdrop. Call / WhatsApp / statement hooks are supplied by the host screen.
+ * optional photo backdrop. Call / WhatsApp / SMS links sit under the figures; "Share statement" stays in the overflow menu supplied by the host screen.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -69,6 +71,10 @@ fun LedgerSummaryCard(
   onContactClick: (() -> Unit)? = null,
   onContactLongClick: (() -> Unit)? = null,
   menuItems: (@Composable (close: () -> Unit) -> Unit)? = null,
+  /** Plain underlined links under the figures. A null hook hides that link; all null hides the row. */
+  onCall: (() -> Unit)? = null,
+  onWhatsApp: (() -> Unit)? = null,
+  onSms: (() -> Unit)? = null,
   extraContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
   val palette = LocalSarimPalette.current
@@ -248,7 +254,25 @@ fun LedgerSummaryCard(
       if (extraContent != null) {
         Column(modifier = Modifier.fillMaxWidth().padding(start = 66.dp, end = 18.dp, top = 12.dp), content = extraContent)
       }
-      Spacer(Modifier.height(16.dp))
+      val actions = listOfNotNull(
+        onCall?.let { Triple("Call", it, "ledger_call") },
+        onWhatsApp?.let { Triple("WhatsApp", it, "ledger_whatsapp") },
+        onSms?.let { Triple("SMS", it, "ledger_sms") },
+      )
+      if (actions.isNotEmpty()) {
+        Column(modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = 8.dp, top = 12.dp)) {
+          HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.7f))
+          Row(modifier = Modifier.fillMaxWidth()) {
+            actions.forEach { (label, action, tag) ->
+              TextButton(onClick = action, modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag(tag)) {
+                Text(label, color = ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, textDecoration = TextDecoration.Underline)
+              }
+            }
+          }
+        }
+      } else {
+        Spacer(Modifier.height(16.dp))
+      }
     }
   }
 }

@@ -194,6 +194,18 @@ fun EntityDetailsScreen(
       onContactLongClick = if (entity.phone.isNotBlank()) ({
         if (!viewModel.platform.openWhatsAppChat(entity.phone)) viewModel.postStatus("WhatsApp or browser unavailable")
       }) else null,
+      onCall = if (entity.phone.isNotBlank()) ({
+        runCatching {
+          com.example.util.AppLockGuard.suppressFor()
+          viewModel.platform.dial(entity.phone)
+        }.onFailure { viewModel.postStatus("No dialer app available") }
+      }) else null,
+      onWhatsApp = if (entity.phone.isNotBlank()) ({
+        if (!viewModel.platform.openWhatsAppChat(entity.phone)) viewModel.postStatus("WhatsApp or browser unavailable")
+      }) else null,
+      onSms = if (entity.phone.isNotBlank()) ({
+        if (!viewModel.platform.sendSms(entity.phone)) viewModel.postStatus("No messaging app available")
+      }) else null,
       menuTestTag = "entity_options_btn",
       menuDescription = "More actions",
       menuItems = { close ->
