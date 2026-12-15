@@ -12,7 +12,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,8 +30,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.FrauncesFontFamily
@@ -46,7 +43,7 @@ data class LedgerLine(val label: String, val value: String, val color: Color)
  * Ledger-page summary card (design: "Summary card · ledger concept") shared by the customer, rep customer and entity
  * detail screens: ruled paper, a margin line with the ledger PAGE number, name + contact in the header, dotted-leader
  * figure lines, a double rule above the big balance with a tilted stamp, an optional received tally bar, and an
- * optional photo backdrop. Call / WhatsApp / SMS links sit under the figures; "Share statement" stays in the overflow menu supplied by the host screen.
+ * optional photo backdrop. Call (tap) and WhatsApp (long-press) hang off the contact line; Edit and Share statement live in the overflow menu supplied by the host screen.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -72,10 +69,6 @@ fun LedgerSummaryCard(
   onContactClick: (() -> Unit)? = null,
   onContactLongClick: (() -> Unit)? = null,
   menuItems: (@Composable (close: () -> Unit) -> Unit)? = null,
-  /** Plain underlined links under the figures. A null hook hides that link; all null hides the row. */
-  onCall: (() -> Unit)? = null,
-  onWhatsApp: (() -> Unit)? = null,
-  onSms: (() -> Unit)? = null,
   extraContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
   val palette = LocalSarimPalette.current
@@ -153,7 +146,7 @@ fun LedgerSummaryCard(
           )
         }
         Row(
-          modifier = Modifier.fillMaxWidth().padding(start = 66.dp, end = 18.dp, top = if (hasPhoto) 150.dp else 18.dp, bottom = 6.dp),
+          modifier = Modifier.fillMaxWidth().padding(start = 66.dp, end = 18.dp, top = if (hasPhoto) 104.dp else 14.dp, bottom = 2.dp),
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           Column(modifier = Modifier.weight(1f)) {
@@ -162,8 +155,8 @@ fun LedgerSummaryCard(
               color = ink,
               fontFamily = FrauncesFontFamily,
               fontWeight = FontWeight.SemiBold,
-              fontSize = 26.sp,
-              lineHeight = 30.sp,
+              fontSize = 22.sp,
+              lineHeight = 26.sp,
             )
             if (!badge.isNullOrBlank()) {
               Spacer(Modifier.height(4.dp))
@@ -204,11 +197,11 @@ fun LedgerSummaryCard(
         }
       }
 
-      Column(modifier = Modifier.fillMaxWidth().padding(start = 66.dp, end = 18.dp, top = 14.dp)) {
+      Column(modifier = Modifier.fillMaxWidth().padding(start = 66.dp, end = 18.dp, top = 6.dp)) {
         lines.forEach { l -> LedgerFigureLine(l, palette.textMuted) }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         HorizontalDivider(thickness = 2.dp, color = ink)
-        Box(modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)) {
+        Box(modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp)) {
           Column(modifier = Modifier.align(Alignment.CenterStart)) {
             Text(headLabel, color = palette.textMuted, fontSize = 11.sp, letterSpacing = 1.3.sp)
             Text(
@@ -216,8 +209,8 @@ fun LedgerSummaryCard(
               color = tone,
               fontFamily = FrauncesFontFamily,
               fontWeight = FontWeight.SemiBold,
-              fontSize = 36.sp,
-              lineHeight = 42.sp,
+              fontSize = 30.sp,
+              lineHeight = 34.sp,
             )
           }
           Text(
@@ -225,7 +218,7 @@ fun LedgerSummaryCard(
             color = tone,
             fontFamily = IbmPlexMonoFontFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp,
+            fontSize = 12.sp,
             letterSpacing = 1.8.sp,
             modifier = Modifier
               .align(Alignment.TopEnd)
@@ -240,48 +233,30 @@ fun LedgerSummaryCard(
       if (tallyPercent != null) {
         Column(modifier = Modifier.fillMaxWidth().padding(start = 66.dp, end = 18.dp)) {
           val filled = kotlin.math.round(tallyPercent.coerceIn(0, 100) / 5.0).toInt()
-          Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             repeat(20) { i ->
               Box(
-                Modifier.weight(1f).height(16.dp).clip(RoundedCornerShape(2.dp))
+                Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(2.dp))
                   .background(if (i < filled) palette.green else ink.copy(alpha = 0.14f)),
               )
             }
           }
-          Text("$tallyPercent% of the amount owed has been received", color = palette.textMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+          Text("$tallyPercent% of the amount owed has been received", color = palette.textMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
         }
       }
 
       if (extraContent != null) {
-        Column(modifier = Modifier.fillMaxWidth().padding(start = 66.dp, end = 18.dp, top = 12.dp), content = extraContent)
+        Column(modifier = Modifier.fillMaxWidth().padding(start = 66.dp, end = 18.dp, top = 8.dp), content = extraContent)
       }
-      val actions = listOfNotNull(
-        onCall?.let { Triple("Call", it, "ledger_call") },
-        onWhatsApp?.let { Triple("WhatsApp", it, "ledger_whatsapp") },
-        onSms?.let { Triple("SMS", it, "ledger_sms") },
-      )
-      if (actions.isNotEmpty()) {
-        Column(modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = 8.dp, top = 12.dp)) {
-          HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.7f))
-          Row(modifier = Modifier.fillMaxWidth()) {
-            actions.forEach { (label, action, tag) ->
-              TextButton(onClick = action, modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag(tag)) {
-                Text(label, color = ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, textDecoration = TextDecoration.Underline)
-              }
-            }
-          }
-        }
-      } else {
-        Spacer(Modifier.height(16.dp))
-      }
+      Spacer(Modifier.height(10.dp))
     }
   }
 }
 
 @Composable
 private fun LedgerFigureLine(line: LedgerLine, leaderColor: Color) {
-  Row(modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.Bottom) {
-    Text(line.label, color = line.color, fontSize = 14.sp, modifier = Modifier.padding(bottom = 7.dp))
+  Row(modifier = Modifier.fillMaxWidth().heightIn(min = 30.dp), verticalAlignment = Alignment.Bottom) {
+    Text(line.label, color = line.color, fontSize = 14.sp, modifier = Modifier.padding(bottom = 5.dp))
     Spacer(
       Modifier
         .weight(1f)
@@ -303,7 +278,7 @@ private fun LedgerFigureLine(line: LedgerLine, leaderColor: Color) {
       fontFamily = IbmPlexMonoFontFamily,
       fontWeight = FontWeight.Medium,
       fontSize = 15.sp,
-      modifier = Modifier.padding(bottom = 7.dp),
+      modifier = Modifier.padding(bottom = 5.dp),
     )
   }
 }
