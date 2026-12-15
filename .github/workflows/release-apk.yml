@@ -300,6 +300,8 @@ jobs:
             label: macos
             tasks: ":desktopApp:packageDmg"
             formats: "dmg"
+    # GitHub sometimes never assigns a macOS runner ("not acquired by Runner of type hosted"); that outage must not fail the whole release.
+    continue-on-error: ${{ matrix.label == 'macos' }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
