@@ -175,18 +175,6 @@ fun CustomerDetailsScreen(
       onContactLongClick = if (customer.phone.isNotBlank()) ({
         if (!viewModel.platform.openWhatsAppChat(customer.phone)) viewModel.postStatus("WhatsApp or browser unavailable")
       }) else null,
-      onCall = if (customer.phone.isNotBlank()) ({
-        runCatching {
-          com.example.util.AppLockGuard.suppressFor()
-          viewModel.platform.dial(customer.phone)
-        }.onFailure { viewModel.postStatus("No dialer app available") }
-      }) else null,
-      onWhatsApp = if (customer.phone.isNotBlank()) ({
-        if (!viewModel.platform.openWhatsAppChat(customer.phone)) viewModel.postStatus("WhatsApp or browser unavailable")
-      }) else null,
-      onSms = if (customer.phone.isNotBlank()) ({
-        if (!viewModel.platform.sendSms(customer.phone)) viewModel.postStatus("No messaging app available")
-      }) else null,
       menuTestTag = "customer_options_btn",
       menuDescription = "Customer menu",
       menuItems = { close ->
