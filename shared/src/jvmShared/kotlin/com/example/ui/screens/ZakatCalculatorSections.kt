@@ -1,15 +1,21 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,24 +23,34 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.data.repository.*
 import com.example.ui.components.*
+import com.example.ui.theme.FrauncesFontFamily
+import com.example.ui.theme.IbmPlexMonoFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.util.SarimFormat
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private fun formatRsSigned(amount: Double, hideMoney: Boolean, alwaysPlus: Boolean = false): String {
   val sign = when {
@@ -45,15 +61,196 @@ private fun formatRsSigned(amount: Double, hideMoney: Boolean, alwaysPlus: Boole
   return "${sign}Rs ${SarimFormat.formatRs(abs(amount), false, hideMoney)}"
 }
 
+/**
+ * Single-line segmented pill bar for top Hanafi Nisab & Hawl toggles (zero sub-line text).
+ */
 @Composable
-internal fun ZakatVerdictHeroCard(
+internal fun <T> ZakatSegmentedPillBar(
+  options: List<T>,
+  selected: T,
+  labelOf: (T) -> String,
+  onSelect: (T) -> Unit,
+  modifier: Modifier = Modifier,
+  accentColor: Color? = null,
+  testTagPrefix: String = "zakat_seg",
+) {
+  val palette = LocalSarimPalette.current
+  val scheme = MaterialTheme.colorScheme
+  val activeTint = accentColor ?: palette.green
+
+  Surface(
+    modifier = modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(16.dp),
+    color = scheme.surfaceContainerLow,
+    border = BorderStroke(1.dp, palette.border.copy(alpha = 0.55f)),
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(4.dp),
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      options.forEachIndexed { idx, opt ->
+        val isSelected = opt == selected
+        val bgColor by animateColorAsState(
+          targetValue = if (isSelected) activeTint.copy(alpha = 0.18f) else Color.Transparent,
+          animationSpec = spring(stiffness = Spring.StiffnessMedium),
+          label = "segBg_$idx",
+        )
+        val borderColor by animateColorAsState(
+          targetValue = if (isSelected) activeTint.copy(alpha = 0.55f) else Color.Transparent,
+          animationSpec = spring(stiffness = Spring.StiffnessMedium),
+          label = "segBorder_$idx",
+        )
+        val textColor by animateColorAsState(
+          targetValue = if (isSelected) palette.textPrimary else palette.textMuted,
+          animationSpec = spring(stiffness = Spring.StiffnessMedium),
+          label = "segText_$idx",
+        )
+
+        Box(
+          modifier = Modifier
+            .weight(1f)
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(bgColor)
+            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .testTag("${testTagPrefix}_$idx")
+            .clickable { onSelect(opt) }
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = labelOf(opt),
+            color = textColor,
+            fontSize = 12.sp,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Compact fintech pill input with inline top eyebrow and tabular mono entry.
+ */
+@Composable
+internal fun ZakatMonoInputPill(
+  value: String,
+  onValueChange: (String) -> Unit,
+  label: String,
+  placeholder: String,
+  modifier: Modifier = Modifier,
+  prefix: String? = null,
+  suffix: String? = null,
+  testTag: String? = null,
+) {
+  val palette = LocalSarimPalette.current
+  val scheme = MaterialTheme.colorScheme
+  var isFocused by remember { mutableStateOf(false) }
+
+  val borderColor by animateColorAsState(
+    targetValue = if (isFocused) palette.green.copy(alpha = 0.75f) else palette.border.copy(alpha = 0.55f),
+    label = "pillBorder",
+  )
+
+  Surface(
+    modifier = modifier
+      .defaultMinSize(minHeight = 56.dp),
+    shape = RoundedCornerShape(16.dp),
+    color = scheme.surfaceContainerLow,
+    border = BorderStroke(if (isFocused) 1.5.dp else 1.dp, borderColor),
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 12.dp, vertical = 8.dp),
+      verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+      Text(
+        text = label.uppercase(),
+        color = if (isFocused) palette.green else palette.textMuted,
+        fontSize = 9.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.6.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        if (!prefix.isNullOrBlank()) {
+          Text(
+            text = "$prefix ",
+            color = palette.textMuted,
+            fontFamily = IbmPlexMonoFontFamily,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Medium,
+          )
+        }
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+          if (value.isEmpty()) {
+            Text(
+              text = placeholder,
+              color = palette.textMuted.copy(alpha = 0.55f),
+              fontFamily = IbmPlexMonoFontFamily,
+              fontSize = 15.sp,
+              fontWeight = FontWeight.Medium,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+          BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            cursorBrush = SolidColor(palette.green),
+            textStyle = TabularNumberStyle.copy(
+              fontFamily = IbmPlexMonoFontFamily,
+              color = palette.textPrimary,
+              fontSize = 15.sp,
+              fontWeight = FontWeight.Bold,
+            ),
+            modifier = Modifier
+              .fillMaxWidth()
+              .onFocusChanged { isFocused = it.isFocused }
+              .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
+          )
+        }
+        if (!suffix.isNullOrBlank()) {
+          Text(
+            text = " $suffix",
+            color = palette.textMuted,
+            fontFamily = IbmPlexMonoFontFamily,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+          )
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Custom Canvas-backed hero verdict card with radial astrolabe glow, animated Nisab arc gauge,
+ * Fraunces display payable figure, and inline 3-cell balance equation.
+ */
+@Composable
+internal fun ZakatAtelierHeroCard(
   summary: ZakatSummary,
   hideMoney: Boolean,
   onCopy: () -> Unit,
   onShare: () -> Unit,
 ) {
   val palette = LocalSarimPalette.current
+  val scheme = MaterialTheme.colorScheme
   val cfg = summary.config
+
   val statusBadge = when (summary.status) {
     ZakatEligibilityStatus.ZAKAT_DUE -> "ZAKAT OBLIGATORY"
     ZakatEligibilityStatus.BELOW_NISAB -> "BELOW NISAB"
@@ -61,146 +258,234 @@ internal fun ZakatVerdictHeroCard(
   }
   val statusColor = when (summary.status) {
     ZakatEligibilityStatus.ZAKAT_DUE -> palette.green
-    ZakatEligibilityStatus.BELOW_NISAB -> palette.textMuted
+    ZakatEligibilityStatus.BELOW_NISAB -> palette.cyan
     ZakatEligibilityStatus.RATE_REQUIRED -> palette.amber
   }
-  val glowColor = statusColor.copy(alpha = 0.14f)
 
-  val targetProgress = when {
+  val rawRatio = when {
     !summary.nisabConfigured || summary.nisabThreshold <= 0.0 -> 0f
-    else -> (summary.netZakatableWealth / summary.nisabThreshold).toFloat().coerceIn(0f, 1f)
+    else -> (summary.netZakatableWealth / summary.nisabThreshold).toFloat()
   }
+  val clampedProgress = rawRatio.coerceIn(0f, 1f)
   val animatedProgress by animateFloatAsState(
-    targetValue = targetProgress,
-    animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
-    label = "nisabProgress",
+    targetValue = clampedProgress,
+    animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessLow),
+    label = "zakatArcProgress",
   )
 
-  SarimCard(
-    borderColor = if (summary.status == ZakatEligibilityStatus.ZAKAT_DUE) palette.green else palette.border,
-    tonalAccent = if (summary.status == ZakatEligibilityStatus.ZAKAT_DUE) palette.green else null,
+  val surfaceTint = when (summary.status) {
+    ZakatEligibilityStatus.ZAKAT_DUE -> palette.green.copy(alpha = 0.07f)
+    ZakatEligibilityStatus.BELOW_NISAB -> scheme.surfaceContainerLow
+    ZakatEligibilityStatus.RATE_REQUIRED -> palette.amber.copy(alpha = 0.06f)
+  }
+
+  Surface(
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(26.dp),
+    color = scheme.surfaceContainer,
+    border = BorderStroke(
+      width = 1.dp,
+      color = if (summary.status == ZakatEligibilityStatus.ZAKAT_DUE) {
+        palette.green.copy(alpha = 0.45f)
+      } else {
+        palette.border.copy(alpha = 0.65f)
+      },
+    ),
   ) {
     Box(
       modifier = Modifier
         .fillMaxWidth()
+        .background(surfaceTint)
         .drawBehind {
+          val glowCenter = Offset(size.width * 0.85f, size.height * 0.16f)
           drawCircle(
             brush = Brush.radialGradient(
-              colors = listOf(glowColor, Color.Transparent),
-              center = Offset(size.width * 0.88f, size.height * 0.12f),
-              radius = size.maxDimension * 0.72f,
+              colors = listOf(statusColor.copy(alpha = 0.18f), Color.Transparent),
+              center = glowCenter,
+              radius = size.maxDimension * 0.75f,
             ),
-            center = Offset(size.width * 0.88f, size.height * 0.12f),
-            radius = size.maxDimension * 0.72f,
+            center = glowCenter,
+            radius = size.maxDimension * 0.75f,
           )
-        },
+          // Delicate geometric astrolabe halo lines
+          drawCircle(
+            color = statusColor.copy(alpha = 0.07f),
+            radius = size.maxDimension * 0.42f,
+            center = glowCenter,
+            style = Stroke(width = 1.dp.toPx()),
+          )
+          drawCircle(
+            color = statusColor.copy(alpha = 0.05f),
+            radius = size.maxDimension * 0.58f,
+            center = glowCenter,
+            style = Stroke(width = 1.dp.toPx()),
+          )
+        }
+        .padding(16.dp),
     ) {
-      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SarimSectionHeader(
-          title = "Hanafi Sharia Zakat",
-          subtitle = "${cfg.hawlCalendar.shortLabel} · ${cfg.nisabStandard.shortLabel}",
-          badge = statusBadge,
-          accent = statusColor,
-        )
-
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          Text(
-            text = if (summary.status == ZakatEligibilityStatus.RATE_REQUIRED) {
-              "ESTIMATED ZAKAT (@ ${String.format(Locale.US, "%.3f", summary.ratePercent).trimEnd('0').trimEnd('.')}%)"
-            } else {
-              "REMAINING ZAKAT PAYABLE"
-            },
-            color = palette.textMuted,
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.8.sp,
-          )
-          val displayZakat = if (summary.status == ZakatEligibilityStatus.RATE_REQUIRED) {
-            summary.estimatedZakatAtRate
-          } else {
-            summary.remainingZakatPayable
+      Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Top status pill + circular Copy/Share icon actions
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Surface(
+            shape = CircleShape,
+            color = statusColor.copy(alpha = 0.14f),
+            border = BorderStroke(1.dp, statusColor.copy(alpha = 0.40f)),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Box(
+                modifier = Modifier
+                  .size(7.dp)
+                  .clip(CircleShape)
+                  .background(statusColor),
+              )
+              Text(
+                text = statusBadge,
+                color = statusColor,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.7.sp,
+              )
+            }
           }
-          Text(
-            text = "Rs ${SarimFormat.formatRs(displayZakat, false, hideMoney)}",
-            color = if (summary.status == ZakatEligibilityStatus.ZAKAT_DUE) palette.green else palette.textPrimary,
-            style = TabularNumberStyle.copy(fontSize = 32.sp, fontWeight = FontWeight.ExtraBold),
-            modifier = Modifier.testTag("zakat_payable_amount"),
+
+          Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            IconButton(
+              onClick = onCopy,
+              modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(scheme.surfaceContainerHigh.copy(alpha = 0.8f))
+                .testTag("zakat_copy_btn"),
+            ) {
+              Icon(
+                imageVector = SolarIcons.ContentCopy,
+                contentDescription = "Copy Zakat Statement",
+                tint = palette.textPrimary,
+                modifier = Modifier.size(19.dp),
+              )
+            }
+            IconButton(
+              onClick = onShare,
+              modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(palette.green.copy(alpha = 0.18f))
+                .testTag("zakat_share_btn"),
+            ) {
+              Icon(
+                imageVector = SolarIcons.Share,
+                contentDescription = "Share Zakat Statement",
+                tint = palette.green,
+                modifier = Modifier.size(19.dp),
+              )
+            }
+          }
+        }
+
+        // Main Hero Stage: Custom Arc Gauge + Display Payable Figure
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+          ZakatNisabArcGauge(
+            progress = animatedProgress,
+            rawRatio = rawRatio,
+            nisabConfigured = summary.nisabConfigured,
+            accent = statusColor,
+            trackColor = scheme.surfaceContainerHighest,
+            secondaryAccent = palette.cyan,
           )
-          if (summary.status == ZakatEligibilityStatus.ZAKAT_DUE && summary.advanceZakatPaid > 0.0) {
+
+          Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+          ) {
             Text(
-              text = "Gross: Rs ${SarimFormat.formatRs(summary.grossZakatDue, false, hideMoney)} · Advance Paid: -Rs ${SarimFormat.formatRs(summary.advanceZakatPaid, false, hideMoney)}",
+              text = if (summary.status == ZakatEligibilityStatus.RATE_REQUIRED) {
+                "ESTIMATED @ ${String.format(Locale.US, "%.3f", summary.ratePercent).trimEnd('0').trimEnd('.')}%"
+              } else {
+                "ZAKAT PAYABLE · ${String.format(Locale.US, "%.3f", summary.ratePercent).trimEnd('0').trimEnd('.')}%"
+              },
               color = palette.textMuted,
+              fontSize = 10.5.sp,
+              fontWeight = FontWeight.SemiBold,
+              letterSpacing = 0.8.sp,
+            )
+
+            val displayZakat = if (summary.status == ZakatEligibilityStatus.RATE_REQUIRED) {
+              summary.estimatedZakatAtRate
+            } else {
+              summary.remainingZakatPayable
+            }
+            val displayZakatText = "Rs ${SarimFormat.formatRs(displayZakat, false, hideMoney)}"
+            val heroSize = when {
+              displayZakatText.length > 14 -> 22.sp
+              displayZakatText.length > 11 -> 26.sp
+              else -> 31.sp
+            }
+            Text(
+              text = displayZakatText,
+              color = if (summary.status == ZakatEligibilityStatus.ZAKAT_DUE) palette.green else palette.textPrimary,
+              fontFamily = FrauncesFontFamily,
+              fontSize = heroSize,
+              fontWeight = FontWeight.Bold,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.testTag("zakat_payable_amount"),
+            )
+
+            val contextCaption = when (summary.status) {
+              ZakatEligibilityStatus.ZAKAT_DUE -> {
+                val surplus = (summary.netZakatableWealth - summary.nisabThreshold).coerceAtLeast(0.0)
+                if (summary.advanceZakatPaid > 0.0) {
+                  "Gross Rs ${SarimFormat.formatRs(summary.grossZakatDue, false, hideMoney)} · Paid -Rs ${SarimFormat.formatRs(summary.advanceZakatPaid, false, hideMoney)}"
+                } else {
+                  "Nisab Rs ${SarimFormat.formatRs(summary.nisabThreshold, false, hideMoney)} (+Rs ${SarimFormat.formatRs(surplus, false, hideMoney)} above)"
+                }
+              }
+              ZakatEligibilityStatus.BELOW_NISAB -> {
+                val shortfall = (summary.nisabThreshold - summary.netZakatableWealth).coerceAtLeast(0.0)
+                "Short of Nisab (Rs ${SarimFormat.formatRs(summary.nisabThreshold, false, hideMoney)}) by Rs ${SarimFormat.formatRs(shortfall, false, hideMoney)}"
+              }
+              ZakatEligibilityStatus.RATE_REQUIRED -> {
+                val targetName = when (cfg.nisabStandard) {
+                  ZakatNisabStandard.SILVER -> "Silver (${cfg.nisabStandard.tolas}T)"
+                  ZakatNisabStandard.GOLD -> "Gold (${cfg.nisabStandard.tolas}T)"
+                  ZakatNisabStandard.CUSTOM -> "Custom Nisab"
+                }
+                "Enter current $targetName rate above to confirm Nisab"
+              }
+            }
+            Text(
+              text = contextCaption,
+              color = if (summary.status == ZakatEligibilityStatus.RATE_REQUIRED) palette.amber else palette.textMuted,
               fontSize = 11.5.sp,
+              lineHeight = 15.sp,
             )
           }
         }
 
-        if (summary.nisabConfigured) {
-          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Text(
-                text = "Nisab (${if (cfg.nisabStandard == ZakatNisabStandard.CUSTOM) "Custom" else "${cfg.nisabStandard.tolas} Tola"})",
-                color = palette.textMuted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-              )
-              Text(
-                text = "Rs ${SarimFormat.formatRs(summary.nisabThreshold, false, hideMoney)}",
-                color = statusColor,
-                style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
-              )
-            }
-            Box(
-              modifier = Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-            ) {
-              Box(
-                modifier = Modifier
-                  .fillMaxHeight()
-                  .fillMaxWidth(animatedProgress)
-                  .clip(RoundedCornerShape(4.dp))
-                  .background(statusColor),
-              )
-            }
-            if (summary.status == ZakatEligibilityStatus.BELOW_NISAB) {
-              val shortfall = (summary.nisabThreshold - summary.netZakatableWealth).coerceAtLeast(0.0)
-              Text(
-                text = "Short of Nisab by Rs ${SarimFormat.formatRs(shortfall, false, hideMoney)} — Zakat is not due.",
-                color = palette.textMuted,
-                fontSize = 11.sp,
-              )
-            }
-          }
-        } else {
-          val rateSubject = when (cfg.nisabStandard) {
-            ZakatNisabStandard.SILVER -> "Silver (${cfg.nisabStandard.tolas} tolas)"
-            ZakatNisabStandard.GOLD -> "Gold (${cfg.nisabStandard.tolas} tolas)"
-            ZakatNisabStandard.CUSTOM -> "Custom Nisab"
-          }
-          SarimCallout(
-            text = "Enter current market $rateSubject rate above to check Nisab eligibility.",
-            toneColor = palette.amber,
-          )
-        }
-
+        // Bottom 3-column Equation Pill Strip
         Surface(
           modifier = Modifier.fillMaxWidth(),
-          shape = RoundedCornerShape(12.dp),
-          color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
-          border = BorderStroke(1.dp, palette.border.copy(alpha = 0.55f)),
+          shape = RoundedCornerShape(16.dp),
+          color = scheme.surfaceContainerLow.copy(alpha = 0.85f),
+          border = BorderStroke(1.dp, palette.border.copy(alpha = 0.45f)),
         ) {
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .padding(horizontal = 10.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+              .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
           ) {
             ZakatEquationCell(
               label = "Gross Assets",
@@ -208,20 +493,37 @@ internal fun ZakatVerdictHeroCard(
               color = palette.green,
               modifier = Modifier.weight(1f),
             )
+            Box(
+              modifier = Modifier
+                .width(1.dp)
+                .height(28.dp)
+                .background(palette.border.copy(alpha = 0.5f)),
+            )
             ZakatEquationCell(
               label = "Deductions",
               value = "Rs ${SarimFormat.formatRs(summary.totalDeductionsAfterShare, false, hideMoney)}",
               color = palette.red,
-              modifier = Modifier.weight(1f),
+              modifier = Modifier
+                .weight(1f)
+                .padding(start = 10.dp),
+            )
+            Box(
+              modifier = Modifier
+                .width(1.dp)
+                .height(28.dp)
+                .background(palette.border.copy(alpha = 0.5f)),
             )
             ZakatEquationCell(
               label = "Net Wealth",
               value = "Rs ${SarimFormat.formatRs(summary.netZakatableWealth, false, hideMoney)}",
               color = palette.textPrimary,
-              modifier = Modifier.weight(1f),
+              modifier = Modifier
+                .weight(1f)
+                .padding(start = 10.dp),
             )
           }
         }
+
         if (summary.rawNetZakatableWealth < 0.0) {
           Text(
             text = "Liabilities exceed assets by Rs ${SarimFormat.formatRs(-summary.rawNetZakatableWealth, false, hideMoney)}.",
@@ -229,25 +531,78 @@ internal fun ZakatVerdictHeroCard(
             fontSize = 11.sp,
           )
         }
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(SarimButtonDefaults.RowSpacing),
-        ) {
-          SarimSecondaryButton(
-            text = "Copy Statement",
-            onClick = onCopy,
-            modifier = Modifier.weight(1f),
-            testTag = "zakat_copy_btn",
-          )
-          SarimPrimaryButton(
-            text = "Share Report",
-            onClick = onShare,
-            modifier = Modifier.weight(1f),
-            testTag = "zakat_share_btn",
-          )
-        }
       }
+    }
+  }
+}
+
+@Composable
+private fun ZakatNisabArcGauge(
+  progress: Float,
+  rawRatio: Float,
+  nisabConfigured: Boolean,
+  accent: Color,
+  trackColor: Color,
+  secondaryAccent: Color,
+) {
+  val palette = LocalSarimPalette.current
+  Box(
+    modifier = Modifier.size(92.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val strokeWidth = 9.dp.toPx()
+      val inset = strokeWidth / 2f + 2.dp.toPx()
+      val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+      val topLeft = Offset(inset, inset)
+      val startAngle = 145f
+      val maxSweep = 250f
+
+      drawArc(
+        color = trackColor,
+        startAngle = startAngle,
+        sweepAngle = maxSweep,
+        useCenter = false,
+        topLeft = topLeft,
+        size = arcSize,
+        style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+      )
+
+      if (nisabConfigured && progress > 0f) {
+        drawArc(
+          brush = Brush.sweepGradient(
+            colors = listOf(secondaryAccent, accent, accent),
+          ),
+          startAngle = startAngle,
+          sweepAngle = maxSweep * progress,
+          useCenter = false,
+          topLeft = topLeft,
+          size = arcSize,
+          style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+        )
+      }
+    }
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+      val pctText = when {
+        !nisabConfigured -> "—"
+        rawRatio >= 9.99f -> "999%+"
+        else -> "${(rawRatio * 100f).roundToInt()}%"
+      }
+      Text(
+        text = pctText,
+        color = if (nisabConfigured) accent else palette.amber,
+        fontFamily = IbmPlexMonoFontFamily,
+        fontSize = 15.sp,
+        fontWeight = FontWeight.Bold,
+      )
+      Text(
+        text = "NISAB",
+        color = palette.textMuted,
+        fontSize = 8.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.8.sp,
+      )
     }
   }
 }
@@ -267,7 +622,7 @@ private fun ZakatEquationCell(
     Text(
       text = label.uppercase(),
       color = palette.textMuted,
-      fontSize = 9.5.sp,
+      fontSize = 9.sp,
       fontWeight = FontWeight.SemiBold,
       letterSpacing = 0.5.sp,
       maxLines = 1,
@@ -276,148 +631,206 @@ private fun ZakatEquationCell(
     Text(
       text = value,
       color = color,
-      style = TabularNumberStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold),
+      fontFamily = IbmPlexMonoFontFamily,
+      fontSize = 11.5.sp,
+      fontWeight = FontWeight.Bold,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
     )
   }
 }
 
+/**
+ * Interactive Bento tile for one of the 4 Business Wealth buckets. Tapping anywhere toggles inclusion.
+ */
 @Composable
-internal fun ZakatWealthGroupRow(
+internal fun ZakatWealthBentoTile(
   title: String,
-  subtitle: String,
+  detail: String,
   amount: Double,
+  icon: ImageVector,
+  accent: Color,
   isLiability: Boolean,
   checked: Boolean,
   hideMoney: Boolean,
   testTag: String,
-  onCheckedChange: (Boolean) -> Unit,
-  extraContent: (@Composable ColumnScope.() -> Unit)? = null,
+  onToggle: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val palette = LocalSarimPalette.current
-  val accent = if (isLiability) palette.red else palette.green
-  val amountColor = when {
-    !checked -> palette.textMuted
-    isLiability -> palette.red
-    else -> palette.textPrimary
-  }
-  val prefix = if (isLiability) "-Rs " else "+Rs "
+  val scheme = MaterialTheme.colorScheme
 
-  Column(modifier = Modifier.fillMaxWidth()) {
-    Row(
+  val containerColor by animateColorAsState(
+    targetValue = if (checked) accent.copy(alpha = 0.09f) else scheme.surfaceContainerLow,
+    label = "bentoBg",
+  )
+  val borderColor by animateColorAsState(
+    targetValue = if (checked) accent.copy(alpha = 0.45f) else palette.border.copy(alpha = 0.45f),
+    label = "bentoBorder",
+  )
+
+  val prefix = if (isLiability) "-Rs " else "+Rs "
+  val amountText = "$prefix${SarimFormat.formatRs(amount, false, hideMoney)}"
+
+  Surface(
+    modifier = modifier
+      .defaultMinSize(minHeight = 112.dp)
+      .clip(RoundedCornerShape(20.dp))
+      .testTag(testTag)
+      .clickable(onClick = onToggle),
+    shape = RoundedCornerShape(20.dp),
+    color = containerColor,
+    border = BorderStroke(1.dp, borderColor),
+  ) {
+    Column(
       modifier = Modifier
         .fillMaxWidth()
-        .defaultMinSize(minHeight = 56.dp)
-        .clip(RoundedCornerShape(12.dp))
-        .clickable { onCheckedChange(!checked) }
-        .padding(horizontal = 4.dp, vertical = 6.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
+        .padding(12.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      Column(
-        modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
       ) {
+        Box(
+          modifier = Modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (checked) accent.copy(alpha = 0.16f) else scheme.surfaceContainerHigh),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = icon,
+            contentDescription = title,
+            tint = if (checked) accent else palette.textMuted,
+            modifier = Modifier.size(16.dp),
+          )
+        }
+
+        Surface(
+          shape = CircleShape,
+          color = if (checked) accent.copy(alpha = 0.18f) else scheme.surfaceContainerHigh,
+        ) {
+          Text(
+            text = if (checked) "INCLUDED" else "OFF",
+            color = if (checked) accent else palette.textMuted,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.6.sp,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+          )
+        }
+      }
+
+      val tileFontSize = if (amountText.length > 12) 13.5.sp else 16.sp
+      Text(
+        text = amountText,
+        color = when {
+          !checked -> palette.textMuted
+          isLiability -> palette.red
+          else -> palette.textPrimary
+        },
+        fontFamily = IbmPlexMonoFontFamily,
+        fontSize = tileFontSize,
+        fontWeight = FontWeight.Bold,
+        textDecoration = if (!checked) TextDecoration.LineThrough else TextDecoration.None,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+
+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
           text = title,
           color = if (checked) palette.textPrimary else palette.textMuted,
-          fontSize = 13.5.sp,
-          fontWeight = FontWeight.SemiBold,
+          fontSize = 13.sp,
+          fontWeight = FontWeight.Bold,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
         Text(
-          text = subtitle,
+          text = detail,
           color = palette.textMuted,
-          fontSize = 11.5.sp,
-          lineHeight = 15.sp,
+          fontSize = 10.5.sp,
+          lineHeight = 14.sp,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
         )
       }
-      Column(
-        horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-      ) {
-        Text(
-          text = "$prefix${SarimFormat.formatRs(amount, false, hideMoney)}",
-          color = amountColor,
-          style = TabularNumberStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold),
-          maxLines = 1,
-        )
-      }
-      Switch(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        modifier = Modifier.testTag(testTag),
-        colors = SwitchDefaults.colors(
-          checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-          checkedTrackColor = accent,
-        ),
-      )
-    }
-    if (extraContent != null) {
-      extraContent()
     }
   }
 }
 
+/**
+ * Expandable waterfall showing how Production Tab output minus Sales Tab sales (+ returns)
+ * becomes Unsold Production Assumed Sold at Factory Level directly inside Cash in Hand.
+ */
 @Composable
 internal fun ZakatFactoryCashBridgeSection(
   app: ZakatAppBreakdown,
   hideMoney: Boolean,
 ) {
   val palette = LocalSarimPalette.current
+  val scheme = MaterialTheme.colorScheme
   var expanded by remember { mutableStateOf(false) }
-  Column(
-    modifier = Modifier
-      .fillMaxWidth()
-      .padding(start = 4.dp, end = 4.dp, bottom = 4.dp),
-  ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .defaultMinSize(minHeight = 48.dp)
-        .clip(RoundedCornerShape(10.dp))
-        .testTag("zakat_cash_bridge_toggle")
-        .clickable { expanded = !expanded }
-        .padding(horizontal = 8.dp, vertical = 4.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-      Text(
-        text = if (expanded) "Hide factory production & cash flow breakdown" else "Inspect production → cash breakdown",
-        color = palette.cyan,
-        fontSize = 11.5.sp,
-        fontWeight = FontWeight.SemiBold,
-      )
-      Icon(
-        imageVector = if (expanded) SolarIcons.ArrowDropUp else SolarIcons.ArrowDropDown,
-        contentDescription = if (expanded) "Hide breakdown" else "Show breakdown",
-        tint = palette.cyan,
-        modifier = Modifier.size(18.dp),
-      )
-    }
 
-    AnimatedVisibility(visible = expanded) {
-      Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f)),
+  Surface(
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(18.dp),
+    color = scheme.surfaceContainerLow,
+    border = BorderStroke(1.dp, palette.cyan.copy(alpha = 0.30f)),
+  ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .defaultMinSize(minHeight = 48.dp)
+          .clip(RoundedCornerShape(18.dp))
+          .testTag("zakat_cash_bridge_toggle")
+          .clickable { expanded = !expanded }
+          .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
       ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(
+            text = "Production → Cash Bridge",
+            color = palette.cyan,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Bold,
+          )
+          Text(
+            text = "Unsold factory output assumed sold: ${formatRsSigned(app.factoryProductionNet, hideMoney)}",
+            color = palette.textMuted,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+        Icon(
+          imageVector = if (expanded) SolarIcons.ExpandLess else SolarIcons.ExpandMore,
+          contentDescription = if (expanded) "Collapse bridge" else "Expand bridge",
+          tint = palette.cyan,
+          modifier = Modifier.size(20.dp),
+        )
+      }
+
+      AnimatedVisibility(visible = expanded) {
         Column(
-          modifier = Modifier.padding(10.dp),
-          verticalArrangement = Arrangement.spacedBy(5.dp),
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+          HorizontalDivider(color = palette.border.copy(alpha = 0.4f))
+          Spacer(Modifier.height(2.dp))
           ZakatBridgeLine("Production Tab Output", formatRsSigned(app.productionTotalValue, hideMoney, alwaysPlus = true), palette.cyan)
           ZakatBridgeLine("Sold via Sales Tab (Direct & Rep-Linked)", formatRsSigned(-app.soldViaSalesTabValue, hideMoney), palette.red)
           if (app.productionReturnedValue > 0.01) {
             ZakatBridgeLine("Production Returns", formatRsSigned(app.productionReturnedValue, hideMoney, alwaysPlus = true), palette.green)
           }
           ZakatBridgeLine("Unsold Production (Assumed Sold at Factory)", formatRsSigned(app.factoryProductionNet, hideMoney), palette.textPrimary, bold = true)
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+          HorizontalDivider(color = palette.border.copy(alpha = 0.4f))
           ZakatBridgeLine("Direct & Rep Cash Collected", formatRsSigned(app.salesAndRepCashNet, hideMoney, alwaysPlus = true), palette.green)
           ZakatBridgeLine("External Payments & Expenses Net", formatRsSigned(app.paymentsAndExpensesNet, hideMoney), if (app.paymentsAndExpensesNet < 0.0) palette.red else palette.textPrimary)
           ZakatBridgeLine("Net Business Cash in Hand", formatRsSigned(app.rawCashAndBankNet, hideMoney), palette.green, bold = true)
@@ -445,15 +858,14 @@ private fun ZakatBridgeLine(
       color = if (bold) palette.textPrimary else palette.textMuted,
       fontSize = 11.5.sp,
       fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
-      modifier = Modifier.weight(1f),
+      modifier = Modifier.weight(1f).padding(end = 8.dp),
     )
     Text(
       text = value,
       color = color,
-      style = TabularNumberStyle.copy(
-        fontSize = 11.5.sp,
-        fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
-      ),
+      fontFamily = IbmPlexMonoFontFamily,
+      fontSize = 11.5.sp,
+      fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
     )
   }
 }
@@ -467,93 +879,114 @@ internal fun ZakatCustomItemRow(
   onDelete: () -> Unit,
 ) {
   val palette = LocalSarimPalette.current
+  val scheme = MaterialTheme.colorScheme
   val isDebt = item.category.isLiability
   val accent = if (isDebt) palette.red else palette.green
   val amountText = "${if (isDebt) "-Rs " else "+Rs "}${SarimFormat.formatRs(item.amount, false, hideMoney)}"
+
   Surface(
     modifier = Modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(12.dp),
-    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (item.enabled) 0.72f else 0.35f),
-    border = BorderStroke(1.dp, palette.border.copy(alpha = 0.6f)),
+    shape = RoundedCornerShape(16.dp),
+    color = if (item.enabled) scheme.surfaceContainer else scheme.surfaceContainerLow.copy(alpha = 0.6f),
+    border = BorderStroke(1.dp, palette.border.copy(alpha = if (item.enabled) 0.55f else 0.30f)),
   ) {
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        .height(IntrinsicSize.Min),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      Column(
+      Box(
         modifier = Modifier
-          .weight(1f)
-          .clip(RoundedCornerShape(8.dp))
-          .clickable(onClick = onEdit)
-          .padding(vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+          .width(4.dp)
+          .fillMaxHeight()
+          .background(if (item.enabled) accent else palette.textMuted.copy(alpha = 0.3f)),
+      )
+
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
       ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Column(
+          modifier = Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onEdit)
+            .padding(vertical = 2.dp),
+          verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Text(
+              text = if (isDebt) "DEBT" else "ASSET",
+              color = accent,
+              fontSize = 9.5.sp,
+              fontWeight = FontWeight.ExtraBold,
+              letterSpacing = 0.6.sp,
+            )
+            Text(
+              text = item.title,
+              color = if (item.enabled) palette.textPrimary else palette.textMuted,
+              fontSize = 13.5.sp,
+              fontWeight = FontWeight.Bold,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
           Text(
-            text = if (isDebt) "DEBT" else "ASSET",
-            color = accent,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 0.6.sp,
-          )
-          Text(
-            text = item.title,
-            color = if (item.enabled) palette.textPrimary else palette.textMuted,
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.Bold,
+            text = if (item.note.isNotBlank()) "${item.category.label} · ${item.note}" else item.category.label,
+            color = palette.textMuted,
+            fontSize = 11.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
+          Text(
+            text = amountText,
+            color = if (item.enabled) accent else palette.textMuted,
+            fontFamily = IbmPlexMonoFontFamily,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Bold,
+          )
         }
-        Text(
-          text = if (item.note.isNotBlank()) "${item.category.label} · ${item.note}" else item.category.label,
-          color = palette.textMuted,
-          fontSize = 11.sp,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis,
+
+        Switch(
+          checked = item.enabled,
+          onCheckedChange = onToggle,
+          modifier = Modifier.testTag("zakat_custom_toggle_${item.id}"),
+          colors = SwitchDefaults.colors(
+            checkedThumbColor = scheme.onPrimary,
+            checkedTrackColor = accent,
+          ),
         )
-        Text(
-          text = amountText,
-          color = if (item.enabled) accent else palette.textMuted,
-          style = TabularNumberStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold),
-        )
-      }
-      Switch(
-        checked = item.enabled,
-        onCheckedChange = onToggle,
-        modifier = Modifier.testTag("zakat_custom_toggle_${item.id}"),
-        colors = SwitchDefaults.colors(
-          checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-          checkedTrackColor = accent,
-        ),
-      )
-      IconButton(
-        onClick = onEdit,
-        modifier = Modifier.size(48.dp).testTag("zakat_custom_edit_${item.id}"),
-      ) {
-        Icon(
-          imageVector = SolarIcons.Edit,
-          contentDescription = "Edit ${item.title}",
-          tint = palette.textPrimary,
-          modifier = Modifier.size(18.dp),
-        )
-      }
-      IconButton(
-        onClick = onDelete,
-        modifier = Modifier.size(48.dp).testTag("zakat_custom_delete_${item.id}"),
-      ) {
-        Icon(
-          imageVector = SolarIcons.DeleteOutline,
-          contentDescription = "Delete ${item.title}",
-          tint = palette.red,
-          modifier = Modifier.size(18.dp),
-        )
+
+        IconButton(
+          onClick = onEdit,
+          modifier = Modifier.size(48.dp).testTag("zakat_custom_edit_${item.id}"),
+        ) {
+          Icon(
+            imageVector = SolarIcons.Edit,
+            contentDescription = "Edit ${item.title}",
+            tint = palette.textPrimary,
+            modifier = Modifier.size(18.dp),
+          )
+        }
+
+        IconButton(
+          onClick = onDelete,
+          modifier = Modifier.size(48.dp).testTag("zakat_custom_delete_${item.id}"),
+        ) {
+          Icon(
+            imageVector = SolarIcons.DeleteOutline,
+            contentDescription = "Delete ${item.title}",
+            tint = palette.red,
+            modifier = Modifier.size(18.dp),
+          )
+        }
       }
     }
   }
@@ -588,27 +1021,32 @@ internal fun ZakatCustomItemDialog(
   }
 
   Dialog(onDismissRequest = onDismiss) {
-    SarimCard(
-      borderColor = palette.border,
-      contentPadding = 16.dp,
+    Surface(
+      shape = RoundedCornerShape(24.dp),
+      color = MaterialTheme.colorScheme.surfaceContainer,
+      border = BorderStroke(1.dp, palette.border),
     ) {
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .verticalScroll(rememberScrollState()),
+          .verticalScroll(rememberScrollState())
+          .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        SarimSectionHeader(
-          title = if (initial == null) "Add Custom Zakat Item" else "Edit Custom Zakat Item",
-          subtitle = "Added to your business wealth at 100%",
+        Text(
+          text = if (initial == null) "Add Custom Zakat Item" else "Edit Custom Zakat Item",
+          color = palette.textPrimary,
+          fontFamily = FrauncesFontFamily,
+          fontSize = 20.sp,
+          fontWeight = FontWeight.Bold,
         )
 
-        SarimToggleGroup(
+        ZakatSegmentedPillBar(
           options = listOf(false, true),
           selected = isLiability,
           labelOf = { debt -> if (debt) "Deductible Debt (-)" else "Zakatable Asset (+)" },
           onSelect = { isLiability = it },
-          colorOf = { debt -> if (debt) palette.red else palette.green },
+          accentColor = if (isLiability) palette.red else palette.green,
           testTagPrefix = "zakat_dialog_kind",
         )
 
@@ -710,54 +1148,85 @@ internal fun ZakatCustomItemDialog(
 @Composable
 internal fun ZakatHanafiReferenceCard() {
   val palette = LocalSarimPalette.current
+  val scheme = MaterialTheme.colorScheme
   var expanded by remember { mutableStateOf(false) }
-  SarimCard {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .defaultMinSize(minHeight = 48.dp)
-        .clip(RoundedCornerShape(10.dp))
-        .testTag("zakat_fiqh_toggle")
-        .clickable { expanded = !expanded }
-        .padding(vertical = 4.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-      Column(modifier = Modifier.weight(1f)) {
+
+  Surface(
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(18.dp),
+    color = scheme.surfaceContainerLow,
+    border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f)),
+  ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .defaultMinSize(minHeight = 48.dp)
+          .clip(RoundedCornerShape(18.dp))
+          .testTag("zakat_fiqh_toggle")
+          .clickable { expanded = !expanded }
+          .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Icon(
+          imageVector = SolarIcons.MenuBook,
+          contentDescription = null,
+          tint = palette.green,
+          modifier = Modifier.size(18.dp),
+        )
         Text(
           text = "Hanafi Sharia Principles Applied",
           color = palette.textPrimary,
-          fontSize = 14.5.sp,
-          fontWeight = FontWeight.Bold,
+          fontSize = 13.5.sp,
+          fontWeight = FontWeight.SemiBold,
+          modifier = Modifier.weight(1f),
         )
-        Text(
-          text = if (expanded) "Tap to collapse rules" else "Silver Nisab, Amwal al-Tijarah, Dayn & Fixed Assets",
-          color = palette.textMuted,
-          fontSize = 11.5.sp,
+        Icon(
+          imageVector = if (expanded) SolarIcons.ExpandLess else SolarIcons.ExpandMore,
+          contentDescription = if (expanded) "Collapse rules" else "Expand rules",
+          tint = palette.textMuted,
+          modifier = Modifier.size(20.dp),
         )
       }
-      Icon(
-        imageVector = if (expanded) SolarIcons.ArrowDropUp else SolarIcons.ArrowDropDown,
-        contentDescription = if (expanded) "Collapse rules" else "Expand rules",
-        tint = palette.textMuted,
-      )
-    }
 
-    AnimatedVisibility(visible = expanded) {
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-        val rules = listOf(
-          "Nisab (Anfa' lil-Fuqara')" to "Under Hanafi fiqh, whenever cash, receivables, or trade inventory exist alongside gold or alone, Silver Nisab (52.5 tolas / 612.36 g) applies because it benefits eligible recipients most. Gold Nisab (7.5 tolas / 87.48 g) applies only when owning gold exclusively.",
-          "Hawl Rate (2.5% vs 2.577%)" to "Zakat is 1/40th (2.5%) per Islamic lunar year (354 days). Businesses closing on a 365-day solar fiscal year apply 2.577% pro-rata to remain compliant.",
-          "Trade Goods (Amwal al-Tijarah)" to "Raw materials and formula units held for manufacturing goods for sale are zakatable. Unsold factory production not sold through the Sales tab is assumed sold at factory level and is already included inside Cash in Hand.",
-          "Fixed Assets (Exempt)" to "Factory machinery, tools, equipment, vehicles, buildings, and furniture used to run the business are NOT zakatable (0%).",
-          "Debts & Receivables (Dayn)" to "Short-term business and personal payables due are deducted. Strong trade receivables are zakatable, whereas doubtful or disputed irrecoverable debts (Dayn Da'if) can be excluded until collected.",
-          "Gold & Silver Jewelry" to "In the Hanafi school, all gold and silver jewelry is zakatable regardless of personal wear or storage.",
-        )
-        rules.forEach { (heading, body) ->
-          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(heading, color = palette.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-            Text(body, color = palette.textMuted, fontSize = 11.5.sp, lineHeight = 16.sp)
+      AnimatedVisibility(visible = expanded) {
+        Column(
+          modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          HorizontalDivider(color = palette.border.copy(alpha = 0.4f))
+          val rules = listOf(
+            "Nisab (Anfa' lil-Fuqara')" to "Silver Nisab (52.5 tolas / 612.36 g) applies whenever cash, receivables, or trade inventory exist alongside gold or alone. Gold Nisab (7.5 tolas / 87.48 g) applies when owning gold exclusively.",
+            "Hawl Rate (2.5% vs 2.577%)" to "2.5% (1/40th) per lunar year (354 days), or 2.577% pro-rata when closing on a 365-day solar fiscal year.",
+            "Factory Production & Cash" to "Production sold through Sales Tab (direct or rep-linked) flows into Cash/Receivables; remaining unsold production is assumed sold at factory level directly inside Cash in Hand.",
+            "Trade Inventory & Fixed Assets" to "Raw materials and factory formula units are zakatable. Factory machinery, tools, vehicles, and buildings are exempt (0%).",
+            "Receivables & Debts (Dayn)" to "Strong receivables are zakatable; supplier/entity/rep commission payables due and irrecoverable debts (Dayn Da'if) are deducted.",
+          )
+          rules.forEachIndexed { idx, (heading, body) ->
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+              verticalAlignment = Alignment.Top,
+            ) {
+              Surface(
+                shape = CircleShape,
+                color = palette.green.copy(alpha = 0.14f),
+                modifier = Modifier.padding(top = 2.dp),
+              ) {
+                Text(
+                  text = "${idx + 1}",
+                  color = palette.green,
+                  fontFamily = IbmPlexMonoFontFamily,
+                  fontSize = 10.sp,
+                  fontWeight = FontWeight.Bold,
+                  modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+              }
+              Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(heading, color = palette.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                Text(body, color = palette.textMuted, fontSize = 11.5.sp, lineHeight = 16.sp)
+              }
+            }
           }
         }
       }
