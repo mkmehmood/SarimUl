@@ -7,7 +7,7 @@ import org.junit.Test
 
 class SarimLayoutTest {
   @Test fun cardsAreAlwaysTheSameDistanceApart() {
-    assertEquals(12.dp, SarimLayout.CardGap)
+    assertEquals(10.dp, SarimLayout.CardGap)
     assertEquals(SarimLayout.CardGap, SarimLayout.SectionGap)
   }
 }

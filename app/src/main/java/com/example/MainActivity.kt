@@ -7,12 +7,10 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -298,25 +296,9 @@ class MainActivity : ComponentActivity() {
         }
       }
 
-      val systemDark = isSystemInDarkTheme()
-      val useDarkBars = when (state.prefs.themeMode) {
-        com.example.data.model.AppThemeMode.DARK -> true
-        com.example.data.model.AppThemeMode.LIGHT -> false
-        com.example.data.model.AppThemeMode.AUTO -> systemDark
-      }
-      LaunchedEffect(useDarkBars) {
-        enableEdgeToEdge(
-          statusBarStyle = SystemBarStyle.auto(
-            android.graphics.Color.TRANSPARENT,
-            android.graphics.Color.TRANSPARENT,
-          ) { useDarkBars },
-          navigationBarStyle = SystemBarStyle.auto(
-            android.graphics.Color.TRANSPARENT,
-            android.graphics.Color.TRANSPARENT,
-          ) { useDarkBars },
-        )
-      }
-
+      androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.foundation.LocalOverscrollFactory provides null,
+      ) {
       SarimTheme(themeMode = state.prefs.themeMode, photoRenderer = com.example.ui.components.CoilPhotoRenderer) {
         androidx.compose.runtime.CompositionLocalProvider(
           com.example.ui.components.LocalSarimFeedback provides { kind, tone -> viewModel.platform.feedback(kind, tone) },
@@ -403,6 +385,7 @@ class MainActivity : ComponentActivity() {
           )
         }
         }
+      }
       }
     }
   }

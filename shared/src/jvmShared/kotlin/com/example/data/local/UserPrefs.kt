@@ -6,7 +6,7 @@ import com.example.data.model.OverviewPanel
 import com.example.data.model.SoundIntensity
 
 data class UserPrefs(
-  val themeMode: AppThemeMode = AppThemeMode.LIGHT,
+  val themeMode: AppThemeMode = AppThemeMode.DARK,
   val hapticIntensity: HapticIntensity = HapticIntensity.MEDIUM,
   val soundIntensity: SoundIntensity = SoundIntensity.STANDARD,
   val fingerprintLockEnabled: Boolean = false,

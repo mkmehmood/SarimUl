@@ -2,7 +2,6 @@ package com.example.ui.components
 
 import com.example.util.FeedbackKind
 import com.example.util.FeedbackTone
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -112,19 +111,19 @@ fun SarimTonalIconBadge(
   icon: ImageVector,
   accent: Color,
   modifier: Modifier = Modifier,
-  size: Dp = 36.dp,
+  size: Dp = 34.dp,
   iconSize: Dp = 18.dp,
-  cornerRadius: Dp = 12.dp,
+  cornerRadius: Dp = 10.dp,
   tint: Color? = null,
   contentDescription: String? = null,
 ) {
   val scheme = MaterialTheme.colorScheme
-  val containerBg = lerp(scheme.surfaceContainerHigh, accent, 0.14f)
-  val resolvedTint = tint ?: accent.readableOn(containerBg)
+  // No tinted tile behind the icon: it sits directly on the card and the tile's spare space is given back.
+  val resolvedTint = tint ?: accent.readableOn(scheme.surface)
   Surface(
-    modifier = modifier.size(size),
+    modifier = modifier.size(iconSize + 4.dp),
     shape = RoundedCornerShape(cornerRadius),
-    color = containerBg,
+    color = Color.Transparent,
   ) {
     Box(contentAlignment = Alignment.Center) {
       Icon(
@@ -150,35 +149,29 @@ fun SarimTonalIconButton(
   testTag: String? = null,
 ) {
   val scheme = MaterialTheme.colorScheme
-  val pillBg = lerp(scheme.surfaceContainerHigh, accent, 0.14f)
-  val fg = accent.readableOn(pillBg)
-  Box(
+  val fg = accent.readableOn(scheme.surface)
+  Surface(
     modifier = modifier
       .size(48.dp)
       .clip(RoundedCornerShape(14.dp))
       .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
       .clickable(onClick = onClick),
-    contentAlignment = Alignment.Center,
+    shape = RoundedCornerShape(14.dp),
+    color = Color.Transparent,
   ) {
-    Surface(
-      modifier = Modifier.size(38.dp),
-      shape = RoundedCornerShape(12.dp),
-      color = pillBg,
-    ) {
-      Box(contentAlignment = Alignment.Center) {
-        Icon(
-          imageVector = icon,
-          contentDescription = contentDescription,
-          tint = fg,
-          modifier = Modifier.size(20.dp),
-        )
-      }
+    Box(contentAlignment = Alignment.Center) {
+      Icon(
+        imageVector = icon,
+        contentDescription = contentDescription,
+        tint = fg,
+        modifier = Modifier.size(21.dp),
+      )
     }
   }
 }
 
 /**
- * Consistent Material 3 card/section header pairing a tonal icon badge, title, optional subtitle/badge,
+ * Consistent absorbed card/section header pairing a tonal icon badge, title, optional subtitle/badge,
  * and optional trailing controls.
  */
 @Composable
@@ -200,16 +193,7 @@ fun SarimSectionHeader(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    if (icon != null && !shimmer) {
-      SarimTonalIconBadge(
-        icon = icon,
-        accent = resolvedAccent,
-        size = 34.dp,
-        iconSize = 18.dp,
-        cornerRadius = 11.dp,
-        contentDescription = null,
-      )
-    }
+    // Card titles are text only: [icon] is accepted for old call sites and not drawn.
     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -222,7 +206,7 @@ fun SarimSectionHeader(
           Text(
             text = if (uppercase) title.uppercase() else title,
             color = if (uppercase) palette.textMuted else palette.textPrimary,
-            fontSize = if (uppercase) 11.5.sp else 15.sp,
+            fontSize = if (uppercase) 11.5.sp else 14.5.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = if (uppercase) 0.8.sp else 0.sp,
             maxLines = 1,
@@ -237,7 +221,7 @@ fun SarimSectionHeader(
         Text(
           text = subtitle,
           color = palette.textMuted,
-          fontSize = 12.sp,
+          fontSize = 11.5.sp,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
         )
@@ -254,14 +238,14 @@ fun SarimSectionHeader(
 }
 
 object SarimLayout {
-  val ScreenHorizontal = 12.dp
-  val ScreenVertical = 12.dp
+  val ScreenHorizontal = 6.dp
+  val ScreenVertical = 8.dp
   val ScreenPadding = PaddingValues(horizontal = ScreenHorizontal, vertical = ScreenVertical)
   /** The one gap between consecutive cards, sections and history groups, on every screen. */
-  val CardGap = 12.dp
+  val CardGap = 10.dp
   val SectionGap = CardGap
-  val CardCorner = 20.dp
-  val CardHorizontalPadding = 16.dp
+  val CardCorner = 14.dp
+  val CardHorizontalPadding = 12.dp
 }
 
 /** Height of the translucent top bar that content scrolls underneath; 0.dp when the bar is not an overlay. */
@@ -282,7 +266,7 @@ fun SarimCard(
   borderColor: Color? = null,
   containerColor: Color? = null,
   tonalAccent: Color? = null,
-  contentPadding: Dp = 16.dp,
+  contentPadding: Dp = 12.dp,
   /** Optional profile photo (data URL, URI or photo key) drawn behind the content under a readability scrim. */
   backdropPhotoUri: String = "",
   /** Tap on the backdrop photo (e.g. open the full-screen viewer). Only active while a photo is shown. */
@@ -290,22 +274,20 @@ fun SarimCard(
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val scheme = MaterialTheme.colorScheme
-  val resolvedColor = containerColor ?: sarimTonalSurface(scheme.surfaceContainerLowest, tonalAccent, 0.06f)
-  val borderStroke = borderColor?.let { BorderStroke(1.5.dp, it) }
-    ?: BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.55f))
+  val resolvedColor = containerColor ?: sarimTonalSurface(scheme.surfaceContainer, tonalAccent, 0.10f)
   val renderer = LocalSarimPhotoRenderer.current
   val photoModel = if (backdropPhotoUri.isNotBlank() && renderer != null) renderer.rememberModel(backdropPhotoUri, 1024) else null
   Surface(
     modifier = modifier.fillMaxWidth(),
     shape = RoundedCornerShape(SarimLayout.CardCorner),
     color = resolvedColor,
-    border = borderStroke,
-    tonalElevation = 1.dp,
+    border = borderColor?.let { BorderStroke(1.5.dp, it) },
+    tonalElevation = 0.dp,
   ) {
     if (photoModel == null) {
       Column(
         modifier = Modifier.padding(horizontal = contentPadding, vertical = contentPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         content = content,
       )
     } else {
@@ -390,9 +372,8 @@ fun <T> SarimToggleGroup(
   val feedback = LocalSarimFeedback.current
   Surface(
     modifier = modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(26.dp),
-    color = scheme.surfaceContainerHigh,
-    border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
+    shape = RoundedCornerShape(28.dp),
+    color = scheme.surfaceContainerLow,
   ) {
     Row(
       modifier = Modifier.fillMaxWidth().padding(4.dp),
@@ -404,20 +385,10 @@ fun <T> SarimToggleGroup(
         val accent = colorOf?.invoke(opt) ?: palette.green
         val sub = subLabelOf?.invoke(opt)
         val source = remember { MutableInteractionSource() }
-        val (scale, corner) = rememberExpressivePress(source, restCorner = 22.dp, pressedCorner = 14.dp)
+        val (scale, corner) = rememberExpressivePress(source, restCorner = 24.dp, pressedCorner = 14.dp)
         val pillShape = RoundedCornerShape(corner)
-        val targetPillColor = if (isSelected) lerp(scheme.surfaceContainerLowest, accent, 0.14f) else Color.Transparent
-        val pillColor by animateColorAsState(
-          targetValue = targetPillColor,
-          animationSpec = spring(stiffness = Spring.StiffnessMedium),
-          label = "togglePillColor",
-        )
-        val targetTextColor = if (isSelected) accent.readableOn(targetPillColor) else palette.textMuted
-        val contentColor by animateColorAsState(
-          targetValue = targetTextColor,
-          animationSpec = spring(stiffness = Spring.StiffnessMedium),
-          label = "toggleTextColor",
-        )
+        val pillColor = if (isSelected) lerp(scheme.surfaceContainerHigh, accent, 0.20f) else scheme.surfaceContainerHigh.copy(alpha = 0.72f)
+        val contentColor = if (isSelected) accent.readableOn(pillColor) else palette.textMuted
         Surface(
           modifier = Modifier
             .weight(1f)
@@ -431,8 +402,6 @@ fun <T> SarimToggleGroup(
             },
           shape = pillShape,
           color = pillColor,
-          border = if (isSelected) BorderStroke(1.dp, accent.copy(alpha = 0.35f)) else null,
-          shadowElevation = if (isSelected) 1.dp else 0.dp,
         ) {
           Box(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -521,7 +490,7 @@ object SouthAsianDigitsTransformation : VisualTransformation {
 }
 
 object SarimFieldDefaults {
-  val MinHeight = 52.dp
+  val MinHeight = 48.dp
   val HorizontalPadding = 14.dp
   val TrailingPadding = 8.dp
   val CornerRadius = 16.dp
@@ -559,6 +528,11 @@ fun SarimTextField(
   val clickable = readOnly && onClickIfReadOnly != null
   Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
     if (label.isNotBlank()) SarimFieldLabel(label)
+    val borderColor = when {
+      focused -> palette.green
+      dashedReadOnly -> palette.cyan.copy(alpha = 0.45f)
+      else -> palette.border
+    }
     val isNumeric = keyboardType == KeyboardType.Decimal || keyboardType == KeyboardType.Number || keyboardType == KeyboardType.Phone
     BasicTextField(
       value = value,
@@ -588,30 +562,14 @@ fun SarimTextField(
       ),
       decorationBox = { inner ->
         val scheme = MaterialTheme.colorScheme
-        val targetContainer = when {
-          focused -> scheme.surfaceContainerLowest
-          readOnly -> scheme.surfaceContainerHigh.copy(alpha = 0.72f)
-          else -> scheme.surfaceContainerHigh.copy(alpha = 0.55f)
+        val border = when {
+          focused -> BorderStroke(1.5.dp, palette.green)
+          dashedReadOnly -> BorderStroke(1.dp, palette.cyan.copy(alpha = 0.45f))
+          else -> null
         }
-        val containerColor by animateColorAsState(
-          targetValue = targetContainer,
-          animationSpec = spring(stiffness = Spring.StiffnessMedium),
-          label = "fieldBg",
-        )
-        val targetBorderColor = when {
-          focused -> palette.green
-          dashedReadOnly -> palette.cyan.copy(alpha = 0.55f)
-          else -> scheme.outlineVariant.copy(alpha = 0.75f)
-        }
-        val animBorderColor by animateColorAsState(
-          targetValue = targetBorderColor,
-          animationSpec = spring(stiffness = Spring.StiffnessMedium),
-          label = "fieldBorder",
-        )
-        val border = BorderStroke(if (focused) 1.5.dp else 1.dp, animBorderColor)
         Surface(
           shape = SarimFieldDefaults.Shape,
-          color = containerColor,
+          color = if (focused) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh,
           border = border,
         ) {
           Row(
@@ -877,11 +835,6 @@ fun SarimPopoverSelector(
     Box(modifier = Modifier.fillMaxWidth()) {
       // One tap handler only: the arrow and the whole field toggle the menu.
       val scheme = MaterialTheme.colorScheme
-      val arrowRot by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
-        label = "popoverArrowRot",
-      )
       Surface(
         modifier = Modifier
           .fillMaxWidth()
@@ -891,18 +844,14 @@ fun SarimPopoverSelector(
           .testTag(testTag)
           .clickable { expanded = !expanded },
         shape = SarimFieldDefaults.Shape,
-        color = if (expanded) scheme.surfaceContainerLowest else scheme.surfaceContainerHigh.copy(alpha = 0.65f),
-        border = BorderStroke(
-          width = if (expanded) 1.5.dp else 1.dp,
-          color = if (expanded) palette.green else scheme.outlineVariant.copy(alpha = 0.75f),
-        ),
+        color = if (expanded) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh,
+        border = if (expanded) BorderStroke(1.5.dp, palette.green) else null,
       ) {
         Row(
           modifier = Modifier
             .defaultMinSize(minHeight = SarimFieldDefaults.MinHeight)
             .padding(horizontal = SarimFieldDefaults.HorizontalPadding),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           Text(
             text = selectedText,
@@ -912,12 +861,6 @@ fun SarimPopoverSelector(
             modifier = Modifier.weight(1f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-          )
-          Icon(
-            imageVector = SolarIcons.KeyboardArrowDown,
-            contentDescription = null,
-            tint = if (expanded) palette.green else palette.textMuted,
-            modifier = Modifier.size(18.dp).rotate(arrowRot),
           )
         }
       }
@@ -995,17 +938,9 @@ fun SarimPrimaryButton(
   ) {
     Row(
       modifier = Modifier.padding(horizontal = SarimButtonDefaults.HorizontalPadding),
-      horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+      horizontalArrangement = Arrangement.Center,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      if (icon != null) {
-        Icon(
-          imageVector = icon,
-          contentDescription = null,
-          tint = contentColor,
-          modifier = Modifier.size(18.dp),
-        )
-      }
       Text(
         text = text,
         color = contentColor,
@@ -1044,17 +979,9 @@ fun SarimSecondaryButton(
   ) {
     Row(
       modifier = Modifier.padding(horizontal = SarimButtonDefaults.HorizontalPadding),
-      horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+      horizontalArrangement = Arrangement.Center,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      if (icon != null) {
-        Icon(
-          imageVector = icon,
-          contentDescription = null,
-          tint = scheme.onSecondaryContainer,
-          modifier = Modifier.size(18.dp),
-        )
-      }
       Text(text, color = scheme.onSecondaryContainer, fontSize = SarimButtonDefaults.TextSize, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
   }
@@ -1076,31 +1003,22 @@ fun SarimDangerButton(
   val source = remember { MutableInteractionSource() }
   val (scale, corner) = rememberExpressivePress(source, restCorner = SarimButtonDefaults.CornerRadius, pressedCorner = 12.dp)
   val shape = RoundedCornerShape(corner)
-  val bg = if (enabled) scheme.errorContainer else scheme.onSurface.copy(alpha = 0.08f)
-  val content = if (enabled) palette.red.readableOn(bg) else palette.textMuted
+  val content = if (enabled) palette.red else palette.textMuted
   Box(
     modifier = modifier
       .height(SarimButtonDefaults.Height)
       .graphicsLayer { scaleX = scale; scaleY = scale }
       .clip(shape)
-      .background(bg, shape)
+      .background(if (enabled) palette.red.copy(alpha = 0.18f) else scheme.onSurface.copy(alpha = 0.08f), shape)
       .testTag(testTag)
       .clickable(interactionSource = source, indication = LocalIndication.current, enabled = enabled, onClick = click),
     contentAlignment = Alignment.Center,
   ) {
     Row(
       modifier = Modifier.padding(horizontal = SarimButtonDefaults.HorizontalPadding),
-      horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+      horizontalArrangement = Arrangement.Center,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      if (icon != null) {
-        Icon(
-          imageVector = icon,
-          contentDescription = null,
-          tint = content,
-          modifier = Modifier.size(18.dp),
-        )
-      }
       Text(text, color = content, fontSize = SarimButtonDefaults.TextSize, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
   }
@@ -1115,59 +1033,48 @@ fun SarimStatTile(
   subText: String? = null,
 ) {
   val palette = LocalSarimPalette.current
-  val scheme = MaterialTheme.colorScheme
   val barColor = accentColor ?: palette.border
-  val tileColor = if (accentColor != null) {
-    lerp(scheme.surfaceContainerHigh, accentColor, 0.06f)
-  } else {
-    scheme.surfaceContainerHigh.copy(alpha = 0.7f)
-  }
-  Surface(
-    modifier = modifier,
-    shape = RoundedCornerShape(14.dp),
-    color = tileColor,
+  Row(
+    modifier = modifier
+      .padding(vertical = 4.dp, horizontal = 2.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalAlignment = Alignment.CenterVertically,
   ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-      verticalAlignment = Alignment.CenterVertically,
+    Box(
+      modifier = Modifier
+        .width(3.dp)
+        .height(if (subText.isNullOrBlank()) 34.dp else 46.dp)
+        .clip(RoundedCornerShape(50))
+        .background(barColor.copy(alpha = 0.8f)),
+    )
+    Column(
+      modifier = Modifier.weight(1f),
+      verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-      Box(
-        modifier = Modifier
-          .width(3.dp)
-          .height(if (subText.isNullOrBlank()) 32.dp else 44.dp)
-          .clip(RoundedCornerShape(50))
-          .background(barColor.copy(alpha = 0.85f)),
+      Text(
+        text = label.uppercase(),
+        color = palette.textMuted,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.7.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
-      Column(
-        modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-      ) {
+      Text(
+        text = value,
+        color = accentColor ?: palette.textPrimary,
+        style = TabularNumberStyle.copy(fontSize = 16.5.sp, fontWeight = FontWeight.ExtraBold),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      if (!subText.isNullOrBlank()) {
         Text(
-          text = label.uppercase(),
+          text = subText,
           color = palette.textMuted,
-          fontSize = 10.sp,
-          fontWeight = FontWeight.SemiBold,
-          letterSpacing = 0.7.sp,
+          fontSize = 10.5.sp,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
-        Text(
-          text = value,
-          color = accentColor?.readableOn(tileColor) ?: palette.textPrimary,
-          style = TabularNumberStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold),
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-        if (!subText.isNullOrBlank()) {
-          Text(
-            text = subText,
-            color = palette.textMuted,
-            fontSize = 10.5.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
       }
     }
   }
@@ -1180,18 +1087,18 @@ fun SarimChip(
   modifier: Modifier = Modifier,
 ) {
   val scheme = MaterialTheme.colorScheme
-  val pillBg = lerp(scheme.surfaceContainerHigh, color, 0.14f)
   Surface(
     modifier = modifier,
     shape = RoundedCornerShape(50),
-    color = pillBg,
+    color = Color.Transparent,
   ) {
+    // Badge text sits directly on the card: no tinted pill, just a little breathing room.
     Text(
       text = text,
-      color = color.readableOn(pillBg),
+      color = color.readableOn(scheme.surface),
       fontSize = 11.sp,
       fontWeight = FontWeight.Bold,
-      modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+      modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
       maxLines = 1,
     )
   }

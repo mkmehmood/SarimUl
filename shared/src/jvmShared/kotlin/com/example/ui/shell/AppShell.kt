@@ -1,7 +1,11 @@
 package com.example.ui.shell
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -9,9 +13,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -21,6 +26,7 @@ import com.example.data.model.StandaloneScreen
 import com.example.ui.components.LocalTopBarInset
 import com.example.ui.components.SarimPlatformUiHooks
 import com.example.ui.components.SarimToastHost
+import com.example.ui.components.SarimToastLogic
 import com.example.ui.components.ShimmerHeading
 import com.example.ui.components.SolarIcons
 import com.example.ui.navigation.SarimNavAction
@@ -32,14 +38,14 @@ import com.example.ui.theme.LocalSarimPalette
 import com.example.viewmodel.BaseLedgerViewModelFactory
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
  * Shared multiplatform application shell used by both Android and Compose Desktop.
- * Adapts smoothly between a bottom [NavigationBar] on compact viewports (< 880.dp) and
- * a persistent [NavigationRail] on wide viewports (>= 880.dp), while keeping drawer access
- * and platform back handling via [SarimPlatformUiHooks].
+ * Adapts to wide screens (>= 880.dp) with a persistent NavigationRail while keeping
+ * mobile navigation drawer gestures and platform back handling via [SarimPlatformUiHooks].
  */
 @Composable
 fun AppShell(
@@ -99,8 +105,6 @@ fun AppShell(
     isCloseFinYear = state.activeStandalone is StandaloneScreen.CloseFinancialYear,
   )
   val canNavigateBack = navController.canNavigateBack || !isPrimaryHeader
-  val visibleTabs = state.visibleTabs()
-  val pendingApprovals = state.approvals.count { it.status == "PENDING" }
 
   SarimPlatformUiHooks.platformBackHandler(drawerState.isOpen) {
     scope.launch { drawerState.close() }
@@ -134,208 +138,197 @@ fun AppShell(
       )
     },
   ) {
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-      val showSideRail = maxWidth >= 880.dp
-      val showBottomBar = !showSideRail && isPrimaryHeader && visibleTabs.size > 1 && currentRoute != SarimRoute.Ledger.route
-
+    Box(modifier = Modifier.fillMaxSize()) {
       Scaffold(
         containerColor = palette.background,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
-          Surface(
-            color = scheme.surface,
-            tonalElevation = 1.dp,
-            modifier = Modifier.fillMaxWidth(),
+          val topBarShape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
+          Column(
+            modifier = Modifier
+              .fillMaxWidth()
+              .shadow(6.dp, topBarShape, clip = false, ambientColor = palette.green.copy(alpha = 0.12f), spotColor = palette.green.copy(alpha = 0.12f))
+              .clip(topBarShape)
+              .background(palette.background.copy(alpha = 0.55f)),
           ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-              if (showDesktopHeaderActions) {
-                Row(
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .height(60.dp)
-                    .padding(horizontal = 10.dp),
-                  verticalAlignment = Alignment.CenterVertically,
+            if (showDesktopHeaderActions) {
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .statusBarsPadding()
+                  .height(58.dp)
+                  .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                IconButton(
+                  onClick = { scope.launch { drawerState.open() } },
+                  modifier = Modifier.size(48.dp).testTag("hamburger_btn"),
                 ) {
+                  SarimHamburgerIcon(tint = palette.green)
+                }
+
+                if (canNavigateBack) {
                   IconButton(
-                    onClick = { scope.launch { drawerState.open() } },
-                    modifier = Modifier.size(48.dp).testTag("hamburger_btn"),
+                    onClick = { viewModel.closeStandalone() },
+                    modifier = Modifier.size(48.dp).testTag("header_back_btn"),
                   ) {
-                    SarimHamburgerIcon(tint = palette.green)
-                  }
-
-                  if (canNavigateBack) {
-                    IconButton(
-                      onClick = { viewModel.closeStandalone() },
-                      modifier = Modifier.size(48.dp).testTag("header_back_btn"),
-                    ) {
-                      Icon(SolarIcons.ArrowBack, contentDescription = "Navigate back", tint = palette.textPrimary)
-                    }
-                  }
-
-                  Box(
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                    contentAlignment = if (isPrimaryHeader && currentRoute != SarimRoute.Ledger.route) Alignment.Center else Alignment.CenterStart,
-                  ) {
-                    if (isPrimaryHeader && currentRoute != SarimRoute.Ledger.route) {
-                      ShimmerHeading(
-                        text = state.signedInDisplayName,
-                        fontSizeSp = 17,
-                      )
-                    } else if (!SarimRoute.hidesHeaderTitle(currentRoute) && currentRoute != SarimRoute.CloseFinancialYear.route) {
-                      Text(
-                        text = subScreenTitle ?: "DAILY LEDGER",
-                        color = palette.textPrimary,
-                        fontFamily = CinzelFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        letterSpacing = 1.2.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                      )
-                    }
-                  }
-
-                  if (state.pendingSyncCount > 0 && !state.isOfflineSession) {
-                    IconButton(
-                      onClick = { viewModel.syncDataNow() },
-                      modifier = Modifier.size(48.dp).testTag("header_sync_btn"),
-                    ) {
-                      Icon(SolarIcons.Sync, contentDescription = "Sync pending data", tint = palette.green)
-                    }
-                  }
-
-                  IconButton(
-                    onClick = { viewModel.cycleTheme() },
-                    modifier = Modifier.size(48.dp).testTag("header_theme_toggle"),
-                  ) {
-                    Icon(
-                      SolarIcons.Palette,
-                      contentDescription = "Cycle color theme (${state.prefs.themeMode.name.lowercase()})",
-                      tint = palette.textMuted,
-                    )
-                  }
-
-                  IconButton(
-                    onClick = { viewModel.openStandalone(StandaloneScreen.Settings) },
-                    modifier = Modifier.size(48.dp).testTag("header_settings_btn"),
-                  ) {
-                    val onSettings = currentRoute == SarimRoute.Settings.route
-                    Icon(
-                      SolarIcons.Settings,
-                      contentDescription = "Open settings",
-                      tint = if (onSettings) palette.green else palette.textMuted,
-                    )
+                    Icon(SolarIcons.ArrowBack, contentDescription = "Navigate back", tint = palette.textPrimary)
                   }
                 }
-              } else if (isPrimaryHeader && currentRoute != SarimRoute.Ledger.route) {
+
                 Box(
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .height(58.dp)
-                    .padding(horizontal = 8.dp),
+                  modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                  contentAlignment = if (isPrimaryHeader && currentRoute != SarimRoute.Ledger.route) Alignment.Center else Alignment.CenterStart,
                 ) {
-                  IconButton(
-                    onClick = { scope.launch { drawerState.open() } },
-                    modifier = Modifier
-                      .align(Alignment.CenterStart)
-                      .size(48.dp)
-                      .testTag("hamburger_btn"),
-                  ) {
-                    SarimHamburgerIcon(tint = palette.green)
-                  }
-
-                  ShimmerHeading(
-                    text = state.signedInDisplayName,
-                    fontSizeSp = 17,
-                    modifier = Modifier
-                      .align(Alignment.Center)
-                      .padding(horizontal = 56.dp),
-                  )
-
-                  Row(
-                    modifier = Modifier.align(Alignment.CenterEnd),
-                    verticalAlignment = Alignment.CenterVertically,
-                  ) {
-                    if (state.pendingSyncCount > 0 && !state.isOfflineSession) {
-                      IconButton(
-                        onClick = { viewModel.syncDataNow() },
-                        modifier = Modifier
-                          .size(48.dp)
-                          .testTag("header_sync_btn"),
-                      ) {
-                        Icon(SolarIcons.Sync, contentDescription = "Sync pending data", tint = palette.green)
-                      }
-                    }
+                  if (isPrimaryHeader && currentRoute != SarimRoute.Ledger.route) {
+                    ShimmerHeading(
+                      text = state.signedInDisplayName,
+                      fontSizeSp = 17,
+                    )
+                  } else if (!SarimRoute.hidesHeaderTitle(currentRoute) && currentRoute != SarimRoute.CloseFinancialYear.route) {
+                    Text(
+                      text = subScreenTitle ?: "DAILY LEDGER",
+                      color = palette.textPrimary,
+                      fontFamily = CinzelFontFamily,
+                      fontWeight = FontWeight.Bold,
+                      fontSize = 18.sp,
+                      letterSpacing = 1.4.sp,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
                   }
                 }
-              } else if (SarimRoute.hidesHeaderTitle(currentRoute)) {
-                Spacer(Modifier.fillMaxWidth().statusBarsPadding().height(8.dp))
-              } else if (currentRoute != SarimRoute.CloseFinancialYear.route) {
-                Row(
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .height(56.dp)
-                    .padding(horizontal = if (SarimPlatformUiHooks.showHeaderBackButton && canNavigateBack) 6.dp else 16.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  if (SarimPlatformUiHooks.showHeaderBackButton && canNavigateBack) {
-                    IconButton(
-                      onClick = { viewModel.closeStandalone() },
-                      modifier = Modifier.size(48.dp).testTag("header_back_btn"),
-                    ) {
-                      Icon(
-                        imageVector = SolarIcons.ArrowBack,
-                        contentDescription = "Navigate back",
-                        tint = palette.textPrimary,
-                      )
-                    }
+
+                if (state.pendingSyncCount > 0 && !state.isOfflineSession) {
+                  IconButton(
+                    onClick = { viewModel.syncDataNow() },
+                    modifier = Modifier.size(48.dp).testTag("header_sync_btn"),
+                  ) {
+                    Icon(SolarIcons.Sync, contentDescription = "Sync pending data", tint = palette.green)
                   }
-                  Text(
-                    text = subScreenTitle ?: "DAILY LEDGER",
-                    color = palette.textPrimary,
-                    fontFamily = CinzelFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    letterSpacing = 1.2.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                }
+
+                IconButton(
+                  onClick = { viewModel.cycleTheme() },
+                  modifier = Modifier.size(48.dp).testTag("header_theme_toggle"),
+                ) {
+                  Icon(
+                    SolarIcons.Palette,
+                    contentDescription = "Cycle color theme (${state.prefs.themeMode.name.lowercase()})",
+                    tint = palette.textMuted,
+                  )
+                }
+
+                IconButton(
+                  onClick = { viewModel.openStandalone(StandaloneScreen.Settings) },
+                  modifier = Modifier.size(48.dp).testTag("header_settings_btn"),
+                ) {
+                  val onSettings = currentRoute == SarimRoute.Settings.route
+                  Icon(
+                    SolarIcons.Settings,
+                    contentDescription = "Open settings",
+                    tint = if (onSettings) palette.green else palette.textMuted,
                   )
                 }
               }
+            } else if (isPrimaryHeader && currentRoute != SarimRoute.Ledger.route) {
+              Box(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .statusBarsPadding()
+                  .height(56.dp)
+                  .padding(horizontal = 8.dp),
+              ) {
+                IconButton(
+                  onClick = { scope.launch { drawerState.open() } },
+                  modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(48.dp)
+                    .testTag("hamburger_btn"),
+                ) {
+                  SarimHamburgerIcon(tint = palette.green)
+                }
 
-              if (!state.isOnline || state.isOfflineSession || state.pendingSyncCount > 0 || state.failedOps.isNotEmpty()) {
-                SarimSyncStatusStrip(
-                  state = state,
-                  onSyncClick = { viewModel.syncDataNow() },
-                  onFailedOpsClick = { viewModel.openFailedOps() },
+                ShimmerHeading(
+                  text = state.signedInDisplayName,
+                  fontSizeSp = 17,
+                  modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 52.dp),
+                )
+
+                if (state.pendingSyncCount > 0 && !state.isOfflineSession) {
+                  IconButton(
+                    onClick = { viewModel.syncDataNow() },
+                    modifier = Modifier
+                      .align(Alignment.CenterEnd)
+                      .size(48.dp)
+                      .testTag("header_sync_btn"),
+                  ) {
+                    Icon(SolarIcons.Sync, contentDescription = "Sync pending data", tint = palette.green)
+                  }
+                }
+              }
+            } else if (SarimRoute.hidesHeaderTitle(currentRoute)) {
+              Spacer(Modifier.fillMaxWidth().statusBarsPadding().height(8.dp))
+            } else if (currentRoute != SarimRoute.CloseFinancialYear.route) {
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .statusBarsPadding()
+                  .height(52.dp)
+                  .padding(horizontal = if (SarimPlatformUiHooks.showHeaderBackButton && canNavigateBack) 6.dp else 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                if (SarimPlatformUiHooks.showHeaderBackButton && canNavigateBack) {
+                  IconButton(
+                    onClick = { viewModel.closeStandalone() },
+                    modifier = Modifier.size(48.dp).testTag("header_back_btn"),
+                  ) {
+                    Icon(
+                      imageVector = SolarIcons.ArrowBack,
+                      contentDescription = "Navigate back",
+                      tint = palette.textPrimary,
+                    )
+                  }
+                }
+                Text(
+                  text = subScreenTitle ?: "DAILY LEDGER",
+                  color = palette.textPrimary,
+                  fontFamily = CinzelFontFamily,
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 18.sp,
+                  letterSpacing = 1.4.sp,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
                 )
               }
-              HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.45f))
+            }
+
+            if (!state.isOnline || state.isOfflineSession || state.pendingSyncCount > 0 || state.failedOps.isNotEmpty()) {
+              SarimSyncStatusStrip(
+                state = state,
+                onSyncClick = { viewModel.syncDataNow() },
+                onFailedOpsClick = { viewModel.openFailedOps() },
+              )
             }
           }
         },
-        bottomBar = {
-          if (showBottomBar) {
-            SarimBottomNavigationBar(
-              visibleTabs = visibleTabs,
-              currentRoute = currentRoute,
-              pendingApprovals = pendingApprovals,
-              onSelectTab = { viewModel.selectTab(it) },
-              onOpenMore = { scope.launch { drawerState.open() } },
-            )
-          }
-        },
       ) { innerPadding ->
-        CompositionLocalProvider(LocalTopBarInset provides 0.dp) {
-          Row(
-            modifier = Modifier
-              .fillMaxSize()
-              .padding(innerPadding)
-              .consumeWindowInsets(innerPadding),
-          ) {
+        // On the phone's primary tabs the translucent bar floats over the content (list rows scroll beneath it).
+        val overlayTopBar = !showDesktopHeaderActions && isPrimaryHeader && currentRoute != SarimRoute.Ledger.route
+        val bodyPadding = if (overlayTopBar) {
+          PaddingValues(bottom = innerPadding.calculateBottomPadding())
+        } else innerPadding
+        CompositionLocalProvider(LocalTopBarInset provides if (overlayTopBar) innerPadding.calculateTopPadding() else 0.dp) {
+        BoxWithConstraints(
+          modifier = Modifier
+            .fillMaxSize()
+            .padding(bodyPadding)
+            .consumeWindowInsets(innerPadding),
+        ) {
+          val showSideRail = maxWidth >= 880.dp
+          Row(modifier = Modifier.fillMaxSize()) {
             if (showSideRail) {
               SarimNavigationRail(
                 state = state,
@@ -343,7 +336,7 @@ fun AppShell(
                 onSelectTab = { viewModel.selectTab(it) },
                 onOpenLedger = { viewModel.openStandalone(StandaloneScreen.DailyLedger) },
               )
-              VerticalDivider(color = scheme.outlineVariant.copy(alpha = 0.45f))
+              VerticalDivider(color = scheme.outlineVariant.copy(alpha = 0.35f))
             }
 
             Box(
@@ -367,117 +360,9 @@ fun AppShell(
             }
           }
         }
+        }
       }
       SarimToastHost(viewModel.toasts, modifier = Modifier.align(Alignment.TopCenter))
-    }
-  }
-}
-
-@Composable
-private fun SarimBottomNavigationBar(
-  visibleTabs: List<MainTab>,
-  currentRoute: String,
-  pendingApprovals: Int,
-  onSelectTab: (MainTab) -> Unit,
-  onOpenMore: () -> Unit,
-) {
-  val scheme = MaterialTheme.colorScheme
-  val palette = LocalSarimPalette.current
-  val primaryCore = remember(visibleTabs) {
-    if (visibleTabs.size <= 5) {
-      visibleTabs
-    } else {
-      val preferred = listOf(MainTab.OVERVIEW, MainTab.PRODUCTION, MainTab.SALES, MainTab.PAYMENTS)
-      preferred.filter { it in visibleTabs }.ifEmpty { visibleTabs.take(4) }
-    }
-  }
-  val hasOverflow = visibleTabs.size > primaryCore.size
-  val overflowSelected = hasOverflow && visibleTabs.any { tab ->
-    tab !in primaryCore && SarimRoute.routeForTab(tab) == currentRoute
-  }
-
-  Column(modifier = Modifier.fillMaxWidth()) {
-    HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.45f))
-    NavigationBar(
-      containerColor = scheme.surface,
-      contentColor = scheme.onSurface,
-      tonalElevation = 0.dp,
-    ) {
-      primaryCore.forEach { tab ->
-        val route = SarimRoute.routeForTab(tab)
-        val selected = currentRoute == route
-        val label = when (tab) {
-          MainTab.PRODUCTION -> "Prod."
-          MainTab.CALCULATOR -> "Calc."
-          MainTab.REP_SALES -> "Reps"
-          else -> tab.title
-        }
-        NavigationBarItem(
-          selected = selected,
-          onClick = { onSelectTab(tab) },
-          icon = {
-            Icon(
-              imageVector = tab.railIcon(selected),
-              contentDescription = tab.title,
-            )
-          },
-          label = {
-            Text(
-              text = label,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              fontSize = 11.sp,
-              fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            )
-          },
-          colors = NavigationBarItemDefaults.colors(
-            selectedIconColor = scheme.onPrimaryContainer,
-            selectedTextColor = palette.green,
-            indicatorColor = scheme.primaryContainer,
-            unselectedIconColor = palette.textMuted,
-            unselectedTextColor = palette.textMuted,
-          ),
-          modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}"),
-        )
-      }
-      if (hasOverflow) {
-        NavigationBarItem(
-          selected = overflowSelected,
-          onClick = onOpenMore,
-          icon = {
-            if (pendingApprovals > 0) {
-              BadgedBox(
-                badge = {
-                  Badge(containerColor = palette.amber, contentColor = Color.White) {
-                    Text(pendingApprovals.toString(), fontSize = 9.sp)
-                  }
-                },
-              ) {
-                Icon(SolarIcons.Menu, contentDescription = "More tools and tabs")
-              }
-            } else {
-              Icon(SolarIcons.Menu, contentDescription = "More tools and tabs")
-            }
-          },
-          label = {
-            Text(
-              text = "More",
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              fontSize = 11.sp,
-              fontWeight = if (overflowSelected) FontWeight.Bold else FontWeight.Medium,
-            )
-          },
-          colors = NavigationBarItemDefaults.colors(
-            selectedIconColor = scheme.onPrimaryContainer,
-            selectedTextColor = palette.green,
-            indicatorColor = scheme.primaryContainer,
-            unselectedIconColor = palette.textMuted,
-            unselectedTextColor = palette.textMuted,
-          ),
-          modifier = Modifier.testTag("nav_tab_more"),
-        )
-      }
     }
   }
 }
@@ -493,7 +378,7 @@ private fun SarimNavigationRail(
   val scheme = MaterialTheme.colorScheme
   val visibleTabs = state.visibleTabs()
   NavigationRail(
-    containerColor = scheme.surface,
+    containerColor = scheme.surfaceContainerLow,
     contentColor = palette.textPrimary,
     modifier = Modifier
       .fillMaxHeight()
@@ -509,20 +394,13 @@ private fun SarimNavigationRail(
         onClick = { onSelectTab(tab) },
         icon = { Icon(tab.railIcon(selected), contentDescription = tab.title) },
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        colors = NavigationRailItemDefaults.colors(
-          selectedIconColor = scheme.onPrimaryContainer,
-          selectedTextColor = palette.green,
-          indicatorColor = scheme.primaryContainer,
-          unselectedIconColor = palette.textMuted,
-          unselectedTextColor = palette.textMuted,
-        ),
         modifier = Modifier.testTag("rail_tab_${tab.name.lowercase()}"),
       )
     }
     if (state.isAdmin) {
       Spacer(Modifier.height(6.dp))
       HorizontalDivider(
-        color = scheme.outlineVariant.copy(alpha = 0.45f),
+        color = scheme.outlineVariant.copy(alpha = 0.4f),
         modifier = Modifier.widthIn(max = 48.dp).padding(vertical = 4.dp),
       )
       val ledgerSelected = currentRoute == SarimRoute.Ledger.route
@@ -536,13 +414,6 @@ private fun SarimNavigationRail(
           )
         },
         label = { Text("Ledger", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        colors = NavigationRailItemDefaults.colors(
-          selectedIconColor = scheme.onPrimaryContainer,
-          selectedTextColor = palette.green,
-          indicatorColor = scheme.primaryContainer,
-          unselectedIconColor = palette.textMuted,
-          unselectedTextColor = palette.textMuted,
-        ),
         modifier = Modifier.testTag("rail_ledger"),
       )
     }
