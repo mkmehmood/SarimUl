@@ -1168,8 +1168,8 @@ class FirebaseSyncManager private constructor(
     val code = (e as? GatewayAuthException)?.errorCode ?: (e as? FirebaseAuthException)?.errorCode
     return when (code) {
       "ERROR_INVALID_EMAIL" -> "Please enter a valid email address."
-      "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL" -> "Incorrect email or password. If this account uses Google, tap Continue with Google."
-      "ERROR_USER_NOT_FOUND" -> "No account profile found for that email. Try Continue with Google or contact the administrator."
+      "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL" -> "Incorrect email or password. If you usually sign in with Google, enter your email and password above, then tap Continue with Google once to link them. After that both methods work."
+      "ERROR_USER_NOT_FOUND" -> "No password sign-in found for that email. Enter your email and password, then tap Continue with Google once to link them, or contact the administrator."
       "ERROR_EMAIL_ALREADY_IN_USE" -> "An account already exists with this email. Sign in to link your methods."
       "ERROR_WEAK_PASSWORD" -> "Password must be at least 6 characters."
       "ERROR_USER_DISABLED" -> "This dealer account has been disabled."
