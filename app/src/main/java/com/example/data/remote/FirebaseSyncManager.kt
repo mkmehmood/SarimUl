@@ -692,10 +692,8 @@ class FirebaseSyncManager private constructor(
   /**
    * Unified Email/Password + Google Sign-In flow:
    * 1. Attempts Email/Password sign-in directly.
-   * 2. If Firebase rejects credentials (e.g. Google-only account, Google previously stripped an
-   *    unverified password, or user changed password), seamlessly bridges via Google Credential
-   *    Manager so the user lands in the exact same Firebase UID & workspace data without an
-   *    "Incorrect email or password" dead-end, and links/syncs the password onto that UID.
+   * 2. If Firebase rejects the credentials, returns a failure message. It does NOT open the
+   *    Google account popup automatically; users tap "Continue with Google" for that.
    */
   suspend fun signInUnifiedWithEmailPassword(
     context: Context,
@@ -721,45 +719,15 @@ class FirebaseSyncManager private constructor(
         } catch (e: CancellationException) {
           throw e
         } catch (e: Exception) {
+          // Email/password sign-in must never open the Google account chooser on its own.
+          // Google sign-in is only started by the explicit "Continue with Google" button.
           val code = (e as? FirebaseAuthException)?.errorCode
-          val shouldBridgeGoogle = code in setOf(
-            "ERROR_INVALID_CREDENTIAL",
-            "ERROR_WRONG_PASSWORD",
-            "ERROR_USER_NOT_FOUND",
-            "ERROR_OPERATION_NOT_ALLOWED",
+          if (e !is FirebaseNetworkException && code != "ERROR_USER_DISABLED") {
+            LoginRateLimiter.recordFailure()
+          }
+          UnifiedAuthOutcome.Failure(
+            if (LoginRateLimiter.isLockedOut()) LoginRateLimiter.lockoutMessage(accountLocked = true) else mapAuthError(e)
           )
-          if (!shouldBridgeGoogle) {
-            if (e !is FirebaseNetworkException && code != "ERROR_USER_DISABLED") {
-              LoginRateLimiter.recordFailure()
-            }
-            return@runAuthTransaction UnifiedAuthOutcome.Failure(
-              if (LoginRateLimiter.isLockedOut()) LoginRateLimiter.lockoutMessage(accountLocked = true) else mapAuthError(e)
-            )
-          }
-
-          when (val tokenRes = acquireGoogleIdToken(context, credentialManager, silentFirst = true, targetEmail = cleanEmail)) {
-            is GoogleTokenAcquireResult.Cancelled -> {
-              UnifiedAuthOutcome.Cancelled("Google verification was cancelled. Tap Continue with Google or try again.")
-            }
-            is GoogleTokenAcquireResult.Failure -> {
-              val detail = if (tokenRes.noCredential) {
-                "No Google account is signed in on this device for $cleanEmail. Add the Google account or contact the administrator."
-              } else {
-                "Could not verify $cleanEmail (${tokenRes.message}). Tap Continue with Google or contact the administrator."
-              }
-              UnifiedAuthOutcome.Failure(detail)
-            }
-            is GoogleTokenAcquireResult.Success -> {
-              val googleCred = GoogleAuthProvider.getCredential(tokenRes.idToken, null)
-              val gRes = auth.signInWithCredential(googleCred).await()
-              var signedUser = gRes.user ?: return@runAuthTransaction UnifiedAuthOutcome.Failure("Sign-in did not return a user account.")
-              signedUser = consolidateOrphanGoogleAccountIfNeeded(signedUser, googleCred, password)
-              val linkedNow = ensurePasswordProviderSynced(signedUser, cleanEmail, password)
-              cachedWorkspaceUid = null
-              LoginRateLimiter.recordSuccess()
-              UnifiedAuthOutcome.Success(signedUser, passwordLinkedNow = linkedNow)
-            }
-          }
         }
       }
     } catch (e: CancellationException) {
@@ -1200,7 +1168,7 @@ class FirebaseSyncManager private constructor(
     val code = (e as? GatewayAuthException)?.errorCode ?: (e as? FirebaseAuthException)?.errorCode
     return when (code) {
       "ERROR_INVALID_EMAIL" -> "Please enter a valid email address."
-      "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL" -> "Unable to verify those credentials. Try Continue with Google or update your password."
+      "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL" -> "Incorrect email or password. If this account uses Google, tap Continue with Google."
       "ERROR_USER_NOT_FOUND" -> "No account profile found for that email. Try Continue with Google or contact the administrator."
       "ERROR_EMAIL_ALREADY_IN_USE" -> "An account already exists with this email. Sign in to link your methods."
       "ERROR_WEAK_PASSWORD" -> "Password must be at least 6 characters."
