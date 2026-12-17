@@ -373,8 +373,10 @@ class SarimPaymentsDashboardTest {
     composeRule.onNodeWithTag("econ_health_operating_cash_flow").assertTextEquals("-200")
 
     // Scroll to Cash In Hand Tracker & TOTAL OUTSTANDING CREDITS (still Daily -> raw calc = -200, total = 800)
-    composeRule.onNodeWithTag("payments_list").performScrollToNode(hasTestTag("outstanding_credits_card"))
+    // The tracker card is taller than the test viewport, so check its header first, then scroll to the credits box.
+    composeRule.onNodeWithTag("payments_list").performScrollToNode(hasTestTag("cash_in_hand_tracker_card"))
     composeRule.onNodeWithText("CASH IN HAND TRACKER").assertIsDisplayed()
+    composeRule.onNodeWithTag("payments_list").performScrollToNode(hasTestTag("outstanding_credits_card"))
     composeRule.onNodeWithText("TOTAL OUTSTANDING CREDITS").assertIsDisplayed()
     composeRule.onNodeWithText("Credits awaiting collection").assertIsDisplayed()
     composeRule.onNodeWithTag("tracker_sales_credits").assertTextEquals("1,000")
