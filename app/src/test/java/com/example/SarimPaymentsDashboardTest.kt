@@ -384,9 +384,12 @@ class SarimPaymentsDashboardTest {
     composeRule.onNodeWithTag("tracker_total_credits").assertTextEquals("800")
 
     // Switch to All Times on Cash In Hand Tracker -> updates BOTH Economic Health & Outstanding Credits
+    // The toggle sits at the top of the tall tracker card, so bring it on screen before clicking.
+    composeRule.onNodeWithTag("payments_list").performScrollToNode(hasTestTag("cash_in_hand_tracker_card"))
     composeRule.onNodeWithTag("cash_tracker_all_times").performClick()
     composeRule.waitForIdle()
 
+    composeRule.onNodeWithTag("payments_list").performScrollToNode(hasTestTag("outstanding_credits_card"))
     composeRule.onNodeWithTag("tracker_sales_credits").assertTextEquals("5,000")
     composeRule.onNodeWithTag("tracker_calc_credits").assertTextEquals("1,800")
     composeRule.onNodeWithTag("tracker_total_credits").assertTextEquals("6,800")
