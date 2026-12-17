@@ -176,14 +176,16 @@ fun SarimNavigationDrawerContent(
         testTag = "drawer_settings",
         onClick = { onOpenStandalone(StandaloneScreen.Settings) },
       )
-      DrawerItemRow(
-        label = "Logout",
-        icon = SolarIcons.Logout,
-        selected = false,
-        tint = palette.red,
-        testTag = "drawer_logout",
-        onClick = onLogout,
-      )
+      if (state.isAdmin) {
+        DrawerItemRow(
+          label = "Logout",
+          icon = SolarIcons.Logout,
+          selected = false,
+          tint = palette.red,
+          testTag = "drawer_logout",
+          onClick = onLogout,
+        )
+      }
     }
   }
 }

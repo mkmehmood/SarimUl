@@ -139,6 +139,8 @@ data class SarimUiState(
     get() = !isOfflineSession && currentUid.isNotBlank() && !isAdmin && !workspaceOwnerUid.isNullOrBlank()
   val hideMoneyFigures: Boolean
     get() = RolesHelper.rolesRestrictMoney(RolesHelper.fromUserRoleSet(activeRoles))
+  val hideFormulaIngredients: Boolean
+    get() = RolesHelper.rolesRestrictFormulaIngredients(RolesHelper.fromUserRoleSet(activeRoles))
 
   fun visibleTabs(): List<MainTab> {
     if (isAdmin) return MainTab.entries
@@ -2036,7 +2038,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
 
   /** Called once the session is ready: jump to Backup & Restore and start the restore flow. */
   fun openBackupImport(file: com.example.data.backup.IncomingBackup) {
-    if (_uiState.value.isLockedAccount) {
+    if (!_uiState.value.isAdmin) {
       showDialog(AppDialogRequest("Restore Not Available", "Your account can't restore backups.", tone = DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
       return
     }
@@ -2058,9 +2060,12 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   }
 
   fun openRoute(route: SarimRoute) {
-    if (_uiState.value.isLockedAccount && route != SarimRoute.Settings && route != SarimRoute.SoundHaptics &&
-      SarimRoute.tabForRoute(route.route) !in _uiState.value.visibleTabs()
-    ) {
+    val st = _uiState.value
+    val allowedNonAdminRoute = route == SarimRoute.Settings ||
+      route == SarimRoute.SoundHaptics ||
+      route == SarimRoute.RecycleBin ||
+      SarimRoute.tabForRoute(route.route) in st.visibleTabs()
+    if (!st.isAdmin && !allowedNonAdminRoute) {
       postStatus("This section is locked for your account")
       return
     }
@@ -2078,14 +2083,19 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
 
   fun openStandalone(screen: StandaloneScreen, replaceCurrent: Boolean = false) {
     val st = _uiState.value
-    // Lock: non-admin accounts can only reach Settings and Sound & Haptics (reps keep their own detail screens).
-    // Locked profiles may also start a NEW entity (Payments role) or NEW customer (Sales role) from their own tab.
-    val lockedAllowed = when (screen) {
+    // Non-admin accounts can only open Settings, Sound & Haptics, role-scoped Recycle Bin,
+    // rep customer screens (for Rep), or NEW entity/customer entry from Payments/Sales.
+    val nonAdminAllowed = when (screen) {
+      StandaloneScreen.Settings,
+      StandaloneScreen.SoundHaptics,
+      StandaloneScreen.RecycleBin -> true
       is StandaloneScreen.AddEntity -> screen.entityId == null && UserRole.PAYMENTS in st.activeRoles
       is StandaloneScreen.CustomerEdit -> screen.customerId == null && UserRole.SALES in st.activeRoles
+      is StandaloneScreen.RepCustomerDetails,
+      is StandaloneScreen.RepCustomerEdit -> UserRole.REP in st.activeRoles
       else -> false
     }
-    if (st.isLockedAccount && !lockedAllowed && screen !is StandaloneScreen.Settings && screen !is StandaloneScreen.SoundHaptics) {
+    if (!st.isAdmin && !nonAdminAllowed) {
       postStatus("Not available for your account")
       return
     }

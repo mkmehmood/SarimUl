@@ -43,9 +43,23 @@ object RecycleBinScope {
     return listOf("All Tabs") + ALL_FILTER_OPTIONS.drop(1).filter { it in allowed }
   }
 
+  private val ADMIN_ONLY_ENTITY_TYPES: Set<String> = setOf(
+    "MATERIAL",
+    "PURCHASE_LOT",
+    "FORMULA",
+    "MIX_CALC",
+    "STORE",
+  )
+
   fun isCategoryAllowed(tabCategory: String, activeRoles: Set<UserRole>): Boolean {
     val allowed = allowedTabCategories(activeRoles) ?: return true
     return tabCategory in allowed
+  }
+
+  fun isRecordAllowed(tabCategory: String, entityType: String = "", activeRoles: Set<UserRole>): Boolean {
+    if (UserRole.ADMIN in activeRoles) return true
+    if (entityType.uppercase() in ADMIN_ONLY_ENTITY_TYPES) return false
+    return isCategoryAllowed(tabCategory, activeRoles)
   }
 
   fun redactRecycleAmount(amountText: String, hideMoneyFigures: Boolean): String {

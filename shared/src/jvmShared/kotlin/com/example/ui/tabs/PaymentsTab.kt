@@ -364,8 +364,7 @@ fun PaymentsTab(
             modifier = Modifier.weight(1f),
             testTag = "expense_name",
           )
-          // Locked profiles (non-admin) add a new entity from beside the name field; admins use Unified Records.
-          if (state.isLockedAccount && editingTxId == null) {
+          if (editingTxId == null) {
             SarimTonalIconButton(
               icon = SolarIcons.AddBusiness,
               contentDescription = "Add entity",

@@ -297,15 +297,17 @@ fun ProductionTab(
               modifier = Modifier.weight(1f),
               testTag = "formula_units",
             )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              SarimFieldLabel("Sale Price (per kg)")
-              Box(modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp), contentAlignment = Alignment.CenterStart) {
-                Text(
-                  "${SarimFormat.formatSouthAsian(salePricePerKg, 0)}/kg",
-                  color = palette.green,
-                  style = TabularNumberStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                  maxLines = 1,
-                )
+            if (!hideMoney) {
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SarimFieldLabel("Sale Price (per kg)")
+                Box(modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp), contentAlignment = Alignment.CenterStart) {
+                  Text(
+                    "${SarimFormat.formatRs(salePricePerKg, false, false)}/kg",
+                    color = palette.green,
+                    style = TabularNumberStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                  )
+                }
               }
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

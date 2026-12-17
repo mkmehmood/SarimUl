@@ -318,8 +318,7 @@ fun SalesTab(
 
             }
           }
-          // Locked profiles (non-admin) add a new customer from beside the name field; admins use the Customers card.
-          if (state.isLockedAccount && editingSaleId == null) {
+          if (editingSaleId == null) {
             SarimTonalIconButton(
               icon = SolarIcons.PersonAdd,
               contentDescription = "Add customer",

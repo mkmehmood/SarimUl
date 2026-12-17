@@ -231,8 +231,8 @@ object RolesHelper {
   val ROLE_ACCESS: Map<String, String> = mapOf(
     "admin" to "every tab, all money figures and account management",
     "rep" to "the Rep tab with their own customers and history, and a place in the rep list",
-    "production" to "the Production tab (entry only)",
-    "factory" to "the Factory tab (entry only)",
+    "production" to "the Production tab (entry only); money figures stay hidden",
+    "factory" to "the Factory tab (entry only); money figures and formula ingredients stay hidden",
     "payments" to "the Payments tab for entering transactions; payment history and money figures stay hidden",
     "sales" to "the Sales tab; money figures stay hidden",
   )
@@ -253,7 +253,12 @@ object RolesHelper {
     MainTab.REP_SALES,
   )
 
-  private val MONEY_TABS: Set<MainTab> = setOf(MainTab.PAYMENTS, MainTab.SALES)
+  private val MONEY_TABS: Set<MainTab> = setOf(
+    MainTab.PRODUCTION,
+    MainTab.FACTORY,
+    MainTab.PAYMENTS,
+    MainTab.SALES,
+  )
 
   fun cleanRoles(list: Iterable<String>?): List<String> {
     if (list == null) return emptyList()
@@ -314,6 +319,11 @@ object RolesHelper {
     val cur = cleanRoles(roles)
     if ("admin" in cur) return false
     return tabsForRoles(cur).any { it in MONEY_TABS }
+  }
+
+  fun rolesRestrictFormulaIngredients(roles: List<String>): Boolean {
+    val cur = cleanRoles(roles)
+    return "admin" !in cur
   }
 
   fun deriveSession(roles: List<String>): DerivedAccountSession {

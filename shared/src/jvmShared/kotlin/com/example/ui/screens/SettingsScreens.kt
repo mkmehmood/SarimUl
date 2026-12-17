@@ -56,25 +56,33 @@ fun SettingsScreen(
       .padding(SarimLayout.ScreenPadding),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
-    if (!state.isLockedAccount) {
-      SarimFieldLabel("Data & Sync")
-      SarimCard(contentPadding = 4.dp) {
-        SettingsRow("SYNC DATA", SolarIcons.Sync, palette.green) {
-          viewModel.showDialog(
-            AppDialogRequest(
-              title = "Sync from Cloud",
-              body = "Sync this device with the latest cloud data?\n\n• Local records are compared with cloud records\n• The newer version of each record wins\n• This device only — other devices are not changed",
-              confirmLabel = "Update from Cloud",
-              onConfirm = { viewModel.syncDataNow() },
-            )
+    SarimFieldLabel("Data & Sync")
+    SarimCard(contentPadding = 4.dp) {
+      SettingsRow("SYNC DATA", SolarIcons.Sync, palette.green, testTag = "settings_sync_data") {
+        viewModel.showDialog(
+          AppDialogRequest(
+            title = "Sync from Cloud",
+            body = "Sync this device with the latest cloud data?\n\n• Local records are compared with cloud records\n• The newer version of each record wins\n• This device only — other devices are not changed",
+            confirmLabel = "Update from Cloud",
+            onConfirm = { viewModel.syncDataNow() },
           )
+        )
+      }
+      if (state.isAdmin) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        SettingsRow("BACKUP & RESTORE", SolarIcons.Backup, palette.cyan, testTag = "settings_backup_restore") {
+          viewModel.openStandalone(StandaloneScreen.BackupRestore)
         }
+      }
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+      SettingsRow("RECYCLE BIN", SolarIcons.DeleteOutline, palette.red, testTag = "settings_recycle_bin") {
+        viewModel.openStandalone(StandaloneScreen.RecycleBin)
+      }
+      if (state.isAdmin) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-        SettingsRow("BACKUP & RESTORE", SolarIcons.Backup, palette.cyan) { viewModel.openStandalone(StandaloneScreen.BackupRestore) }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-        SettingsRow("RECYCLE BIN", SolarIcons.DeleteOutline, palette.red) { viewModel.openStandalone(StandaloneScreen.RecycleBin) }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-        SettingsRow("DATABASE STRUCTURE", SolarIcons.Storage, palette.purple) { viewModel.openStandalone(StandaloneScreen.DatabaseStructure) }
+        SettingsRow("DATABASE STRUCTURE", SolarIcons.Storage, palette.purple, testTag = "settings_database_structure") {
+          viewModel.openStandalone(StandaloneScreen.DatabaseStructure)
+        }
       }
     }
 
@@ -108,14 +116,18 @@ fun SettingsScreen(
       }
       if (state.isAdmin) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-        SettingsRow("APP ACCOUNTS", SolarIcons.ManageAccounts, palette.purple) { viewModel.openStandalone(StandaloneScreen.AppAccounts) }
+        SettingsRow("APP ACCOUNTS", SolarIcons.ManageAccounts, palette.purple, testTag = "settings_app_accounts") {
+          viewModel.openStandalone(StandaloneScreen.AppAccounts)
+        }
       }
     }
 
     if (state.isAdmin) {
       SarimFieldLabel("Business")
       SarimCard(contentPadding = 4.dp) {
-        SettingsRow("STORE MANAGER", SolarIcons.Storefront, palette.green) { viewModel.openStandalone(StandaloneScreen.StoreManager) }
+        SettingsRow("STORE MANAGER", SolarIcons.Storefront, palette.green, testTag = "settings_store_manager") {
+          viewModel.openStandalone(StandaloneScreen.StoreManager)
+        }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
         SettingsRow(
           label = "ZAKAT CALCULATOR (HANAFI)",
@@ -127,17 +139,17 @@ fun SettingsScreen(
 
       SarimFieldLabel("Danger Zone")
       SarimCard(contentPadding = 4.dp, tonalAccent = palette.red) {
-        SettingsRow("CLOSE FINANCIAL YEAR", SolarIcons.EventRepeat, palette.red, textColor = palette.red) {
+        SettingsRow(
+          "CLOSE FINANCIAL YEAR",
+          SolarIcons.EventRepeat,
+          palette.red,
+          textColor = palette.red,
+          testTag = "settings_close_financial_year",
+        ) {
           viewModel.openStandalone(StandaloneScreen.CloseFinancialYear)
         }
       }
     }
-    Text(
-      "Icons: Solar Icon Set by 480 Design (CC BY 4.0)",
-      color = palette.textMuted,
-      fontSize = 11.sp,
-      modifier = Modifier.padding(top = 8.dp),
-    )
     Spacer(Modifier.height(24.dp))
   }
 }
@@ -450,7 +462,7 @@ fun RecycleBinScreen(
 
   val scope = rememberCoroutineScope()
   val roleAllowedItems = remember(state.recycleBinItems, state.activeRoles) {
-    state.recycleBinItems.filter { RecycleBinScope.isCategoryAllowed(it.tabCategory, state.activeRoles) }
+    state.recycleBinItems.filter { RecycleBinScope.isRecordAllowed(it.tabCategory, it.entityType, state.activeRoles) }
   }
   val items = remember(roleAllowedItems, selectedFilter) {
     if (selectedFilter == "All Tabs") roleAllowedItems

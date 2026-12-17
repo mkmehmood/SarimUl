@@ -82,6 +82,7 @@ fun FactoryTab(
   val listState = rememberLazyListState()
   val snap = state.snapshot
   val hideMoney = state.hideMoneyFigures
+  val hideIngredients = state.hideFormulaIngredients
 
   var factoryDate by remember { mutableLongStateOf(System.currentTimeMillis()) }
   var selectedFormulaId by remember { mutableStateOf("") }
@@ -203,14 +204,16 @@ fun FactoryTab(
             modifier = Modifier.weight(1f),
             testTag = "factory_production_units",
           )
-          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SarimFieldLabel("Total Cost")
-            SarimCallout(
-              text = SarimFormat.formatRs(batchTotalCost, true, hideMoney),
-              toneColor = palette.red,
-              icon = null,
-              modifier = Modifier.defaultMinSize(minHeight = SarimFieldDefaults.MinHeight),
-            )
+          if (!hideMoney) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              SarimFieldLabel("Total Cost")
+              SarimCallout(
+                text = SarimFormat.formatRs(batchTotalCost, true, false),
+                toneColor = palette.red,
+                icon = null,
+                modifier = Modifier.defaultMinSize(minHeight = SarimFieldDefaults.MinHeight),
+              )
+            }
           }
         }
 
@@ -238,7 +241,15 @@ fun FactoryTab(
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp,
               )
-              if (ingredientLines.isEmpty()) {
+              if (hideIngredients) {
+                val hasShortage = ingredientLines.any { it.missing || it.shortKg > 0.0 }
+                Text(
+                  if (hasShortage) "Formula ingredients and cost details are hidden. Required inventory is short for this batch."
+                  else "Formula ingredients and cost details are hidden for your role.",
+                  color = if (hasShortage) palette.amber else palette.textMuted,
+                  fontSize = 12.sp,
+                )
+              } else if (ingredientLines.isEmpty()) {
                 Text("No ingredients configured yet. Edit in Formula Store.", color = palette.textMuted, fontSize = 12.sp)
                 TextButton(
                   onClick = { viewModel.openStandalone(StandaloneScreen.FormulaEdit(selectedFormula.id)) },
@@ -312,17 +323,24 @@ fun FactoryTab(
             val neededFlattened = FormulaCalculator.flattenRawMaterials(selectedFormula, unitsInt.toDouble(), formulasById, matsById)
             val missingMats = neededFlattened.keys.filter { matsById[it] == null }
             val shortageText = if (missingMats.isNotEmpty()) {
-              val names = missingMats.joinToString(", ") { "\"${SarimDisplayNames.materialName(it, "", state.rawMaterials, state.formulas)}\"" }
-              "Cannot produce: $names ${if (missingMats.size == 1) "is" else "are"} not in Raw Material Inventory. " +
-                "Add ${if (missingMats.size == 1) "it" else "them"} with the Add Raw Material button first."
+              if (hideIngredients) {
+                "Cannot produce: required raw materials are missing from inventory. Ask an admin to update inventory."
+              } else {
+                val names = missingMats.joinToString(", ") { "\"${SarimDisplayNames.materialName(it, "", state.rawMaterials, state.formulas)}\"" }
+                "Cannot produce: $names ${if (missingMats.size == 1) "is" else "are"} not in Raw Material Inventory. " +
+                  "Add ${if (missingMats.size == 1) "it" else "them"} with the Add Raw Material button first."
+              }
             } else {
-              SarimLinkEngine.factoryShortageMessage(
-                neededFlattened.mapNotNull { (matId, needKg) ->
-                  val mat = matsById.getValue(matId)
-                  val available = mat.stockKg + (restoredByMatId[matId] ?: 0.0)
-                  if (available + 1e-6 < needKg) Triple(mat.name, available, needKg) else null
-                }
-              )
+              val shortList = neededFlattened.mapNotNull { (matId, needKg) ->
+                val mat = matsById.getValue(matId)
+                val available = mat.stockKg + (restoredByMatId[matId] ?: 0.0)
+                if (available + 1e-6 < needKg) Triple(mat.name, available, needKg) else null
+              }
+              if (shortList.isNotEmpty() && hideIngredients) {
+                "Cannot produce: insufficient raw material stock for this batch. Ask an admin to restock."
+              } else {
+                SarimLinkEngine.factoryShortageMessage(shortList)
+              }
             }
             if (shortageText != null) {
               viewModel.showDialog(
