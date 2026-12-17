@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -31,6 +32,8 @@ import com.example.data.model.SoundIntensity
 import com.example.data.model.StandaloneScreen
 import com.example.data.remote.DbQuotaStats
 import com.example.ui.components.*
+import com.example.ui.theme.FrauncesFontFamily
+import com.example.ui.theme.IbmPlexMonoFontFamily
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
@@ -56,7 +59,7 @@ fun SettingsScreen(
       .padding(SarimLayout.ScreenPadding),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
-    SarimFieldLabel("Data & Sync")
+    SettingsGroupHeader("Data & Sync")
     SarimCard(contentPadding = 4.dp) {
       SettingsRow("SYNC DATA", SolarIcons.Sync, palette.green, testTag = "settings_sync_data") {
         viewModel.showDialog(
@@ -86,17 +89,17 @@ fun SettingsScreen(
       }
     }
 
-    SarimFieldLabel("Appearance & Device")
+    SettingsGroupHeader("Appearance & Device")
     SarimCard(contentPadding = 4.dp) {
       SettingsRow(state.prefs.themeMode.label, SolarIcons.Palette, palette.amber) { viewModel.cycleTheme() }
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
       SettingsRow("SOUND & HAPTICS", SolarIcons.Vibration, palette.cyan) { viewModel.openStandalone(StandaloneScreen.SoundHaptics) }
     }
 
-    SarimFieldLabel("App Update")
+    SettingsGroupHeader("App Update")
     AppUpdateCard()
 
-    SarimFieldLabel("Security")
+    SettingsGroupHeader("Security")
     SarimCard(contentPadding = 4.dp) {
       SettingsRow(
         label = if (state.prefs.fingerprintLockEnabled) "DISABLE FINGERPRINT LOCK" else "ENABLE FINGERPRINT LOCK",
@@ -123,7 +126,7 @@ fun SettingsScreen(
     }
 
     if (state.isAdmin) {
-      SarimFieldLabel("Business")
+      SettingsGroupHeader("Business")
       SarimCard(contentPadding = 4.dp) {
         SettingsRow("STORE MANAGER", SolarIcons.Storefront, palette.green, testTag = "settings_store_manager") {
           viewModel.openStandalone(StandaloneScreen.StoreManager)
@@ -137,7 +140,7 @@ fun SettingsScreen(
         ) { viewModel.openStandalone(StandaloneScreen.ZakatCalculator) }
       }
 
-      SarimFieldLabel("Danger Zone")
+      SettingsGroupHeader("Danger Zone", tone = palette.red)
       SarimCard(contentPadding = 4.dp, tonalAccent = palette.red) {
         SettingsRow(
           "CLOSE FINANCIAL YEAR",
@@ -155,6 +158,20 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun SettingsGroupHeader(title: String, tone: Color? = null) {
+  val palette = LocalSarimPalette.current
+  Text(
+    text = title.uppercase(),
+    color = tone ?: palette.textMuted,
+    fontFamily = IbmPlexMonoFontFamily,
+    fontSize = 10.sp,
+    fontWeight = FontWeight.Bold,
+    letterSpacing = 1.1.sp,
+    modifier = Modifier.padding(start = 6.dp, top = 2.dp),
+  )
+}
+
+@Composable
 private fun SettingsRow(
   label: String,
   icon: ImageVector,
@@ -164,22 +181,24 @@ private fun SettingsRow(
   onClick: () -> Unit,
 ) {
   val palette = LocalSarimPalette.current
+  val scheme = MaterialTheme.colorScheme
   Row(
     modifier = Modifier
       .fillMaxWidth()
       .defaultMinSize(minHeight = 52.dp)
+      .clip(RoundedCornerShape(16.dp))
       .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
       .clickable(onClick = onClick)
-      .padding(horizontal = 14.dp, vertical = 12.dp),
+      .padding(horizontal = 12.dp, vertical = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(14.dp),
   ) {
     SarimTonalIconBadge(
       icon = icon,
       accent = iconColor,
-      size = 36.dp,
+      size = 38.dp,
       iconSize = 19.dp,
-      cornerRadius = 11.dp,
+      cornerRadius = 12.dp,
     )
     Text(
       text = label,
@@ -189,7 +208,16 @@ private fun SettingsRow(
       letterSpacing = 0.5.sp,
       modifier = Modifier.weight(1f),
     )
-    Icon(SolarIcons.KeyboardArrowRight, contentDescription = null, tint = palette.textMuted)
+    Surface(
+      shape = CircleShape,
+      color = scheme.surfaceContainerLow,
+      border = BorderStroke(1.dp, palette.border.copy(alpha = 0.40f)),
+      modifier = Modifier.size(28.dp),
+    ) {
+      Box(contentAlignment = Alignment.Center) {
+        Icon(SolarIcons.KeyboardArrowRight, contentDescription = null, tint = palette.textMuted, modifier = Modifier.size(16.dp))
+      }
+    }
   }
 }
 
@@ -667,7 +695,7 @@ fun DatabaseStructureScreen(
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Database Structure", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text("Database Structure", color = palette.textPrimary, fontFamily = FrauncesFontFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp)
         FlowRow(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
           verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -675,7 +703,11 @@ fun DatabaseStructureScreen(
           Text("${collections.size} synced collections", color = palette.textMuted, fontSize = 12.sp)
           if (snap != null) {
             SarimChip("Shard: ${snap.myDeviceShard}", palette.purple)
-            Surface(shape = RoundedCornerShape(50), color = palette.cyan.copy(alpha = 0.16f)) {
+            Surface(
+              shape = CircleShape,
+              color = palette.cyan.copy(alpha = 0.14f),
+              border = BorderStroke(1.dp, palette.cyan.copy(alpha = 0.36f)),
+            ) {
               Row(
                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -1062,7 +1094,11 @@ fun DatabaseStructureScreen(
                   verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                   doc.mappings.forEach { (sqliteK, fsK) ->
-                    Surface(shape = RoundedCornerShape(50), color = palette.purple.copy(alpha = 0.16f)) {
+                    Surface(
+                      shape = CircleShape,
+                      color = palette.purple.copy(alpha = 0.14f),
+                      border = BorderStroke(1.dp, palette.purple.copy(alpha = 0.36f)),
+                    ) {
                       Row(
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -1376,13 +1412,14 @@ private fun SoundHapticsDropdownSection(
     var anchorWidthPx by remember { mutableIntStateOf(0) }
     Box(modifier = Modifier.fillMaxWidth()) {
       Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (expanded) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(16.dp),
+        color = if (expanded) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, if (expanded) accentColor else palette.border.copy(alpha = 0.45f)),
         modifier = Modifier
           .fillMaxWidth()
           .onSizeChanged { anchorWidthPx = it.width }
           .defaultMinSize(minHeight = SarimFieldDefaults.MinHeight)
-          .clip(RoundedCornerShape(12.dp))
+          .clip(RoundedCornerShape(16.dp))
           .testTag(testTag)
           .clickable { onExpandedChange(!expanded) },
       ) {

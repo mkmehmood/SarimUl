@@ -24,8 +24,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.remote.CloudBackend
 import com.example.data.remote.SyncUser
+import androidx.compose.foundation.BorderStroke
 import com.example.ui.components.AuthSignInOutcome
 import com.example.ui.components.ForgotPasswordDialog
+import com.example.ui.components.SarimAtelierStatusPill
 import com.example.ui.components.SarimCallout
 import com.example.ui.components.SarimLayout
 import com.example.ui.components.SarimPlatformUiHooks
@@ -34,6 +36,7 @@ import com.example.ui.components.SarimSecondaryButton
 import com.example.ui.components.SarimTextField
 import com.example.ui.components.SolarIcons
 import com.example.ui.theme.CinzelFontFamily
+import com.example.ui.theme.FrauncesFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import kotlinx.coroutines.launch
 
@@ -188,23 +191,26 @@ fun AuthScreen(
 
       Surface(
         modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
-        shape = RoundedCornerShape(SarimLayout.CardCorner + 4.dp),
-        color = scheme.surfaceContainerLow.copy(alpha = 0.96f),
+        shape = RoundedCornerShape(26.dp),
+        color = scheme.surfaceContainer.copy(alpha = 0.96f),
+        border = BorderStroke(1.dp, palette.border.copy(alpha = 0.50f)),
       ) {
         Column(
-          modifier = Modifier.padding(16.dp),
+          modifier = Modifier.padding(18.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
           Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.Start,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
           ) {
+            SarimAtelierStatusPill(text = "Workspace Sign In", color = palette.green)
             Text(
               text = "Welcome back",
               color = palette.textPrimary,
-              fontSize = 20.sp,
+              fontFamily = FrauncesFontFamily,
+              fontSize = 24.sp,
               fontWeight = FontWeight.Bold,
             )
             if (logoRenderer == null) {

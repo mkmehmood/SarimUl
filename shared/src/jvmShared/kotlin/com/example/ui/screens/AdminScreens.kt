@@ -4,6 +4,7 @@ import com.example.ui.components.LocalSarimFeedback
 import com.example.util.FeedbackTone
 import com.example.util.FeedbackKind
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -943,7 +944,12 @@ fun CloseFinancialYearScreen(
         if (cy.cloudSyncIncomplete) {
           // Web `cy-sync-warn`: merged and safe on this device, the cloud catches up on its own.
           Row(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(palette.amber.copy(alpha = 0.12f)).padding(12.dp),
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(16.dp))
+              .background(palette.amber.copy(alpha = 0.10f))
+              .border(1.dp, palette.amber.copy(alpha = 0.34f), RoundedCornerShape(16.dp))
+              .padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
             Icon(SolarIcons.Warning, contentDescription = null, tint = palette.amber, modifier = Modifier.size(20.dp))

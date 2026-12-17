@@ -49,17 +49,24 @@ fun BuyerInsightsCard(state: SarimUiState, viewModel: SarimViewModel) {
       accent = palette.cyan,
       subtitle = state.buyerModelSummary.ifBlank { "Learning from your sales on this device" },
       trailing = {
-        Text(
-          text = if (state.buyerAlertsOn) "Alerts on" else "Alerts off",
-          color = if (state.buyerAlertsOn) palette.green else palette.textMuted,
-          fontSize = 12.sp,
-          fontWeight = FontWeight.SemiBold,
+        val alertTone = if (state.buyerAlertsOn) palette.green else palette.textMuted
+        androidx.compose.material3.Surface(
+          shape = CircleShape,
+          color = alertTone.copy(alpha = 0.13f),
+          border = androidx.compose.foundation.BorderStroke(1.dp, alertTone.copy(alpha = 0.36f)),
           modifier = Modifier
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+            .clip(CircleShape)
             .clickable { viewModel.setBuyerAlertsEnabled(!state.buyerAlertsOn) }
-            .padding(horizontal = 8.dp, vertical = 6.dp)
             .testTag("buyer_alerts_toggle"),
-        )
+        ) {
+          Text(
+            text = if (state.buyerAlertsOn) "Alerts on" else "Alerts off",
+            color = alertTone,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+          )
+        }
       },
     )
 

@@ -59,20 +59,24 @@ fun SarimDatePickerField(
         .testTag(testTag)
         .clickable { open = true },
       shape = SarimFieldDefaults.Shape,
-      color = scheme.surfaceContainerHigh,
+      color = scheme.surfaceContainerLow,
+      border = BorderStroke(1.dp, palette.border.copy(alpha = 0.45f)),
     ) {
       Row(
         modifier = Modifier
           .defaultMinSize(minHeight = SarimFieldDefaults.MinHeight)
           .padding(horizontal = SarimFieldDefaults.HorizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         Text(
           text = SarimFormat.formatDate(dateEpoch),
           color = palette.textPrimary,
-          fontSize = SarimFieldDefaults.TextSize,
+          fontFamily = com.example.ui.theme.IbmPlexMonoFontFamily,
+          fontSize = 13.sp,
           fontWeight = FontWeight.SemiBold,
           modifier = Modifier.weight(1f),
+          maxLines = 1,
         )
         Icon(SolarIcons.CalendarMonth, contentDescription = "Select date", tint = palette.green, modifier = Modifier.size(18.dp))
       }

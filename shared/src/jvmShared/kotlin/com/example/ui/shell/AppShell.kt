@@ -1,9 +1,13 @@
 package com.example.ui.shell
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
@@ -34,6 +38,7 @@ import com.example.ui.navigation.SarimNavHost
 import com.example.ui.navigation.SarimRoute
 import com.example.ui.navigation.rememberSarimNavController
 import com.example.ui.theme.CinzelFontFamily
+import com.example.ui.theme.FrauncesFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.viewmodel.BaseLedgerViewModelFactory
 import com.example.viewmodel.SarimUiState
@@ -138,18 +143,43 @@ fun AppShell(
       )
     },
   ) {
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .background(palette.background)
+        .drawBehind {
+          drawCircle(
+            brush = Brush.radialGradient(
+              colors = listOf(palette.green.copy(alpha = if (palette.isDark) 0.06f else 0.04f), Color.Transparent),
+              center = Offset(size.width * 0.88f, size.height * 0.08f),
+              radius = size.maxDimension * 0.65f,
+            ),
+            center = Offset(size.width * 0.88f, size.height * 0.08f),
+            radius = size.maxDimension * 0.65f,
+          )
+          drawCircle(
+            brush = Brush.radialGradient(
+              colors = listOf(palette.cyan.copy(alpha = if (palette.isDark) 0.045f else 0.03f), Color.Transparent),
+              center = Offset(size.width * 0.12f, size.height * 0.88f),
+              radius = size.maxDimension * 0.55f,
+            ),
+            center = Offset(size.width * 0.12f, size.height * 0.88f),
+            radius = size.maxDimension * 0.55f,
+          )
+        },
+    ) {
       Scaffold(
-        containerColor = palette.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
-          val topBarShape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
+          val topBarShape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
           Column(
             modifier = Modifier
               .fillMaxWidth()
-              .shadow(6.dp, topBarShape, clip = false, ambientColor = palette.green.copy(alpha = 0.12f), spotColor = palette.green.copy(alpha = 0.12f))
+              .shadow(6.dp, topBarShape, clip = false, ambientColor = palette.green.copy(alpha = 0.10f), spotColor = palette.green.copy(alpha = 0.10f))
               .clip(topBarShape)
-              .background(palette.background.copy(alpha = 0.55f)),
+              .background(palette.background.copy(alpha = 0.84f))
+              .border(BorderStroke(1.dp, palette.border.copy(alpha = 0.42f)), topBarShape),
           ) {
             if (showDesktopHeaderActions) {
               Row(
@@ -187,12 +217,11 @@ fun AppShell(
                     )
                   } else if (!SarimRoute.hidesHeaderTitle(currentRoute) && currentRoute != SarimRoute.CloseFinancialYear.route) {
                     Text(
-                      text = subScreenTitle ?: "DAILY LEDGER",
+                      text = subScreenTitle ?: "Daily Ledger",
                       color = palette.textPrimary,
-                      fontFamily = CinzelFontFamily,
+                      fontFamily = FrauncesFontFamily,
                       fontWeight = FontWeight.Bold,
-                      fontSize = 18.sp,
-                      letterSpacing = 1.4.sp,
+                      fontSize = 19.sp,
                       maxLines = 1,
                       overflow = TextOverflow.Ellipsis,
                     )
@@ -293,12 +322,11 @@ fun AppShell(
                   }
                 }
                 Text(
-                  text = subScreenTitle ?: "DAILY LEDGER",
+                  text = subScreenTitle ?: "Daily Ledger",
                   color = palette.textPrimary,
-                  fontFamily = CinzelFontFamily,
+                  fontFamily = FrauncesFontFamily,
                   fontWeight = FontWeight.Bold,
-                  fontSize = 18.sp,
-                  letterSpacing = 1.4.sp,
+                  fontSize = 19.sp,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                 )

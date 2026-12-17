@@ -1,7 +1,9 @@
 package com.example.ui.tabs
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -32,6 +34,8 @@ import com.example.data.model.MainTab
 import com.example.data.model.TimePeriod
 import com.example.data.repository.SarimLinkEngine
 import com.example.ui.components.*
+import com.example.ui.theme.FrauncesFontFamily
+import com.example.ui.theme.IbmPlexMonoFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.util.AppDialogRequest
@@ -529,18 +533,42 @@ fun CalculatorTab(
           }
           SarimTextField(receivedCashText, { receivedCashText = it }, "Physical Cash Received from Rep", prefixText = "Rs", keyboardType = KeyboardType.Decimal, testTag = "calc_received_cash")
 
-          // Result box (web: #calc-result-card) — flat left-accented inline summary.
+          // Result box (web: #calc-result-card) — Zakat Atelier framed summary.
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .clip(RoundedCornerShape(10.dp))
-              .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, statusColor, 0.08f))
+              .clip(RoundedCornerShape(18.dp))
+              .background(lerp(MaterialTheme.colorScheme.surfaceContainerLow, statusColor, 0.08f))
+              .border(1.dp, statusColor.copy(alpha = 0.36f), RoundedCornerShape(18.dp))
               .height(IntrinsicSize.Min),
           ) {
             Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(statusColor))
-            Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              CalcResultLine("Expected Cash:", SarimFormat.formatRs(expectedCash, true, hideMoney), palette.cyan)
-              CalcResultLine("Status:", statusText, statusColor)
+            Column(modifier = Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                  Text(
+                    "EXPECTED CASH",
+                    color = palette.textMuted,
+                    fontFamily = IbmPlexMonoFontFamily,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.6.sp,
+                  )
+                  Text(
+                    SarimFormat.formatRs(expectedCash, true, hideMoney),
+                    color = palette.cyan,
+                    fontFamily = FrauncesFontFamily,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                  )
+                }
+                SarimAtelierStatusPill(statusText, statusColor)
+              }
+              HorizontalDivider(color = palette.border.copy(alpha = 0.45f))
               CalcResultLine("Gross Commission Earned:", SarimFormat.formatRs(grossCommission, false, hideMoney), palette.cyan)
               CalcResultLine("Commission Paid:", SarimFormat.formatRs(commPaidTotal, false, hideMoney), palette.red)
               CalcResultLine("Commission Payable:", SarimFormat.formatRs(commPayable, false, hideMoney), if (commPayable <= 0.01) palette.green else palette.red)
@@ -791,8 +819,9 @@ fun CalculatorTab(
             Row(
               modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f))
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f))
+                .border(1.dp, palette.cyan.copy(alpha = 0.32f), RoundedCornerShape(16.dp))
                 .height(IntrinsicSize.Min),
             ) {
               Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.cyan))
@@ -818,8 +847,9 @@ fun CalculatorTab(
             Row(
               modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f))
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f))
+                .border(1.dp, palette.green.copy(alpha = 0.32f), RoundedCornerShape(16.dp))
                 .height(IntrinsicSize.Min),
             ) {
               Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.green))
@@ -1141,8 +1171,9 @@ private fun LineItemsPopupDialog(
       modifier = Modifier
         .fillMaxWidth(0.92f)
         .widthIn(max = 460.dp),
-      shape = RoundedCornerShape(32.dp),
+      shape = RoundedCornerShape(28.dp),
       color = MaterialTheme.colorScheme.surfaceContainerLow,
+      border = BorderStroke(1.dp, palette.border.copy(alpha = 0.6f)),
     ) {
       Column(
         modifier = Modifier

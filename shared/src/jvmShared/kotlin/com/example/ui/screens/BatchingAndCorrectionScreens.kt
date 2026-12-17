@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -635,16 +636,19 @@ fun BatchCorrectionScreen(
               modifier = Modifier.width(112.dp),
               testTag = "bfPerUnit_${ing.id}",
             )
+            val autoTone = if (picked) palette.cyan else palette.textMuted
             Text(
               "Auto",
-              color = if (picked) palette.cyan else palette.textMuted,
+              color = autoTone,
               fontSize = 12.sp,
               fontWeight = FontWeight.Bold,
               textAlign = TextAlign.Center,
               modifier = Modifier
-                .width(60.dp)
+                .minimumInteractiveComponentSize()
+                .width(64.dp)
                 .clip(RoundedCornerShape(50))
-                .background((if (picked) palette.cyan else palette.textMuted).copy(alpha = 0.14f))
+                .background(autoTone.copy(alpha = 0.14f))
+                .border(1.dp, autoTone.copy(alpha = 0.36f), RoundedCornerShape(50))
                 .clickable { if (picked) autoIds.remove(ing.id) else autoIds.add(ing.id) }
                 .padding(vertical = 8.dp)
                 .testTag("bfAuto_${ing.id}"),

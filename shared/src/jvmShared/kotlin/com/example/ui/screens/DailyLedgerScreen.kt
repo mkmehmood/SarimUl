@@ -1,9 +1,12 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -27,6 +30,8 @@ import com.example.data.local.DailyLedgerEntity
 import com.example.data.local.JsonCodecs
 import com.example.data.repository.SarimLinkEngine
 import com.example.ui.components.*
+import com.example.ui.theme.FrauncesFontFamily
+import com.example.ui.theme.IbmPlexMonoFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.contrastInkOn
@@ -122,68 +127,75 @@ fun DailyLedgerScreen(
       .padding(SarimLayout.ScreenPadding),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
-    // Card 1: Cash In Hand Hero + Flow Summary
-    SarimCard(tonalAccent = palette.green) {
+    // Card 1: Cash In Hand Hero + Flow Summary (Zakat Atelier hero)
+    val heroTone = if (totalCashInHand >= 0) palette.green else palette.red
+    SarimAtelierHeroSurface(accent = heroTone, contentPadding = 16.dp) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Top,
       ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          Text("CASH IN HAND", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp)
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          SarimAtelierStatusPill(
+            text = if (totalCashInHand >= 0) "Cash in hand" else "Cash deficit",
+            color = heroTone,
+          )
           Text(
             text = SarimFormat.formatRs(totalCashInHand, privacyHidden = state.hideMoneyFigures),
-            color = if (totalCashInHand >= 0) palette.green else palette.red,
-            style = TabularNumberStyle.copy(fontSize = 26.sp, fontWeight = FontWeight.ExtraBold),
+            color = heroTone,
+            fontFamily = FrauncesFontFamily,
+            fontSize = 30.sp,
+            fontWeight = FontWeight.Bold,
             modifier = Modifier.testTag("dl_hero_amt"),
           )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-          Box(
-            modifier = Modifier
-              .size(48.dp)
-              .clip(RoundedCornerShape(14.dp))
-              .background(Brush.linearGradient(listOf(palette.gradientStart, palette.gradientEnd)))
-              .testTag("dl_pdf_btn")
-              .clickable {
-                val hide = state.hideMoneyFigures
-                val shown = activeEntries.take(80)
-                com.example.ui.components.shareReportChoices(
-                  viewModel,
-                  ReportSpec(
-                    fileBase = "daily_ledger_${SarimFormat.dateInput(System.currentTimeMillis())}",
-                    title = "Daily Ledger Cashbook",
-                    name = "Cashbook Entries (${shown.size})",
-                    rangeLabel = "All Time",
-                    columns = listOf(
-                      PdfColumn("Date", 62f),
-                      PdfColumn("Type", 70f),
-                      PdfColumn("Mode", 70f),
-                      PdfColumn("Amount", 90f, right = true),
-                      PdfColumn("Party / Note", 231f),
-                    ),
-                    rows = shown.map {
-                      listOf(
-                        SarimFormat.formatDate(it.dateEpoch),
-                        it.type,
-                        it.mode,
-                        SarimFormat.formatRs(it.amount, privacyHidden = hide),
-                        it.party.ifBlank { it.note },
-                      )
-                    },
-                    summary = emptyList(),
-                    closingLabel = "Net Cash In Hand",
-                    closingValue = SarimFormat.formatRs(totalCashInHand, privacyHidden = hide),
+        Surface(
+          shape = RoundedCornerShape(14.dp),
+          color = palette.green.copy(alpha = 0.14f),
+          border = BorderStroke(1.dp, palette.green.copy(alpha = 0.40f)),
+          modifier = Modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .testTag("dl_pdf_btn")
+            .clickable {
+              val hide = state.hideMoneyFigures
+              val shown = activeEntries.take(80)
+              com.example.ui.components.shareReportChoices(
+                viewModel,
+                ReportSpec(
+                  fileBase = "daily_ledger_${SarimFormat.dateInput(System.currentTimeMillis())}",
+                  title = "Daily Ledger Cashbook",
+                  name = "Cashbook Entries (${shown.size})",
+                  rangeLabel = "All Time",
+                  columns = listOf(
+                    PdfColumn("Date", 62f),
+                    PdfColumn("Type", 70f),
+                    PdfColumn("Mode", 70f),
+                    PdfColumn("Amount", 90f, right = true),
+                    PdfColumn("Party / Note", 231f),
                   ),
-                )
-              },
-            contentAlignment = Alignment.Center,
-          ) {
+                  rows = shown.map {
+                    listOf(
+                      SarimFormat.formatDate(it.dateEpoch),
+                      it.type,
+                      it.mode,
+                      SarimFormat.formatRs(it.amount, privacyHidden = hide),
+                      it.party.ifBlank { it.note },
+                    )
+                  },
+                  summary = emptyList(),
+                  closingLabel = "Net Cash In Hand",
+                  closingValue = SarimFormat.formatRs(totalCashInHand, privacyHidden = hide),
+                ),
+              )
+            },
+        ) {
+          Box(contentAlignment = Alignment.Center) {
             Icon(
               SolarIcons.PictureAsPdf,
               contentDescription = "Export Daily Ledger PDF",
-              tint = contrastInkOn(lerp(palette.gradientStart, palette.gradientEnd, 0.5f)),
-              modifier = Modifier.size(20.dp),
+              tint = palette.green,
+              modifier = Modifier.size(21.dp),
             )
           }
         }
@@ -210,29 +222,13 @@ fun DailyLedgerScreen(
         )
       }
 
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SarimStatTile(
-          label = "Total Cash In",
-          value = SarimFormat.formatRs(totalIn, privacyHidden = state.hideMoneyFigures),
-          subText = "${ledgerState.inCount} entries",
-          accentColor = palette.green,
-          modifier = Modifier.weight(1f),
-        )
-        SarimStatTile(
-          label = "Total Cash Out",
-          value = SarimFormat.formatRs(totalOut, privacyHidden = state.hideMoneyFigures),
-          subText = "${ledgerState.outCount} entries",
-          accentColor = palette.red,
-          modifier = Modifier.weight(1f),
-        )
-        SarimStatTile(
-          label = "Net Balance",
-          value = SarimFormat.formatRs(netBalance, privacyHidden = state.hideMoneyFigures),
-          subText = if (netBalance >= 0) "Surplus" else "Deficit",
-          accentColor = if (netBalance >= 0) palette.green else palette.red,
-          modifier = Modifier.weight(1f),
-        )
-      }
+      SarimAtelierEquationStrip(
+        items = listOf(
+          Triple("Cash In (${ledgerState.inCount})", SarimFormat.formatRs(totalIn, privacyHidden = state.hideMoneyFigures), palette.green),
+          Triple("Cash Out (${ledgerState.outCount})", SarimFormat.formatRs(totalOut, privacyHidden = state.hideMoneyFigures), palette.red),
+          Triple("Net Balance", SarimFormat.formatRs(netBalance, privacyHidden = state.hideMoneyFigures), if (netBalance >= 0) palette.green else palette.red),
+        ),
+      )
     }
 
     // Card 2: Entry Form (right below the Cash In Hand hero)

@@ -21,11 +21,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.MainTab
 import com.example.data.model.StandaloneScreen
+import com.example.ui.components.SarimAtelierStatusPill
 import com.example.ui.components.SarimChip
 import com.example.ui.components.SarimTonalIconBadge
 import com.example.ui.components.SolarIcons
 import com.example.ui.navigation.SarimRoute
-import com.example.ui.theme.CinzelFontFamily
+import com.example.ui.theme.FrauncesFontFamily
+import com.example.ui.theme.IbmPlexMonoFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.readableOn
 import com.example.viewmodel.SarimUiState
@@ -57,23 +59,36 @@ fun SarimNavigationDrawerContent(
         .padding(horizontal = 14.dp, vertical = 16.dp),
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      // Header
-      Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-          "GULL AND ZUBAIR",
-          color = palette.green,
-          fontFamily = CinzelFontFamily,
-          fontWeight = FontWeight.Bold,
-          fontSize = 18.sp,
-          letterSpacing = 1.6.sp,
-        )
-        Text(
-          state.signedInEmail.ifBlank { if (state.isOfflineSession) "Offline Local Workspace" else "Signed In" },
-          color = palette.textMuted,
-          fontSize = 11.5.sp,
-        )
+      // Atelier Brand Header Card
+      Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = scheme.surfaceContainer,
+        border = BorderStroke(1.dp, palette.green.copy(alpha = 0.36f)),
+      ) {
+        Column(
+          modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          SarimAtelierStatusPill(
+            text = if (state.isOfflineSession) "Offline Workspace" else state.activeRoles.joinToString(" · ") { it.name },
+            color = palette.green,
+          )
+          Text(
+            "Gull & Zubair",
+            color = palette.textPrimary,
+            fontFamily = FrauncesFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 20.sp,
+          )
+          Text(
+            state.signedInEmail.ifBlank { if (state.isOfflineSession) "Local device storage" else "Signed In" },
+            color = palette.textMuted,
+            fontFamily = IbmPlexMonoFontFamily,
+            fontSize = 11.sp,
+          )
+        }
       }
-      HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.45f))
       Spacer(Modifier.height(4.dp))
 
       DrawerGroupHeader("NAVIGATION")
@@ -196,7 +211,8 @@ private fun DrawerGroupHeader(title: String) {
   Text(
     text = title,
     color = palette.textMuted,
-    fontSize = 10.5.sp,
+    fontFamily = IbmPlexMonoFontFamily,
+    fontSize = 10.sp,
     fontWeight = FontWeight.Bold,
     letterSpacing = 1.1.sp,
     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -216,18 +232,20 @@ private fun DrawerItemRow(
 ) {
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
-  val rowBg = if (selected) lerp(scheme.surfaceContainerHigh, palette.green, 0.20f) else Color.Transparent
-  val fg = tint ?: if (selected) palette.green.readableOn(rowBg) else palette.textPrimary
-  val badgeAccent = tint ?: if (selected) palette.green else palette.textMuted
+  val accent = tint ?: palette.green
+  val rowBg = if (selected) lerp(scheme.surfaceContainerHigh, accent, 0.16f) else Color.Transparent
+  val fg = tint ?: if (selected) accent.readableOn(rowBg) else palette.textPrimary
+  val badgeAccent = tint ?: if (selected) accent else palette.textMuted
   Surface(
     modifier = modifier
       .fillMaxWidth()
       .defaultMinSize(minHeight = 48.dp)
-      .clip(RoundedCornerShape(50))
+      .clip(RoundedCornerShape(16.dp))
       .testTag(testTag)
       .clickable(onClick = onClick),
-    shape = RoundedCornerShape(50),
+    shape = RoundedCornerShape(16.dp),
     color = rowBg,
+    border = if (selected) BorderStroke(1.dp, accent.copy(alpha = 0.42f)) else null,
   ) {
     Row(
       modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -238,14 +256,14 @@ private fun DrawerItemRow(
         SarimTonalIconBadge(
           icon = icon,
           accent = badgeAccent,
-          size = 30.dp,
+          size = 32.dp,
           iconSize = 17.dp,
           cornerRadius = 10.dp,
           contentDescription = null,
         )
       } else {
-        Box(modifier = Modifier.size(30.dp), contentAlignment = Alignment.Center) {
-          Icon(icon, contentDescription = null, tint = palette.textMuted, modifier = Modifier.size(19.dp))
+        Box(modifier = Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+          Icon(icon, contentDescription = null, tint = palette.textMuted, modifier = Modifier.size(18.dp))
         }
       }
       Text(

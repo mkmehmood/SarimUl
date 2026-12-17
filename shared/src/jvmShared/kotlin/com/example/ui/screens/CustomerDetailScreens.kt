@@ -31,6 +31,7 @@ import com.example.data.local.SaleTransactionEntity
 import com.example.data.model.StandaloneScreen
 import com.example.data.repository.SarimLinkEngine
 import com.example.ui.components.*
+import com.example.ui.theme.FrauncesFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.util.AppDialogRequest
@@ -430,12 +431,13 @@ fun CustomerDetailsScreen(
     ) {
       Surface(
         modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 460.dp),
-        shape = RoundedCornerShape(32.dp),
+        shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, palette.border.copy(alpha = 0.6f)),
         tonalElevation = 6.dp,
       ) {
         Column(modifier = Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          Text("Money Out — ${customer.name}", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+          Text("Money Out — ${customer.name}", color = palette.textPrimary, fontFamily = FrauncesFontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp)
           Text(
             "Cash payout/refund to customer increases their owed balance and optionally logs to Daily Ledger.",
             color = palette.textMuted,
