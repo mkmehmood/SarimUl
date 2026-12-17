@@ -130,7 +130,6 @@ fun ZakatCalculatorScreen(
             businessName = state.signedInDisplayName,
             hideMoney = hideMoney,
             periodLabel = period.title,
-            itemised = zakatDetailFor(state, period),
           )
           val err = viewModel.platform.sendPdfReport(pdfSpec, StatementFormat.PDF)
           if (err != null) {

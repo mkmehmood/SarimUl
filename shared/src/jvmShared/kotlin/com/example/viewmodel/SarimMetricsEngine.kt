@@ -319,19 +319,6 @@ object SarimMetricsEngine {
     payments: List<PaymentTransactionEntity>,
     matIdsWithLots: Set<String> = emptySet(),
   ): Double {
-    val (perSupplier, unlinked) = webSupplierPayablesBySupplier(docs, payments, matIdsWithLots)
-    return unlinked + perSupplier.values.sumOf { it.coerceAtLeast(0.0) }
-  }
-
-  /**
-   * Same maths as [webSupplierPayables], but keeps the amount per supplier id (not yet floored at zero) and the
-   * amount owed on materials with no supplier, so reports can list every supplier.
-   */
-  internal fun webSupplierPayablesBySupplier(
-    docs: List<SarimLinkEngine.InventoryDoc>,
-    payments: List<PaymentTransactionEntity>,
-    matIdsWithLots: Set<String> = emptySet(),
-  ): Pair<Map<String, Double>, Double> {
     // Per supplier: pending invoices + supplier credit - advances paid. A supplier we have over-paid is an asset, not a
     // negative liability, so each supplier is floored at zero and the advance never cancels another supplier's debt.
     val perSupplier = HashMap<String, Double>()
@@ -355,7 +342,8 @@ object SarimMetricsEngine {
         "PAYMENT_OUT" -> if (key != null) perSupplier[key] = (perSupplier[key] ?: 0.0) - t.supplierCreditAmount
       }
     }
-    return perSupplier to unlinked
+    val total = unlinked + perSupplier.values.sumOf { it.coerceAtLeast(0.0) }
+    return total
   }
 
   fun compute(

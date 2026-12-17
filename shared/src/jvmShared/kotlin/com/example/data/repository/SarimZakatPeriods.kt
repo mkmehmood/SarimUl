@@ -238,7 +238,7 @@ object SarimZakatPeriodEngine {
     expenses, materials, purchases, formulas, customers, entities,
   ).first
 
-  /** The same Zakat summary as [compute], plus every item behind its totals (for the itemised PDF). */
+  /** The same Zakat summary as [compute], plus the Production → Cash Bridge split by category. */
   fun computeDetailed(
     period: ZakatPeriod,
     config: ZakatConfig,
@@ -290,10 +290,9 @@ object SarimZakatPeriodEngine {
     )
 
     // Trade stock is zakatable as it is held at the end of the Zakat year, however long ago it was bought.
-    val (rawStock, unitStock, formulaLines) = closingStock(end, materials, purchases, factoryBatches, productionEntries, formulas)
+    val (rawStock, unitStock) = closingStock(end, materials, purchases, factoryBatches, productionEntries, formulas)
 
-    val (entityPayLines, entityRecLines) = entityBalanceLines(start, end, entities, materials, purchases, payments)
-    val entityBalances = entityPayLines.sumOf { it.amount } to entityRecLines.sumOf { it.amount }
+    val entityBalances = entityBalancesFromPeriod(start, end, entities, materials, purchases, payments)
 
     // Period cash = the app's own cash figure as of the period's end minus the same figure as of the day it opened,
     // so collections on older credit land in the year they arrived and all periods add up to Cash in Hand.
@@ -336,87 +335,7 @@ object SarimZakatPeriodEngine {
       ),
     )
     val app = finalSummary.app
-    fun rsText(v: Double) = SarimFormat.formatRs(v)
-
-    // ---- Itemised detail: every figure behind the totals, item by item ----
-    val supplierNames = hashMapOf<String, String>()
-    entities.filter { !it.isDeleted }.forEach { supplierNames[it.id] = it.name }
-    materials.forEach { m ->
-      val id = m.supplierId
-      val name = m.supplierName
-      if (!id.isNullOrBlank() && !name.isNullOrBlank() && id !in supplierNames) supplierNames[id] = name
-    }
-    purchases.forEach { l ->
-      val id = l.supplierId
-      val name = l.supplierName
-      if (!id.isNullOrBlank() && !name.isNullOrBlank() && id !in supplierNames) supplierNames[id] = name
-    }
-
-    val cashLines = listOf(
-      ZakatDetailLine(
-        "غیر فروخت شدہ پیداوار (فروخت شدہ فرض)",
-        "پیداوار ${rsText(delta { it.productionValue })} − سیلز ٹیب ${rsText(delta { it.soldStockValue })} + واپسی ${rsText(delta { it.returnedStockValue })} روپے",
-        delta { it.productionStockNet },
-      ),
-      ZakatDetailLine("نقد فروخت، وصولیاں اور ادائیگیاں (خالص)", "", delta { it.salesCash }),
-      ZakatDetailLine("ریپ سیٹلمنٹ نقد", "", delta { it.calcCash }),
-      ZakatDetailLine("موصول شدہ ادائیگیاں", "", delta { it.paymentInCash }),
-      ZakatDetailLine("کی گئی ادائیگیاں", "", -delta { it.paymentOutCash }),
-      ZakatDetailLine("اخراجات", "", -delta { it.expensesCash }),
-      ZakatDetailLine("فیکٹری اضافی لاگت", "", -delta { it.factoryAdditionalCost }),
-    ).filter { kotlin.math.abs(it.amount) >= 0.005 }
-
-    val suppliersByMaterial = purchases.filter { !it.isDeleted && !it.supplierName.isNullOrBlank() }
-      .groupBy { it.materialId }
-      .mapValues { (_, l) -> l.sortedByDescending { it.dateEpoch }.mapNotNull { it.supplierName?.trim() }.distinct() }
-    val rawLines = materials.filter { !it.isDeleted && it.stockKg > 0.001 }.map { m ->
-      val suppliers = (listOfNotNull(m.supplierName?.trim()?.takeIf { it.isNotBlank() }) + (suppliersByMaterial[m.id] ?: emptyList())).distinct()
-      ZakatDetailLine(
-        title = m.name,
-        note = "${SarimFormat.formatQty(m.stockKg, 2)} کلو × ${rsText(m.avgCostPerKg)} روپے/کلو · " +
-          (if (suppliers.isEmpty()) "سپلائر: —" else "سپلائر: ${suppliers.joinToString("، ")}"),
-        amount = m.stockKg * m.avgCostPerKg,
-      )
-    }.sortedByDescending { it.amount }
-
     val customerById = customers.associateBy { it.id }
-    val customerLines = periodSales.filter { !it.isRepSale }
-      .groupBy { sale -> sale.customerId.ifBlank { sale.customerName } }
-      .mapNotNull { (_, list) ->
-        val v = SarimLinkEngine.computeOutstandingCredits(list, emptyList()).salesTabCredits
-        if (kotlin.math.abs(v) < 0.005) return@mapNotNull null
-        val c = customerById[list.first().customerId]
-        ZakatDetailLine(
-          title = c?.name ?: list.first().customerName.ifBlank { "کسٹمر" },
-          note = listOfNotNull(c?.phone?.takeIf { it.isNotBlank() }, c?.address?.takeIf { it.isNotBlank() }).joinToString(" · "),
-          amount = v,
-        )
-      }.sortedByDescending { it.amount }
-
-    val repLines = periodSettlements.groupBy { st -> st.repName.ifBlank { "ریپ" } }.mapNotNull { (rep, list) ->
-      val issued = list.sumOf { it.creditIssuedValue }
-      val recovered = list.sumOf { it.recoveredCredit }
-      if (kotlin.math.abs(issued - recovered) < 0.005) return@mapNotNull null
-      ZakatDetailLine(rep, "${list.size} سیٹلمنٹ: جاری کریڈٹ ${rsText(issued)} − وصول شدہ ${rsText(recovered)} روپے", issued - recovered)
-    }.sortedByDescending { it.amount }
-
-    val repCustomerMemo = customers.filter { !it.isDeleted && it.isRepCustomer && it.currentCredit > 0.005 }
-      .sortedWith(compareBy<CustomerEntity> { it.repName }.thenByDescending { it.currentCredit })
-      .map { ZakatDetailLine(it.name, "ریپ: ${it.repName.ifBlank { "—" }}", it.currentCredit) }
-
-    val docs = SarimLinkEngine.inventoryDocs(periodMaterials, periodPurchases)
-    val (perSupplier, unlinkedSupplier) = SarimMetricsEngine.webSupplierPayablesBySupplier(
-      docs, periodPayments, periodPurchases.mapTo(hashSetOf<String>()) { it.materialId },
-    )
-    val supplierLines = perSupplier.filter { it.value > 0.005 }
-      .map { (id, v) -> ZakatDetailLine(supplierNames[id] ?: "سپلائر", "", v) }
-      .sortedByDescending { it.amount } +
-      (if (unlinkedSupplier > 0.005) listOf(ZakatDetailLine("بغیر سپلائر والا خام مال", "", unlinkedSupplier)) else emptyList())
-
-    val commissionLines = periodSettlements.groupBy { st -> st.repName.ifBlank { "ریپ" } }.mapNotNull { (rep, list) ->
-      val v = list.sumOf { it.commissionPayable.coerceAtLeast(0.0) }
-      if (v < 0.005) null else ZakatDetailLine(rep, "${list.size} سیٹلمنٹ", v)
-    }.sortedByDescending { it.amount }
 
     // ---- Cash Bridge by category: the same maths as the cash figure, split item by item ----
     fun r2(v: Double) = kotlin.math.round(v * 100.0) / 100.0
@@ -490,20 +409,7 @@ object SarimZakatPeriodEngine {
       factoryCost = ZakatDetail.balanced(factoryCostLines, -delta { it.factoryAdditionalCost }, "Rounding / other"),
     )
 
-    val detail = ZakatDetail(
-      cash = ZakatDetail.balanced(cashLines, app.cashAndBankAsset, "دیگر / صفر سے نیچے نہ جانے کی حد"),
-      rawMaterials = ZakatDetail.balanced(rawLines, app.rawMaterialsTotal, "سالانہ اختتام تک ایڈجسٹمنٹ (بعد کی خریداری اور بیچز منہا)"),
-      formulaUnits = ZakatDetail.balanced(formulaLines, app.formulaUnitsTotal, "سالانہ اختتام تک ایڈجسٹمنٹ"),
-      customerCredits = ZakatDetail.balanced(customerLines, app.directReceivablesTotal, "راؤنڈنگ / نیٹنگ"),
-      repCredits = ZakatDetail.balanced(repLines, app.repReceivablesTotal, "نیٹنگ (ریپ کا مجموعی بقایا منفی نہیں ہوتا)"),
-      repCustomerMemo = repCustomerMemo,
-      entityReceivables = ZakatDetail.balanced(entityRecLines, app.entityReceivablesTotal, "راؤنڈنگ"),
-      supplierPayables = ZakatDetail.balanced(supplierLines, app.supplierPayablesTotal, "راؤنڈنگ"),
-      entityPayables = ZakatDetail.balanced(entityPayLines, app.entityPayablesTotal, "راؤنڈنگ"),
-      commissionPayables = ZakatDetail.balanced(commissionLines, app.commissionPayablesTotal, "راؤنڈنگ"),
-      bridge = bridge,
-    )
-    return finalSummary to detail
+    return finalSummary to ZakatDetail(bridge = bridge)
   }
 
   /**
@@ -517,7 +423,7 @@ object SarimZakatPeriodEngine {
     factoryBatches: List<FactoryBatchEntity>,
     productionEntries: List<ProductionEntryEntity>,
     formulas: List<FormulaEntity>,
-  ): Triple<Double, Double, List<ZakatDetailLine>> {
+  ): Pair<Double, Double> {
     val asOf = maxOf(end, System.currentTimeMillis())
     val closed = end < asOf
     fun upToEnd(epoch: Long) = !closed || epoch <= end
@@ -541,42 +447,25 @@ object SarimZakatPeriodEngine {
       raw -= purchases.filter { !it.isDeleted && it.dateEpoch > end }.sumOf { it.totalAmount }
       raw += factoryBatches.filter { !it.isDeleted && it.dateEpoch > end }.sumOf { it.materialsCost }
     }
-    // Per formula, as the app values it: units produced minus units consumed, at the formula's cost per unit.
-    val batches = factoryBatches.filter { !it.isDeleted && upToEnd(it.dateEpoch) && it.unitsProduced > 0.0 && it.formulaId.isNotBlank() }
-      .groupBy { it.formulaId }.mapValues { (_, l) -> l.sumOf { it.unitsProduced } }
-    val used = productionEntries.filter { !it.isDeleted && upToEnd(it.dateEpoch) && !it.isReturn && it.formulaId.isNotBlank() && it.formulaUnitsUsed > 0.0 }
-      .groupBy { it.formulaId }.mapValues { (_, l) -> l.sumOf { it.formulaUnitsUsed } }
-    val formulaLines = formulas.filter { !it.isDeleted }.mapNotNull { f ->
-      val unitCost = stock.formulaSummaries[f.id]?.totalCostPerUnit ?: 0.0
-      val available = ((batches[f.id] ?: 0.0) - (used[f.id] ?: 0.0)).coerceAtLeast(0.0)
-      val value = available * unitCost
-      if (value < 0.005) null
-      else ZakatDetailLine(
-        title = f.name,
-        note = "${SarimFormat.formatQty(available, 2)} یونٹس × ${SarimFormat.formatRs(unitCost)} روپے فی یونٹ",
-        amount = value,
-      )
-    }.sortedByDescending { it.amount }
-    return Triple(raw.coerceAtLeast(0.0), stock.formulaUnitsInventoryValue.coerceAtLeast(0.0), formulaLines)
+    return raw.coerceAtLeast(0.0) to stock.formulaUnitsInventoryValue.coerceAtLeast(0.0)
   }
 
   /**
-   * Payables and receivables towards payment entities that arose in the period, entity by entity. Each entity's
-   * balance at the end is compared with its balance at the start, so settling an older debt does not look like a
-   * new one.
+   * (payables, receivables) towards payment entities that arose in [start]..[end]. Each entity's balance at the end
+   * is compared with its balance at the start, so settling an older debt does not look like a new one.
    */
-  private fun entityBalanceLines(
+  private fun entityBalancesFromPeriod(
     start: Long,
     end: Long,
     entities: List<PaymentEntityRecord>,
     materials: List<RawMaterialEntity>,
     purchases: List<RawMaterialPurchaseEntity>,
     payments: List<PaymentTransactionEntity>,
-  ): Pair<List<ZakatDetailLine>, List<ZakatDetailLine>> {
+  ): Pair<Double, Double> {
     val docs = SarimLinkEngine.inventoryDocs(materials, purchases)
     val live = payments.filter { !it.isDeleted && it.dateEpoch <= end }
-    val payables = mutableListOf<ZakatDetailLine>()
-    val receivables = mutableListOf<ZakatDetailLine>()
+    var payables = 0.0
+    var receivables = 0.0
     entities.filter { !it.isDeleted }.forEach { entity ->
       val rows = live.filter { it.entityId == entity.id }
       if (rows.isEmpty()) return@forEach
@@ -586,16 +475,10 @@ object SarimZakatPeriodEngine {
       }
       val before = balance(rows.filter { it.dateEpoch < start })
       val after = balance(rows)
-      val pay = (maxOf(after, 0.0) - maxOf(before, 0.0)).coerceAtLeast(0.0)
-      val rec = (maxOf(-after, 0.0) - maxOf(-before, 0.0)).coerceAtLeast(0.0)
-      val note = listOfNotNull(
-        entity.phone.takeIf { it.isNotBlank() },
-        "سال کے اختتام پر بقایا ${SarimFormat.formatRs(kotlin.math.abs(after))} روپے",
-      ).joinToString(" · ")
-      if (pay > 0.0) payables += ZakatDetailLine(entity.name, note, pay)
-      if (rec > 0.0) receivables += ZakatDetailLine(entity.name, note, rec)
+      payables += (maxOf(after, 0.0) - maxOf(before, 0.0)).coerceAtLeast(0.0)
+      receivables += (maxOf(-after, 0.0) - maxOf(-before, 0.0)).coerceAtLeast(0.0)
     }
-    return payables.sortedByDescending { it.amount } to receivables.sortedByDescending { it.amount }
+    return payables to receivables
   }
 
   private fun receivedDate(s: SaleTransactionEntity): Long? =

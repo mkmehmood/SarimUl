@@ -609,7 +609,6 @@ object SarimZakatEngine {
     businessName: String,
     hideMoney: Boolean = false,
     periodLabel: String = "",
-    itemised: ZakatDetail? = null,
   ): StatementPdfSpec {
     fun rps(v: Double): String = "${SarimFormat.formatRs(v, false, hideMoney)} روپے"
     val now = System.currentTimeMillis()
@@ -636,81 +635,47 @@ object SarimZakatEngine {
 
     // RTL column order: Left = Amount, Center = Details, Right = Item Title
     val columns = listOf(
-      PdfColumn("رقم (روپے)", 125f, bold = true),
-      PdfColumn("کیفیت و تفصیل", 205f, right = true),
-      PdfColumn("مد / تفصیلِ اثاثہ", 185f, right = true, bold = true),
+      PdfColumn("رقم", 125f, bold = true),
+      PdfColumn("مختصر وضاحت", 205f, right = true),
+      PdfColumn("مد", 185f, right = true, bold = true),
     )
 
+    // One short row per heading: amount | plain explanation | what it is. Details live in the app, not here.
     val rows = mutableListOf<List<String>>()
-    /** Item rows under a group row: amount | note | indented title. */
-    fun addItems(lines: List<ZakatDetailLine>?) {
-      lines?.forEach { l -> rows += listOf(rps(l.amount), l.note, "    – ${l.title}") }
-    }
     if (cfg.includeCashAndBank) {
-      val detail = if (app.usedOperationalCashFormula) {
-        "پیداوار ${rps(app.productionTotalValue)} − سیلز ٹیب ${rps(app.soldViaSalesTabValue)} + واپسی ${rps(app.productionReturnedValue)} = فیکٹری فروخت ${rps(app.factoryProductionNet)} · سیلز/ریپ نقد ${rps(app.salesAndRepCashNet)}"
+      val note = if (app.usedOperationalCashFormula) {
+        "کاروبار کے پاس موجود کل نقد رقم، بشمول وہ تیار مال جو فروخت شدہ مانا گیا"
       } else {
-        "کیش: ${rps(app.cashChannelBalance)} · بینک: ${rps(app.bankChannelBalance)}"
+        "کیش ${rps(app.cashChannelBalance)} اور بینک ${rps(app.bankChannelBalance)}"
       }
-      rows += listOf("+ ${rps(app.cashAndBankAsset)}", detail, "نقد رقم اور کیش ان ہینڈ (بشمول غیر فروخت شدہ پیداوار)")
-      addItems(itemised?.cash)
+      rows += listOf("+ ${rps(app.cashAndBankAsset)}", note, "نقد رقم")
     }
     if (cfg.includeInventory) {
       rows += listOf(
         "+ ${rps(app.factoryInventoryTotal)}",
-        "خام مال: ${rps(app.rawMaterialsTotal)} · فارمولا یونٹس: ${rps(app.formulaUnitsTotal)}",
-        "فیکٹری اسٹاک (خام مال اور فارمولا یونٹس)",
+        "خام مال ${rps(app.rawMaterialsTotal)} اور تیار شدہ مال ${rps(app.formulaUnitsTotal)}",
+        "فیکٹری کا مال",
       )
-      if (itemised != null) {
-        rows += listOf("+ ${rps(app.rawMaterialsTotal)}", "ہر خام مال، مقدار، لاگت اور سپلائر", "خام مال کی تفصیل")
-        addItems(itemised.rawMaterials)
-        rows += listOf("+ ${rps(app.formulaUnitsTotal)}", "ہر فارمولا کے تیار یونٹس × لاگت فی یونٹ", "فارمولا یونٹس کی تفصیل")
-        addItems(itemised.formulaUnits)
-      }
     }
     if (cfg.includeReceivables) {
       rows += listOf(
         "+ ${rps(app.totalReceivables)}",
-        "کسٹمرز: ${rps(app.directReceivablesTotal)} · ریپس: ${rps(app.repReceivablesTotal)} · اینٹٹیز: ${rps(app.entityReceivablesTotal)}",
-        "وصول طلب رقوم (دَین)",
+        "کسٹمرز ${rps(app.directReceivablesTotal)} · ریپس ${rps(app.repReceivablesTotal)} · دیگر ${rps(app.entityReceivablesTotal)}",
+        "لینے والی رقم (ادھار)",
       )
-      if (itemised != null) {
-        rows += listOf("+ ${rps(app.directReceivablesTotal)}", "ہر کسٹمر کا بقایا کریڈٹ", "کسٹمرز کا ادھار (تفصیل)")
-        addItems(itemised.customerCredits)
-        rows += listOf("+ ${rps(app.repReceivablesTotal)}", "ہر ریپ کا جاری کریڈٹ منہا وصولی", "ریپس کا ادھار (تفصیل)")
-        addItems(itemised.repCredits)
-        if (itemised.repCustomerMemo.isNotEmpty()) {
-          rows += listOf(
-            rps(itemised.repCustomerMemo.sumOf { it.amount }),
-            "صرف معلومات کے لیے: یہ رقم ریپ کے ادھار میں پہلے ہی شامل ہے، دوبارہ نہیں جوڑی گئی",
-            "ریپ کسٹمرز کے بقایا جات (یادداشت)",
-          )
-          addItems(itemised.repCustomerMemo)
-        }
-        rows += listOf("+ ${rps(app.entityReceivablesTotal)}", "ہر ادارے/فریق کا وصول طلب بقایا", "اینٹٹیز سے وصولی (تفصیل)")
-        addItems(itemised.entityReceivables)
-      }
     }
     if (cfg.includePayables) {
       rows += listOf(
         "− ${rps(app.totalPayables)}",
-        "سپلائرز: ${rps(app.supplierPayablesTotal)} · اینٹٹیز: ${rps(app.entityPayablesTotal)} · کمیشن: ${rps(app.commissionPayablesTotal)}",
-        "واجب الادا قرض اور بقایاجات (منہا)",
+        "سپلائرز ${rps(app.supplierPayablesTotal)} · دیگر ${rps(app.entityPayablesTotal)} · کمیشن ${rps(app.commissionPayablesTotal)}",
+        "دینے والی رقم (منہا)",
       )
-      if (itemised != null) {
-        rows += listOf("− ${rps(app.supplierPayablesTotal)}", "ہر سپلائر کا واجب الادا خام مال کا بل", "سپلائرز کے بقایا جات (تفصیل)")
-        addItems(itemised.supplierPayables)
-        rows += listOf("− ${rps(app.entityPayablesTotal)}", "ہر ادارے/فریق کا واجب الادا بقایا", "اینٹٹیز کے بقایا جات (تفصیل)")
-        addItems(itemised.entityPayables)
-        rows += listOf("− ${rps(app.commissionPayablesTotal)}", "ہر ریپ کا واجب الادا کمیشن", "ریپ کمیشن (تفصیل)")
-        addItems(itemised.commissionPayables)
-      }
     }
     if (cfg.ownershipSharePercent < 99.95) {
       rows += listOf(
         rps(app.shareAdjustedBusinessWealth),
-        "کل خالص کاروباری مالیت: ${rps(app.netBusinessWealthFull)}",
-        "آپ کا کاروباری حصہ (${SarimFormat.formatQty(cfg.ownershipSharePercent, 1)}%)",
+        "پورے کاروبار کی خالص مالیت ${rps(app.netBusinessWealthFull)}",
+        "آپ کا حصہ (${SarimFormat.formatQty(cfg.ownershipSharePercent, 1)}%)",
       )
     }
     cfg.customItems.filter { it.enabled && it.amount > 0.0 }.forEach { item ->
@@ -723,18 +688,18 @@ object SarimZakatEngine {
     }
 
     val summaryKv = buildList {
-      add("کل قابلِ زکوٰۃ اثاثے" to rps(summary.grossAssetsAfterShare))
-      add("کل واجب الادا کٹوتیاں" to "− ${rps(summary.totalDeductionsAfterShare)}")
-      add("خالص قابلِ زکوٰۃ مالیت" to rps(summary.netZakatableWealth))
-      add("نصاب کی حد" to if (summary.nisabConfigured) rps(summary.nisabThreshold) else "ریٹ مقرر نہیں")
+      add("کل مال" to rps(summary.grossAssetsAfterShare))
+      add("کل منہا رقم" to "− ${rps(summary.totalDeductionsAfterShare)}")
+      add("خالص مال (زکوٰۃ کے قابل)" to rps(summary.netZakatableWealth))
+      add("نصاب (کم از کم حد)" to if (summary.nisabConfigured) rps(summary.nisabThreshold) else "ریٹ مقرر نہیں")
       if (summary.status == ZakatEligibilityStatus.ZAKAT_DUE && summary.advanceZakatPaid > 0.0) {
-        add("کل واجب زکوٰۃ ($rateStr%)" to rps(summary.grossZakatDue))
+        add("کل زکوٰۃ ($rateStr%)" to rps(summary.grossZakatDue))
         add("ادا شدہ زکوٰۃ" to "− ${rps(summary.advanceZakatPaid)}")
       }
     }
 
     val closingKv = when (summary.status) {
-      ZakatEligibilityStatus.ZAKAT_DUE -> "واجب الادا باقی زکوٰۃ ($rateStr%)" to rps(summary.remainingZakatPayable)
+      ZakatEligibilityStatus.ZAKAT_DUE -> "اب ادا کرنے والی زکوٰۃ ($rateStr%)" to rps(summary.remainingZakatPayable)
       ZakatEligibilityStatus.BELOW_NISAB -> "زکوٰۃ کی حیثیت (نصاب سے کم)" to "0 روپے (زکوٰۃ واجب نہیں)"
       ZakatEligibilityStatus.RATE_REQUIRED -> "تخمینی زکوٰۃ ($rateStr%)" to "${rps(summary.estimatedZakatAtRate)} (ریٹ درج کریں)"
     }
@@ -759,7 +724,7 @@ object SarimZakatEngine {
       ),
       generated = generated,
       footerStamp = "$generated ${SarimFormat.formatClock(now)}",
-      sectionLabel = "کاروباری و ذاتی اثاثوں اور کٹوتیوں کی تفصیل",
+      sectionLabel = "آپ کے مال اور ذمہ داریوں کا خلاصہ",
       columns = columns,
       rows = rows,
       totals = StatementTotals(

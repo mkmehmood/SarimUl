@@ -626,35 +626,97 @@ internal fun ZakatFactoryCashBridgeSection(
         ) {
           HorizontalDivider(color = palette.border.copy(alpha = 0.4f))
           Spacer(Modifier.height(2.dp))
-          ZakatBridgeLine("Production Tab Output", formatRsSigned(app.productionTotalValue, hideMoney, alwaysPlus = true), palette.cyan)
-          ZakatBridgeItems(bridge?.production, hideMoney)
-          ZakatBridgeLine("Sold via Sales Tab (Direct & Rep-Linked)", formatRsSigned(-app.soldViaSalesTabValue, hideMoney), palette.red)
-          ZakatBridgeItems(bridge?.soldStock, hideMoney)
+          ZakatBridgeGroup(
+            label = "Production Tab Output",
+            value = formatRsSigned(app.productionTotalValue, hideMoney, alwaysPlus = true),
+            color = palette.cyan,
+            hideMoney = hideMoney,
+            sections = listOf("By formula" to bridge?.production),
+          )
+          ZakatBridgeGroup(
+            label = "Sold via Sales Tab (Direct & Rep-Linked)",
+            value = formatRsSigned(-app.soldViaSalesTabValue, hideMoney),
+            color = palette.red,
+            hideMoney = hideMoney,
+            sections = listOf("By customer" to bridge?.soldStock),
+          )
           if (app.productionReturnedValue > 0.01) {
-            ZakatBridgeLine("Production Returns", formatRsSigned(app.productionReturnedValue, hideMoney, alwaysPlus = true), palette.green)
-            ZakatBridgeItems(bridge?.returns, hideMoney)
+            ZakatBridgeGroup(
+              label = "Production Returns",
+              value = formatRsSigned(app.productionReturnedValue, hideMoney, alwaysPlus = true),
+              color = palette.green,
+              hideMoney = hideMoney,
+              sections = listOf("By formula" to bridge?.returns),
+            )
           }
           ZakatBridgeLine("Unsold Production (Assumed Sold at Factory)", formatRsSigned(app.factoryProductionNet, hideMoney), palette.textPrimary, bold = true)
           HorizontalDivider(color = palette.border.copy(alpha = 0.4f))
-          ZakatBridgeLine("Direct & Rep Cash Collected", formatRsSigned(app.salesAndRepCashNet, hideMoney, alwaysPlus = true), palette.green)
-          if (bridge != null) {
-            ZakatBridgeSubheader("By customer")
-            ZakatBridgeItems(bridge.customerCash, hideMoney)
-            ZakatBridgeSubheader("By rep settlement")
-            ZakatBridgeItems(bridge.repCash, hideMoney)
-          }
-          ZakatBridgeLine("External Payments & Expenses Net", formatRsSigned(app.paymentsAndExpensesNet, hideMoney), if (app.paymentsAndExpensesNet < 0.0) palette.red else palette.textPrimary)
-          if (bridge != null) {
-            ZakatBridgeSubheader("Payments received")
-            ZakatBridgeItems(bridge.paymentsIn, hideMoney)
-            ZakatBridgeSubheader("Payments made")
-            ZakatBridgeItems(bridge.paymentsOut, hideMoney)
-            ZakatBridgeSubheader("Expenses by category")
-            ZakatBridgeItems(bridge.expenses, hideMoney)
-            ZakatBridgeSubheader("Factory additional cost by formula")
-            ZakatBridgeItems(bridge.factoryCost, hideMoney)
-          }
+          ZakatBridgeGroup(
+            label = "Direct & Rep Cash Collected",
+            value = formatRsSigned(app.salesAndRepCashNet, hideMoney, alwaysPlus = true),
+            color = palette.green,
+            hideMoney = hideMoney,
+            sections = listOf("By customer" to bridge?.customerCash, "By rep settlement" to bridge?.repCash),
+          )
+          ZakatBridgeGroup(
+            label = "External Payments & Expenses Net",
+            value = formatRsSigned(app.paymentsAndExpensesNet, hideMoney),
+            color = if (app.paymentsAndExpensesNet < 0.0) palette.red else palette.textPrimary,
+            hideMoney = hideMoney,
+            sections = listOf(
+              "Payments received" to bridge?.paymentsIn,
+              "Payments made" to bridge?.paymentsOut,
+              "Expenses by category" to bridge?.expenses,
+              "Factory additional cost by formula" to bridge?.factoryCost,
+            ),
+          )
           ZakatBridgeLine("Net Business Cash in Hand", formatRsSigned(app.rawCashAndBankNet, hideMoney), palette.green, bold = true)
+        }
+      }
+    }
+  }
+}
+
+/**
+ * A bridge line whose category breakdown stays hidden until the line is tapped (chevron shows it can open).
+ * Lines with nothing to break down are plain, non-clickable rows.
+ */
+@Composable
+private fun ZakatBridgeGroup(
+  label: String,
+  value: String,
+  color: Color,
+  hideMoney: Boolean,
+  sections: List<Pair<String, List<ZakatDetailLine>?>>,
+) {
+  val palette = LocalSarimPalette.current
+  val hasItems = sections.any { !it.second.isNullOrEmpty() }
+  var open by remember { mutableStateOf(false) }
+  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(8.dp))
+        .then(if (hasItems) Modifier.clickable { open = !open } else Modifier),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Box(modifier = Modifier.weight(1f)) { ZakatBridgeLine(label, value, color) }
+      if (hasItems) {
+        Icon(
+          imageVector = if (open) SolarIcons.ExpandLess else SolarIcons.ExpandMore,
+          contentDescription = if (open) "Hide breakdown" else "Show breakdown",
+          tint = palette.textMuted,
+          modifier = Modifier.padding(start = 6.dp).size(16.dp),
+        )
+      }
+    }
+    AnimatedVisibility(visible = open && hasItems) {
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        sections.forEach { (title, lines) ->
+          if (!lines.isNullOrEmpty()) {
+            if (sections.size > 1) ZakatBridgeSubheader(title)
+            ZakatBridgeItems(lines, hideMoney)
+          }
         }
       }
     }
