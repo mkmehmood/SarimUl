@@ -1,8 +1,6 @@
 package com.example.ui.tabs
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -43,7 +41,6 @@ import com.example.data.model.TimePeriod
 import com.example.data.repository.SarimStoreSummary
 import com.example.data.repository.SarimLinkEngine
 import com.example.ui.components.*
-import com.example.ui.theme.FrauncesFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.contrastInkOn
@@ -332,9 +329,8 @@ fun ProductionTab(
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .clip(RoundedCornerShape(16.dp))
-              .background(lerp(scheme.surfaceContainerLow, palette.red, 0.08f))
-              .border(1.dp, palette.red.copy(alpha = 0.34f), RoundedCornerShape(16.dp))
+              .clip(RoundedCornerShape(10.dp))
+              .background(lerp(scheme.surfaceContainerHigh, palette.red, 0.08f))
               .height(IntrinsicSize.Min),
           ) {
             Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.red))
@@ -367,9 +363,8 @@ fun ProductionTab(
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .clip(RoundedCornerShape(16.dp))
-              .background(lerp(scheme.surfaceContainerLow, palette.emerald, 0.08f))
-              .border(1.dp, palette.emerald.copy(alpha = 0.34f), RoundedCornerShape(16.dp))
+              .clip(RoundedCornerShape(10.dp))
+              .background(lerp(scheme.surfaceContainerHigh, palette.emerald, 0.08f))
               .height(IntrinsicSize.Min),
           ) {
             Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.emerald))
@@ -780,8 +775,7 @@ fun ProductionTab(
               .clip(RoundedCornerShape(18.dp))
               .clickable { pickGroup = null; sheetEntry = e },
             shape = RoundedCornerShape(18.dp),
-            color = scheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, palette.border.copy(alpha = 0.45f)),
+            color = scheme.surfaceContainerHigh,
           ) {
             Row(
               modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1067,14 +1061,14 @@ private fun StoreSummarySection(
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(modifier = Modifier.width(4.dp).height(18.dp).clip(RoundedCornerShape(2.dp)).background(accent))
-        Text(summary.name, color = accent, fontFamily = FrauncesFontFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text(summary.name, color = accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
       }
       SarimChip(periodLabel, palette.textMuted)
     }
     if (isTotal) {
       val margin = summary.marginPercent
       Text("Net profit", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-      Text(money(summary.profit), color = if (summary.profit >= 0) palette.emerald else palette.red, fontFamily = FrauncesFontFamily, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+      Text(money(summary.profit), color = if (summary.profit >= 0) palette.emerald else palette.red, style = TabularNumberStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold))
       Text(
         "on ${money(summary.value)} total value" + (margin?.let { " · $it% margin" } ?: ""),
         color = palette.textMuted, fontSize = 11.5.sp,
@@ -1086,7 +1080,7 @@ private fun StoreSummarySection(
     }
     Text(if (isTotal) "Total remaining" else "Remaining stock", color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-      Text(SarimFormat.formatKg(summary.remaining), color = palette.textPrimary, fontFamily = FrauncesFontFamily, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+      Text(SarimFormat.formatKg(summary.remaining), color = palette.textPrimary, style = TabularNumberStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold))
       summary.percentLeft?.let { SarimChip("$it% left", if (summary.remaining > 0) palette.green else palette.amber) }
     }
     Text(
@@ -1145,8 +1139,7 @@ private fun ProdPhotoActions(
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
     Surface(
       shape = RoundedCornerShape(50),
-      color = palette.cyan.copy(alpha = 0.14f),
-      border = BorderStroke(1.dp, palette.cyan.copy(alpha = 0.36f)),
+      color = palette.cyan.copy(alpha = 0.16f),
       modifier = Modifier
         .defaultMinSize(minHeight = 40.dp)
         .clip(RoundedCornerShape(50))

@@ -1,6 +1,5 @@
 package com.example.ui.tabs
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,8 +30,6 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.JsonCodecs
 import com.example.data.model.*
 import com.example.ui.components.*
-import com.example.ui.theme.FrauncesFontFamily
-import com.example.ui.theme.IbmPlexMonoFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.storeColorForKey
@@ -212,18 +209,14 @@ fun OverviewTab(
       val netCash = snap.cashIn - snap.cashOut
       val netCashWave = monthly.map { it.cashIn - it.cashOut }
 
-      SarimAtelierHeroSurface(accent = palette.green, contentPadding = 14.dp) {
+      SarimCard(tonalAccent = palette.green, contentPadding = 10.dp) {
         SarimSectionHeader(
           shimmer = true,
           title = "Overview",
-          icon = SolarIcons.Analytics,
           accent = palette.green,
           trailing = { SarimChip("Updated ${SarimFormat.formatTime(state.lastUpdatedMillis)}", palette.textMuted) },
         )
-        Row(
-          modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
           KpiWaveTile(
             title = "Net profit",
             value = SarimFormat.formatRs(snap.netProfit, privacyHidden = hideMoney),
@@ -234,8 +227,9 @@ fun OverviewTab(
             accent = if (snap.netProfit < 0.0) palette.red else palette.green,
             icon = SolarIcons.TrendingUp,
             highlighted = true,
-            modifier = Modifier.weight(1f).fillMaxHeight(),
+            modifier = Modifier.weight(1f).padding(end = 6.dp),
           )
+          Box(Modifier.fillMaxHeight().width(1.dp).background(dividerColor))
           KpiWaveTile(
             title = "Sales",
             value = SarimFormat.formatRs(snap.salesTotal, privacyHidden = hideMoney),
@@ -243,14 +237,12 @@ fun OverviewTab(
             wave = salesWave,
             accent = palette.cyan,
             icon = SolarIcons.PointOfSale,
-            modifier = Modifier.weight(1f).fillMaxHeight(),
+            modifier = Modifier.weight(1f).padding(start = 8.dp),
             testTag = "kpi_sales_tile",
           )
         }
-        Row(
-          modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        HorizontalDivider(color = dividerColor)
+        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
           KpiMiniTile(
             title = "Produced (kg)",
             value = SarimFormat.formatKg(snap.producedKg),
@@ -261,9 +253,10 @@ fun OverviewTab(
             },
             wave = prodWave,
             accent = palette.purple,
-            modifier = Modifier.weight(1f).fillMaxHeight(),
+            modifier = Modifier.weight(1f).padding(end = 6.dp),
             testTag = "kpi_production_tile",
           )
+          Box(Modifier.fillMaxHeight().width(1.dp).background(dividerColor))
           KpiMiniTile(
             title = "Remaining (kg)",
             value = SarimFormat.formatKg(snap.remainingKg),
@@ -271,9 +264,10 @@ fun OverviewTab(
             wave = emptyList(),
             accent = if (snap.remainingKg < 0.0) palette.red else palette.amber,
             valueColor = if (snap.remainingKg < 0.0) palette.red else null,
-            modifier = Modifier.weight(1f).fillMaxHeight(),
+            modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
             testTag = "kpi_remaining_tile",
           )
+          Box(Modifier.fillMaxHeight().width(1.dp).background(dividerColor))
           KpiMiniTile(
             title = "Net cash",
             value = SarimFormat.formatRs(netCash, privacyHidden = hideMoney),
@@ -281,59 +275,52 @@ fun OverviewTab(
             wave = netCashWave,
             accent = if (netCash < 0.0) palette.red else palette.green,
             valueColor = if (netCash < 0.0) palette.red else palette.emerald,
-            modifier = Modifier.weight(1f).fillMaxHeight(),
+            modifier = Modifier.weight(1f).padding(start = 6.dp),
             testTag = "kpi_ledger_tile",
           )
         }
-        Row(
-          modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        HorizontalDivider(color = dividerColor)
+        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
           KpiMiniTile(
             title = "Expenses",
             value = SarimFormat.formatRs(snap.expensesTotal, privacyHidden = hideMoney),
             subLine = "",
             wave = monthly.map { it.expenses },
             accent = palette.amber,
-            modifier = Modifier.weight(1f).fillMaxHeight(),
+            modifier = Modifier.weight(1f).padding(end = 6.dp),
             testTag = "kpi_expenses_tile",
           )
+          Box(Modifier.fillMaxHeight().width(1.dp).background(dividerColor))
           KpiMiniTile(
             title = "Owed to you",
             value = SarimFormat.formatRs(snap.owedToYou, privacyHidden = hideMoney),
             subLine = "${snap.unpaidSalesCount} unreceived",
             wave = emptyList(),
             accent = palette.amber,
-            modifier = Modifier.weight(1f).fillMaxHeight(),
+            modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
             testTag = "kpi_owed_tile",
           )
+          Box(Modifier.fillMaxHeight().width(1.dp).background(dividerColor))
           KpiMiniTile(
             title = "Stock",
             value = SarimFormat.formatRs(snap.totalStockValue, privacyHidden = hideMoney),
             subLine = "${snap.stockItemsCount} material${if (snap.stockItemsCount == 1) "" else "s"}${if (snap.outOfStockCount > 0) " · ${snap.outOfStockCount} out" else ""}",
             wave = emptyList(),
             accent = palette.purple,
-            modifier = Modifier.weight(1f).fillMaxHeight(),
+            modifier = Modifier.weight(1f).padding(start = 6.dp),
             testTag = "kpi_inventory_tile",
           )
         }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          Text(
-            "RIGHT NOW",
-            color = palette.textMuted,
-            fontFamily = IbmPlexMonoFontFamily,
-            fontSize = 9.5.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp,
-          )
-          SarimAtelierEquationStrip(
-            items = listOf(
-              Triple("Production", SarimFormat.formatKg(snap.todayProducedKg), palette.purple),
-              Triple("Sales", SarimFormat.formatRs(snap.todaySalesValue, false, hideMoney), palette.cyan),
-              Triple("In", SarimFormat.formatRs(snap.todayCashIn, false, hideMoney), palette.green),
-              Triple("Out", SarimFormat.formatRs(snap.todayCashOut, false, hideMoney), palette.red),
-            ),
-          )
+        HorizontalDivider(color = dividerColor)
+        Text("RIGHT NOW", color = palette.textMuted, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+          RightNowPill("Production", SarimFormat.formatKg(snap.todayProducedKg), palette.purple, Modifier.weight(1f))
+          Box(Modifier.fillMaxHeight().width(1.dp).background(dividerColor))
+          RightNowPill("Sales", SarimFormat.formatRs(snap.todaySalesValue, false, hideMoney), palette.cyan, Modifier.weight(1f))
+          Box(Modifier.fillMaxHeight().width(1.dp).background(dividerColor))
+          RightNowPill("In", SarimFormat.formatRs(snap.todayCashIn, false, hideMoney), palette.green, Modifier.weight(1f))
+          Box(Modifier.fillMaxHeight().width(1.dp).background(dividerColor))
+          RightNowPill("Out", SarimFormat.formatRs(snap.todayCashOut, false, hideMoney), palette.red, Modifier.weight(1f))
         }
       }
     }
@@ -353,16 +340,12 @@ fun OverviewTab(
             OverviewPanel.ACTIVITY -> SolarIcons.History
           }
           Surface(
-            shape = CircleShape,
-            color = if (active) palette.green.copy(alpha = 0.14f) else scheme.surfaceContainerLow,
-            border = BorderStroke(
-              1.dp,
-              if (active) palette.green.copy(alpha = 0.45f) else palette.border.copy(alpha = 0.45f),
-            ),
+            shape = RoundedCornerShape(50),
+            color = if (active) lerp(scheme.surfaceContainerHigh, palette.green, 0.22f) else scheme.surfaceContainer,
             modifier = Modifier
               .weight(1f)
               .minimumInteractiveComponentSize()
-              .clip(CircleShape)
+              .clip(RoundedCornerShape(50))
               .testTag("overview_panel_${panel.name.lowercase()}")
               .clickable { viewModel.setOverviewPanel(panel) },
           ) {
@@ -1191,12 +1174,11 @@ fun OverviewTab(
                   val gColor = if (group.severity == "ERROR") palette.red else palette.amber
                   val isLinkGroup = group.code == "col_unapplied" || group.code == "link_orphan"
                   Surface(
-                    shape = CircleShape,
-                    color = gColor.copy(alpha = 0.11f),
-                    border = BorderStroke(1.dp, gColor.copy(alpha = 0.36f)),
+                    shape = RoundedCornerShape(50),
+                    color = Color.Transparent,
                     modifier = Modifier
                       .defaultMinSize(minHeight = 48.dp)
-                      .clip(CircleShape)
+                      .clip(RoundedCornerShape(50))
                       .testTag("overview_check_chip_${group.code}")
                       .clickable {
                         if (isLinkGroup) {
@@ -1216,7 +1198,7 @@ fun OverviewTab(
                       },
                   ) {
                     Row(
-                      modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                      modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
                       verticalAlignment = Alignment.CenterVertically,
                       horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -1628,15 +1610,11 @@ private fun <T> OverviewLensStrip(
     options.forEachIndexed { idx, opt ->
       val active = opt == selected
       Surface(
-        shape = CircleShape,
-        color = if (active) accent.copy(alpha = 0.14f) else scheme.surfaceContainerLow,
-        border = BorderStroke(
-          1.dp,
-          if (active) accent.copy(alpha = 0.42f) else palette.border.copy(alpha = 0.42f),
-        ),
+        shape = RoundedCornerShape(50),
+        color = if (active) lerp(scheme.surfaceContainerHigh, accent, 0.22f) else scheme.surfaceContainerHigh,
         modifier = Modifier
           .minimumInteractiveComponentSize()
-          .clip(CircleShape)
+          .clip(RoundedCornerShape(50))
           .testTag("${testTagPrefix}_$idx")
           .clickable { onSelect(opt) },
       ) {
@@ -1645,7 +1623,7 @@ private fun <T> OverviewLensStrip(
           color = if (active) accent else palette.textMuted,
           fontSize = 11.5.sp,
           fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-          modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
           maxLines = 1,
         )
       }
@@ -1667,7 +1645,6 @@ private fun KpiWaveTile(
   onClick: (() -> Unit)? = null,
 ) {
   val palette = LocalSarimPalette.current
-  val scheme = MaterialTheme.colorScheme
   val deltaPct = if (wave.size >= 2 && abs(wave[wave.size - 2]) > 0.01) {
     val prev = wave[wave.size - 2]
     val curr = wave.last()
@@ -1675,89 +1652,80 @@ private fun KpiWaveTile(
   } else 0.0
 
   val source = remember { MutableInteractionSource() }
-  Surface(
-    shape = RoundedCornerShape(18.dp),
-    color = if (highlighted) accent.copy(alpha = 0.07f) else scheme.surfaceContainerLow.copy(alpha = 0.90f),
-    border = BorderStroke(
-      1.dp,
-      if (highlighted) accent.copy(alpha = 0.36f) else palette.border.copy(alpha = 0.45f),
-    ),
+  Column(
     modifier = modifier
+      .padding(vertical = 4.dp)
       .let { m -> if (testTag != null) m.testTag(testTag) else m }
       .let { m -> if (onClick != null) m.clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick) else m },
+    verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
-    Column(
-      modifier = Modifier.padding(11.dp),
-      verticalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-          if (icon != null) {
-            Icon(
-              imageVector = icon,
-              contentDescription = null,
-              tint = accent,
-              modifier = Modifier.size(14.dp),
-            )
-          } else {
-            Box(Modifier.width(3.dp).height(11.dp).clip(RoundedCornerShape(50)).background(accent))
-          }
-          Text(
-            title.uppercase(),
-            color = palette.textMuted,
-            fontFamily = IbmPlexMonoFontFamily,
-            fontSize = 9.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.5.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+      Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (icon != null) {
+          Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(14.dp),
           )
+        } else {
+          Box(Modifier.width(3.dp).height(11.dp).clip(RoundedCornerShape(50)).background(accent))
         }
-        if (deltaPct != 0.0) {
-          val up = deltaPct >= 0
-          val deltaColor = if (up) palette.green else palette.red
-          Surface(
-            shape = CircleShape,
-            color = deltaColor.copy(alpha = 0.14f),
-            border = BorderStroke(1.dp, deltaColor.copy(alpha = 0.32f)),
+        Text(title, color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
+      if (deltaPct != 0.0) {
+        val up = deltaPct >= 0
+        val deltaColor = if (up) palette.green else palette.red
+        Surface(
+          shape = RoundedCornerShape(50),
+          color = Color.Transparent,
+        ) {
+          Row(
+            modifier = Modifier.padding(start = 0.dp, end = 2.dp, top = 1.dp, bottom = 1.dp),
+            verticalAlignment = Alignment.CenterVertically,
           ) {
-            Row(
-              modifier = Modifier.padding(start = 2.dp, end = 6.dp, top = 1.dp, bottom = 1.dp),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Icon(
-                imageVector = if (up) SolarIcons.ArrowDropUp else SolarIcons.ArrowDropDown,
-                contentDescription = if (up) "Up" else "Down",
-                tint = deltaColor,
-                modifier = Modifier.size(13.dp),
-              )
-              Text(
-                "${abs(deltaPct).toInt()}%",
-                color = deltaColor,
-                fontFamily = IbmPlexMonoFontFamily,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
-              )
-            }
+            Icon(
+              imageVector = if (up) SolarIcons.ArrowDropUp else SolarIcons.ArrowDropDown,
+              contentDescription = if (up) "Up" else "Down",
+              tint = deltaColor,
+              modifier = Modifier.size(13.dp),
+            )
+            Text(
+              "${abs(deltaPct).toInt()}%",
+              color = deltaColor,
+              fontSize = 9.5.sp,
+              fontWeight = FontWeight.Bold,
+            )
           }
         }
-      }
-      Text(
-        value,
-        color = if (highlighted) accent else palette.textPrimary,
-        fontFamily = FrauncesFontFamily,
-        fontSize = 18.5.sp,
-        fontWeight = FontWeight.Bold,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-      if (wave.size >= 2) {
-        SparklineWave(wave, accent)
-      }
-      if (subLine.isNotBlank()) {
-        Text(subLine, color = palette.textMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
     }
+    Text(
+      value,
+      color = if (highlighted) accent else palette.textPrimary,
+      style = TabularNumberStyle.copy(fontSize = 16.5.sp, fontWeight = FontWeight.ExtraBold),
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+    if (wave.size >= 2) {
+      SparklineWave(wave, accent)
+    }
+    if (subLine.isNotBlank()) {
+      Text(subLine, color = palette.textMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+  }
+}
+
+@Composable
+private fun RightNowPill(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
+  val palette = LocalSarimPalette.current
+  Column(
+    modifier = modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(2.dp),
+  ) {
+    Text(label, color = palette.textMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(value, color = color, style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }
 
@@ -1776,56 +1744,47 @@ private fun KpiMiniTile(
   testTag: String? = null,
 ) {
   val palette = LocalSarimPalette.current
-  val scheme = MaterialTheme.colorScheme
   val deltaPct = if (wave.size >= 2 && abs(wave[wave.size - 2]) > 0.01) {
     val prev = wave[wave.size - 2]
     ((wave.last() - prev) / abs(prev)) * 100.0
   } else 0.0
-  Surface(
-    shape = RoundedCornerShape(16.dp),
-    color = scheme.surfaceContainerLow.copy(alpha = 0.88f),
-    border = BorderStroke(1.dp, palette.border.copy(alpha = 0.42f)),
-    modifier = modifier.let { m -> if (testTag != null) m.testTag(testTag) else m },
+  Column(
+    modifier = modifier
+      .padding(vertical = 4.dp)
+      .let { m -> if (testTag != null) m.testTag(testTag) else m },
+    verticalArrangement = Arrangement.spacedBy(2.dp),
   ) {
-    Column(
-      modifier = Modifier.padding(horizontal = 9.dp, vertical = 9.dp),
-      verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.width(3.dp).height(10.dp).clip(RoundedCornerShape(50)).background(accent))
-        Text(
-          title.uppercase(),
-          color = palette.textMuted,
-          fontFamily = IbmPlexMonoFontFamily,
-          fontSize = 8.5.sp,
-          fontWeight = FontWeight.SemiBold,
-          letterSpacing = 0.4.sp,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f, fill = false),
-        )
-        if (deltaPct != 0.0) {
-          val up = deltaPct >= 0
-          Text(
-            (if (up) "▲" else "▼") + abs(deltaPct).toInt() + "%",
-            color = if (up) palette.green else palette.red,
-            fontFamily = IbmPlexMonoFontFamily,
-            fontSize = 8.5.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-          )
-        }
-      }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+      Box(Modifier.width(3.dp).height(10.dp).clip(RoundedCornerShape(50)).background(accent))
       Text(
-        value,
-        color = valueColor ?: palette.textPrimary,
-        style = TabularNumberStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold),
+        title,
+        color = palette.textMuted,
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.SemiBold,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f, fill = false),
       )
-      if (subLine.isNotBlank()) {
-        Text(subLine, color = palette.textMuted, fontSize = 9.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 12.sp)
+      if (deltaPct != 0.0) {
+        val up = deltaPct >= 0
+        Text(
+          (if (up) "▲" else "▼") + abs(deltaPct).toInt() + "%",
+          color = if (up) palette.green else palette.red,
+          fontSize = 9.sp,
+          fontWeight = FontWeight.Bold,
+          maxLines = 1,
+        )
       }
+    }
+    Text(
+      value,
+      color = valueColor ?: palette.textPrimary,
+      style = TabularNumberStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.ExtraBold),
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+    if (subLine.isNotBlank()) {
+      Text(subLine, color = palette.textMuted, fontSize = 9.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 12.sp)
     }
   }
 }

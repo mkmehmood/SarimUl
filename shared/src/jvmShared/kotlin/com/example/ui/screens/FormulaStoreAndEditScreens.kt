@@ -1,9 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -88,11 +86,10 @@ fun FormulaStoreScreen(
             Row(
               modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .border(1.dp, toneColor.copy(alpha = 0.24f), RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(10.dp))
                 .clickable { viewModel.openStandalone(StandaloneScreen.FormulaEdit(formula.id)) }
                 .height(IntrinsicSize.Min)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(vertical = 4.dp),
             ) {
               Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(toneColor))
               Spacer(Modifier.width(10.dp))
@@ -220,8 +217,7 @@ private fun SmallFabRow(
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     Surface(
       shape = RoundedCornerShape(16.dp),
-      color = MaterialTheme.colorScheme.surfaceContainerLow,
-      border = BorderStroke(1.dp, color.copy(alpha = 0.42f)),
+      color = MaterialTheme.colorScheme.surfaceContainerHighest,
       modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
     ) {
       Text(label, color = palette.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))

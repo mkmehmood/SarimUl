@@ -2,7 +2,6 @@ package com.example.ui.tabs
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -223,9 +222,8 @@ fun FactoryTab(
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(lerp(MaterialTheme.colorScheme.surfaceContainerLow, previewAccent, if (selectedFormula != null) 0.08f else 0.03f))
-            .border(1.dp, previewAccent.copy(alpha = 0.34f), RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, previewAccent, if (selectedFormula != null) 0.08f else 0.03f))
             .height(IntrinsicSize.Min),
         ) {
           Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(previewAccent))
@@ -492,9 +490,8 @@ fun FactoryTab(
             Row(
               modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f))
-                .border(1.dp, palette.cyan.copy(alpha = 0.32f), RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f))
                 .height(IntrinsicSize.Min),
             ) {
               Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.cyan))

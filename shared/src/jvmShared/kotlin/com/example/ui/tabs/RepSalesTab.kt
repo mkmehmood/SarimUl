@@ -1,7 +1,6 @@
 package com.example.ui.tabs
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -510,9 +509,8 @@ fun RepSalesTab(
             Row(
               modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(lerp(MaterialTheme.colorScheme.surfaceContainerLow, palette.cyan, 0.08f))
-                .border(1.dp, palette.cyan.copy(alpha = 0.34f), RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(10.dp))
+                .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.cyan, 0.08f))
                 .height(IntrinsicSize.Min),
             ) {
               Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.cyan))

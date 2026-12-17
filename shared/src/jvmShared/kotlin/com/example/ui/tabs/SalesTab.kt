@@ -1,10 +1,8 @@
 package com.example.ui.tabs
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -337,12 +335,11 @@ fun SalesTab(
           repOptions.forEach { rep ->
             val sel = rep.equals(selectedRep, ignoreCase = true)
             val chipSource = remember { MutableInteractionSource() }
-            val (scale, corner) = rememberExpressivePress(chipSource, restCorner = 24.dp, pressedCorner = 10.dp)
+            val (scale, corner) = rememberExpressivePress(chipSource, restCorner = 12.dp, pressedCorner = 8.dp)
             val chipShape = RoundedCornerShape(corner)
             Surface(
               shape = chipShape,
-              color = if (sel) palette.green.copy(alpha = 0.14f) else scheme.surfaceContainerLow,
-              border = BorderStroke(1.dp, if (sel) palette.green.copy(alpha = 0.45f) else palette.border.copy(alpha = 0.45f)),
+              color = if (sel) lerp(scheme.surfaceContainerHigh, palette.green, 0.22f) else scheme.surfaceContainerHigh,
               modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .graphicsLayer { scaleX = scale; scaleY = scale }
@@ -367,9 +364,8 @@ fun SalesTab(
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .clip(RoundedCornerShape(16.dp))
-              .background(lerp(MaterialTheme.colorScheme.surfaceContainerLow, palette.cyan, 0.08f))
-              .border(1.dp, palette.cyan.copy(alpha = 0.34f), RoundedCornerShape(16.dp))
+              .clip(RoundedCornerShape(10.dp))
+              .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.cyan, 0.08f))
               .height(IntrinsicSize.Min),
           ) {
             Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.cyan))
@@ -431,9 +427,8 @@ fun SalesTab(
             Row(
               modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(lerp(MaterialTheme.colorScheme.surfaceContainerLow, palette.amber, 0.08f))
-                .border(1.dp, palette.amber.copy(alpha = 0.34f), RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(10.dp))
+                .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.amber, 0.08f))
                 .height(IntrinsicSize.Min),
             ) {
               Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.amber))
@@ -505,9 +500,8 @@ fun SalesTab(
             Row(
               modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(lerp(MaterialTheme.colorScheme.surfaceContainerLow, palette.emerald, 0.08f))
-                .border(1.dp, palette.emerald.copy(alpha = 0.34f), RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(10.dp))
+                .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.emerald, 0.08f))
                 .height(IntrinsicSize.Min),
             ) {
               Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.emerald))
@@ -534,15 +528,14 @@ fun SalesTab(
               StockTone.OK -> palette.green
             }
             val stockSource = remember { MutableInteractionSource() }
-            val (stockScale, stockCorner) = rememberExpressivePress(stockSource, restCorner = 16.dp, pressedCorner = 10.dp, pressedScale = 0.99f)
+            val (stockScale, stockCorner) = rememberExpressivePress(stockSource, restCorner = 10.dp, pressedCorner = 8.dp, pressedScale = 0.99f)
             val stockShape = RoundedCornerShape(stockCorner)
             Row(
               modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer { scaleX = stockScale; scaleY = stockScale }
                 .clip(stockShape)
-                .background(lerp(MaterialTheme.colorScheme.surfaceContainerLow, stockTone, 0.10f))
-                .border(1.dp, stockTone.copy(alpha = 0.36f), stockShape)
+                .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, stockTone, 0.10f))
                 .height(IntrinsicSize.Min)
                 .clickable(interactionSource = stockSource, indication = LocalIndication.current) { showStockDetails = !showStockDetails },
             ) {

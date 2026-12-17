@@ -52,31 +52,31 @@ val FrauncesFontFamily: FontFamily get() = SarimFonts.fraunces
 val IbmPlexMonoFontFamily: FontFamily get() = SarimFonts.ibmPlexMono
 
 val TabularNumberStyle: TextStyle get() = TextStyle(
-  fontFamily = IbmPlexMonoFontFamily,
+  fontFamily = ManropeFontFamily,
   fontFeatureSettings = "tnum",
 )
 
 val SarimTypography: Typography get() = Typography(
   displayLarge = TextStyle(
-    fontFamily = FrauncesFontFamily,
+    fontFamily = PlayfairDisplayFontFamily,
     fontWeight = FontWeight.Bold,
     fontSize = 34.sp,
     lineHeight = 40.sp,
   ),
   displayMedium = TextStyle(
-    fontFamily = FrauncesFontFamily,
+    fontFamily = PlayfairDisplayFontFamily,
     fontWeight = FontWeight.Bold,
     fontSize = 26.sp,
     lineHeight = 32.sp,
   ),
   displaySmall = TextStyle(
-    fontFamily = FrauncesFontFamily,
+    fontFamily = PlayfairDisplayFontFamily,
     fontWeight = FontWeight.SemiBold,
     fontSize = 22.sp,
     lineHeight = 28.sp,
   ),
   headlineLarge = TextStyle(
-    fontFamily = FrauncesFontFamily,
+    fontFamily = PlusJakartaFontFamily,
     fontWeight = FontWeight.Bold,
     fontSize = 24.sp,
     lineHeight = 30.sp,
@@ -89,13 +89,13 @@ val SarimTypography: Typography get() = Typography(
     letterSpacing = 1.2.sp,
   ),
   headlineSmall = TextStyle(
-    fontFamily = FrauncesFontFamily,
+    fontFamily = PlusJakartaFontFamily,
     fontWeight = FontWeight.Bold,
     fontSize = 19.sp,
     lineHeight = 24.sp,
   ),
   titleLarge = TextStyle(
-    fontFamily = FrauncesFontFamily,
+    fontFamily = PlusJakartaFontFamily,
     fontWeight = FontWeight.Bold,
     fontSize = 18.sp,
     lineHeight = 24.sp,

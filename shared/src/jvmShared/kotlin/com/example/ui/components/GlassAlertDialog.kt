@@ -248,7 +248,6 @@ fun SarimGlassDialogShell(
           Text(
             text = title.trim(),
             color = palette.textPrimary,
-            fontFamily = com.example.ui.theme.FrauncesFontFamily,
             fontSize = 20.sp,
             lineHeight = 25.sp,
             fontWeight = FontWeight.Bold,

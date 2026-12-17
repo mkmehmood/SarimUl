@@ -93,60 +93,52 @@ fun SarimRecordTable(
 ) {
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
-  Surface(
-    modifier = modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(18.dp),
-    color = scheme.surfaceContainerLow,
-    border = androidx.compose.foundation.BorderStroke(1.dp, palette.border.copy(alpha = 0.45f)),
-  ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-      if (rows.isEmpty()) {
-        Box(modifier = Modifier.padding(10.dp)) {
-          SarimEmptyState(emptyTitle, emptyHint, icon = emptyIcon, accent = emptyAccent)
-        }
-      } else {
-        val scroll = rememberScrollState()
-        Column(
-          modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = maxListHeight)
-            .verticalScroll(scroll)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        ) {
-          rows.forEachIndexed { index, row ->
-            if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border.copy(alpha = 0.35f)))
-            RecordRowView(row)
-          }
+  Column(modifier = modifier.fillMaxWidth()) {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(scheme.outlineVariant.copy(alpha = 0.4f)))
+    if (rows.isEmpty()) {
+      SarimEmptyState(emptyTitle, emptyHint, icon = emptyIcon, accent = emptyAccent)
+    } else {
+      val scroll = rememberScrollState()
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(max = maxListHeight)
+          .verticalScroll(scroll)
+          .padding(vertical = 2.dp),
+      ) {
+        rows.forEachIndexed { index, row ->
+          if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(scheme.outlineVariant.copy(alpha = 0.35f)))
+          RecordRowView(row)
         }
       }
-      if (stats.isNotEmpty()) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border.copy(alpha = 0.45f)))
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .background(scheme.surfaceContainerHigh.copy(alpha = 0.55f))
-            .height(IntrinsicSize.Min)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        ) {
-          stats.forEachIndexed { index, stat ->
-            if (index > 0) {
-              Box(Modifier.fillMaxHeight().width(1.dp).background(palette.border.copy(alpha = 0.45f)))
-            }
-            Column(
-              modifier = Modifier
-                .weight(1f)
-                .padding(start = if (index > 0) 10.dp else 2.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
-              verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-              Text(stat.label.uppercase(), color = palette.textMuted, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-              Text(
-                stat.value,
-                color = stat.color ?: palette.textPrimary,
-                style = TabularNumberStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Bold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
+    }
+    if (stats.isNotEmpty()) {
+      Box(Modifier.fillMaxWidth().height(1.dp).background(scheme.outlineVariant.copy(alpha = 0.45f)))
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .background(scheme.surfaceContainerHigh.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+          .height(IntrinsicSize.Min)
+          .padding(horizontal = 8.dp, vertical = 8.dp),
+      ) {
+        stats.forEachIndexed { index, stat ->
+          if (index > 0) {
+            Box(Modifier.fillMaxHeight().width(1.dp).background(scheme.outlineVariant.copy(alpha = 0.45f)))
+          }
+          Column(
+            modifier = Modifier
+              .weight(1f)
+              .padding(start = if (index > 0) 10.dp else 2.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+          ) {
+            Text(stat.label, color = palette.textMuted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+              stat.value,
+              color = stat.color ?: palette.textPrimary,
+              style = TabularNumberStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
           }
         }
       }
@@ -180,7 +172,9 @@ private fun RecordRowView(row: RecordRow) {
           modifier = Modifier.weight(1f, fill = false),
         )
         row.flag?.let { flag ->
-          SarimChip(flag, palette.red)
+          Surface(shape = RoundedCornerShape(50), color = palette.red.copy(alpha = 0.16f)) {
+            Text(flag, color = palette.red, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+          }
         }
       }
       if (row.details.isNotEmpty()) {

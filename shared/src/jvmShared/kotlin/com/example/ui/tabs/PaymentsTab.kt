@@ -27,8 +27,6 @@ import com.example.data.model.StandaloneScreen
 import com.example.data.model.TimePeriod
 import com.example.data.repository.SarimLinkEngine
 import com.example.ui.components.*
-import com.example.ui.theme.FrauncesFontFamily
-import com.example.ui.theme.IbmPlexMonoFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.util.AppDialogRequest
@@ -640,20 +638,14 @@ fun PaymentsTab(
         val salesTabCash = windowedCash.salesCash + windowedCash.collectionsCash - windowedCash.moneyOutCash
         val windowedOperatingExpenses = windowedCash.expensesCash + windowedCash.factoryAdditionalCost
 
-        SarimAtelierHeroSurface(accent = cashTone, contentPadding = 16.dp) {
+        SarimCard(tonalAccent = palette.green) {
           SarimSectionHeader("Economic Health Dashboard", icon = SolarIcons.Analytics, accent = palette.green, uppercase = true)
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Text(
-              SarimFormat.formatRs(cashInHand),
-              color = cashTone,
-              fontFamily = FrauncesFontFamily,
-              fontSize = 28.sp,
-              fontWeight = FontWeight.Bold,
-            )
+            Text(SarimFormat.formatRs(cashInHand), color = cashTone, style = TabularNumberStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold))
             SarimChip("Op Flow ${SarimFormat.formatRs(operatingCashFlow)}", palette.green)
           }
 
@@ -1139,13 +1131,6 @@ private fun HealthLine(label: String, value: String, valueColor: androidx.compos
 @Composable
 private fun HealthSection(title: String, color: androidx.compose.ui.graphics.Color) {
   Spacer(Modifier.height(4.dp))
-  Text(
-    title,
-    color = color,
-    fontFamily = IbmPlexMonoFontFamily,
-    fontSize = 10.5.sp,
-    fontWeight = FontWeight.Bold,
-    letterSpacing = 0.8.sp,
-  )
+  Text(title, color = color, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
   HorizontalDivider(color = color.copy(alpha = 0.25f))
 }

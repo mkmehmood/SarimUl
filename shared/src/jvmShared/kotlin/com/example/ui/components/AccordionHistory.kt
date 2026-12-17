@@ -37,14 +37,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.graphics.compositeOver
-import com.example.ui.theme.FrauncesFontFamily
-import com.example.ui.theme.IbmPlexMonoFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.SarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.contrastInkOn
-import com.example.ui.theme.readableOn
 import com.example.util.SarimFormat
 
 /**
@@ -225,7 +221,7 @@ fun Modifier.historyToneBackground(
   }
 }
 
-/** Atelier status badge pill with hairline border and monospace text. */
+/** Web `.badge.status-badge`: expressive tinted pill. */
 @Composable
 fun HistoryStatusBadge(
   text: String,
@@ -234,16 +230,13 @@ fun HistoryStatusBadge(
   leadingIcon: ImageVector? = null,
 ) {
   val scheme = MaterialTheme.colorScheme
-  val bg = color.copy(alpha = 0.14f)
-  val fg = color.readableOn(bg.compositeOver(scheme.surface))
   Surface(
     modifier = modifier,
-    shape = CircleShape,
-    color = bg,
-    border = BorderStroke(1.dp, color.copy(alpha = 0.36f)),
+    shape = RoundedCornerShape(50),
+    color = Color.Transparent,
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+      modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
       horizontalArrangement = Arrangement.spacedBy(4.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -251,14 +244,13 @@ fun HistoryStatusBadge(
         Icon(
           imageVector = leadingIcon,
           contentDescription = null,
-          tint = fg,
+          tint = color,
           modifier = Modifier.size(11.dp),
         )
       }
       Text(
         text = text.uppercase(),
-        color = fg,
-        fontFamily = IbmPlexMonoFontFamily,
+        color = color,
         fontSize = 9.5.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 0.4.sp,
@@ -354,7 +346,7 @@ private fun HistoryChevron(open: Boolean, modifier: Modifier = Modifier) {
   }
 }
 
-/** Atelier collapsible section with 18dp corners and 1.dp hairline border. */
+/** Web `.hc-more` panel: a titled collapsible tonal block used inside cards and sheets. */
 @Composable
 fun SarimCollapsibleDropdownSection(
   title: String,
@@ -368,24 +360,22 @@ fun SarimCollapsibleDropdownSection(
   val scheme = MaterialTheme.colorScheme
   var expanded by remember(title) { mutableStateOf(initiallyExpanded) }
   val bgColor by animateColorAsState(
-    targetValue = if (expanded) lerp(scheme.surfaceContainerLow, accentColor, 0.08f) else scheme.surfaceContainerLow,
+    targetValue = if (expanded) lerp(scheme.surfaceContainerHigh, accentColor, 0.12f) else scheme.surfaceContainerHigh,
     label = "collapsibleBg",
   )
-  val borderColor = if (expanded) accentColor.copy(alpha = 0.42f) else palette.border.copy(alpha = 0.45f)
   val source = remember { MutableInteractionSource() }
-  val (pressScale, corner) = rememberExpressivePress(source, restCorner = 18.dp, pressedCorner = 12.dp, pressedScale = 0.985f)
+  val (pressScale, corner) = rememberExpressivePress(source, restCorner = 12.dp, pressedCorner = 8.dp, pressedScale = 0.985f)
   val shape = RoundedCornerShape(corner)
   Surface(
     shape = shape,
     color = bgColor,
-    border = BorderStroke(1.dp, borderColor),
     modifier = modifier
       .fillMaxWidth()
       .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
       .clip(shape)
       .clickable(interactionSource = source, indication = LocalIndication.current) { expanded = !expanded },
   ) {
-    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
       Row(
         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 28.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -395,14 +385,14 @@ fun SarimCollapsibleDropdownSection(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           modifier = Modifier.weight(1f),
         ) {
-          Text(title, color = if (expanded) palette.textPrimary else accentColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+          Text(title, color = if (expanded) palette.textPrimary else accentColor, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
           if (countText.isNotBlank()) HistoryStatusBadge(countText, accentColor)
         }
         HistoryChevron(open = expanded)
       }
       AnimatedVisibility(visible = expanded) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          HorizontalDivider(color = palette.border.copy(alpha = 0.4f))
+          HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.45f))
           content()
         }
       }
@@ -443,7 +433,7 @@ private fun <T> buildLedger(records: List<HistoryRecordDisplay<T>>): List<YearGr
 
 private fun entriesWord(n: Int) = if (n == 1) "1 entry" else "$n entries"
 
-/** Atelier group header: Fraunces period name, monospace entry pill badge, summary line, expressive chevron. */
+/** Web `.cm-month-head`: name, entry pill badge, optional sums line, expressive chevron. */
 @Composable
 private fun LedgerGroupHeader(name: String, count: String, sum: String, open: Boolean, onToggle: () -> Unit) {
   val palette = LocalSarimPalette.current
@@ -452,14 +442,12 @@ private fun LedgerGroupHeader(name: String, count: String, sum: String, open: Bo
     targetValue = if (open) lerp(scheme.surfaceContainerHigh, palette.green, 0.10f) else scheme.surfaceContainerLow,
     label = "ledgerGroupBg",
   )
-  val borderTint = if (open) palette.green.copy(alpha = 0.36f) else palette.border.copy(alpha = 0.45f)
   val source = remember { MutableInteractionSource() }
-  val (scale, corner) = rememberExpressivePress(source, restCorner = 18.dp, pressedCorner = 12.dp, pressedScale = 0.985f)
+  val (scale, corner) = rememberExpressivePress(source, restCorner = 12.dp, pressedCorner = 8.dp, pressedScale = 0.985f)
   val shape = RoundedCornerShape(corner)
   Surface(
     shape = shape,
     color = headerBg,
-    border = BorderStroke(1.dp, borderTint),
     modifier = Modifier
       .fillMaxWidth()
       .defaultMinSize(minHeight = 52.dp)
@@ -470,17 +458,17 @@ private fun LedgerGroupHeader(name: String, count: String, sum: String, open: Bo
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 14.dp, vertical = 10.dp),
+        .padding(horizontal = 12.dp, vertical = 8.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text(name, color = palette.textPrimary, fontFamily = FrauncesFontFamily, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+          Text(name, color = palette.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
           HistoryStatusBadge(count, if (open) palette.green else palette.textMuted)
         }
         if (sum.isNotBlank()) {
-          Text(sum, color = palette.textMuted, fontFamily = IbmPlexMonoFontFamily, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+          Text(sum, color = palette.textMuted, fontSize = 11.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
       }
       HistoryChevron(open = open)
@@ -586,7 +574,7 @@ fun <T> AccordionHistoryList(
                   val firstEpoch = d.items.first().dateEpoch
                   val scheme = MaterialTheme.colorScheme
                   val daySource = remember { MutableInteractionSource() }
-                  val (dayScale, dayCorner) = rememberExpressivePress(daySource, restCorner = 18.dp, pressedCorner = 12.dp, pressedScale = 0.985f)
+                  val (dayScale, dayCorner) = rememberExpressivePress(daySource, restCorner = 12.dp, pressedCorner = 8.dp, pressedScale = 0.985f)
                   val daySurfaceColor by animateColorAsState(
                     if (dOpen) scheme.surfaceContainer else scheme.surfaceContainerLow,
                     label = "daySurface",
@@ -595,7 +583,6 @@ fun <T> AccordionHistoryList(
                   Surface(
                     shape = RoundedCornerShape(dayCorner),
                     color = daySurfaceColor,
-                    border = BorderStroke(1.dp, if (isToday) palette.green.copy(alpha = 0.40f) else palette.border.copy(alpha = 0.45f)),
                     modifier = Modifier.graphicsLayer { scaleX = dayScale; scaleY = dayScale },
                   ) {
                     Column {
@@ -604,15 +591,14 @@ fun <T> AccordionHistoryList(
                           .fillMaxWidth()
                           .defaultMinSize(minHeight = 52.dp)
                           .clickable(interactionSource = daySource, indication = LocalIndication.current) { openState[dKey] = !dOpen }
-                          .padding(horizontal = 12.dp, vertical = 10.dp),
+                          .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                       ) {
                         Surface(
                           shape = RoundedCornerShape(12.dp),
-                          color = if (isToday) lerp(scheme.surfaceContainerHighest, palette.green, 0.20f) else scheme.surfaceContainerHigh,
-                          border = BorderStroke(1.dp, if (isToday) palette.green.copy(alpha = 0.42f) else palette.border.copy(alpha = 0.35f)),
-                          modifier = Modifier.width(44.dp).defaultMinSize(minHeight = 44.dp),
+                          color = if (isToday) lerp(scheme.surfaceContainerHighest, palette.green, 0.24f) else scheme.surfaceContainerHighest,
+                          modifier = Modifier.width(42.dp).defaultMinSize(minHeight = 44.dp),
                         ) {
                           Column(
                             modifier = Modifier.padding(vertical = 4.dp),
@@ -622,7 +608,7 @@ fun <T> AccordionHistoryList(
                             Text(
                               if (d.key == UNDATED) "--" else SarimFormat.formatDayNumber(firstEpoch),
                               color = if (isToday) palette.green else palette.textPrimary,
-                              style = TabularNumberStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                              style = TabularNumberStyle.copy(fontSize = 16.5.sp, fontWeight = FontWeight.ExtraBold),
                             )
                             if (d.key != UNDATED) {
                               Text(
@@ -638,7 +624,7 @@ fun <T> AccordionHistoryList(
                           Text(entriesWord(d.items.size), color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                           val sum = daySummary(d.items)
                           if (sum.isNotBlank()) {
-                            Text(sum, color = palette.textMuted, fontFamily = IbmPlexMonoFontFamily, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(sum, color = palette.textMuted, fontSize = 11.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                           }
                         }
                         if (!expandAll) HistoryChevron(open = dOpen)
@@ -866,7 +852,7 @@ fun SarimRecordBottomSheet(
           Icon(sheetToneIcon(resolved), contentDescription = null, tint = toneColor, modifier = Modifier.size(20.dp))
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-          Text(title, color = palette.textPrimary, fontFamily = FrauncesFontFamily, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+          Text(title, color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
           if (subtitle.isNotBlank()) {
             Text(subtitle, color = palette.textMuted, fontSize = 12.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
           }
@@ -874,9 +860,7 @@ fun SarimRecordBottomSheet(
         Text(
           amountText,
           color = amountColor,
-          fontFamily = FrauncesFontFamily,
-          fontSize = 22.sp,
-          fontWeight = FontWeight.Bold,
+          style = TabularNumberStyle.copy(fontSize = 22.sp, fontWeight = FontWeight.ExtraBold),
           maxLines = 1,
         )
       }
@@ -902,16 +886,15 @@ fun SarimRecordBottomSheet(
         metrics.chunked(2).forEach { pair ->
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             pair.forEach { (label, value) ->
-              Surface(
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(14.dp),
-                color = scheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, palette.border.copy(alpha = 0.42f)),
+              Column(
+                modifier = Modifier
+                  .weight(1f)
+                  .clip(RoundedCornerShape(12.dp))
+                  .background(palette.surfaceElevated)
+                  .padding(horizontal = 11.dp, vertical = 8.dp),
               ) {
-                Column(modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp)) {
-                  Text(label, color = palette.textMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                  Text(value, color = palette.textPrimary, style = TabularNumberStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
+                Text(label, color = palette.textMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(value, color = palette.textPrimary, style = TabularNumberStyle.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
               }
             }
           }
