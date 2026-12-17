@@ -45,14 +45,6 @@ enum class ZakatHawlCalendar(
   SOLAR("Solar / Fiscal (2.577%)", "Solar 2.577%", 2.577),
 }
 
-enum class ZakatStockValuation(
-  val label: String,
-  val shortLabel: String,
-) {
-  SELLING_PRICE("Market Sale Price", "Sale Price"),
-  COST_PRICE("Cost Price", "Cost Price"),
-}
-
 enum class ZakatCustomCategory(
   val label: String,
   val isLiability: Boolean,
@@ -83,49 +75,41 @@ data class ZakatConfig(
   val goldRate: Double = 0.0,
   val customNisabAmount: Double = 0.0,
   val hawlCalendar: ZakatHawlCalendar = ZakatHawlCalendar.LUNAR,
-  val stockValuation: ZakatStockValuation = ZakatStockValuation.SELLING_PRICE,
   val ownershipSharePercent: Double = 100.0,
   val includeCashAndBank: Boolean = true,
-  val includeFinishedStock: Boolean = true,
-  val includeFormulaUnits: Boolean = true,
-  val includeRawMaterials: Boolean = true,
-  val includeDirectReceivables: Boolean = true,
-  val includeRepReceivables: Boolean = true,
-  val includeEntityReceivables: Boolean = true,
-  val includeSupplierPayables: Boolean = true,
-  val includeEntityPayables: Boolean = true,
-  val includeCommissionPayables: Boolean = true,
+  val includeInventory: Boolean = true,
+  val includeReceivables: Boolean = true,
+  val includePayables: Boolean = true,
   val doubtfulDebtDeduction: Double = 0.0,
   val zakatAlreadyPaid: Double = 0.0,
   val customItems: List<ZakatCustomItem> = emptyList(),
   val updatedAt: Long = 0L,
 )
 
-data class ZakatStoreValuationLine(
-  val storeKey: String,
-  val storeName: String,
-  val remainingKg: Double,
-  val ratePerKg: Double,
-  val totalValue: Double,
-  val usedCostFallback: Boolean,
-)
-
 data class ZakatAppBreakdown(
   val rawCashAndBankNet: Double,
+  val usedOperationalCashFormula: Boolean,
+  val productionTotalValue: Double,
+  val soldViaSalesTabValue: Double,
+  val productionReturnedValue: Double,
+  val factoryProductionNet: Double,
+  val salesAndRepCashNet: Double,
+  val paymentsAndExpensesNet: Double,
   val cashChannelBalance: Double,
   val bankChannelBalance: Double,
   val otherChannelBalance: Double,
   val cashAndBankAsset: Double,
-  val finishedStockTotal: Double,
-  val storeLines: List<ZakatStoreValuationLine>,
   val formulaUnitsTotal: Double,
   val rawMaterialsTotal: Double,
+  val factoryInventoryTotal: Double,
   val directReceivablesTotal: Double,
   val repReceivablesTotal: Double,
   val entityReceivablesTotal: Double,
+  val totalReceivables: Double,
   val supplierPayablesTotal: Double,
   val entityPayablesTotal: Double,
   val commissionPayablesTotal: Double,
+  val totalPayables: Double,
   val includedAppAssetsFull: Double,
   val includedAppLiabilitiesFull: Double,
   val netBusinessWealthFull: Double,
@@ -172,18 +156,11 @@ object SarimZakatCodec {
       "goldRate" to c.goldRate,
       "customNisabAmount" to c.customNisabAmount,
       "hawlCalendar" to c.hawlCalendar.name,
-      "stockValuation" to c.stockValuation.name,
       "ownershipSharePercent" to c.ownershipSharePercent,
       "includeCashAndBank" to c.includeCashAndBank,
-      "includeFinishedStock" to c.includeFinishedStock,
-      "includeFormulaUnits" to c.includeFormulaUnits,
-      "includeRawMaterials" to c.includeRawMaterials,
-      "includeDirectReceivables" to c.includeDirectReceivables,
-      "includeRepReceivables" to c.includeRepReceivables,
-      "includeEntityReceivables" to c.includeEntityReceivables,
-      "includeSupplierPayables" to c.includeSupplierPayables,
-      "includeEntityPayables" to c.includeEntityPayables,
-      "includeCommissionPayables" to c.includeCommissionPayables,
+      "includeInventory" to c.includeInventory,
+      "includeReceivables" to c.includeReceivables,
+      "includePayables" to c.includePayables,
       "doubtfulDebtDeduction" to c.doubtfulDebtDeduction,
       "zakatAlreadyPaid" to c.zakatAlreadyPaid,
       "updatedAt" to c.updatedAt,
@@ -242,6 +219,34 @@ object SarimZakatCodec {
       )
     }
 
+    val legacyInventory = if (obj.containsKey("includeRawMaterials") || obj.containsKey("includeFormulaUnits")) {
+      bool("includeRawMaterials", true) || bool("includeFormulaUnits", true)
+    } else {
+      true
+    }
+    val legacyReceivables = if (
+      obj.containsKey("includeDirectReceivables") ||
+      obj.containsKey("includeRepReceivables") ||
+      obj.containsKey("includeEntityReceivables")
+    ) {
+      bool("includeDirectReceivables", true) ||
+        bool("includeRepReceivables", true) ||
+        bool("includeEntityReceivables", true)
+    } else {
+      true
+    }
+    val legacyPayables = if (
+      obj.containsKey("includeSupplierPayables") ||
+      obj.containsKey("includeEntityPayables") ||
+      obj.containsKey("includeCommissionPayables")
+    ) {
+      bool("includeSupplierPayables", true) ||
+        bool("includeEntityPayables", true) ||
+        bool("includeCommissionPayables", true)
+    } else {
+      true
+    }
+
     return ZakatConfig(
       nisabStandard = enumVal("nisabStandard", ZakatNisabStandard.entries.toTypedArray(), ZakatNisabStandard.SILVER),
       priceUnit = enumVal("priceUnit", ZakatPriceUnit.entries.toTypedArray(), ZakatPriceUnit.PER_TOLA),
@@ -249,18 +254,11 @@ object SarimZakatCodec {
       goldRate = dbl("goldRate", 0.0).coerceAtLeast(0.0),
       customNisabAmount = dbl("customNisabAmount", 0.0).coerceAtLeast(0.0),
       hawlCalendar = enumVal("hawlCalendar", ZakatHawlCalendar.entries.toTypedArray(), ZakatHawlCalendar.LUNAR),
-      stockValuation = enumVal("stockValuation", ZakatStockValuation.entries.toTypedArray(), ZakatStockValuation.SELLING_PRICE),
       ownershipSharePercent = dbl("ownershipSharePercent", 100.0).coerceIn(0.0, 100.0),
       includeCashAndBank = bool("includeCashAndBank", true),
-      includeFinishedStock = bool("includeFinishedStock", true),
-      includeFormulaUnits = bool("includeFormulaUnits", true),
-      includeRawMaterials = bool("includeRawMaterials", true),
-      includeDirectReceivables = bool("includeDirectReceivables", true),
-      includeRepReceivables = bool("includeRepReceivables", true),
-      includeEntityReceivables = bool("includeEntityReceivables", true),
-      includeSupplierPayables = bool("includeSupplierPayables", true),
-      includeEntityPayables = bool("includeEntityPayables", true),
-      includeCommissionPayables = bool("includeCommissionPayables", true),
+      includeInventory = bool("includeInventory", legacyInventory),
+      includeReceivables = bool("includeReceivables", legacyReceivables),
+      includePayables = bool("includePayables", legacyPayables),
       doubtfulDebtDeduction = dbl("doubtfulDebtDeduction", 0.0).coerceAtLeast(0.0),
       zakatAlreadyPaid = dbl("zakatAlreadyPaid", 0.0).coerceAtLeast(0.0),
       customItems = items,
@@ -273,13 +271,24 @@ object SarimZakatEngine {
   /**
    * Computes a complete Hanafi Sharia Zakat assessment combining live business data with
    * user-configured Nisab/Hawl parameters and custom personal/external additions or debts.
+   *
+   * Some production from the Production tab is sold via the Sales tab (direct, rep-linked, or
+   * sales representatives), while remaining unsold production is assumed sold at factory level
+   * (`productionStockNet = productionValue - soldStockValue + returnedStockValue`) directly into
+   * Business Cash in Hand—matching Overview net profit and PaymentsTab Economic Health Dashboard,
+   * without double-counting store stock.
    */
   fun compute(
     snapshot: BusinessSnapshot?,
-    stores: List<StoreEntity>,
-    dailyLedger: List<DailyLedgerEntity>,
-    settlements: List<CalculatorSettlementEntity>,
-    config: ZakatConfig,
+    stores: List<StoreEntity> = emptyList(),
+    dailyLedger: List<DailyLedgerEntity> = emptyList(),
+    settlements: List<CalculatorSettlementEntity> = emptyList(),
+    config: ZakatConfig = ZakatConfig(),
+    sales: List<com.example.data.local.SaleTransactionEntity> = emptyList(),
+    payments: List<com.example.data.local.PaymentTransactionEntity> = emptyList(),
+    factoryBatches: List<com.example.data.local.FactoryBatchEntity> = emptyList(),
+    productionEntries: List<com.example.data.local.ProductionEntryEntity> = emptyList(),
+    expenses: List<com.example.data.local.ExpenseRecordEntity> = emptyList(),
   ): ZakatSummary {
     val activeLedger = dailyLedger.filter { !it.isDeleted }.sortedBy { it.dateEpoch }
     val channelBalances = linkedMapOf<String, Double>()
@@ -312,55 +321,84 @@ object SarimZakatEngine {
       }
     }
 
-    val rawCashNet = snapshot?.cashInHandBalance ?: (cashBal + bankBal + otherBal)
+    val hasOperationalLedgers =
+      sales.isNotEmpty() ||
+        productionEntries.isNotEmpty() ||
+        payments.isNotEmpty() ||
+        factoryBatches.isNotEmpty() ||
+        expenses.isNotEmpty()
+
+    val rawCashNet: Double
+    val productionTotalValue: Double
+    val soldViaSalesTabValue: Double
+    val productionReturnedValue: Double
+    val factoryProductionNet: Double
+    val salesAndRepCashNet: Double
+    val paymentsAndExpensesNet: Double
+    if (hasOperationalLedgers) {
+      val cashBreakdown = SarimLinkEngine.computeCashInHandBreakdown(
+        sales = sales,
+        settlements = settlements,
+        payments = payments,
+        factoryBatches = factoryBatches,
+        cutoffEpoch = 0L,
+        endEpoch = Long.MAX_VALUE,
+        productions = productionEntries,
+        expenses = expenses,
+      )
+      rawCashNet = cashBreakdown.netCash
+      productionTotalValue = cashBreakdown.productionValue
+      soldViaSalesTabValue = cashBreakdown.soldStockValue
+      productionReturnedValue = cashBreakdown.returnedStockValue
+      factoryProductionNet = cashBreakdown.productionStockNet
+      salesAndRepCashNet =
+        cashBreakdown.salesCash + cashBreakdown.collectionsCash - cashBreakdown.moneyOutCash + cashBreakdown.calcCash
+      paymentsAndExpensesNet =
+        cashBreakdown.paymentInCash - cashBreakdown.paymentOutCash - cashBreakdown.expensesCash - cashBreakdown.factoryAdditionalCost
+    } else {
+      rawCashNet = snapshot?.cashInHandBalance ?: (cashBal + bankBal + otherBal)
+      productionTotalValue = 0.0
+      soldViaSalesTabValue = 0.0
+      productionReturnedValue = 0.0
+      factoryProductionNet = 0.0
+      salesAndRepCashNet = 0.0
+      paymentsAndExpensesNet = 0.0
+    }
     val cashAndBankAsset = max(0.0, rawCashNet)
 
-    val storeLines = stores.filter { !it.isDeleted }.mapNotNull { store ->
-      val metrics = snapshot?.storeMetrics?.get(store.storeKey)
-      val remKg = (metrics?.remainingKg ?: 0.0).coerceAtLeast(0.0)
-      if (remKg <= 0.001) return@mapNotNull null
-      val avgCost = (metrics?.avgCostPerKg ?: 0.0).coerceAtLeast(0.0)
-      val useCostFallback = config.stockValuation == ZakatStockValuation.SELLING_PRICE && store.salePricePerKg <= 0.0001
-      val rate = when (config.stockValuation) {
-        ZakatStockValuation.SELLING_PRICE -> if (store.salePricePerKg > 0.0001) store.salePricePerKg else avgCost
-        ZakatStockValuation.COST_PRICE -> avgCost
-      }.coerceAtLeast(0.0)
-      ZakatStoreValuationLine(
-        storeKey = store.storeKey,
-        storeName = store.name.ifBlank { store.storeKey },
-        remainingKg = remKg,
-        ratePerKg = rate,
-        totalValue = remKg * rate,
-        usedCostFallback = useCostFallback,
-      )
-    }
-
-    val finishedStockTotal = storeLines.sumOf { it.totalValue }
     val formulaUnitsTotal = (snapshot?.formulaUnitsInventoryValue ?: 0.0).coerceAtLeast(0.0)
     val rawMaterialsTotal = (snapshot?.rawInventoryValue ?: 0.0).coerceAtLeast(0.0)
-    val directReceivablesTotal = (snapshot?.directReceivables ?: 0.0).coerceAtLeast(0.0)
-    val repReceivablesTotal = (snapshot?.repReceivables ?: 0.0).coerceAtLeast(0.0)
+    val factoryInventoryTotal = formulaUnitsTotal + rawMaterialsTotal
+
+    val directReceivablesTotal = if (sales.isNotEmpty()) {
+      SarimLinkEngine.computeOutstandingCredits(sales = sales, settlements = emptyList()).salesTabCredits
+    } else {
+      snapshot?.directReceivables ?: 0.0
+    }.coerceAtLeast(0.0)
+
+    val repReceivablesTotal = if (hasOperationalLedgers && settlements.isNotEmpty()) {
+      SarimLinkEngine.computeOutstandingCredits(sales = emptyList(), settlements = settlements).calculatorCredits
+    } else {
+      snapshot?.repReceivables ?: 0.0
+    }.coerceAtLeast(0.0)
+
     val entityReceivablesTotal = (snapshot?.entityReceivables ?: 0.0).coerceAtLeast(0.0)
+    val totalReceivables = directReceivablesTotal + repReceivablesTotal + entityReceivablesTotal
 
     val supplierPayablesTotal = (snapshot?.supplierPayables ?: 0.0).coerceAtLeast(0.0)
     val entityPayablesTotal = (snapshot?.entityPayables ?: 0.0).coerceAtLeast(0.0)
     val commissionPayablesTotal = settlements
       .filter { !it.isDeleted }
       .sumOf { it.commissionPayable.coerceAtLeast(0.0) }
+    val totalPayables = supplierPayablesTotal + entityPayablesTotal + commissionPayablesTotal
 
     val includedAppAssetsFull =
       (if (config.includeCashAndBank) cashAndBankAsset else 0.0) +
-        (if (config.includeFinishedStock) finishedStockTotal else 0.0) +
-        (if (config.includeFormulaUnits) formulaUnitsTotal else 0.0) +
-        (if (config.includeRawMaterials) rawMaterialsTotal else 0.0) +
-        (if (config.includeDirectReceivables) directReceivablesTotal else 0.0) +
-        (if (config.includeRepReceivables) repReceivablesTotal else 0.0) +
-        (if (config.includeEntityReceivables) entityReceivablesTotal else 0.0)
+        (if (config.includeInventory) factoryInventoryTotal else 0.0) +
+        (if (config.includeReceivables) totalReceivables else 0.0)
 
     val includedAppLiabilitiesFull =
-      (if (config.includeSupplierPayables) supplierPayablesTotal else 0.0) +
-        (if (config.includeEntityPayables) entityPayablesTotal else 0.0) +
-        (if (config.includeCommissionPayables) commissionPayablesTotal else 0.0)
+      if (config.includePayables) totalPayables else 0.0
 
     val netBusinessWealthFull = includedAppAssetsFull - includedAppLiabilitiesFull
     val shareFactor = (config.ownershipSharePercent.coerceIn(0.0, 100.0)) / 100.0
@@ -368,20 +406,28 @@ object SarimZakatEngine {
 
     val appBreakdown = ZakatAppBreakdown(
       rawCashAndBankNet = rawCashNet,
+      usedOperationalCashFormula = hasOperationalLedgers,
+      productionTotalValue = productionTotalValue,
+      soldViaSalesTabValue = soldViaSalesTabValue,
+      productionReturnedValue = productionReturnedValue,
+      factoryProductionNet = factoryProductionNet,
+      salesAndRepCashNet = salesAndRepCashNet,
+      paymentsAndExpensesNet = paymentsAndExpensesNet,
       cashChannelBalance = cashBal,
       bankChannelBalance = bankBal,
       otherChannelBalance = otherBal,
       cashAndBankAsset = cashAndBankAsset,
-      finishedStockTotal = finishedStockTotal,
-      storeLines = storeLines,
       formulaUnitsTotal = formulaUnitsTotal,
       rawMaterialsTotal = rawMaterialsTotal,
+      factoryInventoryTotal = factoryInventoryTotal,
       directReceivablesTotal = directReceivablesTotal,
       repReceivablesTotal = repReceivablesTotal,
       entityReceivablesTotal = entityReceivablesTotal,
+      totalReceivables = totalReceivables,
       supplierPayablesTotal = supplierPayablesTotal,
       entityPayablesTotal = entityPayablesTotal,
       commissionPayablesTotal = commissionPayablesTotal,
+      totalPayables = totalPayables,
       includedAppAssetsFull = includedAppAssetsFull,
       includedAppLiabilitiesFull = includedAppLiabilitiesFull,
       netBusinessWealthFull = netBusinessWealthFull,
@@ -483,20 +529,25 @@ object SarimZakatEngine {
     appendLine("Date: ${SarimFormat.formatDate(System.currentTimeMillis())}")
     appendLine("Nisab Standard: ${cfg.nisabStandard.label}")
     appendLine("Hawl Calendar: ${cfg.hawlCalendar.label}")
-    appendLine("Stock Valuation: ${cfg.stockValuation.label}")
     appendLine("Business Share: ${SarimFormat.formatQty(cfg.ownershipSharePercent, 1)}%")
     appendLine()
-    appendLine("APP BUSINESS DATA:")
-    if (cfg.includeCashAndBank) appendLine("  + Cash & Bank: ${rs(app.cashAndBankAsset)}")
-    if (cfg.includeFinishedStock) appendLine("  + Finished Store Stock: ${rs(app.finishedStockTotal)}")
-    if (cfg.includeFormulaUnits) appendLine("  + Factory Formula Units: ${rs(app.formulaUnitsTotal)}")
-    if (cfg.includeRawMaterials) appendLine("  + Raw Materials Stock: ${rs(app.rawMaterialsTotal)}")
-    if (cfg.includeDirectReceivables) appendLine("  + Customer Receivables: ${rs(app.directReceivablesTotal)}")
-    if (cfg.includeRepReceivables) appendLine("  + Rep / Calc Receivables: ${rs(app.repReceivablesTotal)}")
-    if (cfg.includeEntityReceivables) appendLine("  + Entity Receivables: ${rs(app.entityReceivablesTotal)}")
-    if (cfg.includeSupplierPayables) appendLine("  - Supplier Payables: ${rs(app.supplierPayablesTotal)}")
-    if (cfg.includeEntityPayables) appendLine("  - Entity Payables: ${rs(app.entityPayablesTotal)}")
-    if (cfg.includeCommissionPayables) appendLine("  - Unpaid Rep Commissions: ${rs(app.commissionPayablesTotal)}")
+    appendLine("APP BUSINESS WEALTH:")
+    if (cfg.includeCashAndBank) {
+      appendLine("  + Cash in Hand (incl. Unsold Factory Production): ${rs(app.cashAndBankAsset)}")
+      if (app.usedOperationalCashFormula) {
+        appendLine("      • Unsold Production Assumed Sold: ${rs(app.factoryProductionNet)} (Prod ${rs(app.productionTotalValue)} - Sales Tab ${rs(app.soldViaSalesTabValue)} + Returns ${rs(app.productionReturnedValue)})")
+        appendLine("      • Direct & Rep Cash In: ${rs(app.salesAndRepCashNet)} | Payments & Exp Net: ${rs(app.paymentsAndExpensesNet)}")
+      }
+    }
+    if (cfg.includeInventory) {
+      appendLine("  + Factory Inventory: ${rs(app.factoryInventoryTotal)} (Raw: ${rs(app.rawMaterialsTotal)}, Formula Units: ${rs(app.formulaUnitsTotal)})")
+    }
+    if (cfg.includeReceivables) {
+      appendLine("  + Receivables: ${rs(app.totalReceivables)} (Customers: ${rs(app.directReceivablesTotal)}, Reps: ${rs(app.repReceivablesTotal)}, Entities: ${rs(app.entityReceivablesTotal)})")
+    }
+    if (cfg.includePayables) {
+      appendLine("  - Deductible Payables: ${rs(app.totalPayables)} (Suppliers: ${rs(app.supplierPayablesTotal)}, Entities: ${rs(app.entityPayablesTotal)}, Rep Comm: ${rs(app.commissionPayablesTotal)})")
+    }
     appendLine("  = Share-Adjusted Business Net: ${rs(app.shareAdjustedBusinessWealth)}")
     val enabledCustom = cfg.customItems.filter { it.enabled && it.amount > 0.0 }
     if (enabledCustom.isNotEmpty()) {

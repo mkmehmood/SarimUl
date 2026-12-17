@@ -7,22 +7,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.repository.*
 import com.example.ui.components.*
-import com.example.ui.theme.LocalSarimPalette
-import com.example.ui.theme.TabularNumberStyle
 import com.example.util.AppDialogRequest
 import com.example.util.DialogTone
 import com.example.util.SarimFormat
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
-import java.util.Locale
 
 private fun plainDecimalString(v: Double): String {
   if (v <= 0.0) return ""
@@ -34,7 +28,6 @@ fun ZakatCalculatorScreen(
   state: SarimUiState,
   viewModel: SarimViewModel,
 ) {
-  val palette = LocalSarimPalette.current
   val clipboardManager = LocalClipboardManager.current
   val hideMoney = state.hideMoneyFigures
   val cfg = state.zakatConfig
@@ -44,6 +37,11 @@ fun ZakatCalculatorScreen(
     state.stores,
     state.dailyLedger,
     state.settlements,
+    state.sales,
+    state.paymentTransactions,
+    state.factoryBatches,
+    state.productionEntries,
+    state.expenses,
     cfg,
   ) {
     SarimZakatEngine.compute(
@@ -52,6 +50,11 @@ fun ZakatCalculatorScreen(
       dailyLedger = state.dailyLedger,
       settlements = state.settlements,
       config = cfg,
+      sales = state.sales,
+      payments = state.paymentTransactions,
+      factoryBatches = state.factoryBatches,
+      productionEntries = state.productionEntries,
+      expenses = state.expenses,
     )
   }
 
@@ -102,174 +105,17 @@ fun ZakatCalculatorScreen(
       .padding(SarimLayout.ScreenPadding),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
-    val statusBadge = when (summary.status) {
-      ZakatEligibilityStatus.ZAKAT_DUE -> "ZAKAT OBLIGATORY"
-      ZakatEligibilityStatus.BELOW_NISAB -> "BELOW NISAB"
-      ZakatEligibilityStatus.RATE_REQUIRED -> "SET NISAB RATE"
-    }
-    val statusColor = when (summary.status) {
-      ZakatEligibilityStatus.ZAKAT_DUE -> palette.green
-      ZakatEligibilityStatus.BELOW_NISAB -> palette.textMuted
-      ZakatEligibilityStatus.RATE_REQUIRED -> palette.amber
-    }
-
-    SarimCard(
-      borderColor = if (summary.status == ZakatEligibilityStatus.ZAKAT_DUE) palette.green else palette.border,
-      tonalAccent = if (summary.status == ZakatEligibilityStatus.ZAKAT_DUE) palette.green else null,
-    ) {
-      SarimSectionHeader(
-        title = "Hanafi Sharia Zakat",
-        subtitle = "${cfg.hawlCalendar.label} · ${cfg.nisabStandard.shortLabel}",
-        badge = statusBadge,
-        accent = statusColor,
-      )
-
-      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-          text = if (summary.status == ZakatEligibilityStatus.RATE_REQUIRED) {
-            "ESTIMATED ZAKAT (AT ${String.format(Locale.US, "%.3f", summary.ratePercent).trimEnd('0').trimEnd('.')}%)"
-          } else {
-            "REMAINING ZAKAT PAYABLE"
-          },
-          color = palette.textMuted,
-          fontSize = 10.5.sp,
-          fontWeight = FontWeight.SemiBold,
-          letterSpacing = 0.8.sp,
-        )
-        val displayZakat = if (summary.status == ZakatEligibilityStatus.RATE_REQUIRED) {
-          summary.estimatedZakatAtRate
-        } else {
-          summary.remainingZakatPayable
-        }
-        Text(
-          text = "Rs ${SarimFormat.formatRs(displayZakat, false, hideMoney)}",
-          color = if (summary.status == ZakatEligibilityStatus.ZAKAT_DUE) palette.green else palette.textPrimary,
-          style = TabularNumberStyle.copy(fontSize = 28.sp, fontWeight = FontWeight.ExtraBold),
-          modifier = Modifier.testTag("zakat_payable_amount"),
-        )
-        if (summary.status == ZakatEligibilityStatus.ZAKAT_DUE && summary.advanceZakatPaid > 0.0) {
-          Text(
-            text = "Gross Zakat: Rs ${SarimFormat.formatRs(summary.grossZakatDue, false, hideMoney)} · Advance Paid: -Rs ${SarimFormat.formatRs(summary.advanceZakatPaid, false, hideMoney)}",
-            color = palette.textMuted,
-            fontSize = 11.5.sp,
-          )
-        }
-      }
-
-      if (summary.status == ZakatEligibilityStatus.RATE_REQUIRED) {
-        val rateSubject = when (cfg.nisabStandard) {
-          ZakatNisabStandard.SILVER -> "Silver (${cfg.nisabStandard.tolas} tolas / ${cfg.nisabStandard.grams} g)"
-          ZakatNisabStandard.GOLD -> "Gold (${cfg.nisabStandard.tolas} tolas / ${cfg.nisabStandard.grams} g)"
-          ZakatNisabStandard.CUSTOM -> "Custom Nisab threshold"
-        }
-        SarimCallout(
-          text = "Enter current market $rateSubject rate below to verify if Nisab is met.",
-          toneColor = palette.amber,
-        )
-      } else if (summary.status == ZakatEligibilityStatus.BELOW_NISAB) {
-        SarimCallout(
-          text = "Net zakatable wealth (Rs ${SarimFormat.formatRs(summary.netZakatableWealth, false, hideMoney)}) is below Nisab (Rs ${SarimFormat.formatRs(summary.nisabThreshold, false, hideMoney)}). Zakat is not obligatory.",
-          toneColor = palette.textMuted,
-          icon = SolarIcons.CheckCircle,
-        )
-      }
-
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        SarimStatTile(
-          label = "Net Zakatable Wealth",
-          value = "Rs ${SarimFormat.formatRs(summary.netZakatableWealth, false, hideMoney)}",
-          subText = if (summary.rawNetZakatableWealth < 0.0) "Liabilities exceed assets by Rs ${SarimFormat.formatRs(-summary.rawNetZakatableWealth, false, hideMoney)}" else null,
-          accentColor = palette.textPrimary,
-          modifier = Modifier.weight(1f),
-        )
-        SarimStatTile(
-          label = "Nisab Threshold",
-          value = if (summary.nisabConfigured) "Rs ${SarimFormat.formatRs(summary.nisabThreshold, false, hideMoney)}" else "Rate needed",
-          subText = if (cfg.nisabStandard != ZakatNisabStandard.CUSTOM) "${cfg.nisabStandard.tolas} Tola / ${cfg.nisabStandard.grams} g" else "Custom",
-          accentColor = statusColor,
-          modifier = Modifier.weight(1f),
-        )
-      }
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        SarimStatTile(
-          label = "Gross Assets",
-          value = "Rs ${SarimFormat.formatRs(summary.grossAssetsAfterShare, false, hideMoney)}",
-          accentColor = palette.green,
-          modifier = Modifier.weight(1f),
-        )
-        SarimStatTile(
-          label = "Deductible Debts",
-          value = "Rs ${SarimFormat.formatRs(summary.totalDeductionsAfterShare, false, hideMoney)}",
-          accentColor = palette.red,
-          modifier = Modifier.weight(1f),
-        )
-      }
-
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(SarimButtonDefaults.RowSpacing),
-      ) {
-        SarimSecondaryButton(
-          text = "Copy Statement",
-          onClick = {
-            val report = SarimZakatEngine.formatSummaryReport(summary, state.signedInDisplayName, hideMoney)
-            clipboardManager.setText(AnnotatedString(report))
-            viewModel.postStatus("Zakat statement copied")
-          },
-          modifier = Modifier.weight(1f),
-          testTag = "zakat_copy_btn",
-        )
-        SarimPrimaryButton(
-          text = "Share Report",
-          onClick = {
-            val report = SarimZakatEngine.formatSummaryReport(summary, state.signedInDisplayName, hideMoney)
-            val shared = viewModel.platform.shareTextFile(
-              fileName = "hanafi_zakat_statement.txt",
-              mimeType = "text/plain",
-              title = "Hanafi Zakat Statement",
-              content = report,
-            )
-            if (!shared) {
-              clipboardManager.setText(AnnotatedString(report))
-              viewModel.postStatus("Zakat statement copied to clipboard")
-            }
-          },
-          modifier = Modifier.weight(1f),
-          testTag = "zakat_share_btn",
-        )
-      }
-    }
-
+    // 1. Rules Card ABOVE everything — crisp single-line toggles, zero sub-line texts
     SarimCard {
-      SarimSectionHeader(
-        title = "Hanafi Nisab & Hawl Rules",
-        subtitle = "Configure live silver/gold rates, calendar, and valuation basis",
-      )
+      SarimSectionHeader(title = "Hanafi Nisab & Hawl Rules")
 
       SarimFieldLabel("Nisab Standard")
       SarimToggleGroup(
         options = ZakatNisabStandard.entries,
         selected = cfg.nisabStandard,
         labelOf = { it.shortLabel },
-        subLabelOf = {
-          when (it) {
-            ZakatNisabStandard.SILVER -> "Hanafi Default"
-            ZakatNisabStandard.GOLD -> "Gold Only"
-            ZakatNisabStandard.CUSTOM -> "Fixed Rs"
-          }
-        },
         onSelect = { std -> viewModel.updateZakatConfig { it.copy(nisabStandard = std) } },
         testTagPrefix = "zakat_nisab",
-      )
-      Text(
-        text = when (cfg.nisabStandard) {
-          ZakatNisabStandard.SILVER -> "Hanafi rule (Anfa' lil-Fuqara'): Silver Nisab (52.5 tolas / 612.36 g) applies whenever cash, receivables, or trade goods exist."
-          ZakatNisabStandard.GOLD -> "Use 7.5 tolas (87.48 g) Gold Nisab only if zakatable wealth consists solely of gold."
-          ZakatNisabStandard.CUSTOM -> "Set an explicit Nisab currency threshold directly."
-        },
-        color = palette.textMuted,
-        fontSize = 11.5.sp,
-        lineHeight = 16.sp,
       )
 
       if (cfg.nisabStandard != ZakatNisabStandard.CUSTOM) {
@@ -277,103 +123,101 @@ fun ZakatCalculatorScreen(
         SarimToggleGroup(
           options = ZakatPriceUnit.entries,
           selected = cfg.priceUnit,
-          labelOf = { it.label },
+          labelOf = { it.shortLabel },
           onSelect = { targetUnit ->
             viewModel.updateZakatConfig { SarimZakatEngine.convertConfigUnit(it, targetUnit) }
           },
           testTagPrefix = "zakat_unit",
         )
-
-        if (cfg.nisabStandard == ZakatNisabStandard.SILVER) {
-          SarimTextField(
-            value = silverText,
-            onValueChange = { raw ->
-              if (raw.isEmpty() || raw.matches(Regex("^\\d*(\\.\\d{0,2})?$"))) {
-                silverText = raw
-                val parsed = if (raw.isBlank()) 0.0 else raw.toDoubleOrNull()
-                if (parsed != null) viewModel.updateZakatConfig { it.copy(silverRate = parsed) }
-              }
-            },
-            label = "Silver Rate (${cfg.priceUnit.shortLabel})",
-            placeholder = if (cfg.priceUnit == ZakatPriceUnit.PER_TOLA) "e.g. 3400" else "e.g. 291.50",
-            prefixText = "Rs",
-            keyboardType = KeyboardType.Decimal,
-            groupDigits = true,
-            testTag = "zakat_silver_rate",
-          )
-        } else {
-          SarimTextField(
-            value = goldText,
-            onValueChange = { raw ->
-              if (raw.isEmpty() || raw.matches(Regex("^\\d*(\\.\\d{0,2})?$"))) {
-                goldText = raw
-                val parsed = if (raw.isBlank()) 0.0 else raw.toDoubleOrNull()
-                if (parsed != null) viewModel.updateZakatConfig { it.copy(goldRate = parsed) }
-              }
-            },
-            label = "Gold Rate (${cfg.priceUnit.shortLabel})",
-            placeholder = if (cfg.priceUnit == ZakatPriceUnit.PER_TOLA) "e.g. 280000" else "e.g. 24005",
-            prefixText = "Rs",
-            keyboardType = KeyboardType.Decimal,
-            groupDigits = true,
-            testTag = "zakat_gold_rate",
-          )
-        }
-      } else {
-        SarimTextField(
-          value = customNisabText,
-          onValueChange = { raw ->
-            if (raw.isEmpty() || raw.matches(Regex("^\\d*(\\.\\d{0,2})?$"))) {
-              customNisabText = raw
-              val parsed = if (raw.isBlank()) 0.0 else raw.toDoubleOrNull()
-              if (parsed != null) viewModel.updateZakatConfig { it.copy(customNisabAmount = parsed) }
-            }
-          },
-          label = "Custom Nisab Amount",
-          placeholder = "e.g. 178500",
-          prefixText = "Rs",
-          keyboardType = KeyboardType.Decimal,
-          groupDigits = true,
-          testTag = "zakat_custom_nisab",
-        )
       }
 
-      SarimFieldLabel("Hawl Calendar & Rate")
+      SarimFieldLabel("Hawl Rate")
       SarimToggleGroup(
         options = ZakatHawlCalendar.entries,
         selected = cfg.hawlCalendar,
-        labelOf = { it.label },
+        labelOf = { it.shortLabel },
         onSelect = { cal -> viewModel.updateZakatConfig { it.copy(hawlCalendar = cal) } },
         testTagPrefix = "zakat_hawl",
       )
 
-      SarimFieldLabel("Finished Stock Valuation (Amwal al-Tijarah)")
-      SarimToggleGroup(
-        options = ZakatStockValuation.entries,
-        selected = cfg.stockValuation,
-        labelOf = { it.label },
-        subLabelOf = { if (it == ZakatStockValuation.SELLING_PRICE) "Hanafi Preferred" else "Reference Only" },
-        onSelect = { basis -> viewModel.updateZakatConfig { it.copy(stockValuation = basis) } },
-        testTagPrefix = "zakat_stock_basis",
-      )
-
-      SarimTextField(
-        value = shareText,
-        onValueChange = { raw ->
-          if (raw.isEmpty() || raw.matches(Regex("^\\d{0,3}(\\.\\d{0,2})?$"))) {
-            shareText = raw
-            val parsed = raw.toDoubleOrNull()
-            if (parsed != null && parsed in 0.0..100.0) {
-              viewModel.updateZakatConfig { it.copy(ownershipSharePercent = parsed) }
-            }
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (cfg.nisabStandard != ZakatNisabStandard.CUSTOM) {
+          if (cfg.nisabStandard == ZakatNisabStandard.SILVER) {
+            SarimTextField(
+              value = silverText,
+              onValueChange = { raw ->
+                if (raw.isEmpty() || raw.matches(Regex("^\\d*(\\.\\d{0,2})?$"))) {
+                  silverText = raw
+                  val parsed = if (raw.isBlank()) 0.0 else raw.toDoubleOrNull()
+                  if (parsed != null) viewModel.updateZakatConfig { it.copy(silverRate = parsed) }
+                }
+              },
+              label = "Silver Rate (${cfg.priceUnit.shortLabel})",
+              placeholder = if (cfg.priceUnit == ZakatPriceUnit.PER_TOLA) "e.g. 3400" else "e.g. 291.50",
+              prefixText = "Rs",
+              keyboardType = KeyboardType.Decimal,
+              groupDigits = true,
+              modifier = Modifier.weight(1.35f),
+              testTag = "zakat_silver_rate",
+            )
+          } else {
+            SarimTextField(
+              value = goldText,
+              onValueChange = { raw ->
+                if (raw.isEmpty() || raw.matches(Regex("^\\d*(\\.\\d{0,2})?$"))) {
+                  goldText = raw
+                  val parsed = if (raw.isBlank()) 0.0 else raw.toDoubleOrNull()
+                  if (parsed != null) viewModel.updateZakatConfig { it.copy(goldRate = parsed) }
+                }
+              },
+              label = "Gold Rate (${cfg.priceUnit.shortLabel})",
+              placeholder = if (cfg.priceUnit == ZakatPriceUnit.PER_TOLA) "e.g. 280000" else "e.g. 24005",
+              prefixText = "Rs",
+              keyboardType = KeyboardType.Decimal,
+              groupDigits = true,
+              modifier = Modifier.weight(1.35f),
+              testTag = "zakat_gold_rate",
+            )
           }
-        },
-        label = "Your Business Ownership Share (%)",
-        placeholder = "100",
-        suffixText = "%",
-        keyboardType = KeyboardType.Decimal,
-        testTag = "zakat_ownership_share",
-      )
+        } else {
+          SarimTextField(
+            value = customNisabText,
+            onValueChange = { raw ->
+              if (raw.isEmpty() || raw.matches(Regex("^\\d*(\\.\\d{0,2})?$"))) {
+                customNisabText = raw
+                val parsed = if (raw.isBlank()) 0.0 else raw.toDoubleOrNull()
+                if (parsed != null) viewModel.updateZakatConfig { it.copy(customNisabAmount = parsed) }
+              }
+            },
+            label = "Custom Nisab Amount",
+            placeholder = "e.g. 178500",
+            prefixText = "Rs",
+            keyboardType = KeyboardType.Decimal,
+            groupDigits = true,
+            modifier = Modifier.weight(1.35f),
+            testTag = "zakat_custom_nisab",
+          )
+        }
+
+        SarimTextField(
+          value = shareText,
+          onValueChange = { raw ->
+            if (raw.isEmpty() || raw.matches(Regex("^\\d{0,3}(\\.\\d{0,2})?$"))) {
+              shareText = raw
+              val parsed = raw.toDoubleOrNull()
+              if (parsed != null && parsed in 0.0..100.0) {
+                viewModel.updateZakatConfig { it.copy(ownershipSharePercent = parsed) }
+              }
+            }
+          },
+          label = "Your Share (%)",
+          placeholder = "100",
+          suffixText = "%",
+          keyboardType = KeyboardType.Decimal,
+          modifier = Modifier.weight(0.95f),
+          testTag = "zakat_ownership_share",
+        )
+      }
 
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         SarimTextField(
@@ -413,153 +257,115 @@ fun ZakatCalculatorScreen(
       }
     }
 
+    // 2. Hero Verdict Card with Nisab Progress Meter & Equation Strip
+    ZakatVerdictHeroCard(
+      summary = summary,
+      hideMoney = hideMoney,
+      onCopy = {
+        val report = SarimZakatEngine.formatSummaryReport(summary, state.signedInDisplayName, hideMoney)
+        clipboardManager.setText(AnnotatedString(report))
+        viewModel.postStatus("Zakat statement copied")
+      },
+      onShare = {
+        val report = SarimZakatEngine.formatSummaryReport(summary, state.signedInDisplayName, hideMoney)
+        val shared = viewModel.platform.shareTextFile(
+          fileName = "hanafi_zakat_statement.txt",
+          mimeType = "text/plain",
+          title = "Hanafi Zakat Statement",
+          content = report,
+        )
+        if (!shared) {
+          clipboardManager.setText(AnnotatedString(report))
+          viewModel.postStatus("Zakat statement copied to clipboard")
+        }
+      },
+    )
+
+    // 3. Business Wealth Card — 4 clean grouped Switch rows
     val app = summary.app
     SarimCard {
       SarimSectionHeader(
-        title = "App Business Data",
+        title = "Business Wealth",
         subtitle = "Full Net: Rs ${SarimFormat.formatRs(app.netBusinessWealthFull, false, hideMoney)} · Your ${SarimFormat.formatQty(cfg.ownershipSharePercent, 1)}% Share: Rs ${SarimFormat.formatRs(app.shareAdjustedBusinessWealth, false, hideMoney)}",
       )
 
-      val cashSub = buildString {
-        append("Cash: Rs ${SarimFormat.formatRs(app.cashChannelBalance, false, hideMoney)}")
-        append(" · Bank: Rs ${SarimFormat.formatRs(app.bankChannelBalance, false, hideMoney)}")
-        if (kotlin.math.abs(app.otherChannelBalance) > 0.5) {
-          append(" · Other: Rs ${SarimFormat.formatRs(app.otherChannelBalance, false, hideMoney)}")
+      val cashSub = if (app.usedOperationalCashFormula) {
+        buildString {
+          append("Unsold Prod: Rs ${SarimFormat.formatRs(app.factoryProductionNet, false, hideMoney)}")
+          append(" · Sales/Rep: Rs ${SarimFormat.formatRs(app.salesAndRepCashNet, false, hideMoney)}")
+          append(" · Pay/Exp: Rs ${SarimFormat.formatRs(app.paymentsAndExpensesNet, false, hideMoney)}")
+          if (app.rawCashAndBankNet < 0.0) append(" (Negative clamped to 0)")
         }
-        if (app.rawCashAndBankNet < 0.0) {
-          append(" (Raw ledger net negative; clamped to 0)")
+      } else {
+        buildString {
+          append("Cash: Rs ${SarimFormat.formatRs(app.cashChannelBalance, false, hideMoney)}")
+          append(" · Bank: Rs ${SarimFormat.formatRs(app.bankChannelBalance, false, hideMoney)}")
+          if (kotlin.math.abs(app.otherChannelBalance) > 0.5) {
+            append(" · Other: Rs ${SarimFormat.formatRs(app.otherChannelBalance, false, hideMoney)}")
+          }
+          if (app.rawCashAndBankNet < 0.0) append(" (Negative clamped to 0)")
         }
       }
-      ZakatSourceToggleRow(
-        title = "Cash & Bank Balance",
+      ZakatWealthGroupRow(
+        title = "Cash in Hand",
         subtitle = cashSub,
         amount = app.cashAndBankAsset,
         isLiability = false,
         checked = cfg.includeCashAndBank,
         hideMoney = hideMoney,
         testTag = "zakat_src_cash",
-      ) { v -> viewModel.updateZakatConfig { it.copy(includeCashAndBank = v) } }
+        onCheckedChange = { v -> viewModel.updateZakatConfig { it.copy(includeCashAndBank = v) } },
+        extraContent = if (app.usedOperationalCashFormula) {
+          { ZakatFactoryCashBridgeSection(app = app, hideMoney = hideMoney) }
+        } else {
+          null
+        },
+      )
 
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
 
-      val stockSub = if (app.storeLines.isEmpty()) {
-        "No finished store stock remaining"
-      } else {
-        app.storeLines.joinToString(" · ") { line ->
-          val tag = if (line.usedCostFallback) " (cost)" else ""
-          "${line.storeName}: ${SarimFormat.formatKg(line.remainingKg)} × ${SarimFormat.formatRs(line.ratePerKg, false, hideMoney)}$tag"
-        }
-      }
-      ZakatSourceToggleRow(
-        title = "Finished Store Stock (${cfg.stockValuation.shortLabel})",
-        subtitle = stockSub,
-        amount = app.finishedStockTotal,
+      ZakatWealthGroupRow(
+        title = "Factory Inventory",
+        subtitle = "Raw Materials: Rs ${SarimFormat.formatRs(app.rawMaterialsTotal, false, hideMoney)} · Formula Units: Rs ${SarimFormat.formatRs(app.formulaUnitsTotal, false, hideMoney)}",
+        amount = app.factoryInventoryTotal,
         isLiability = false,
-        checked = cfg.includeFinishedStock,
+        checked = cfg.includeInventory,
         hideMoney = hideMoney,
-        testTag = "zakat_src_finished_stock",
-      ) { v -> viewModel.updateZakatConfig { it.copy(includeFinishedStock = v) } }
+        testTag = "zakat_src_inventory",
+        onCheckedChange = { v -> viewModel.updateZakatConfig { it.copy(includeInventory = v) } },
+      )
 
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
 
-      ZakatSourceToggleRow(
-        title = "Factory Formula Units",
-        subtitle = "Unconsumed factory batches available for production",
-        amount = app.formulaUnitsTotal,
+      ZakatWealthGroupRow(
+        title = "Receivables (Dayn)",
+        subtitle = "Customers: Rs ${SarimFormat.formatRs(app.directReceivablesTotal, false, hideMoney)} · Reps: Rs ${SarimFormat.formatRs(app.repReceivablesTotal, false, hideMoney)} · Entities: Rs ${SarimFormat.formatRs(app.entityReceivablesTotal, false, hideMoney)}",
+        amount = app.totalReceivables,
         isLiability = false,
-        checked = cfg.includeFormulaUnits,
+        checked = cfg.includeReceivables,
         hideMoney = hideMoney,
-        testTag = "zakat_src_formula_units",
-      ) { v -> viewModel.updateZakatConfig { it.copy(includeFormulaUnits = v) } }
+        testTag = "zakat_src_receivables",
+        onCheckedChange = { v -> viewModel.updateZakatConfig { it.copy(includeReceivables = v) } },
+      )
 
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
 
-      ZakatSourceToggleRow(
-        title = "Raw Materials Inventory",
-        subtitle = "Closing stock held for manufacturing goods for sale",
-        amount = app.rawMaterialsTotal,
-        isLiability = false,
-        checked = cfg.includeRawMaterials,
-        hideMoney = hideMoney,
-        testTag = "zakat_src_raw_materials",
-      ) { v -> viewModel.updateZakatConfig { it.copy(includeRawMaterials = v) } }
-
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-
-      ZakatSourceToggleRow(
-        title = "Customer Receivables",
-        subtitle = "Unpaid direct customer sales credit (Dayn Qawi)",
-        amount = app.directReceivablesTotal,
-        isLiability = false,
-        checked = cfg.includeDirectReceivables,
-        hideMoney = hideMoney,
-        testTag = "zakat_src_direct_rec",
-      ) { v -> viewModel.updateZakatConfig { it.copy(includeDirectReceivables = v) } }
-
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-
-      ZakatSourceToggleRow(
-        title = "Rep / Calculator Receivables",
-        subtitle = "Outstanding balances owed from reps and settlements",
-        amount = app.repReceivablesTotal,
-        isLiability = false,
-        checked = cfg.includeRepReceivables,
-        hideMoney = hideMoney,
-        testTag = "zakat_src_rep_rec",
-      ) { v -> viewModel.updateZakatConfig { it.copy(includeRepReceivables = v) } }
-
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-
-      ZakatSourceToggleRow(
-        title = "Payment Entity Receivables",
-        subtitle = "Advances & recoverable balances from payment entities",
-        amount = app.entityReceivablesTotal,
-        isLiability = false,
-        checked = cfg.includeEntityReceivables,
-        hideMoney = hideMoney,
-        testTag = "zakat_src_entity_rec",
-      ) { v -> viewModel.updateZakatConfig { it.copy(includeEntityReceivables = v) } }
-
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-
-      ZakatSourceToggleRow(
-        title = "Supplier Payables (Deductible)",
-        subtitle = "Unpaid raw material purchases & supplier credit owed",
-        amount = app.supplierPayablesTotal,
+      ZakatWealthGroupRow(
+        title = "Deductible Payables",
+        subtitle = "Suppliers: Rs ${SarimFormat.formatRs(app.supplierPayablesTotal, false, hideMoney)} · Entities: Rs ${SarimFormat.formatRs(app.entityPayablesTotal, false, hideMoney)} · Rep Comm: Rs ${SarimFormat.formatRs(app.commissionPayablesTotal, false, hideMoney)}",
+        amount = app.totalPayables,
         isLiability = true,
-        checked = cfg.includeSupplierPayables,
+        checked = cfg.includePayables,
         hideMoney = hideMoney,
-        testTag = "zakat_src_supplier_pay",
-      ) { v -> viewModel.updateZakatConfig { it.copy(includeSupplierPayables = v) } }
-
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-
-      ZakatSourceToggleRow(
-        title = "Payment Entity Payables (Deductible)",
-        subtitle = "Amounts owed to non-supplier entities in Payments",
-        amount = app.entityPayablesTotal,
-        isLiability = true,
-        checked = cfg.includeEntityPayables,
-        hideMoney = hideMoney,
-        testTag = "zakat_src_entity_pay",
-      ) { v -> viewModel.updateZakatConfig { it.copy(includeEntityPayables = v) } }
-
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-
-      ZakatSourceToggleRow(
-        title = "Unpaid Rep Commissions (Deductible)",
-        subtitle = "Pending commissions owed across calculator settlements",
-        amount = app.commissionPayablesTotal,
-        isLiability = true,
-        checked = cfg.includeCommissionPayables,
-        hideMoney = hideMoney,
-        testTag = "zakat_src_comm_pay",
-      ) { v -> viewModel.updateZakatConfig { it.copy(includeCommissionPayables = v) } }
+        testTag = "zakat_src_payables",
+        onCheckedChange = { v -> viewModel.updateZakatConfig { it.copy(includePayables = v) } },
+      )
     }
 
+    // 4. Personal & Custom Items Card
     SarimCard {
       SarimSectionHeader(
-        title = "Custom Additions & Debts",
+        title = "Personal & Custom Items",
         subtitle = "Assets: +Rs ${SarimFormat.formatRs(summary.customAssetsTotal, false, hideMoney)} · Debts: -Rs ${SarimFormat.formatRs(summary.customLiabilitiesTotal, false, hideMoney)}",
       )
 
@@ -596,6 +402,7 @@ fun ZakatCalculatorScreen(
       }
     }
 
+    // 5. Reference & Reset
     ZakatHanafiReferenceCard()
 
     SarimDangerButton(

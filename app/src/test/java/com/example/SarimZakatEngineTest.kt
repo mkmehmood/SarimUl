@@ -167,9 +167,8 @@ class SarimZakatEngineTest {
   }
 
   @Test
-  fun appBusinessDataValuationModesAndChannelSplitAndToggles() {
+  fun appBusinessDataGroupsChannelSplitAndToggles() {
     val s1 = StoreEntity(storeKey = "zubair", name = "Zubair", formulaId = "f1", salePricePerKg = 500.0)
-    val s2 = StoreEntity(storeKey = "mahmood", name = "Mahmood", formulaId = "f2", salePricePerKg = 0.0)
     val snap = baseSnapshot(
       cash = 100_000.0,
       raw = 50_000.0,
@@ -181,7 +180,6 @@ class SarimZakatEngineTest {
       entityPay = 10_000.0,
       storeMetrics = mapOf(
         "zubair" to storeMetric(s1, remKg = 100.0, avgCost = 300.0),
-        "mahmood" to storeMetric(s2, remKg = 50.0, avgCost = 200.0),
       ),
     )
     val ledger = listOf(
@@ -191,22 +189,171 @@ class SarimZakatEngineTest {
     )
     val settlements = listOf(settlementWithCommission(8_000.0))
 
-    val saleCfg = ZakatConfig(silverRate = 2_000.0, stockValuation = ZakatStockValuation.SELLING_PRICE)
-    val saleSummary = SarimZakatEngine.compute(snap, listOf(s1, s2), ledger, settlements, saleCfg)
+    val fullCfg = ZakatConfig(silverRate = 2_000.0)
+    val summary = SarimZakatEngine.compute(snap, listOf(s1), ledger, settlements, fullCfg)
 
-    assertEquals(60_000.0, saleSummary.app.cashChannelBalance, 1e-6)
-    assertEquals(40_000.0, saleSummary.app.bankChannelBalance, 1e-6)
-    assertEquals(60_000.0, saleSummary.app.finishedStockTotal, 1e-6)
-    assertEquals(8_000.0, saleSummary.app.commissionPayablesTotal, 1e-6)
-    assertEquals(290_000.0, saleSummary.app.includedAppAssetsFull, 1e-6)
-    assertEquals(48_000.0, saleSummary.app.includedAppLiabilitiesFull, 1e-6)
-    assertEquals(242_000.0, saleSummary.netZakatableWealth, 1e-6)
-    assertEquals(6_050.0, saleSummary.remainingZakatPayable, 1e-6)
+    assertEquals(60_000.0, summary.app.cashChannelBalance, 1e-6)
+    assertEquals(40_000.0, summary.app.bankChannelBalance, 1e-6)
+    assertEquals(70_000.0, summary.app.factoryInventoryTotal, 1e-6)
+    assertEquals(60_000.0, summary.app.totalReceivables, 1e-6)
+    assertEquals(8_000.0, summary.app.commissionPayablesTotal, 1e-6)
+    assertEquals(48_000.0, summary.app.totalPayables, 1e-6)
+    assertEquals(230_000.0, summary.app.includedAppAssetsFull, 1e-6)
+    assertEquals(48_000.0, summary.app.includedAppLiabilitiesFull, 1e-6)
+    assertEquals(182_000.0, summary.netZakatableWealth, 1e-6)
+    assertEquals(4_550.0, summary.remainingZakatPayable, 1e-6)
 
-    val costCfg = saleCfg.copy(stockValuation = ZakatStockValuation.COST_PRICE, includeRawMaterials = false)
-    val costSummary = SarimZakatEngine.compute(snap, listOf(s1, s2), ledger, settlements, costCfg)
-    assertEquals(40_000.0, costSummary.app.finishedStockTotal, 1e-6)
-    assertEquals(172_000.0, costSummary.netZakatableWealth, 1e-6)
+    val noInvCfg = fullCfg.copy(includeInventory = false, includePayables = false)
+    val noInvSummary = SarimZakatEngine.compute(snap, listOf(s1), ledger, settlements, noInvCfg)
+    assertEquals(160_000.0, noInvSummary.app.includedAppAssetsFull, 1e-6)
+    assertEquals(0.0, noInvSummary.app.includedAppLiabilitiesFull, 1e-6)
+    assertEquals(160_000.0, noInvSummary.netZakatableWealth, 1e-6)
+  }
+
+  @Test
+  fun unsoldProductionIsRealizedInCashInHandAtFactoryLevelWithoutStoreStockDoubleCount() {
+    val s1 = StoreEntity(storeKey = "zubair", name = "Zubair", formulaId = "f1", salePricePerKg = 500.0)
+    val productions = listOf(
+      ProductionEntryEntity(
+        id = "p1",
+        storeKey = "zubair",
+        storeName = "Zubair",
+        formulaId = "f1",
+        formulaName = "Formula 1",
+        dateEpoch = 10_000L,
+        grossWeightKg = 600.0,
+        containerWeightKg = 0.0,
+        netWeightKg = 600.0,
+        formulaUnitsUsed = 10.0,
+        formulaUnitCost = 18_000.0,
+        totalFormulaCost = 180_000.0,
+        costPerKg = 300.0,
+        salePricePerKg = 500.0,
+        profitPerKg = 200.0,
+        totalValue = 300_000.0,
+        totalProfit = 120_000.0,
+      ),
+      ProductionEntryEntity(
+        id = "p-ret",
+        storeKey = "zubair",
+        storeName = "Zubair",
+        formulaId = "f1",
+        formulaName = "Formula 1",
+        dateEpoch = 10_500L,
+        grossWeightKg = 20.0,
+        containerWeightKg = 0.0,
+        netWeightKg = 20.0,
+        formulaUnitsUsed = 0.0,
+        formulaUnitCost = 0.0,
+        totalFormulaCost = 6_000.0,
+        costPerKg = 300.0,
+        salePricePerKg = 500.0,
+        profitPerKg = 200.0,
+        totalValue = 10_000.0,
+        totalProfit = 4_000.0,
+        isReturn = true,
+      ),
+    )
+    val sales = listOf(
+      // Direct cash sale 80k (160kg)
+      SaleTransactionEntity(
+        id = "sale-direct-cash",
+        mode = "SALE",
+        customerId = "c1",
+        customerName = "Walk-in",
+        storeKey = "zubair",
+        storeName = "Zubair",
+        repName = "Direct",
+        isRepSale = false,
+        quantityKg = 160.0,
+        pricePerKg = 500.0,
+        totalValue = 80_000.0,
+        paymentType = "CASH",
+        creditReceived = true,
+        dateEpoch = 11_000L,
+      ),
+      // Rep-linked delivery 70k (140kg)
+      SaleTransactionEntity(
+        id = "sale-rep-linked",
+        mode = "SALE",
+        customerId = "rep-1",
+        customerName = "Ali Rep",
+        storeKey = "zubair",
+        storeName = "Zubair",
+        repName = "Ali",
+        isRepSale = false,
+        quantityKg = 140.0,
+        pricePerKg = 500.0,
+        totalValue = 70_000.0,
+        paymentType = "CREDIT",
+        creditReceived = false,
+        dateEpoch = 12_000L,
+      ),
+      // Rep's own sale from delivered stock — must NOT be subtracted again from factory production
+      SaleTransactionEntity(
+        id = "sale-rep-customer",
+        mode = "SALE",
+        customerId = "rc1",
+        customerName = "Bazar Shop",
+        storeKey = "zubair",
+        storeName = "Zubair",
+        repName = "Ali",
+        isRepSale = true,
+        quantityKg = 50.0,
+        pricePerKg = 500.0,
+        totalValue = 25_000.0,
+        paymentType = "CASH",
+        creditReceived = true,
+        dateEpoch = 12_500L,
+      ),
+    )
+    val settlements = listOf(
+      settlementWithCommission(5_000.0).copy(
+        receivedCash = 40_000.0,
+        expectedCash = 50_000.0,
+        creditIssuedValue = 10_000.0,
+        status = "SHORT",
+      )
+    )
+    val snap = baseSnapshot(
+      raw = 25_000.0,
+      formulaUnits = 15_000.0,
+      storeMetrics = mapOf("zubair" to storeMetric(s1, remKg = 320.0, avgCost = 300.0)),
+    )
+
+    val summary = SarimZakatEngine.compute(
+      snapshot = snap,
+      stores = listOf(s1),
+      dailyLedger = emptyList(),
+      settlements = settlements,
+      config = ZakatConfig(silverRate = 2_000.0),
+      sales = sales,
+      payments = emptyList(),
+      factoryBatches = emptyList(),
+      productionEntries = productions,
+      expenses = emptyList(),
+    )
+
+    assertTrue(summary.app.usedOperationalCashFormula)
+    assertEquals(300_000.0, summary.app.productionTotalValue, 1e-6)
+    assertEquals(10_000.0, summary.app.productionReturnedValue, 1e-6)
+    assertEquals(150_000.0, summary.app.soldViaSalesTabValue, 1e-6)
+    // Production 300k - Sold 150k + Return 10k = 160k unsold production assumed sold at factory level
+    assertEquals(160_000.0, summary.app.factoryProductionNet, 1e-6)
+    // Sales cash 80k + settlement cash 40k = 120k
+    assertEquals(120_000.0, summary.app.salesAndRepCashNet, 1e-6)
+    // Total Cash in Hand = 160k + 120k = 280k (matching Economic Health Dashboard)
+    assertEquals(280_000.0, summary.app.cashAndBankAsset, 1e-6)
+    // Inventory is purely Factory Inventory (25k + 15k = 40k)
+    assertEquals(40_000.0, summary.app.factoryInventoryTotal, 1e-6)
+    // Receivables: 70k open rep-linked credit + 10k calculator credit issued = 80k
+    assertEquals(70_000.0, summary.app.directReceivablesTotal, 1e-6)
+    assertEquals(10_000.0, summary.app.repReceivablesTotal, 1e-6)
+    assertEquals(80_000.0, summary.app.totalReceivables, 1e-6)
+    // Gross Business Assets = 280k cash + 40k inventory + 80k receivables = 400k (no double-counted store stock)
+    assertEquals(400_000.0, summary.app.includedAppAssetsFull, 1e-6)
+    assertEquals(5_000.0, summary.app.totalPayables, 1e-6)
+    assertEquals(395_000.0, summary.netZakatableWealth, 1e-6)
   }
 
   @Test
@@ -247,10 +394,11 @@ class SarimZakatEngineTest {
       silverRate = 285.5,
       goldRate = 24000.0,
       hawlCalendar = ZakatHawlCalendar.SOLAR,
-      stockValuation = ZakatStockValuation.COST_PRICE,
       ownershipSharePercent = 50.0,
       includeCashAndBank = true,
-      includeRawMaterials = false,
+      includeInventory = false,
+      includeReceivables = true,
+      includePayables = false,
       doubtfulDebtDeduction = 12_500.0,
       zakatAlreadyPaid = 3_000.0,
       customItems = listOf(
@@ -280,9 +428,10 @@ class SarimZakatEngineTest {
     assertEquals(original.silverRate, loaded.silverRate, 1e-6)
     assertEquals(original.goldRate, loaded.goldRate, 1e-6)
     assertEquals(original.hawlCalendar, loaded.hawlCalendar)
-    assertEquals(original.stockValuation, loaded.stockValuation)
     assertEquals(original.ownershipSharePercent, loaded.ownershipSharePercent, 1e-6)
-    assertFalse(loaded.includeRawMaterials)
+    assertFalse(loaded.includeInventory)
+    assertTrue(loaded.includeReceivables)
+    assertFalse(loaded.includePayables)
     assertEquals(original.doubtfulDebtDeduction, loaded.doubtfulDebtDeduction, 1e-6)
     assertEquals(original.zakatAlreadyPaid, loaded.zakatAlreadyPaid, 1e-6)
     assertEquals(2, loaded.customItems.size)
@@ -290,6 +439,11 @@ class SarimZakatEngineTest {
     assertEquals(ZakatCustomCategory.SILVER_BULLION, loaded.customItems[0].category)
     assertEquals("Safe box", loaded.customItems[0].note)
     assertFalse(loaded.customItems[1].enabled)
+
+    val legacyJson = """{"includeRawMaterials":false,"includeFormulaUnits":false,"includeSupplierPayables":false,"includeEntityPayables":false,"includeCommissionPayables":true}"""
+    val migrated = SarimZakatCodec.decodeConfig(legacyJson)
+    assertFalse(migrated.includeInventory)
+    assertTrue(migrated.includePayables)
 
     val route = SarimRoute.routeForStandalone(StandaloneScreen.ZakatCalculator)
     assertEquals("zakat_calculator", route)
