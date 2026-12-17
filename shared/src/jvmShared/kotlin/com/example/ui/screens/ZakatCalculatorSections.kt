@@ -873,56 +873,62 @@ internal fun ZakatCustomItemDialog(
           testTagOf = { debt -> "zakat_dialog_kind_${if (debt) 1 else 0}" },
         )
 
-        SarimPopoverSelector(
-          label = "Category",
-          selectedText = selectedCategory.label,
-          options = categoriesForSide.map { it.label },
-          onSelect = { idx, _ -> selectedCategory = categoriesForSide.getOrElse(idx) { categoriesForSide.first() } },
-          testTag = "zakat_dialog_category",
-        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          SarimPopoverSelector(
+            label = "Category",
+            selectedText = selectedCategory.label,
+            options = categoriesForSide.map { it.label },
+            onSelect = { idx, _ -> selectedCategory = categoriesForSide.getOrElse(idx) { categoriesForSide.first() } },
+            modifier = Modifier.weight(1f),
+            testTag = "zakat_dialog_category",
+          )
+          SarimTextField(
+            value = amountText,
+            onValueChange = { raw ->
+              if (raw.isEmpty() || raw.matches(Regex("^\\d*(\\.\\d{0,2})?$"))) {
+                amountText = raw
+                errorText = null
+              }
+            },
+            label = "Amount",
+            placeholder = "0",
+            prefixText = "Rs",
+            keyboardType = KeyboardType.Decimal,
+            groupDigits = true,
+            modifier = Modifier.weight(1f),
+            testTag = "zakat_dialog_amount",
+          )
+        }
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          SarimTextField(
+            value = title,
+            onValueChange = {
+              title = it
+              errorText = null
+            },
+            label = "Item Title",
+            placeholder = if (isLiability) "e.g. Utility bill" else "e.g. Family gold",
+            maxLength = 60,
+            modifier = Modifier.weight(1f),
+            testTag = "zakat_dialog_title",
+          )
+          SarimTextField(
+            value = note,
+            onValueChange = { note = it },
+            label = "Note (Optional)",
+            placeholder = "Weight or reference",
+            maxLength = 120,
+            modifier = Modifier.weight(1f),
+            testTag = "zakat_dialog_note",
+          )
+        }
 
         Text(
           text = selectedCategory.description,
           color = palette.textMuted,
           fontSize = 11.5.sp,
           lineHeight = 16.sp,
-        )
-
-        SarimTextField(
-          value = title,
-          onValueChange = {
-            title = it
-            errorText = null
-          },
-          label = "Item Title",
-          placeholder = if (isLiability) "e.g. Unpaid utility bill" else "e.g. Family gold, Meezan savings",
-          maxLength = 60,
-          testTag = "zakat_dialog_title",
-        )
-
-        SarimTextField(
-          value = amountText,
-          onValueChange = { raw ->
-            if (raw.isEmpty() || raw.matches(Regex("^\\d*(\\.\\d{0,2})?$"))) {
-              amountText = raw
-              errorText = null
-            }
-          },
-          label = "Amount",
-          placeholder = "0",
-          prefixText = "Rs",
-          keyboardType = KeyboardType.Decimal,
-          groupDigits = true,
-          testTag = "zakat_dialog_amount",
-        )
-
-        SarimTextField(
-          value = note,
-          onValueChange = { note = it },
-          label = "Note (Optional)",
-          placeholder = "Weight in tolas / grams or reference",
-          maxLength = 120,
-          testTag = "zakat_dialog_note",
         )
 
         if (!errorText.isNullOrBlank()) {

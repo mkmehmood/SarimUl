@@ -279,7 +279,7 @@ object SarimMetricsEngine {
    * per non-expense entity from its payment rows only (OUT subtracts, IN adds), skipping raw-material
    * suppliers and orphan supplier invoices. Returns (entityPayables, entityReceivables).
    */
-  private fun webEntityPayablesAndReceivables(
+  internal fun webEntityPayablesAndReceivables(
     entities: List<PaymentEntityRecord>,
     docs: List<SarimLinkEngine.InventoryDoc>,
     payments: List<PaymentTransactionEntity>,

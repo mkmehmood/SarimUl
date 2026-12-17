@@ -268,59 +268,121 @@ object SarimZakatPeriodEngine {
       purchases = periodPurchases,
     )
 
-    // Stock is what this period added minus what it used up.
-    val rawNet = periodPurchases.sumOf { it.totalAmount } - periodBatches.sumOf { it.materialsCost }
-    val unitsNet = periodBatches.sumOf { it.totalCost } -
-      periodProduction.filter { !it.isReturn }.sumOf { it.totalFormulaCost }
-    val inventory = (rawNet + unitsNet).coerceAtLeast(0.0)
-    val rawShown = rawNet.coerceIn(0.0, inventory)
+    // Trade stock is zakatable as it is held at the end of the Zakat year, however long ago it was bought.
+    val (rawStock, unitStock) = closingStock(end, materials, purchases, factoryBatches, productionEntries, formulas)
 
-    val cash = SarimLinkEngine.computeCashInHandBreakdown(
-      sales = periodSales,
-      settlements = periodSettlements,
-      payments = periodPayments,
-      factoryBatches = periodBatches,
-      productions = periodProduction,
-      expenses = periodExpenses,
+    val entityBalances = entityBalancesFromPeriod(start, end, entities, materials, purchases, payments)
+
+    // Period cash = the app's own cash figure as of the period's end minus the same figure as of the day it opened,
+    // so collections on older credit land in the year they arrived and all periods add up to Cash in Hand.
+    fun cashAsOf(cutoff: Long) = SarimLinkEngine.computeCashInHandBreakdown(
+      sales = salesAsOf(liveSales, cutoff).filter { it.dateEpoch <= cutoff },
+      settlements = settlements,
+      payments = payments,
+      factoryBatches = factoryBatches,
+      endEpoch = cutoff,
+      productions = productionEntries,
+      expenses = expenses,
     )
-    val olderCredit = cashFromEarlierCredit(liveSales, start, end)
+    val closing = cashAsOf(end)
+    val opening = cashAsOf(start - 1L)
 
     val snapshot = base.copy(
-      cashInHandBalance = cash.netCash,
-      rawInventoryValue = rawShown,
-      formulaUnitsInventoryValue = inventory - rawShown,
+      cashInHandBalance = closing.netCash - opening.netCash,
+      rawInventoryValue = rawStock,
+      formulaUnitsInventoryValue = unitStock,
       directReceivables = SarimLinkEngine.computeOutstandingCredits(periodSales, emptyList()).salesTabCredits,
       repReceivables = SarimLinkEngine.computeOutstandingCredits(emptyList(), periodSettlements).calculatorCredits,
+      entityPayables = entityBalances.first,
+      entityReceivables = entityBalances.second,
     )
     val summary = SarimZakatEngine.compute(
       snapshot = snapshot,
       settlements = periodSettlements,
-      config = config.copy(
-        zakatAlreadyPaid = config.zakatAlreadyPaid + paid,
+      config = config.copy(zakatAlreadyPaid = config.zakatAlreadyPaid + paid),
+    )
+    fun delta(pick: (SarimLinkEngine.CashInHandBreakdown) -> Double) = pick(closing) - pick(opening)
+    return summary.copy(
+      app = summary.app.copy(
+        usedOperationalCashFormula = true,
+        productionTotalValue = delta { it.productionValue },
+        soldViaSalesTabValue = delta { it.soldStockValue },
+        productionReturnedValue = delta { it.returnedStockValue },
+        factoryProductionNet = delta { it.productionStockNet },
+        salesAndRepCashNet = delta { it.salesCash + it.collectionsCash - it.moneyOutCash + it.calcCash },
+        paymentsAndExpensesNet = delta { it.paymentInCash - it.paymentOutCash - it.expensesCash - it.factoryAdditionalCost },
       ),
     )
-    if (olderCredit == 0.0) return summary.withCashDetail(cash, 0.0)
-
-    // Money received this period against credit given in earlier periods is this period's cash.
-    val adjusted = SarimZakatEngine.compute(
-      snapshot = snapshot.copy(cashInHandBalance = cash.netCash + olderCredit),
-      settlements = periodSettlements,
-      config = summary.config,
-    )
-    return adjusted.withCashDetail(cash, olderCredit)
   }
 
-  private fun ZakatSummary.withCashDetail(cash: SarimLinkEngine.CashInHandBreakdown, olderCredit: Double) = copy(
-    app = app.copy(
-      usedOperationalCashFormula = true,
-      productionTotalValue = cash.productionValue,
-      soldViaSalesTabValue = cash.soldStockValue,
-      productionReturnedValue = cash.returnedStockValue,
-      factoryProductionNet = cash.productionStockNet,
-      salesAndRepCashNet = cash.salesCash + cash.collectionsCash - cash.moneyOutCash + cash.calcCash + olderCredit,
-      paymentsAndExpensesNet = cash.paymentInCash - cash.paymentOutCash - cash.expensesCash - cash.factoryAdditionalCost,
-    ),
-  )
+  /**
+   * Raw-material and formula-unit value held at [end]. For the running year this is exactly what the Factory tab
+   * shows; for a past year, purchases and batches dated after it are unwound.
+   */
+  private fun closingStock(
+    end: Long,
+    materials: List<RawMaterialEntity>,
+    purchases: List<RawMaterialPurchaseEntity>,
+    factoryBatches: List<FactoryBatchEntity>,
+    productionEntries: List<ProductionEntryEntity>,
+    formulas: List<FormulaEntity>,
+  ): Pair<Double, Double> {
+    val asOf = maxOf(end, System.currentTimeMillis())
+    val closed = end < asOf
+    fun upToEnd(epoch: Long) = !closed || epoch <= end
+    val stock = SarimMetricsEngine.compute(
+      stores = emptyList(),
+      materials = materials,
+      formulas = formulas,
+      production = productionEntries.filter { upToEnd(it.dateEpoch) },
+      sales = emptyList(),
+      customers = emptyList(),
+      entities = emptyList(),
+      payments = emptyList(),
+      ledger = emptyList(),
+      settlements = emptyList(),
+      stockTransfers = emptyList(),
+      accounts = emptyList(),
+      factoryBatches = factoryBatches.filter { upToEnd(it.dateEpoch) },
+    )
+    var raw = stock.rawInventoryValue
+    if (closed) {
+      raw -= purchases.filter { !it.isDeleted && it.dateEpoch > end }.sumOf { it.totalAmount }
+      raw += factoryBatches.filter { !it.isDeleted && it.dateEpoch > end }.sumOf { it.materialsCost }
+    }
+    return raw.coerceAtLeast(0.0) to stock.formulaUnitsInventoryValue.coerceAtLeast(0.0)
+  }
+
+  /**
+   * (payables, receivables) towards payment entities that arose in [start]..[end]. Each entity's balance at the end
+   * is compared with its balance at the start, so settling an older debt does not look like a new one.
+   */
+  private fun entityBalancesFromPeriod(
+    start: Long,
+    end: Long,
+    entities: List<PaymentEntityRecord>,
+    materials: List<RawMaterialEntity>,
+    purchases: List<RawMaterialPurchaseEntity>,
+    payments: List<PaymentTransactionEntity>,
+  ): Pair<Double, Double> {
+    val docs = SarimLinkEngine.inventoryDocs(materials, purchases)
+    val live = payments.filter { !it.isDeleted && it.dateEpoch <= end }
+    var payables = 0.0
+    var receivables = 0.0
+    entities.filter { !it.isDeleted }.forEach { entity ->
+      val rows = live.filter { it.entityId == entity.id }
+      if (rows.isEmpty()) return@forEach
+      fun balance(of: List<PaymentTransactionEntity>): Double {
+        val (owedByUs, owedToUs) = SarimMetricsEngine.webEntityPayablesAndReceivables(listOf(entity), docs, of)
+        return owedByUs - owedToUs
+      }
+      val before = balance(rows.filter { it.dateEpoch < start })
+      val after = balance(rows)
+      payables += (maxOf(after, 0.0) - maxOf(before, 0.0)).coerceAtLeast(0.0)
+      receivables += (maxOf(-after, 0.0) - maxOf(-before, 0.0)).coerceAtLeast(0.0)
+    }
+    return payables to receivables
+  }
 
   private fun receivedDate(s: SaleTransactionEntity): Long? =
     s.creditReceivedDate?.take(10)?.let { SarimFormat.parseDateInput(it) }
@@ -346,31 +408,5 @@ object SarimZakatPeriodEngine {
         collectionAllocsJson = JsonCodecs.encodeCollectionAllocs(kept.map { it.copy(full = false) }),
       )
     }
-  }
-
-  /** Cash received inside [start]..[end] that settles credit sales dated before [start]. */
-  fun cashFromEarlierCredit(sales: List<SaleTransactionEntity>, start: Long, end: Long): Double {
-    val byId = sales.associateBy { it.id }
-    var total = 0.0
-    sales.filter { !it.isRepSale && (it.isCollection || it.mode == "COLLECTION") && it.dateEpoch in start..end }.forEach { col ->
-      val allocs = JsonCodecs.decodeAllocations(col.allocationsJson)
-      val allocated = allocs.sumOf { it.amount }
-      if (allocated <= 0.0) return@forEach
-      val earlier = allocs.filter { a ->
-        byId[a.saleId]?.let { it.dateEpoch < start && !it.isRepSale && !it.isMerged } == true
-      }.sumOf { it.amount }
-      val collected = col.collectedAmount.takeIf { it > 0.0 } ?: col.amountReceived
-      total += minOf(collected, allocated) * (earlier / allocated)
-    }
-    sales.filter {
-      !it.isRepSale && !it.isMerged && it.mode == "SALE" && it.paymentType == "CREDIT" &&
-        it.creditReceived && it.creditReceivedManually && it.dateEpoch < start &&
-        (it.repName.isBlank() || it.repName.equals("Direct", true) || it.repName.equals("NONE", true)) &&
-        receivedDate(it)?.let { d -> d in start..end } == true
-    }.forEach { s ->
-      val viaCollections = JsonCodecs.decodeCollectionAllocs(s.collectionAllocsJson).sumOf { it.amount }
-      total += (s.totalValue - viaCollections).coerceAtLeast(0.0)
-    }
-    return SarimLinkEngine.round2(total)
   }
 }

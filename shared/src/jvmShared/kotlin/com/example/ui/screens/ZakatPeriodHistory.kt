@@ -68,7 +68,9 @@ internal fun ZakatPeriodCard(book: ZakatBook, period: ZakatPeriod, viewModel: Sa
   SarimCard(modifier = Modifier.fillMaxWidth()) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
       SarimSectionHeader(title = "Zakat Period", icon = SolarIcons.CalendarMonth, subtitle = "Islamic (Hijri) calendar")
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       SarimPopoverSelector(
+        modifier = Modifier.weight(1f),
         label = "Zakat year",
         selectedText = if (period == current) "${period.title} (current)" else period.title,
         options = years.map { y ->
@@ -78,12 +80,14 @@ internal fun ZakatPeriodCard(book: ZakatBook, period: ZakatPeriod, viewModel: Sa
         testTag = "zakat_period_year",
       )
       SarimPopoverSelector(
-        label = "Year starts on 1st of",
+        modifier = Modifier.weight(1f),
+        label = "Starts on 1st of",
         selectedText = SarimHijriCalendar.MONTH_NAMES[period.startMonth - 1],
         options = SarimHijriCalendar.MONTH_NAMES,
         onSelect = { idx, _ -> viewModel.setZakatStartMonth(idx + 1) },
         testTag = "zakat_period_month",
       )
+      }
       Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(period.hijriRange, color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         Text(period.gregorianRange, color = palette.textMuted, fontSize = 12.sp)
@@ -237,59 +241,72 @@ internal fun ZakatPaymentDialog(
     },
     bodyContent = {
       Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SarimPopoverSelector(
-          label = "Zakat period",
-          selectedText = label(period),
-          options = periods.map { label(it) },
-          onSelect = { idx, _ -> period = periods[idx] },
-          testTag = "zakat_payment_period",
-        )
-        SarimTextField(
-          value = name,
-          onValueChange = { name = it; errorText = null },
-          label = "Name",
-          placeholder = "Recipient name",
-          maxLength = 80,
-          testTag = "zakat_payment_name",
-        )
-        SarimTextField(
-          value = phone,
-          onValueChange = { phone = it; errorText = null },
-          label = "Phone number",
-          placeholder = "03xx xxxxxxx",
-          keyboardType = KeyboardType.Phone,
-          maxLength = 24,
-          testTag = "zakat_payment_phone",
-        )
-        SarimTextField(
-          value = address,
-          onValueChange = { address = it },
-          label = "Address (Optional)",
-          placeholder = "Street, area, city",
-          maxLength = 160,
-          testTag = "zakat_payment_address",
-        )
-        SarimTextField(
-          value = amountText,
-          onValueChange = { raw ->
-            if (raw.isEmpty() || raw.matches(Regex("^\\d*(\\.\\d{0,2})?$"))) {
-              amountText = raw
-              errorText = null
-            }
-          },
-          label = "Amount",
-          placeholder = "0",
-          prefixText = "Rs",
-          keyboardType = KeyboardType.Decimal,
-          groupDigits = true,
-          testTag = "zakat_payment_amount",
-        )
-        SarimDatePickerField(
-          label = "Date paid",
-          dateEpoch = dateEpoch,
-          onDateSelected = { dateEpoch = it },
-          testTag = "zakat_payment_date",
-        )
+        val gap = Arrangement.spacedBy(8.dp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = gap) {
+          SarimTextField(
+            value = name,
+            onValueChange = { name = it; errorText = null },
+            label = "Name",
+            placeholder = "Recipient",
+            maxLength = 80,
+            modifier = Modifier.weight(1f),
+            testTag = "zakat_payment_name",
+          )
+          SarimTextField(
+            value = phone,
+            onValueChange = { phone = it; errorText = null },
+            label = "Phone",
+            placeholder = "03xx xxxxxxx",
+            keyboardType = KeyboardType.Phone,
+            maxLength = 24,
+            modifier = Modifier.weight(1f),
+            testTag = "zakat_payment_phone",
+          )
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = gap) {
+          SarimTextField(
+            value = amountText,
+            onValueChange = { raw ->
+              if (raw.isEmpty() || raw.matches(Regex("^\\d*(\\.\\d{0,2})?$"))) {
+                amountText = raw
+                errorText = null
+              }
+            },
+            label = "Amount",
+            placeholder = "0",
+            prefixText = "Rs",
+            keyboardType = KeyboardType.Decimal,
+            groupDigits = true,
+            modifier = Modifier.weight(1f),
+            testTag = "zakat_payment_amount",
+          )
+          SarimTextField(
+            value = address,
+            onValueChange = { address = it },
+            label = "Address (Optional)",
+            placeholder = "Area, city",
+            maxLength = 160,
+            modifier = Modifier.weight(1f),
+            testTag = "zakat_payment_address",
+          )
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = gap) {
+          SarimPopoverSelector(
+            label = "Zakat period",
+            selectedText = label(period),
+            options = periods.map { label(it) },
+            onSelect = { idx, _ -> period = periods[idx] },
+            modifier = Modifier.weight(1f),
+            testTag = "zakat_payment_period",
+          )
+          SarimDatePickerField(
+            label = "Date paid",
+            dateEpoch = dateEpoch,
+            onDateSelected = { dateEpoch = it },
+            modifier = Modifier.weight(1f),
+            testTag = "zakat_payment_date",
+          )
+        }
         Text(
           "${SarimHijriCalendar.format(SarimHijriCalendar.fromMillis(dateEpoch))} AH",
           color = palette.textMuted,

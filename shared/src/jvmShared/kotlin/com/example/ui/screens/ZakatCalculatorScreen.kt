@@ -187,7 +187,7 @@ fun ZakatCalculatorScreen(
               keyboardType = KeyboardType.Decimal,
               placeholder = if (cfg.priceUnit == ZakatPriceUnit.PER_TOLA) "3400" else "291.50",
               prefixText = "Rs",
-              modifier = Modifier.weight(1.45f),
+              modifier = Modifier.weight(1f),
               testTag = "zakat_silver_rate",
             )
             ZakatNisabStandard.GOLD -> SarimTextField(
@@ -203,7 +203,7 @@ fun ZakatCalculatorScreen(
               keyboardType = KeyboardType.Decimal,
               placeholder = if (cfg.priceUnit == ZakatPriceUnit.PER_TOLA) "280000" else "24005",
               prefixText = "Rs",
-              modifier = Modifier.weight(1.45f),
+              modifier = Modifier.weight(1f),
               testTag = "zakat_gold_rate",
             )
             ZakatNisabStandard.CUSTOM -> SarimTextField(
@@ -219,7 +219,7 @@ fun ZakatCalculatorScreen(
               keyboardType = KeyboardType.Decimal,
               placeholder = "178500",
               prefixText = "Rs",
-              modifier = Modifier.weight(1.45f),
+              modifier = Modifier.weight(1f),
               testTag = "zakat_custom_nisab",
             )
           }
@@ -239,7 +239,7 @@ fun ZakatCalculatorScreen(
             keyboardType = KeyboardType.Decimal,
             placeholder = "100",
             suffixText = "%",
-            modifier = Modifier.weight(0.85f),
+            modifier = Modifier.weight(1f),
             testTag = "zakat_ownership_share",
           )
         }

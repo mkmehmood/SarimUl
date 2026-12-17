@@ -107,13 +107,95 @@ class SarimZakatPeriodTest {
     assertEquals(50_000.0, run(sales = listOf(received)).app.directReceivablesTotal, 0.01)
   }
 
+  private fun runFull(
+    p: ZakatPeriod = period,
+    sales: List<SaleTransactionEntity> = emptyList(),
+    payments: List<PaymentTransactionEntity> = emptyList(),
+    materials: List<RawMaterialEntity> = emptyList(),
+    purchases: List<RawMaterialPurchaseEntity> = emptyList(),
+    batches: List<FactoryBatchEntity> = emptyList(),
+    formulas: List<FormulaEntity> = emptyList(),
+    entities: List<PaymentEntityRecord> = emptyList(),
+  ) = SarimZakatPeriodEngine.compute(
+    period = p, config = ZakatConfig(silverRate = 1_000.0), paid = 0.0,
+    sales = sales, settlements = emptyList(), payments = payments, factoryBatches = batches,
+    productionEntries = emptyList(), expenses = emptyList(), materials = materials, purchases = purchases,
+    formulas = formulas, customers = emptyList(), entities = entities,
+  )
+
+  private fun material(stockKg: Double) =
+    RawMaterialEntity(id = "m", name = "M", stockKg = stockKg, avgCostPerKg = 100.0)
+
+  private fun lot(id: String, at: Long, value: Double) = RawMaterialPurchaseEntity(
+    id = id, materialId = "m", materialName = "M", dateEpoch = at, unitName = "bag", unitsBought = 1.0,
+    weightPerUnitKg = 1.0, costPerUnit = value, totalKg = 1.0, totalAmount = value, paymentStatus = "paid")
+
   @Test
-  fun inventoryIsWhatThePeriodAdded() {
-    fun lot(id: String, at: Long, value: Double) = RawMaterialPurchaseEntity(
-      id = id, materialId = "m", materialName = "M", dateEpoch = at, unitName = "bag", unitsBought = 1.0,
-      weightPerUnitKg = 1.0, costPerUnit = value, totalKg = 1.0, totalAmount = value, paymentStatus = "paid")
-    val s = run(purchases = listOf(lot("a", inside, 30_000.0), lot("b", before, 999_000.0)))
-    assertEquals(30_000.0, s.app.factoryInventoryTotal, 0.01)
+  fun stockBoughtBeforeThePeriodAndStillHeldIsCounted() {
+    val s = runFull(materials = listOf(material(500.0)), purchases = listOf(lot("a", before, 50_000.0)))
+    assertEquals(50_000.0, s.app.rawMaterialsTotal, 0.01)
+    assertEquals(50_000.0, s.app.factoryInventoryTotal, 0.01)
+  }
+
+  @Test
+  fun stockBoughtAfterAPastPeriodIsNotInItsClosingStock() {
+    val s = runFull(materials = listOf(material(800.0)),
+      purchases = listOf(lot("a", before, 50_000.0), lot("b", after, 30_000.0)))
+    assertEquals(50_000.0, s.app.rawMaterialsTotal, 0.01)
+  }
+
+  @Test
+  fun materialUsedAfterAPastPeriodIsStillInItsClosingStock() {
+    val batch = FactoryBatchEntity(id = "b", dateEpoch = after, formulaId = "f", formulaName = "F",
+      unitsProduced = 1.0, rawUsedKg = 200.0, outputKg = 200.0, materialsCost = 20_000.0,
+      additionalCost = 0.0, totalCost = 20_000.0, costPerUnit = 20_000.0)
+    val s = runFull(materials = listOf(material(300.0)), batches = listOf(batch))
+    assertEquals(50_000.0, s.app.rawMaterialsTotal, 0.01)
+  }
+
+  private val lender = PaymentEntityRecord(id = "e1", name = "Lender")
+
+  private fun entityPay(id: String, at: Long, type: String, amount: Double) = PaymentTransactionEntity(
+    id = id, dateEpoch = at, type = type, entityOrExpenseName = "Lender", entityId = "e1", amount = amount)
+
+  @Test
+  fun repayingLastYearsLoanIsNotAReceivable() {
+    val s = runFull(entities = listOf(lender),
+      payments = listOf(entityPay("in", before, "PAYMENT_IN", 100_000.0), entityPay("out", inside, "PAYMENT_OUT", 100_000.0)))
+    assertEquals(0.0, s.app.entityReceivablesTotal, 0.01)
+    assertEquals(0.0, s.app.entityPayablesTotal, 0.01)
+  }
+
+  @Test
+  fun overpayingLastYearsLoanIsAReceivableForTheExcessOnly() {
+    val s = runFull(entities = listOf(lender),
+      payments = listOf(entityPay("in", before, "PAYMENT_IN", 100_000.0), entityPay("out", inside, "PAYMENT_OUT", 130_000.0)))
+    assertEquals(30_000.0, s.app.entityReceivablesTotal, 0.01)
+  }
+
+  @Test
+  fun onlyThePartOfAnEntityDebtThatAroseInThePeriodCounts() {
+    val s = runFull(entities = listOf(lender),
+      payments = listOf(entityPay("a", before, "PAYMENT_IN", 100_000.0), entityPay("b", inside, "PAYMENT_IN", 40_000.0)))
+    assertEquals(40_000.0, s.app.entityPayablesTotal, 0.01)
+  }
+
+  private fun appCash(sales: List<SaleTransactionEntity>) =
+    SarimLinkEngine.computeCashInHandBreakdown(sales = sales, settlements = emptyList(), payments = emptyList(), productions = emptyList()).netCash
+
+  private fun assertPeriodsAddUpToAppCash(sales: List<SaleTransactionEntity>) {
+    val total = (1445..1449).sumOf { runFull(p = ZakatPeriod(it, 1), sales = sales).app.rawCashAndBankNet }
+    assertEquals(appCash(sales), total, 0.01)
+  }
+
+  @Test
+  fun directCreditCollectedNextYearAddsUpToAppCash() {
+    assertPeriodsAddUpToAppCash(listOf(paidCredit(before, "col"), collection("col", inside, "credit", 100_000.0)))
+  }
+
+  @Test
+  fun repLinkedCreditCollectedNextYearAddsUpToAppCash() {
+    assertPeriodsAddUpToAppCash(listOf(paidCredit(before, "col").copy(repName = "Ali"), collection("col", inside, "credit", 100_000.0)))
   }
 
   @Test
