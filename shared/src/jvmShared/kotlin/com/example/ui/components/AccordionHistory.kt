@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -181,21 +182,21 @@ fun Modifier.historyToneBackground(
   val far = maxOf(w, h)
   when (tone) {
     HistoryTone.GOOD -> {
-      drawRect(Brush.radialGradient(listOf(color.copy(alpha = 0.22f), Color.Transparent), center = Offset(w, 0f), radius = far * 0.9f))
-      drawRect(Brush.radialGradient(listOf(color.copy(alpha = 0.10f), Color.Transparent), center = Offset(0f, h), radius = far * 0.6f))
+      drawRect(Brush.radialGradient(listOf(color.copy(alpha = 0.13f), Color.Transparent), center = Offset(w, 0f), radius = far * 0.9f))
+      drawRect(Brush.radialGradient(listOf(color.copy(alpha = 0.06f), Color.Transparent), center = Offset(0f, h), radius = far * 0.6f))
     }
     HistoryTone.BAD -> {
-      drawRect(Brush.horizontalGradient(listOf(color.copy(alpha = 0.17f), Color.Transparent), startX = 0f, endX = w * 0.58f))
-      drawRect(Brush.radialGradient(listOf(color.copy(alpha = 0.12f), Color.Transparent), center = Offset(w, 0f), radius = far * 0.8f))
+      drawRect(Brush.horizontalGradient(listOf(color.copy(alpha = 0.11f), Color.Transparent), startX = 0f, endX = w * 0.58f))
+      drawRect(Brush.radialGradient(listOf(color.copy(alpha = 0.08f), Color.Transparent), center = Offset(w, 0f), radius = far * 0.8f))
     }
     HistoryTone.WARN -> {
-      drawRect(Brush.radialGradient(listOf(color.copy(alpha = 0.18f), Color.Transparent), center = Offset(w, 0f), radius = far * 0.9f))
+      drawRect(Brush.radialGradient(listOf(color.copy(alpha = 0.12f), Color.Transparent), center = Offset(w, 0f), radius = far * 0.9f))
     }
     HistoryTone.INFO -> {
-      drawRect(Brush.radialGradient(listOf(color.copy(alpha = 0.16f), Color.Transparent), center = Offset(w, 0f), radius = far * 0.9f))
+      drawRect(Brush.radialGradient(listOf(color.copy(alpha = 0.11f), Color.Transparent), center = Offset(w, 0f), radius = far * 0.9f))
     }
     HistoryTone.MUTED -> {
-      drawRect(Brush.linearGradient(listOf(base.copy(alpha = 0.06f), Color.Transparent), start = Offset(0f, 0f), end = Offset(w, h)))
+      drawRect(Brush.linearGradient(listOf(base.copy(alpha = 0.04f), Color.Transparent), start = Offset(0f, 0f), end = Offset(w, h)))
     }
   }
   if (stripeColor != null) {
@@ -278,15 +279,15 @@ fun HistorySheetButton(
   val source = remember { MutableInteractionSource() }
   val (scale, corner) = rememberExpressivePress(source, restCorner = 24.dp, pressedCorner = 14.dp)
   val shape = RoundedCornerShape(corner)
-  val surface: Modifier = when (kind) {
-    SheetButtonKind.PRIMARY -> Modifier.background(Brush.horizontalGradient(listOf(palette.gradientStart, palette.gradientEnd)), shape)
-    SheetButtonKind.DANGER -> Modifier.background(Brush.horizontalGradient(listOf(palette.red, palette.amber)), shape)
-    SheetButtonKind.SECONDARY -> Modifier.background(scheme.secondaryContainer, shape)
+  val bgColor = when (kind) {
+    SheetButtonKind.PRIMARY -> palette.green
+    SheetButtonKind.DANGER -> palette.red
+    SheetButtonKind.SECONDARY -> scheme.secondaryContainer
   }
   val fg = when (kind) {
     SheetButtonKind.SECONDARY -> scheme.onSecondaryContainer
-    SheetButtonKind.PRIMARY -> contrastInkOn(lerp(palette.gradientStart, palette.gradientEnd, 0.5f))
-    SheetButtonKind.DANGER -> contrastInkOn(lerp(palette.red, palette.amber, 0.5f))
+    SheetButtonKind.PRIMARY -> contrastInkOn(palette.green)
+    SheetButtonKind.DANGER -> contrastInkOn(palette.red)
   }
   val tag = testTag ?: when (kind) {
     SheetButtonKind.PRIMARY -> "primary_button"
@@ -298,7 +299,7 @@ fun HistorySheetButton(
       .height(48.dp)
       .graphicsLayer { scaleX = scale; scaleY = scale }
       .clip(shape)
-      .then(surface)
+      .background(bgColor, shape)
       .testTag(tag)
       .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick),
     contentAlignment = Alignment.Center,
@@ -360,22 +361,28 @@ fun SarimCollapsibleDropdownSection(
   val scheme = MaterialTheme.colorScheme
   var expanded by remember(title) { mutableStateOf(initiallyExpanded) }
   val bgColor by animateColorAsState(
-    targetValue = if (expanded) lerp(scheme.surfaceContainerHigh, accentColor, 0.12f) else scheme.surfaceContainerHigh,
+    targetValue = if (expanded) lerp(scheme.surfaceContainerHigh, accentColor, 0.10f) else scheme.surfaceContainerLow,
     label = "collapsibleBg",
   )
   val source = remember { MutableInteractionSource() }
-  val (pressScale, corner) = rememberExpressivePress(source, restCorner = 12.dp, pressedCorner = 8.dp, pressedScale = 0.985f)
+  val (pressScale, corner) = rememberExpressivePress(source, restCorner = 16.dp, pressedCorner = 12.dp, pressedScale = 0.985f)
   val shape = RoundedCornerShape(corner)
   Surface(
     shape = shape,
     color = bgColor,
+    border = BorderStroke(1.dp, if (expanded) accentColor.copy(alpha = 0.30f) else scheme.outlineVariant.copy(alpha = 0.50f)),
     modifier = modifier
       .fillMaxWidth()
       .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
       .clip(shape)
       .clickable(interactionSource = source, indication = LocalIndication.current) { expanded = !expanded },
   ) {
-    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(
+      modifier = Modifier
+        .animateContentSize(animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
+        .padding(horizontal = 12.dp, vertical = 10.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
       Row(
         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 28.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -443,11 +450,12 @@ private fun LedgerGroupHeader(name: String, count: String, sum: String, open: Bo
     label = "ledgerGroupBg",
   )
   val source = remember { MutableInteractionSource() }
-  val (scale, corner) = rememberExpressivePress(source, restCorner = 12.dp, pressedCorner = 8.dp, pressedScale = 0.985f)
+  val (scale, corner) = rememberExpressivePress(source, restCorner = 16.dp, pressedCorner = 12.dp, pressedScale = 0.985f)
   val shape = RoundedCornerShape(corner)
   Surface(
     shape = shape,
     color = headerBg,
+    border = BorderStroke(1.dp, if (open) palette.green.copy(alpha = 0.25f) else scheme.outlineVariant.copy(alpha = 0.45f)),
     modifier = Modifier
       .fillMaxWidth()
       .defaultMinSize(minHeight = 52.dp)
@@ -574,18 +582,23 @@ fun <T> AccordionHistoryList(
                   val firstEpoch = d.items.first().dateEpoch
                   val scheme = MaterialTheme.colorScheme
                   val daySource = remember { MutableInteractionSource() }
-                  val (dayScale, dayCorner) = rememberExpressivePress(daySource, restCorner = 12.dp, pressedCorner = 8.dp, pressedScale = 0.985f)
+                  val (dayScale, dayCorner) = rememberExpressivePress(daySource, restCorner = 16.dp, pressedCorner = 12.dp, pressedScale = 0.985f)
                   val daySurfaceColor by animateColorAsState(
-                    if (dOpen) scheme.surfaceContainer else scheme.surfaceContainerLow,
+                    if (dOpen) scheme.surfaceContainerLowest else scheme.surfaceContainerLow,
                     label = "daySurface",
                   )
                   val isToday = d.key == today
                   Surface(
                     shape = RoundedCornerShape(dayCorner),
                     color = daySurfaceColor,
+                    border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.50f)),
                     modifier = Modifier.graphicsLayer { scaleX = dayScale; scaleY = dayScale },
                   ) {
-                    Column {
+                    Column(
+                      modifier = Modifier.animateContentSize(
+                        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                      ),
+                    ) {
                       Row(
                         modifier = Modifier
                           .fillMaxWidth()
@@ -818,11 +831,12 @@ fun SarimRecordBottomSheet(
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
-    containerColor = palette.surface,
+    containerColor = scheme.surface,
     contentColor = palette.textPrimary,
-    scrimColor = Color.Black.copy(alpha = if (palette.isDark) 0.66f else 0.42f),
+    tonalElevation = 2.dp,
+    scrimColor = Color.Black.copy(alpha = if (palette.isDark) 0.60f else 0.36f),
     shape = sheetShape,
-    dragHandle = null,
+    dragHandle = { BottomSheetDefaults.DragHandle(color = scheme.outlineVariant) },
     contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
   ) {
     SarimWindowEffects.Apply(dim = null, blur = true)
@@ -830,14 +844,8 @@ fun SarimRecordBottomSheet(
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .heightIn(max = maxSheetHeight)
-        .clip(sheetShape)
-        .background(palette.surface)
-        .border(BorderStroke(0.5.dp, palette.border), sheetShape),
+        .heightIn(max = maxSheetHeight),
     ) {
-      Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.width(36.dp).height(4.dp).clip(RoundedCornerShape(50)).background(palette.border))
-      }
 
       // Compact header: status icon, party + kind/date, amount on one row.
       Row(
@@ -916,16 +924,18 @@ fun SarimRecordBottomSheet(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           if (onDelete != null) {
-            Box(
+            Surface(
+              shape = RoundedCornerShape(16.dp),
+              color = scheme.errorContainer,
               modifier = Modifier
                 .size(48.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .border(BorderStroke(0.5.dp, palette.border), RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .testTag("danger_button")
                 .clickable { onDismiss(); onDelete() },
-              contentAlignment = Alignment.Center,
             ) {
-              Icon(deleteIcon ?: SolarIcons.DeleteOutline, contentDescription = deleteLabel, tint = palette.red, modifier = Modifier.size(20.dp))
+              Box(contentAlignment = Alignment.Center) {
+                Icon(deleteIcon ?: SolarIcons.DeleteOutline, contentDescription = deleteLabel, tint = palette.red, modifier = Modifier.size(20.dp))
+              }
             }
           }
           if (onExtraAction != null && extraActionLabel != null) {
@@ -974,7 +984,7 @@ fun <T> LedgerRow(rec: HistoryRecordDisplay<T>, index: Int, onClick: () -> Unit)
       )
       .testTag("history_row_$index")
       .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick)
-      .padding(horizontal = 10.dp, vertical = 10.dp),
+      .padding(horizontal = 12.dp, vertical = 12.dp),
   ) {
   Row(
     modifier = Modifier.fillMaxWidth(),

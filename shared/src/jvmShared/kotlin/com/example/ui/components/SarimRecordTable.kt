@@ -113,32 +113,36 @@ fun SarimRecordTable(
       }
     }
     if (stats.isNotEmpty()) {
-      Box(Modifier.fillMaxWidth().height(1.dp).background(scheme.outlineVariant.copy(alpha = 0.45f)))
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .background(scheme.surfaceContainerHigh.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
-          .height(IntrinsicSize.Min)
-          .padding(horizontal = 8.dp, vertical = 8.dp),
+      Surface(
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = scheme.surfaceContainerHigh,
       ) {
-        stats.forEachIndexed { index, stat ->
-          if (index > 0) {
-            Box(Modifier.fillMaxHeight().width(1.dp).background(scheme.outlineVariant.copy(alpha = 0.45f)))
-          }
-          Column(
-            modifier = Modifier
-              .weight(1f)
-              .padding(start = if (index > 0) 10.dp else 2.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-          ) {
-            Text(stat.label, color = palette.textMuted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-              stat.value,
-              color = stat.color ?: palette.textPrimary,
-              style = TabularNumberStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold),
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+          stats.forEachIndexed { index, stat ->
+            if (index > 0) {
+              Box(Modifier.fillMaxHeight().width(1.dp).background(scheme.outlineVariant.copy(alpha = 0.55f)))
+            }
+            Column(
+              modifier = Modifier
+                .weight(1f)
+                .padding(start = if (index > 0) 12.dp else 2.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+              verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+              Text(stat.label, color = palette.textMuted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+              Text(
+                stat.value,
+                color = stat.color ?: palette.textPrimary,
+                style = TabularNumberStyle.copy(fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
           }
         }
       }
@@ -150,12 +154,12 @@ fun SarimRecordTable(
 @Composable
 private fun RecordRowView(row: RecordRow) {
   val palette = LocalSarimPalette.current
-  val base = Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp).clip(RoundedCornerShape(10.dp))
+  val base = Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp).clip(RoundedCornerShape(12.dp))
   Row(
     modifier = (if (row.onClick != null) base.clickable { row.onClick.invoke() } else base)
-      .padding(horizontal = 4.dp, vertical = 10.dp),
+      .padding(horizontal = 8.dp, vertical = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(10.dp),
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     if (row.showAvatar) {
       InitialsAvatar(row.name, avatarColorForName(row.name), sizeDp = 40.dp, badgeText = row.avatarBadge, photoUri = row.avatarPhoto, onPhotoClick = row.onAvatarClick)

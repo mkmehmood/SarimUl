@@ -1,5 +1,6 @@
 package com.example.ui.shell
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -9,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,7 +46,7 @@ fun SarimNavigationDrawerContent(
 
   val scheme = MaterialTheme.colorScheme
   ModalDrawerSheet(
-    drawerContainerColor = scheme.surfaceContainerLow,
+    drawerContainerColor = scheme.surface,
     drawerContentColor = palette.textPrimary,
     drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
     modifier = Modifier.widthIn(max = 310.dp),
@@ -55,22 +57,22 @@ fun SarimNavigationDrawerContent(
         .systemBarsPadding()
         .verticalScroll(rememberScrollState())
         .padding(horizontal = 14.dp, vertical = 16.dp),
-      verticalArrangement = Arrangement.spacedBy(6.dp),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
       // Header
-      Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
           "GULL AND ZUBAIR",
           color = palette.green,
           fontFamily = CinzelFontFamily,
           fontWeight = FontWeight.Bold,
           fontSize = 18.sp,
-          letterSpacing = 1.6.sp,
+          letterSpacing = 1.4.sp,
         )
         Text(
           state.signedInEmail.ifBlank { if (state.isOfflineSession) "Offline Local Workspace" else "Signed In" },
           color = palette.textMuted,
-          fontSize = 11.5.sp,
+          fontSize = 12.sp,
         )
       }
       HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.45f))
@@ -196,10 +198,10 @@ private fun DrawerGroupHeader(title: String) {
   Text(
     text = title,
     color = palette.textMuted,
-    fontSize = 10.5.sp,
+    fontSize = 11.sp,
     fontWeight = FontWeight.Bold,
-    letterSpacing = 1.1.sp,
-    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+    letterSpacing = 0.9.sp,
+    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
   )
 }
 
@@ -216,9 +218,10 @@ private fun DrawerItemRow(
 ) {
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
-  val rowBg = if (selected) lerp(scheme.surfaceContainerHigh, palette.green, 0.20f) else Color.Transparent
-  val fg = tint ?: if (selected) palette.green.readableOn(rowBg) else palette.textPrimary
-  val badgeAccent = tint ?: if (selected) palette.green else palette.textMuted
+  val targetBg = if (selected) scheme.primaryContainer else Color.Transparent
+  val rowBg by animateColorAsState(targetValue = targetBg, label = "drawerRowBg")
+  val fg = tint ?: if (selected) scheme.onPrimaryContainer else palette.textPrimary
+  val badgeAccent = tint ?: if (selected) scheme.onPrimaryContainer else palette.textMuted
   Surface(
     modifier = modifier
       .fillMaxWidth()
@@ -230,28 +233,20 @@ private fun DrawerItemRow(
     color = rowBg,
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+      modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      if (selected || tint != null) {
-        SarimTonalIconBadge(
-          icon = icon,
-          accent = badgeAccent,
-          size = 30.dp,
-          iconSize = 17.dp,
-          cornerRadius = 10.dp,
-          contentDescription = null,
-        )
-      } else {
-        Box(modifier = Modifier.size(30.dp), contentAlignment = Alignment.Center) {
-          Icon(icon, contentDescription = null, tint = palette.textMuted, modifier = Modifier.size(19.dp))
-        }
-      }
+      Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = badgeAccent,
+        modifier = Modifier.size(20.dp),
+      )
       Text(
         text = label,
         color = fg,
-        fontSize = 13.5.sp,
+        fontSize = 14.sp,
         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
         modifier = Modifier.weight(1f),
       )
