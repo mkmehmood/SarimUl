@@ -802,6 +802,7 @@ fun SarimRecordBottomSheet(
   onExtraAction: (() -> Unit)? = null,
   tone: HistoryTone? = null,
 ) {
+  if (LocalSarimAppLocked.current) return
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)

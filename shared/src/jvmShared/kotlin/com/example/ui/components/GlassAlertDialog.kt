@@ -358,6 +358,7 @@ fun GlassAlertDialog(
   request: AppDialogRequest,
   onDismiss: () -> Unit,
 ) {
+  if (LocalSarimAppLocked.current) return
   val palette = LocalSarimPalette.current
   val tone = request.tone ?: inferDialogTone(request.title, request.body)
   val style = toneStyle(tone, palette)

@@ -97,6 +97,7 @@ fun CustomCalendarDialog(
   onDismiss: () -> Unit,
   onSelect: (Long) -> Unit,
 ) {
+  if (LocalSarimAppLocked.current) return
   val palette = LocalSarimPalette.current
   val initCal = remember(initialEpoch) { Calendar.getInstance().apply { timeInMillis = initialEpoch } }
   var displayYear by remember { mutableIntStateOf(initCal.get(Calendar.YEAR)) }

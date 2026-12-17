@@ -53,6 +53,13 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.theme.*
 import com.example.util.SarimFormat
 
+/**
+ * True while the fingerprint lock covers the app. Sheets, dialogs, pickers and the camera are separate windows that
+ * sit above the lock screen, so each of them stops drawing while this is set (their state is kept and they come
+ * back after unlocking).
+ */
+val LocalSarimAppLocked = staticCompositionLocalOf { false }
+
 @Composable
 fun ShimmerHeading(
   text: String,

@@ -63,6 +63,7 @@ fun InAppCameraOverlay(
   onOpenGallery: () -> Unit,
   onError: (String) -> Unit,
 ) {
+  if (LocalSarimAppLocked.current) return
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
   val palette = LocalSarimPalette.current

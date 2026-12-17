@@ -33,6 +33,7 @@ fun FullScreenPhotoViewer(
   initialIndex: Int,
   onClose: () -> Unit,
 ) {
+  if (LocalSarimAppLocked.current) return
   val renderer = LocalSarimPhotoRenderer.current
   val palette = LocalSarimPalette.current
   var currentIndex by remember(uris, initialIndex) {
