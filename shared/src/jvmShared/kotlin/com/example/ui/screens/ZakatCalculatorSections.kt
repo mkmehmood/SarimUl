@@ -46,6 +46,9 @@ import com.example.ui.theme.FrauncesFontFamily
 import com.example.ui.theme.IbmPlexMonoFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
+import com.example.util.DialogTone
+import com.example.util.FeedbackKind
+import com.example.util.FeedbackTone
 import com.example.util.SarimFormat
 import java.util.Locale
 import java.util.UUID
@@ -59,181 +62,6 @@ private fun formatRsSigned(amount: Double, hideMoney: Boolean, alwaysPlus: Boole
     else -> ""
   }
   return "${sign}Rs ${SarimFormat.formatRs(abs(amount), false, hideMoney)}"
-}
-
-/**
- * Single-line segmented pill bar for top Hanafi Nisab & Hawl toggles (zero sub-line text).
- */
-@Composable
-internal fun <T> ZakatSegmentedPillBar(
-  options: List<T>,
-  selected: T,
-  labelOf: (T) -> String,
-  onSelect: (T) -> Unit,
-  modifier: Modifier = Modifier,
-  accentColor: Color? = null,
-  testTagPrefix: String = "zakat_seg",
-) {
-  val palette = LocalSarimPalette.current
-  val scheme = MaterialTheme.colorScheme
-  val activeTint = accentColor ?: palette.green
-
-  Surface(
-    modifier = modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(16.dp),
-    color = scheme.surfaceContainerLow,
-    border = BorderStroke(1.dp, palette.border.copy(alpha = 0.55f)),
-  ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(4.dp),
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-      options.forEachIndexed { idx, opt ->
-        val isSelected = opt == selected
-        val bgColor by animateColorAsState(
-          targetValue = if (isSelected) activeTint.copy(alpha = 0.18f) else Color.Transparent,
-          animationSpec = spring(stiffness = Spring.StiffnessMedium),
-          label = "segBg_$idx",
-        )
-        val borderColor by animateColorAsState(
-          targetValue = if (isSelected) activeTint.copy(alpha = 0.55f) else Color.Transparent,
-          animationSpec = spring(stiffness = Spring.StiffnessMedium),
-          label = "segBorder_$idx",
-        )
-        val textColor by animateColorAsState(
-          targetValue = if (isSelected) palette.textPrimary else palette.textMuted,
-          animationSpec = spring(stiffness = Spring.StiffnessMedium),
-          label = "segText_$idx",
-        )
-
-        Box(
-          modifier = Modifier
-            .weight(1f)
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(bgColor)
-            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
-            .testTag("${testTagPrefix}_$idx")
-            .clickable { onSelect(opt) }
-            .padding(horizontal = 6.dp, vertical = 8.dp),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = labelOf(opt),
-            color = textColor,
-            fontSize = 12.sp,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
-      }
-    }
-  }
-}
-
-/**
- * Compact fintech pill input with inline top eyebrow and tabular mono entry.
- */
-@Composable
-internal fun ZakatMonoInputPill(
-  value: String,
-  onValueChange: (String) -> Unit,
-  label: String,
-  placeholder: String,
-  modifier: Modifier = Modifier,
-  prefix: String? = null,
-  suffix: String? = null,
-  testTag: String? = null,
-) {
-  val palette = LocalSarimPalette.current
-  val scheme = MaterialTheme.colorScheme
-  var isFocused by remember { mutableStateOf(false) }
-
-  val borderColor by animateColorAsState(
-    targetValue = if (isFocused) palette.green.copy(alpha = 0.75f) else palette.border.copy(alpha = 0.55f),
-    label = "pillBorder",
-  )
-
-  Surface(
-    modifier = modifier
-      .defaultMinSize(minHeight = 56.dp),
-    shape = RoundedCornerShape(16.dp),
-    color = scheme.surfaceContainerLow,
-    border = BorderStroke(if (isFocused) 1.5.dp else 1.dp, borderColor),
-  ) {
-    Column(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 12.dp, vertical = 8.dp),
-      verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-      Text(
-        text = label.uppercase(),
-        color = if (isFocused) palette.green else palette.textMuted,
-        fontSize = 9.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.6.sp,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        if (!prefix.isNullOrBlank()) {
-          Text(
-            text = "$prefix ",
-            color = palette.textMuted,
-            fontFamily = IbmPlexMonoFontFamily,
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.Medium,
-          )
-        }
-        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-          if (value.isEmpty()) {
-            Text(
-              text = placeholder,
-              color = palette.textMuted.copy(alpha = 0.55f),
-              fontFamily = IbmPlexMonoFontFamily,
-              fontSize = 15.sp,
-              fontWeight = FontWeight.Medium,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
-          BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            cursorBrush = SolidColor(palette.green),
-            textStyle = TabularNumberStyle.copy(
-              fontFamily = IbmPlexMonoFontFamily,
-              color = palette.textPrimary,
-              fontSize = 15.sp,
-              fontWeight = FontWeight.Bold,
-            ),
-            modifier = Modifier
-              .fillMaxWidth()
-              .onFocusChanged { isFocused = it.isFocused }
-              .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
-          )
-        }
-        if (!suffix.isNullOrBlank()) {
-          Text(
-            text = " $suffix",
-            color = palette.textMuted,
-            fontFamily = IbmPlexMonoFontFamily,
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.SemiBold,
-          )
-        }
-      }
-    }
-  }
 }
 
 /**
@@ -355,31 +183,12 @@ internal fun ZakatAtelierHeroCard(
             }
           }
 
-          FilledTonalButton(
+          SarimSecondaryButton(
+            text = "Urdu PDF",
             onClick = onShare,
-            modifier = Modifier
-              .defaultMinSize(minHeight = 48.dp)
-              .testTag("zakat_share_btn"),
-            shape = CircleShape,
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-            colors = ButtonDefaults.filledTonalButtonColors(
-              containerColor = palette.green.copy(alpha = 0.18f),
-              contentColor = palette.green,
-            ),
-          ) {
-            Icon(
-              imageVector = SolarIcons.Share,
-              contentDescription = "Export Urdu Zakat PDF",
-              modifier = Modifier.size(17.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-              text = "Urdu PDF",
-              fontSize = 12.sp,
-              fontWeight = FontWeight.Bold,
-              maxLines = 1,
-            )
-          }
+            icon = SolarIcons.Share,
+            testTag = "zakat_share_btn",
+          )
         }
 
         // Main Hero Stage: Custom Arc Gauge + Display Payable Figure
@@ -946,9 +755,13 @@ internal fun ZakatCustomItemRow(
           )
         }
 
+        val feedback = LocalSarimFeedback.current
         Switch(
           checked = item.enabled,
-          onCheckedChange = onToggle,
+          onCheckedChange = {
+            feedback(if (it) FeedbackKind.TOGGLE_ON else FeedbackKind.TOGGLE_OFF, FeedbackTone.PRIMARY)
+            onToggle(it)
+          },
           modifier = Modifier.testTag("zakat_custom_toggle_${item.id}"),
           colors = SwitchDefaults.colors(
             checkedThumbColor = scheme.onPrimary,
@@ -956,29 +769,21 @@ internal fun ZakatCustomItemRow(
           ),
         )
 
-        IconButton(
+        SarimTonalIconButton(
+          icon = SolarIcons.Edit,
+          contentDescription = "Edit ${item.title}",
+          accent = palette.textPrimary,
           onClick = onEdit,
-          modifier = Modifier.size(48.dp).testTag("zakat_custom_edit_${item.id}"),
-        ) {
-          Icon(
-            imageVector = SolarIcons.Edit,
-            contentDescription = "Edit ${item.title}",
-            tint = palette.textPrimary,
-            modifier = Modifier.size(18.dp),
-          )
-        }
+          testTag = "zakat_custom_edit_${item.id}",
+        )
 
-        IconButton(
+        SarimTonalIconButton(
+          icon = SolarIcons.DeleteOutline,
+          contentDescription = "Delete ${item.title}",
+          accent = palette.red,
           onClick = onDelete,
-          modifier = Modifier.size(48.dp).testTag("zakat_custom_delete_${item.id}"),
-        ) {
-          Icon(
-            imageVector = SolarIcons.DeleteOutline,
-            contentDescription = "Delete ${item.title}",
-            tint = palette.red,
-            modifier = Modifier.size(18.dp),
-          )
-        }
+          testTag = "zakat_custom_delete_${item.id}",
+        )
       }
     }
   }
@@ -1012,34 +817,60 @@ internal fun ZakatCustomItemDialog(
     }
   }
 
-  Dialog(onDismissRequest = onDismiss) {
-    Surface(
-      shape = RoundedCornerShape(24.dp),
-      color = MaterialTheme.colorScheme.surfaceContainer,
-      border = BorderStroke(1.dp, palette.border),
-    ) {
-      Column(
-        modifier = Modifier
-          .fillMaxWidth()
-          .verticalScroll(rememberScrollState())
-          .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        Text(
-          text = if (initial == null) "Add Custom Zakat Item" else "Edit Custom Zakat Item",
-          color = palette.textPrimary,
-          fontFamily = FrauncesFontFamily,
-          fontSize = 20.sp,
-          fontWeight = FontWeight.Bold,
+  val dlgTone = if (isLiability) DialogTone.WARNING else DialogTone.SUCCESS
+  SarimGlassDialogShell(
+    tone = dlgTone,
+    icon = if (initial == null) SolarIcons.Add else SolarIcons.Edit,
+    title = if (initial == null) "Add Custom Zakat Item" else "Edit Custom Zakat Item",
+    chipLabel = if (isLiability) "Deductible debt" else "Zakatable asset",
+    maxWidth = 460.dp,
+    onDismiss = onDismiss,
+    footerContent = {
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SarimGlassDialogButton(
+          text = "Cancel",
+          solid = false,
+          tone = dlgTone,
+          onClick = onDismiss,
+          modifier = Modifier.weight(1f),
+          testTag = "zakat_dialog_cancel",
         )
-
-        ZakatSegmentedPillBar(
+        SarimGlassDialogButton(
+          text = if (initial == null) "Add Item" else "Save",
+          solid = true,
+          tone = dlgTone,
+          onClick = {
+            val cleanTitle = title.trim()
+            val parsedAmount = SarimFormat.parseSafeDouble(amountText)
+            when {
+              cleanTitle.isBlank() -> errorText = "Enter a title for this item."
+              parsedAmount == null || parsedAmount <= 0.0 -> errorText = "Enter a valid amount greater than zero."
+              else -> onSave(
+                ZakatCustomItem(
+                  id = initial?.id ?: "zk_${UUID.randomUUID().toString().take(12)}",
+                  title = cleanTitle,
+                  category = selectedCategory,
+                  amount = parsedAmount,
+                  note = note.trim(),
+                  enabled = initial?.enabled ?: true,
+                )
+              )
+            }
+          },
+          modifier = Modifier.weight(1f),
+          testTag = "zakat_dialog_save",
+        )
+      }
+    },
+    bodyContent = {
+      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SarimToggleGroup(
           options = listOf(false, true),
           selected = isLiability,
           labelOf = { debt -> if (debt) "Deductible Debt (-)" else "Zakatable Asset (+)" },
           onSelect = { isLiability = it },
-          accentColor = if (isLiability) palette.red else palette.green,
-          testTagPrefix = "zakat_dialog_kind",
+          colorOf = { debt -> if (debt) palette.red else palette.green },
+          testTagOf = { debt -> "zakat_dialog_kind_${if (debt) 1 else 0}" },
         )
 
         SarimPopoverSelector(
@@ -1097,44 +928,9 @@ internal fun ZakatCustomItemDialog(
         if (!errorText.isNullOrBlank()) {
           SarimCallout(text = errorText!!, toneColor = palette.red)
         }
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(SarimButtonDefaults.RowSpacing),
-        ) {
-          SarimSecondaryButton(
-            text = "Cancel",
-            onClick = onDismiss,
-            modifier = Modifier.weight(1f),
-            testTag = "zakat_dialog_cancel",
-          )
-          SarimPrimaryButton(
-            text = if (initial == null) "Add Item" else "Save",
-            onClick = {
-              val cleanTitle = title.trim()
-              val parsedAmount = SarimFormat.parseSafeDouble(amountText)
-              when {
-                cleanTitle.isBlank() -> errorText = "Enter a title for this item."
-                parsedAmount == null || parsedAmount <= 0.0 -> errorText = "Enter a valid amount greater than zero."
-                else -> onSave(
-                  ZakatCustomItem(
-                    id = initial?.id ?: "zk_${UUID.randomUUID().toString().take(12)}",
-                    title = cleanTitle,
-                    category = selectedCategory,
-                    amount = parsedAmount,
-                    note = note.trim(),
-                    enabled = initial?.enabled ?: true,
-                  )
-                )
-              }
-            },
-            modifier = Modifier.weight(1f),
-            testTag = "zakat_dialog_save",
-          )
-        }
       }
-    }
-  }
+    },
+  )
 }
 
 @Composable

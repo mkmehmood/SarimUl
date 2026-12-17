@@ -23,6 +23,7 @@ import com.example.ui.components.*
 import com.example.ui.theme.FrauncesFontFamily
 import com.example.ui.theme.IbmPlexMonoFontFamily
 import com.example.ui.theme.LocalSarimPalette
+import androidx.compose.ui.text.input.KeyboardType
 import com.example.util.AppDialogRequest
 import com.example.util.DialogTone
 import com.example.util.SarimFormat
@@ -127,12 +128,12 @@ fun ZakatCalculatorScreen(
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
       // 1. TOP (ABOVE HERO) — Strictly ONE group of toggles
-      ZakatSegmentedPillBar(
+      SarimToggleGroup(
         options = ZakatNisabStandard.entries,
         selected = cfg.nisabStandard,
         labelOf = { it.shortLabel },
         onSelect = { std -> viewModel.updateZakatConfig { it.copy(nisabStandard = std) } },
-        testTagPrefix = "zakat_nisab",
+        testTagOf = { "zakat_nisab_${ZakatNisabStandard.entries.indexOf(it)}" },
       )
 
       // 2. HERO VERDICT CARD (Arc Gauge + Fraunces Payable + Urdu PDF Share)
@@ -160,26 +161,26 @@ fun ZakatCalculatorScreen(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           if (cfg.nisabStandard != ZakatNisabStandard.CUSTOM) {
-            ZakatSegmentedPillBar(
+            SarimToggleGroup(
               options = ZakatPriceUnit.entries,
               selected = cfg.priceUnit,
               labelOf = { if (it == ZakatPriceUnit.PER_TOLA) "Tola" else "Gram" },
               onSelect = { targetUnit ->
                 viewModel.updateZakatConfig { SarimZakatEngine.convertConfigUnit(it, targetUnit) }
               },
-              accentColor = palette.cyan,
+              colorOf = { palette.cyan },
               modifier = Modifier.weight(0.76f),
-              testTagPrefix = "zakat_unit",
+              testTagOf = { "zakat_unit_${ZakatPriceUnit.entries.indexOf(it)}" },
             )
           }
-          ZakatSegmentedPillBar(
+          SarimToggleGroup(
             options = ZakatHawlCalendar.entries,
             selected = cfg.hawlCalendar,
             labelOf = { it.shortLabel },
             onSelect = { cal -> viewModel.updateZakatConfig { it.copy(hawlCalendar = cal) } },
-            accentColor = palette.green,
+            colorOf = { palette.green },
             modifier = Modifier.weight(1.24f),
-            testTagPrefix = "zakat_hawl",
+            testTagOf = { "zakat_hawl_${ZakatHawlCalendar.entries.indexOf(it)}" },
           )
         }
 
@@ -188,7 +189,7 @@ fun ZakatCalculatorScreen(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           when (cfg.nisabStandard) {
-            ZakatNisabStandard.SILVER -> ZakatMonoInputPill(
+            ZakatNisabStandard.SILVER -> SarimTextField(
               value = silverText,
               onValueChange = { raw ->
                 if (raw.isEmpty() || raw.matches(Regex("^\\d*(\\.\\d{0,2})?$"))) {
@@ -198,12 +199,13 @@ fun ZakatCalculatorScreen(
                 }
               },
               label = "Silver (${cfg.priceUnit.shortLabel})",
+              keyboardType = KeyboardType.Decimal,
               placeholder = if (cfg.priceUnit == ZakatPriceUnit.PER_TOLA) "3400" else "291.50",
-              prefix = "Rs",
+              prefixText = "Rs",
               modifier = Modifier.weight(1.45f),
               testTag = "zakat_silver_rate",
             )
-            ZakatNisabStandard.GOLD -> ZakatMonoInputPill(
+            ZakatNisabStandard.GOLD -> SarimTextField(
               value = goldText,
               onValueChange = { raw ->
                 if (raw.isEmpty() || raw.matches(Regex("^\\d*(\\.\\d{0,2})?$"))) {
@@ -213,12 +215,13 @@ fun ZakatCalculatorScreen(
                 }
               },
               label = "Gold (${cfg.priceUnit.shortLabel})",
+              keyboardType = KeyboardType.Decimal,
               placeholder = if (cfg.priceUnit == ZakatPriceUnit.PER_TOLA) "280000" else "24005",
-              prefix = "Rs",
+              prefixText = "Rs",
               modifier = Modifier.weight(1.45f),
               testTag = "zakat_gold_rate",
             )
-            ZakatNisabStandard.CUSTOM -> ZakatMonoInputPill(
+            ZakatNisabStandard.CUSTOM -> SarimTextField(
               value = customNisabText,
               onValueChange = { raw ->
                 if (raw.isEmpty() || raw.matches(Regex("^\\d*(\\.\\d{0,2})?$"))) {
@@ -228,14 +231,15 @@ fun ZakatCalculatorScreen(
                 }
               },
               label = "Custom Nisab",
+              keyboardType = KeyboardType.Decimal,
               placeholder = "178500",
-              prefix = "Rs",
+              prefixText = "Rs",
               modifier = Modifier.weight(1.45f),
               testTag = "zakat_custom_nisab",
             )
           }
 
-          ZakatMonoInputPill(
+          SarimTextField(
             value = shareText,
             onValueChange = { raw ->
               if (raw.isEmpty() || raw.matches(Regex("^\\d{0,3}(\\.\\d{0,2})?$"))) {
@@ -247,8 +251,9 @@ fun ZakatCalculatorScreen(
               }
             },
             label = "Share",
+            keyboardType = KeyboardType.Decimal,
             placeholder = "100",
-            suffix = "%",
+            suffixText = "%",
             modifier = Modifier.weight(0.85f),
             testTag = "zakat_ownership_share",
           )
@@ -324,7 +329,7 @@ fun ZakatCalculatorScreen(
                   .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
-                ZakatMonoInputPill(
+                SarimTextField(
                   value = doubtfulText,
                   onValueChange = { raw ->
                     if (raw.isEmpty() || raw.matches(Regex("^\\d*(\\.\\d{0,2})?$"))) {
@@ -334,12 +339,13 @@ fun ZakatCalculatorScreen(
                     }
                   },
                   label = "Bad Debt Excluded",
+                  keyboardType = KeyboardType.Decimal,
                   placeholder = "0",
-                  prefix = "Rs",
+                  prefixText = "Rs",
                   modifier = Modifier.weight(1f),
                   testTag = "zakat_doubtful_debt",
                 )
-                ZakatMonoInputPill(
+                SarimTextField(
                   value = advancePaidText,
                   onValueChange = { raw ->
                     if (raw.isEmpty() || raw.matches(Regex("^\\d*(\\.\\d{0,2})?$"))) {
@@ -349,8 +355,9 @@ fun ZakatCalculatorScreen(
                     }
                   },
                   label = "Advance Paid",
+                  keyboardType = KeyboardType.Decimal,
                   placeholder = "0",
-                  prefix = "Rs",
+                  prefixText = "Rs",
                   modifier = Modifier.weight(1f),
                   testTag = "zakat_advance_paid",
                 )
@@ -495,32 +502,15 @@ fun ZakatCalculatorScreen(
             )
           }
 
-          FilledTonalButton(
+          SarimSecondaryButton(
+            text = "Add Item",
             onClick = {
               editingCustomItem = null
               showCustomDialog = true
             },
-            modifier = Modifier
-              .defaultMinSize(minHeight = 48.dp)
-              .testTag("zakat_add_custom_btn"),
-            shape = CircleShape,
-            colors = ButtonDefaults.filledTonalButtonColors(
-              containerColor = palette.green.copy(alpha = 0.16f),
-              contentColor = palette.green,
-            ),
-          ) {
-            Icon(
-              imageVector = SolarIcons.Add,
-              contentDescription = null,
-              modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-              text = "Add Item",
-              fontSize = 13.sp,
-              fontWeight = FontWeight.Bold,
-            )
-          }
+            icon = SolarIcons.Add,
+            testTag = "zakat_add_custom_btn",
+          )
         }
 
         if (cfg.customItems.isEmpty()) {
@@ -579,7 +569,8 @@ fun ZakatCalculatorScreen(
       // 6. REFERENCE & RESET
       ZakatHanafiReferenceCard()
 
-      OutlinedButton(
+      SarimDangerButton(
+        text = "Reset Zakat Settings",
         onClick = {
           viewModel.showDialog(
             AppDialogRequest(
@@ -591,22 +582,10 @@ fun ZakatCalculatorScreen(
             )
           )
         },
-        modifier = Modifier
-          .fillMaxWidth()
-          .defaultMinSize(minHeight = 48.dp)
-          .testTag("zakat_reset_btn"),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, palette.red.copy(alpha = 0.45f)),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.red),
-      ) {
-        Icon(
-          imageVector = SolarIcons.LockReset,
-          contentDescription = null,
-          modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text("Reset Zakat Settings", fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
-      }
+        icon = SolarIcons.LockReset,
+        modifier = Modifier.fillMaxWidth(),
+        testTag = "zakat_reset_btn",
+      )
 
       Spacer(Modifier.height(24.dp))
     }
