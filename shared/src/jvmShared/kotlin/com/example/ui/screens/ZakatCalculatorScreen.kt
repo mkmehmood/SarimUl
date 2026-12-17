@@ -13,9 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -28,6 +26,7 @@ import com.example.ui.theme.LocalSarimPalette
 import com.example.util.AppDialogRequest
 import com.example.util.DialogTone
 import com.example.util.SarimFormat
+import com.example.util.StatementFormat
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
 
@@ -41,8 +40,6 @@ fun ZakatCalculatorScreen(
   state: SarimUiState,
   viewModel: SarimViewModel,
 ) {
-  @Suppress("DEPRECATION")
-  val clipboardManager = LocalClipboardManager.current
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
   val hideMoney = state.hideMoneyFigures
@@ -129,16 +126,35 @@ fun ZakatCalculatorScreen(
         .padding(SarimLayout.ScreenPadding),
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-      // 1. TOP HANAFI RULES BAR (above everything, single-line toggles, zero sub-line texts)
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ZakatSegmentedPillBar(
-          options = ZakatNisabStandard.entries,
-          selected = cfg.nisabStandard,
-          labelOf = { it.shortLabel },
-          onSelect = { std -> viewModel.updateZakatConfig { it.copy(nisabStandard = std) } },
-          testTagPrefix = "zakat_nisab",
-        )
+      // 1. TOP (ABOVE HERO) — Strictly ONE group of toggles
+      ZakatSegmentedPillBar(
+        options = ZakatNisabStandard.entries,
+        selected = cfg.nisabStandard,
+        labelOf = { it.shortLabel },
+        onSelect = { std -> viewModel.updateZakatConfig { it.copy(nisabStandard = std) } },
+        testTagPrefix = "zakat_nisab",
+      )
 
+      // 2. HERO VERDICT CARD (Arc Gauge + Fraunces Payable + Urdu PDF Share)
+      ZakatAtelierHeroCard(
+        summary = summary,
+        hideMoney = hideMoney,
+        onShare = {
+          val pdfSpec = SarimZakatEngine.buildUrduPdfSpec(
+            summary = summary,
+            businessName = state.signedInDisplayName,
+            hideMoney = hideMoney,
+          )
+          val err = viewModel.platform.sendPdfReport(pdfSpec, StatementFormat.PDF)
+          if (err != null) {
+            viewModel.platform.notifyFailure("Urdu PDF Export", err)
+            viewModel.postStatus(err)
+          }
+        },
+      )
+
+      // 3. ALL OTHER RULE TOGGLES, RATES & ADJUSTMENTS (BELOW HERO)
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -167,7 +183,6 @@ fun ZakatCalculatorScreen(
           )
         }
 
-        // Compact Rate & Share Ticker Inputs
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -239,7 +254,6 @@ fun ZakatCalculatorScreen(
           )
         }
 
-        // Expandable Bad Debt & Advance Paid strip (auto-shows values when > 0)
         Surface(
           modifier = Modifier.fillMaxWidth(),
           shape = RoundedCornerShape(14.dp),
@@ -346,33 +360,7 @@ fun ZakatCalculatorScreen(
         }
       }
 
-      // 2. ARCHITECTURAL HERO VERDICT CARD (Arc Gauge + Fraunces Payable + Copy/Share)
-      ZakatAtelierHeroCard(
-        summary = summary,
-        hideMoney = hideMoney,
-        onCopy = {
-          val report = SarimZakatEngine.formatSummaryReport(summary, state.signedInDisplayName, hideMoney)
-          @Suppress("DEPRECATION")
-          clipboardManager.setText(AnnotatedString(report))
-          viewModel.postStatus("Zakat statement copied")
-        },
-        onShare = {
-          val report = SarimZakatEngine.formatSummaryReport(summary, state.signedInDisplayName, hideMoney)
-          val shared = viewModel.platform.shareTextFile(
-            fileName = "hanafi_zakat_statement.txt",
-            mimeType = "text/plain",
-            title = "Hanafi Zakat Statement",
-            content = report,
-          )
-          if (!shared) {
-            @Suppress("DEPRECATION")
-            clipboardManager.setText(AnnotatedString(report))
-            viewModel.postStatus("Zakat statement copied to clipboard")
-          }
-        },
-      )
-
-      // 3. BUSINESS WEALTH 2x2 INTERACTIVE BENTO GRID
+      // 4. BUSINESS WEALTH 2x2 INTERACTIVE BENTO GRID
       val app = summary.app
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
@@ -484,7 +472,7 @@ fun ZakatCalculatorScreen(
         }
       }
 
-      // 4. PERSONAL & CUSTOM ITEMS STREAM
+      // 5. PERSONAL & CUSTOM ITEMS STREAM
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -588,7 +576,7 @@ fun ZakatCalculatorScreen(
         }
       }
 
-      // 5. REFERENCE & RESET
+      // 6. REFERENCE & RESET
       ZakatHanafiReferenceCard()
 
       OutlinedButton(

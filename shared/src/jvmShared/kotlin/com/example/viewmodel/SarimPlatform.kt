@@ -47,6 +47,8 @@ interface SarimPlatform {
   fun openWhatsAppChat(phone: String?): Boolean = false
   /** Sends a report in a StatementFormat. Returns an error message, or null on success. */
   fun sendReport(spec: ReportSpec, format: String): String? = "Sharing reports is not available on this platform yet."
+  fun sendPdfReport(spec: com.example.util.StatementPdfSpec, format: String = com.example.util.StatementFormat.PDF): String? =
+    "Sharing PDF reports is not available on this platform yet."
   fun sendStatement(spec: StatementSpec, format: String): String? = "Sharing statements is not available on this platform yet."
   fun shareDayInvoice(data: DayInvoiceData): String? = "Sharing invoices is not available on this platform yet."
   /** Opens coordinates in the device's maps app or browser. Returns false if unavailable. */

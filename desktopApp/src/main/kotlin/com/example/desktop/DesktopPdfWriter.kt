@@ -18,6 +18,9 @@ import java.awt.LinearGradientPaint
 import java.awt.MultipleGradientPaint
 import java.awt.RadialGradientPaint
 import java.awt.RenderingHints
+import java.awt.font.FontRenderContext
+import java.awt.font.TextAttribute
+import java.awt.font.TextLayout
 import java.awt.geom.Arc2D
 import java.awt.geom.Ellipse2D
 import java.awt.geom.Line2D
@@ -25,6 +28,7 @@ import java.awt.geom.Point2D
 import java.awt.geom.Rectangle2D
 import java.awt.geom.RoundRectangle2D
 import java.awt.image.BufferedImage
+import java.text.AttributedString
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -59,15 +63,44 @@ object DesktopPdfWriter {
   ): AwtFont = when (family) {
     DocFontFamily.CINZEL -> DesktopFonts.cinzel(size, bold = bold, tracking = trackingEm)
     DocFontFamily.PLAYFAIR -> DesktopFonts.playfairDisplay(size, italic = italic, bold = bold, tracking = trackingEm)
+    DocFontFamily.URDU -> DesktopFonts.urdu(size)
     DocFontFamily.BODY -> DesktopFonts.plusJakarta(size, bold = bold, tracking = trackingEm)
+  }
+
+  private fun buildUrduTextLayout(
+    text: String,
+    size: Float,
+    bold: Boolean,
+    frc: FontRenderContext,
+  ): TextLayout {
+    val safe = if (text.isEmpty()) " " else text
+    val urduFont = DesktopFonts.urdu(size)
+    val latinFont = DesktopFonts.plusJakarta(size, bold = bold, tracking = 0f)
+    val attr = AttributedString(safe)
+    if (DocDrawHelpers.hasArabicOrUrdu(safe)) {
+      attr.addAttribute(TextAttribute.RUN_DIRECTION, TextAttribute.RUN_DIRECTION_RTL)
+    }
+    var i = 0
+    while (i < safe.length) {
+      val cp = safe.codePointAt(i)
+      val charCount = Character.charCount(cp)
+      val useUrdu = DocDrawHelpers.hasArabicOrUrdu(String(Character.toChars(cp))) || urduFont.canDisplay(cp)
+      attr.addAttribute(TextAttribute.FONT, if (useUrdu) urduFont else latinFont, i, i + charCount)
+      i += charCount
+    }
+    return TextLayout(attr.iterator, frc)
   }
 
   val awtMeasurer: DocTextMeasurer = DocTextMeasurer { text, family, size, bold, italic, weight, tracking ->
     val scratch = BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics()
     try {
       scratch.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON)
-      val font = awtFont(family, size, bold || weight >= 600, italic, tracking)
-      scratch.getFontMetrics(font).stringWidth(text).toFloat()
+      if (family == DocFontFamily.URDU || DocDrawHelpers.hasArabicOrUrdu(text)) {
+        buildUrduTextLayout(text, size, bold || weight >= 600, scratch.fontRenderContext).advance
+      } else {
+        val font = awtFont(family, size, bold || weight >= 600, italic, tracking)
+        scratch.getFontMetrics(font).stringWidth(text).toFloat()
+      }
     } finally {
       scratch.dispose()
     }
@@ -232,22 +265,38 @@ object DesktopPdfWriter {
         }
 
         is PdfDrawCommand.TextCmd -> {
-          val font = awtFont(
-            family = cmd.fontFamily,
-            size = cmd.fontSize * scale,
-            bold = cmd.bold || cmd.weight >= 600,
-            italic = cmd.italic,
-            trackingEm = cmd.letterSpacingEm,
-          )
-          g.font = font
           g.color = awtArgb(cmd.argb)
-          val tw = g.fontMetrics.stringWidth(cmd.text).toFloat()
-          val drawX = when (cmd.align) {
-            DocTextAlign.LEFT -> cmd.x * scale
-            DocTextAlign.CENTER -> cmd.x * scale - tw / 2f
-            DocTextAlign.RIGHT -> cmd.x * scale - tw
+          if (cmd.fontFamily == DocFontFamily.URDU || DocDrawHelpers.hasArabicOrUrdu(cmd.text)) {
+            val layout = buildUrduTextLayout(
+              text = cmd.text,
+              size = cmd.fontSize * scale,
+              bold = cmd.bold || cmd.weight >= 600,
+              frc = g.fontRenderContext,
+            )
+            val tw = layout.advance
+            val drawX = when (cmd.align) {
+              DocTextAlign.LEFT -> cmd.x * scale
+              DocTextAlign.CENTER -> cmd.x * scale - tw / 2f
+              DocTextAlign.RIGHT -> cmd.x * scale - tw
+            }
+            layout.draw(g, drawX, cmd.y * scale)
+          } else {
+            val font = awtFont(
+              family = cmd.fontFamily,
+              size = cmd.fontSize * scale,
+              bold = cmd.bold || cmd.weight >= 600,
+              italic = cmd.italic,
+              trackingEm = cmd.letterSpacingEm,
+            )
+            g.font = font
+            val tw = g.fontMetrics.stringWidth(cmd.text).toFloat()
+            val drawX = when (cmd.align) {
+              DocTextAlign.LEFT -> cmd.x * scale
+              DocTextAlign.CENTER -> cmd.x * scale - tw / 2f
+              DocTextAlign.RIGHT -> cmd.x * scale - tw
+            }
+            g.drawString(cmd.text, drawX, cmd.y * scale)
           }
-          g.drawString(cmd.text, drawX, cmd.y * scale)
         }
       }
     }

@@ -5,7 +5,7 @@ import kotlin.math.roundToInt
 
 enum class DocTextAlign { LEFT, CENTER, RIGHT }
 
-enum class DocFontFamily { BODY, CINZEL, PLAYFAIR }
+enum class DocFontFamily { BODY, CINZEL, PLAYFAIR, URDU }
 
 enum class DocImageId { BRAND_LOGO }
 
@@ -167,6 +167,7 @@ object DefaultDocTextMeasurer : DocTextMeasurer {
     val familyScale = when (fontFamily) {
       DocFontFamily.CINZEL -> 0.62f
       DocFontFamily.PLAYFAIR -> 0.52f
+      DocFontFamily.URDU -> 0.56f
       DocFontFamily.BODY -> if (bold || weight >= 600) 0.51f else 0.48f
     }
     val trackingPx = letterSpacingEm * fontSize * max(0, text.length - 1)
@@ -187,6 +188,9 @@ object DefaultDocTextMeasurer : DocTextMeasurer {
 }
 
 object DocDrawHelpers {
+  fun hasArabicOrUrdu(text: String): Boolean =
+    text.any { it in '\u0600'..'\u06FF' || it in '\u0750'..'\u077F' || it in '\uFB50'..'\uFDFF' || it in '\uFE70'..'\uFEFF' }
+
   fun ensureOpaqueArgb(color: Int): Int =
     if ((color ushr 24) == 0) (color or (0xFF shl 24)) else color
 

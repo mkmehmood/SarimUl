@@ -244,7 +244,6 @@ internal fun ZakatMonoInputPill(
 internal fun ZakatAtelierHeroCard(
   summary: ZakatSummary,
   hideMoney: Boolean,
-  onCopy: () -> Unit,
   onShare: () -> Unit,
 ) {
   val palette = LocalSarimPalette.current
@@ -356,37 +355,30 @@ internal fun ZakatAtelierHeroCard(
             }
           }
 
-          Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            IconButton(
-              onClick = onCopy,
-              modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(scheme.surfaceContainerHigh.copy(alpha = 0.8f))
-                .testTag("zakat_copy_btn"),
-            ) {
-              Icon(
-                imageVector = SolarIcons.ContentCopy,
-                contentDescription = "Copy Zakat Statement",
-                tint = palette.textPrimary,
-                modifier = Modifier.size(19.dp),
-              )
-            }
-            IconButton(
-              onClick = onShare,
-              modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(palette.green.copy(alpha = 0.18f))
-                .testTag("zakat_share_btn"),
-            ) {
-              Icon(
-                imageVector = SolarIcons.Share,
-                contentDescription = "Share Zakat Statement",
-                tint = palette.green,
-                modifier = Modifier.size(19.dp),
-              )
-            }
+          FilledTonalButton(
+            onClick = onShare,
+            modifier = Modifier
+              .defaultMinSize(minHeight = 48.dp)
+              .testTag("zakat_share_btn"),
+            shape = CircleShape,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            colors = ButtonDefaults.filledTonalButtonColors(
+              containerColor = palette.green.copy(alpha = 0.18f),
+              contentColor = palette.green,
+            ),
+          ) {
+            Icon(
+              imageVector = SolarIcons.Share,
+              contentDescription = "Export Urdu Zakat PDF",
+              modifier = Modifier.size(17.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+              text = "Urdu PDF",
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Bold,
+              maxLines = 1,
+            )
           }
         }
 

@@ -125,6 +125,12 @@ class AndroidSarimPlatform(private val app: Application) : SarimPlatform {
   }
   override fun openWhatsAppChat(phone: String?): Boolean = DirectShare.openWhatsAppChat(app, phone)
   override fun sendReport(spec: ReportSpec, format: String): String? = ReportSender.send(app, spec, format)
+  override fun sendPdfReport(spec: com.example.util.StatementPdfSpec, format: String): String? {
+    val pdf = com.example.util.StatementPdf.create(app, spec).getOrElse {
+      return it.localizedMessage ?: "Unable to create the PDF report."
+    }
+    return ReportSender.sendRendered(app, pdf, spec.title, "", spec.fileBaseName, format)
+  }
   override fun sendStatement(spec: StatementSpec, format: String): String? = StatementSender.send(app, spec, format)
   override fun shareDayInvoice(data: DayInvoiceData): String? = DayInvoiceSharer.share(app, data)
 

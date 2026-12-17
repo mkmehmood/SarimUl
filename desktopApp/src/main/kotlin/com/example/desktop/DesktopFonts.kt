@@ -111,6 +111,9 @@ object DesktopFonts {
   fun playfairDisplay(size: Float, italic: Boolean = false, bold: Boolean = false, tracking: Float = 0f): AwtFont =
     derive(awtBase("playfair_display.ttf", AwtFont.SERIF), size, bold = bold, italic = italic, tracking = tracking)
 
+  fun urdu(size: Float): AwtFont =
+    derive(awtBase("noto_nastaliq_urdu.ttf", AwtFont.SANS_SERIF), size, bold = false, italic = false, tracking = 0f)
+
   private fun derive(base: AwtFont, size: Float, bold: Boolean, italic: Boolean, tracking: Float): AwtFont {
     val style = (if (bold) AwtFont.BOLD else AwtFont.PLAIN) or (if (italic) AwtFont.ITALIC else 0)
     val attrs = hashMapOf<TextAttribute, Any>(

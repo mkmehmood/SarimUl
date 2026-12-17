@@ -479,6 +479,14 @@ class DesktopPlatform(
     return null
   }
 
+  override fun sendPdfReport(spec: StatementPdfSpec, format: String): String? {
+    val exportsDir = File(home, "exports").apply { mkdirs() }
+    val pdfFile = DesktopPdfWriter.createTablePdf(exportsDir, spec)
+      .getOrElse { return it.localizedMessage ?: "Unable to create PDF export." }
+    openLocalFile(pdfFile)
+    return null
+  }
+
   override fun sendStatement(spec: StatementSpec, format: String): String? {
     val now = System.currentTimeMillis()
     val generated = SarimFormat.formatDate(now)

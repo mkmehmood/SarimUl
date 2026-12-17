@@ -19,6 +19,7 @@ data class StatementPdfSpec(
   val openingRow: Boolean = false,
   val totals: StatementTotals? = null,
   val emptyText: String = "No transactions recorded for this period.",
+  val isUrduRtl: Boolean = false,
 ) {
   companion object {
     fun forStatement(
@@ -146,9 +147,12 @@ object StatementPdfLayoutBuilder {
     spec: StatementPdfSpec,
     measurer: DocTextMeasurer = DefaultDocTextMeasurer,
   ): PdfDocumentLayout {
+    val rtl = spec.isUrduRtl
+    val bodyFamily = if (rtl) DocFontFamily.URDU else DocFontFamily.BODY
     val accentArgb = DocDrawHelpers.ensureOpaqueArgb(spec.accent)
     val padH = mm(2.5f)
-    val padV = mm(2.5f)
+    val padV = mm(if (rtl) 3.4f else 2.5f)
+    val lineSpacing = if (rtl) 1.68f else 1.15f
     val marginX = mm(14f)
     val availW = PAGE_W - 2f * marginX
     val rawW = spec.columns.map { it.width }
@@ -160,7 +164,7 @@ object StatementPdfLayoutBuilder {
       text: String,
       size: Float,
       bold: Boolean = false,
-      family: DocFontFamily = DocFontFamily.BODY,
+      family: DocFontFamily = bodyFamily,
     ): Float = measurer.measureText(
       text = text,
       fontFamily = family,
@@ -176,27 +180,27 @@ object StatementPdfLayoutBuilder {
       size: Float,
       maxW: Float,
       bold: Boolean = false,
-      family: DocFontFamily = DocFontFamily.BODY,
+      family: DocFontFamily = bodyFamily,
     ): String = DocDrawHelpers.fitText(text, maxW) { measure(it, size, bold, family) }
 
     fun wrap(text: String, size: Float, bold: Boolean, maxW: Float): List<String> =
-      DocDrawHelpers.wrapWords(text, maxW.coerceAtLeast(12f)) { measure(it, size, bold) }
+      DocDrawHelpers.wrapWords(text, maxW.coerceAtLeast(12f)) { measure(it, size, bold, bodyFamily) }
 
     fun bodyStyle(rowIdx: Int, ci: Int, text: String): CellStyle {
       val col = spec.columns[ci]
       if (spec.openingRow && rowIdx == 0) return CellStyle(8f, true, OPEN_INK, OPEN_FILL)
       val rawColor = col.colorFor?.invoke(text) ?: col.color
       val argb = if (rawColor != null) DocDrawHelpers.ensureOpaqueArgb(rawColor) else INK
-      return CellStyle(7.5f, col.bold, argb, null)
+      return CellStyle(if (rtl) 8.5f else 7.5f, col.bold, argb, null)
     }
 
     val headStyle = if (spec.openingRow) {
       CellStyle(8f, true, OPEN_INK, OPEN_FILL)
     } else {
-      CellStyle(8.5f, true, WHITE, accentArgb)
+      CellStyle(if (rtl) 9.5f else 8.5f, true, WHITE, accentArgb)
     }
 
-    fun heightFor(lines: Int, size: Float): Float = lines * size * 1.15f + 2f * padV
+    fun heightFor(lines: Int, size: Float): Float = lines * size * lineSpacing + 2f * padV
 
     val headLines = spec.columns.mapIndexed { i, c ->
       wrap(c.title, headStyle.size, headStyle.bold, colW[i] - 2f * padH)
@@ -234,9 +238,10 @@ object StatementPdfLayoutBuilder {
     val tableEndY = if (spec.rows.isEmpty()) firstStart + mm(15f) else yCursor
 
     val totals = spec.totals
+    val summaryRowStep = if (rtl) 21f else 15f
     val boxH = when {
       totals == null -> 0f
-      totals.kv.isNotEmpty() -> mm(4f) + totals.kv.size * 15f + (if (totals.closingKv != null) 26f else 6f)
+      totals.kv.isNotEmpty() -> mm(4f) + totals.kv.size * summaryRowStep + (if (totals.closingKv != null) (if (rtl) 32f else 26f) else 6f)
       totals.top != null -> mm(28f)
       else -> mm(20f)
     }
@@ -257,67 +262,147 @@ object StatementPdfLayoutBuilder {
         // Banner
         cmds += PdfDrawCommand.RectCmd(0f, 0f, PAGE_W, mm(22f), fillArgb = accentArgb)
         cmds += PdfDrawCommand.ImageCmd(DocImageId.BRAND_LOGO, mm(6f), mm(2.5f), mm(23.72f), mm(17f))
-        cmds += PdfDrawCommand.TextCmd(
-          text = "GULL AND ZUBAIR NASWAR DEALERS",
-          x = PAGE_W / 2f,
-          y = mm(10f) + 5f,
-          fontSize = 15f,
-          argb = WHITE,
-          bold = true,
-          align = DocTextAlign.CENTER,
-          fontFamily = DocFontFamily.CINZEL,
-        )
-        cmds += PdfDrawCommand.TextCmd(
-          text = "Naswar Manufacturers & Dealers",
-          x = PAGE_W / 2f,
-          y = mm(17f) + 3f,
-          fontSize = 9f,
-          argb = WHITE,
-          bold = false,
-          align = DocTextAlign.CENTER,
-        )
-        cmds += PdfDrawCommand.TextCmd(
-          text = fit("${spec.title} \u00B7 ${spec.rangeLabel}", 12f, PAGE_W - 2f * marginX, bold = true),
-          x = PAGE_W / 2f,
-          y = mm(30f) + 4f,
-          fontSize = 12f,
-          argb = TITLE_INK,
-          bold = true,
-          align = DocTextAlign.CENTER,
-        )
-
-        val left = spec.infoLeft
-        val right = spec.infoRight + ("Generated" to spec.generated)
-        val leftOff = maxOf(mm(22f), (left.maxOfOrNull { measure("${it.first}:", 9f, bold = true) } ?: 0f) + mm(4f))
-        val rightOff = maxOf(mm(22f), right.maxOf { measure("${it.first}:", 9f, bold = true) } + mm(4f))
-        val infoY = mm(38f)
-        left.forEachIndexed { i, (k, v) ->
-          val by = infoY + i * mm(5f) + 6f
-          cmds += PdfDrawCommand.TextCmd("$k:", marginX, by, 9f, LABEL, bold = true)
+        if (rtl) {
           cmds += PdfDrawCommand.TextCmd(
-            text = fit(v, 9f, PAGE_W / 2f - mm(4f) - (marginX + leftOff)),
-            x = marginX + leftOff,
-            y = by,
-            fontSize = 9f,
-            argb = LABEL,
+            text = "گل اینڈ زبیر نسوار ڈیلرز",
+            x = PAGE_W / 2f,
+            y = mm(9.5f) + 5f,
+            fontSize = 15f,
+            argb = WHITE,
+            bold = true,
+            align = DocTextAlign.CENTER,
+            fontFamily = DocFontFamily.URDU,
+          )
+          cmds += PdfDrawCommand.TextCmd(
+            text = "نسوار مینوفیکچررز اینڈ ڈیلرز",
+            x = PAGE_W / 2f,
+            y = mm(17f) + 3f,
+            fontSize = 9.5f,
+            argb = WHITE,
             bold = false,
+            align = DocTextAlign.CENTER,
+            fontFamily = DocFontFamily.URDU,
+          )
+          cmds += PdfDrawCommand.TextCmd(
+            text = fit("${spec.title} \u00B7 ${spec.rangeLabel}", 12.5f, PAGE_W - 2f * marginX, bold = true),
+            x = PAGE_W / 2f,
+            y = mm(30f) + 4f,
+            fontSize = 12.5f,
+            argb = TITLE_INK,
+            bold = true,
+            align = DocTextAlign.CENTER,
+            fontFamily = DocFontFamily.URDU,
+          )
+        } else {
+          cmds += PdfDrawCommand.TextCmd(
+            text = "GULL AND ZUBAIR NASWAR DEALERS",
+            x = PAGE_W / 2f,
+            y = mm(10f) + 5f,
+            fontSize = 15f,
+            argb = WHITE,
+            bold = true,
+            align = DocTextAlign.CENTER,
+            fontFamily = DocFontFamily.CINZEL,
+          )
+          cmds += PdfDrawCommand.TextCmd(
+            text = "Naswar Manufacturers & Dealers",
+            x = PAGE_W / 2f,
+            y = mm(17f) + 3f,
+            fontSize = 9f,
+            argb = WHITE,
+            bold = false,
+            align = DocTextAlign.CENTER,
+          )
+          cmds += PdfDrawCommand.TextCmd(
+            text = fit("${spec.title} \u00B7 ${spec.rangeLabel}", 12f, PAGE_W - 2f * marginX, bold = true),
+            x = PAGE_W / 2f,
+            y = mm(30f) + 4f,
+            fontSize = 12f,
+            argb = TITLE_INK,
+            bold = true,
+            align = DocTextAlign.CENTER,
           )
         }
-        right.forEachIndexed { i, (k, v) ->
-          val by = infoY + i * mm(5f) + 6f
-          cmds += PdfDrawCommand.TextCmd("$k:", PAGE_W / 2f, by, 9f, LABEL, bold = true)
-          cmds += PdfDrawCommand.TextCmd(
-            text = fit(v, 9f, PAGE_W - marginX - (PAGE_W / 2f + rightOff)),
-            x = PAGE_W / 2f + rightOff,
-            y = by,
-            fontSize = 9f,
-            argb = LABEL,
-            bold = false,
-          )
+
+        val left = spec.infoLeft
+        val genLabel = if (rtl) "تاریخِ اجراء" else "Generated"
+        val right = spec.infoRight + (genLabel to spec.generated)
+        val infoY = mm(38f)
+        if (rtl) {
+          // RTL layout: right column sits on the right half (key right-aligned at PAGE_W - marginX),
+          // left column sits on the left half (key right-aligned at PAGE_W / 2f - mm(6f)).
+          val rightAnchor = PAGE_W - marginX
+          val leftAnchor = PAGE_W / 2f - mm(6f)
+          val rightOff = maxOf(mm(24f), (right.maxOfOrNull { measure("${it.first}:", 9.5f, bold = true) } ?: 0f) + mm(4f))
+          val leftOff = maxOf(mm(24f), (left.maxOfOrNull { measure("${it.first}:", 9.5f, bold = true) } ?: 0f) + mm(4f))
+          right.forEachIndexed { i, (k, v) ->
+            val by = infoY + i * mm(5.6f) + 6f
+            cmds += PdfDrawCommand.TextCmd("$k:", rightAnchor, by, 9.5f, LABEL, bold = true, align = DocTextAlign.RIGHT, fontFamily = bodyFamily)
+            cmds += PdfDrawCommand.TextCmd(
+              text = fit(v, 9.5f, (PAGE_W / 2f) - rightOff - mm(4f)),
+              x = rightAnchor - rightOff,
+              y = by,
+              fontSize = 9.5f,
+              argb = LABEL,
+              bold = false,
+              align = DocTextAlign.RIGHT,
+              fontFamily = bodyFamily,
+            )
+          }
+          left.forEachIndexed { i, (k, v) ->
+            val by = infoY + i * mm(5.6f) + 6f
+            cmds += PdfDrawCommand.TextCmd("$k:", leftAnchor, by, 9.5f, LABEL, bold = true, align = DocTextAlign.RIGHT, fontFamily = bodyFamily)
+            cmds += PdfDrawCommand.TextCmd(
+              text = fit(v, 9.5f, leftAnchor - leftOff - marginX),
+              x = leftAnchor - leftOff,
+              y = by,
+              fontSize = 9.5f,
+              argb = LABEL,
+              bold = false,
+              align = DocTextAlign.RIGHT,
+              fontFamily = bodyFamily,
+            )
+          }
+        } else {
+          val leftOff = maxOf(mm(22f), (left.maxOfOrNull { measure("${it.first}:", 9f, bold = true) } ?: 0f) + mm(4f))
+          val rightOff = maxOf(mm(22f), right.maxOf { measure("${it.first}:", 9f, bold = true) } + mm(4f))
+          left.forEachIndexed { i, (k, v) ->
+            val by = infoY + i * mm(5f) + 6f
+            cmds += PdfDrawCommand.TextCmd("$k:", marginX, by, 9f, LABEL, bold = true)
+            cmds += PdfDrawCommand.TextCmd(
+              text = fit(v, 9f, PAGE_W / 2f - mm(4f) - (marginX + leftOff)),
+              x = marginX + leftOff,
+              y = by,
+              fontSize = 9f,
+              argb = LABEL,
+              bold = false,
+            )
+          }
+          right.forEachIndexed { i, (k, v) ->
+            val by = infoY + i * mm(5f) + 6f
+            cmds += PdfDrawCommand.TextCmd("$k:", PAGE_W / 2f, by, 9f, LABEL, bold = true)
+            cmds += PdfDrawCommand.TextCmd(
+              text = fit(v, 9f, PAGE_W - marginX - (PAGE_W / 2f + rightOff)),
+              x = PAGE_W / 2f + rightOff,
+              y = by,
+              fontSize = 9f,
+              argb = LABEL,
+              bold = false,
+            )
+          }
         }
         cmds += PdfDrawCommand.LineCmd(marginX, mm(56f), PAGE_W - marginX, mm(56f), accentArgb, mm(0.5f))
         spec.sectionLabel?.let { label ->
-          cmds += PdfDrawCommand.TextCmd(label, marginX, mm(61f) + 3f, 8.5f, accentArgb, bold = true)
+          cmds += PdfDrawCommand.TextCmd(
+            text = label,
+            x = if (rtl) PAGE_W - marginX else marginX,
+            y = mm(61f) + 3f,
+            fontSize = if (rtl) 9.5f else 8.5f,
+            argb = accentArgb,
+            bold = true,
+            align = if (rtl) DocTextAlign.RIGHT else DocTextAlign.LEFT,
+            fontFamily = bodyFamily,
+          )
         }
         ty = firstStart
       } else {
@@ -332,6 +417,7 @@ object StatementPdfLayoutBuilder {
           fontSize = 10f,
           argb = EMPTY_INK,
           align = DocTextAlign.CENTER,
+          fontFamily = bodyFamily,
         )
       } else if (range.count() > 0) {
         val gridStroke = mm(0.15f)
@@ -363,11 +449,12 @@ object StatementPdfLayoutBuilder {
               cmds += PdfDrawCommand.TextCmd(
                 text = line,
                 x = tx,
-                y = ty + padV + li * st.size * 1.15f + st.size * 0.85f,
+                y = ty + padV + li * st.size * lineSpacing + st.size * (if (rtl) 0.95f else 0.85f),
                 fontSize = st.size,
                 argb = st.argb,
                 bold = st.bold,
                 align = align,
+                fontFamily = bodyFamily,
               )
             }
             x += w
@@ -398,38 +485,84 @@ object StatementPdfLayoutBuilder {
           cornerRadius = mm(2f),
         )
         if (totals.kv.isNotEmpty()) {
-          var sy = top + mm(4f) + 8f
+          var sy = top + mm(4f) + (if (rtl) 10f else 8f)
           totals.kv.forEach { (k, v) ->
-            cmds += PdfDrawCommand.TextCmd(
-              text = fit(k, 8.5f, tableW * 0.62f, bold = false),
-              x = marginX + 10f,
-              y = sy,
-              fontSize = 8.5f,
-              argb = BODY_DARK,
-              bold = false,
-            )
-            cmds += PdfDrawCommand.TextCmd(
-              text = v,
-              x = PAGE_W - marginX - 10f,
-              y = sy,
-              fontSize = 8.5f,
-              argb = BLACK,
-              bold = true,
-              align = DocTextAlign.RIGHT,
-            )
-            sy += 15f
+            if (rtl) {
+              cmds += PdfDrawCommand.TextCmd(
+                text = fit(k, 9.5f, tableW * 0.62f, bold = false),
+                x = PAGE_W - marginX - 10f,
+                y = sy,
+                fontSize = 9.5f,
+                argb = BODY_DARK,
+                bold = false,
+                align = DocTextAlign.RIGHT,
+                fontFamily = bodyFamily,
+              )
+              cmds += PdfDrawCommand.TextCmd(
+                text = v,
+                x = marginX + 10f,
+                y = sy,
+                fontSize = 9.5f,
+                argb = BLACK,
+                bold = true,
+                align = DocTextAlign.LEFT,
+                fontFamily = bodyFamily,
+              )
+            } else {
+              cmds += PdfDrawCommand.TextCmd(
+                text = fit(k, 8.5f, tableW * 0.62f, bold = false),
+                x = marginX + 10f,
+                y = sy,
+                fontSize = 8.5f,
+                argb = BODY_DARK,
+                bold = false,
+              )
+              cmds += PdfDrawCommand.TextCmd(
+                text = v,
+                x = PAGE_W - marginX - 10f,
+                y = sy,
+                fontSize = 8.5f,
+                argb = BLACK,
+                bold = true,
+                align = DocTextAlign.RIGHT,
+              )
+            }
+            sy += summaryRowStep
           }
           totals.closingKv?.let { (k, v) ->
-            cmds += PdfDrawCommand.TextCmd(k, marginX + 10f, sy + 8f, 10f, accentArgb, bold = true)
-            cmds += PdfDrawCommand.TextCmd(
-              text = v,
-              x = PAGE_W - marginX - 10f,
-              y = sy + 8f,
-              fontSize = 10f,
-              argb = accentArgb,
-              bold = true,
-              align = DocTextAlign.RIGHT,
-            )
+            if (rtl) {
+              cmds += PdfDrawCommand.TextCmd(
+                text = k,
+                x = PAGE_W - marginX - 10f,
+                y = sy + 10f,
+                fontSize = 11f,
+                argb = accentArgb,
+                bold = true,
+                align = DocTextAlign.RIGHT,
+                fontFamily = bodyFamily,
+              )
+              cmds += PdfDrawCommand.TextCmd(
+                text = v,
+                x = marginX + 10f,
+                y = sy + 10f,
+                fontSize = 11f,
+                argb = accentArgb,
+                bold = true,
+                align = DocTextAlign.LEFT,
+                fontFamily = bodyFamily,
+              )
+            } else {
+              cmds += PdfDrawCommand.TextCmd(k, marginX + 10f, sy + 8f, 10f, accentArgb, bold = true)
+              cmds += PdfDrawCommand.TextCmd(
+                text = v,
+                x = PAGE_W - marginX - 10f,
+                y = sy + 8f,
+                fontSize = 10f,
+                argb = accentArgb,
+                bold = true,
+                align = DocTextAlign.RIGHT,
+              )
+            }
           }
         } else {
           fun center(t: SummaryText?, cx: Float, by: Float, bold: Boolean = false) {
@@ -454,20 +587,22 @@ object StatementPdfLayoutBuilder {
       }
 
       cmds += PdfDrawCommand.TextCmd(
-        text = "Page ${pi + 1} of ${pageRanges.size}",
+        text = if (rtl) "صفحہ ${pi + 1} از ${pageRanges.size}" else "Page ${pi + 1} of ${pageRanges.size}",
         x = PAGE_W / 2f,
-        y = mm(287f),
-        fontSize = 7f,
+        y = mm(286f),
+        fontSize = if (rtl) 7.5f else 7f,
         argb = FOOTER_INK,
         align = DocTextAlign.CENTER,
+        fontFamily = bodyFamily,
       )
       cmds += PdfDrawCommand.TextCmd(
-        text = "Generated on ${spec.footerStamp} | GULL AND ZUBAIR NASWAR DEALERS",
+        text = if (rtl) "تیار کردہ: ${spec.footerStamp} | گل اینڈ زبیر نسوار ڈیلرز" else "Generated on ${spec.footerStamp} | GULL AND ZUBAIR NASWAR DEALERS",
         x = PAGE_W / 2f,
         y = mm(291f),
-        fontSize = 7f,
+        fontSize = if (rtl) 7.5f else 7f,
         argb = FOOTER_INK,
         align = DocTextAlign.CENTER,
+        fontFamily = bodyFamily,
       )
 
       PdfPageLayout(

@@ -450,4 +450,28 @@ class SarimZakatEngineTest {
     assertEquals(SarimRoute.ZakatCalculator, SarimRoute.fromRoute(route))
     assertEquals("ZAKAT CALCULATOR", SarimRoute.titleForRoute(route))
   }
+
+  @Test
+  fun urduZakatPdfSpecBuildsRtlUrduStatementAndDrawsCleanly() {
+    val snap = baseSnapshot(cash = 250_000.0, raw = 40_000.0, formulaUnits = 10_000.0)
+    val cfg = ZakatConfig(
+      silverRate = 3_400.0,
+      customItems = listOf(
+        ZakatCustomItem(id = "u1", title = "گھر کا سونا", category = ZakatCustomCategory.GOLD_BULLION, amount = 100_000.0, note = "ذاتی"),
+      ),
+    )
+    val summary = SarimZakatEngine.compute(snap, emptyList(), emptyList(), emptyList(), cfg)
+    val pdfSpec = SarimZakatEngine.buildUrduPdfSpec(summary, businessName = "سارم ٹریڈرز")
+
+    assertTrue(pdfSpec.isUrduRtl)
+    assertTrue(pdfSpec.title.contains("زکوٰۃ"))
+    assertTrue(pdfSpec.rows.isNotEmpty())
+    assertTrue(pdfSpec.rows.any { row -> row.any { it.contains("فیکٹری") } })
+    assertTrue(pdfSpec.totals?.closingKv?.first?.contains("زکوٰۃ") == true)
+
+    val layout = com.example.util.StatementPdfLayoutBuilder.build(pdfSpec)
+    assertTrue(layout.pages.isNotEmpty())
+    val textCmds = layout.pages.first().commands.filterIsInstance<com.example.util.PdfDrawCommand.TextCmd>()
+    assertTrue(textCmds.any { it.fontFamily == com.example.util.DocFontFamily.URDU && it.text.contains("زکوٰۃ") })
+  }
 }

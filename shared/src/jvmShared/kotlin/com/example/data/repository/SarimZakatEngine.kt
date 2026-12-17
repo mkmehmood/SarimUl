@@ -4,7 +4,11 @@ import com.example.data.local.CalculatorSettlementEntity
 import com.example.data.local.DailyLedgerEntity
 import com.example.data.local.JsonCodecs
 import com.example.data.local.StoreEntity
+import com.example.util.PdfColumn
 import com.example.util.SarimFormat
+import com.example.util.StatementPdfSpec
+import com.example.util.StatementTotals
+import com.example.util.rgbInt
 import com.example.viewmodel.BusinessSnapshot
 import java.util.Locale
 import java.util.UUID
@@ -586,4 +590,148 @@ object SarimZakatEngine {
       }
     }
   }.trimEnd()
+
+  private fun urduCategoryLabel(cat: ZakatCustomCategory): String = when (cat) {
+    ZakatCustomCategory.CASH_SAVINGS -> "ذاتی نقد اور بینک"
+    ZakatCustomCategory.GOLD_BULLION -> "سونا"
+    ZakatCustomCategory.SILVER_BULLION -> "چاندی"
+    ZakatCustomCategory.TRADE_AND_SHARES -> "دیگر تجارتی مال / حصص"
+    ZakatCustomCategory.LOANS_RECEIVABLE -> "قرضِ حسنہ / وصولی"
+    ZakatCustomCategory.OTHER_ASSET -> "دیگر قابلِ زکوٰۃ مال"
+    ZakatCustomCategory.DEBT_LIABILITY -> "واجب الادا قرض"
+  }
+
+  /**
+   * Builds an authentic right-to-left Urdu A4 PDF specification for sharing or saving.
+   */
+  fun buildUrduPdfSpec(
+    summary: ZakatSummary,
+    businessName: String,
+    hideMoney: Boolean = false,
+  ): StatementPdfSpec {
+    fun rps(v: Double): String = "${SarimFormat.formatRs(v, false, hideMoney)} روپے"
+    val now = System.currentTimeMillis()
+    val generated = SarimFormat.formatDate(now)
+    val cfg = summary.config
+    val app = summary.app
+
+    val nisabUrdu = when (cfg.nisabStandard) {
+      ZakatNisabStandard.SILVER -> "نصابِ چاندی (52.5 تولہ)"
+      ZakatNisabStandard.GOLD -> "نصابِ سونا (7.5 تولہ)"
+      ZakatNisabStandard.CUSTOM -> "مخصوص نصاب"
+    }
+    val rateStr = String.format(Locale.US, "%.3f", summary.ratePercent).trimEnd('0').trimEnd('.')
+    val hawlUrdu = when (cfg.hawlCalendar) {
+      ZakatHawlCalendar.LUNAR -> "قمری سال ($rateStr%)"
+      ZakatHawlCalendar.SOLAR -> "شمسی سال ($rateStr%)"
+    }
+    val unitUrdu = if (cfg.priceUnit == ZakatPriceUnit.PER_TOLA) "تولہ" else "گرام"
+    val rateInfo = when (cfg.nisabStandard) {
+      ZakatNisabStandard.SILVER -> if (cfg.silverRate > 0.0) "${rps(cfg.silverRate)} / $unitUrdu" else "درج نہیں"
+      ZakatNisabStandard.GOLD -> if (cfg.goldRate > 0.0) "${rps(cfg.goldRate)} / $unitUrdu" else "درج نہیں"
+      ZakatNisabStandard.CUSTOM -> if (cfg.customNisabAmount > 0.0) rps(cfg.customNisabAmount) else "درج نہیں"
+    }
+
+    // RTL column order: Left = Amount, Center = Details, Right = Item Title
+    val columns = listOf(
+      PdfColumn("رقم (روپے)", 125f, bold = true),
+      PdfColumn("کیفیت و تفصیل", 205f, right = true),
+      PdfColumn("مد / تفصیلِ اثاثہ", 185f, right = true, bold = true),
+    )
+
+    val rows = mutableListOf<List<String>>()
+    if (cfg.includeCashAndBank) {
+      val detail = if (app.usedOperationalCashFormula) {
+        "پیداوار ${rps(app.productionTotalValue)} − سیلز ٹیب ${rps(app.soldViaSalesTabValue)} + واپسی ${rps(app.productionReturnedValue)} = فیکٹری فروخت ${rps(app.factoryProductionNet)} · سیلز/ریپ نقد ${rps(app.salesAndRepCashNet)}"
+      } else {
+        "کیش: ${rps(app.cashChannelBalance)} · بینک: ${rps(app.bankChannelBalance)}"
+      }
+      rows += listOf("+ ${rps(app.cashAndBankAsset)}", detail, "نقد رقم اور کیش ان ہینڈ (بشمول غیر فروخت شدہ پیداوار)")
+    }
+    if (cfg.includeInventory) {
+      rows += listOf(
+        "+ ${rps(app.factoryInventoryTotal)}",
+        "خام مال: ${rps(app.rawMaterialsTotal)} · فارمولا یونٹس: ${rps(app.formulaUnitsTotal)}",
+        "فیکٹری اسٹاک (خام مال اور فارمولا یونٹس)",
+      )
+    }
+    if (cfg.includeReceivables) {
+      rows += listOf(
+        "+ ${rps(app.totalReceivables)}",
+        "کسٹمرز: ${rps(app.directReceivablesTotal)} · ریپس: ${rps(app.repReceivablesTotal)} · اینٹٹیز: ${rps(app.entityReceivablesTotal)}",
+        "وصول طلب رقوم (دَین)",
+      )
+    }
+    if (cfg.includePayables) {
+      rows += listOf(
+        "− ${rps(app.totalPayables)}",
+        "سپلائرز: ${rps(app.supplierPayablesTotal)} · اینٹٹیز: ${rps(app.entityPayablesTotal)} · کمیشن: ${rps(app.commissionPayablesTotal)}",
+        "واجب الادا قرض اور بقایاجات (منہا)",
+      )
+    }
+    if (cfg.ownershipSharePercent < 99.95) {
+      rows += listOf(
+        rps(app.shareAdjustedBusinessWealth),
+        "کل خالص کاروباری مالیت: ${rps(app.netBusinessWealthFull)}",
+        "آپ کا کاروباری حصہ (${SarimFormat.formatQty(cfg.ownershipSharePercent, 1)}%)",
+      )
+    }
+    cfg.customItems.filter { it.enabled && it.amount > 0.0 }.forEach { item ->
+      val sign = if (item.category.isLiability) "−" else "+"
+      val note = item.note.ifBlank { urduCategoryLabel(item.category) }
+      rows += listOf("$sign ${rps(item.amount)}", note, "${item.title} (${urduCategoryLabel(item.category)})")
+    }
+    if (summary.doubtfulDebtDeducted > 0.0) {
+      rows += listOf("− ${rps(summary.doubtfulDebtDeducted)}", "دَینِ ضعیف / ناقابلِ وصول قرض کی کٹوتی", "مشکوک قرض (منہا)")
+    }
+
+    val summaryKv = buildList {
+      add("کل قابلِ زکوٰۃ اثاثے" to rps(summary.grossAssetsAfterShare))
+      add("کل واجب الادا کٹوتیاں" to "− ${rps(summary.totalDeductionsAfterShare)}")
+      add("خالص قابلِ زکوٰۃ مالیت" to rps(summary.netZakatableWealth))
+      add("نصاب کی حد" to if (summary.nisabConfigured) rps(summary.nisabThreshold) else "ریٹ مقرر نہیں")
+      if (summary.status == ZakatEligibilityStatus.ZAKAT_DUE && summary.advanceZakatPaid > 0.0) {
+        add("کل واجب زکوٰۃ ($rateStr%)" to rps(summary.grossZakatDue))
+        add("پیشگی ادا شدہ زکوٰۃ" to "− ${rps(summary.advanceZakatPaid)}")
+      }
+    }
+
+    val closingKv = when (summary.status) {
+      ZakatEligibilityStatus.ZAKAT_DUE -> "واجب الادا باقی زکوٰۃ ($rateStr%)" to rps(summary.remainingZakatPayable)
+      ZakatEligibilityStatus.BELOW_NISAB -> "زکوٰۃ کی حیثیت (نصاب سے کم)" to "0 روپے (زکوٰۃ واجب نہیں)"
+      ZakatEligibilityStatus.RATE_REQUIRED -> "تخمینی زکوٰۃ ($rateStr%)" to "${rps(summary.estimatedZakatAtRate)} (ریٹ درج کریں)"
+    }
+
+    val accent = when (summary.status) {
+      ZakatEligibilityStatus.ZAKAT_DUE -> rgbInt(16, 130, 66)
+      ZakatEligibilityStatus.BELOW_NISAB -> rgbInt(0, 100, 120)
+      ZakatEligibilityStatus.RATE_REQUIRED -> rgbInt(168, 92, 0)
+    }
+
+    return StatementPdfSpec(
+      fileBaseName = "Zakat_Urdu_${SarimFormat.dateInput(now)}",
+      title = "حسابِ زکوٰۃ اسٹیٹمنٹ (حنفی فقہ)",
+      rangeLabel = "$hawlUrdu · $nisabUrdu",
+      accent = accent,
+      infoLeft = listOfNotNull(
+        "کاروبار" to businessName.ifBlank { "ذاتی و کاروباری حساب" },
+        "کاروباری حصہ" to "${SarimFormat.formatQty(cfg.ownershipSharePercent, 1)}%",
+      ),
+      infoRight = listOf(
+        "نصاب ریٹ" to rateInfo,
+      ),
+      generated = generated,
+      footerStamp = "$generated ${SarimFormat.formatClock(now)}",
+      sectionLabel = "کاروباری و ذاتی اثاثوں اور کٹوتیوں کی تفصیل",
+      columns = columns,
+      rows = rows,
+      totals = StatementTotals(
+        fill = rgbInt(244, 249, 245),
+        kv = summaryKv,
+        closingKv = closingKv,
+      ),
+      emptyText = "زکوٰۃ کے لیے کوئی مد منتخب نہیں کی گئی۔",
+      isUrduRtl = true,
+    )
+  }
 }

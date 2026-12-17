@@ -32,6 +32,7 @@ object AndroidDocCommandRenderer {
     val bodyBold: Typeface,
     val cinzel: Typeface,
     val playfair: Typeface,
+    val urdu: Typeface,
   )
 
   fun loadFonts(context: Context, loadBundledFonts: Boolean = true): FontSet {
@@ -43,11 +44,13 @@ object AndroidDocCommandRenderer {
     val jakarta = load("plus_jakarta_sans", Typeface.SANS_SERIF)
     val cinzel = load("cinzel", Typeface.SERIF)
     val playfair = load("playfair_display", Typeface.SERIF)
+    val urdu = load("noto_nastaliq_urdu", Typeface.SANS_SERIF)
     return FontSet(
       bodyNormal = Typeface.create(jakarta, Typeface.NORMAL),
       bodyBold = Typeface.create(jakarta, Typeface.BOLD),
       cinzel = cinzel,
       playfair = playfair,
+      urdu = urdu,
     )
   }
 
@@ -81,11 +84,12 @@ object AndroidDocCommandRenderer {
     val baseFace = when (family) {
       DocFontFamily.CINZEL -> fonts.cinzel
       DocFontFamily.PLAYFAIR -> fonts.playfair
+      DocFontFamily.URDU -> fonts.urdu
       DocFontFamily.BODY -> if (bold || weight >= 600) fonts.bodyBold else fonts.bodyNormal
     }
     val resolvedFace = when {
       italic -> Typeface.create(baseFace, Typeface.ITALIC)
-      family != DocFontFamily.BODY && (bold || weight >= 600) -> Typeface.create(baseFace, Typeface.BOLD)
+      family != DocFontFamily.BODY && family != DocFontFamily.URDU && (bold || weight >= 600) -> Typeface.create(baseFace, Typeface.BOLD)
       else -> baseFace
     }
     return Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
