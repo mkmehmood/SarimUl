@@ -728,7 +728,18 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
   }
 
-  fun dismissSplash() {
+  /**
+   * True when the cold-start splash should itself be the lock screen: the fingerprint lock is on and there is a
+   * saved session to protect. The splash then waits for the unlock instead of finishing and being shown a second
+   * time as a lock overlay.
+   */
+  fun coldStartLockActive(): Boolean {
+    val p = _uiState.value.prefs
+    return p.fingerprintLockEnabled && (cloud.currentSyncUser() != null || p.cachedSessionJson.isNotBlank())
+  }
+
+  /** [alreadyUnlocked]: the user just passed the lock on the splash itself, so do not lock again. */
+  fun dismissSplash(alreadyUnlocked: Boolean = false) {
     viewModelScope.launch {
       val user = cloud.currentSyncUser()
       val cached = appPrefs.readCachedAccountSession()
@@ -741,7 +752,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
       if (!canEnterWorkspace && prefs.offlineModeActive) {
         runCatching { appPrefs.setOfflineMode(false) }
       }
-      val lockNeeded = prefs.fingerprintLockEnabled && canEnterWorkspace
+      val lockNeeded = prefs.fingerprintLockEnabled && canEnterWorkspace && !alreadyUnlocked
       val cachedRoles = if (canEnterWorkspace) {
         cached?.let { RolesHelper.toUserRoleSet(it.roles, it.legacy) } ?: setOf(UserRole.ADMIN)
       } else {

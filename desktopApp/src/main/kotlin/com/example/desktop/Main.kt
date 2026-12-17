@@ -244,8 +244,11 @@ fun main(args: Array<String>) {
             state.showSplash || (state.isLockedByFingerprint && state.isAuthenticated) -> {
               SplashScreen(
                 onFinished = { viewModel.dismissSplash() },
-                locked = state.isLockedByFingerprint && !state.showSplash,
-                onUnlocked = { viewModel.unlockFingerprint() },
+                // One splash: with the lock on, the cold-start splash itself waits for the unlock.
+                locked = if (state.showSplash) viewModel.coldStartLockActive() else state.isLockedByFingerprint,
+                onUnlocked = {
+                  if (state.showSplash) viewModel.dismissSplash(alreadyUnlocked = true) else viewModel.unlockFingerprint()
+                },
               )
             }
             !state.isAuthenticated -> {

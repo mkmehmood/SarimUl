@@ -302,14 +302,16 @@ class MainActivity : ComponentActivity() {
       SarimTheme(themeMode = state.prefs.themeMode, photoRenderer = com.example.ui.components.CoilPhotoRenderer) {
         androidx.compose.runtime.CompositionLocalProvider(
           com.example.ui.components.LocalSarimFeedback provides { kind, tone -> viewModel.platform.feedback(kind, tone) },
+          com.example.ui.components.LocalSarimAppLocked provides state.isLockedByFingerprint,
         ) {
         when {
-          // Cold start: the splash. (When the lock is on it hands over to the lock overlay below.)
+          // Cold start: the splash. With the lock on, this same splash waits for the fingerprint, so it is shown
+          // once instead of splash + lock overlay.
           state.showSplash -> {
             SplashScreen(
               onFinished = { viewModel.dismissSplash() },
-              locked = false,
-              onUnlocked = {},
+              locked = viewModel.coldStartLockActive(),
+              onUnlocked = { viewModel.dismissSplash(alreadyUnlocked = true) },
             )
           }
           !state.isAuthenticated -> {
