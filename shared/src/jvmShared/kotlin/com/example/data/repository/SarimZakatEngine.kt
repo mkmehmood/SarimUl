@@ -608,7 +608,6 @@ object SarimZakatEngine {
     summary: ZakatSummary,
     businessName: String,
     hideMoney: Boolean = false,
-    periodLabel: String = "",
   ): StatementPdfSpec {
     fun rps(v: Double): String = "${SarimFormat.formatRs(v, false, hideMoney)} روپے"
     val now = System.currentTimeMillis()
@@ -693,7 +692,7 @@ object SarimZakatEngine {
       add("نصاب کی حد" to if (summary.nisabConfigured) rps(summary.nisabThreshold) else "ریٹ مقرر نہیں")
       if (summary.status == ZakatEligibilityStatus.ZAKAT_DUE && summary.advanceZakatPaid > 0.0) {
         add("کل واجب زکوٰۃ ($rateStr%)" to rps(summary.grossZakatDue))
-        add("ادا شدہ زکوٰۃ" to "− ${rps(summary.advanceZakatPaid)}")
+        add("پیشگی ادا شدہ زکوٰۃ" to "− ${rps(summary.advanceZakatPaid)}")
       }
     }
 
@@ -712,7 +711,7 @@ object SarimZakatEngine {
     return StatementPdfSpec(
       fileBaseName = "Zakat_Urdu_${SarimFormat.dateInput(now)}",
       title = "حسابِ زکوٰۃ اسٹیٹمنٹ (حنفی فقہ)",
-      rangeLabel = listOf(periodLabel, hawlUrdu, nisabUrdu).filter { it.isNotBlank() }.joinToString(" · "),
+      rangeLabel = "$hawlUrdu · $nisabUrdu",
       accent = accent,
       infoLeft = listOfNotNull(
         "کاروبار" to businessName.ifBlank { "ذاتی و کاروباری حساب" },

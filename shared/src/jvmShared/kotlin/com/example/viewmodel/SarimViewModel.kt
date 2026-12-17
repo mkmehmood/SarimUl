@@ -1,9 +1,5 @@
 package com.example.viewmodel
 
-import com.example.data.repository.ZakatPayment
-import com.example.data.repository.ZakatPeriod
-import com.example.data.repository.ZakatBook
-import kotlinx.coroutines.sync.Mutex
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ai.BuyerForecast
@@ -118,8 +114,8 @@ data class SarimUiState(
   val businessInsights: List<AppAlert> = emptyList(),
   /** Latest data-audit result over every record type (admin only); null until the first run. */
   val auditReport: AuditReport? = null,
-  /** Zakat periods with their calculator inputs and paid-Zakat history. */
-  val zakatBook: ZakatBook = ZakatBook(),
+  /** Saved Hanafi Sharia Zakat calculator configuration and custom additions/deductions. */
+  val zakatConfig: ZakatConfig = ZakatConfig(),
 ) {
   val isAdmin: Boolean get() = UserRole.ADMIN in activeRoles
 
@@ -414,6 +410,8 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         uuidRegistry.loadAll()
         deviceId = uuidRegistry.loadOrInitDeviceId()
         repository.initDefaults()
+        val loadedZakat = runCatching { repository.loadZakatConfig() }.getOrDefault(ZakatConfig())
+        _uiState.update { it.copy(zakatConfig = loadedZakat) }
         runCatching { syncRepo.purgeExpiredDeletesNow() }
         refreshDiagnostics()
       } catch (e: CancellationException) {
@@ -3072,80 +3070,14 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
   }
 
-  private val zakatMutex = Mutex()
-
-  /** False until the saved book has been read once; nothing is written before that, so history cannot be overwritten. */
-  private var zakatBookLoaded = false
-
-  fun reloadZakatBook() {
-    viewModelScope.launch {
-      zakatMutex.withLock {
-        try {
-          val loaded = repository.loadZakatBook()
-          _uiState.update { it.copy(zakatBook = loaded) }
-          zakatBookLoaded = true
-        } catch (e: CancellationException) {
-          throw e
-        } catch (e: Exception) {
-          zakatBookLoaded = false
-          postStatus("Could not load Zakat history: ${e.localizedMessage}")
-        }
-      }
-    }
-  }
-
-  private fun updateZakatBook(successMessage: String? = null, transform: (ZakatBook) -> ZakatBook) {
-    if (!zakatBookLoaded) {
-      postStatus("Zakat history is not loaded yet. Reopen the calculator and try again.")
-      return
-    }
-    _uiState.update { it.copy(zakatBook = transform(it.zakatBook)) }
-    viewModelScope.launch {
-      zakatMutex.withLock {
-        try {
-          repository.saveZakatBook(_uiState.value.zakatBook)
-          if (successMessage != null) postStatus(successMessage)
-        } catch (e: CancellationException) {
-          throw e
-        } catch (e: Exception) {
-          postStatus("Could not save Zakat data: ${e.localizedMessage}")
-        }
-      }
-    }
-  }
-
-  fun selectZakatPeriod(period: ZakatPeriod) {
-    updateZakatBook { it.copy(startMonth = period.startMonth, selectedPeriodId = period.id) }
-  }
-
-  fun setZakatStartMonth(month: Int) {
-    updateZakatBook { it.copy(startMonth = month.coerceIn(1, 12), selectedPeriodId = "") }
-  }
-
-  fun upsertZakatPayment(payment: ZakatPayment) {
-    val cleaned = payment.copy(
-      name = payment.name.trim(),
-      phone = payment.phone.trim(),
-      address = payment.address.trim(),
-    )
-    if (cleaned.name.isBlank() || cleaned.phone.isBlank() || !cleaned.amount.isFinite() || cleaned.amount <= 0.0) return
-    updateZakatBook("Zakat payment saved") { book ->
-      book.copy(payments = book.payments.filterNot { it.id == cleaned.id } + cleaned)
-    }
-  }
-
-  fun deleteZakatPayment(id: String) {
-    updateZakatBook("Zakat payment deleted") { book ->
-      book.copy(payments = book.payments.filterNot { it.id == id })
-    }
-  }
-
-  /** Edits the calculator inputs of the selected period only. */
   fun updateZakatConfig(transform: (ZakatConfig) -> ZakatConfig) {
-    updateZakatBook { book ->
-      val period = book.selectedPeriod()
-      val updated = transform(book.configFor(period)).copy(updatedAt = System.currentTimeMillis())
-      book.copy(configs = book.configs + (period.id to updated))
+    lateinit var updated: ZakatConfig
+    _uiState.update { current ->
+      updated = transform(current.zakatConfig).copy(updatedAt = System.currentTimeMillis())
+      current.copy(zakatConfig = updated)
+    }
+    viewModelScope.launch {
+      runCatching { repository.saveZakatConfig(updated) }
     }
   }
 
@@ -3184,7 +3116,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   fun resetZakatConfig() {
     platform.tapFeedback()
     updateZakatConfig { ZakatConfig() }
-    postStatus("This period's Zakat settings reset to Hanafi defaults")
+    postStatus("Zakat settings reset to Hanafi defaults")
   }
 }
 

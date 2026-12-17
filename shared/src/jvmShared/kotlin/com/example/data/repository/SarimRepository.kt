@@ -6497,35 +6497,6 @@ class SarimRepository(
     )
   }
 
-  /**
-   * Zakat periods, their inputs and the paid-Zakat history. Before periods existed there was one global config;
-   * it is carried into the current period the first time this is read.
-   */
-  suspend fun loadZakatBook(now: Long = System.currentTimeMillis()): ZakatBook {
-    val raw = safeReader.getKvByUserKeyOnce(SarimZakatBookCodec.KV_USER_KEY)?.value
-    if (!raw.isNullOrBlank()) return SarimZakatBookCodec.decode(raw)
-    val legacy = safeReader.getKvByUserKeyOnce(SarimZakatCodec.KV_USER_KEY)?.value
-    if (legacy.isNullOrBlank()) return ZakatBook()
-    return ZakatBook(
-      configs = mapOf(ZakatPeriod.containing(now, 1).id to SarimZakatCodec.decodeConfig(legacy)),
-    )
-  }
-
-  suspend fun saveZakatBook(book: ZakatBook) {
-    val now = System.currentTimeMillis()
-    dao.upsertKv(
-      KvStoreEntity(
-        fullKey = SarimZakatBookCodec.KV_USER_KEY,
-        userKey = SarimZakatBookCodec.KV_USER_KEY,
-        collection = SarimZakatCodec.KV_COLLECTION,
-        rowType = "settings",
-        value = SarimZakatBookCodec.encode(book),
-        ts = now,
-        createdAt = now,
-      )
-    )
-  }
-
   private companion object {
     const val SAFE_SNAPSHOT_MAX_CHARS = 700_000
     const val ORPHAN_MIN_AGE_MS = 30L * 24 * 60 * 60 * 1000
