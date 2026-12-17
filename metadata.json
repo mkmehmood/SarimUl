@@ -1,0 +1,10 @@
+{
+  "name": "Gull & Zubair",
+  "description": "Production, sales, inventory, credit, and cash ledger app for Gull and Zubair Naswar Dealers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ],
+  "assistantGuidance": "This is a Compose Multiplatform project. When changing or adding features, work in the `shared` module first (business rules, data, engines, formatting: shared/src/jvmShared/kotlin or commonMain) and keep `app` limited to Android-specific code and screens that have not moved yet. Keep rules, messages and sync shapes aligned with the web app (mkmehmood/sarim). See the README section 'Guidance for AI assistants and contributors'.",
+  "sharedModule": "shared"
+}

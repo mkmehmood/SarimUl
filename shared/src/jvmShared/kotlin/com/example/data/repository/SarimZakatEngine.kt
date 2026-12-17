@@ -1,0 +1,538 @@
+package com.example.data.repository
+
+import com.example.data.local.CalculatorSettlementEntity
+import com.example.data.local.DailyLedgerEntity
+import com.example.data.local.JsonCodecs
+import com.example.data.local.StoreEntity
+import com.example.util.SarimFormat
+import com.example.viewmodel.BusinessSnapshot
+import java.util.Locale
+import java.util.UUID
+import kotlin.math.max
+
+/**
+ * Hanafi Sharia Nisab selection.
+ * Under Hanafi fiqh (*Anfa' lil-Fuqara'*), Silver Nisab (52.5 tolas / 612.36 g) applies whenever
+ * zakatable wealth combines cash, receivables, or trade inventory. Gold Nisab (7.5 tolas / 87.48 g)
+ * applies only when an individual owns gold exclusively without silver, cash, or trade stock.
+ */
+enum class ZakatNisabStandard(
+  val label: String,
+  val shortLabel: String,
+  val tolas: Double,
+  val grams: Double,
+) {
+  SILVER("Silver Nisab (Hanafi)", "Silver 52.5 Tola", 52.5, 612.36),
+  GOLD("Gold Nisab (Gold Only)", "Gold 7.5 Tola", 7.5, 87.48),
+  CUSTOM("Custom Threshold", "Custom", 0.0, 0.0),
+}
+
+enum class ZakatPriceUnit(
+  val label: String,
+  val shortLabel: String,
+  val gramsPerUnit: Double,
+) {
+  PER_TOLA("Per Tola (11.664 g)", "Per Tola", 11.664),
+  PER_GRAM("Per Gram (1 g)", "Per Gram", 1.0),
+}
+
+enum class ZakatHawlCalendar(
+  val label: String,
+  val shortLabel: String,
+  val ratePercent: Double,
+) {
+  LUNAR("Lunar / Hijri (2.5%)", "Lunar 2.5%", 2.5),
+  SOLAR("Solar / Fiscal (2.577%)", "Solar 2.577%", 2.577),
+}
+
+enum class ZakatStockValuation(
+  val label: String,
+  val shortLabel: String,
+) {
+  SELLING_PRICE("Market Sale Price", "Sale Price"),
+  COST_PRICE("Cost Price", "Cost Price"),
+}
+
+enum class ZakatCustomCategory(
+  val label: String,
+  val isLiability: Boolean,
+  val description: String,
+) {
+  CASH_SAVINGS("Personal Cash & Bank", false, "Personal cash on hand, bank savings, and prize bonds"),
+  GOLD_BULLION("Gold (Jewelry, Bars, Coins)", false, "Resale value of all gold owned — zakatable in Hanafi fiqh even if worn"),
+  SILVER_BULLION("Silver (Jewelry, Utensils, Bars)", false, "Resale value of all silver owned"),
+  TRADE_AND_SHARES("Other Trade Stock / Investments", false, "External trade inventory, zakatable shares, or BC/committee receivable"),
+  LOANS_RECEIVABLE("Personal Loans Given (Qard)", false, "Strong loans & refundable security deposits owed to you"),
+  OTHER_ASSET("Other Zakatable Wealth", false, "Any other zakatable cash-equivalent assets"),
+  DEBT_LIABILITY("Deductible Debt / Payable Due", true, "Immediate personal/business debts, bills, or payable commitments due"),
+}
+
+data class ZakatCustomItem(
+  val id: String = "zk_${UUID.randomUUID().toString().take(12)}",
+  val title: String,
+  val category: ZakatCustomCategory = ZakatCustomCategory.CASH_SAVINGS,
+  val amount: Double,
+  val note: String = "",
+  val enabled: Boolean = true,
+)
+
+data class ZakatConfig(
+  val nisabStandard: ZakatNisabStandard = ZakatNisabStandard.SILVER,
+  val priceUnit: ZakatPriceUnit = ZakatPriceUnit.PER_TOLA,
+  val silverRate: Double = 0.0,
+  val goldRate: Double = 0.0,
+  val customNisabAmount: Double = 0.0,
+  val hawlCalendar: ZakatHawlCalendar = ZakatHawlCalendar.LUNAR,
+  val stockValuation: ZakatStockValuation = ZakatStockValuation.SELLING_PRICE,
+  val ownershipSharePercent: Double = 100.0,
+  val includeCashAndBank: Boolean = true,
+  val includeFinishedStock: Boolean = true,
+  val includeFormulaUnits: Boolean = true,
+  val includeRawMaterials: Boolean = true,
+  val includeDirectReceivables: Boolean = true,
+  val includeRepReceivables: Boolean = true,
+  val includeEntityReceivables: Boolean = true,
+  val includeSupplierPayables: Boolean = true,
+  val includeEntityPayables: Boolean = true,
+  val includeCommissionPayables: Boolean = true,
+  val doubtfulDebtDeduction: Double = 0.0,
+  val zakatAlreadyPaid: Double = 0.0,
+  val customItems: List<ZakatCustomItem> = emptyList(),
+  val updatedAt: Long = 0L,
+)
+
+data class ZakatStoreValuationLine(
+  val storeKey: String,
+  val storeName: String,
+  val remainingKg: Double,
+  val ratePerKg: Double,
+  val totalValue: Double,
+  val usedCostFallback: Boolean,
+)
+
+data class ZakatAppBreakdown(
+  val rawCashAndBankNet: Double,
+  val cashChannelBalance: Double,
+  val bankChannelBalance: Double,
+  val otherChannelBalance: Double,
+  val cashAndBankAsset: Double,
+  val finishedStockTotal: Double,
+  val storeLines: List<ZakatStoreValuationLine>,
+  val formulaUnitsTotal: Double,
+  val rawMaterialsTotal: Double,
+  val directReceivablesTotal: Double,
+  val repReceivablesTotal: Double,
+  val entityReceivablesTotal: Double,
+  val supplierPayablesTotal: Double,
+  val entityPayablesTotal: Double,
+  val commissionPayablesTotal: Double,
+  val includedAppAssetsFull: Double,
+  val includedAppLiabilitiesFull: Double,
+  val netBusinessWealthFull: Double,
+  val ownershipShareFactor: Double,
+  val shareAdjustedBusinessWealth: Double,
+)
+
+enum class ZakatEligibilityStatus {
+  ZAKAT_DUE,
+  BELOW_NISAB,
+  RATE_REQUIRED,
+}
+
+data class ZakatSummary(
+  val config: ZakatConfig,
+  val app: ZakatAppBreakdown,
+  val customAssetsTotal: Double,
+  val customLiabilitiesTotal: Double,
+  val doubtfulDebtDeducted: Double,
+  val grossAssetsAfterShare: Double,
+  val totalDeductionsAfterShare: Double,
+  val rawNetZakatableWealth: Double,
+  val netZakatableWealth: Double,
+  val nisabThreshold: Double,
+  val nisabConfigured: Boolean,
+  val status: ZakatEligibilityStatus,
+  val meetsNisab: Boolean,
+  val ratePercent: Double,
+  val estimatedZakatAtRate: Double,
+  val grossZakatDue: Double,
+  val advanceZakatPaid: Double,
+  val remainingZakatPayable: Double,
+)
+
+object SarimZakatCodec {
+  const val KV_USER_KEY = "zakat_settings_config"
+  const val KV_COLLECTION = "zakat"
+
+  fun encodeConfig(c: ZakatConfig): String {
+    val map = linkedMapOf<String, Any?>(
+      "nisabStandard" to c.nisabStandard.name,
+      "priceUnit" to c.priceUnit.name,
+      "silverRate" to c.silverRate,
+      "goldRate" to c.goldRate,
+      "customNisabAmount" to c.customNisabAmount,
+      "hawlCalendar" to c.hawlCalendar.name,
+      "stockValuation" to c.stockValuation.name,
+      "ownershipSharePercent" to c.ownershipSharePercent,
+      "includeCashAndBank" to c.includeCashAndBank,
+      "includeFinishedStock" to c.includeFinishedStock,
+      "includeFormulaUnits" to c.includeFormulaUnits,
+      "includeRawMaterials" to c.includeRawMaterials,
+      "includeDirectReceivables" to c.includeDirectReceivables,
+      "includeRepReceivables" to c.includeRepReceivables,
+      "includeEntityReceivables" to c.includeEntityReceivables,
+      "includeSupplierPayables" to c.includeSupplierPayables,
+      "includeEntityPayables" to c.includeEntityPayables,
+      "includeCommissionPayables" to c.includeCommissionPayables,
+      "doubtfulDebtDeduction" to c.doubtfulDebtDeduction,
+      "zakatAlreadyPaid" to c.zakatAlreadyPaid,
+      "updatedAt" to c.updatedAt,
+      "customItems" to c.customItems.map { item ->
+        linkedMapOf<String, Any?>(
+          "id" to item.id,
+          "title" to item.title,
+          "category" to item.category.name,
+          "amount" to item.amount,
+          "note" to item.note,
+          "enabled" to item.enabled,
+        )
+      },
+    )
+    return JsonCodecs.encodeMap(map)
+  }
+
+  fun decodeConfig(raw: String?): ZakatConfig {
+    if (raw.isNullOrBlank()) return ZakatConfig()
+    val obj = JsonCodecs.decodeObjectPreservingNulls(raw)
+    if (obj.isEmpty()) return ZakatConfig()
+
+    fun bool(key: String, default: Boolean): Boolean =
+      (obj[key] as? Boolean) ?: obj[key]?.toString()?.toBooleanStrictOrNull() ?: default
+
+    fun dbl(key: String, default: Double): Double =
+      ((obj[key] as? Number)?.toDouble() ?: obj[key]?.toString()?.toDoubleOrNull() ?: default)
+        .let { if (it.isFinite()) it else default }
+
+    fun lng(key: String, default: Long): Long =
+      (obj[key] as? Number)?.toLong() ?: obj[key]?.toString()?.toLongOrNull() ?: default
+
+    fun <E : Enum<E>> enumVal(key: String, values: Array<E>, default: E): E {
+      val name = obj[key]?.toString()?.trim().orEmpty()
+      return values.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: default
+    }
+
+    val rawItems = obj["customItems"] as? List<*>
+    val items = rawItems.orEmpty().mapNotNull { elem ->
+      val m = elem as? Map<*, *> ?: return@mapNotNull null
+      val title = m["title"]?.toString()?.trim().orEmpty()
+      val amount = ((m["amount"] as? Number)?.toDouble() ?: m["amount"]?.toString()?.toDoubleOrNull() ?: 0.0)
+        .let { if (it.isFinite() && it >= 0.0) it else 0.0 }
+      if (title.isBlank()) return@mapNotNull null
+      val catName = m["category"]?.toString()?.trim().orEmpty()
+      val cat = ZakatCustomCategory.entries.firstOrNull { it.name.equals(catName, ignoreCase = true) }
+        ?: ZakatCustomCategory.CASH_SAVINGS
+      ZakatCustomItem(
+        id = m["id"]?.toString()?.trim()?.takeIf { it.isNotBlank() }
+          ?: "zk_${UUID.randomUUID().toString().take(12)}",
+        title = title,
+        category = cat,
+        amount = amount,
+        note = m["note"]?.toString()?.trim().orEmpty(),
+        enabled = (m["enabled"] as? Boolean) ?: m["enabled"]?.toString()?.toBooleanStrictOrNull() ?: true,
+      )
+    }
+
+    return ZakatConfig(
+      nisabStandard = enumVal("nisabStandard", ZakatNisabStandard.entries.toTypedArray(), ZakatNisabStandard.SILVER),
+      priceUnit = enumVal("priceUnit", ZakatPriceUnit.entries.toTypedArray(), ZakatPriceUnit.PER_TOLA),
+      silverRate = dbl("silverRate", 0.0).coerceAtLeast(0.0),
+      goldRate = dbl("goldRate", 0.0).coerceAtLeast(0.0),
+      customNisabAmount = dbl("customNisabAmount", 0.0).coerceAtLeast(0.0),
+      hawlCalendar = enumVal("hawlCalendar", ZakatHawlCalendar.entries.toTypedArray(), ZakatHawlCalendar.LUNAR),
+      stockValuation = enumVal("stockValuation", ZakatStockValuation.entries.toTypedArray(), ZakatStockValuation.SELLING_PRICE),
+      ownershipSharePercent = dbl("ownershipSharePercent", 100.0).coerceIn(0.0, 100.0),
+      includeCashAndBank = bool("includeCashAndBank", true),
+      includeFinishedStock = bool("includeFinishedStock", true),
+      includeFormulaUnits = bool("includeFormulaUnits", true),
+      includeRawMaterials = bool("includeRawMaterials", true),
+      includeDirectReceivables = bool("includeDirectReceivables", true),
+      includeRepReceivables = bool("includeRepReceivables", true),
+      includeEntityReceivables = bool("includeEntityReceivables", true),
+      includeSupplierPayables = bool("includeSupplierPayables", true),
+      includeEntityPayables = bool("includeEntityPayables", true),
+      includeCommissionPayables = bool("includeCommissionPayables", true),
+      doubtfulDebtDeduction = dbl("doubtfulDebtDeduction", 0.0).coerceAtLeast(0.0),
+      zakatAlreadyPaid = dbl("zakatAlreadyPaid", 0.0).coerceAtLeast(0.0),
+      customItems = items,
+      updatedAt = lng("updatedAt", 0L),
+    )
+  }
+}
+
+object SarimZakatEngine {
+  /**
+   * Computes a complete Hanafi Sharia Zakat assessment combining live business data with
+   * user-configured Nisab/Hawl parameters and custom personal/external additions or debts.
+   */
+  fun compute(
+    snapshot: BusinessSnapshot?,
+    stores: List<StoreEntity>,
+    dailyLedger: List<DailyLedgerEntity>,
+    settlements: List<CalculatorSettlementEntity>,
+    config: ZakatConfig,
+  ): ZakatSummary {
+    val activeLedger = dailyLedger.filter { !it.isDeleted }.sortedBy { it.dateEpoch }
+    val channelBalances = linkedMapOf<String, Double>()
+    activeLedger.forEach { entry ->
+      when (entry.type) {
+        "IN" -> channelBalances[entry.mode] = (channelBalances[entry.mode] ?: 0.0) + entry.amount
+        "OUT" -> channelBalances[entry.mode] = (channelBalances[entry.mode] ?: 0.0) - entry.amount
+        "TRANSFER" -> {
+          channelBalances[entry.mode] = (channelBalances[entry.mode] ?: 0.0) - entry.amount
+          if (entry.toMode.isNotBlank()) {
+            channelBalances[entry.toMode] = (channelBalances[entry.toMode] ?: 0.0) + entry.amount
+          }
+        }
+      }
+    }
+    var cashBal = 0.0
+    var bankBal = 0.0
+    var otherBal = 0.0
+    channelBalances.forEach { (modeKey, bal) ->
+      val isBank = modeKey.contains("bank", ignoreCase = true) ||
+        modeKey.contains("hbl", ignoreCase = true) ||
+        modeKey.contains("meezan", ignoreCase = true)
+      val isCash = !isBank &&
+        modeKey.contains("cash", ignoreCase = true) &&
+        !modeKey.contains("jazz", ignoreCase = true)
+      when {
+        isBank -> bankBal += bal
+        isCash -> cashBal += bal
+        else -> otherBal += bal
+      }
+    }
+
+    val rawCashNet = snapshot?.cashInHandBalance ?: (cashBal + bankBal + otherBal)
+    val cashAndBankAsset = max(0.0, rawCashNet)
+
+    val storeLines = stores.filter { !it.isDeleted }.mapNotNull { store ->
+      val metrics = snapshot?.storeMetrics?.get(store.storeKey)
+      val remKg = (metrics?.remainingKg ?: 0.0).coerceAtLeast(0.0)
+      if (remKg <= 0.001) return@mapNotNull null
+      val avgCost = (metrics?.avgCostPerKg ?: 0.0).coerceAtLeast(0.0)
+      val useCostFallback = config.stockValuation == ZakatStockValuation.SELLING_PRICE && store.salePricePerKg <= 0.0001
+      val rate = when (config.stockValuation) {
+        ZakatStockValuation.SELLING_PRICE -> if (store.salePricePerKg > 0.0001) store.salePricePerKg else avgCost
+        ZakatStockValuation.COST_PRICE -> avgCost
+      }.coerceAtLeast(0.0)
+      ZakatStoreValuationLine(
+        storeKey = store.storeKey,
+        storeName = store.name.ifBlank { store.storeKey },
+        remainingKg = remKg,
+        ratePerKg = rate,
+        totalValue = remKg * rate,
+        usedCostFallback = useCostFallback,
+      )
+    }
+
+    val finishedStockTotal = storeLines.sumOf { it.totalValue }
+    val formulaUnitsTotal = (snapshot?.formulaUnitsInventoryValue ?: 0.0).coerceAtLeast(0.0)
+    val rawMaterialsTotal = (snapshot?.rawInventoryValue ?: 0.0).coerceAtLeast(0.0)
+    val directReceivablesTotal = (snapshot?.directReceivables ?: 0.0).coerceAtLeast(0.0)
+    val repReceivablesTotal = (snapshot?.repReceivables ?: 0.0).coerceAtLeast(0.0)
+    val entityReceivablesTotal = (snapshot?.entityReceivables ?: 0.0).coerceAtLeast(0.0)
+
+    val supplierPayablesTotal = (snapshot?.supplierPayables ?: 0.0).coerceAtLeast(0.0)
+    val entityPayablesTotal = (snapshot?.entityPayables ?: 0.0).coerceAtLeast(0.0)
+    val commissionPayablesTotal = settlements
+      .filter { !it.isDeleted }
+      .sumOf { it.commissionPayable.coerceAtLeast(0.0) }
+
+    val includedAppAssetsFull =
+      (if (config.includeCashAndBank) cashAndBankAsset else 0.0) +
+        (if (config.includeFinishedStock) finishedStockTotal else 0.0) +
+        (if (config.includeFormulaUnits) formulaUnitsTotal else 0.0) +
+        (if (config.includeRawMaterials) rawMaterialsTotal else 0.0) +
+        (if (config.includeDirectReceivables) directReceivablesTotal else 0.0) +
+        (if (config.includeRepReceivables) repReceivablesTotal else 0.0) +
+        (if (config.includeEntityReceivables) entityReceivablesTotal else 0.0)
+
+    val includedAppLiabilitiesFull =
+      (if (config.includeSupplierPayables) supplierPayablesTotal else 0.0) +
+        (if (config.includeEntityPayables) entityPayablesTotal else 0.0) +
+        (if (config.includeCommissionPayables) commissionPayablesTotal else 0.0)
+
+    val netBusinessWealthFull = includedAppAssetsFull - includedAppLiabilitiesFull
+    val shareFactor = (config.ownershipSharePercent.coerceIn(0.0, 100.0)) / 100.0
+    val shareAdjustedBusinessWealth = netBusinessWealthFull * shareFactor
+
+    val appBreakdown = ZakatAppBreakdown(
+      rawCashAndBankNet = rawCashNet,
+      cashChannelBalance = cashBal,
+      bankChannelBalance = bankBal,
+      otherChannelBalance = otherBal,
+      cashAndBankAsset = cashAndBankAsset,
+      finishedStockTotal = finishedStockTotal,
+      storeLines = storeLines,
+      formulaUnitsTotal = formulaUnitsTotal,
+      rawMaterialsTotal = rawMaterialsTotal,
+      directReceivablesTotal = directReceivablesTotal,
+      repReceivablesTotal = repReceivablesTotal,
+      entityReceivablesTotal = entityReceivablesTotal,
+      supplierPayablesTotal = supplierPayablesTotal,
+      entityPayablesTotal = entityPayablesTotal,
+      commissionPayablesTotal = commissionPayablesTotal,
+      includedAppAssetsFull = includedAppAssetsFull,
+      includedAppLiabilitiesFull = includedAppLiabilitiesFull,
+      netBusinessWealthFull = netBusinessWealthFull,
+      ownershipShareFactor = shareFactor,
+      shareAdjustedBusinessWealth = shareAdjustedBusinessWealth,
+    )
+
+    val enabledCustom = config.customItems.filter { it.enabled && it.amount > 0.0 }
+    val customAssetsTotal = enabledCustom.filter { !it.category.isLiability }.sumOf { it.amount }
+    val customLiabilitiesTotal = enabledCustom.filter { it.category.isLiability }.sumOf { it.amount }
+    val doubtfulDeducted = config.doubtfulDebtDeduction.coerceAtLeast(0.0)
+
+    val grossAssetsAfterShare = (includedAppAssetsFull * shareFactor) + customAssetsTotal
+    val totalDeductionsAfterShare =
+      (includedAppLiabilitiesFull * shareFactor) + customLiabilitiesTotal + doubtfulDeducted
+    val rawNetZakatableWealth = grossAssetsAfterShare - totalDeductionsAfterShare
+    val netZakatableWealth = rawNetZakatableWealth.coerceAtLeast(0.0)
+
+    val nisabThreshold = computeNisabThreshold(config)
+    val nisabConfigured = nisabThreshold > 0.001
+    val meetsNisab = nisabConfigured && netZakatableWealth + 1e-6 >= nisabThreshold
+
+    val status = when {
+      !nisabConfigured -> ZakatEligibilityStatus.RATE_REQUIRED
+      meetsNisab -> ZakatEligibilityStatus.ZAKAT_DUE
+      else -> ZakatEligibilityStatus.BELOW_NISAB
+    }
+
+    val ratePercent = config.hawlCalendar.ratePercent
+    val estimatedAtRate = netZakatableWealth * (ratePercent / 100.0)
+    val grossZakatDue = if (status == ZakatEligibilityStatus.ZAKAT_DUE) estimatedAtRate else 0.0
+    val advancePaid = config.zakatAlreadyPaid.coerceAtLeast(0.0)
+    val remainingPayable = if (status == ZakatEligibilityStatus.ZAKAT_DUE) {
+      (grossZakatDue - advancePaid).coerceAtLeast(0.0)
+    } else {
+      0.0
+    }
+
+    return ZakatSummary(
+      config = config,
+      app = appBreakdown,
+      customAssetsTotal = customAssetsTotal,
+      customLiabilitiesTotal = customLiabilitiesTotal,
+      doubtfulDebtDeducted = doubtfulDeducted,
+      grossAssetsAfterShare = grossAssetsAfterShare,
+      totalDeductionsAfterShare = totalDeductionsAfterShare,
+      rawNetZakatableWealth = rawNetZakatableWealth,
+      netZakatableWealth = netZakatableWealth,
+      nisabThreshold = nisabThreshold,
+      nisabConfigured = nisabConfigured,
+      status = status,
+      meetsNisab = meetsNisab,
+      ratePercent = ratePercent,
+      estimatedZakatAtRate = estimatedAtRate,
+      grossZakatDue = grossZakatDue,
+      advanceZakatPaid = advancePaid,
+      remainingZakatPayable = remainingPayable,
+    )
+  }
+
+  fun computeNisabThreshold(config: ZakatConfig): Double = when (config.nisabStandard) {
+    ZakatNisabStandard.SILVER -> {
+      val qty = if (config.priceUnit == ZakatPriceUnit.PER_TOLA) config.nisabStandard.tolas else config.nisabStandard.grams
+      config.silverRate.coerceAtLeast(0.0) * qty
+    }
+    ZakatNisabStandard.GOLD -> {
+      val qty = if (config.priceUnit == ZakatPriceUnit.PER_TOLA) config.nisabStandard.tolas else config.nisabStandard.grams
+      config.goldRate.coerceAtLeast(0.0) * qty
+    }
+    ZakatNisabStandard.CUSTOM -> config.customNisabAmount.coerceAtLeast(0.0)
+  }
+
+  /** Converts stored Silver and Gold prices cleanly when switching between Tola (11.664 g) and Gram. */
+  fun convertConfigUnit(config: ZakatConfig, targetUnit: ZakatPriceUnit): ZakatConfig {
+    if (config.priceUnit == targetUnit) return config
+    val factor = ZakatPriceUnit.PER_TOLA.gramsPerUnit // 11.664 g per tola
+    fun round2(v: Double): Double = kotlin.math.round(v * 100.0) / 100.0
+    val convSilver = when (targetUnit) {
+      ZakatPriceUnit.PER_GRAM -> if (config.silverRate > 0.0) round2(config.silverRate / factor) else 0.0
+      ZakatPriceUnit.PER_TOLA -> if (config.silverRate > 0.0) round2(config.silverRate * factor) else 0.0
+    }
+    val convGold = when (targetUnit) {
+      ZakatPriceUnit.PER_GRAM -> if (config.goldRate > 0.0) round2(config.goldRate / factor) else 0.0
+      ZakatPriceUnit.PER_TOLA -> if (config.goldRate > 0.0) round2(config.goldRate * factor) else 0.0
+    }
+    return config.copy(priceUnit = targetUnit, silverRate = convSilver, goldRate = convGold)
+  }
+
+  fun formatSummaryReport(
+    summary: ZakatSummary,
+    businessName: String,
+    hideMoney: Boolean = false,
+  ): String = buildString {
+    fun rs(v: Double) = "Rs ${SarimFormat.formatRs(v, false, hideMoney)}"
+    val cfg = summary.config
+    val app = summary.app
+    appendLine("HANAFI SHARIA ZAKAT STATEMENT")
+    if (businessName.isNotBlank()) appendLine("Business: $businessName")
+    appendLine("Date: ${SarimFormat.formatDate(System.currentTimeMillis())}")
+    appendLine("Nisab Standard: ${cfg.nisabStandard.label}")
+    appendLine("Hawl Calendar: ${cfg.hawlCalendar.label}")
+    appendLine("Stock Valuation: ${cfg.stockValuation.label}")
+    appendLine("Business Share: ${SarimFormat.formatQty(cfg.ownershipSharePercent, 1)}%")
+    appendLine()
+    appendLine("APP BUSINESS DATA:")
+    if (cfg.includeCashAndBank) appendLine("  + Cash & Bank: ${rs(app.cashAndBankAsset)}")
+    if (cfg.includeFinishedStock) appendLine("  + Finished Store Stock: ${rs(app.finishedStockTotal)}")
+    if (cfg.includeFormulaUnits) appendLine("  + Factory Formula Units: ${rs(app.formulaUnitsTotal)}")
+    if (cfg.includeRawMaterials) appendLine("  + Raw Materials Stock: ${rs(app.rawMaterialsTotal)}")
+    if (cfg.includeDirectReceivables) appendLine("  + Customer Receivables: ${rs(app.directReceivablesTotal)}")
+    if (cfg.includeRepReceivables) appendLine("  + Rep / Calc Receivables: ${rs(app.repReceivablesTotal)}")
+    if (cfg.includeEntityReceivables) appendLine("  + Entity Receivables: ${rs(app.entityReceivablesTotal)}")
+    if (cfg.includeSupplierPayables) appendLine("  - Supplier Payables: ${rs(app.supplierPayablesTotal)}")
+    if (cfg.includeEntityPayables) appendLine("  - Entity Payables: ${rs(app.entityPayablesTotal)}")
+    if (cfg.includeCommissionPayables) appendLine("  - Unpaid Rep Commissions: ${rs(app.commissionPayablesTotal)}")
+    appendLine("  = Share-Adjusted Business Net: ${rs(app.shareAdjustedBusinessWealth)}")
+    val enabledCustom = cfg.customItems.filter { it.enabled && it.amount > 0.0 }
+    if (enabledCustom.isNotEmpty()) {
+      appendLine()
+      appendLine("CUSTOM ADDITIONS & DEDUCTIONS:")
+      enabledCustom.forEach { item ->
+        val sign = if (item.category.isLiability) "-" else "+"
+        appendLine("  $sign ${item.title} (${item.category.label}): ${rs(item.amount)}")
+      }
+    }
+    if (summary.doubtfulDebtDeducted > 0.0) {
+      appendLine("  - Doubtful/Bad Debt Excluded: ${rs(summary.doubtfulDebtDeducted)}")
+    }
+    appendLine()
+    appendLine("Gross Zakatable Assets: ${rs(summary.grossAssetsAfterShare)}")
+    appendLine("Total Deductible Liabilities: ${rs(summary.totalDeductionsAfterShare)}")
+    appendLine("Net Zakatable Wealth: ${rs(summary.netZakatableWealth)}")
+    if (summary.nisabConfigured) {
+      appendLine("Nisab Threshold: ${rs(summary.nisabThreshold)}")
+    } else {
+      appendLine("Nisab Threshold: Not set (enter market Silver/Gold rate)")
+    }
+    when (summary.status) {
+      ZakatEligibilityStatus.ZAKAT_DUE -> {
+        appendLine("Gross Zakat (${String.format(Locale.US, "%.3f", summary.ratePercent).trimEnd('0').trimEnd('.')}%): ${rs(summary.grossZakatDue)}")
+        if (summary.advanceZakatPaid > 0.0) {
+          appendLine("Advance Zakat Paid: -${rs(summary.advanceZakatPaid)}")
+        }
+        appendLine("REMAINING ZAKAT PAYABLE: ${rs(summary.remainingZakatPayable)}")
+      }
+      ZakatEligibilityStatus.BELOW_NISAB -> {
+        appendLine("Status: Below Nisab — Zakat Due: Rs 0")
+      }
+      ZakatEligibilityStatus.RATE_REQUIRED -> {
+        appendLine("Status: Nisab rate required (Estimated @ ${String.format(Locale.US, "%.3f", summary.ratePercent).trimEnd('0').trimEnd('.')}% = ${rs(summary.estimatedZakatAtRate)})")
+      }
+    }
+  }.trimEnd()
+}
