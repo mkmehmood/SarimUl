@@ -44,33 +44,15 @@ fun ZakatCalculatorScreen(
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
   val hideMoney = state.hideMoneyFigures
-  val cfg = state.zakatConfig
+  val book = state.zakatBook
+  LaunchedEffect(Unit) { viewModel.reloadZakatBook() }
+  val period = book.selectedPeriod()
+  val cfg = remember(book, period) { book.configFor(period) }
+  val summary = rememberZakatSummary(state, period)
 
-  val summary = remember(
-    state.snapshot,
-    state.stores,
-    state.dailyLedger,
-    state.settlements,
-    state.sales,
-    state.paymentTransactions,
-    state.factoryBatches,
-    state.productionEntries,
-    state.expenses,
-    cfg,
-  ) {
-    SarimZakatEngine.compute(
-      snapshot = state.snapshot,
-      stores = state.stores,
-      dailyLedger = state.dailyLedger,
-      settlements = state.settlements,
-      config = cfg,
-      sales = state.sales,
-      payments = state.paymentTransactions,
-      factoryBatches = state.factoryBatches,
-      productionEntries = state.productionEntries,
-      expenses = state.expenses,
-    )
-  }
+  var showPaymentDialog by remember { mutableStateOf(false) }
+  var editingPayment by remember { mutableStateOf<ZakatPayment?>(null) }
+  var openPaymentId by remember { mutableStateOf<String?>(null) }
 
   var editingCustomItem by remember { mutableStateOf<ZakatCustomItem?>(null) }
   var showCustomDialog by remember { mutableStateOf(false) }
@@ -90,7 +72,7 @@ fun ZakatCalculatorScreen(
   var doubtfulText by remember { mutableStateOf(plainDecimalString(cfg.doubtfulDebtDeduction)) }
   var advancePaidText by remember { mutableStateOf(plainDecimalString(cfg.zakatAlreadyPaid)) }
 
-  LaunchedEffect(cfg.updatedAt, cfg.priceUnit) {
+  LaunchedEffect(period.id, cfg.updatedAt, cfg.priceUnit) {
     if ((SarimFormat.parseSafeDouble(silverText) ?: 0.0) != cfg.silverRate) {
       silverText = plainDecimalString(cfg.silverRate)
     }
@@ -127,6 +109,8 @@ fun ZakatCalculatorScreen(
         .padding(SarimLayout.ScreenPadding),
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+      ZakatPeriodCard(book = book, period = period, viewModel = viewModel)
+
       // 1. TOP (ABOVE HERO) — Strictly ONE group of toggles
       SarimToggleGroup(
         options = ZakatNisabStandard.entries,
@@ -145,6 +129,7 @@ fun ZakatCalculatorScreen(
             summary = summary,
             businessName = state.signedInDisplayName,
             hideMoney = hideMoney,
+            periodLabel = period.title,
           )
           val err = viewModel.platform.sendPdfReport(pdfSpec, StatementFormat.PDF)
           if (err != null) {
@@ -566,6 +551,16 @@ fun ZakatCalculatorScreen(
         }
       }
 
+      ZakatHistoryCard(
+        state = state,
+        selected = period,
+        onRecordPayment = {
+          editingPayment = null
+          showPaymentDialog = true
+        },
+        onOpenPayment = { openPaymentId = it.id },
+      )
+
       // 6. REFERENCE & RESET
       ZakatHanafiReferenceCard()
 
@@ -589,6 +584,52 @@ fun ZakatCalculatorScreen(
 
       Spacer(Modifier.height(24.dp))
     }
+  }
+
+  if (showPaymentDialog) {
+    ZakatPaymentDialog(
+      initial = editingPayment,
+      defaultPeriod = period,
+      book = book,
+      onDismiss = { showPaymentDialog = false },
+      onSave = {
+        viewModel.upsertZakatPayment(it)
+        showPaymentDialog = false
+      },
+    )
+  }
+
+  book.payments.firstOrNull { it.id == openPaymentId }?.let { payment ->
+    SarimRecordBottomSheet(
+      title = payment.name,
+      subtitle = ZakatPeriod.fromId(payment.periodId)?.title.orEmpty(),
+      amountText = "Rs ${SarimFormat.formatRs(payment.amount, false, hideMoney)}",
+      amountColor = palette.green,
+      metrics = listOfNotNull(
+        "Phone" to payment.phone,
+        payment.address.takeIf { it.isNotBlank() }?.let { "Address" to it },
+        "Islamic date" to "${SarimHijriCalendar.format(SarimHijriCalendar.fromMillis(payment.dateEpoch))} AH",
+        "Date" to SarimFormat.formatDateFriendly(payment.dateEpoch),
+      ),
+      onDismiss = { openPaymentId = null },
+      onEdit = {
+        openPaymentId = null
+        editingPayment = payment
+        showPaymentDialog = true
+      },
+      onDelete = {
+        openPaymentId = null
+        viewModel.showDialog(
+          AppDialogRequest(
+            title = "Delete Zakat payment?",
+            body = "Remove the payment to ${payment.name} from the history?",
+            tone = DialogTone.WARNING,
+            confirmLabel = "Delete",
+            onConfirm = { viewModel.deleteZakatPayment(payment.id) },
+          )
+        )
+      },
+    )
   }
 
   if (showCustomDialog) {
