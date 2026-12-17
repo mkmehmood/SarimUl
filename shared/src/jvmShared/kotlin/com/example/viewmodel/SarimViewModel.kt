@@ -3191,9 +3191,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   fun toggleZakatCustomItem(id: String, enabled: Boolean) {
     updateZakatConfig { cfg ->
       cfg.copy(
-        customItems = cfg.customItems.map { item ->
-          if (item.id == id) item.copy(enabled = enabled) else item
-        },
+        customItems = cfg.customItems.map { if (it.id == id) it.copy(enabled = enabled) else it },
       )
     }
   }

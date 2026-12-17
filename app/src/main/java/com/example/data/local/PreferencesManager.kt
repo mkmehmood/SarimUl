@@ -46,7 +46,7 @@ class PreferencesManager(private val context: Context) : AppPrefs {
     }
     .map { prefs ->
       UserPrefs(
-        themeMode = enumValues<AppThemeMode>().firstOrNull { it.name == prefs[Keys.THEME] } ?: AppThemeMode.LIGHT,
+        themeMode = enumValues<AppThemeMode>().firstOrNull { it.name == prefs[Keys.THEME] } ?: AppThemeMode.DARK,
         hapticIntensity = enumValues<HapticIntensity>().firstOrNull { it.name == prefs[Keys.HAPTIC] } ?: HapticIntensity.MEDIUM,
         soundIntensity = enumValues<SoundIntensity>().firstOrNull { it.name == prefs[Keys.SOUND] } ?: SoundIntensity.STANDARD,
         fingerprintLockEnabled = prefs[Keys.FINGERPRINT] ?: false,

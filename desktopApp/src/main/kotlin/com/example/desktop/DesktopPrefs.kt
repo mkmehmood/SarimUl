@@ -32,7 +32,7 @@ class DesktopPrefs(home: File = File(System.getProperty("user.home"), ".sarim"))
     props.getProperty(key)?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: default
 
   private fun load(): UserPrefs = UserPrefs(
-    themeMode = enumOf("themeMode", AppThemeMode.LIGHT),
+    themeMode = enumOf("themeMode", AppThemeMode.DARK),
     hapticIntensity = enumOf("haptic", HapticIntensity.MEDIUM),
     soundIntensity = enumOf("sound", SoundIntensity.STANDARD),
     fingerprintLockEnabled = props.getProperty("fingerprintLock")?.toBooleanStrictOrNull() ?: false,

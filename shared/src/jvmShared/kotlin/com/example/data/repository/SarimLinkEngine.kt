@@ -2246,10 +2246,8 @@ object SarimLinkEngine {
   data class OutstandingCredits(
     val salesTabCredits: Double,
     val calculatorCredits: Double,
-    val rawCalculatorCredits: Double = calculatorCredits,
   ) {
-    val total: Double get() = round2(salesTabCredits + calculatorCredits)
-    val rawTotal: Double get() = round2(salesTabCredits + rawCalculatorCredits)
+    val total: Double get() = salesTabCredits + calculatorCredits
   }
 
   fun computeOutstandingCredits(
@@ -2277,15 +2275,10 @@ object SarimLinkEngine {
         pt == "MONEY_OUT" -> salesCredits += v
       }
     }
-    // Web `calculateCashTracker`: raw = issued - recovered; `calculateNetCash`: max(0, issued - recovered)
-    val rawCalc = settlements.filter { !it.isDeleted && inRange(it.dateEpoch) }
-      .sumOf { it.creditIssuedValue - it.recoveredCredit }
-    val calc = rawCalc.coerceAtLeast(0.0)
-    return OutstandingCredits(
-      salesTabCredits = round2(salesCredits),
-      calculatorCredits = round2(calc),
-      rawCalculatorCredits = round2(rawCalc),
-    )
+    // Web: calculatorCredit = max(0, totalIssued - totalRecovered)
+    val calc = settlements.filter { !it.isDeleted && inRange(it.dateEpoch) }
+      .sumOf { it.creditIssuedValue - it.recoveredCredit }.coerceAtLeast(0.0)
+    return OutstandingCredits(round2(salesCredits), round2(calc))
   }
 
   // =====================================================================
