@@ -2,6 +2,8 @@ package com.example
 
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
@@ -386,7 +388,7 @@ class SarimPaymentsDashboardTest {
     // Switch to All Times on Cash In Hand Tracker -> updates BOTH Economic Health & Outstanding Credits
     // The toggle sits at the top of the tall tracker card, so bring it on screen before clicking.
     composeRule.onNodeWithTag("payments_list").performScrollToNode(hasTestTag("cash_in_hand_tracker_card"))
-    composeRule.onNodeWithTag("cash_tracker_all_times").performClick()
+    composeRule.onNodeWithTag("cash_tracker_all_times").performSemanticsAction(SemanticsActions.OnClick)
     composeRule.waitForIdle()
 
     composeRule.onNodeWithTag("payments_list").performScrollToNode(hasTestTag("outstanding_credits_card"))
