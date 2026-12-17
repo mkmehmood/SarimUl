@@ -60,6 +60,7 @@ fun SarimDatePickerField(
         .clickable { open = true },
       shape = SarimFieldDefaults.Shape,
       color = scheme.surfaceContainerHigh,
+      border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.50f)),
     ) {
       Row(
         modifier = Modifier
@@ -114,28 +115,20 @@ fun CustomCalendarDialog(
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false),
   ) {
-    SarimWindowEffects.Apply(dim = if (palette.isDark) 0.66f else 0.42f, blur = true)
+    SarimWindowEffects.Apply(dim = if (palette.isDark) 0.60f else 0.36f, blur = true)
 
+    val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(28.dp)
-    val line = palette.textPrimary.copy(alpha = 0.12f)
-    Column(
+    Surface(
+      shape = shape,
+      color = scheme.surface,
+      tonalElevation = 6.dp,
+      border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.45f)),
       modifier = Modifier
         .widthIn(max = 340.dp)
-        .fillMaxWidth(0.92f)
-        .shadow(24.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
-        .clip(shape)
-        .background(Brush.verticalGradient(listOf(palette.surfaceElevated, palette.surface)))
-        .drawBehind {
-          drawRect(
-            brush = Brush.radialGradient(
-              colors = listOf(palette.green.copy(alpha = if (palette.isDark) 0.14f else 0.08f), Color.Transparent),
-              center = Offset.Zero,
-              radius = size.width * 0.85f,
-            ),
-          )
-        }
-        .border(BorderStroke(1.dp, line), shape),
+        .fillMaxWidth(0.92f),
     ) {
+      Column {
       Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // Header
         Row(
@@ -314,10 +307,11 @@ fun CustomCalendarDialog(
 
       }
 
+      HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.45f))
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .background(palette.textPrimary.copy(alpha = 0.055f))
+          .background(scheme.surfaceContainerLow)
           .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
@@ -335,6 +329,7 @@ fun CustomCalendarDialog(
           onClick = { onSelect(System.currentTimeMillis()) },
           modifier = Modifier.weight(2f),
         )
+      }
       }
     }
   }

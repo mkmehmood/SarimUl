@@ -1,7 +1,8 @@
 package com.example.ui.navigation
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -16,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntOffset
 import com.example.ui.shell.SarimRouteContent
 import com.example.viewmodel.BaseLedgerViewModel
 import com.example.viewmodel.SarimUiState
@@ -91,6 +93,18 @@ fun SarimNavHost(
   ledgerViewModel: BaseLedgerViewModel,
   modifier: Modifier = Modifier,
 ) {
+  val slideSpec = remember {
+    spring<IntOffset>(
+      dampingRatio = 0.88f,
+      stiffness = Spring.StiffnessMediumLow,
+    )
+  }
+  val fadeSpec = remember {
+    spring<Float>(
+      dampingRatio = Spring.DampingRatioNoBouncy,
+      stiffness = Spring.StiffnessMedium,
+    )
+  }
   AnimatedContent(
     targetState = navController.currentRoute,
     modifier = modifier,
@@ -100,18 +114,18 @@ fun SarimNavHost(
       when {
         navController.lastWasPop -> {
           val exit = if (exitingPrimary) {
-            fadeOut(animationSpec = tween(140))
+            fadeOut(animationSpec = fadeSpec)
           } else {
-            slideOutHorizontally(animationSpec = tween(200)) { it / 5 } + fadeOut(animationSpec = tween(140))
+            slideOutHorizontally(animationSpec = slideSpec) { it / 4 } + fadeOut(animationSpec = fadeSpec)
           }
-          fadeIn(animationSpec = tween(180)) togetherWith exit
+          fadeIn(animationSpec = fadeSpec) togetherWith exit
         }
         enteringPrimary -> {
-          fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(140))
+          fadeIn(animationSpec = fadeSpec) togetherWith fadeOut(animationSpec = fadeSpec)
         }
         else -> {
-          (slideInHorizontally(animationSpec = tween(220)) { it / 5 } + fadeIn(animationSpec = tween(180))) togetherWith
-            fadeOut(animationSpec = tween(140))
+          (slideInHorizontally(animationSpec = slideSpec) { it / 4 } + fadeIn(animationSpec = fadeSpec)) togetherWith
+            fadeOut(animationSpec = fadeSpec)
         }
       }
     },
