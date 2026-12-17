@@ -358,9 +358,7 @@ object SarimZakatPeriodEngine {
         "پیداوار ${rsText(delta { it.productionValue })} − سیلز ٹیب ${rsText(delta { it.soldStockValue })} + واپسی ${rsText(delta { it.returnedStockValue })} روپے",
         delta { it.productionStockNet },
       ),
-      ZakatDetailLine("نقد فروخت", "", delta { it.salesCash }),
-      ZakatDetailLine("کسٹمرز سے وصولی", "", delta { it.collectionsCash }),
-      ZakatDetailLine("کسٹمرز کو ادائیگی", "", -delta { it.moneyOutCash }),
+      ZakatDetailLine("نقد فروخت، وصولیاں اور ادائیگیاں (خالص)", "", delta { it.salesCash }),
       ZakatDetailLine("ریپ سیٹلمنٹ نقد", "", delta { it.calcCash }),
       ZakatDetailLine("موصول شدہ ادائیگیاں", "", delta { it.paymentInCash }),
       ZakatDetailLine("کی گئی ادائیگیاں", "", -delta { it.paymentOutCash }),
@@ -420,6 +418,78 @@ object SarimZakatPeriodEngine {
       if (v < 0.005) null else ZakatDetailLine(rep, "${list.size} سیٹلمنٹ", v)
     }.sortedByDescending { it.amount }
 
+    // ---- Cash Bridge by category: the same maths as the cash figure, split item by item ----
+    fun r2(v: Double) = kotlin.math.round(v * 100.0) / 100.0
+    fun label(name: String?, fallback: String) = name?.trim()?.takeIf { it.isNotBlank() } ?: fallback
+    fun nonZero(l: ZakatDetailLine) = kotlin.math.abs(l.amount) >= 0.005
+
+    val productionByFormula = periodProduction.filter { !it.isReturn }.groupBy { label(it.formulaName, "Other") }.map { (n, l) ->
+      ZakatDetailLine(n, "${SarimFormat.formatQty(l.sumOf { it.netWeightKg }, 2)} kg · ${l.size} entries", r2(l.sumOf { it.totalValue }))
+    }.filter(::nonZero).sortedByDescending { it.amount }
+    val returnsByFormula = periodProduction.filter { it.isReturn }.groupBy { label(it.formulaName, "Other") }.map { (n, l) ->
+      ZakatDetailLine(n, "${SarimFormat.formatQty(l.sumOf { it.netWeightKg }, 2)} kg returned", r2(l.sumOf { it.totalValue }))
+    }.filter(::nonZero).sortedByDescending { it.amount }
+
+    val closingSales = salesAsOf(liveSales, end).filter { it.dateEpoch <= end }
+    val openingSales = salesAsOf(liveSales, start - 1L).filter { it.dateEpoch <= start - 1L }
+    fun saleKey(sale: SaleTransactionEntity) = sale.customerId.ifBlank { sale.customerName }
+    val soldLines = mutableListOf<ZakatDetailLine>()
+    val customerCashLines = mutableListOf<ZakatDetailLine>()
+    (closingSales + openingSales).filter { !it.isRepSale }.groupBy { saleKey(it) }.keys.forEach { key ->
+      fun bd(all: List<SaleTransactionEntity>) = SarimLinkEngine.computeCashInHandBreakdown(
+        sales = all.filter { saleKey(it) == key },
+        settlements = emptyList(),
+        payments = emptyList(),
+        productions = emptyList(),
+      )
+      val c = bd(closingSales)
+      val o = bd(openingSales)
+      val first = (closingSales + openingSales).first { saleKey(it) == key }
+      val name = customerById[first.customerId]?.name ?: first.customerName.ifBlank { "Customer" }
+      soldLines += ZakatDetailLine(name, "", -(c.soldStockValue - o.soldStockValue))
+      customerCashLines += ZakatDetailLine(name, "", c.salesCash - o.salesCash)
+    }
+    val repCashLines = periodSettlements.groupBy { label(it.repName, "Rep") }.map { (rep, l) ->
+      ZakatDetailLine(rep, "${l.size} settlement(s)", r2(l.sumOf { it.receivedCash }))
+    }.filter(::nonZero).sortedByDescending { it.amount }
+
+    val paymentsInLines = periodPayments.filter { it.type == "PAYMENT_IN" && !it.isPayable }
+      .groupBy { label(it.entityOrExpenseName, "Other") }
+      .map { (n, l) -> ZakatDetailLine(n, "${l.size} payment(s)", r2(l.sumOf { it.amount })) }
+      .filter(::nonZero).sortedByDescending { it.amount }
+    val paymentsOutLines = periodPayments.filter { it.type == "PAYMENT_OUT" }
+      .groupBy { label(it.entityOrExpenseName, "Other") }
+      .map { (n, l) -> ZakatDetailLine(n, "${l.size} payment(s)", -r2(l.sumOf { it.amount })) }
+      .filter(::nonZero).sortedBy { it.amount }
+    val expenseLines = periodPayments
+      .filter {
+        it.type == "EXPENSE" && !it.isMerged && !com.example.data.backup.YearCloseMerge.isMergedId(it.id) &&
+          !it.category.equals("IN", true) && !it.category.equals("OUT", true)
+      }
+      .groupBy { label(it.category ?: it.entityOrExpenseName, "Other") }
+      .map { (n, l) -> ZakatDetailLine(n, "${l.size} expense(s)", -r2(l.sumOf { it.amount })) }
+      .filter(::nonZero).sortedBy { it.amount }.toMutableList()
+    val mergedExpenses = periodExpenses.filter {
+      (it.isMerged || com.example.data.backup.YearCloseMerge.isMergedId(it.id)) && it.category.equals("operating", true)
+    }.sumOf { it.amount }
+    if (mergedExpenses >= 0.005) expenseLines += ZakatDetailLine("Year-close merged operating expenses", "", -r2(mergedExpenses))
+    val factoryCostLines = periodBatches.filter { !com.example.data.backup.YearCloseMerge.isMergedId(it.id) }
+      .groupBy { label(it.formulaName, "Other") }
+      .map { (n, l) -> ZakatDetailLine(n, "${l.size} batch(es)", -r2(l.sumOf { it.additionalCost })) }
+      .filter(::nonZero).sortedBy { it.amount }
+
+    val bridge = ZakatBridgeDetail(
+      production = ZakatDetail.balanced(productionByFormula, app.productionTotalValue, "Rounding / other"),
+      returns = ZakatDetail.balanced(returnsByFormula, app.productionReturnedValue, "Rounding / other"),
+      soldStock = ZakatDetail.balanced(soldLines.filter(::nonZero).sortedBy { it.amount }, -app.soldViaSalesTabValue, "Rounding / other"),
+      customerCash = ZakatDetail.balanced(customerCashLines.filter(::nonZero).sortedByDescending { it.amount }, delta { it.salesCash }, "Rounding / other"),
+      repCash = ZakatDetail.balanced(repCashLines, delta { it.calcCash }, "Rounding / other"),
+      paymentsIn = ZakatDetail.balanced(paymentsInLines, delta { it.paymentInCash }, "Rounding / other"),
+      paymentsOut = ZakatDetail.balanced(paymentsOutLines, -delta { it.paymentOutCash }, "Rounding / other"),
+      expenses = ZakatDetail.balanced(expenseLines, -delta { it.expensesCash }, "Rounding / other"),
+      factoryCost = ZakatDetail.balanced(factoryCostLines, -delta { it.factoryAdditionalCost }, "Rounding / other"),
+    )
+
     val detail = ZakatDetail(
       cash = ZakatDetail.balanced(cashLines, app.cashAndBankAsset, "دیگر / صفر سے نیچے نہ جانے کی حد"),
       rawMaterials = ZakatDetail.balanced(rawLines, app.rawMaterialsTotal, "سالانہ اختتام تک ایڈجسٹمنٹ (بعد کی خریداری اور بیچز منہا)"),
@@ -431,6 +501,7 @@ object SarimZakatPeriodEngine {
       supplierPayables = ZakatDetail.balanced(supplierLines, app.supplierPayablesTotal, "راؤنڈنگ"),
       entityPayables = ZakatDetail.balanced(entityPayLines, app.entityPayablesTotal, "راؤنڈنگ"),
       commissionPayables = ZakatDetail.balanced(commissionLines, app.commissionPayablesTotal, "راؤنڈنگ"),
+      bridge = bridge,
     )
     return finalSummary to detail
   }

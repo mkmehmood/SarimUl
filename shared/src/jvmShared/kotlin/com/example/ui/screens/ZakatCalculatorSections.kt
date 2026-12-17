@@ -570,6 +570,7 @@ internal fun ZakatWealthBentoTile(
 internal fun ZakatFactoryCashBridgeSection(
   app: ZakatAppBreakdown,
   hideMoney: Boolean,
+  bridge: ZakatBridgeDetail? = null,
 ) {
   val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
@@ -626,16 +627,78 @@ internal fun ZakatFactoryCashBridgeSection(
           HorizontalDivider(color = palette.border.copy(alpha = 0.4f))
           Spacer(Modifier.height(2.dp))
           ZakatBridgeLine("Production Tab Output", formatRsSigned(app.productionTotalValue, hideMoney, alwaysPlus = true), palette.cyan)
+          ZakatBridgeItems(bridge?.production, hideMoney)
           ZakatBridgeLine("Sold via Sales Tab (Direct & Rep-Linked)", formatRsSigned(-app.soldViaSalesTabValue, hideMoney), palette.red)
+          ZakatBridgeItems(bridge?.soldStock, hideMoney)
           if (app.productionReturnedValue > 0.01) {
             ZakatBridgeLine("Production Returns", formatRsSigned(app.productionReturnedValue, hideMoney, alwaysPlus = true), palette.green)
+            ZakatBridgeItems(bridge?.returns, hideMoney)
           }
           ZakatBridgeLine("Unsold Production (Assumed Sold at Factory)", formatRsSigned(app.factoryProductionNet, hideMoney), palette.textPrimary, bold = true)
           HorizontalDivider(color = palette.border.copy(alpha = 0.4f))
           ZakatBridgeLine("Direct & Rep Cash Collected", formatRsSigned(app.salesAndRepCashNet, hideMoney, alwaysPlus = true), palette.green)
+          if (bridge != null) {
+            ZakatBridgeSubheader("By customer")
+            ZakatBridgeItems(bridge.customerCash, hideMoney)
+            ZakatBridgeSubheader("By rep settlement")
+            ZakatBridgeItems(bridge.repCash, hideMoney)
+          }
           ZakatBridgeLine("External Payments & Expenses Net", formatRsSigned(app.paymentsAndExpensesNet, hideMoney), if (app.paymentsAndExpensesNet < 0.0) palette.red else palette.textPrimary)
+          if (bridge != null) {
+            ZakatBridgeSubheader("Payments received")
+            ZakatBridgeItems(bridge.paymentsIn, hideMoney)
+            ZakatBridgeSubheader("Payments made")
+            ZakatBridgeItems(bridge.paymentsOut, hideMoney)
+            ZakatBridgeSubheader("Expenses by category")
+            ZakatBridgeItems(bridge.expenses, hideMoney)
+            ZakatBridgeSubheader("Factory additional cost by formula")
+            ZakatBridgeItems(bridge.factoryCost, hideMoney)
+          }
           ZakatBridgeLine("Net Business Cash in Hand", formatRsSigned(app.rawCashAndBankNet, hideMoney), palette.green, bold = true)
         }
+      }
+    }
+  }
+}
+
+/** Small heading that groups the category rows under a bridge line. */
+@Composable
+private fun ZakatBridgeSubheader(text: String) {
+  val palette = LocalSarimPalette.current
+  Text(
+    text = text,
+    color = palette.cyan.copy(alpha = 0.85f),
+    fontSize = 10.5.sp,
+    fontWeight = FontWeight.SemiBold,
+    modifier = Modifier.padding(start = 10.dp, top = 2.dp),
+  )
+}
+
+/** One indented row per category (formula, customer, rep, supplier...) under a bridge line. */
+@Composable
+private fun ZakatBridgeItems(lines: List<ZakatDetailLine>?, hideMoney: Boolean) {
+  val palette = LocalSarimPalette.current
+  if (lines.isNullOrEmpty()) return
+  Column(
+    modifier = Modifier.fillMaxWidth().padding(start = 10.dp),
+    verticalArrangement = Arrangement.spacedBy(3.dp),
+  ) {
+    lines.forEach { l ->
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top,
+      ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+          Text(l.title, color = palette.textPrimary, fontSize = 10.5.sp)
+          if (l.note.isNotBlank()) Text(l.note, color = palette.textMuted, fontSize = 9.5.sp)
+        }
+        Text(
+          text = formatRsSigned(l.amount, hideMoney, alwaysPlus = true),
+          color = if (l.amount < 0.0) palette.red else palette.textMuted,
+          fontFamily = IbmPlexMonoFontFamily,
+          fontSize = 10.5.sp,
+        )
       }
     }
   }

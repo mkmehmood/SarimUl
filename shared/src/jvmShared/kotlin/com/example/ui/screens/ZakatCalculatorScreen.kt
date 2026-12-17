@@ -461,7 +461,8 @@ fun ZakatCalculatorScreen(
         }
 
         if (app.usedOperationalCashFormula) {
-          ZakatFactoryCashBridgeSection(app = app, hideMoney = hideMoney)
+          val itemised = remember(summary) { zakatDetailFor(state, period) }
+          ZakatFactoryCashBridgeSection(app = app, hideMoney = hideMoney, bridge = itemised.bridge)
         }
       }
 
