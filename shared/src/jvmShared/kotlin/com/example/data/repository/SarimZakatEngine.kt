@@ -609,6 +609,7 @@ object SarimZakatEngine {
     businessName: String,
     hideMoney: Boolean = false,
     periodLabel: String = "",
+    itemised: ZakatDetail? = null,
   ): StatementPdfSpec {
     fun rps(v: Double): String = "${SarimFormat.formatRs(v, false, hideMoney)} روپے"
     val now = System.currentTimeMillis()
@@ -641,6 +642,10 @@ object SarimZakatEngine {
     )
 
     val rows = mutableListOf<List<String>>()
+    /** Item rows under a group row: amount | note | indented title. */
+    fun addItems(lines: List<ZakatDetailLine>?) {
+      lines?.forEach { l -> rows += listOf(rps(l.amount), l.note, "    – ${l.title}") }
+    }
     if (cfg.includeCashAndBank) {
       val detail = if (app.usedOperationalCashFormula) {
         "پیداوار ${rps(app.productionTotalValue)} − سیلز ٹیب ${rps(app.soldViaSalesTabValue)} + واپسی ${rps(app.productionReturnedValue)} = فیکٹری فروخت ${rps(app.factoryProductionNet)} · سیلز/ریپ نقد ${rps(app.salesAndRepCashNet)}"
@@ -648,6 +653,7 @@ object SarimZakatEngine {
         "کیش: ${rps(app.cashChannelBalance)} · بینک: ${rps(app.bankChannelBalance)}"
       }
       rows += listOf("+ ${rps(app.cashAndBankAsset)}", detail, "نقد رقم اور کیش ان ہینڈ (بشمول غیر فروخت شدہ پیداوار)")
+      addItems(itemised?.cash)
     }
     if (cfg.includeInventory) {
       rows += listOf(
@@ -655,6 +661,12 @@ object SarimZakatEngine {
         "خام مال: ${rps(app.rawMaterialsTotal)} · فارمولا یونٹس: ${rps(app.formulaUnitsTotal)}",
         "فیکٹری اسٹاک (خام مال اور فارمولا یونٹس)",
       )
+      if (itemised != null) {
+        rows += listOf("+ ${rps(app.rawMaterialsTotal)}", "ہر خام مال، مقدار، لاگت اور سپلائر", "خام مال کی تفصیل")
+        addItems(itemised.rawMaterials)
+        rows += listOf("+ ${rps(app.formulaUnitsTotal)}", "ہر فارمولا کے تیار یونٹس × لاگت فی یونٹ", "فارمولا یونٹس کی تفصیل")
+        addItems(itemised.formulaUnits)
+      }
     }
     if (cfg.includeReceivables) {
       rows += listOf(
@@ -662,6 +674,22 @@ object SarimZakatEngine {
         "کسٹمرز: ${rps(app.directReceivablesTotal)} · ریپس: ${rps(app.repReceivablesTotal)} · اینٹٹیز: ${rps(app.entityReceivablesTotal)}",
         "وصول طلب رقوم (دَین)",
       )
+      if (itemised != null) {
+        rows += listOf("+ ${rps(app.directReceivablesTotal)}", "ہر کسٹمر کا بقایا کریڈٹ", "کسٹمرز کا ادھار (تفصیل)")
+        addItems(itemised.customerCredits)
+        rows += listOf("+ ${rps(app.repReceivablesTotal)}", "ہر ریپ کا جاری کریڈٹ منہا وصولی", "ریپس کا ادھار (تفصیل)")
+        addItems(itemised.repCredits)
+        if (itemised.repCustomerMemo.isNotEmpty()) {
+          rows += listOf(
+            rps(itemised.repCustomerMemo.sumOf { it.amount }),
+            "صرف معلومات کے لیے: یہ رقم ریپ کے ادھار میں پہلے ہی شامل ہے، دوبارہ نہیں جوڑی گئی",
+            "ریپ کسٹمرز کے بقایا جات (یادداشت)",
+          )
+          addItems(itemised.repCustomerMemo)
+        }
+        rows += listOf("+ ${rps(app.entityReceivablesTotal)}", "ہر ادارے/فریق کا وصول طلب بقایا", "اینٹٹیز سے وصولی (تفصیل)")
+        addItems(itemised.entityReceivables)
+      }
     }
     if (cfg.includePayables) {
       rows += listOf(
@@ -669,6 +697,14 @@ object SarimZakatEngine {
         "سپلائرز: ${rps(app.supplierPayablesTotal)} · اینٹٹیز: ${rps(app.entityPayablesTotal)} · کمیشن: ${rps(app.commissionPayablesTotal)}",
         "واجب الادا قرض اور بقایاجات (منہا)",
       )
+      if (itemised != null) {
+        rows += listOf("− ${rps(app.supplierPayablesTotal)}", "ہر سپلائر کا واجب الادا خام مال کا بل", "سپلائرز کے بقایا جات (تفصیل)")
+        addItems(itemised.supplierPayables)
+        rows += listOf("− ${rps(app.entityPayablesTotal)}", "ہر ادارے/فریق کا واجب الادا بقایا", "اینٹٹیز کے بقایا جات (تفصیل)")
+        addItems(itemised.entityPayables)
+        rows += listOf("− ${rps(app.commissionPayablesTotal)}", "ہر ریپ کا واجب الادا کمیشن", "ریپ کمیشن (تفصیل)")
+        addItems(itemised.commissionPayables)
+      }
     }
     if (cfg.ownershipSharePercent < 99.95) {
       rows += listOf(

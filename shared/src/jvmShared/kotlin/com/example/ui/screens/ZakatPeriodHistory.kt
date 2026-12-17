@@ -41,6 +41,25 @@ internal fun zakatSummaryFor(state: SarimUiState, period: ZakatPeriod): ZakatSum
     entities = state.paymentEntities,
   )
 
+/** Every item behind [zakatSummaryFor]'s totals (materials, suppliers, customers, reps), for the itemised PDF. */
+internal fun zakatDetailFor(state: SarimUiState, period: ZakatPeriod): ZakatDetail =
+  SarimZakatPeriodEngine.computeDetailed(
+    period = period,
+    config = state.zakatBook.configFor(period),
+    paid = state.zakatBook.paidFor(period),
+    sales = state.sales,
+    settlements = state.settlements,
+    payments = state.paymentTransactions,
+    factoryBatches = state.factoryBatches,
+    productionEntries = state.productionEntries,
+    expenses = state.expenses,
+    materials = state.rawMaterials,
+    purchases = state.purchases,
+    formulas = state.formulas,
+    customers = state.customers,
+    entities = state.paymentEntities,
+  ).second
+
 @Composable
 internal fun rememberZakatSummary(state: SarimUiState, period: ZakatPeriod): ZakatSummary = remember(
   period,
