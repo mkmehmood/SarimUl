@@ -269,12 +269,11 @@ fun SarimCard(
   val resolvedColor = containerColor ?: sarimTonalSurface(scheme.surfaceContainer, tonalAccent, 0.10f)
   val renderer = LocalSarimPhotoRenderer.current
   val photoModel = if (backdropPhotoUri.isNotBlank() && renderer != null) renderer.rememberModel(backdropPhotoUri, 1024) else null
-  Surface(
+  Card(
     modifier = modifier.fillMaxWidth(),
     shape = RoundedCornerShape(SarimLayout.CardCorner),
-    color = resolvedColor,
+    colors = CardDefaults.cardColors(containerColor = resolvedColor),
     border = borderColor?.let { BorderStroke(1.5.dp, it) },
-    tonalElevation = 0.dp,
   ) {
     if (photoModel == null) {
       Column(
