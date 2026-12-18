@@ -320,7 +320,7 @@ object SarimMetricsEngine {
    * entity row (invoices without a supplier) and is added to Supplies Payable.
    * Returns (suppliesPayable, entityPayable, receivable); payables - receivable == sum of signed row balances.
    */
-  internal fun unifiedTileTotals(
+  fun unifiedTileTotals(
     rows: List<PaymentEntityRecord>,
     supplierIds: Set<String>,
     unlinkedSupplierPayables: Double = 0.0,
