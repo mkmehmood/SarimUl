@@ -550,10 +550,10 @@ class SarimFactorySummaryTest {
     }
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithTag("factory_list").performScrollToNode(hasText("Units Available"))
-    assertTrue(composeRule.onAllNodesWithText("Units Available").fetchSemanticsNodes().isNotEmpty())
-    composeRule.onNodeWithTag("factory_list").performScrollToNode(hasText("TOTAL PROFIT"))
+    composeRule.onNodeWithTag("factory_list").performScrollToNode(hasTestTag("factory_summary_card"))
+    assertTrue(composeRule.onAllNodesWithText("Units & Performance Summary").fetchSemanticsNodes().isNotEmpty())
     assertTrue(composeRule.onAllNodesWithText("TOTAL PROFIT").fetchSemanticsNodes().isNotEmpty())
+    assertTrue(composeRule.onAllNodesWithText("AVAILABLE STOCK").fetchSemanticsNodes().isNotEmpty())
     assertTrue(composeRule.onAllNodesWithText("COST / DAY", ignoreCase = true).fetchSemanticsNodes().isNotEmpty())
     composeRule.onNodeWithTag("factory_list").performScrollToNode(hasTestTag("factory_raw_breakdown_btn"))
     composeRule.onNodeWithTag("factory_raw_breakdown_btn").performClick()

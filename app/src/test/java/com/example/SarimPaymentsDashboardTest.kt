@@ -366,18 +366,12 @@ class SarimPaymentsDashboardTest {
     }
     composeRule.waitForIdle()
 
-    // Scroll to Economic Health Dashboard (starts in Daily mode)
+    // Scroll to unified Economic Health & Cash Tracker (starts in Daily mode)
     composeRule.onNodeWithTag("payments_list").performScrollToNode(hasTestTag("econ_health_card"))
-    composeRule.onNodeWithText("ECONOMIC HEALTH DASHBOARD").assertIsDisplayed()
-    composeRule.onNodeWithTag("econ_health_direct_credits").assertTextEquals("1,000")
-    composeRule.onNodeWithTag("econ_health_rep_credits").assertTextEquals("0")
-    composeRule.onNodeWithTag("econ_health_total_receivables").assertTextEquals("1,000")
+    composeRule.onNodeWithText("ECONOMIC HEALTH & CASH TRACKER").assertIsDisplayed()
     composeRule.onNodeWithTag("econ_health_operating_cash_flow").assertTextEquals("-200")
+    composeRule.onNodeWithTag("cash_tracker_net_cash").assertTextEquals("4,800")
 
-    // Scroll to Cash In Hand Tracker & TOTAL OUTSTANDING CREDITS (still Daily -> raw calc = -200, total = 800)
-    // The tracker card is taller than the test viewport, so check its header first, then scroll to the credits box.
-    composeRule.onNodeWithTag("payments_list").performScrollToNode(hasTestTag("cash_in_hand_tracker_card"))
-    composeRule.onNodeWithText("CASH IN HAND TRACKER").assertIsDisplayed()
     composeRule.onNodeWithTag("payments_list").performScrollToNode(hasTestTag("outstanding_credits_card"))
     composeRule.onNodeWithText("TOTAL OUTSTANDING CREDITS").assertIsDisplayed()
     composeRule.onNodeWithText("Credits awaiting collection").assertIsDisplayed()
@@ -385,22 +379,24 @@ class SarimPaymentsDashboardTest {
     composeRule.onNodeWithTag("tracker_calc_credits").assertTextEquals("-200")
     composeRule.onNodeWithTag("tracker_total_credits").assertTextEquals("800")
 
-    // Switch to All Times on Cash In Hand Tracker -> updates BOTH Economic Health & Outstanding Credits
-    // The toggle sits at the top of the tall tracker card, so bring it on screen before clicking.
-    composeRule.onNodeWithTag("payments_list").performScrollToNode(hasTestTag("cash_in_hand_tracker_card"))
+    composeRule.onNodeWithTag("econ_health_direct_credits").assertTextEquals("1,000")
+    composeRule.onNodeWithTag("econ_health_rep_credits").assertTextEquals("0")
+    composeRule.onNodeWithTag("econ_health_total_receivables").assertTextEquals("1,000")
+
+    // Switch to All Times on the single unified toggle -> updates Cash, Economic Health & Outstanding Credits
+    composeRule.onNodeWithTag("payments_list").performScrollToNode(hasTestTag("econ_health_card"))
     composeRule.onNodeWithTag("cash_tracker_all_times").performSemanticsAction(SemanticsActions.OnClick)
     composeRule.waitForIdle()
 
+    composeRule.onNodeWithTag("econ_health_operating_cash_flow").assertTextEquals("-3,700")
     composeRule.onNodeWithTag("payments_list").performScrollToNode(hasTestTag("outstanding_credits_card"))
     composeRule.onNodeWithTag("tracker_sales_credits").assertTextEquals("5,000")
     composeRule.onNodeWithTag("tracker_calc_credits").assertTextEquals("1,800")
     composeRule.onNodeWithTag("tracker_total_credits").assertTextEquals("6,800")
 
-    composeRule.onNodeWithTag("payments_list").performScrollToNode(hasTestTag("econ_health_card"))
     composeRule.onNodeWithTag("econ_health_direct_credits").assertTextEquals("5,000")
     composeRule.onNodeWithTag("econ_health_rep_credits").assertTextEquals("1,800")
     composeRule.onNodeWithTag("econ_health_total_receivables").assertTextEquals("6,800")
-    composeRule.onNodeWithTag("econ_health_operating_cash_flow").assertTextEquals("-3,700")
   }
 
   @Test
@@ -419,7 +415,7 @@ class SarimPaymentsDashboardTest {
     }
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("econ_health_card").assertDoesNotExist()
-    composeRule.onNodeWithTag("cash_in_hand_tracker_card").assertDoesNotExist()
+    composeRule.onNodeWithTag("outstanding_credits_card").assertDoesNotExist()
     assertNull(repVm.uiState.value.activeDialog)
   }
 }

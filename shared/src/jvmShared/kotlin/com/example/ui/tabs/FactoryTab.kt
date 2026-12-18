@@ -151,6 +151,12 @@ fun FactoryTab(
   val selectedFormula = entryFormulas.firstOrNull { it.id == selectedFormulaId }
     ?: entryFormulas.firstOrNull { JsonCodecs.decodeIngredients(it.ingredientsJson).isNotEmpty() }
     ?: entryFormulas.firstOrNull()
+  LaunchedEffect(selectedFormula?.id) {
+    val fid = selectedFormula?.id
+    if (!fid.isNullOrBlank() && availFormulas.any { it.id == fid }) {
+      availFormulaId = fid
+    }
+  }
   val selectedSummary = selectedFormula?.let { snap?.formulaSummaries?.get(it.id) }
   val unitsInt = (SarimFormat.parseSafeDouble(unitsText)?.toInt() ?: 0).coerceAtLeast(0)
   val previewUnits = unitsInt.coerceAtLeast(1)
@@ -439,51 +445,197 @@ fun FactoryTab(
       }
     }
 
-    // 2. Units Available + Raw Material Inventory + Performance Summary + Recent Production Activity (admin only)
+    // 2. Unified Units & Performance Summary + Raw Material Inventory + Recent Production Activity (admin only)
     if (state.isAdmin) {
       item {
-        val availFormula = availFormulas.firstOrNull { it.id == availFormulaId }
+        val summaryFormula = availFormulas.firstOrNull { it.id == availFormulaId }
+          ?: selectedFormula
           ?: availFormulas.firstOrNull { JsonCodecs.decodeIngredients(it.ingredientsJson).isNotEmpty() }
           ?: availFormulas.firstOrNull()
+        val fSum = summaryFormula?.let { snap?.formulaSummaries?.get(it.id) }
+        val unitsStats = remember(summaryFormula, fSum, pools, liveProduction) {
+          summaryFormula?.let { SarimFactorySummary.computeUnitsAvailable(it, fSum, pools, liveProduction) }
+        }
+        val perf = remember(summaryFormula?.id, summaryPeriod, factoryDate, liveBatches, liveProduction, liveFormulas, liveMaterials, snap?.formulaSummaries, pools) {
+          SarimFactorySummary.computePerformanceSummary(
+            formulaId = summaryFormula?.id,
+            period = summaryPeriod,
+            anchorEpoch = factoryDate,
+            factoryBatches = liveBatches,
+            productionEntries = liveProduction,
+            formulas = liveFormulas,
+            materials = liveMaterials,
+            formulaSummaries = snap?.formulaSummaries.orEmpty(),
+            pools = pools,
+          )
+        }
+        val periodLabel = if (summaryPeriod == TimePeriod.ALL_TIME) "All Times" else summaryPeriod.label
+        val summarySubtitle = listOfNotNull(summaryFormula?.name, periodLabel).joinToString(" · ")
 
-        SarimCard {
-          SarimSectionHeader("Units Available", icon = SolarIcons.Science, accent = palette.green)
-          if (availFormula == null) {
-            FormulaChoice(emptyList(), null, testTagPrefix = "factory_avail_formula") {}
-          } else {
-            val fSum = snap?.formulaSummaries?.get(availFormula.id)
-            val unitsStats = remember(availFormula, fSum, pools, liveProduction) {
-              SarimFactorySummary.computeUnitsAvailable(availFormula, fSum, pools, liveProduction)
+        SarimCard(
+          tonalAccent = palette.purple,
+          modifier = Modifier.testTag("factory_summary_card"),
+        ) {
+          SarimSectionHeader(
+            title = "Units & Performance Summary",
+            icon = SolarIcons.Analytics,
+            subtitle = summarySubtitle,
+            accent = palette.purple,
+          )
+          FormulaChoice(availFormulas, summaryFormula, testTagPrefix = "factory_avail_formula") { availFormulaId = it.id }
+          SarimToggleGroup(
+            options = TimePeriod.entries,
+            selected = summaryPeriod,
+            labelOf = { if (it == TimePeriod.ALL_TIME) "All Times" else it.label },
+            onSelect = { summaryPeriod = it },
+            testTagPrefix = "factory_summary_period",
+          )
+
+          // Hero Profit & Available Stock Strip
+          val heroAccent = if (perf.totalProfit >= 0.0) palette.emerald else palette.red
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(12.dp))
+              .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, heroAccent, 0.10f))
+              .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Column(
+              modifier = Modifier.weight(1f),
+              verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+              Text(
+                "TOTAL PROFIT",
+                color = palette.textMuted,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.8.sp,
+              )
+              Text(
+                SarimFormat.formatRs(perf.totalProfit, false, hideMoney),
+                color = heroAccent,
+                style = TabularNumberStyle.copy(fontSize = 22.sp, fontWeight = FontWeight.ExtraBold),
+              )
+              Text(
+                "${SarimFormat.formatRs(perf.avgProfitPerKg, false, hideMoney)}/kg average",
+                color = palette.textMuted,
+                fontSize = 11.5.sp,
+              )
             }
-
-            FormulaChoice(availFormulas, availFormula, testTagPrefix = "factory_avail_formula") { availFormulaId = it.id }
-
-            SarimFieldLabel("UNITS")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              SarimStatTile("Available", SarimFormat.formatQty(unitsStats.availableUnits, 2), Modifier.weight(1f), palette.green)
-              SarimStatTile("Used", SarimFormat.formatQty(unitsStats.usedUnits, 2), Modifier.weight(1f), palette.amber)
+            if (unitsStats != null) {
+              Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+              ) {
+                Text(
+                  "AVAILABLE STOCK",
+                  color = palette.textMuted,
+                  fontSize = 10.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  letterSpacing = 0.6.sp,
+                )
+                Text(
+                  "${SarimFormat.formatQty(unitsStats.availableUnits, 2)} units",
+                  color = palette.green,
+                  style = TabularNumberStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                )
+                Text(
+                  SarimFormat.formatRs(unitsStats.totalCostValue, false, hideMoney),
+                  color = palette.textMuted,
+                  style = TabularNumberStyle.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
+                )
+              }
             }
+          }
 
-            SarimFieldLabel("OUTPUT")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              SarimStatTile("Quantity", SarimFormat.formatKg(unitsStats.outputQuantityKg), Modifier.weight(1f), palette.cyan)
-              SarimStatTile("Raw Used", SarimFormat.formatKg(unitsStats.rawMaterialsUsedKg), Modifier.weight(1f), palette.purple)
-            }
+          val isAllTime = summaryPeriod == TimePeriod.ALL_TIME
+          val availQty = unitsStats?.availableUnits ?: perf.availableUnits
+          SarimFieldLabel("UNITS")
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SarimStatTile("Available", SarimFormat.formatQty(availQty, 2), Modifier.weight(1f), palette.green, subText = "in stock")
+            SarimStatTile(
+              "Used",
+              SarimFormat.formatQty(perf.usedUnits, 2),
+              Modifier.weight(1f),
+              palette.amber,
+              subText = if (!isAllTime && unitsStats != null) "all-time ${SarimFormat.formatQty(unitsStats.usedUnits, 2)}" else null,
+            )
+            SarimStatTile("Cost / day", SarimFormat.formatRs(perf.avgAdditionalCostPerDay, false, hideMoney), Modifier.weight(1f), palette.red, subText = "average extra")
+          }
 
-            SarimFieldLabel("COST")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              SarimStatTile("Per Unit", SarimFormat.formatRs(unitsStats.costPerUnit, false, hideMoney), Modifier.weight(1f), palette.red)
-              SarimStatTile("Total", SarimFormat.formatRs(unitsStats.totalCostValue, false, hideMoney), Modifier.weight(1f), palette.cyan)
-              SarimStatTile("Materials", SarimFormat.formatRs(unitsStats.materialsValue, false, hideMoney), Modifier.weight(1f), palette.red)
-            }
+          SarimFieldLabel("OUTPUT")
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SarimStatTile(
+              "Quantity",
+              SarimFormat.formatKg(perf.outputQuantityKg),
+              Modifier.weight(1f),
+              palette.green,
+              subText = if (!isAllTime && unitsStats != null) "all-time ${SarimFormat.formatKg(unitsStats.outputQuantityKg)}" else null,
+            )
+            SarimStatTile(
+              "Raw used",
+              SarimFormat.formatKg(perf.rawUsedKg),
+              Modifier.weight(1f),
+              palette.cyan,
+              subText = if (!isAllTime && unitsStats != null) "all-time ${SarimFormat.formatKg(unitsStats.rawMaterialsUsedKg)}" else null,
+            )
+          }
 
-            SarimFieldLabel("PROFIT")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              val profitAccent = if (unitsStats.totalProfit >= 0.0) palette.emerald else palette.red
-              val perKgAccent = if (unitsStats.profitPerKg >= 0.0) palette.emerald else palette.red
-              SarimStatTile("Total", SarimFormat.formatRs(unitsStats.totalProfit, false, hideMoney), Modifier.weight(1f), profitAccent)
-              SarimStatTile("Per kg", "${SarimFormat.formatRs(unitsStats.profitPerKg, false, hideMoney)}/kg", Modifier.weight(1f), perKgAccent)
+          if (perf.rawBreakdown.isNotEmpty()) {
+            TextButton(
+              onClick = { showMaterialsBreakdown = !showMaterialsBreakdown },
+              modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("factory_raw_breakdown_btn"),
+            ) {
+              Text("MATERIALS BREAKDOWN (${perf.rawBreakdown.size})", color = palette.cyan, fontWeight = FontWeight.Bold)
             }
+            AnimatedVisibility(visible = showMaterialsBreakdown) {
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .clip(RoundedCornerShape(10.dp))
+                  .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f))
+                  .height(IntrinsicSize.Min),
+              ) {
+                Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.cyan))
+                Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                  perf.rawBreakdown.forEachIndexed { idx, m ->
+                    if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                      Text(m.name, color = palette.textMuted, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                      Text(
+                        "${SarimFormat.formatKg(m.qtyKg)} · ${SarimFormat.formatRs(m.cost, true, hideMoney)}",
+                        color = palette.textPrimary,
+                        style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                      )
+                    }
+                  }
+                }
+              }
+            }
+          }
+
+          val displayUnitCost = if (perf.costPerUnit > 0.0) perf.costPerUnit else (unitsStats?.costPerUnit ?: 0.0)
+          SarimFieldLabel("COST & STOCK VALUE")
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SarimStatTile("Per unit", SarimFormat.formatRs(displayUnitCost, false, hideMoney), Modifier.weight(1f), palette.red)
+            SarimStatTile(
+              "Period cost",
+              SarimFormat.formatRs(perf.totalCost, false, hideMoney),
+              Modifier.weight(1f),
+              palette.amber,
+              subText = unitsStats?.let { "stock ${SarimFormat.formatRs(it.totalCostValue, false, hideMoney)}" },
+            )
+            SarimStatTile(
+              "Materials",
+              SarimFormat.formatRs(perf.materialsValue, false, hideMoney),
+              Modifier.weight(1f),
+              palette.red,
+              subText = if (!isAllTime && unitsStats != null) "all-time ${SarimFormat.formatRs(unitsStats.materialsValue, false, hideMoney)}" else null,
+            )
           }
         }
       }
@@ -544,118 +696,6 @@ fun FactoryTab(
             emptyIcon = SolarIcons.Inventory2,
             emptyAccent = palette.cyan,
           )
-        }
-      }
-
-      // 4. Performance Summary (filtered by selectedFormula and anchored on factoryDate, matching web)
-      item {
-        val perf = remember(selectedFormula?.id, summaryPeriod, factoryDate, liveBatches, liveProduction, liveFormulas, liveMaterials, snap?.formulaSummaries, pools) {
-          SarimFactorySummary.computePerformanceSummary(
-            formulaId = selectedFormula?.id,
-            period = summaryPeriod,
-            anchorEpoch = factoryDate,
-            factoryBatches = liveBatches,
-            productionEntries = liveProduction,
-            formulas = liveFormulas,
-            materials = liveMaterials,
-            formulaSummaries = snap?.formulaSummaries.orEmpty(),
-            pools = pools,
-          )
-        }
-
-        SarimCard {
-          SarimSectionHeader("Performance Summary", icon = SolarIcons.Analytics, accent = palette.purple)
-          SarimToggleGroup(
-            options = TimePeriod.entries,
-            selected = summaryPeriod,
-            labelOf = { it.label },
-            onSelect = { summaryPeriod = it },
-            testTagPrefix = "factory_summary_period",
-          )
-
-          // Hero Profit Strip (web: sx-hero Total profit + average per kg)
-          val heroAccent = if (perf.totalProfit >= 0.0) palette.emerald else palette.red
-          Column(
-            modifier = Modifier
-              .fillMaxWidth()
-              .clip(RoundedCornerShape(12.dp))
-              .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, heroAccent, 0.10f))
-              .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-          ) {
-            Text(
-              "TOTAL PROFIT",
-              color = palette.textMuted,
-              fontSize = 10.5.sp,
-              fontWeight = FontWeight.SemiBold,
-              letterSpacing = 0.8.sp,
-            )
-            Text(
-              SarimFormat.formatRs(perf.totalProfit, false, hideMoney),
-              color = heroAccent,
-              style = TabularNumberStyle.copy(fontSize = 22.sp, fontWeight = FontWeight.ExtraBold),
-            )
-            Text(
-              "${SarimFormat.formatRs(perf.avgProfitPerKg, false, hideMoney)}/kg average",
-              color = palette.textMuted,
-              fontSize = 11.5.sp,
-            )
-          }
-
-          SarimFieldLabel("UNITS")
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SarimStatTile("Available", SarimFormat.formatQty(perf.availableUnits, 2), Modifier.weight(1f), palette.green)
-            SarimStatTile("Used", SarimFormat.formatQty(perf.usedUnits, 2), Modifier.weight(1f), palette.amber)
-            SarimStatTile("Cost / day", SarimFormat.formatRs(perf.avgAdditionalCostPerDay, false, hideMoney), Modifier.weight(1f), palette.red, subText = "average extra")
-          }
-
-          SarimFieldLabel("OUTPUT")
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SarimStatTile("Quantity", SarimFormat.formatKg(perf.outputQuantityKg), Modifier.weight(1f), palette.green)
-            SarimStatTile("Raw used", SarimFormat.formatKg(perf.rawUsedKg), Modifier.weight(1f), palette.cyan)
-          }
-
-          if (perf.rawBreakdown.isNotEmpty()) {
-            TextButton(
-              onClick = { showMaterialsBreakdown = !showMaterialsBreakdown },
-              modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("factory_raw_breakdown_btn"),
-            ) {
-              Text("MATERIALS BREAKDOWN (${perf.rawBreakdown.size})", color = palette.cyan, fontWeight = FontWeight.Bold)
-            }
-            AnimatedVisibility(visible = showMaterialsBreakdown) {
-              Row(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .clip(RoundedCornerShape(10.dp))
-                  .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f))
-                  .height(IntrinsicSize.Min),
-              ) {
-                Box(modifier = Modifier.width(3.dp).fillMaxHeight().background(palette.cyan))
-                Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                  perf.rawBreakdown.forEachIndexed { idx, m ->
-                    if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                      Text(m.name, color = palette.textMuted, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(end = 8.dp))
-                      Text(
-                        "${SarimFormat.formatKg(m.qtyKg)} · ${SarimFormat.formatRs(m.cost, true, hideMoney)}",
-                        color = palette.textPrimary,
-                        style = TabularNumberStyle.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                      )
-                    }
-                  }
-                }
-              }
-            }
-          }
-
-          SarimFieldLabel("COST")
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SarimStatTile("Per unit", SarimFormat.formatRs(perf.costPerUnit, false, hideMoney), Modifier.weight(1f), palette.red)
-            SarimStatTile("Total", SarimFormat.formatRs(perf.totalCost, false, hideMoney), Modifier.weight(1f), palette.amber)
-            SarimStatTile("Materials", SarimFormat.formatRs(perf.materialsValue, false, hideMoney), Modifier.weight(1f), palette.red)
-          }
         }
       }
 
