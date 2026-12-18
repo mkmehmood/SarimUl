@@ -807,26 +807,17 @@ fun SarimRecordBottomSheet(
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
-    containerColor = palette.surface,
-    contentColor = palette.textPrimary,
-    scrimColor = Color.Black.copy(alpha = if (palette.isDark) 0.66f else 0.42f),
+    containerColor = scheme.surfaceContainerLow,
+    contentColor = scheme.onSurface,
     shape = sheetShape,
-    dragHandle = null,
+    dragHandle = { BottomSheetDefaults.DragHandle() },
     contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
   ) {
-    SarimWindowEffects.Apply(dim = null, blur = true)
-
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .heightIn(max = maxSheetHeight)
-        .clip(sheetShape)
-        .background(palette.surface)
-        .border(BorderStroke(0.5.dp, palette.border), sheetShape),
+        .heightIn(max = maxSheetHeight),
     ) {
-      Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.width(36.dp).height(4.dp).clip(RoundedCornerShape(50)).background(palette.border))
-      }
 
       // Compact header: status icon, party + kind/date, amount on one row.
       Row(
