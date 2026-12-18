@@ -11,7 +11,6 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AppThemeMode
@@ -22,7 +21,7 @@ import com.example.ui.components.SarimPhotoRenderer
  * Material 3 Expressive color roles, seeded from the Sarim green. Every tonal role is defined so
  * stock M3 components (nav bar, dialogs, menus, pickers, switches) look correct without overrides.
  */
-internal val SarimDarkColorScheme = darkColorScheme(
+private val SarimDarkColorScheme = darkColorScheme(
   primary = DarkGreen,
   onPrimary = Color(0xFF082212),
   primaryContainer = Color(0xFF194225),
@@ -61,7 +60,7 @@ internal val SarimDarkColorScheme = darkColorScheme(
   surfaceContainerHighest = Color(0xFF273028),
 )
 
-internal val SarimLightColorScheme = lightColorScheme(
+private val SarimLightColorScheme = lightColorScheme(
   primary = LightGreen,
   onPrimary = Color(0xFFFAF7F2),
   primaryContainer = Color(0xFFCDE8D1),
@@ -99,11 +98,6 @@ internal val SarimLightColorScheme = lightColorScheme(
   surfaceContainerHigh = LightSurfaceElevated,
   surfaceContainerHighest = Color(0xFFDDD5C7),
 )
-
-val DarkSarimPalette = SarimDarkColorScheme.toSarimPalette(true, DarkEmerald, DarkAmber, DarkPurple)
-val LightSarimPalette = SarimLightColorScheme.toSarimPalette(false, LightEmerald, LightAmber, LightPurple)
-
-val LocalSarimPalette = staticCompositionLocalOf { DarkSarimPalette }
 
 /** Expressive shape scale: rounder, more playful corners across every component. */
 val SarimShapes = Shapes(

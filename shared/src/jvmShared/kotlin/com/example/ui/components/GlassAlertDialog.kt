@@ -28,13 +28,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material3.BasicAlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -101,6 +94,42 @@ private fun toneStyle(tone: DialogTone, palette: SarimPalette): DlgTone {
   }
 }
 
+/**
+ * Card outline of the web `.dlg-card`: a 26dp rounded rectangle with a rounded notch cut out of the
+ * top-right corner, where the tone chip sits.
+ */
+private class NotchedCardShape(
+  private val cornerRadius: Dp,
+  private val notchWidth: Dp,
+  private val notchHeight: Dp,
+  private val notchRadius: Dp,
+) : Shape {
+  override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+    val r = with(density) { cornerRadius.toPx() }
+    val nw = with(density) { notchWidth.toPx() }.coerceAtMost(size.width - 2 * r)
+    val nh = with(density) { notchHeight.toPx() }
+    val nr = with(density) { notchRadius.toPx() }.coerceAtMost(minOf(nw, nh))
+    val w = size.width
+    val h = size.height
+    val x0 = w - nw
+    val path = Path().apply {
+      moveTo(r, 0f)
+      lineTo(x0, 0f)
+      lineTo(x0, nh - nr)
+      arcTo(Rect(x0, nh - 2 * nr, x0 + 2 * nr, nh), 180f, -90f, false)
+      lineTo(w, nh)
+      lineTo(w, h - r)
+      arcTo(Rect(w - 2 * r, h - 2 * r, w, h), 0f, 90f, false)
+      lineTo(r, h)
+      arcTo(Rect(0f, h - 2 * r, 2 * r, h), 90f, 90f, false)
+      lineTo(0f, r)
+      arcTo(Rect(0f, 0f, 2 * r, 2 * r), 180f, 90f, false)
+      close()
+    }
+    return Outline.Generic(path)
+  }
+}
+
 private fun toneIcon(tone: DialogTone, title: String, confirmLabel: String): ImageVector = when (tone) {
   DialogTone.PERMANENT ->
     if (DialogMessageParser.deleteRe.containsMatchIn("$title $confirmLabel")) SolarIcons.Delete else SolarIcons.Warning
@@ -114,7 +143,6 @@ private fun toneIcon(tone: DialogTone, title: String, confirmLabel: String): Ima
  * Shared glass-notched dialog container matching `GlassAlertDialog`, used across confirmation
  * modals, Overview check/fix dialogs, Failed Uploads, Audit deletion, and Account password flows.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SarimGlassDialogShell(
   tone: DialogTone,
@@ -132,30 +160,59 @@ fun SarimGlassDialogShell(
   bodyContent: @Composable ColumnScope.() -> Unit,
 ) {
   val palette = LocalSarimPalette.current
-  val scheme = MaterialTheme.colorScheme
   val style = toneStyle(tone, palette)
+  var chipSize by remember { mutableStateOf(Size(130f, 46f)) }
+  val density = LocalDensity.current
 
-  // Stock Material 3 dialog: BasicAlertDialog + a tonal Surface with the extra-large shape.
-  BasicAlertDialog(
+  val enter = remember { Animatable(0f) }
+  LaunchedEffect(Unit) { enter.animateTo(1f, tween(180)) }
+
+  Dialog(
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = dismissOnClickOutside),
   ) {
+    SarimWindowEffects.Apply(dim = if (palette.isDark) 0.66f else 0.42f, blur = true)
+
     val maxHeight = windowHeightDp() * 0.88f
-    Surface(
+    val chipWidthDp = with(density) { chipSize.width.toDp() }
+    val chipHeightDp = with(density) { chipSize.height.toDp() }
+    val shape = NotchedCardShape(28.dp, chipWidthDp + 10.dp, chipHeightDp + 10.dp, 20.dp)
+    val line = palette.textPrimary.copy(alpha = 0.12f)
+
+    Box(
       modifier = Modifier
         .widthIn(max = maxWidth)
         .fillMaxWidth(0.94f)
         .heightIn(max = maxHeight)
-        .then(if (!containerTestTag.isNullOrBlank()) Modifier.testTag(containerTestTag) else Modifier),
-      shape = MaterialTheme.shapes.extraLarge,
-      color = scheme.surfaceContainerHigh,
-      tonalElevation = 6.dp,
+        .then(if (!containerTestTag.isNullOrBlank()) Modifier.testTag(containerTestTag) else Modifier)
+        .graphicsLayer {
+          alpha = enter.value
+          val s = 0.96f + 0.04f * enter.value
+          scaleX = s
+          scaleY = s
+        },
     ) {
-      Column(modifier = Modifier.fillMaxWidth()) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .shadow(24.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
+          .clip(shape)
+          .background(Brush.verticalGradient(listOf(palette.surfaceElevated, palette.surface)))
+          .drawBehind {
+            drawRect(
+              brush = Brush.radialGradient(
+                colors = listOf(style.g1.copy(alpha = if (palette.isDark) 0.16f else 0.10f), Color.Transparent),
+                center = Offset.Zero,
+                radius = size.width * 0.9f,
+              ),
+            )
+          }
+          .border(1.dp, line, shape),
+      ) {
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, top = 20.dp, end = 20.dp),
+            .padding(start = 18.dp, top = 20.dp, end = chipWidthDp + 14.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -163,25 +220,21 @@ fun SarimGlassDialogShell(
             modifier = Modifier
               .size(46.dp)
               .clip(RoundedCornerShape(13.dp))
-              .background(style.g1),
+              .background(Brush.linearGradient(listOf(style.g1, style.g2))),
             contentAlignment = Alignment.Center,
           ) {
-            Icon(icon, contentDescription = null, tint = contrastInkOn(style.g1), modifier = Modifier.size(26.dp))
+            Icon(icon, contentDescription = null, tint = contrastInkOn(lerp(style.g1, style.g2, 0.5f)), modifier = Modifier.size(26.dp))
           }
-          Column(modifier = Modifier.weight(1f)) {
+          if (!headerCaption.isNullOrBlank()) {
             Text(
-              text = chipLabel.uppercase(),
-              color = scheme.onSurfaceVariant,
-              style = MaterialTheme.typography.labelMedium,
-              maxLines = 1,
+              text = headerCaption,
+              color = palette.textMuted,
+              fontSize = 13.sp,
+              fontWeight = FontWeight.SemiBold,
+              modifier = Modifier.weight(1f),
             )
-            if (!headerCaption.isNullOrBlank()) {
-              Text(
-                text = headerCaption,
-                color = scheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-              )
-            }
+          } else if (headerAccessory != null) {
+            Box(modifier = Modifier.weight(1f))
           }
           if (headerAccessory != null) {
             headerAccessory()
@@ -189,19 +242,22 @@ fun SarimGlassDialogShell(
         }
 
         Column(
-          modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp),
+          modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp),
           verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
           Text(
             text = title.trim(),
-            color = scheme.onSurface,
-            style = MaterialTheme.typography.titleLarge,
+            color = palette.textPrimary,
+            fontSize = 20.sp,
+            lineHeight = 25.sp,
+            fontWeight = FontWeight.Bold,
           )
           if (!subtitle.isNullOrBlank()) {
             Text(
               text = subtitle,
-              color = scheme.onSurfaceVariant,
-              style = MaterialTheme.typography.bodySmall,
+              color = palette.textMuted.copy(alpha = 0.85f),
+              fontSize = 12.5.sp,
+              lineHeight = 18.sp,
             )
           }
         }
@@ -210,7 +266,7 @@ fun SarimGlassDialogShell(
           modifier = Modifier
             .weight(1f, fill = false)
             .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 18.dp),
+            .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 18.dp),
           verticalArrangement = Arrangement.spacedBy(14.dp),
           content = bodyContent,
         )
@@ -218,10 +274,33 @@ fun SarimGlassDialogShell(
         Column(
           modifier = Modifier
             .fillMaxWidth()
-            .background(scheme.onSurface.copy(alpha = 0.055f))
-            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp),
+            .background(palette.textPrimary.copy(alpha = 0.055f))
+            .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 20.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp),
           content = footerContent,
+        )
+      }
+
+      // Tone chip, sitting in the notch of the card's top-right corner.
+      Row(
+        modifier = Modifier
+          .align(Alignment.TopEnd)
+          .onSizeChanged { chipSize = Size(it.width.toFloat(), it.height.toFloat()) }
+          .height(36.dp)
+          .clip(CircleShape)
+          .background(lerp(palette.background, palette.textPrimary, 0.14f))
+          .padding(start = 12.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Icon(icon, contentDescription = null, tint = style.g2, modifier = Modifier.size(16.dp))
+        Text(
+          text = chipLabel.uppercase(),
+          color = palette.textPrimary,
+          fontSize = 12.sp,
+          fontWeight = FontWeight.Bold,
+          letterSpacing = 0.96.sp,
+          maxLines = 1,
         )
       }
     }
@@ -534,7 +613,7 @@ private fun FactsBlockView(items: List<DialogFact>, palette: SarimPalette, faint
   }
 }
 
-/** Dialog action: stock Material 3 [Button] (solid, tone colour) or [FilledTonalButton] (ghost). */
+/** Web `.dlg-btn`: 48dp pill; ghost = secondary tonal pill, solid = tone gradient with ink text. */
 @Composable
 private fun DlgButton(
   text: String,
@@ -545,27 +624,47 @@ private fun DlgButton(
   enabled: Boolean = true,
   testTag: String = "",
 ) {
-  val shape = RoundedCornerShape(24.dp)
-  val label: @Composable () -> Unit = {
-    Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-  }
-  val buttonModifier = modifier.height(48.dp).testTag(testTag)
-  if (solid) {
-    Button(
-      onClick = onClick,
-      modifier = buttonModifier,
-      enabled = enabled,
-      shape = shape,
-      colors = ButtonDefaults.buttonColors(containerColor = style.g1, contentColor = contrastInkOn(style.g1)),
-      contentPadding = PaddingValues(horizontal = 14.dp),
-    ) { label() }
-  } else {
-    FilledTonalButton(
-      onClick = onClick,
-      modifier = buttonModifier,
-      enabled = enabled,
-      shape = shape,
-      contentPadding = PaddingValues(horizontal = 14.dp),
-    ) { label() }
+  val scheme = androidx.compose.material3.MaterialTheme.colorScheme
+  val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+  val (scale, corner) = rememberExpressivePress(source, restCorner = 24.dp, pressedCorner = 14.dp)
+  val shape = RoundedCornerShape(corner)
+  Box(
+    modifier = modifier
+      .height(48.dp)
+      .graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+        alpha = if (enabled) 1f else 0.55f
+      }
+      .testTag(testTag)
+      .then(
+        if (solid) {
+          Modifier
+            .shadow(6.dp, shape, ambientColor = style.g1.copy(alpha = 0.5f), spotColor = style.g1.copy(alpha = 0.5f))
+            .clip(shape)
+            .background(Brush.horizontalGradient(listOf(style.g1, style.g2)))
+        } else {
+          Modifier
+            .clip(shape)
+            .background(scheme.secondaryContainer)
+        },
+      )
+      .clickable(
+        enabled = enabled,
+        interactionSource = source,
+        indication = androidx.compose.foundation.LocalIndication.current,
+        onClick = onClick,
+      ),
+    contentAlignment = Alignment.Center,
+  ) {
+    Text(
+      text,
+      color = if (solid) contrastInkOn(lerp(style.g1, style.g2, 0.5f)) else scheme.onSecondaryContainer,
+      fontSize = 15.sp,
+      fontWeight = FontWeight.Bold,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.padding(horizontal = 14.dp),
+    )
   }
 }

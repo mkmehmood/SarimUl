@@ -136,6 +136,7 @@ class MainActivity : ComponentActivity() {
     enableEdgeToEdge()
     integrityReport = AndroidIntegrityGuard.verify(applicationContext)
     com.example.ui.theme.installSarimFonts()
+    com.example.ui.theme.installSarimWindowEffects()
     com.example.ui.components.installSarimPhotoAttachments()
     com.example.ui.components.installAndroidPlatformUiHooks(applicationContext)
     com.example.util.AppUpdater.platform = com.example.util.AndroidUpdatePlatform(applicationContext)

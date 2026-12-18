@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.animation.core.Animatable
@@ -194,7 +193,10 @@ private fun SarimToast(run: SarimToastRun) {
     SarimToastType.Info -> "Updated"
   }
 
-  val scheme = MaterialTheme.colorScheme
+  val glass = if (palette.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+  val top = palette.surfaceElevated
+  val bottom = lerp(palette.surface, palette.cyan, 0.04f)
+  val glow = palette.cyan.copy(alpha = if (palette.isDark) 0.12f else 0.08f)
   val pill = RoundedCornerShape(percent = 50)
 
   Surface(
@@ -213,12 +215,17 @@ private fun SarimToast(run: SarimToastRun) {
       .testTag("sarim_snackbar")
       .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { run.dismissed.complete(Unit) },
     shape = pill,
-    color = scheme.surfaceContainerHigh,
-    contentColor = scheme.onSurface,
-    border = BorderStroke(1.dp, scheme.outlineVariant),
-    shadowElevation = 6.dp,
+    color = Color.Transparent,
+    border = BorderStroke(1.dp, lerp(glass, accent, 0.22f)),
+    shadowElevation = 8.dp,
   ) {
-    Box {
+    Box(
+      modifier = Modifier
+        .background(Brush.verticalGradient(listOf(top, bottom)))
+        .drawBehind {
+          drawRect(Brush.radialGradient(listOf(glow, Color.Transparent), center = Offset.Zero, radius = size.width * 0.8f))
+        },
+    ) {
       Row(
         modifier = Modifier.padding(start = 6.dp, top = 6.dp, bottom = 6.dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,

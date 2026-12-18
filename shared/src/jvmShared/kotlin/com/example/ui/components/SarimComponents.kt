@@ -136,7 +136,9 @@ fun SarimTonalIconBadge(
   }
 }
 
-/** Material 3 [IconButton] (48.dp touch target) with an accent-coloured, contrast-checked icon. */
+/**
+ * Absorbed 48.dp-minimum tonal action icon button matching Material 3 touch targets.
+ */
 @Composable
 fun SarimTonalIconButton(
   icon: ImageVector,
@@ -147,18 +149,24 @@ fun SarimTonalIconButton(
   testTag: String? = null,
 ) {
   val scheme = MaterialTheme.colorScheme
-  IconButton(
-    onClick = onClick,
+  val fg = accent.readableOn(scheme.surface)
+  Surface(
     modifier = modifier
       .size(48.dp)
-      .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
+      .clip(RoundedCornerShape(14.dp))
+      .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+      .clickable(onClick = onClick),
+    shape = RoundedCornerShape(14.dp),
+    color = Color.Transparent,
   ) {
-    Icon(
-      imageVector = icon,
-      contentDescription = contentDescription,
-      tint = accent.readableOn(scheme.surface),
-      modifier = Modifier.size(21.dp),
-    )
+    Box(contentAlignment = Alignment.Center) {
+      Icon(
+        imageVector = icon,
+        contentDescription = contentDescription,
+        tint = fg,
+        modifier = Modifier.size(21.dp),
+      )
+    }
   }
 }
 
@@ -238,12 +246,6 @@ object SarimLayout {
   val SectionGap = CardGap
   val CardCorner = 14.dp
   val CardHorizontalPadding = 12.dp
-
-  /** Material 3 window-size breakpoint: widths from here up are "expanded" (persistent navigation rail). */
-  val ExpandedWidth = 840.dp
-  /** Max content width beside the rail / on compact screens. */
-  val ContentMaxWidthExpanded = 900.dp
-  val ContentMaxWidthCompact = 760.dp
 }
 
 /** Height of the translucent top bar that content scrolls underneath; 0.dp when the bar is not an overlay. */
@@ -275,11 +277,12 @@ fun SarimCard(
   val resolvedColor = containerColor ?: sarimTonalSurface(scheme.surfaceContainer, tonalAccent, 0.10f)
   val renderer = LocalSarimPhotoRenderer.current
   val photoModel = if (backdropPhotoUri.isNotBlank() && renderer != null) renderer.rememberModel(backdropPhotoUri, 1024) else null
-  Card(
+  Surface(
     modifier = modifier.fillMaxWidth(),
     shape = RoundedCornerShape(SarimLayout.CardCorner),
-    colors = CardDefaults.cardColors(containerColor = resolvedColor),
+    color = resolvedColor,
     border = borderColor?.let { BorderStroke(1.5.dp, it) },
+    tonalElevation = 0.dp,
   ) {
     if (photoModel == null) {
       Column(
@@ -520,14 +523,18 @@ fun SarimTextField(
   groupDigits: Boolean = false,
 ) {
   val palette = LocalSarimPalette.current
-  val scheme = MaterialTheme.colorScheme
+  val interaction = remember { MutableInteractionSource() }
+  val focused by interaction.collectIsFocusedAsState()
   val clickable = readOnly && onClickIfReadOnly != null
-  val borderIdle = if (dashedReadOnly) palette.cyan.copy(alpha = 0.45f) else Color.Transparent
-  val mutedStyle = TextStyle(color = palette.textMuted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
   Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
     if (label.isNotBlank()) SarimFieldLabel(label)
-    // Material 3 OutlinedTextField: label sits above (SarimFieldLabel), tonal fill, accent border on focus.
-    OutlinedTextField(
+    val borderColor = when {
+      focused -> palette.green
+      dashedReadOnly -> palette.cyan.copy(alpha = 0.45f)
+      else -> palette.border
+    }
+    val isNumeric = keyboardType == KeyboardType.Decimal || keyboardType == KeyboardType.Number || keyboardType == KeyboardType.Phone
+    BasicTextField(
       value = value,
       onValueChange = { if (it.length <= maxLength) onValueChange(it) },
       modifier = textFieldModifier
@@ -537,51 +544,64 @@ fun SarimTextField(
       enabled = !clickable,
       readOnly = readOnly,
       singleLine = true,
-      shape = SarimFieldDefaults.Shape,
-      textStyle = TextStyle(
-        fontFeatureSettings = "tnum",
-        fontSize = SarimFieldDefaults.TextSize,
-        fontWeight = FontWeight.SemiBold,
-      ),
-      placeholder = if (placeholder.isNotBlank()) {
-        { Text(placeholder, fontSize = SarimFieldDefaults.TextSize, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-      } else null,
-      leadingIcon = leadingIcon?.let { icon ->
-        { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)) }
-      },
-      prefix = prefixText?.let { t -> { Text("$t ", style = mutedStyle) } },
-      suffix = suffixText?.let { t -> { Text(" $t", style = mutedStyle) } },
-      trailingIcon = trailingContent,
+      interactionSource = interaction,
+      cursorBrush = SolidColor(palette.green),
       visualTransformation = when {
         isPassword && !passwordVisible -> PasswordVisualTransformation()
         groupDigits -> SouthAsianDigitsTransformation
         else -> VisualTransformation.None
       },
       keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-      colors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = palette.textPrimary,
-        unfocusedTextColor = palette.textPrimary,
-        disabledTextColor = palette.textPrimary,
-        focusedContainerColor = scheme.surfaceContainerHighest,
-        unfocusedContainerColor = scheme.surfaceContainerHigh,
-        disabledContainerColor = scheme.surfaceContainerHigh,
-        cursorColor = palette.green,
-        focusedBorderColor = palette.green,
-        unfocusedBorderColor = borderIdle,
-        disabledBorderColor = borderIdle,
-        focusedPlaceholderColor = palette.textMuted,
-        unfocusedPlaceholderColor = palette.textMuted,
-        disabledPlaceholderColor = palette.textMuted,
-        focusedLeadingIconColor = palette.textMuted,
-        unfocusedLeadingIconColor = palette.textMuted,
-        disabledLeadingIconColor = palette.textMuted,
-        focusedPrefixColor = palette.textMuted,
-        unfocusedPrefixColor = palette.textMuted,
-        disabledPrefixColor = palette.textMuted,
-        focusedSuffixColor = palette.textMuted,
-        unfocusedSuffixColor = palette.textMuted,
-        disabledSuffixColor = palette.textMuted,
+      keyboardActions = KeyboardActions.Default,
+      textStyle = TextStyle(
+        fontFamily = if (isNumeric) ManropeFontFamily else PlusJakartaFontFamily,
+        fontFeatureSettings = "tnum",
+        fontSize = SarimFieldDefaults.TextSize,
+        fontWeight = FontWeight.SemiBold,
+        color = palette.textPrimary,
       ),
+      decorationBox = { inner ->
+        val scheme = MaterialTheme.colorScheme
+        val border = when {
+          focused -> BorderStroke(1.5.dp, palette.green)
+          dashedReadOnly -> BorderStroke(1.dp, palette.cyan.copy(alpha = 0.45f))
+          else -> null
+        }
+        Surface(
+          shape = SarimFieldDefaults.Shape,
+          color = if (focused) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh,
+          border = border,
+        ) {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .defaultMinSize(minHeight = SarimFieldDefaults.MinHeight)
+              .padding(
+                start = SarimFieldDefaults.HorizontalPadding,
+                end = if (trailingContent != null) SarimFieldDefaults.TrailingPadding else SarimFieldDefaults.HorizontalPadding,
+              ),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            if (leadingIcon != null) {
+              Icon(leadingIcon, contentDescription = null, tint = palette.textMuted, modifier = Modifier.size(18.dp))
+              Spacer(Modifier.width(8.dp))
+            }
+            if (prefixText != null) {
+              Text("$prefixText ", color = palette.textMuted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+              if (value.isEmpty() && placeholder.isNotBlank()) {
+                Text(placeholder, color = palette.textMuted, fontSize = SarimFieldDefaults.TextSize, maxLines = 1, overflow = TextOverflow.Ellipsis)
+              }
+              inner()
+            }
+            if (suffixText != null) {
+              Text(" $suffixText", color = palette.textMuted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            }
+            trailingContent?.invoke()
+          }
+        }
+      },
     )
   }
 }
@@ -885,18 +905,6 @@ object SarimButtonDefaults {
 }
 
 @Composable
-private fun SarimButtonLabel(text: String) {
-  Text(
-    text = text,
-    fontWeight = FontWeight.Bold,
-    fontSize = SarimButtonDefaults.TextSize,
-    maxLines = 1,
-    overflow = TextOverflow.Ellipsis,
-  )
-}
-
-/** Material 3 [Button] with the app's shared height, corner radius, tap feedback and test tag. */
-@Composable
 fun SarimPrimaryButton(
   text: String,
   onClick: () -> Unit,
@@ -905,20 +913,46 @@ fun SarimPrimaryButton(
   icon: ImageVector? = null,
   testTag: String = "primary_button",
 ) {
+  val scheme = MaterialTheme.colorScheme
   val feedback = LocalSarimFeedback.current
-  Button(
-    onClick = { feedback(FeedbackKind.TAP, FeedbackTone.PRIMARY); onClick() },
+  val click = { feedback(FeedbackKind.TAP, FeedbackTone.PRIMARY); onClick() }
+  val source = remember { MutableInteractionSource() }
+  val (scale, corner) = rememberExpressivePress(source, restCorner = SarimButtonDefaults.CornerRadius, pressedCorner = 12.dp)
+  val shape = RoundedCornerShape(corner)
+  val contentColor = if (enabled) scheme.onPrimary else scheme.onSurface.copy(alpha = 0.38f)
+  Box(
     modifier = modifier
       .fillMaxWidth()
       .height(SarimButtonDefaults.Height)
-      .testTag(testTag),
-    enabled = enabled,
-    shape = RoundedCornerShape(SarimButtonDefaults.CornerRadius),
-    contentPadding = PaddingValues(horizontal = SarimButtonDefaults.HorizontalPadding),
-  ) { SarimButtonLabel(text) }
+      .graphicsLayer { scaleX = scale; scaleY = scale }
+      .clip(shape)
+      .background(if (enabled) scheme.primary else scheme.onSurface.copy(alpha = 0.12f), shape)
+      .testTag(testTag)
+      .clickable(
+        interactionSource = source,
+        indication = LocalIndication.current,
+        enabled = enabled,
+        onClick = click,
+      ),
+    contentAlignment = Alignment.Center,
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = SarimButtonDefaults.HorizontalPadding),
+      horizontalArrangement = Arrangement.Center,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(
+        text = text,
+        color = contentColor,
+        fontWeight = FontWeight.Bold,
+        fontSize = SarimButtonDefaults.TextSize,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+  }
 }
 
-/** Material 3 [FilledTonalButton] (secondary container colours). */
 @Composable
 fun SarimSecondaryButton(
   text: String,
@@ -927,18 +961,32 @@ fun SarimSecondaryButton(
   icon: ImageVector? = null,
   testTag: String = "secondary_button",
 ) {
+  val scheme = MaterialTheme.colorScheme
   val feedback = LocalSarimFeedback.current
-  FilledTonalButton(
-    onClick = { feedback(FeedbackKind.TAP, FeedbackTone.PRIMARY); onClick() },
+  val click = { feedback(FeedbackKind.TAP, FeedbackTone.PRIMARY); onClick() }
+  val source = remember { MutableInteractionSource() }
+  val (scale, corner) = rememberExpressivePress(source, restCorner = SarimButtonDefaults.CornerRadius, pressedCorner = 12.dp)
+  val shape = RoundedCornerShape(corner)
+  Box(
     modifier = modifier
       .height(SarimButtonDefaults.Height)
-      .testTag(testTag),
-    shape = RoundedCornerShape(SarimButtonDefaults.CornerRadius),
-    contentPadding = PaddingValues(horizontal = SarimButtonDefaults.HorizontalPadding),
-  ) { SarimButtonLabel(text) }
+      .graphicsLayer { scaleX = scale; scaleY = scale }
+      .clip(shape)
+      .background(scheme.secondaryContainer, shape)
+      .testTag(testTag)
+      .clickable(interactionSource = source, indication = LocalIndication.current, onClick = click),
+    contentAlignment = Alignment.Center,
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = SarimButtonDefaults.HorizontalPadding),
+      horizontalArrangement = Arrangement.Center,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(text, color = scheme.onSecondaryContainer, fontSize = SarimButtonDefaults.TextSize, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+  }
 }
 
-/** Material 3 [FilledTonalButton] tinted with the error role. */
 @Composable
 fun SarimDangerButton(
   text: String,
@@ -948,23 +996,32 @@ fun SarimDangerButton(
   icon: ImageVector? = null,
   testTag: String = "danger_button",
 ) {
+  val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
   val feedback = LocalSarimFeedback.current
-  FilledTonalButton(
-    onClick = { feedback(FeedbackKind.TAP, FeedbackTone.DANGER); onClick() },
+  val click = { feedback(FeedbackKind.TAP, FeedbackTone.DANGER); onClick() }
+  val source = remember { MutableInteractionSource() }
+  val (scale, corner) = rememberExpressivePress(source, restCorner = SarimButtonDefaults.CornerRadius, pressedCorner = 12.dp)
+  val shape = RoundedCornerShape(corner)
+  val content = if (enabled) palette.red else palette.textMuted
+  Box(
     modifier = modifier
       .height(SarimButtonDefaults.Height)
-      .testTag(testTag),
-    enabled = enabled,
-    shape = RoundedCornerShape(SarimButtonDefaults.CornerRadius),
-    colors = ButtonDefaults.filledTonalButtonColors(
-      containerColor = scheme.error.copy(alpha = 0.18f),
-      contentColor = scheme.error,
-      disabledContainerColor = scheme.onSurface.copy(alpha = 0.08f),
-      disabledContentColor = scheme.onSurfaceVariant,
-    ),
-    contentPadding = PaddingValues(horizontal = SarimButtonDefaults.HorizontalPadding),
-  ) { SarimButtonLabel(text) }
+      .graphicsLayer { scaleX = scale; scaleY = scale }
+      .clip(shape)
+      .background(if (enabled) palette.red.copy(alpha = 0.18f) else scheme.onSurface.copy(alpha = 0.08f), shape)
+      .testTag(testTag)
+      .clickable(interactionSource = source, indication = LocalIndication.current, enabled = enabled, onClick = click),
+    contentAlignment = Alignment.Center,
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = SarimButtonDefaults.HorizontalPadding),
+      horizontalArrangement = Arrangement.Center,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(text, color = content, fontSize = SarimButtonDefaults.TextSize, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+  }
 }
 
 @Composable

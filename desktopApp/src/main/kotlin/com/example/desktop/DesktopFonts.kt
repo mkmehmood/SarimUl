@@ -34,14 +34,62 @@ object DesktopFonts {
   }
 
   fun install() {
-    val allWeights = listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)
     SarimFonts.install(
-      playfairDisplay = fontFamilyOrFallback("playfair_display.ttf", allWeights, FontFamily.Serif),
-      plusJakarta = fontFamilyOrFallback("plus_jakarta_sans.ttf", allWeights, FontFamily.SansSerif),
-      jetBrainsMono = fontFamilyOrFallback("jetbrains_mono.ttf", allWeights, FontFamily.Monospace),
-      notoNastaliqUrdu = fontFamilyOrFallback("noto_nastaliq_urdu.ttf", listOf(FontWeight.Normal), FontFamily.Default),
+      playfairDisplay = fontFamilyOrFallback(
+        "playfair_display.ttf",
+        listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold),
+        FontFamily.Serif,
+      ),
+      cinzel = fontFamilyOrFallback(
+        "cinzel.ttf",
+        listOf(FontWeight.Normal, FontWeight.SemiBold, FontWeight.Bold),
+        FontFamily.Serif,
+      ),
+      plusJakarta = fontFamilyOrFallback(
+        "plus_jakarta_sans.ttf",
+        listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold),
+        FontFamily.SansSerif,
+      ),
+      manrope = fontFamilyOrFallback(
+        "manrope.ttf",
+        listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold),
+        FontFamily.SansSerif,
+      ),
+      jetBrainsMono = fontFamilyOrFallback(
+        "jetbrains_mono.ttf",
+        listOf(FontWeight.Normal, FontWeight.Medium),
+        FontFamily.Monospace,
+      ),
+      notoNastaliqUrdu = fontFamilyOrFallback(
+        "noto_nastaliq_urdu.ttf",
+        listOf(FontWeight.Normal),
+        FontFamily.Default,
+      ),
+      fraunces = fontFamilyOrFallback(
+        "fraunces_semibold.ttf",
+        listOf(FontWeight.Normal, FontWeight.SemiBold),
+        FontFamily.Serif,
+      ),
+      ibmPlexMono = mixedFamily(
+        listOf(
+          Triple("ibm_plex_mono_medium.ttf", FontWeight.Normal, 0),
+          Triple("ibm_plex_mono_medium.ttf", FontWeight.Medium, 0),
+          Triple("ibm_plex_mono_semibold.ttf", FontWeight.SemiBold, 0),
+        ),
+        FontFamily.Monospace,
+      ),
     )
   }
+
+  private fun mixedFamily(parts: List<Triple<String, FontWeight, Int>>, fallback: FontFamily): FontFamily =
+    runCatching {
+      FontFamily(
+        parts.map { (file, w, _) ->
+          val bytes = readFontBytes(file) ?: error("missing $file")
+          Font(identity = "${file}_${w.weight}", data = bytes, weight = w)
+        },
+      )
+    }.getOrDefault(fallback)
 
   private fun awtBase(fileName: String, fallbackFamily: String): AwtFont = awtBaseCache.getOrPut(fileName) {
     val bytes = readFontBytes(fileName)

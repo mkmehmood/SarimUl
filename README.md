@@ -31,6 +31,7 @@ Naswar dealer ledger app: customers, sales, production, payments, factory/store 
 | Camera / Photo picker | `SarimPhotoAttachments` | `AndroidPhotoAttachmentBar` + `InAppCameraOverlay` | `DesktopPhotoAttachmentBar` |
 | Production photo share | `SarimProductionPhotoShare` | `ProductionPhotoSharer` | Captioned JPEG export in `DesktopUiHooks` |
 | Avatar photos | `SarimPhotoRenderer` | `CoilPhotoRenderer` | `SkikoPhotoRenderer` |
+| Dialog dim/blur | `SarimWindowEffects` | `installSarimWindowEffects()` | no-op |
 | Back, unlock, auth, logo, maps, pickers | `SarimPlatformUiHooks` | `AndroidPlatformUiHooks` | `DesktopUiHooks` + `DesktopOsmMapCard` |
 
 **iOS Target Decision:**

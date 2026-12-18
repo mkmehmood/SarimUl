@@ -1,6 +1,5 @@
 package com.example.ui.shell
 
-import com.example.ui.components.SarimLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -34,7 +33,7 @@ import com.example.ui.navigation.SarimNavAction
 import com.example.ui.navigation.SarimNavHost
 import com.example.ui.navigation.SarimRoute
 import com.example.ui.navigation.rememberSarimNavController
-import com.example.ui.theme.PlayfairDisplayFontFamily
+import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.viewmodel.BaseLedgerViewModelFactory
 import com.example.viewmodel.SarimUiState
@@ -45,7 +44,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Shared multiplatform application shell used by both Android and Compose Desktop.
- * Adapts to wide screens (>= 840.dp, the Material 3 expanded breakpoint) with a persistent NavigationRail while keeping
+ * Adapts to wide screens (>= 880.dp) with a persistent NavigationRail while keeping
  * mobile navigation drawer gestures and platform back handling via [SarimPlatformUiHooks].
  */
 @Composable
@@ -190,7 +189,7 @@ fun AppShell(
                     Text(
                       text = subScreenTitle ?: "DAILY LEDGER",
                       color = palette.textPrimary,
-                      fontFamily = PlayfairDisplayFontFamily,
+                      fontFamily = CinzelFontFamily,
                       fontWeight = FontWeight.Bold,
                       fontSize = 18.sp,
                       letterSpacing = 1.4.sp,
@@ -296,7 +295,7 @@ fun AppShell(
                 Text(
                   text = subScreenTitle ?: "DAILY LEDGER",
                   color = palette.textPrimary,
-                  fontFamily = PlayfairDisplayFontFamily,
+                  fontFamily = CinzelFontFamily,
                   fontWeight = FontWeight.Bold,
                   fontSize = 18.sp,
                   letterSpacing = 1.4.sp,
@@ -328,7 +327,7 @@ fun AppShell(
             .padding(bodyPadding)
             .consumeWindowInsets(innerPadding),
         ) {
-          val showSideRail = maxWidth >= SarimLayout.ExpandedWidth
+          val showSideRail = maxWidth >= 880.dp
           Row(modifier = Modifier.fillMaxSize()) {
             if (showSideRail) {
               SarimNavigationRail(
@@ -349,7 +348,7 @@ fun AppShell(
               Box(
                 modifier = Modifier
                   .fillMaxSize()
-                  .widthIn(max = if (showSideRail) SarimLayout.ContentMaxWidthExpanded else SarimLayout.ContentMaxWidthCompact),
+                  .widthIn(max = if (showSideRail) 900.dp else 760.dp),
               ) {
                 SarimNavHost(
                   navController = navController,

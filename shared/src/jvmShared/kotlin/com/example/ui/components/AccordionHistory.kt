@@ -263,7 +263,7 @@ fun HistoryStatusBadge(
 
 enum class SheetButtonKind { PRIMARY, SECONDARY, DANGER }
 
-/** 48dp pill sheet button built on stock Material 3 [Button] / [FilledTonalButton]. */
+/** Expressive 48dp pill sheet button with spring press feedback. */
 @Composable
 fun HistorySheetButton(
   text: String,
@@ -273,33 +273,44 @@ fun HistorySheetButton(
   icon: ImageVector? = null,
   testTag: String? = null,
 ) {
+  val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
-  val shape = RoundedCornerShape(24.dp)
+  val source = remember { MutableInteractionSource() }
+  val (scale, corner) = rememberExpressivePress(source, restCorner = 24.dp, pressedCorner = 14.dp)
+  val shape = RoundedCornerShape(corner)
+  val surface: Modifier = when (kind) {
+    SheetButtonKind.PRIMARY -> Modifier.background(Brush.horizontalGradient(listOf(palette.gradientStart, palette.gradientEnd)), shape)
+    SheetButtonKind.DANGER -> Modifier.background(Brush.horizontalGradient(listOf(palette.red, palette.amber)), shape)
+    SheetButtonKind.SECONDARY -> Modifier.background(scheme.secondaryContainer, shape)
+  }
+  val fg = when (kind) {
+    SheetButtonKind.SECONDARY -> scheme.onSecondaryContainer
+    SheetButtonKind.PRIMARY -> contrastInkOn(lerp(palette.gradientStart, palette.gradientEnd, 0.5f))
+    SheetButtonKind.DANGER -> contrastInkOn(lerp(palette.red, palette.amber, 0.5f))
+  }
   val tag = testTag ?: when (kind) {
     SheetButtonKind.PRIMARY -> "primary_button"
     SheetButtonKind.DANGER -> "danger_button"
     SheetButtonKind.SECONDARY -> "secondary_button"
   }
-  val buttonModifier = modifier.height(48.dp).testTag(tag)
-  val padding = PaddingValues(horizontal = 10.dp)
-  val label: @Composable RowScope.() -> Unit = {
-    if (icon != null) {
-      Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
-      Spacer(Modifier.width(6.dp))
+  Box(
+    modifier = modifier
+      .height(48.dp)
+      .graphicsLayer { scaleX = scale; scaleY = scale }
+      .clip(shape)
+      .then(surface)
+      .testTag(tag)
+      .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick),
+    contentAlignment = Alignment.Center,
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 10.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      if (icon != null) Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
+      Text(text, color = fg, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-    Text(text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-  }
-  when (kind) {
-    SheetButtonKind.PRIMARY -> Button(onClick = onClick, modifier = buttonModifier, shape = shape, contentPadding = padding, content = label)
-    SheetButtonKind.DANGER -> Button(
-      onClick = onClick,
-      modifier = buttonModifier,
-      shape = shape,
-      colors = ButtonDefaults.buttonColors(containerColor = scheme.error, contentColor = scheme.onError),
-      contentPadding = padding,
-      content = label,
-    )
-    SheetButtonKind.SECONDARY -> FilledTonalButton(onClick = onClick, modifier = buttonModifier, shape = shape, contentPadding = padding, content = label)
   }
 }
 
@@ -807,17 +818,26 @@ fun SarimRecordBottomSheet(
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
-    containerColor = scheme.surfaceContainerLow,
-    contentColor = scheme.onSurface,
+    containerColor = palette.surface,
+    contentColor = palette.textPrimary,
+    scrimColor = Color.Black.copy(alpha = if (palette.isDark) 0.66f else 0.42f),
     shape = sheetShape,
-    dragHandle = { BottomSheetDefaults.DragHandle() },
+    dragHandle = null,
     contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
   ) {
+    SarimWindowEffects.Apply(dim = null, blur = true)
+
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .heightIn(max = maxSheetHeight),
+        .heightIn(max = maxSheetHeight)
+        .clip(sheetShape)
+        .background(palette.surface)
+        .border(BorderStroke(0.5.dp, palette.border), sheetShape),
     ) {
+      Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(36.dp).height(4.dp).clip(RoundedCornerShape(50)).background(palette.border))
+      }
 
       // Compact header: status icon, party + kind/date, amount on one row.
       Row(

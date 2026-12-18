@@ -33,7 +33,7 @@ import com.example.ui.components.SarimPrimaryButton
 import com.example.ui.components.SarimSecondaryButton
 import com.example.ui.components.SarimTextField
 import com.example.ui.components.SolarIcons
-import com.example.ui.theme.PlayfairDisplayFontFamily
+import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import kotlinx.coroutines.launch
 
@@ -169,7 +169,7 @@ fun AuthScreen(
       Text(
         text = "GULL AND ZUBAIR",
         color = palette.textPrimary,
-        fontFamily = PlayfairDisplayFontFamily,
+        fontFamily = CinzelFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 21.sp,
         letterSpacing = 2.sp,

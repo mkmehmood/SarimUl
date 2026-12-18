@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -152,18 +150,17 @@ fun SarimRecordTable(
 @Composable
 private fun RecordRowView(row: RecordRow) {
   val palette = LocalSarimPalette.current
-  val base = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-  // Stock Material 3 ListItem: avatar | name + flag over detail chips | amount + tag.
-  ListItem(
-    modifier = if (row.onClick != null) base.clickable { row.onClick.invoke() } else base,
-    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-    tonalElevation = 0.dp,
-    leadingContent = if (row.showAvatar) {
-      {
-        InitialsAvatar(row.name, avatarColorForName(row.name), sizeDp = 40.dp, badgeText = row.avatarBadge, photoUri = row.avatarPhoto, onPhotoClick = row.onAvatarClick)
-      }
-    } else null,
-    headlineContent = {
+  val base = Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp).clip(RoundedCornerShape(10.dp))
+  Row(
+    modifier = (if (row.onClick != null) base.clickable { row.onClick.invoke() } else base)
+      .padding(horizontal = 4.dp, vertical = 10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    if (row.showAvatar) {
+      InitialsAvatar(row.name, avatarColorForName(row.name), sizeDp = 40.dp, badgeText = row.avatarBadge, photoUri = row.avatarPhoto, onPhotoClick = row.onAvatarClick)
+    }
+    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
           row.name,
@@ -180,9 +177,7 @@ private fun RecordRowView(row: RecordRow) {
           }
         }
       }
-    },
-    supportingContent = if (row.details.isNotEmpty()) {
-      {
+      if (row.details.isNotEmpty()) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           row.details.forEach { d ->
             val mod = if (d.onClick != null || d.onLongClick != null) {
@@ -203,19 +198,17 @@ private fun RecordRowView(row: RecordRow) {
           }
         }
       }
-    } else null,
-    trailingContent = {
-      Column(horizontalAlignment = Alignment.End) {
-        Text(
-          row.amount,
-          color = row.amountColor ?: palette.textPrimary,
-          style = TabularNumberStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold),
-          maxLines = 1,
-        )
-        row.tag?.let {
-          Text(it, color = row.amountColor ?: palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        }
+    }
+    Column(horizontalAlignment = Alignment.End) {
+      Text(
+        row.amount,
+        color = row.amountColor ?: palette.textPrimary,
+        style = TabularNumberStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold),
+        maxLines = 1,
+      )
+      row.tag?.let {
+        Text(it, color = row.amountColor ?: palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
       }
-    },
-  )
+    }
+  }
 }
