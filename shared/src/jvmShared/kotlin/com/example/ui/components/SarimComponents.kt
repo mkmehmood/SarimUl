@@ -238,6 +238,12 @@ object SarimLayout {
   val SectionGap = CardGap
   val CardCorner = 14.dp
   val CardHorizontalPadding = 12.dp
+
+  /** Material 3 window-size breakpoint: widths from here up are "expanded" (persistent navigation rail). */
+  val ExpandedWidth = 840.dp
+  /** Max content width beside the rail / on compact screens. */
+  val ContentMaxWidthExpanded = 900.dp
+  val ContentMaxWidthCompact = 760.dp
 }
 
 /** Height of the translucent top bar that content scrolls underneath; 0.dp when the bar is not an overlay. */
