@@ -136,9 +136,7 @@ fun SarimTonalIconBadge(
   }
 }
 
-/**
- * Absorbed 48.dp-minimum tonal action icon button matching Material 3 touch targets.
- */
+/** Material 3 [IconButton] (48.dp touch target) with an accent-coloured, contrast-checked icon. */
 @Composable
 fun SarimTonalIconButton(
   icon: ImageVector,
@@ -149,24 +147,18 @@ fun SarimTonalIconButton(
   testTag: String? = null,
 ) {
   val scheme = MaterialTheme.colorScheme
-  val fg = accent.readableOn(scheme.surface)
-  Surface(
+  IconButton(
+    onClick = onClick,
     modifier = modifier
       .size(48.dp)
-      .clip(RoundedCornerShape(14.dp))
-      .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-      .clickable(onClick = onClick),
-    shape = RoundedCornerShape(14.dp),
-    color = Color.Transparent,
+      .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
   ) {
-    Box(contentAlignment = Alignment.Center) {
-      Icon(
-        imageVector = icon,
-        contentDescription = contentDescription,
-        tint = fg,
-        modifier = Modifier.size(21.dp),
-      )
-    }
+    Icon(
+      imageVector = icon,
+      contentDescription = contentDescription,
+      tint = accent.readableOn(scheme.surface),
+      modifier = Modifier.size(21.dp),
+    )
   }
 }
 
@@ -905,6 +897,18 @@ object SarimButtonDefaults {
 }
 
 @Composable
+private fun SarimButtonLabel(text: String) {
+  Text(
+    text = text,
+    fontWeight = FontWeight.Bold,
+    fontSize = SarimButtonDefaults.TextSize,
+    maxLines = 1,
+    overflow = TextOverflow.Ellipsis,
+  )
+}
+
+/** Material 3 [Button] with the app's shared height, corner radius, tap feedback and test tag. */
+@Composable
 fun SarimPrimaryButton(
   text: String,
   onClick: () -> Unit,
@@ -913,46 +917,20 @@ fun SarimPrimaryButton(
   icon: ImageVector? = null,
   testTag: String = "primary_button",
 ) {
-  val scheme = MaterialTheme.colorScheme
   val feedback = LocalSarimFeedback.current
-  val click = { feedback(FeedbackKind.TAP, FeedbackTone.PRIMARY); onClick() }
-  val source = remember { MutableInteractionSource() }
-  val (scale, corner) = rememberExpressivePress(source, restCorner = SarimButtonDefaults.CornerRadius, pressedCorner = 12.dp)
-  val shape = RoundedCornerShape(corner)
-  val contentColor = if (enabled) scheme.onPrimary else scheme.onSurface.copy(alpha = 0.38f)
-  Box(
+  Button(
+    onClick = { feedback(FeedbackKind.TAP, FeedbackTone.PRIMARY); onClick() },
     modifier = modifier
       .fillMaxWidth()
       .height(SarimButtonDefaults.Height)
-      .graphicsLayer { scaleX = scale; scaleY = scale }
-      .clip(shape)
-      .background(if (enabled) scheme.primary else scheme.onSurface.copy(alpha = 0.12f), shape)
-      .testTag(testTag)
-      .clickable(
-        interactionSource = source,
-        indication = LocalIndication.current,
-        enabled = enabled,
-        onClick = click,
-      ),
-    contentAlignment = Alignment.Center,
-  ) {
-    Row(
-      modifier = Modifier.padding(horizontal = SarimButtonDefaults.HorizontalPadding),
-      horizontalArrangement = Arrangement.Center,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text(
-        text = text,
-        color = contentColor,
-        fontWeight = FontWeight.Bold,
-        fontSize = SarimButtonDefaults.TextSize,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-    }
-  }
+      .testTag(testTag),
+    enabled = enabled,
+    shape = RoundedCornerShape(SarimButtonDefaults.CornerRadius),
+    contentPadding = PaddingValues(horizontal = SarimButtonDefaults.HorizontalPadding),
+  ) { SarimButtonLabel(text) }
 }
 
+/** Material 3 [FilledTonalButton] (secondary container colours). */
 @Composable
 fun SarimSecondaryButton(
   text: String,
@@ -961,32 +939,18 @@ fun SarimSecondaryButton(
   icon: ImageVector? = null,
   testTag: String = "secondary_button",
 ) {
-  val scheme = MaterialTheme.colorScheme
   val feedback = LocalSarimFeedback.current
-  val click = { feedback(FeedbackKind.TAP, FeedbackTone.PRIMARY); onClick() }
-  val source = remember { MutableInteractionSource() }
-  val (scale, corner) = rememberExpressivePress(source, restCorner = SarimButtonDefaults.CornerRadius, pressedCorner = 12.dp)
-  val shape = RoundedCornerShape(corner)
-  Box(
+  FilledTonalButton(
+    onClick = { feedback(FeedbackKind.TAP, FeedbackTone.PRIMARY); onClick() },
     modifier = modifier
       .height(SarimButtonDefaults.Height)
-      .graphicsLayer { scaleX = scale; scaleY = scale }
-      .clip(shape)
-      .background(scheme.secondaryContainer, shape)
-      .testTag(testTag)
-      .clickable(interactionSource = source, indication = LocalIndication.current, onClick = click),
-    contentAlignment = Alignment.Center,
-  ) {
-    Row(
-      modifier = Modifier.padding(horizontal = SarimButtonDefaults.HorizontalPadding),
-      horizontalArrangement = Arrangement.Center,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text(text, color = scheme.onSecondaryContainer, fontSize = SarimButtonDefaults.TextSize, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-  }
+      .testTag(testTag),
+    shape = RoundedCornerShape(SarimButtonDefaults.CornerRadius),
+    contentPadding = PaddingValues(horizontal = SarimButtonDefaults.HorizontalPadding),
+  ) { SarimButtonLabel(text) }
 }
 
+/** Material 3 [FilledTonalButton] tinted with the error role. */
 @Composable
 fun SarimDangerButton(
   text: String,
@@ -996,32 +960,23 @@ fun SarimDangerButton(
   icon: ImageVector? = null,
   testTag: String = "danger_button",
 ) {
-  val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
   val feedback = LocalSarimFeedback.current
-  val click = { feedback(FeedbackKind.TAP, FeedbackTone.DANGER); onClick() }
-  val source = remember { MutableInteractionSource() }
-  val (scale, corner) = rememberExpressivePress(source, restCorner = SarimButtonDefaults.CornerRadius, pressedCorner = 12.dp)
-  val shape = RoundedCornerShape(corner)
-  val content = if (enabled) palette.red else palette.textMuted
-  Box(
+  FilledTonalButton(
+    onClick = { feedback(FeedbackKind.TAP, FeedbackTone.DANGER); onClick() },
     modifier = modifier
       .height(SarimButtonDefaults.Height)
-      .graphicsLayer { scaleX = scale; scaleY = scale }
-      .clip(shape)
-      .background(if (enabled) palette.red.copy(alpha = 0.18f) else scheme.onSurface.copy(alpha = 0.08f), shape)
-      .testTag(testTag)
-      .clickable(interactionSource = source, indication = LocalIndication.current, enabled = enabled, onClick = click),
-    contentAlignment = Alignment.Center,
-  ) {
-    Row(
-      modifier = Modifier.padding(horizontal = SarimButtonDefaults.HorizontalPadding),
-      horizontalArrangement = Arrangement.Center,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text(text, color = content, fontSize = SarimButtonDefaults.TextSize, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-  }
+      .testTag(testTag),
+    enabled = enabled,
+    shape = RoundedCornerShape(SarimButtonDefaults.CornerRadius),
+    colors = ButtonDefaults.filledTonalButtonColors(
+      containerColor = scheme.error.copy(alpha = 0.18f),
+      contentColor = scheme.error,
+      disabledContainerColor = scheme.onSurface.copy(alpha = 0.08f),
+      disabledContentColor = scheme.onSurfaceVariant,
+    ),
+    contentPadding = PaddingValues(horizontal = SarimButtonDefaults.HorizontalPadding),
+  ) { SarimButtonLabel(text) }
 }
 
 @Composable
