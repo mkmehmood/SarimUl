@@ -154,7 +154,7 @@ class SarimZakatPeriodTest {
     assertEquals(50_000.0, s.app.rawMaterialsTotal, 0.01)
   }
 
-  private val lender = PaymentEntityRecord(id = "e1", name = "Lender")
+  private val lender = PaymentEntityRecord(id = "e1", name = "Lender", createdAt = 0L)
 
   private fun entityPay(id: String, at: Long, type: String, amount: Double) = PaymentTransactionEntity(
     id = id, dateEpoch = at, type = type, entityOrExpenseName = "Lender", entityId = "e1", amount = amount)
@@ -179,6 +179,15 @@ class SarimZakatPeriodTest {
     val s = runFull(entities = listOf(lender),
       payments = listOf(entityPay("a", before, "PAYMENT_IN", 100_000.0), entityPay("b", inside, "PAYMENT_IN", 40_000.0)))
     assertEquals(140_000.0, s.app.entityPayablesTotal, 0.01)
+  }
+
+  @Test
+  fun anEntityCreatedAfterTheYearEndIsNotPartOfThatYear() {
+    val later = lender.copy(createdAt = after, openingType = "CREDIT", openingAmount = 500_000.0)
+    val s = runFull(entities = listOf(later))
+    assertEquals(0.0, s.app.entityPayablesTotal, 0.01)
+    val known = lender.copy(openingType = "CREDIT", openingAmount = 500_000.0)
+    assertEquals(500_000.0, runFull(entities = listOf(known)).app.entityPayablesTotal, 0.01)
   }
 
   private fun appCash(sales: List<SaleTransactionEntity>) =

@@ -313,12 +313,13 @@ object SarimZakatPeriodEngine {
     val settlementsToEnd = settlements.filter { !it.isDeleted && it.dateEpoch <= end }
     val full = SarimMetricsEngine.compute(
       stores = emptyList(),
-      materials = materials,
+      // As-of the year end: parties and stock items that did not exist yet are left out.
+      materials = materials.filter { it.createdAt <= end },
       formulas = formulas,
       production = emptyList(),
       sales = salesAsOf(liveSales, end).filter { it.dateEpoch <= end },
       customers = customers,
-      entities = entities,
+      entities = entities.filter { it.createdAt <= end },
       payments = payments.filter { it.dateEpoch <= end },
       ledger = emptyList(),
       settlements = settlementsToEnd,
