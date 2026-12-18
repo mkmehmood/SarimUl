@@ -20,8 +20,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.repository.*
 import com.example.ui.components.*
-import com.example.ui.theme.FrauncesFontFamily
-import com.example.ui.theme.IbmPlexMonoFontFamily
+import com.example.ui.theme.PlayfairDisplayFontFamily
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import androidx.compose.ui.text.input.KeyboardType
 import com.example.util.AppDialogRequest
@@ -363,7 +363,7 @@ fun ZakatCalculatorScreen(
           Text(
             text = "Business Wealth",
             color = palette.textPrimary,
-            fontFamily = FrauncesFontFamily,
+            fontFamily = PlayfairDisplayFontFamily,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
           )
@@ -380,7 +380,7 @@ fun ZakatCalculatorScreen(
             Text(
               text = shareStr,
               color = palette.textPrimary,
-              fontFamily = IbmPlexMonoFontFamily,
+              fontFamily = JetBrainsMonoFontFamily,
               fontSize = 11.sp,
               fontWeight = FontWeight.SemiBold,
               modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -476,14 +476,14 @@ fun ZakatCalculatorScreen(
             Text(
               text = "Personal & Custom Items",
               color = palette.textPrimary,
-              fontFamily = FrauncesFontFamily,
+              fontFamily = PlayfairDisplayFontFamily,
               fontSize = 18.sp,
               fontWeight = FontWeight.Bold,
             )
             Text(
               text = "+Rs ${SarimFormat.formatRs(summary.customAssetsTotal, false, hideMoney)} assets · -Rs ${SarimFormat.formatRs(summary.customLiabilitiesTotal, false, hideMoney)} debts",
               color = palette.textMuted,
-              fontFamily = IbmPlexMonoFontFamily,
+              fontFamily = JetBrainsMonoFontFamily,
               fontSize = 11.sp,
             )
           }

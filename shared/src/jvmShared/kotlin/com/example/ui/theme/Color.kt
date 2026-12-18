@@ -1,7 +1,7 @@
 package com.example.ui.theme
 
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
@@ -44,6 +44,15 @@ val StoreZubairLight = LightGreen
 val StoreMahmoodLight = LightPurple
 val StoreAsaanLight = LightCyan
 
+/**
+ * Semantic colours used across the UI. The Material 3 [ColorScheme] is the single source of truth:
+ * every role that has a Material equivalent is read from it ([toSarimPalette]); only the accents Material has
+ * no role for (emerald, amber, purple) are supplied by the theme.
+ *
+ *  green -> primary, red -> error, cyan -> tertiary, textPrimary -> onSurface,
+ *  textMuted -> onSurfaceVariant, border -> outlineVariant, surface -> surfaceContainer,
+ *  surfaceElevated -> surfaceContainerHigh.
+ */
 @Immutable
 data class SarimPalette(
   val isDark: Boolean,
@@ -59,50 +68,57 @@ data class SarimPalette(
   val red: Color,
   val purple: Color,
   val cyan: Color,
-  val gradientStart: Color,
-  val gradientEnd: Color,
-  val cardGlow: Color,
 )
 
-val DarkSarimPalette = SarimPalette(
-  isDark = true,
-  background = DarkBackground,
-  surface = DarkSurface,
-  surfaceElevated = DarkSurfaceElevated,
-  textPrimary = DarkTextPrimary,
-  textMuted = DarkTextMuted,
-  border = DarkBorder,
-  green = DarkGreen,
-  emerald = DarkEmerald,
-  amber = DarkAmber,
-  red = DarkRed,
-  purple = DarkPurple,
-  cyan = DarkCyan,
-  gradientStart = Color(0xFF3FE0D0),
-  gradientEnd = Color(0xFF4ADE80),
-  cardGlow = Color(0x214ADE80),
+fun ColorScheme.toSarimPalette(isDark: Boolean, emerald: Color, amber: Color, purple: Color): SarimPalette =
+  SarimPalette(
+    isDark = isDark,
+    background = background,
+    surface = surfaceContainer,
+    surfaceElevated = surfaceContainerHigh,
+    textPrimary = onSurface,
+    textMuted = onSurfaceVariant,
+    border = outlineVariant,
+    green = primary,
+    emerald = emerald,
+    amber = amber,
+    red = error,
+    purple = purple,
+    cyan = tertiary,
+  )
+
+// Non-semantic colours kept as named theme tokens (no colour literals in screens/components).
+/** Multi-segment chart series colours (red is reserved for losses/debt). */
+val ChartSeriesColors = listOf(
+  Color(0xFF4CC38A), Color(0xFF4DB6E8), Color(0xFFB583F0), Color(0xFFF2B33D),
+  Color(0xFF2EC4B6), Color(0xFFF08A4B), Color(0xFF8DA2FB), Color(0xFFF0709C),
 )
 
-val LightSarimPalette = SarimPalette(
-  isDark = false,
-  background = LightBackground,
-  surface = LightSurface,
-  surfaceElevated = LightSurfaceElevated,
-  textPrimary = LightTextPrimary,
-  textMuted = LightTextMuted,
-  border = LightBorder,
-  green = LightGreen,
-  emerald = LightEmerald,
-  amber = LightAmber,
-  red = LightRed,
-  purple = LightPurple,
-  cyan = LightCyan,
-  gradientStart = Color(0xFF006478),
-  gradientEnd = Color(0xFF006A23),
-  cardGlow = Color(0x1A006A23),
-)
+/** Map overlay colours: the OSM tiles are light in both themes, so the controls drawn over them are fixed. */
+object MapOverlayColors {
+  val Base = Color(0xFF0A2218)
+  val Route = Color(0xFF0284C7)
+  val PinShadow = Color(0xFF0F172A)
+  val ControlBg = Color(0xFF141915)
+  val ControlFg = Color(0xFFF2EFE9)
+  val SubtleFg = Color(0xFFB5BDB0)
+  val Attribution = Color(0xFFE4E1D8)
+}
 
-val LocalSarimPalette = staticCompositionLocalOf { DarkSarimPalette }
+/** Time-of-day splash tints (night indigo, dawn gold, day emerald, dusk orange). */
+object SplashTimeColors {
+  val Moon = Color(0xFFE2E8F0)
+  val Sun = Color(0xFFF59E0B)
+  val DuskSun = Color(0xFFF97316)
+  val NightGlow = Color(0x4D6366F1)
+  val DawnGlow = Color(0x57FBBF24)
+  val DayGlow = Color(0x4210B981)
+  val DuskGlow = Color(0x52FB923C)
+  val EmeraldWash = Color(0x1F10B981)
+  val DawnWash = Color(0x2910B981)
+  val DayWash = Color(0x240891B2)
+  val DuskWash = Color(0x290891B2)
+}
 
 fun storeColorForKey(storeKey: String, isDark: Boolean): Color {
   return when (storeKey.lowercase()) {

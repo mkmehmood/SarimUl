@@ -32,8 +32,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.FrauncesFontFamily
-import com.example.ui.theme.IbmPlexMonoFontFamily
+import com.example.ui.theme.PlayfairDisplayFontFamily
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalSarimPalette
 
 /** One ruled line of the ledger card: label ........ value. */
@@ -138,7 +138,7 @@ fun LedgerSummaryCard(
           Text(
             page.ifBlank { "–" },
             color = tone,
-            fontFamily = IbmPlexMonoFontFamily,
+            fontFamily = JetBrainsMonoFontFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 22.sp,
             maxLines = 1,
@@ -153,7 +153,7 @@ fun LedgerSummaryCard(
             Text(
               name,
               color = ink,
-              fontFamily = FrauncesFontFamily,
+              fontFamily = PlayfairDisplayFontFamily,
               fontWeight = FontWeight.SemiBold,
               fontSize = 22.sp,
               lineHeight = 26.sp,
@@ -207,7 +207,7 @@ fun LedgerSummaryCard(
             Text(
               amountText,
               color = tone,
-              fontFamily = FrauncesFontFamily,
+              fontFamily = PlayfairDisplayFontFamily,
               fontWeight = FontWeight.SemiBold,
               fontSize = 30.sp,
               lineHeight = 34.sp,
@@ -216,7 +216,7 @@ fun LedgerSummaryCard(
           Text(
             stamp,
             color = tone,
-            fontFamily = IbmPlexMonoFontFamily,
+            fontFamily = JetBrainsMonoFontFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 12.sp,
             letterSpacing = 1.8.sp,
@@ -275,7 +275,7 @@ private fun LedgerFigureLine(line: LedgerLine, leaderColor: Color) {
     Text(
       line.value,
       color = line.color,
-      fontFamily = IbmPlexMonoFontFamily,
+      fontFamily = JetBrainsMonoFontFamily,
       fontWeight = FontWeight.Medium,
       fontSize = 15.sp,
       modifier = Modifier.padding(bottom = 5.dp),

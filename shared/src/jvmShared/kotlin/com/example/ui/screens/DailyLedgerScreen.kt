@@ -143,7 +143,7 @@ fun DailyLedgerScreen(
             modifier = Modifier
               .size(48.dp)
               .clip(RoundedCornerShape(14.dp))
-              .background(Brush.linearGradient(listOf(palette.gradientStart, palette.gradientEnd)))
+              .background(palette.green)
               .testTag("dl_pdf_btn")
               .clickable {
                 val hide = state.hideMoneyFigures
@@ -182,7 +182,7 @@ fun DailyLedgerScreen(
             Icon(
               SolarIcons.PictureAsPdf,
               contentDescription = "Export Daily Ledger PDF",
-              tint = contrastInkOn(lerp(palette.gradientStart, palette.gradientEnd, 0.5f)),
+              tint = contrastInkOn(palette.green),
               modifier = Modifier.size(20.dp),
             )
           }

@@ -13,46 +13,32 @@ import androidx.compose.ui.unit.sp
  */
 object SarimFonts {
   @Volatile var playfairDisplay: FontFamily = FontFamily.Serif
-  @Volatile var cinzel: FontFamily = FontFamily.Serif
   @Volatile var plusJakarta: FontFamily = FontFamily.SansSerif
-  @Volatile var manrope: FontFamily = FontFamily.SansSerif
   @Volatile var jetBrainsMono: FontFamily = FontFamily.Monospace
   @Volatile var notoNastaliqUrdu: FontFamily = FontFamily.Default
-  @Volatile var fraunces: FontFamily = FontFamily.Serif
-  @Volatile var ibmPlexMono: FontFamily = FontFamily.Monospace
 
   fun install(
     playfairDisplay: FontFamily,
-    cinzel: FontFamily,
     plusJakarta: FontFamily,
-    manrope: FontFamily,
     jetBrainsMono: FontFamily,
     notoNastaliqUrdu: FontFamily,
-    fraunces: FontFamily = this.fraunces,
-    ibmPlexMono: FontFamily = this.ibmPlexMono,
   ) {
     this.playfairDisplay = playfairDisplay
-    this.cinzel = cinzel
     this.plusJakarta = plusJakarta
-    this.manrope = manrope
     this.jetBrainsMono = jetBrainsMono
     this.notoNastaliqUrdu = notoNastaliqUrdu
-    this.fraunces = fraunces
-    this.ibmPlexMono = ibmPlexMono
   }
 }
 
+// Three UI families: Plus Jakarta Sans (body/labels), Playfair Display (display/brand), JetBrains Mono
+// (figures/codes); Noto Nastaliq Urdu is the script font for Urdu text.
 val PlayfairDisplayFontFamily: FontFamily get() = SarimFonts.playfairDisplay
-val CinzelFontFamily: FontFamily get() = SarimFonts.cinzel
 val PlusJakartaFontFamily: FontFamily get() = SarimFonts.plusJakarta
-val ManropeFontFamily: FontFamily get() = SarimFonts.manrope
 val JetBrainsMonoFontFamily: FontFamily get() = SarimFonts.jetBrainsMono
 val NotoNastaliqUrduFontFamily: FontFamily get() = SarimFonts.notoNastaliqUrdu
-val FrauncesFontFamily: FontFamily get() = SarimFonts.fraunces
-val IbmPlexMonoFontFamily: FontFamily get() = SarimFonts.ibmPlexMono
 
 val TabularNumberStyle: TextStyle get() = TextStyle(
-  fontFamily = ManropeFontFamily,
+  fontFamily = PlusJakartaFontFamily,
   fontFeatureSettings = "tnum",
 )
 
@@ -82,7 +68,7 @@ val SarimTypography: Typography get() = Typography(
     lineHeight = 30.sp,
   ),
   headlineMedium = TextStyle(
-    fontFamily = CinzelFontFamily,
+    fontFamily = PlayfairDisplayFontFamily,
     fontWeight = FontWeight.SemiBold,
     fontSize = 20.sp,
     lineHeight = 26.sp,

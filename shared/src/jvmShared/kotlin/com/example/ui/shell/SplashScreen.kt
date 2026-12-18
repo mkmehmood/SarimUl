@@ -1,5 +1,6 @@
 package com.example.ui.shell
 
+import com.example.ui.theme.SplashTimeColors
 import com.example.util.SplashQuotes
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -40,9 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.SarimPlatformUiHooks
-import com.example.ui.theme.CinzelFontFamily
-import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.PlayfairDisplayFontFamily
+import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.PlusJakartaFontFamily
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -142,11 +142,11 @@ private class SplashPeriod(val g1: Color, val g2: Color, val dot: Color)
 
 private fun splashPeriodFor(h: Float): SplashPeriod = when {
   // The web splash's own colours (index.html `P`): night indigo, dawn gold, day emerald, dusk orange.
-  h < 5f -> SplashPeriod(Color(0x4D6366F1), Color(0x1F10B981), Color(0xFFE2E8F0)) // Night
-  h < 8f -> SplashPeriod(Color(0x57FBBF24), Color(0x2910B981), Color(0xFFF59E0B)) // Dawn
-  h < 16f -> SplashPeriod(Color(0x4210B981), Color(0x240891B2), Color(0xFFF59E0B)) // Day
-  h < 18f -> SplashPeriod(Color(0x52FB923C), Color(0x290891B2), Color(0xFFF97316)) // Dusk
-  else -> SplashPeriod(Color(0x4D6366F1), Color(0x1F10B981), Color(0xFFE2E8F0)) // Evening
+  h < 5f -> SplashPeriod(SplashTimeColors.NightGlow, SplashTimeColors.EmeraldWash, SplashTimeColors.Moon) // Night
+  h < 8f -> SplashPeriod(SplashTimeColors.DawnGlow, SplashTimeColors.DawnWash, SplashTimeColors.Sun) // Dawn
+  h < 16f -> SplashPeriod(SplashTimeColors.DayGlow, SplashTimeColors.DayWash, SplashTimeColors.Sun) // Day
+  h < 18f -> SplashPeriod(SplashTimeColors.DuskGlow, SplashTimeColors.DuskWash, SplashTimeColors.DuskSun) // Dusk
+  else -> SplashPeriod(SplashTimeColors.NightGlow, SplashTimeColors.EmeraldWash, SplashTimeColors.Moon) // Evening
 }
 
 /**
@@ -331,7 +331,7 @@ fun SplashScreen(
           } else {
             val full = Path().apply { addOval(Rect(center = orb, radius = 9.5f * s)) }
             val cut = Path().apply { addOval(Rect(center = orb + Offset(4f * s, -3f * s), radius = 7.5f * s)) }
-            drawPath(Path.combine(PathOperation.Difference, full, cut), color = Color(0xFFE2E8F0))
+            drawPath(Path.combine(PathOperation.Difference, full, cut), color = SplashTimeColors.Moon)
           }
 
           val labelStyle = TextStyle(
@@ -362,7 +362,7 @@ fun SplashScreen(
             Text(
               text = clockDigits,
               color = ink.text,
-              fontFamily = CinzelFontFamily,
+              fontFamily = PlayfairDisplayFontFamily,
               fontWeight = FontWeight.SemiBold,
               fontSize = clockSize,
               lineHeight = clockSize * 1.05f,
@@ -372,7 +372,7 @@ fun SplashScreen(
             Text(
               text = amPm,
               color = ink.muted,
-              fontFamily = CinzelFontFamily,
+              fontFamily = PlayfairDisplayFontFamily,
               fontWeight = FontWeight.SemiBold,
               fontSize = 14.4.sp,
               letterSpacing = 0.14.em,
@@ -395,7 +395,7 @@ fun SplashScreen(
       Text(
         text = "GULL AND ZUBAIR",
         color = ink.text,
-        fontFamily = CinzelFontFamily,
+        fontFamily = PlayfairDisplayFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = brandSize,
         letterSpacing = 0.1.em,

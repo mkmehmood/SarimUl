@@ -279,14 +279,14 @@ fun HistorySheetButton(
   val (scale, corner) = rememberExpressivePress(source, restCorner = 24.dp, pressedCorner = 14.dp)
   val shape = RoundedCornerShape(corner)
   val surface: Modifier = when (kind) {
-    SheetButtonKind.PRIMARY -> Modifier.background(Brush.horizontalGradient(listOf(palette.gradientStart, palette.gradientEnd)), shape)
-    SheetButtonKind.DANGER -> Modifier.background(Brush.horizontalGradient(listOf(palette.red, palette.amber)), shape)
+    SheetButtonKind.PRIMARY -> Modifier.background(scheme.primary, shape)
+    SheetButtonKind.DANGER -> Modifier.background(scheme.error, shape)
     SheetButtonKind.SECONDARY -> Modifier.background(scheme.secondaryContainer, shape)
   }
   val fg = when (kind) {
     SheetButtonKind.SECONDARY -> scheme.onSecondaryContainer
-    SheetButtonKind.PRIMARY -> contrastInkOn(lerp(palette.gradientStart, palette.gradientEnd, 0.5f))
-    SheetButtonKind.DANGER -> contrastInkOn(lerp(palette.red, palette.amber, 0.5f))
+    SheetButtonKind.PRIMARY -> scheme.onPrimary
+    SheetButtonKind.DANGER -> scheme.onError
   }
   val tag = testTag ?: when (kind) {
     SheetButtonKind.PRIMARY -> "primary_button"

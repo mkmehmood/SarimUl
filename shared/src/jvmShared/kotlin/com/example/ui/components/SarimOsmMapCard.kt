@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.example.ui.theme.MapOverlayColors
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -208,7 +209,7 @@ fun SarimOsmMapCard(
 
   Surface(
     shape = RoundedCornerShape(24.dp),
-    color = lerp(MaterialTheme.colorScheme.surfaceContainerLowest, Color(0xFF0A2218), 0.90f),
+    color = lerp(MaterialTheme.colorScheme.surfaceContainerLowest, MapOverlayColors.Base, 0.90f),
     modifier = modifier.fillMaxWidth(),
   ) {
     Box(
@@ -322,7 +323,7 @@ fun SarimOsmMapCard(
           }
           for (i in 0 until pts.lastIndex) {
             drawLine(
-              color = Color(0xFF0284C7).copy(alpha = 0.78f),
+              color = MapOverlayColors.Route.copy(alpha = 0.78f),
               start = pts[i],
               end = pts[i + 1],
               strokeWidth = 3.dp.toPx(),
@@ -341,7 +342,7 @@ fun SarimOsmMapCard(
             else -> palette.amber
           }
           if (selectedPin?.id == s.id) {
-            drawCircle(Color(0xFF0F172A).copy(alpha = 0.45f), radius = 14.dp.toPx(), center = pos)
+            drawCircle(MapOverlayColors.PinShadow.copy(alpha = 0.45f), radius = 14.dp.toPx(), center = pos)
           }
           drawCircle(Color.White, radius = 10.dp.toPx(), center = pos)
           drawCircle(pinColor, radius = 8.dp.toPx(), center = pos)
@@ -380,9 +381,9 @@ fun SarimOsmMapCard(
         }
       }
 
-      val mapControlBg = Color(0xFF141915)
-      val mapControlFg = Color(0xFFF2EFE9)
-      val mapSubtleFg = Color(0xFFB5BDB0)
+      val mapControlBg = MapOverlayColors.ControlBg
+      val mapControlFg = MapOverlayColors.ControlFg
+      val mapSubtleFg = MapOverlayColors.SubtleFg
       Column(
         modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -470,7 +471,7 @@ fun SarimOsmMapCard(
       ) {
         Text(
           "© OpenStreetMap contributors",
-          color = Color(0xFFE4E1D8),
+          color = MapOverlayColors.Attribution,
           fontSize = 9.5.sp,
           modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
         )

@@ -42,8 +42,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.data.repository.*
 import com.example.ui.components.*
-import com.example.ui.theme.FrauncesFontFamily
-import com.example.ui.theme.IbmPlexMonoFontFamily
+import com.example.ui.theme.PlayfairDisplayFontFamily
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.util.DialogTone
@@ -236,7 +236,7 @@ internal fun ZakatAtelierHeroCard(
             Text(
               text = displayZakatText,
               color = if (summary.status == ZakatEligibilityStatus.ZAKAT_DUE) palette.green else palette.textPrimary,
-              fontFamily = FrauncesFontFamily,
+              fontFamily = PlayfairDisplayFontFamily,
               fontSize = heroSize,
               fontWeight = FontWeight.Bold,
               maxLines = 1,
@@ -393,7 +393,7 @@ private fun ZakatNisabArcGauge(
       Text(
         text = pctText,
         color = if (nisabConfigured) accent else palette.amber,
-        fontFamily = IbmPlexMonoFontFamily,
+        fontFamily = JetBrainsMonoFontFamily,
         fontSize = 15.sp,
         fontWeight = FontWeight.Bold,
       )
@@ -432,7 +432,7 @@ private fun ZakatEquationCell(
     Text(
       text = value,
       color = color,
-      fontFamily = IbmPlexMonoFontFamily,
+      fontFamily = JetBrainsMonoFontFamily,
       fontSize = 11.5.sp,
       fontWeight = FontWeight.Bold,
       maxLines = 1,
@@ -532,7 +532,7 @@ internal fun ZakatWealthBentoTile(
           isLiability -> palette.red
           else -> palette.textPrimary
         },
-        fontFamily = IbmPlexMonoFontFamily,
+        fontFamily = JetBrainsMonoFontFamily,
         fontSize = tileFontSize,
         fontWeight = FontWeight.Bold,
         textDecoration = if (!checked) TextDecoration.LineThrough else TextDecoration.None,
@@ -758,7 +758,7 @@ private fun ZakatBridgeItems(lines: List<ZakatDetailLine>?, hideMoney: Boolean) 
         Text(
           text = formatRsSigned(l.amount, hideMoney, alwaysPlus = true),
           color = if (l.amount < 0.0) palette.red else palette.textMuted,
-          fontFamily = IbmPlexMonoFontFamily,
+          fontFamily = JetBrainsMonoFontFamily,
           fontSize = 10.5.sp,
         )
       }
@@ -789,7 +789,7 @@ private fun ZakatBridgeLine(
     Text(
       text = value,
       color = color,
-      fontFamily = IbmPlexMonoFontFamily,
+      fontFamily = JetBrainsMonoFontFamily,
       fontSize = 11.5.sp,
       fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
     )
@@ -874,7 +874,7 @@ internal fun ZakatCustomItemRow(
           Text(
             text = amountText,
             color = if (item.enabled) accent else palette.textMuted,
-            fontFamily = IbmPlexMonoFontFamily,
+            fontFamily = JetBrainsMonoFontFamily,
             fontSize = 13.5.sp,
             fontWeight = FontWeight.Bold,
           )
@@ -1135,7 +1135,7 @@ internal fun ZakatHanafiReferenceCard() {
                 Text(
                   text = "${idx + 1}",
                   color = palette.green,
-                  fontFamily = IbmPlexMonoFontFamily,
+                  fontFamily = JetBrainsMonoFontFamily,
                   fontSize = 10.sp,
                   fontWeight = FontWeight.Bold,
                   modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),

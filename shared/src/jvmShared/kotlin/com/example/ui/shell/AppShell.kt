@@ -33,7 +33,7 @@ import com.example.ui.navigation.SarimNavAction
 import com.example.ui.navigation.SarimNavHost
 import com.example.ui.navigation.SarimRoute
 import com.example.ui.navigation.rememberSarimNavController
-import com.example.ui.theme.CinzelFontFamily
+import com.example.ui.theme.PlayfairDisplayFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.viewmodel.BaseLedgerViewModelFactory
 import com.example.viewmodel.SarimUiState
@@ -189,7 +189,7 @@ fun AppShell(
                     Text(
                       text = subScreenTitle ?: "DAILY LEDGER",
                       color = palette.textPrimary,
-                      fontFamily = CinzelFontFamily,
+                      fontFamily = PlayfairDisplayFontFamily,
                       fontWeight = FontWeight.Bold,
                       fontSize = 18.sp,
                       letterSpacing = 1.4.sp,
@@ -295,7 +295,7 @@ fun AppShell(
                 Text(
                   text = subScreenTitle ?: "DAILY LEDGER",
                   color = palette.textPrimary,
-                  fontFamily = CinzelFontFamily,
+                  fontFamily = PlayfairDisplayFontFamily,
                   fontWeight = FontWeight.Bold,
                   fontSize = 18.sp,
                   letterSpacing = 1.4.sp,

@@ -25,7 +25,7 @@ import com.example.ui.components.SarimChip
 import com.example.ui.components.SarimTonalIconBadge
 import com.example.ui.components.SolarIcons
 import com.example.ui.navigation.SarimRoute
-import com.example.ui.theme.CinzelFontFamily
+import com.example.ui.theme.PlayfairDisplayFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.readableOn
 import com.example.viewmodel.SarimUiState
@@ -62,7 +62,7 @@ fun SarimNavigationDrawerContent(
         Text(
           "GULL AND ZUBAIR",
           color = palette.green,
-          fontFamily = CinzelFontFamily,
+          fontFamily = PlayfairDisplayFontFamily,
           fontWeight = FontWeight.Bold,
           fontSize = 18.sp,
           letterSpacing = 1.6.sp,

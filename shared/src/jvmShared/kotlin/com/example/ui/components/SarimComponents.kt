@@ -554,7 +554,7 @@ fun SarimTextField(
       keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
       keyboardActions = KeyboardActions.Default,
       textStyle = TextStyle(
-        fontFamily = if (isNumeric) ManropeFontFamily else PlusJakartaFontFamily,
+        fontFamily = if (isNumeric) PlusJakartaFontFamily else PlusJakartaFontFamily,
         fontFeatureSettings = "tnum",
         fontSize = SarimFieldDefaults.TextSize,
         fontWeight = FontWeight.SemiBold,
