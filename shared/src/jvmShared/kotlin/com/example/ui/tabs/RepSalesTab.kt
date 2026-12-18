@@ -161,7 +161,7 @@ fun RepSalesTab(
             SarimDatePickerField("", dateEpoch, onDateSelected = { dateEpoch = it }, modifier = Modifier.width(140.dp), testTag = "rep_date")
           },
         )
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
           Box(modifier = Modifier.weight(1f)) {
             val repCustOptions = remember(repCustomers) {
               repCustomers.map { SarimDropdownOption(id = it.id, label = it.name) }
@@ -185,6 +185,15 @@ fun RepSalesTab(
                 customerName = opt.label
               },
               testTag = "rep_cust_name",
+            )
+          }
+          if (editingRepTxId == null) {
+            SarimTonalIconButton(
+              icon = SolarIcons.PersonAdd,
+              contentDescription = "Add rep customer",
+              accent = palette.green,
+              testTag = "rep_add_customer_btn",
+              onClick = { viewModel.openStandalone(StandaloneScreen.RepCustomerEdit(null)) },
             )
           }
         }
@@ -580,12 +589,6 @@ fun RepSalesTab(
                   )
                 }
               },
-            )
-            SarimTonalIconButton(
-              icon = SolarIcons.PersonAdd,
-              contentDescription = "Add rep customer",
-              accent = palette.green,
-              onClick = { viewModel.openStandalone(StandaloneScreen.RepCustomerEdit(null)) },
             )
           },
         )
