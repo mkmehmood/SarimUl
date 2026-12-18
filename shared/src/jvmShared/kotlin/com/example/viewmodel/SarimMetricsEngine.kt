@@ -313,12 +313,38 @@ object SarimMetricsEngine {
   }
 
 
-  /** Port of the supplier-payable section of web `calculateNetCash` (inventory = materials AND purchase lots). */
-  private fun webSupplierPayables(
+  /**
+   * Tile totals for Unified Records, summed from the same per-entity balances the list rows show:
+   * positive supplier balances -> Supplies Payable, positive other balances -> Entity Payable,
+   * negative balances (any entity) -> Receivable. [unlinkedSupplierPayables] is supplier debt that has no
+   * entity row (invoices without a supplier) and is added to Supplies Payable.
+   * Returns (suppliesPayable, entityPayable, receivable); payables - receivable == sum of signed row balances.
+   */
+  internal fun unifiedTileTotals(
+    rows: List<PaymentEntityRecord>,
+    supplierIds: Set<String>,
+    unlinkedSupplierPayables: Double = 0.0,
+  ): Triple<Double, Double, Double> {
+    var sup = unlinkedSupplierPayables
+    var ent = 0.0
+    var rec = 0.0
+    rows.forEach { e ->
+      if (e.isDeleted || e.isExpenseEntity) return@forEach
+      val b = e.currentBalance
+      when {
+        b > 0.01 -> if (e.id in supplierIds || e.isSupplier) sup += b else ent += b
+        b < -0.01 -> rec += abs(b)
+      }
+    }
+    return Triple(sup, ent, rec)
+  }
+
+  /** Port of the supplier-payable section of web `calculateNetCash` (inventory = materials AND purchase lots); returns (sum of per-supplier floored debt, unlinked debt with no supplier row). */
+  private fun webSupplierPayableParts(
     docs: List<SarimLinkEngine.InventoryDoc>,
     payments: List<PaymentTransactionEntity>,
     matIdsWithLots: Set<String> = emptySet(),
-  ): Double {
+  ): Pair<Double, Double> {
     // Per supplier: pending invoices + supplier credit - advances paid. A supplier we have over-paid is an asset, not a
     // negative liability, so each supplier is floored at zero and the advance never cancels another supplier's debt.
     val perSupplier = HashMap<String, Double>()
@@ -342,8 +368,7 @@ object SarimMetricsEngine {
         "PAYMENT_OUT" -> if (key != null) perSupplier[key] = (perSupplier[key] ?: 0.0) - t.supplierCreditAmount
       }
     }
-    val total = unlinked + perSupplier.values.sumOf { it.coerceAtLeast(0.0) }
-    return total
+    return perSupplier.values.sumOf { it.coerceAtLeast(0.0) } to unlinked
   }
 
   fun compute(
@@ -1701,8 +1726,12 @@ object SarimMetricsEngine {
     val liveLots = purchases.filter { !it.isDeleted }
     val matIdsWithLots = liveLots.mapTo(hashSetOf()) { it.materialId }
     val inventoryDocs = SarimLinkEngine.inventoryDocs(liveMaterials, liveLots)
-    val supPay = webSupplierPayables(inventoryDocs, livePayments, matIdsWithLots)
-    val (entPay, entRec) = webEntityPayablesAndReceivables(liveEntities, inventoryDocs, livePayments)
+    // One source of truth with the Unified Records rows / PDF: the tiles are the sum of the very same live
+    // per-entity balances (opening + invoices + payments), so rows always add up to the tiles.
+    val rowBalances = SarimLinkEngine.withLiveEntityBalances(liveEntities, liveMaterials, liveLots, livePayments)
+    val rowSupplierIds = SarimLinkEngine.supplierIdSet(liveEntities, liveMaterials, liveLots, livePayments)
+    val unlinkedSupplierPayables = webSupplierPayableParts(inventoryDocs, livePayments, matIdsWithLots).second
+    val (supPay, entPay, entRec) = unifiedTileTotals(rowBalances, rowSupplierIds, unlinkedSupplierPayables)
     // Web computeUnitPools: available = max(0, produced - consumed) per formula, from factory batches
     // and production rows, instead of a stored per-formula counter.
     val producedUnits = liveBatches.filter { it.unitsProduced > 0.0 && it.formulaId.isNotBlank() }
