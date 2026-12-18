@@ -72,10 +72,11 @@ class SarimZakatPeriodTest {
   }
 
   @Test
-  fun onlyRecordsInsideThePeriodCount() {
+  fun cashIsPeriodOnly_butOutstandingCreditIsAlwaysCountedInFull_andLaterRecordsAreNot() {
     val s = run(sales = listOf(sale("open", inside, 70_000.0, "CREDIT"), sale("old", before, 900_000.0, "CREDIT"), sale("new", after, 800_000.0, "CREDIT")),
       payments = listOf(payment("a", inside, 400_000.0), payment("b", before, 5_000_000.0), payment("c", after, 6_000_000.0)))
-    assertEquals(70_000.0, s.app.directReceivablesTotal, 0.01)
+    // Receivables: everything still owed at the end of the year (70k this year + 900k older), not the 800k dated after it.
+    assertEquals(970_000.0, s.app.directReceivablesTotal, 0.01)
     assertEquals(400_000.0, s.app.paymentsAndExpensesNet, 0.01)
   }
 
@@ -174,10 +175,10 @@ class SarimZakatPeriodTest {
   }
 
   @Test
-  fun onlyThePartOfAnEntityDebtThatAroseInThePeriodCounts() {
+  fun theWholeOutstandingEntityDebtCounts_notOnlyWhatAroseInThePeriod() {
     val s = runFull(entities = listOf(lender),
       payments = listOf(entityPay("a", before, "PAYMENT_IN", 100_000.0), entityPay("b", inside, "PAYMENT_IN", 40_000.0)))
-    assertEquals(40_000.0, s.app.entityPayablesTotal, 0.01)
+    assertEquals(140_000.0, s.app.entityPayablesTotal, 0.01)
   }
 
   private fun appCash(sales: List<SaleTransactionEntity>) =

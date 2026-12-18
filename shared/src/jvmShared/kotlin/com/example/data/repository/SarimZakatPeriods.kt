@@ -292,7 +292,6 @@ object SarimZakatPeriodEngine {
     // Trade stock is zakatable as it is held at the end of the Zakat year, however long ago it was bought.
     val (rawStock, unitStock) = closingStock(end, materials, purchases, factoryBatches, productionEntries, formulas)
 
-    val entityBalances = entityBalancesFromPeriod(start, end, entities, materials, purchases, payments)
 
     // Period cash = the app's own cash figure as of the period's end minus the same figure as of the day it opened,
     // so collections on older credit land in the year they arrived and all periods add up to Cash in Hand.
@@ -308,18 +307,41 @@ object SarimZakatPeriodEngine {
     val closing = cashAsOf(end)
     val opening = cashAsOf(start - 1L)
 
+    // Debts and credits are zakat-relevant for the WHOLE amount outstanding at the end of the year, however old, so
+    // receivables / payables use the full balances (same engine and figures as Unified Records), not just this
+    // period's activity. Cash stays the period figure so successive periods still add up to Cash in Hand.
+    val settlementsToEnd = settlements.filter { !it.isDeleted && it.dateEpoch <= end }
+    val full = SarimMetricsEngine.compute(
+      stores = emptyList(),
+      materials = materials,
+      formulas = formulas,
+      production = emptyList(),
+      sales = salesAsOf(liveSales, end).filter { it.dateEpoch <= end },
+      customers = customers,
+      entities = entities,
+      payments = payments.filter { it.dateEpoch <= end },
+      ledger = emptyList(),
+      settlements = settlementsToEnd,
+      stockTransfers = emptyList(),
+      accounts = emptyList(),
+      factoryBatches = emptyList(),
+      expenses = emptyList(),
+      purchases = purchases.filter { it.dateEpoch <= end },
+    )
+
     val snapshot = base.copy(
       cashInHandBalance = closing.netCash - opening.netCash,
       rawInventoryValue = rawStock,
       formulaUnitsInventoryValue = unitStock,
-      directReceivables = SarimLinkEngine.computeOutstandingCredits(periodSales, emptyList()).salesTabCredits,
-      repReceivables = SarimLinkEngine.computeOutstandingCredits(emptyList(), periodSettlements).calculatorCredits,
-      entityPayables = entityBalances.first,
-      entityReceivables = entityBalances.second,
+      directReceivables = SarimLinkEngine.computeOutstandingCredits(salesAsOf(liveSales, end).filter { it.dateEpoch <= end }, emptyList()).salesTabCredits,
+      repReceivables = SarimLinkEngine.computeOutstandingCredits(emptyList(), settlementsToEnd).calculatorCredits,
+      supplierPayables = full.supplierPayables,
+      entityPayables = full.entityPayables,
+      entityReceivables = full.entityReceivables,
     )
     val summary = SarimZakatEngine.compute(
       snapshot = snapshot,
-      settlements = periodSettlements,
+      settlements = settlementsToEnd,
       config = config.copy(zakatAlreadyPaid = config.zakatAlreadyPaid + paid),
     )
     fun delta(pick: (SarimLinkEngine.CashInHandBreakdown) -> Double) = pick(closing) - pick(opening)
@@ -448,37 +470,6 @@ object SarimZakatPeriodEngine {
       raw += factoryBatches.filter { !it.isDeleted && it.dateEpoch > end }.sumOf { it.materialsCost }
     }
     return raw.coerceAtLeast(0.0) to stock.formulaUnitsInventoryValue.coerceAtLeast(0.0)
-  }
-
-  /**
-   * (payables, receivables) towards payment entities that arose in [start]..[end]. Each entity's balance at the end
-   * is compared with its balance at the start, so settling an older debt does not look like a new one.
-   */
-  private fun entityBalancesFromPeriod(
-    start: Long,
-    end: Long,
-    entities: List<PaymentEntityRecord>,
-    materials: List<RawMaterialEntity>,
-    purchases: List<RawMaterialPurchaseEntity>,
-    payments: List<PaymentTransactionEntity>,
-  ): Pair<Double, Double> {
-    val docs = SarimLinkEngine.inventoryDocs(materials, purchases)
-    val live = payments.filter { !it.isDeleted && it.dateEpoch <= end }
-    var payables = 0.0
-    var receivables = 0.0
-    entities.filter { !it.isDeleted }.forEach { entity ->
-      val rows = live.filter { it.entityId == entity.id }
-      if (rows.isEmpty()) return@forEach
-      fun balance(of: List<PaymentTransactionEntity>): Double {
-        val (owedByUs, owedToUs) = SarimMetricsEngine.webEntityPayablesAndReceivables(listOf(entity), docs, of)
-        return owedByUs - owedToUs
-      }
-      val before = balance(rows.filter { it.dateEpoch < start })
-      val after = balance(rows)
-      payables += (maxOf(after, 0.0) - maxOf(before, 0.0)).coerceAtLeast(0.0)
-      receivables += (maxOf(-after, 0.0) - maxOf(-before, 0.0)).coerceAtLeast(0.0)
-    }
-    return payables to receivables
   }
 
   private fun receivedDate(s: SaleTransactionEntity): Long? =
