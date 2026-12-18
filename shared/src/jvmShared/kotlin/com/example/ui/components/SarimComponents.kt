@@ -514,18 +514,14 @@ fun SarimTextField(
   groupDigits: Boolean = false,
 ) {
   val palette = LocalSarimPalette.current
-  val interaction = remember { MutableInteractionSource() }
-  val focused by interaction.collectIsFocusedAsState()
+  val scheme = MaterialTheme.colorScheme
   val clickable = readOnly && onClickIfReadOnly != null
+  val borderIdle = if (dashedReadOnly) palette.cyan.copy(alpha = 0.45f) else Color.Transparent
+  val mutedStyle = TextStyle(color = palette.textMuted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
   Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
     if (label.isNotBlank()) SarimFieldLabel(label)
-    val borderColor = when {
-      focused -> palette.green
-      dashedReadOnly -> palette.cyan.copy(alpha = 0.45f)
-      else -> palette.border
-    }
-    val isNumeric = keyboardType == KeyboardType.Decimal || keyboardType == KeyboardType.Number || keyboardType == KeyboardType.Phone
-    BasicTextField(
+    // Material 3 OutlinedTextField: label sits above (SarimFieldLabel), tonal fill, accent border on focus.
+    OutlinedTextField(
       value = value,
       onValueChange = { if (it.length <= maxLength) onValueChange(it) },
       modifier = textFieldModifier
@@ -535,64 +531,51 @@ fun SarimTextField(
       enabled = !clickable,
       readOnly = readOnly,
       singleLine = true,
-      interactionSource = interaction,
-      cursorBrush = SolidColor(palette.green),
+      shape = SarimFieldDefaults.Shape,
+      textStyle = TextStyle(
+        fontFeatureSettings = "tnum",
+        fontSize = SarimFieldDefaults.TextSize,
+        fontWeight = FontWeight.SemiBold,
+      ),
+      placeholder = if (placeholder.isNotBlank()) {
+        { Text(placeholder, fontSize = SarimFieldDefaults.TextSize, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+      } else null,
+      leadingIcon = leadingIcon?.let { icon ->
+        { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)) }
+      },
+      prefix = prefixText?.let { t -> { Text("$t ", style = mutedStyle) } },
+      suffix = suffixText?.let { t -> { Text(" $t", style = mutedStyle) } },
+      trailingIcon = trailingContent,
       visualTransformation = when {
         isPassword && !passwordVisible -> PasswordVisualTransformation()
         groupDigits -> SouthAsianDigitsTransformation
         else -> VisualTransformation.None
       },
       keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-      keyboardActions = KeyboardActions.Default,
-      textStyle = TextStyle(
-        fontFamily = if (isNumeric) PlusJakartaFontFamily else PlusJakartaFontFamily,
-        fontFeatureSettings = "tnum",
-        fontSize = SarimFieldDefaults.TextSize,
-        fontWeight = FontWeight.SemiBold,
-        color = palette.textPrimary,
+      colors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = palette.textPrimary,
+        unfocusedTextColor = palette.textPrimary,
+        disabledTextColor = palette.textPrimary,
+        focusedContainerColor = scheme.surfaceContainerHighest,
+        unfocusedContainerColor = scheme.surfaceContainerHigh,
+        disabledContainerColor = scheme.surfaceContainerHigh,
+        cursorColor = palette.green,
+        focusedBorderColor = palette.green,
+        unfocusedBorderColor = borderIdle,
+        disabledBorderColor = borderIdle,
+        focusedPlaceholderColor = palette.textMuted,
+        unfocusedPlaceholderColor = palette.textMuted,
+        disabledPlaceholderColor = palette.textMuted,
+        focusedLeadingIconColor = palette.textMuted,
+        unfocusedLeadingIconColor = palette.textMuted,
+        disabledLeadingIconColor = palette.textMuted,
+        focusedPrefixColor = palette.textMuted,
+        unfocusedPrefixColor = palette.textMuted,
+        disabledPrefixColor = palette.textMuted,
+        focusedSuffixColor = palette.textMuted,
+        unfocusedSuffixColor = palette.textMuted,
+        disabledSuffixColor = palette.textMuted,
       ),
-      decorationBox = { inner ->
-        val scheme = MaterialTheme.colorScheme
-        val border = when {
-          focused -> BorderStroke(1.5.dp, palette.green)
-          dashedReadOnly -> BorderStroke(1.dp, palette.cyan.copy(alpha = 0.45f))
-          else -> null
-        }
-        Surface(
-          shape = SarimFieldDefaults.Shape,
-          color = if (focused) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh,
-          border = border,
-        ) {
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .defaultMinSize(minHeight = SarimFieldDefaults.MinHeight)
-              .padding(
-                start = SarimFieldDefaults.HorizontalPadding,
-                end = if (trailingContent != null) SarimFieldDefaults.TrailingPadding else SarimFieldDefaults.HorizontalPadding,
-              ),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            if (leadingIcon != null) {
-              Icon(leadingIcon, contentDescription = null, tint = palette.textMuted, modifier = Modifier.size(18.dp))
-              Spacer(Modifier.width(8.dp))
-            }
-            if (prefixText != null) {
-              Text("$prefixText ", color = palette.textMuted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            }
-            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-              if (value.isEmpty() && placeholder.isNotBlank()) {
-                Text(placeholder, color = palette.textMuted, fontSize = SarimFieldDefaults.TextSize, maxLines = 1, overflow = TextOverflow.Ellipsis)
-              }
-              inner()
-            }
-            if (suffixText != null) {
-              Text(" $suffixText", color = palette.textMuted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            }
-            trailingContent?.invoke()
-          }
-        }
-      },
     )
   }
 }
