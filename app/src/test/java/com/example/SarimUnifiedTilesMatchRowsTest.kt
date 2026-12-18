@@ -2,10 +2,20 @@ package com.example
 
 import com.example.data.local.PaymentEntityRecord
 import com.example.viewmodel.SarimMetricsEngine
+import com.example.data.remote.InMemoryKvStorePersistence
+import com.example.data.remote.UuidSyncRegistry
+import com.example.data.local.SafeSqliteCacheReader
+import com.example.data.repository.SarimRepository
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** Unified Records tiles must be the exact sum of the balances shown in the rows (opening balances included). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class SarimUnifiedTilesMatchRowsTest {
   private fun ent(id: String, bal: Double, sup: Boolean = false) =
     PaymentEntityRecord(id = id, name = id.uppercase(), currentBalance = bal, isSupplier = sup)
@@ -31,5 +41,18 @@ class SarimUnifiedTilesMatchRowsTest {
     val rows = listOf(ent("a", 100.0), ent("b", 50.0).copy(isDeleted = true), ent("c", 70.0).copy(isExpenseEntity = true))
     val (sup, ent, rec) = SarimMetricsEngine.unifiedTileTotals(rows, emptySet())
     assertEquals(0.0, sup, 0.001); assertEquals(100.0, ent, 0.001); assertEquals(0.0, rec, 0.001)
+  }
+
+  @Test
+  fun editingOpeningBalance_storesTheLiveBalanceEvenWhenStoredOneWasStale() = runBlocking {
+    val dao = InMemorySarimDao()
+    val repo = SarimRepository(dao, SafeSqliteCacheReader(dao), UuidSyncRegistry(InMemoryKvStorePersistence()))
+    val e = repo.savePaymentEntity(null, "Asghar Ali", "", "", "", "CREDIT", 1_000_000.0, "")
+    // Simulate drift: the stored balance no longer matches opening + transactions.
+    dao.upsertPaymentEntity(dao.getAllPaymentEntities().first { it.id == e.id }.copy(currentBalance = 123.0))
+    val edited = repo.savePaymentEntity(e.id, "Asghar Ali", "", "", "", "CREDIT", 1_600_000.0, "")
+    assertEquals(1_600_000.0, edited.currentBalance, 0.01)
+    val flipped = repo.savePaymentEntity(e.id, "Asghar Ali", "", "", "", "DEBIT", 50_000.0, "")
+    assertEquals(-50_000.0, flipped.currentBalance, 0.01)
   }
 }

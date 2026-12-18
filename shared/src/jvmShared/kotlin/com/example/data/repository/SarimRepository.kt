@@ -3238,7 +3238,19 @@ class SarimRepository(
     val nextType = if (openingTypeChanged) {
       if (normalizedOpeningType == "DEBIT") "payor" else "payee"
     } else existing.type
-    val nextCurrentBalance = if (openingChanged) existing.currentBalance + delta else existing.currentBalance
+    // The stored balance drifts (it is only ever nudged by deltas), so on an opening-balance edit re-derive it from
+    // opening + supplier invoices + payments, exactly like every screen/tile does. Falls back to the delta only
+    // if the entity cannot be found in the live computation.
+    val nextCurrentBalance = if (openingChanged) {
+      val candidate = existing.copy(openingType = normalizedOpeningType, openingAmount = openingAmount)
+      val allEntities = dao.getAllPaymentEntities().map { if (it.id == existing.id) candidate else it }
+      SarimLinkEngine.withLiveEntityBalances(
+        allEntities,
+        dao.getAllRawMaterials(),
+        dao.getAllPurchases(),
+        dao.getAllPaymentTransactions(),
+      ).firstOrNull { it.id == existing.id }?.currentBalance ?: (existing.currentBalance + delta)
+    } else existing.currentBalance
 
     val rec = existing.copy(
       name = if (nameChanged) cleanName else existing.name,
