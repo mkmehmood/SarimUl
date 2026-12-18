@@ -101,42 +101,6 @@ private fun toneStyle(tone: DialogTone, palette: SarimPalette): DlgTone {
   }
 }
 
-/**
- * Card outline of the web `.dlg-card`: a 26dp rounded rectangle with a rounded notch cut out of the
- * top-right corner, where the tone chip sits.
- */
-private class NotchedCardShape(
-  private val cornerRadius: Dp,
-  private val notchWidth: Dp,
-  private val notchHeight: Dp,
-  private val notchRadius: Dp,
-) : Shape {
-  override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-    val r = with(density) { cornerRadius.toPx() }
-    val nw = with(density) { notchWidth.toPx() }.coerceAtMost(size.width - 2 * r)
-    val nh = with(density) { notchHeight.toPx() }
-    val nr = with(density) { notchRadius.toPx() }.coerceAtMost(minOf(nw, nh))
-    val w = size.width
-    val h = size.height
-    val x0 = w - nw
-    val path = Path().apply {
-      moveTo(r, 0f)
-      lineTo(x0, 0f)
-      lineTo(x0, nh - nr)
-      arcTo(Rect(x0, nh - 2 * nr, x0 + 2 * nr, nh), 180f, -90f, false)
-      lineTo(w, nh)
-      lineTo(w, h - r)
-      arcTo(Rect(w - 2 * r, h - 2 * r, w, h), 0f, 90f, false)
-      lineTo(r, h)
-      arcTo(Rect(0f, h - 2 * r, 2 * r, h), 90f, 90f, false)
-      lineTo(0f, r)
-      arcTo(Rect(0f, 0f, 2 * r, 2 * r), 180f, 90f, false)
-      close()
-    }
-    return Outline.Generic(path)
-  }
-}
-
 private fun toneIcon(tone: DialogTone, title: String, confirmLabel: String): ImageVector = when (tone) {
   DialogTone.PERMANENT ->
     if (DialogMessageParser.deleteRe.containsMatchIn("$title $confirmLabel")) SolarIcons.Delete else SolarIcons.Warning
