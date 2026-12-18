@@ -263,7 +263,7 @@ fun HistoryStatusBadge(
 
 enum class SheetButtonKind { PRIMARY, SECONDARY, DANGER }
 
-/** Expressive 48dp pill sheet button with spring press feedback. */
+/** 48dp pill sheet button built on stock Material 3 [Button] / [FilledTonalButton]. */
 @Composable
 fun HistorySheetButton(
   text: String,
@@ -273,44 +273,33 @@ fun HistorySheetButton(
   icon: ImageVector? = null,
   testTag: String? = null,
 ) {
-  val palette = LocalSarimPalette.current
   val scheme = MaterialTheme.colorScheme
-  val source = remember { MutableInteractionSource() }
-  val (scale, corner) = rememberExpressivePress(source, restCorner = 24.dp, pressedCorner = 14.dp)
-  val shape = RoundedCornerShape(corner)
-  val surface: Modifier = when (kind) {
-    SheetButtonKind.PRIMARY -> Modifier.background(scheme.primary, shape)
-    SheetButtonKind.DANGER -> Modifier.background(scheme.error, shape)
-    SheetButtonKind.SECONDARY -> Modifier.background(scheme.secondaryContainer, shape)
-  }
-  val fg = when (kind) {
-    SheetButtonKind.SECONDARY -> scheme.onSecondaryContainer
-    SheetButtonKind.PRIMARY -> scheme.onPrimary
-    SheetButtonKind.DANGER -> scheme.onError
-  }
+  val shape = RoundedCornerShape(24.dp)
   val tag = testTag ?: when (kind) {
     SheetButtonKind.PRIMARY -> "primary_button"
     SheetButtonKind.DANGER -> "danger_button"
     SheetButtonKind.SECONDARY -> "secondary_button"
   }
-  Box(
-    modifier = modifier
-      .height(48.dp)
-      .graphicsLayer { scaleX = scale; scaleY = scale }
-      .clip(shape)
-      .then(surface)
-      .testTag(tag)
-      .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick),
-    contentAlignment = Alignment.Center,
-  ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 10.dp),
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      if (icon != null) Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
-      Text(text, color = fg, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+  val buttonModifier = modifier.height(48.dp).testTag(tag)
+  val padding = PaddingValues(horizontal = 10.dp)
+  val label: @Composable RowScope.() -> Unit = {
+    if (icon != null) {
+      Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+      Spacer(Modifier.width(6.dp))
     }
+    Text(text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+  }
+  when (kind) {
+    SheetButtonKind.PRIMARY -> Button(onClick = onClick, modifier = buttonModifier, shape = shape, contentPadding = padding, content = label)
+    SheetButtonKind.DANGER -> Button(
+      onClick = onClick,
+      modifier = buttonModifier,
+      shape = shape,
+      colors = ButtonDefaults.buttonColors(containerColor = scheme.error, contentColor = scheme.onError),
+      contentPadding = padding,
+      content = label,
+    )
+    SheetButtonKind.SECONDARY -> FilledTonalButton(onClick = onClick, modifier = buttonModifier, shape = shape, contentPadding = padding, content = label)
   }
 }
 
