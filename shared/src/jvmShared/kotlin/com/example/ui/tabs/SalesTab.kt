@@ -1014,12 +1014,6 @@ fun SalesTab(
                 }
               },
             )
-            SarimTonalIconButton(
-              icon = SolarIcons.PersonAdd,
-              contentDescription = "Add customer",
-              accent = palette.green,
-              onClick = { viewModel.openStandalone(StandaloneScreen.CustomerEdit(null)) },
-            )
           },
         )
         SarimTextField(

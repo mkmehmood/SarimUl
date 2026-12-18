@@ -138,14 +138,6 @@ fun SarimNavigationDrawerContent(
 
         Spacer(Modifier.height(6.dp))
         DrawerGroupHeader("RECORDS")
-        val addEntitySelected = state.activeStandalone is StandaloneScreen.AddEntity
-        DrawerItemRow(
-          label = "Add Entity",
-          icon = SolarIcons.PersonAdd,
-          selected = addEntitySelected,
-          testTag = "drawer_add_entity",
-          onClick = { onOpenStandalone(StandaloneScreen.AddEntity()) },
-        )
         val addRawSelected = state.activeStandalone is StandaloneScreen.AddRawMaterial
         DrawerItemRow(
           label = "Add Raw Materials",
