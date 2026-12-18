@@ -339,7 +339,7 @@ fun PaymentsTab(
           )
           if (editingTxId == null) {
             SarimTonalIconButton(
-              icon = SolarIcons.AddBusiness,
+              icon = SolarIcons.PersonAdd,
               contentDescription = "Add entity",
               accent = palette.green,
               testTag = "payments_add_entity_btn",
@@ -940,13 +940,6 @@ fun PaymentsTab(
                   }
                   com.example.ui.components.shareReportChoices(viewModel, spec)
                 },
-              )
-              SarimTonalIconButton(
-                icon = SolarIcons.AddBusiness,
-                contentDescription = "Add entity",
-                accent = palette.green,
-                testTag = "unified_add_entity_btn",
-                onClick = { viewModel.openStandalone(StandaloneScreen.AddEntity(null)) },
               )
             },
           )

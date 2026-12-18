@@ -88,7 +88,7 @@ fun AddEntityScreen(
     SarimCard {
       SarimSectionHeader(
         title = "Identity",
-        icon = SolarIcons.AccountBalance,
+        icon = SolarIcons.PersonAdd,
         accent = palette.green,
         uppercase = true,
       )
@@ -266,7 +266,7 @@ fun AddEntityScreen(
       }
       SarimPrimaryButton(
         text = if (editingEntity == null) "Save Entity" else "Update Entity",
-        icon = if (editingEntity == null) SolarIcons.AddBusiness else SolarIcons.Save,
+        icon = if (editingEntity == null) SolarIcons.PersonAdd else SolarIcons.Save,
         modifier = Modifier.weight(1f),
         testTag = "save_entity_btn",
         onClick = {

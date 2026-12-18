@@ -141,7 +141,7 @@ fun SarimNavigationDrawerContent(
         val addEntitySelected = state.activeStandalone is StandaloneScreen.AddEntity
         DrawerItemRow(
           label = "Add Entity",
-          icon = SolarIcons.AccountBalance,
+          icon = SolarIcons.PersonAdd,
           selected = addEntitySelected,
           testTag = "drawer_add_entity",
           onClick = { onOpenStandalone(StandaloneScreen.AddEntity()) },
