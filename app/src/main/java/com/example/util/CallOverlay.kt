@@ -23,12 +23,12 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
-import androidx.lifecycle.ViewTreeLifecycleOwner
-import androidx.lifecycle.ViewTreeViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
-import androidx.savedstate.ViewTreeSavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.example.data.model.AppThemeMode
 import com.example.data.remote.SarimPush
 import com.example.ui.components.CallerSummaryCardView
@@ -77,9 +77,9 @@ object CallOverlay {
         val maxHeightDp = (app.resources.displayMetrics.run { heightPixels / density } * 0.62f).toInt()
         val o = OverlayOwner().also { it.start() }
         val cv = ComposeView(app).apply {
-          ViewTreeLifecycleOwner.set(this, o)
-          ViewTreeSavedStateRegistryOwner.set(this, o)
-          ViewTreeViewModelStoreOwner.set(this, o)
+          setViewTreeLifecycleOwner(o)
+          setViewTreeSavedStateRegistryOwner(o)
+          setViewTreeViewModelStoreOwner(o)
           setContent {
             SarimTheme(themeMode = AppThemeMode.AUTO, photoRenderer = CoilPhotoRenderer) {
               Column(

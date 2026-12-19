@@ -7,10 +7,10 @@ import com.example.util.CallerLookup
 import com.example.util.PhoneNumbers
 import com.example.util.SarimFormat
 import com.example.util.toInternationalDigits
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 class PhoneNumbersTest {
   @Test fun legacySingleNumberIsUnchanged() {
