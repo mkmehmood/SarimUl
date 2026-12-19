@@ -9,7 +9,6 @@ import android.view.Gravity
 import android.view.WindowManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -33,14 +32,12 @@ import com.example.data.model.AppThemeMode
 import com.example.data.remote.SarimPush
 import com.example.ui.components.CallerSummaryCardView
 import com.example.ui.components.CoilPhotoRenderer
-import com.example.ui.components.SarimPrimaryButton
-import com.example.ui.components.SarimSecondaryButton
 import com.example.ui.theme.SarimTheme
 
 /**
  * Caller summary popup drawn as a system overlay (TYPE_APPLICATION_OVERLAY) at the top of the screen, so it sits above
  * the dialer / in-call screen and every other app, for incoming and outgoing calls. It stays until the call ends
- * (see [IncomingCallReceiver]) or the user taps Dismiss. Touches outside the card go through to the app underneath.
+ * (see [IncomingCallReceiver]) or the user taps the arrow to open the account. Touches outside the card go through to the app underneath.
  * Needs "Display over other apps". Android never draws overlays above the lock screen.
  */
 object CallOverlay {
@@ -90,18 +87,15 @@ object CallOverlay {
                   modifier = Modifier.heightIn(max = maxHeightDp.dp).verticalScroll(rememberScrollState()),
                   verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                  summaries.forEach { CallerSummaryCardView(it) }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                  SarimPrimaryButton(
-                    text = "Open account",
-                    onClick = {
-                      dismiss()
-                      runCatching { app.startActivity(SarimPush.activityTapIntent(app, summaries.first().target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    },
-                    modifier = Modifier.weight(1f),
-                  )
-                  SarimSecondaryButton(text = "Dismiss", onClick = { dismiss() }, modifier = Modifier.weight(1f))
+                  summaries.forEach { summary ->
+                    CallerSummaryCardView(
+                      summary,
+                      onOpen = {
+                        dismiss()
+                        runCatching { app.startActivity(SarimPush.activityTapIntent(app, summary.target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                      },
+                    )
+                  }
                 }
               }
             }

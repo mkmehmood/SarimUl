@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -68,6 +69,8 @@ fun LedgerSummaryCard(
   /** Tap on the phone number (dial) / long-press (WhatsApp); null leaves the contact line as plain text. */
   onContactClick: (() -> Unit)? = null,
   onContactLongClick: (() -> Unit)? = null,
+  /** Shows an outward (north-east) arrow in the bottom-right corner, opposite the name, that opens the account. */
+  onOpen: (() -> Unit)? = null,
   menuItems: (@Composable (close: () -> Unit) -> Unit)? = null,
   extraContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
@@ -248,7 +251,26 @@ fun LedgerSummaryCard(
       if (extraContent != null) {
         Column(modifier = Modifier.fillMaxWidth().padding(start = 66.dp, end = 18.dp, top = 8.dp), content = extraContent)
       }
-      Spacer(Modifier.height(10.dp))
+      Spacer(Modifier.height(if (onOpen != null) 14.dp else 10.dp))
+    }
+    if (onOpen != null) {
+      Box(
+        modifier = Modifier
+          .align(Alignment.BottomEnd)
+          .padding(end = 10.dp, bottom = 8.dp)
+          .size(36.dp)
+          .clip(RoundedCornerShape(12.dp))
+          .background(tone.copy(alpha = 0.14f))
+          .clickable(onClickLabel = "Open account", onClick = onOpen),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          imageVector = SolarIcons.ArrowForward,
+          contentDescription = "Open account",
+          tint = tone,
+          modifier = Modifier.size(20.dp).rotate(-45f),
+        )
+      }
     }
   }
 }
