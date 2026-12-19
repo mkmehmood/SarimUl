@@ -408,6 +408,7 @@ class SarimSyncAndAccountsUnitTest {
     val expectedGated = setOf(
       "production", "sales", "rep", "clients", "customers", "calculator",
       "inventory", "factory", "entities", "transactions", "expenses", "returns",
+      "vendor_distributions",
     )
     assertEquals(expectedGated, SarimWebSchema.GATED_COLLECTIONS)
     assertFalse(SarimWebSchema.isGatedCollection(SarimWebSchema.COL_PHOTOS))

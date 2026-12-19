@@ -375,8 +375,8 @@ abstract class CloudBackendContractSuite {
     assertEquals(1, diag.collectionCounts[SarimWebSchema.COL_SALES])
     assertTrue(diag.configDocs["settings/config"]?.exists == true)
     assertFalse(diag.configDocs["formulas/config"]?.exists == true)
-    // 14 collections checked (12 record + deletions + photos; min 1 read each for empty cols) + 7 config docs = 1*1 + 306 + 1*1 + 11*1 + 7 = 326
-    assertEquals(326, totalReads)
+    // 15 collections checked (13 record + deletions + photos; min 1 read each for empty cols) + 7 config docs = 1*1 + 306 + 1*1 + 12*1 + 7 = 327
+    assertEquals(327, totalReads)
   }
 
   @Test
