@@ -50,6 +50,13 @@ object PhoneNumbers {
     return split(stored).any { canonical(it) == inc }
   }
 
+  /** The saved number in [stored] that [incoming] matches (as typed in the record), or "" when none does. */
+  fun matching(stored: String?, incoming: String?): String {
+    val inc = canonical(incoming)
+    if (inc.length < 7) return ""
+    return split(stored).firstOrNull { canonical(it) == inc }.orEmpty()
+  }
+
   /** Every number must be individually valid ([SarimFormat.isValidPhone]); an empty list is valid. */
   fun allValid(raw: String?): Boolean = split(raw).all { SarimFormat.isValidPhone(it) }
 }
