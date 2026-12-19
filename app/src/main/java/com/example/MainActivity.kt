@@ -225,16 +225,46 @@ class MainActivity : ComponentActivity() {
       // Caller summary popup: ask once (after sign-in, admins only) for the permissions that let us see who is calling
       // and for "Display over other apps" so the card can pop up over the call screen.
       // Last step: let the app run in the background so the popup also works when the app is closed.
-      fun askBatteryExemption() {
-        val pm = context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
-        if (pm != null && !pm.isIgnoringBatteryOptimizations(context.packageName)) {
-          runCatching {
-            com.example.util.AppLockGuard.suppressFor()
-            context.startActivity(
-              Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:${context.packageName}")),
+      val batteryGuide = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+      fun askBatteryExemption() { batteryGuide.value = true }
+      if (batteryGuide.value) {
+        androidx.compose.material3.AlertDialog(
+          onDismissRequest = { batteryGuide.value = false },
+          title = { androidx.compose.material3.Text("Keep the call popup working") },
+          text = {
+            androidx.compose.material3.Text(
+              "So the caller summary appears even when Sarim is closed, set this app to \"No restrictions\" " +
+                "(Battery) and turn on \"Auto-start\" if your phone has it (Xiaomi, Oppo, Vivo, Huawei, Samsung).\n\n" +
+                "Tap \"Allow\" for the quick battery prompt, or \"App settings\" to open this app's settings and choose " +
+                "Battery > No restrictions / Unrestricted.",
             )
-          }
-        }
+          },
+          confirmButton = {
+            androidx.compose.material3.TextButton(onClick = {
+              batteryGuide.value = false
+              val pm = context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+              if (pm != null && !pm.isIgnoringBatteryOptimizations(context.packageName)) {
+                runCatching {
+                  com.example.util.AppLockGuard.suppressFor()
+                  context.startActivity(
+                    Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:${context.packageName}")),
+                  )
+                }
+              }
+            }) { androidx.compose.material3.Text("Allow") }
+          },
+          dismissButton = {
+            androidx.compose.material3.TextButton(onClick = {
+              batteryGuide.value = false
+              runCatching {
+                com.example.util.AppLockGuard.suppressFor()
+                context.startActivity(
+                  Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}")),
+                )
+              }
+            }) { androidx.compose.material3.Text("App settings") }
+          },
+        )
       }
       // Call-screening role ("Caller ID & spam app"): Android then tells the app about every call as it rings, even when closed.
       val screeningRole = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -278,8 +308,8 @@ class MainActivity : ComponentActivity() {
       LaunchedEffect(state.isAuthenticated, state.isAdmin, state.showSplash) {
         if (state.isAuthenticated && state.isAdmin && !state.showSplash) {
           val prefs = context.getSharedPreferences("sarim_share", android.content.Context.MODE_PRIVATE)
-          if (!prefs.getBoolean("callSummaryPermissionAsked5", false)) {
-            prefs.edit().putBoolean("callSummaryPermissionAsked5", true).apply()
+          if (!prefs.getBoolean("callSummaryPermissionAsked6", false)) {
+            prefs.edit().putBoolean("callSummaryPermissionAsked6", true).apply()
             if (com.example.util.IncomingCallReceiver.hasPermissions(context)) askOverlayPermission()
             else callPermissions.launch(com.example.util.IncomingCallReceiver.PERMISSIONS)
           }
