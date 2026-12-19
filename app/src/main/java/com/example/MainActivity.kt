@@ -305,13 +305,29 @@ class MainActivity : ComponentActivity() {
       val callPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         askOverlayPermission()
       }
+      fun startCallSetup() {
+        if (com.example.util.IncomingCallReceiver.hasPermissions(context)) askOverlayPermission()
+        else callPermissions.launch(com.example.util.IncomingCallReceiver.PERMISSIONS)
+      }
+      // Manual entry point (Settings > Call popup setup) so the setup can always be re-run.
+      androidx.compose.runtime.DisposableEffect(Unit) {
+        com.example.ui.components.SarimPlatformUiHooks.callPopupSetup = { startCallSetup() }
+        onDispose { com.example.ui.components.SarimPlatformUiHooks.callPopupSetup = null }
+      }
       LaunchedEffect(state.isAuthenticated, state.isAdmin, state.showSplash) {
         if (state.isAuthenticated && state.isAdmin && !state.showSplash) {
+          // Ask again on each app start until everything is granted (max 4 times), instead of once ever,
+          // so an update or reinstall that reset the permissions does not leave the popup silently dead.
           val prefs = context.getSharedPreferences("sarim_share", android.content.Context.MODE_PRIVATE)
-          if (!prefs.getBoolean("callSummaryPermissionAsked7", false)) {
+          val asked = prefs.getInt("callSummarySetupAsks", 0)
+          val missing = !com.example.util.IncomingCallReceiver.hasPermissions(context) ||
+            !android.provider.Settings.canDrawOverlays(context)
+          if (missing && asked < 4) {
+            prefs.edit().putInt("callSummarySetupAsks", asked + 1).apply()
+            startCallSetup()
+          } else if (!prefs.getBoolean("callSummaryPermissionAsked7", false)) {
             prefs.edit().putBoolean("callSummaryPermissionAsked7", true).apply()
-            if (com.example.util.IncomingCallReceiver.hasPermissions(context)) askOverlayPermission()
-            else callPermissions.launch(com.example.util.IncomingCallReceiver.PERMISSIONS)
+            startCallSetup()
           }
         }
       }

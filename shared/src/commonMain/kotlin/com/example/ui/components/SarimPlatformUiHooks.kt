@@ -67,6 +67,9 @@ object SarimPlatformUiHooks {
   /** Where the splash keeps the quotes it saved for later starts. */
   var splashQuoteStore: com.example.util.SplashQuoteStore = com.example.util.InMemorySplashQuoteStore()
 
+  /** Android: re-runs the caller-summary permission/battery setup. Null elsewhere. */
+  var callPopupSetup: (() -> Unit)? = null
+
   /** Optional brand logo artwork rendered inside the shared [com.example.ui.shell.AuthScreen]. */
   var brandLogo: (@Composable (Modifier) -> Unit)? = null
 

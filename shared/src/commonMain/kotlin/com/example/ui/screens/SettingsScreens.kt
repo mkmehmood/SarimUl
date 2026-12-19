@@ -93,6 +93,11 @@ fun SettingsScreen(
       SettingsRow(state.prefs.themeMode.label, SolarIcons.Palette, palette.amber) { viewModel.cycleTheme() }
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
       SettingsRow("SOUND & HAPTICS", SolarIcons.Vibration, palette.cyan) { viewModel.openStandalone(StandaloneScreen.SoundHaptics) }
+      val callSetup = com.example.ui.components.SarimPlatformUiHooks.callPopupSetup
+      if (callSetup != null && state.isAdmin) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        SettingsRow("CALL POPUP SETUP", SolarIcons.ContactPhone, palette.green, testTag = "settings_call_popup_setup") { callSetup() }
+      }
     }
 
     SarimFieldLabel("App Update")
