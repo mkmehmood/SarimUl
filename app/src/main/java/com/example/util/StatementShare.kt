@@ -33,12 +33,9 @@ object StatementShare {
     measurer: DocTextMeasurer? = null,
   ): PdfDocumentLayout {
     val fonts = AndroidDocCommandRenderer.loadFonts(context, loadBundledFonts = true)
-    val ratio = logoAspectRatio ?: runCatching {
-      val id = context.resources.getIdentifier("brand_logo", "drawable", context.packageName)
-      if (id != 0) BitmapFactory.decodeResource(context.resources, id)?.let { bmp ->
-        (bmp.height.toFloat() / bmp.width.toFloat()).also { bmp.recycle() }
-      } else null
-    }.getOrNull()
+    val ratio = logoAspectRatio ?: AndroidDocCommandRenderer.loadBrandLogoBitmap(context)?.let { bmp ->
+      (bmp.height.toFloat() / bmp.width.toFloat()).also { bmp.recycle() }
+    }
     val input = InvoiceRenderInput(
       fileBaseName = fileBaseName,
       name = name,
@@ -78,10 +75,7 @@ object StatementShare {
   ): Result<File> = runCatching {
     val s = InvoiceLayoutSpec.SCALE
     val fonts = AndroidDocCommandRenderer.loadFonts(context, loadBundledFonts = true)
-    val logo = runCatching {
-      val id = context.resources.getIdentifier("brand_logo", "drawable", context.packageName)
-      if (id != 0) BitmapFactory.decodeResource(context.resources, id) else null
-    }.getOrNull()
+    val logo = AndroidDocCommandRenderer.loadBrandLogoBitmap(context)
     val logoRatio = logo?.takeIf { it.width > 0 }?.let { it.height.toFloat() / it.width.toFloat() }
     val plan = buildInvoicePlan(
       context = context,

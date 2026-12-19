@@ -3,8 +3,8 @@ package com.example
 import com.example.data.local.JsonCodecs
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.repository.SarimLinkEngine
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.Test
 
 /**
  * Running balance must behave like a paper ledger: every row's balance equals the previous

@@ -2,8 +2,8 @@ package com.example
 
 import com.example.data.local.ProductionEntryEntity
 import com.example.util.CostIndex
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.Test
 
 /** Cost per kg rules: same-day production cost first, else the costed store average. */
 class SarimCostIndexTest {

@@ -7,6 +7,8 @@ on:
       - master
   push:
     branches:
+      - main
+      - master
       - "kmp-**"
   workflow_dispatch:
 
@@ -174,7 +176,7 @@ jobs:
   ios:
     name: Compile iOS Shared Framework (macOS)
     runs-on: macos-latest
-    if: github.event_name == 'workflow_dispatch' || contains(github.ref_name, 'kmp-')
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.ref_name == 'main' || github.ref_name == 'master' || contains(github.ref_name, 'kmp-')
 
     steps:
       - name: Checkout repository

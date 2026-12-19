@@ -1,61 +1,131 @@
 package com.example
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeUIViewController
+import com.example.data.local.IosDatabase
+import com.example.data.local.IosPrefs
+import com.example.data.remote.IosAuthSessionStore
+import com.example.data.remote.SarimFirebaseRestConfig
+import com.example.data.remote.SarimFirestoreRestClient
+import com.example.ui.components.FailedOpsDialog
+import com.example.ui.components.FullScreenPhotoViewer
+import com.example.ui.components.GlassAlertDialog
+import com.example.ui.components.InvoiceShareHost
+import com.example.ui.components.PasswordResetDialog
+import com.example.ui.components.installIosPlatformUiHooks
 import com.example.ui.shell.AppShell
+import com.example.ui.shell.AuthScreen
+import com.example.ui.shell.SplashScreen
 import com.example.ui.theme.SarimTheme
+import com.example.viewmodel.SarimDependencies
 import com.example.viewmodel.SarimViewModel
 import platform.UIKit.UIViewController
 
 /**
  * UIKit entry point for `iosApp/ContentView.swift`.
- * Pass a configured [SarimViewModel] wired with [com.example.data.local.IosDatabase],
- * `IosCryptoRegistry.bridge`, `IosHttpRegistry.bridge`, and a Firebase iOS `CloudBackend` adapter.
+ * Wires [IosDatabase], [IosPrefs], [SarimFirestoreRestClient] (shared Ktor Firestore client in commonMain),
+ * [IosSarimPlatform], [installIosPlatformUiHooks], and [SarimViewModel] to launch the full app shell.
  */
 fun MainViewController(
-  viewModel: SarimViewModel? = null,
-  onLogout: () -> Unit = {},
-): UIViewController = ComposeUIViewController {
-  if (viewModel != null) {
+  firebaseApiKey: String = "",
+  firebaseProjectId: String = "",
+): UIViewController {
+  val platform = IosSarimPlatform()
+  installIosPlatformUiHooks(platform)
+  val db = IosDatabase.getInstance()
+  val prefs = IosPrefs()
+  val cloud = SarimFirestoreRestClient(
+    config = SarimFirebaseRestConfig(
+      apiKey = firebaseApiKey.trim(),
+      projectId = firebaseProjectId.trim(),
+    ),
+    sessionStore = IosAuthSessionStore(),
+    onNetworkObserved = { online -> platform.updateNetworkReachable(online) },
+  )
+  val deps = SarimDependencies(
+    dao = db.sarimDao(),
+    prefs = prefs,
+    cloud = cloud,
+    platform = platform,
+  )
+  val viewModel = SarimViewModel(deps)
+
+  return ComposeUIViewController {
     val state by viewModel.uiState.collectAsState()
-    SarimTheme(themeMode = state.themeMode) {
-      AppShell(
-        state = state,
-        viewModel = viewModel,
-        onLogout = onLogout,
-      )
+    val authUser by cloud.authStateFlow.collectAsState()
+
+    LaunchedEffect(cloud) {
+      platform.ensureNotificationChannels()
+      viewModel.registerSignOutHandler { cloud.signOut() }
     }
-  } else {
-    SarimTheme {
-      Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(
-          modifier = Modifier.fillMaxSize().padding(32.dp),
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.Center,
-        ) {
-          Text(
-            text = "Gull & Zubair",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
+    LaunchedEffect(authUser?.uid) {
+      viewModel.onFirebaseAuthChanged(authUser)
+    }
+
+    SarimTheme(themeMode = state.prefs.themeMode) {
+      Box(modifier = Modifier.fillMaxSize()) {
+        when {
+          state.showSplash || (state.isLockedByFingerprint && state.isAuthenticated) -> {
+            SplashScreen(
+              onFinished = { viewModel.dismissSplash() },
+              locked = if (state.showSplash) viewModel.coldStartLockActive() else state.isLockedByFingerprint,
+              onUnlocked = {
+                if (state.showSplash) viewModel.dismissSplash(alreadyUnlocked = true) else viewModel.unlockFingerprint()
+              },
+            )
+          }
+          !state.isAuthenticated -> {
+            AuthScreen(
+              savedEmail = state.prefs.savedEmail,
+              cloud = cloud,
+              authErrorMessage = state.authErrorMessage,
+              onClearAuthError = { viewModel.clearAuthError() },
+              onAuthSuccess = { user -> viewModel.onFirebaseAuthChanged(user) },
+            )
+          }
+          else -> {
+            key(authUser?.uid ?: "offline") {
+              AppShell(
+                state = state,
+                viewModel = viewModel,
+                onLogout = {
+                  viewModel.logout(onPerformFirebaseSignOut = { cloud.signOut() })
+                },
+                showDesktopHeaderActions = false,
+              )
+            }
+          }
+        }
+
+        InvoiceShareHost(state = state, viewModel = viewModel)
+
+        state.passwordReset?.let { reset ->
+          PasswordResetDialog(
+            state = reset,
+            onSubmit = { pw, confirm -> viewModel.submitPasswordReset(pw, confirm) },
+            onDismiss = { viewModel.dismissPasswordReset() },
           )
-          Text(
-            text = "Wire the iOS CloudBackend (Firebase SPM) and IosDatabase builder in iosApp to launch the shared app shell.",
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 12.dp),
+        }
+        if (state.showFailedOps && state.failedOps.isNotEmpty()) {
+          FailedOpsDialog(ops = state.failedOps, viewModel = viewModel)
+        }
+        state.activeDialog?.let { req ->
+          GlassAlertDialog(
+            request = req,
+            onDismiss = { viewModel.dismissDialog(req) },
+          )
+        }
+        if (state.photoViewerUris.isNotEmpty()) {
+          FullScreenPhotoViewer(
+            uris = state.photoViewerUris,
+            initialIndex = state.photoViewerIndex,
+            onClose = { viewModel.closePhotoViewer() },
           )
         }
       }

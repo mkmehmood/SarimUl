@@ -4,16 +4,9 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.usePinned
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import platform.Foundation.NSDate
 import platform.Foundation.NSString
-import platform.Foundation.NSUUID
 import platform.Foundation.precomposedStringWithCompatibilityMapping
-import platform.Foundation.timeIntervalSince1970
 import platform.posix.arc4random_buf
-
-actual fun epochMillis(): Long = (NSDate().timeIntervalSince1970 * 1000.0).toLong()
 
 @OptIn(ExperimentalForeignApi::class)
 actual fun randomBytes(size: Int): ByteArray {
@@ -28,8 +21,6 @@ actual fun randomBytes(size: Int): ByteArray {
   return out
 }
 
-actual fun randomUuid(): String = NSUUID().UUIDString.lowercase()
-
 actual fun normalizeNfkc(value: String): String =
   (value as NSString).precomposedStringWithCompatibilityMapping
 
@@ -38,5 +29,3 @@ actual fun isIoError(t: Throwable?): Boolean {
   return "network" in msg || "timeout" in msg || "timed out" in msg ||
     "offline" in msg || "unavailable" in msg || "connection" in msg
 }
-
-actual val sarimIoDispatcher: CoroutineDispatcher = Dispatchers.Default

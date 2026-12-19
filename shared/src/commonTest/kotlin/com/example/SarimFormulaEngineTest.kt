@@ -7,11 +7,11 @@ import com.example.data.repository.EngineMaterial
 import com.example.data.repository.FormRow
 import com.example.data.repository.MixIngredient
 import com.example.data.repository.SarimFormulaEngine as E
-import org.junit.Assert.*
-import org.junit.Test
+import kotlin.test.*
+import kotlin.test.Test
 
 class SarimFormulaEngineTest {
-  private fun near(a: Double, b: Double, tol: Double = 1e-6) = assertTrue("$a vs $b", Math.abs(a - b) < tol)
+  private fun near(a: Double, b: Double, tol: Double = 1e-6) = assertTrue(kotlin.math.abs(a - b) < tol, "$a vs $b")
 
   private fun mix(vararg p: Pair<String, Double>) = p.map { MixIngredient(it.first, it.first, it.second) }
 

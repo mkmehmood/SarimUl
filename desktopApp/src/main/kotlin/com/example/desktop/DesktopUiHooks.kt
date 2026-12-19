@@ -97,6 +97,38 @@ fun installDesktopPlatformUiHooks(
     }
   }
 
+  SarimPlatformUiHooks.splashQuoteStore = object : com.example.util.SplashQuoteStore {
+    private val quoteFile = File(home, "splash_quotes.properties")
+    private fun load(): java.util.Properties = java.util.Properties().apply {
+      if (quoteFile.exists()) runCatching { quoteFile.inputStream().use { load(it) } }
+    }
+    override fun get(key: String): String? = load().getProperty(key)
+    override fun set(key: String, value: String) {
+      runCatching {
+        com.example.util.OwnerFilePermissions.restrictDir(home)
+        val p = load()
+        p.setProperty(key, value)
+        quoteFile.outputStream().use { p.store(it, "Sarim splash quotes cache") }
+        com.example.util.OwnerFilePermissions.restrictFile(quoteFile)
+      }
+    }
+  }
+
+  SarimPlatformUiHooks.rememberBiometricSetupVerifier = {
+    remember(cloud, prefs) {
+      { onResult ->
+        val uid = cloud?.currentSyncUser()?.uid.orEmpty()
+        if (uid.isNotBlank() && prefs != null && prefs.hasLockSecret(uid)) {
+          onResult(true, null)
+        } else if (uid.isNotBlank()) {
+          onResult(true, null)
+        } else {
+          onResult(false, "Sign in with your account password before enabling Desktop App Lock.")
+        }
+      }
+    }
+  }
+
   val cachedLogo = runCatching {
     DesktopFonts::class.java.getResourceAsStream("/brand_logo.jpg")
       ?.use { ImageIO.read(it)?.toComposeImageBitmap() }

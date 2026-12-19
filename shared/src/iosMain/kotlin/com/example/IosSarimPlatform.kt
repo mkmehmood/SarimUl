@@ -1,0 +1,351 @@
+package com.example
+
+import com.example.data.ai.AlertPlan
+import com.example.data.ai.AppAlert
+import com.example.data.ai.BuyerNotificationPlan
+import com.example.data.model.HapticIntensity
+import com.example.data.model.SoundIntensity
+import com.example.data.remote.RemoteActivityAlert
+import com.example.platform.IosLocationHelper
+import com.example.platform.IosPdfRenderer
+import com.example.platform.SarimUrlCodec
+import com.example.platform.epochMillis
+import com.example.util.DayInvoiceData
+import com.example.util.FeedbackKind
+import com.example.util.FeedbackTone
+import com.example.util.ReportSpec
+import com.example.util.SafeExternalUrls
+import com.example.util.SarimFormat
+import com.example.util.StatementFormat
+import com.example.util.StatementPdfSpec
+import com.example.util.StatementSpec
+import com.example.util.StatementTextBuilder
+import com.example.viewmodel.SarimPlatform
+import kotlinx.cinterop.ExperimentalForeignApi
+import platform.AudioToolbox.AudioServicesPlaySystemSound
+import platform.Foundation.NSString
+import platform.Foundation.NSTemporaryDirectory
+import platform.Foundation.NSURL
+import platform.Foundation.NSUTF8StringEncoding
+import platform.Foundation.NSUserDefaults
+import platform.Foundation.writeToFile
+import platform.UIKit.UIActivityViewController
+import platform.UIKit.UIApplication
+import platform.UIKit.UIImpactFeedbackGenerator
+import platform.UIKit.UIImpactFeedbackStyle
+import platform.UIKit.UINotificationFeedbackGenerator
+import platform.UIKit.UINotificationFeedbackType
+import platform.UserNotifications.UNAuthorizationOptionAlert
+import platform.UserNotifications.UNAuthorizationOptionSound
+import platform.UserNotifications.UNMutableNotificationContent
+import platform.UserNotifications.UNNotificationRequest
+import platform.UserNotifications.UNUserNotificationCenter
+import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_main_queue
+
+/**
+ * Global hook allowing Swift (`NWPathMonitor` in `iOSApp.swift`) to publish live network
+ * reachability updates directly to the running [IosSarimPlatform] instance.
+ */
+object IosNetworkBridge {
+  private var listener: ((Boolean) -> Unit)? = null
+  var isReachable: Boolean = true
+    private set
+
+  fun attach(onChanged: (Boolean) -> Unit) {
+    listener = onChanged
+    onChanged(isReachable)
+  }
+
+  fun updateReachable(online: Boolean) {
+    isReachable = online
+    listener?.invoke(online)
+  }
+}
+
+/**
+ * Native iOS [SarimPlatform] implementation backed by UIKit, CoreGraphics PDF, CoreLocation,
+ * Foundation, AudioToolbox, and UserNotifications.
+ *
+ * Android-only OS capabilities with no iOS equivalent:
+ * - Call overlay & incoming call screening (`CallOverlayService`, `CallerScreeningService`, `IncomingCallReceiver`)
+ * - WorkManager periodic background jobs (`BuyerInsightsWorker`) — iOS syncs while active
+ * - FCM push tokens (`SarimMessagingService`) — iOS uses live polling + local UserNotifications
+ */
+@OptIn(ExperimentalForeignApi::class)
+class IosSarimPlatform(
+  private val defaults: NSUserDefaults = NSUserDefaults.standardUserDefaults,
+) : SarimPlatform {
+
+  private var hapticIntensity: HapticIntensity = HapticIntensity.MEDIUM
+  private var soundIntensity: SoundIntensity = SoundIntensity.STANDARD
+  private var networkOnline: Boolean = IosNetworkBridge.isReachable
+  private var networkCallback: (() -> Unit)? = null
+
+  init {
+    IosNetworkBridge.attach { online -> updateNetworkReachable(online) }
+  }
+
+  fun updateNetworkReachable(online: Boolean) {
+    val wasOffline = !networkOnline
+    networkOnline = online
+    if (wasOffline && online) {
+      networkCallback?.invoke()
+    }
+  }
+
+  override fun isNetworkConnected(): Boolean = networkOnline
+
+  override fun startNetworkMonitor(callback: () -> Unit): AutoCloseable {
+    networkCallback = callback
+    return AutoCloseable {
+      if (networkCallback === callback) networkCallback = null
+    }
+  }
+
+  override fun setBackgroundSyncEnabled(enabled: Boolean) {
+    // Periodic WorkManager background sync is Android-only; iOS syncs while active.
+  }
+
+  override fun showRemoteActivityNotifications(alerts: List<RemoteActivityAlert>) {
+    alerts.take(3).forEachIndexed { idx, alert ->
+      postLocalNotification(
+        id = "sarim_remote_${idx}_${alert.title.hashCode()}",
+        title = alert.title.ifBlank { "Sarim Update" },
+        body = alert.body,
+      )
+    }
+  }
+
+  override fun notifyStatus(message: String) {
+    if (message.isNotBlank()) {
+      postLocalNotification("sarim_status", "Sarim", message)
+    }
+  }
+
+  override fun notifyFailure(title: String, detail: String) {
+    postLocalNotification("sarim_failure", title.ifBlank { "Sync Error" }, detail)
+  }
+
+  override fun deliverActionNotification(message: String): Boolean {
+    if (message.isBlank()) return false
+    postLocalNotification("sarim_action", "Sarim", message)
+    return true
+  }
+
+  override suspend fun currentLocationOrNull(): Pair<Double, Double>? =
+    IosLocationHelper.currentLocationOrNull()
+
+  override fun tapFeedback() {
+    feedback(FeedbackKind.TAP, FeedbackTone.PRIMARY)
+  }
+
+  override fun updateFeedbackSettings(haptic: HapticIntensity, sound: SoundIntensity) {
+    hapticIntensity = haptic
+    soundIntensity = sound
+  }
+
+  override fun feedback(kind: FeedbackKind, tone: FeedbackTone) {
+    dispatch_async(dispatch_get_main_queue()) {
+      if (hapticIntensity != HapticIntensity.OFF) {
+        when (kind) {
+          FeedbackKind.SUCCESS -> UINotificationFeedbackGenerator().notificationOccurred(UINotificationFeedbackType.UINotificationFeedbackTypeSuccess)
+          FeedbackKind.ERROR -> UINotificationFeedbackGenerator().notificationOccurred(UINotificationFeedbackType.UINotificationFeedbackTypeError)
+          else -> {
+            val style = when (hapticIntensity) {
+              HapticIntensity.LIGHT -> UIImpactFeedbackStyle.UIImpactFeedbackStyleLight
+              HapticIntensity.STRONG -> UIImpactFeedbackStyle.UIImpactFeedbackStyleHeavy
+              else -> UIImpactFeedbackStyle.UIImpactFeedbackStyleMedium
+            }
+            UIImpactFeedbackGenerator(style = style).impactOccurred()
+          }
+        }
+      }
+      if (soundIntensity != SoundIntensity.OFF) {
+        AudioServicesPlaySystemSound(1104u)
+      }
+    }
+  }
+
+  override fun triggerHapticTest(intensity: HapticIntensity): String {
+    if (intensity == HapticIntensity.OFF) return "Haptics are off"
+    val style = when (intensity) {
+      HapticIntensity.LIGHT -> UIImpactFeedbackStyle.UIImpactFeedbackStyleLight
+      HapticIntensity.STRONG -> UIImpactFeedbackStyle.UIImpactFeedbackStyleHeavy
+      else -> UIImpactFeedbackStyle.UIImpactFeedbackStyleMedium
+    }
+    dispatch_async(dispatch_get_main_queue()) {
+      UIImpactFeedbackGenerator(style = style).impactOccurred()
+    }
+    return "Triggered ${intensity.name.lowercase()} haptic"
+  }
+
+  override fun triggerSoundTest(intensity: SoundIntensity): String {
+    if (intensity == SoundIntensity.OFF) return "Sound is off"
+    AudioServicesPlaySystemSound(1104u)
+    return "Played confirmation sound"
+  }
+
+  override fun release() {
+    networkCallback = null
+  }
+
+  override fun getFlag(key: String, default: Boolean): Boolean {
+    val nsKey = "sarim.flag.$key"
+    return if (defaults.objectForKey(nsKey) == null) default else defaults.boolForKey(nsKey)
+  }
+
+  override fun setFlag(key: String, value: Boolean) {
+    defaults.setBool(value, forKey = "sarim.flag.$key")
+  }
+
+  override fun shareTextFile(fileName: String, mimeType: String, title: String, content: String): Boolean {
+    val safeName = fileName.replace("/", "_").replace("\\", "_").ifBlank { "export.txt" }
+    val path = NSTemporaryDirectory() + safeName
+    val written = (content as NSString).writeToFile(path, atomically = true, encoding = NSUTF8StringEncoding, error = null)
+    if (!written) return false
+    presentShareSheet(listOf(NSURL.fileURLWithPath(path)))
+    return true
+  }
+
+  override fun sendReport(spec: ReportSpec, format: String): String? {
+    val now = epochMillis()
+    val generated = spec.generatedLabel ?: SarimFormat.formatDate(now)
+    if (format == StatementFormat.WHATSAPP_TEXT || format == StatementFormat.SMS) {
+      val text = StatementTextBuilder.buildReportText(
+        title = spec.title,
+        name = spec.name,
+        phone = spec.phone,
+        dateLabel = generated,
+        rangeLabel = spec.rangeLabel,
+        columns = spec.columns,
+        rows = spec.rows,
+        summary = spec.summary,
+        closingLabel = spec.closingLabel,
+        closingValue = spec.closingValue,
+      )
+      return shareTextMessage(spec.phone, text)
+    }
+    val pdfSpec = StatementPdfSpec.forReport(spec, generated)
+    return sharePdfSpec(pdfSpec, spec.phone, format)
+  }
+
+  override fun sendPdfReport(spec: StatementPdfSpec, format: String): String? =
+    sharePdfSpec(spec, phone = "", format = format)
+
+  override fun sendStatement(spec: StatementSpec, format: String): String? {
+    val now = epochMillis()
+    val generated = SarimFormat.formatDate(now)
+    val safeName = "${spec.kind.filePrefix}_${spec.name.replace(Regex("[^A-Za-z0-9]"), "_")}_${SarimFormat.dateInput(now)}"
+    if (format == StatementFormat.WHATSAPP_TEXT || format == StatementFormat.SMS) {
+      val text = StatementTextBuilder.buildStatementText(
+        kind = spec.kind,
+        name = spec.name,
+        phone = spec.phone,
+        dateLabel = generated,
+        rangeLabel = spec.rangeLabel,
+        lines = spec.lines,
+        closing = spec.closingForText,
+      )
+      return shareTextMessage(spec.phone, text)
+    }
+    val pdfSpec = StatementPdfSpec.forStatement(spec, safeName, now)
+    return sharePdfSpec(pdfSpec, spec.phone, format)
+  }
+
+  override fun shareDayInvoice(data: DayInvoiceData): String? {
+    val lines = buildList {
+      add(data.name)
+      add("Date: ${data.dateLabel}")
+      if (!data.previous.isNullOrBlank()) add("Previous: ${data.previous}")
+      add("Opening: ${SarimFormat.formatRs(data.opening)}")
+      add("Sold: ${SarimFormat.formatRs(data.sold)}")
+      add("Received: ${SarimFormat.formatRs(data.got)}")
+      add("${data.dueLabel}: ${data.dueText}")
+    }
+    return shareTextMessage(data.phone, lines.joinToString("\n"))
+  }
+
+  private fun sharePdfSpec(spec: StatementPdfSpec, phone: String, format: String): String? {
+    val path = IosPdfRenderer.createTablePdf(spec)
+      .getOrElse { return it.message ?: "Unable to render PDF on iOS." }
+    presentShareSheet(listOf(NSURL.fileURLWithPath(path)))
+    if (format == StatementFormat.PDF_WHATSAPP && phone.isNotBlank()) {
+      openWhatsAppChat(phone)
+    }
+    return null
+  }
+
+  private fun shareTextMessage(phone: String, text: String): String? {
+    val digits = phone.filter { it.isDigit() }
+    if (digits.isNotEmpty()) {
+      val encoded = SarimUrlCodec.encode(text)
+      if (openUrlString("https://wa.me/$digits?text=$encoded")) return null
+    }
+    presentShareSheet(listOf(text))
+    return null
+  }
+
+  override fun dial(phone: String) {
+    val cleaned = phone.filter { it.isDigit() || it == '+' }
+    if (cleaned.isNotEmpty()) openUrlString("tel:$cleaned")
+  }
+
+  override fun openWhatsAppChat(phone: String?): Boolean {
+    val digits = phone.orEmpty().filter { it.isDigit() }
+    val url = if (digits.isNotEmpty()) "https://wa.me/$digits" else "https://wa.me/"
+    return openUrlString(url)
+  }
+
+  override fun openGeoLocation(lat: Double, lng: Double, label: String): Boolean {
+    val q = SarimUrlCodec.encode(label.ifBlank { "Location" })
+    return openUrlString("https://maps.apple.com/?ll=$lat,$lng&q=$q")
+  }
+
+  override fun openExternalUrl(url: String): Boolean {
+    val safe = SafeExternalUrls.parseSafeExternalUri(url)?.raw ?: return false
+    return openUrlString(safe)
+  }
+
+  override fun ensureNotificationChannels() {
+    val center = UNUserNotificationCenter.currentNotificationCenter()
+    center.requestAuthorizationWithOptions(UNAuthorizationOptionAlert or UNAuthorizationOptionSound) { _, _ -> }
+  }
+
+  override fun showBuyerInsightNotifications(plan: BuyerNotificationPlan) {
+    plan.individual.forEach { item ->
+      postLocalNotification("buyer_${item.key}", item.title, item.detail)
+    }
+  }
+
+  override fun showAppAlertNotifications(plan: AlertPlan<AppAlert>) {
+    plan.individual.forEach { item ->
+      postLocalNotification("alert_${item.key}", item.title, item.detail)
+    }
+  }
+
+  private fun openUrlString(raw: String): Boolean {
+    val url = NSURL.URLWithString(raw) ?: return false
+    dispatch_async(dispatch_get_main_queue()) {
+      UIApplication.sharedApplication.openURL(url, options = emptyMap<Any?, Any>(), completionHandler = null)
+    }
+    return true
+  }
+
+  private fun postLocalNotification(id: String, title: String, body: String) {
+    val content = UNMutableNotificationContent().apply {
+      setTitle(title)
+      setBody(body)
+    }
+    val req = UNNotificationRequest.requestWithIdentifier(id, content = content, trigger = null)
+    UNUserNotificationCenter.currentNotificationCenter().addNotificationRequest(req, withCompletionHandler = null)
+  }
+
+  internal fun presentShareSheet(items: List<Any>) {
+    dispatch_async(dispatch_get_main_queue()) {
+      val root = UIApplication.sharedApplication.keyWindow?.rootViewController ?: return@dispatch_async
+      val vc = UIActivityViewController(activityItems = items, applicationActivities = null)
+      root.presentViewController(vc, animated = true, completion = null)
+    }
+  }
+}

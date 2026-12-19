@@ -1,13 +1,19 @@
 package com.example.platform
 
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+
 /** Current wall-clock time in milliseconds since the Unix epoch (UTC). */
-expect fun epochMillis(): Long
+@OptIn(kotlin.time.ExperimentalTime::class)
+fun epochMillis(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
 
 /** Cryptographically secure random bytes. */
 expect fun randomBytes(size: Int): ByteArray
 
 /** Random RFC 4122 v4 UUID string (lowercase). */
-expect fun randomUuid(): String
+@OptIn(kotlin.uuid.ExperimentalUuidApi::class)
+fun randomUuid(): String = kotlin.uuid.Uuid.random().toString()
 
 /** Unicode NFKC normalization (used for formula/material key deduplication). */
 expect fun normalizeNfkc(value: String): String
@@ -15,8 +21,8 @@ expect fun normalizeNfkc(value: String): String
 /** Returns true when [t] represents a network/IO connectivity failure. */
 expect fun isIoError(t: Throwable?): Boolean
 
-/** Background dispatcher for blocking IO (Dispatchers.IO on JVM, Dispatchers.Default on iOS). */
-expect val sarimIoDispatcher: kotlinx.coroutines.CoroutineDispatcher
+/** Background dispatcher for blocking IO across Android, Desktop JVM, and iOS. */
+val sarimIoDispatcher: CoroutineDispatcher = Dispatchers.IO
 
 /** Platform-appropriate ASCII lowercase helper (avoids Locale.ROOT/Locale.US imports). */
 fun String.lowerAscii(): String = buildString(length) {

@@ -4,8 +4,8 @@ import com.example.data.local.ProductionEntryEntity
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.repository.SarimStockCheck
 import com.example.data.repository.StockTone
-import org.junit.Assert.*
-import org.junit.Test
+import kotlin.test.*
+import kotlin.test.Test
 
 class SarimStockCheckTest {
   private val day = "2026-11-28"

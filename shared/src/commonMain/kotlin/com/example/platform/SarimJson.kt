@@ -357,134 +357,42 @@ class SarimJsonArray {
 }
 
 private class SarimJsonParser(private val src: String) {
-  private var pos = 0
-
   fun parseValue(): Any? {
-    skipWs()
-    if (pos >= src.length) throw SarimJsonException("Unexpected end of JSON")
-    val value = when (src[pos]) {
-      '{' -> parseObject()
-      '[' -> parseArray()
-      '"' -> parseString()
-      't' -> { expectLiteral("true"); true }
-      'f' -> { expectLiteral("false"); false }
-      'n' -> { expectLiteral("null"); SarimJsonNull }
-      '-', in '0'..'9' -> parseNumber()
-      else -> throw SarimJsonException("Unexpected char '${src[pos]}' at index $pos")
+    val element = try {
+      kotlinx.serialization.json.Json.parseToJsonElement(src)
+    } catch (e: Exception) {
+      throw SarimJsonException(e.message ?: "Invalid JSON")
     }
-    skipWs()
-    return value
+    return toLegacyValue(element)
   }
 
-  private fun parseObject(): SarimJsonObject {
-    pos++ // '{'
-    val obj = SarimJsonObject()
-    skipWs()
-    if (pos < src.length && src[pos] == '}') { pos++; return obj }
-    while (pos < src.length) {
-      skipWs()
-      if (pos >= src.length || src[pos] != '"') throw SarimJsonException("Expected string key at index $pos")
-      val key = parseString()
-      skipWs()
-      if (pos >= src.length || src[pos] != ':') throw SarimJsonException("Expected ':' at index $pos")
-      pos++
-      val v = parseValue()
-      if (v === SarimJsonNull) {
-        obj.put(key, SarimJsonNull)
+  private fun toLegacyValue(el: kotlinx.serialization.json.JsonElement): Any? = when (el) {
+    is kotlinx.serialization.json.JsonNull -> SarimJsonNull
+    is kotlinx.serialization.json.JsonObject -> SarimJsonObject().also { obj ->
+      el.entries.forEach { (k, v) -> obj.put(k, toLegacyValue(v)) }
+    }
+    is kotlinx.serialization.json.JsonArray -> SarimJsonArray().also { arr ->
+      el.forEach { item -> arr.put(toLegacyValue(item)) }
+    }
+    is kotlinx.serialization.json.JsonPrimitive -> {
+      if (el.isString) {
+        el.content
       } else {
-        obj.put(key, v)
-      }
-      skipWs()
-      if (pos >= src.length) throw SarimJsonException("Unterminated object")
-      when (src[pos]) {
-        ',' -> pos++
-        '}' -> { pos++; return obj }
-        else -> throw SarimJsonException("Expected ',' or '}' at index $pos")
-      }
-    }
-    throw SarimJsonException("Unterminated object")
-  }
-
-  private fun parseArray(): SarimJsonArray {
-    pos++ // '['
-    val arr = SarimJsonArray()
-    skipWs()
-    if (pos < src.length && src[pos] == ']') { pos++; return arr }
-    while (pos < src.length) {
-      arr.put(parseValue())
-      skipWs()
-      if (pos >= src.length) throw SarimJsonException("Unterminated array")
-      when (src[pos]) {
-        ',' -> pos++
-        ']' -> { pos++; return arr }
-        else -> throw SarimJsonException("Expected ',' or ']' at index $pos")
-      }
-    }
-    throw SarimJsonException("Unterminated array")
-  }
-
-  private fun parseString(): String {
-    pos++ // '"'
-    val sb = StringBuilder()
-    while (pos < src.length) {
-      val c = src[pos++]
-      if (c == '"') return sb.toString()
-      if (c == '\\') {
-        if (pos >= src.length) throw SarimJsonException("Unterminated escape")
-        when (val esc = src[pos++]) {
-          '"', '\\', '/' -> sb.append(esc)
-          'b' -> sb.append('\b')
-          'f' -> sb.append('\u000C')
-          'n' -> sb.append('\n')
-          'r' -> sb.append('\r')
-          't' -> sb.append('\t')
-          'u' -> {
-            if (pos + 4 > src.length) throw SarimJsonException("Invalid unicode escape")
-            val hex = src.substring(pos, pos + 4)
-            pos += 4
-            val code = hex.toIntOrNull(16) ?: throw SarimJsonException("Invalid unicode escape \\u$hex")
-            sb.append(code.toChar())
+        when (val content = el.content) {
+          "true" -> true
+          "false" -> false
+          "null" -> SarimJsonNull
+          else -> {
+            if ('.' in content || 'e' in content || 'E' in content) {
+              content.toDoubleOrNull() ?: throw SarimJsonException("Invalid number '$content'")
+            } else {
+              val l = content.toLongOrNull() ?: return content.toDoubleOrNull()
+                ?: throw SarimJsonException("Invalid number '$content'")
+              if (l in Int.MIN_VALUE..Int.MAX_VALUE) l.toInt() else l
+            }
           }
-          else -> sb.append(esc)
         }
-      } else {
-        sb.append(c)
       }
     }
-    throw SarimJsonException("Unterminated string")
-  }
-
-  private fun parseNumber(): Number {
-    val start = pos
-    if (src[pos] == '-') pos++
-    while (pos < src.length && src[pos].isDigit()) pos++
-    var isFloat = false
-    if (pos < src.length && src[pos] == '.') {
-      isFloat = true
-      pos++
-      while (pos < src.length && src[pos].isDigit()) pos++
-    }
-    if (pos < src.length && (src[pos] == 'e' || src[pos] == 'E')) {
-      isFloat = true
-      pos++
-      if (pos < src.length && (src[pos] == '+' || src[pos] == '-')) pos++
-      while (pos < src.length && src[pos].isDigit()) pos++
-    }
-    val token = src.substring(start, pos)
-    return if (isFloat) {
-      token.toDoubleOrNull() ?: throw SarimJsonException("Invalid number '$token'")
-    } else {
-      val l = token.toLongOrNull() ?: return token.toDoubleOrNull() ?: throw SarimJsonException("Invalid number '$token'")
-      if (l in Int.MIN_VALUE..Int.MAX_VALUE) l.toInt() else l
-    }
-  }
-
-  private fun expectLiteral(lit: String) {
-    if (!src.startsWith(lit, pos)) throw SarimJsonException("Expected '$lit' at index $pos")
-    pos += lit.length
-  }
-
-  private fun skipWs() {
-    while (pos < src.length && (src[pos] == ' ' || src[pos] == '\t' || src[pos] == '\n' || src[pos] == '\r')) pos++
   }
 }

@@ -1,3 +1,4 @@
+// ANDROID-ONLY: Firebase Cloud Messaging push receiver (Desktop and iOS use shared Ktor polling + native local notifications).
 package com.example.data.remote
 
 import com.google.firebase.auth.FirebaseAuth

@@ -56,12 +56,16 @@ tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") 
       include("google-services.json")
     }
   }
-  val fontDir = file("../app/src/main/res/font")
+  val fontDir = file("../shared/src/commonMain/composeResources/font")
   if (fontDir.exists()) {
     from(fontDir) {
       include("*.ttf")
       into("fonts")
     }
+  }
+  val logoFile = file("../shared/src/commonMain/composeResources/drawable/brand_logo.jpg")
+  if (logoFile.exists()) {
+    from(logoFile)
   }
 }
 

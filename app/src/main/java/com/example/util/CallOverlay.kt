@@ -1,3 +1,4 @@
+// ANDROID-ONLY: System overlay window (SYSTEM_ALERT_WINDOW) has no iOS or Desktop OS equivalent.
 package com.example.util
 
 import android.content.Context

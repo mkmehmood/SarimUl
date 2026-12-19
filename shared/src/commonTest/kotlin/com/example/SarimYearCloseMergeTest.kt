@@ -4,10 +4,10 @@ import com.example.data.backup.BackupRestoreLogic
 import com.example.data.backup.MergeContext
 import com.example.data.backup.Rec
 import com.example.data.backup.YearCloseMerge
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.test.Test
 
 class SarimYearCloseMergeTest {
   private var n = 0
@@ -145,6 +145,6 @@ class SarimYearCloseMergeTest {
     val prod = listOf(mapOf("id" to "p1", "store" to "zubair", "net" to 50, "totalCost" to 1000, "totalSale" to 1500, "profit" to 400, "createdAt" to 1000L))
     val merged = YearCloseMerge.mergeProduction(prod, ctx)
     val check = YearCloseMerge.verifyConsistency(mapOf("production" to merged))
-    assertTrue(check.errors.joinToString(), check.valid)
+    assertTrue(check.valid, check.errors.joinToString())
   }
 }

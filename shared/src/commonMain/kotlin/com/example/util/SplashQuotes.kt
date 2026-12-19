@@ -1,6 +1,6 @@
 package com.example.util
 
-import com.example.platform.PlatformHttp
+import com.example.platform.SarimHttp
 import com.example.platform.SarimJsonArray
 import com.example.platform.SarimJsonObject
 import com.example.platform.SarimLock
@@ -94,8 +94,8 @@ object SplashQuotes {
     }
   } catch (e: Exception) { emptyList() }
 
-  private fun httpGet(url: String): String {
-    val resp = PlatformHttp.get(url, connectTimeoutMs = 7_000, readTimeoutMs = 7_000)
+  private suspend fun httpGet(url: String): String {
+    val resp = SarimHttp.get(url, connectTimeoutMs = 7_000L, readTimeoutMs = 7_000L)
     if (!resp.isSuccessful) error("http ${resp.code}")
     return resp.bodyText()
   }
@@ -104,7 +104,7 @@ object SplashQuotes {
   suspend fun refillIfLow(
     store: SplashQuoteStore,
     random: Random = Random,
-    fetch: (String) -> String = ::httpGet,
+    fetch: suspend (String) -> String = ::httpGet,
   ) = withContext(sarimIoDispatcher) {
     try {
       val pool = parsePool(store.get(POOL_KEY))

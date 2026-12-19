@@ -33,6 +33,8 @@ import com.example.ui.components.SarimPrimaryButton
 import com.example.ui.components.SarimSecondaryButton
 import com.example.ui.components.SarimTextField
 import com.example.ui.components.SolarIcons
+import com.example.shared.resources.Res
+import com.example.shared.resources.brand_logo
 import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import kotlinx.coroutines.launch
@@ -135,8 +137,15 @@ fun AuthScreen(
       verticalArrangement = Arrangement.Center,
     ) {
       val scheme = MaterialTheme.colorScheme
-      val logoRenderer = SarimPlatformUiHooks.brandLogo
-      if (logoRenderer != null) {
+      val logoRenderer: @Composable (Modifier) -> Unit = SarimPlatformUiHooks.brandLogo ?: { mod ->
+        androidx.compose.foundation.Image(
+          painter = org.jetbrains.compose.resources.painterResource(Res.drawable.brand_logo),
+          contentDescription = "Gull And Zubair Naswar Dealers",
+          contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+          modifier = mod,
+        )
+      }
+      run {
         val logoW = when {
           screenW >= 560.dp -> minOf(340.dp, screenW * 0.86f)
           screenH <= 720.dp -> minOf(260.dp, screenW * 0.70f)

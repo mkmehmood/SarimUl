@@ -2,8 +2,8 @@ package com.example
 
 import com.example.data.local.SaleTransactionEntity
 import com.example.util.TxOrder
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.Test
 
 class TxOrderOpeningTest {
   private fun tx(id: String, epoch: Long, type: String = "SALE", merged: Boolean = false) = SaleTransactionEntity(

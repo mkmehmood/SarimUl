@@ -118,13 +118,14 @@ fun SarimTheme(
   photoRenderer: SarimPhotoRenderer? = null,
   content: @Composable () -> Unit,
 ) {
+  InstallSharedSarimFonts()
   val useDark = when (themeMode) {
     AppThemeMode.DARK -> true
     AppThemeMode.LIGHT -> false
     AppThemeMode.AUTO -> isSystemInDarkTheme()
   }
   val palette = if (useDark) DarkSarimPalette else LightSarimPalette
-  val typography = remember { SarimTypography }
+  val typography = remember(SarimFonts.plusJakarta, SarimFonts.playfairDisplay, SarimFonts.cinzel) { SarimTypography }
   val colorScheme = if (useDark) SarimDarkColorScheme else SarimLightColorScheme
 
   CompositionLocalProvider(

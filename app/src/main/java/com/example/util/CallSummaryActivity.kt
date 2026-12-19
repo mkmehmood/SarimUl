@@ -1,3 +1,4 @@
+// ANDROID-ONLY: Post-call summary overlay Activity has no iOS or Desktop OS equivalent.
 package com.example.util
 
 import android.content.BroadcastReceiver

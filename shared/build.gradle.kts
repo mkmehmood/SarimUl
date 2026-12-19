@@ -58,8 +58,11 @@ kotlin {
       api(libs.cmp.ui)
       api(libs.cmp.material3)
       api(libs.cmp.material.icons.extended)
+      api(libs.cmp.resources)
       api(libs.androidx.room.runtime)
       api(libs.kotlinx.coroutines.core)
+      api(libs.kotlinx.serialization.json)
+      api(libs.ktor.client.core)
       api(libs.androidx.lifecycle.viewmodel)
     }
     commonTest.dependencies {
@@ -68,6 +71,9 @@ kotlin {
 
     val jvmCommonMain by creating {
       dependsOn(commonMain.get())
+      dependencies {
+        implementation(libs.ktor.client.okhttp)
+      }
     }
     androidMain {
       dependsOn(jvmCommonMain)
@@ -94,12 +100,18 @@ kotlin {
         dependsOn(commonMain.get())
         dependencies {
           implementation(libs.androidx.sqlite.bundled)
+          implementation(libs.ktor.client.darwin)
         }
       }
       val iosArm64Main by getting { dependsOn(iosMain) }
       val iosSimulatorArm64Main by getting { dependsOn(iosMain) }
     }
   }
+}
+
+compose.resources {
+  publicResClass = true
+  packageOfResClass = "com.example.shared.resources"
 }
 
 dependencies {

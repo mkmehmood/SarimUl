@@ -1,6 +1,6 @@
 package com.example.data.remote
 
-import com.example.platform.PlatformHttp
+import com.example.platform.SarimHttp
 import com.example.platform.SarimLock
 import com.example.platform.epochMillis
 import com.example.platform.sarimIoDispatcher
@@ -56,13 +56,13 @@ class SarimPushNotifierClient(
 
     suspend fun defaultPostNotify(idToken: String, pendingId: String): Int = withContext(sarimIoDispatcher) {
       val sanitizedId = pendingId.replace("\\", "\\\\").replace("\"", "")
-      val resp = PlatformHttp.post(
+      val resp = SarimHttp.post(
         url = PUSH_WORKER_URL,
         body = """{"pendingId":"$sanitizedId"}""".encodeToByteArray(),
         contentType = "application/json",
         headers = mapOf("authorization" to "Bearer $idToken"),
-        connectTimeoutMs = 8_000,
-        readTimeoutMs = 8_000,
+        connectTimeoutMs = 8_000L,
+        readTimeoutMs = 8_000L,
       )
       resp.code
     }

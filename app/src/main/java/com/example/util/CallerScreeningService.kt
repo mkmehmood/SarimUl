@@ -1,3 +1,4 @@
+// ANDROID-ONLY: Android CallScreeningService has no iOS or Desktop OS equivalent.
 package com.example.util
 
 import android.telecom.Call

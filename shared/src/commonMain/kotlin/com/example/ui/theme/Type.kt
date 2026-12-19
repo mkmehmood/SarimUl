@@ -3,15 +3,27 @@ package com.example.ui.theme
 import kotlin.concurrent.Volatile
 
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.example.shared.resources.Res
+import com.example.shared.resources.cinzel
+import com.example.shared.resources.fraunces_semibold
+import com.example.shared.resources.ibm_plex_mono_medium
+import com.example.shared.resources.ibm_plex_mono_semibold
+import com.example.shared.resources.jetbrains_mono
+import com.example.shared.resources.manrope
+import com.example.shared.resources.noto_nastaliq_urdu
+import com.example.shared.resources.playfair_display
+import com.example.shared.resources.plus_jakarta_sans
+import org.jetbrains.compose.resources.Font as ResFont
 
 /**
- * Font families are supplied by the platform. Android installs the bundled TTFs from `res/font`
- * at startup ([SarimFonts.install]); desktop (and anything before install) falls back to system
- * fonts, so the shared UI never references Android `R` resources.
+ * Font families loaded directly from Compose Multiplatform resources (`composeResources/font`)
+ * so Android, Desktop, and iOS share identical bundled typography with zero platform font setup.
+ * Platforms may still call [SarimFonts.install] in non-Compose tests or before composition starts.
  */
 object SarimFonts {
   @Volatile var playfairDisplay: FontFamily = FontFamily.Serif
@@ -42,6 +54,57 @@ object SarimFonts {
     this.fraunces = fraunces
     this.ibmPlexMono = ibmPlexMono
   }
+}
+
+/** Loads the 9 bundled TTFs from Compose Multiplatform resources into [SarimFonts]. */
+@Composable
+fun InstallSharedSarimFonts() {
+  val playfair = FontFamily(
+    ResFont(Res.font.playfair_display, FontWeight.Normal),
+    ResFont(Res.font.playfair_display, FontWeight.SemiBold),
+    ResFont(Res.font.playfair_display, FontWeight.Bold),
+  )
+  val cinzel = FontFamily(
+    ResFont(Res.font.cinzel, FontWeight.Normal),
+    ResFont(Res.font.cinzel, FontWeight.SemiBold),
+    ResFont(Res.font.cinzel, FontWeight.Bold),
+  )
+  val plusJakarta = FontFamily(
+    ResFont(Res.font.plus_jakarta_sans, FontWeight.Normal),
+    ResFont(Res.font.plus_jakarta_sans, FontWeight.Medium),
+    ResFont(Res.font.plus_jakarta_sans, FontWeight.SemiBold),
+    ResFont(Res.font.plus_jakarta_sans, FontWeight.Bold),
+  )
+  val manrope = FontFamily(
+    ResFont(Res.font.manrope, FontWeight.Normal),
+    ResFont(Res.font.manrope, FontWeight.Medium),
+    ResFont(Res.font.manrope, FontWeight.SemiBold),
+    ResFont(Res.font.manrope, FontWeight.Bold),
+  )
+  val jetBrains = FontFamily(
+    ResFont(Res.font.jetbrains_mono, FontWeight.Normal),
+    ResFont(Res.font.jetbrains_mono, FontWeight.Medium),
+  )
+  val urdu = FontFamily(ResFont(Res.font.noto_nastaliq_urdu, FontWeight.Normal))
+  val fraunces = FontFamily(
+    ResFont(Res.font.fraunces_semibold, FontWeight.Normal),
+    ResFont(Res.font.fraunces_semibold, FontWeight.SemiBold),
+  )
+  val ibmPlex = FontFamily(
+    ResFont(Res.font.ibm_plex_mono_medium, FontWeight.Normal),
+    ResFont(Res.font.ibm_plex_mono_medium, FontWeight.Medium),
+    ResFont(Res.font.ibm_plex_mono_semibold, FontWeight.SemiBold),
+  )
+  SarimFonts.install(
+    playfairDisplay = playfair,
+    cinzel = cinzel,
+    plusJakarta = plusJakarta,
+    manrope = manrope,
+    jetBrainsMono = jetBrains,
+    notoNastaliqUrdu = urdu,
+    fraunces = fraunces,
+    ibmPlexMono = ibmPlex,
+  )
 }
 
 val PlayfairDisplayFontFamily: FontFamily get() = SarimFonts.playfairDisplay

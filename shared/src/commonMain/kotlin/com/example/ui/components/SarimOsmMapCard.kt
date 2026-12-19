@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.SaleTransactionEntity
-import com.example.platform.PlatformHttp
+import com.example.platform.SarimHttp
 import com.example.platform.SarimSyncMap
 import com.example.platform.sarimIoDispatcher
 import com.example.ui.theme.LocalSarimPalette
@@ -492,11 +492,11 @@ private fun tileYToLat(y: Double, n: Double): Double {
 
 private suspend fun fetchSharedOsmTile(z: Int, x: Int, y: Int): ImageBitmap? = withContext(sarimIoDispatcher) {
   runCatching {
-    val resp = PlatformHttp.get(
+    val resp = SarimHttp.get(
       url = "https://tile.openstreetmap.org/$z/$x/$y.png",
       headers = mapOf("User-Agent" to "SarimDealersApp/1.0 (https://sarim.app)"),
-      connectTimeoutMs = 8_000,
-      readTimeoutMs = 10_000,
+      connectTimeoutMs = 8_000L,
+      readTimeoutMs = 10_000L,
     )
     if (resp.isSuccessful) {
       SarimPlatformUiHooks.decodeOsmTileBitmap(resp.body)

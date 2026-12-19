@@ -1,3 +1,4 @@
+// ANDROID-ONLY: Telephony BroadcastReceiver for incoming calls has no iOS or Desktop OS equivalent.
 package com.example.util
 
 import android.app.NotificationChannel

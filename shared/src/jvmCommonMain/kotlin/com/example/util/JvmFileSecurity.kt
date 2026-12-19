@@ -4,8 +4,19 @@ import java.io.File
 
 /** JVM-only file-system extension for [SafeFileNames.resolveInsideDir]. */
 fun SafeFileNames.resolveInsideDir(directory: File, rawFileName: String): File {
-  val resolved = com.example.platform.PlatformFileOps.resolveInsideDir(directory.path, rawFileName)
-  return File(resolved)
+  val isSafe = rawFileName.isNotBlank() &&
+    rawFileName != "." &&
+    rawFileName != ".." &&
+    !rawFileName.contains('/') &&
+    !rawFileName.contains('\\') &&
+    !rawFileName.contains('\u0000') &&
+    !rawFileName.contains("..")
+  require(isSafe) { "Invalid file name: $rawFileName" }
+  val base = directory.canonicalFile
+  val candidate = File(base, rawFileName).canonicalFile
+  val basePath = base.path.trimEnd(File.separatorChar) + File.separatorChar
+  require(candidate.path.startsWith(basePath)) { "Path escapes target directory: $rawFileName" }
+  return candidate
 }
 
 /**

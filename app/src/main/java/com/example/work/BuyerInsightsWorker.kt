@@ -1,3 +1,4 @@
+// ANDROID-ONLY: Periodic WorkManager background worker (Desktop uses scheduled executor; iOS runs while active).
 package com.example.work
 
 import android.content.Context

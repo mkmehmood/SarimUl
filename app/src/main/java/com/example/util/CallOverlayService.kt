@@ -1,3 +1,4 @@
+// ANDROID-ONLY: Foreground service rendering call overlay has no iOS or Desktop OS equivalent.
 package com.example.util
 
 import android.app.Notification

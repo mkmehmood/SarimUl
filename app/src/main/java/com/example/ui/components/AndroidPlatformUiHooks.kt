@@ -147,14 +147,8 @@ fun installAndroidPlatformUiHooks(appContext: Context) {
     override fun get(key: String): String? = prefs.getString(key, null)
     override fun set(key: String, value: String) { prefs.edit().putString(key, value).apply() }
   }
-  SarimPlatformUiHooks.brandLogo = { modifier ->
-    Image(
-      painter = painterResource(id = R.drawable.brand_logo),
-      contentDescription = "Gull And Zubair Naswar Dealers",
-      contentScale = ContentScale.Fit,
-      modifier = modifier,
-    )
-  }
+  // brandLogo defaults in commonMain to Compose Multiplatform Res.drawable.brand_logo.
+  SarimPlatformUiHooks.brandLogo = null
 
   SarimPlatformUiHooks.rememberAuthController = { cloud, onAuthSuccess ->
     val context = LocalContext.current

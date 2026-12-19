@@ -35,9 +35,33 @@ object AndroidDocCommandRenderer {
     val urdu: Typeface,
   )
 
+  private fun readSharedResourceBytes(context: Context, path: String): ByteArray? =
+    runCatching {
+      kotlinx.coroutines.runBlocking { com.example.shared.resources.Res.readBytes(path) }
+    }.getOrNull()
+      ?: runCatching {
+        context.assets.open("composeResources/com.example.shared.resources/$path").use { it.readBytes() }
+      }.getOrNull()
+
+  fun loadBrandLogoBitmap(context: Context): android.graphics.Bitmap? {
+    val bytes = readSharedResourceBytes(context, "drawable/brand_logo.jpg") ?: return null
+    return runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
+  }
+
   fun loadFonts(context: Context, loadBundledFonts: Boolean = true): FontSet {
     fun load(resName: String, fallback: Typeface): Typeface {
       if (!loadBundledFonts) return fallback
+      val cacheDir = File(context.cacheDir, "sarim_fonts").apply { mkdirs() }
+      val cached = File(cacheDir, "$resName.ttf")
+      if (!cached.exists() || cached.length() == 0L) {
+        val bytes = readSharedResourceBytes(context, "font/$resName.ttf")
+        if (bytes != null && bytes.isNotEmpty()) {
+          runCatching { cached.writeBytes(bytes) }
+        }
+      }
+      if (cached.exists() && cached.length() > 0L) {
+        runCatching { Typeface.createFromFile(cached) }.getOrNull()?.let { return it }
+      }
       val id = context.resources.getIdentifier(resName, "font", context.packageName)
       return if (id != 0) runCatching { ResourcesCompat.getFont(context, id) }.getOrNull() ?: fallback else fallback
     }
@@ -399,7 +423,7 @@ object StatementPdf {
     targetFactory: () -> PdfTarget = { RealPdfDocumentTarget() },
   ): Result<File> = runCatching {
     val fonts = AndroidDocCommandRenderer.loadFonts(context, loadBundledFonts = true)
-    val logo = runCatching { BitmapFactory.decodeResource(context.resources, R.drawable.brand_logo) }.getOrNull()
+    val logo = AndroidDocCommandRenderer.loadBrandLogoBitmap(context)
     val target = targetFactory()
     try {
       plan.pages.forEachIndexed { pi, pagePlan ->
