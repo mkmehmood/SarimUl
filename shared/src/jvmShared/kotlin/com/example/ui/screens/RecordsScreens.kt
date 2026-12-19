@@ -1168,6 +1168,7 @@ fun AddRawMaterialScreen(
                   "Units" to "${SarimFormat.formatQty(d.unitsSold, 2)} ${d.unitName}",
                   "Total Weight" to SarimFormat.formatKg(d.totalKg),
                   "Price / ${d.unitName}" to money(d.pricePerUnit),
+                  "Price / kg" to money(if (d.totalKg > 0.0001) d.totalAmount / d.totalKg else 0.0),
                   "Buyer" to buyerLabel,
                   "Date" to SarimFormat.dateInput(d.dateEpoch),
                 ),

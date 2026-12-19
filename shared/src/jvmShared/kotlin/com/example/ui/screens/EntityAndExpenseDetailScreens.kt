@@ -349,6 +349,7 @@ fun EntityDetailsScreen(
                 )
               } else {
                 val typeLabel = when {
+                  tx.isMaterialSale -> "Raw Material Sale (Receivable)"
                   tx.isPayable && tx.type == "PAYMENT_IN" -> "Supplier Credit Purchase (IN)"
                   tx.isPayable && tx.type == "PAYMENT_OUT" -> "Supplier Payment (OUT)"
                   tx.type == "PAYMENT_IN" -> "Payment Received (IN)"
@@ -362,6 +363,7 @@ fun EntityDetailsScreen(
                 )
                 val ledgerNote = if (tx.addToLedger && !tx.ledgerId.isNullOrBlank()) "\nNote: Linked Daily Ledger entry will also be removed." else ""
                 val payableNote = when {
+                  tx.isMaterialSale -> "\n\nNote: The sold stock returns to inventory and the buyer's receivable is reversed."
                   tx.isPayable && tx.type == "PAYMENT_OUT" -> "\n\nNote: Supplier payable status will be restored — material will revert to pending payment."
                   tx.isPayable && tx.type == "PAYMENT_IN" -> buildString {
                     val mNames = impactMats.joinToString(", ").ifBlank { "the material" }

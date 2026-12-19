@@ -1182,6 +1182,9 @@ fun PaymentsTab(
             payments = state.paymentTransactions,
           )
           val impactNotes = buildString {
+            if (p.isMaterialSale) {
+              append("\n\nNote: The sold stock returns to inventory and the buyer's receivable is reversed.")
+            }
             if (p.isPayable && p.type == "PAYMENT_OUT") {
               append("\n\nNote: Supplier payable status will be restored — material purchase reverts to pending payment.")
             }

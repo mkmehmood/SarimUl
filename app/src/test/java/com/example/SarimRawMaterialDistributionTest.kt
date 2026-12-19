@@ -137,6 +137,24 @@ class SarimRawMaterialDistributionTest {
   }
 
   @Test
+  fun deletingTheCreditSaleRowFromTheLedgerReversesStockAndReceivable() = runBlocking {
+    val mat = seedLeaf()
+    distribute(mat, 2.0, 1500.0, mode = "NEW", newName = "Row Buyer")
+    val buyer = dao.getAllPaymentEntities().first { it.name == "Row Buyer" }
+    val row = dao.getAllPaymentTransactions().single { !it.isDeleted && it.isMaterialSale }
+    assertTrue(row.description.startsWith("Material sale: Leaf · "))
+    assertEquals(null, com.example.data.repository.SarimLinkEngine.getPaymentTxDeleteBlockReason(
+      row, dao.getAllPaymentTransactions(), emptyList(), emptyList(), emptyList()))
+
+    repo.deletePaymentTransaction(row.id)
+
+    assertEquals(100.0, dao.getAllRawMaterials().first { it.id == mat.id }.stockKg, 0.001)
+    assertEquals(0.0, dao.getAllPaymentEntities().first { it.id == buyer.id }.currentBalance, 0.001)
+    assertTrue(dao.getAllDistributions().none { !it.isDeleted })
+    assertTrue(dao.getAllPaymentTransactions().none { !it.isDeleted && it.isMaterialSale })
+  }
+
+  @Test
   fun cashDistributionWritesNoLedgerRow() = runBlocking {
     val mat = seedLeaf()
     distribute(mat, 1.0, 1500.0)

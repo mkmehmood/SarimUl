@@ -1902,9 +1902,8 @@ object SarimLinkEngine {
     if (YearCloseMerge.isMergedId(tx.id)) {
       return "Merged opening balance records cannot be deleted."
     }
-    if (tx.isMaterialSale) {
-      return "This is a raw material sale. Delete it from Distribute Raw Materials so the stock and the receivable are reversed together."
-    }
+    // A raw material sale row can be deleted from any ledger, exactly like a credit purchase row: the repository
+    // reverses the stock and the buyer's receivable together (see SarimRepository.deletePaymentTransaction).
     if (tx.type == "PAYMENT_IN") {
       val consumedByOut = allTxs.any { other ->
         !other.isDeleted && other.type == "PAYMENT_OUT" &&

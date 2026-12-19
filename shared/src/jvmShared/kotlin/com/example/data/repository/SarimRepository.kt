@@ -1695,7 +1695,7 @@ class SarimRepository(
       entityOrExpenseName = d.buyerName.orEmpty(),
       entityId = buyerId,
       amount = d.totalAmount,
-      description = "Material sale: ${d.materialName}",
+      description = "Material sale: ${d.materialName} · ${SarimFormat.dateInput(d.dateEpoch)}",
       addToLedger = false,
       dateStr = d.dateStr,
       timeStr = SarimFormat.formatTime(now),
@@ -4251,6 +4251,17 @@ class SarimRepository(
     val now = System.currentTimeMillis()
     val tx = dao.getAllPaymentTransactions().firstOrNull { it.id == id }
     if (tx?.isDeleted == true) return
+    if (tx != null && tx.isMaterialSale) {
+      val distId = tx.materialId.orEmpty()
+      if (dao.getAllDistributions().any { it.id == distId && !it.isDeleted }) {
+        deleteRawMaterialDistribution(distId)
+      } else {
+        // Orphan sale row (its distribution is already gone): still undo the receivable and drop the row.
+        applyBuyerBalance(tx.entityId, +tx.amount, now)
+        removeDistributionLedgerEntry(distId, now)
+      }
+      return
+    }
     val allExpenses = dao.getAllExpenses()
     val mirrorExpenses = if (tx != null) {
       allExpenses.filter { exp ->
