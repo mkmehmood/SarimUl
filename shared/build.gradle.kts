@@ -32,6 +32,10 @@ kotlin {
     compileSdk { version = release(37) }
     minSdk = 24
     compilerOptions { jvmTarget.set(JvmTarget.JVM_11) }
+    // Required for Compose Multiplatform resources with the com.android.kotlin.multiplatform.library
+    // plugin: without it composeResources/** (brand_logo.jpg, fonts) is not packaged into the APK and
+    // the app crashes at launch with "Missing resource with path: composeResources/.../brand_logo.jpg".
+    androidResources { enable = true }
   }
 
   jvm("desktop")
