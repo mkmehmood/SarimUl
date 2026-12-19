@@ -88,7 +88,7 @@ fun MainViewController(
     onNetworkObserved = { online -> platform.updateNetworkReachable(online) },
   )
   val deps = SarimDependencies(
-    dao = db.sarimDao(),
+    dao = db.dao(),
     prefs = prefs,
     cloud = cloud,
     platform = platform,
