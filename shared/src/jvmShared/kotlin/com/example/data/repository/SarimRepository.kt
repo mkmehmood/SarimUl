@@ -1575,9 +1575,13 @@ class SarimRepository(
     newBuyerPhone: String,
   ) {
     val now = System.currentTimeMillis()
-    require(unitsSold > 0.0) { "Enter how many units to distribute." }
-    require(weightPerUnitKg > 0.0) { "Enter weight per unit (kg)." }
-    require(pricePerUnit >= 0.0) { "Price cannot be negative." }
+    // Same guards as saveRawMaterialPurchase, mirrored for the sale side.
+    if (SarimFormat.isFutureDate(dateEpoch)) throw IllegalStateException("Date cannot be in the future.")
+    if (!unitsSold.isFinite() || unitsSold <= 0.0) throw IllegalStateException("Enter a quantity greater than zero.")
+    if (!weightPerUnitKg.isFinite() || weightPerUnitKg <= 0.0) throw IllegalStateException("Enter the weight per unit (kg) greater than zero.")
+    if (!pricePerUnit.isFinite() || pricePerUnit < 0.0) throw IllegalStateException("Enter a valid price per unit.")
+    @Suppress("NAME_SHADOWING")
+    val unitName = unitName.trim().ifBlank { "kg" }
     val totalKg = unitsSold * weightPerUnitKg
     val totalAmount = unitsSold * pricePerUnit
     val old = editingId?.let { id -> dao.getAllDistributions().firstOrNull { it.id == id && !it.isDeleted } }
@@ -1594,15 +1598,16 @@ class SarimRepository(
     if (wantsBuyer && totalAmount <= 0.0) throw IllegalStateException("Enter a price to book a receivable.")
     if (buyerMode == "NEW") {
       val clean = newBuyerName.trim()
-      if (clean.isBlank()) throw IllegalStateException("Enter the buyer name.")
-      if (dao.getAllPaymentEntities().any { !it.isDeleted && it.name.trim().equals(clean, ignoreCase = true) }) {
-        throw IllegalStateException("An entity named \"$clean\" already exists. Choose it from the existing list.")
-      }
+      if (clean.isBlank()) throw IllegalStateException("Enter the buyer name, or choose Cash.")
+      val wanted = clean.replace(Regex("\\s+"), " ").lowercase()
+      dao.getAllPaymentEntities()
+        .firstOrNull { !it.isDeleted && !it.isExpenseEntity && it.name.trim().replace(Regex("\\s+"), " ").lowercase() == wanted }
+        ?.let { dup -> throw IllegalStateException("A buyer named \"${dup.name}\" already exists. Choose Existing buyer and pick it from the list.") }
     }
     if (buyerMode == "EXISTING" &&
       dao.getAllPaymentEntities().none { it.id == existingBuyerId && !it.isDeleted }
     ) {
-      throw IllegalStateException("Choose a buyer entity.")
+      throw IllegalStateException("Pick the buyer from the list, or choose Cash.")
     }
 
     // 1) Reverse the previous version (stock + receivable).
@@ -1765,6 +1770,15 @@ class SarimRepository(
     val now = System.currentTimeMillis()
     val mat = dao.getAllRawMaterials().firstOrNull { it.id == id }
     if (mat?.isDeleted == true) return
+    // A sale (distribution) moved stock out and booked a buyer receivable; deleting the material underneath it would
+    // orphan that receivable. Purchases reverse their supplier payable here, so sales must be reversed first.
+    val liveDistributions = dao.getAllDistributions().count { !it.isDeleted && it.materialId == id }
+    if (liveDistributions > 0) {
+      throw IllegalStateException(
+        "Cannot delete ${mat?.name ?: "this material"}: it has $liveDistributions distribution(s). " +
+          "Delete them from Distribute Raw Materials first so the stock and buyer receivables are reversed."
+      )
+    }
     // Web `deleteFactoryInventoryItem`: unlink the supplier first so its payable payments / balance are reversed.
     if (mat != null && !mat.supplierId.isNullOrBlank()) unlinkSupplierFromMaterial(id)
     val lots = dao.getAllPurchases().filter { !it.isDeleted && it.materialId == id }

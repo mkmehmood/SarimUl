@@ -142,4 +142,41 @@ class SarimRawMaterialDistributionTest {
     distribute(mat, 1.0, 1500.0)
     assertTrue(dao.getAllPaymentTransactions().none { it.isMaterialSale })
   }
+
+  @Test
+  fun distributionRejectsTheSameBadInputsPurchaseDoes() = runBlocking {
+    val mat = seedLeaf()
+    val future = System.currentTimeMillis() + 3L * 24 * 60 * 60 * 1000
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking {
+        repo.saveRawMaterialDistribution(null, mat.id, future, "2099-01-01", "bag", 1.0, 10.0, 100.0, "NONE", null, "", "")
+      }
+    }
+    assertThrows(IllegalStateException::class.java) { runBlocking { distribute(mat, Double.NaN, 100.0) } }
+    assertThrows(IllegalStateException::class.java) { runBlocking { distribute(mat, 1.0, -5.0) } }
+    assertTrue(dao.getAllDistributions().isEmpty())
+    assertEquals(100.0, dao.getAllRawMaterials().first { it.id == mat.id }.stockKg, 0.001)
+  }
+
+  @Test
+  fun newBuyerNameDuplicateCheckIgnoresCaseAndExtraSpaces() = runBlocking {
+    val mat = seedLeaf()
+    distribute(mat, 1.0, 100.0, mode = "NEW", newName = "Ali  Traders")
+    assertThrows(IllegalStateException::class.java) {
+      runBlocking { distribute(mat, 1.0, 100.0, mode = "NEW", newName = "ali traders") }
+    }
+    assertEquals(1, dao.getAllDistributions().count { !it.isDeleted })
+  }
+
+  @Test
+  fun materialWithLiveDistributionsCannotBeDeletedUntilTheyAreReversed() = runBlocking {
+    val mat = seedLeaf()
+    distribute(mat, 2.0, 1500.0, mode = "NEW", newName = "Buyer Four")
+    assertThrows(IllegalStateException::class.java) { runBlocking { repo.deleteRawMaterial(mat.id) } }
+    assertTrue(!dao.getAllRawMaterials().first { it.id == mat.id }.isDeleted)
+
+    repo.deleteRawMaterialDistribution(dao.getAllDistributions().single().id)
+    repo.deleteRawMaterial(mat.id)
+    assertTrue(dao.getAllRawMaterials().first { it.id == mat.id }.isDeleted)
+  }
 }
