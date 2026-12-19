@@ -644,10 +644,12 @@ fun RepSalesTab(
     item {
       SarimSectionHeader("Rep Sales History", icon = SolarIcons.History, accent = palette.cyan)
       Spacer(Modifier.height(6.dp))
+      // Cached: only rebuilt when the sales, the rep filter or a display input changes.
+      val records = remember(state.sales, activeAdminFilterRep, repBalAfter, hideMoney, palette) {
       val repHistory = state.sales.filter {
         it.isRepSale && (activeAdminFilterRep == null || it.repName.equals(activeAdminFilterRep, ignoreCase = true))
       }
-      val records = repHistory.map { s ->
+      repHistory.map { s ->
         val isCash = s.paymentType == "CASH" || s.mode == "COLLECTION"
         val dispAmt = if (s.mode == "COLLECTION" || s.mode == "MONEY_OUT") SarimLinkEngine.ledgerAmount(s) else s.totalValue
         HistoryRecordDisplay(
@@ -685,6 +687,7 @@ fun RepSalesTab(
             if (s.notes.isNotBlank()) add("Notes" to s.notes)
           },
         )
+      }
       }
       AccordionHistoryList(
         records = records,

@@ -584,7 +584,12 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
 
     viewModelScope.launch {
-      combine(group1, group2, group3, group4) { g1, g2, g3, g4 ->
+      // Room emits once per table, so right after launch (and after every sync pull) the combine below fires many
+      // times in a row. `conflate()` keeps only the newest set of rows while the heavy derivation is running, so the
+      // derivation runs once per burst instead of once per table and the UI is not rebuilt for each intermediate state.
+      combine(group1, group2, group3, group4) { g1, g2, g3, g4 -> Tuple4(g1, g2, g3, g4) }
+        .conflate()
+        .map { (g1, g2, g3, g4) ->
         val prefs = g4.c
         platform.updateFeedbackSettings(prefs.hapticIntensity, prefs.soundIntensity)
         val storedReps = runCatching { repository.getSalesReps() }.getOrDefault(emptyList())
@@ -675,17 +680,21 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           lastUpdatedMillis = epochMillis(),
         )
       }
+        // Hash the row lists here, on the background dispatcher, instead of on the main thread in `collect`.
+        .map { bundle ->
+          val unitsSig = bundle.factoryBatches.sumOf { (it.id.hashCode() + it.unitsProduced.hashCode() + (if (it.isDeleted) 7 else 0)).toLong() } +
+            bundle.productionEntries.sumOf { (it.id.hashCode() + it.formulaUnitsUsed.hashCode() + (if (it.isDeleted || it.isReturn) 11 else 0)).toLong() } +
+            bundle.formulas.sumOf { (it.id.hashCode() + it.unitsAvailable.hashCode() + it.unitsUsed.hashCode()).toLong() }
+          bundle to unitsSig
+        }
         .flowOn(Dispatchers.Default)
         .catch { err ->
           if (err is CancellationException) throw err
           postStatus(err.message ?: "Error refreshing business data")
         }
-        .collect { bundle ->
+        .collect { (bundle, unitsSig) ->
           // Formula units are derived from batches + production, so re-derive them
           // whenever either list (or the stored numbers) changes. A no-op when nothing differs.
-          val unitsSig = bundle.factoryBatches.sumOf { (it.id.hashCode() + it.unitsProduced.hashCode() + (if (it.isDeleted) 7 else 0)).toLong() } +
-            bundle.productionEntries.sumOf { (it.id.hashCode() + it.formulaUnitsUsed.hashCode() + (if (it.isDeleted || it.isReturn) 11 else 0)).toLong() } +
-            bundle.formulas.sumOf { (it.id.hashCode() + it.unitsAvailable.hashCode() + it.unitsUsed.hashCode()).toLong() }
           if (unitsSig != lastUnitsSig) {
             lastUnitsSig = unitsSig
             viewModelScope.launch(com.example.platform.sarimIoDispatcher) {
@@ -3289,6 +3298,8 @@ private data class ObservedDataBundle(
 )
 
 private data class Tuple5<A, B, C, D, E>(val a: A, val b: B, val c: C, val d: D, val e: E)
+
+private data class Tuple4<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
 private val DEFAULT_OPERATING_CATEGORIES = listOf("Operating Expense")
 private val DEFAULT_FIELD_EXPENSE_CATEGORIES = listOf("Fuel", "Food", "Toll", "Repair", "Loading")
