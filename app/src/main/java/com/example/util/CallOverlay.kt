@@ -83,49 +83,7 @@ object CallOverlay {
           setViewTreeViewModelStoreOwner(o)
           setContent {
             SarimTheme(themeMode = AppThemeMode.AUTO, photoRenderer = CoilPhotoRenderer) {
-              Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 0.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                Column(
-                  modifier = Modifier.heightIn(max = maxHeightDp.dp).verticalScroll(rememberScrollState()),
-                  verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                  summaries.forEach { summary ->
-                    CallerSummaryCardView(
-                      summary,
-                      menuItems = { close ->
-                        val palette = LocalSarimPalette.current
-                        SarimMenuGroup {
-                          SarimMenuItem(
-                            title = "Open account",
-                            index = 0,
-                            count = 2,
-                            leadingIcon = SolarIcons.OpenInNew,
-                            iconTint = palette.cyan,
-                            onClick = {
-                              close()
-                              dismiss()
-                              runCatching { app.startActivity(SarimPush.activityTapIntent(app, summary.target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                            },
-                          )
-                          SarimMenuItem(
-                            title = "Dismiss",
-                            index = 1,
-                            count = 2,
-                            leadingIcon = SolarIcons.Close,
-                            iconTint = palette.red,
-                            onClick = {
-                              close()
-                              dismiss()
-                            },
-                          )
-                        }
-                      },
-                    )
-                  }
-                }
-              }
+              CallSummaryCards(app, summaries, maxHeightDp)
             }
           }
         }
@@ -158,6 +116,35 @@ object CallOverlay {
     return if (id > 0) context.resources.getDimensionPixelSize(id) else (24 * context.resources.displayMetrics.density).toInt()
   }
 
+  /** Summaries handed to [CallSummaryActivity] while the phone is locked. */
+  @Volatile internal var lockedSummaries: List<CallerSummary> = emptyList()
+  @Volatile internal var lockedActivity: android.app.Activity? = null
+
+  fun isLocked(context: Context): Boolean =
+    (context.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager)?.isKeyguardLocked == true
+
+  /**
+   * Lock-screen version: Android never draws overlay windows above the keyguard, so the same card is hosted in a small
+   * top-aligned activity that is allowed to show over the lock screen. Switches to the normal overlay once the phone is unlocked.
+   */
+  fun showLocked(context: Context, summaries: List<CallerSummary>) {
+    val app = context.applicationContext
+    appContext = app
+    main.post {
+      runCatching {
+        removeNow(app)
+        lockedSummaries = summaries
+        app.startActivity(
+          Intent(app, CallSummaryActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS),
+        )
+        main.removeCallbacks(autoDismiss)
+        main.postDelayed(autoDismiss, MAX_VISIBLE_MS)
+        runCatching { androidx.core.content.ContextCompat.startForegroundService(app, Intent(app, CallOverlayService::class.java)) }
+      }
+    }
+  }
+
   fun dismiss(context: Context? = null) {
     main.post { removeNow(context) }
   }
@@ -166,10 +153,17 @@ object CallOverlay {
 
   private fun removeNow(context: Context?) {
     if (context != null) appContext = context.applicationContext
-    val v = view ?: return
-    runCatching {
-      val ctx = appContext ?: v.context
-      (ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeViewImmediate(v)
+    val hadLocked = lockedActivity != null
+    lockedActivity?.let { runCatching { it.finish() } }
+    lockedActivity = null
+    lockedSummaries = emptyList()
+    val v = view
+    if (v == null && !hadLocked) return
+    if (v != null) {
+      runCatching {
+        val ctx = appContext ?: v.context
+        (ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeViewImmediate(v)
+      }
     }
     owner?.stop()
     appContext?.let { runCatching { it.stopService(Intent(it, CallOverlayService::class.java)) } }
@@ -177,4 +171,52 @@ object CallOverlay {
     owner = null
     main.removeCallbacks(autoDismiss)
   }
+}
+
+/** The summary cards (with the three-dot Open account / Dismiss menu), shared by the overlay window and the lock-screen activity. */
+@androidx.compose.runtime.Composable
+internal fun CallSummaryCards(app: Context, summaries: List<CallerSummary>, maxHeightDp: Int) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 0.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Column(
+          modifier = Modifier.heightIn(max = maxHeightDp.dp).verticalScroll(rememberScrollState()),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          summaries.forEach { summary ->
+            CallerSummaryCardView(
+              summary,
+              menuItems = { close ->
+                val palette = LocalSarimPalette.current
+                SarimMenuGroup {
+                  SarimMenuItem(
+                    title = "Open account",
+                    index = 0,
+                    count = 2,
+                    leadingIcon = SolarIcons.OpenInNew,
+                    iconTint = palette.cyan,
+                    onClick = {
+                      close()
+                      CallOverlay.dismiss()
+                      runCatching { app.startActivity(SarimPush.activityTapIntent(app, summary.target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    },
+                  )
+                  SarimMenuItem(
+                    title = "Dismiss",
+                    index = 1,
+                    count = 2,
+                    leadingIcon = SolarIcons.Close,
+                    iconTint = palette.red,
+                    onClick = {
+                      close()
+                      CallOverlay.dismiss()
+                    },
+                  )
+                }
+              },
+            )
+          }
+        }
+      }
 }

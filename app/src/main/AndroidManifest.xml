@@ -121,6 +121,16 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".util.CallSummaryActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.CallSummary" />
+
         <service
             android:name=".util.CallOverlayService"
             android:exported="false"

@@ -111,7 +111,10 @@ class IncomingCallReceiver : BroadcastReceiver() {
         try {
           val matches = lookup(app, number)
           if (matches.isEmpty()) return@launch
-          if (Settings.canDrawOverlays(app)) CallOverlay.show(app, matches)
+          if (Settings.canDrawOverlays(app)) {
+            // Locked: overlays can't draw above the lock screen, so use the lock-screen host; unlocked: the overlay.
+            if (CallOverlay.isLocked(app)) CallOverlay.showLocked(app, matches) else CallOverlay.show(app, matches)
+          }
           else if (SarimPush.canPostNotifications(app)) show(app, matches) // fallback until overlay is allowed
         } catch (_: Exception) {
           // Never let a lookup problem affect the call itself.
