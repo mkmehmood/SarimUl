@@ -13,6 +13,7 @@
     <!-- Caller summary: hear an incoming call and read its number (Android 9+ needs the call-log permission for that). -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <uses-permission android:name="android.permission.PROCESS_OUTGOING_CALLS" />
     <!-- Lets the caller summary popup appear over the incoming-call screen. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- In-app updates: lets Sarim hand the downloaded APK to the system installer. -->
@@ -116,19 +117,12 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".util.CallSummaryActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:launchMode="singleTask"
-            android:taskAffinity=""
-            android:theme="@style/Theme.CallSummary" />
-
         <receiver
             android:name=".util.IncomingCallReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.PHONE_STATE" />
+                <action android:name="android.intent.action.NEW_OUTGOING_CALL" />
             </intent-filter>
         </receiver>
 

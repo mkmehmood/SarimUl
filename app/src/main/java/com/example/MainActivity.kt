@@ -240,8 +240,8 @@ class MainActivity : ComponentActivity() {
       LaunchedEffect(state.isAuthenticated, state.isAdmin, state.showSplash) {
         if (state.isAuthenticated && state.isAdmin && !state.showSplash) {
           val prefs = context.getSharedPreferences("sarim_share", android.content.Context.MODE_PRIVATE)
-          if (!prefs.getBoolean("callSummaryPermissionAsked", false)) {
-            prefs.edit().putBoolean("callSummaryPermissionAsked", true).apply()
+          if (!prefs.getBoolean("callSummaryPermissionAsked2", false)) {
+            prefs.edit().putBoolean("callSummaryPermissionAsked2", true).apply()
             if (com.example.util.IncomingCallReceiver.hasPermissions(context)) askOverlayPermission()
             else callPermissions.launch(com.example.util.IncomingCallReceiver.PERMISSIONS)
           }

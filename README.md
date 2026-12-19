@@ -58,7 +58,7 @@ UI, tabs, navigation, theme (WCAG AA tested), `SarimViewModel`, Room schema/DAO,
 | Share | Share sheet / WhatsApp intent | Saved to `~/.sarim/exports`, `wa.me` link |
 | Back / reset link | System back, intent link | `Esc`, paste-reset-link hook |
 | Open backup | "Open with" intent | Command-line argument |
-| Caller summary (saved number rings) | `IncomingCallReceiver` pops the full ledger summary card over the call screen (`CallSummaryActivity`; needs Phone, Call log and Display-over-apps permissions, notification fallback otherwise) | Not available (no telephony) |
+| Caller summary (saved number calls or is called) | `IncomingCallReceiver` + `CallOverlay`: full ledger summary card as a system overlay at the top of the screen, above every app, for incoming and outgoing calls (needs Phone, Call log, Outgoing calls and Display-over-apps permissions; notification fallback otherwise) | Not available (no telephony) |
 | Location & route pins | Device GPS/Network (`LocationHelper`) + `Geocoder` + shared `SarimOsmMapCard` route pins | IP geolocation + OSM Nominatim reverse geocoding (`DesktopLocationProvider`) with clear `Approximate (IP)` UI badge + shared `SarimOsmMapCard` route pins (`DesktopLocationAndRoutePinsTest` verified) |
 
 ### Known gaps (not equal today)

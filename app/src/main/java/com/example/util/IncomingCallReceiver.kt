@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.CallLog
 import android.provider.Settings
 import android.telephony.TelephonyManager
 import androidx.core.app.NotificationCompat
@@ -21,54 +22,93 @@ import com.example.data.model.UserRole
 import com.example.data.remote.SarimPush
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Caller summary: when the phone rings and the caller's number is saved on a customer, rep customer or entity
- * (any of their numbers), the full summary card pops up over the call screen automatically ([CallSummaryActivity]; falls back to a heads-up notification card until "Display over other apps" is allowed). It shows who it is, their ledger page and balance. Tapping it opens that
- * account's detail screen (the ledger summary card). Everything is read from the local database; no network.
+ * Caller summary: when a call comes in or goes out and the other number is saved on a customer, rep customer or
+ * entity (any of their numbers), the full ledger summary card pops up at the top of the screen, above the dialer and
+ * every other app ([CallOverlay]), and goes away when the call ends. Without "Display over other apps" it falls back to a
+ * heads-up notification card. Everything is read from the local database; no network.
  *
- * Needs READ_PHONE_STATE (to hear the ring) and READ_CALL_LOG (Android 9+ hides the caller number without it).
+ * Needs READ_PHONE_STATE (ring / call state), READ_CALL_LOG (Android 9+ hides the caller number without it, and it
+ * tells us the dialled number) and PROCESS_OUTGOING_CALLS (the dialled number as the call starts).
  * Admin accounts only, like the other balance alerts, because the card shows money figures.
  */
 class IncomingCallReceiver : BroadcastReceiver() {
 
   @Suppress("DEPRECATION")
   override fun onReceive(context: Context, intent: Intent) {
-    if (intent.action != TelephonyManager.ACTION_PHONE_STATE_CHANGED) return
-    if (intent.getStringExtra(TelephonyManager.EXTRA_STATE) != TelephonyManager.EXTRA_STATE_RINGING) return
-    val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)?.takeIf { it.isNotBlank() } ?: return
     val app = context.applicationContext
-    if (!SarimPush.canPostNotifications(app)) return
-    // Some devices broadcast RINGING twice for one call.
+    when (intent.action) {
+      Intent.ACTION_NEW_OUTGOING_CALL -> {
+        val number = intent.getStringExtra(Intent.EXTRA_PHONE_NUMBER)?.takeIf { it.isNotBlank() } ?: return
+        process(app, number)
+      }
+      TelephonyManager.ACTION_PHONE_STATE_CHANGED -> when (intent.getStringExtra(TelephonyManager.EXTRA_STATE)) {
+        TelephonyManager.EXTRA_STATE_RINGING -> {
+          val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)?.takeIf { it.isNotBlank() } ?: return
+          process(app, number)
+        }
+        // Call connected / dialling. For outgoing calls on devices that skip NEW_OUTGOING_CALL, read the dialled number
+        // from the call log a moment later (the entry is written as the call starts).
+        TelephonyManager.EXTRA_STATE_OFFHOOK -> {
+          val pending = goAsync()
+          CoroutineScope(Dispatchers.IO).launch {
+            try {
+              delay(1_500)
+              lastOutgoingNumber(app)?.let { process(app, it, finishAsync = false) }
+            } finally {
+              pending.finish()
+            }
+          }
+        }
+        TelephonyManager.EXTRA_STATE_IDLE -> {
+          CallOverlay.dismiss(app)
+          NotificationManagerCompat.from(app).cancel(CHANNEL_ID, NOTIFICATION_ID)
+          synchronized(lock) { lastNumber = null }
+        }
+      }
+    }
+  }
+
+  private fun process(app: Context, number: String, finishAsync: Boolean = true) {
+    // Several broadcasts can describe the same call.
     val now = System.currentTimeMillis()
     synchronized(lock) {
       if (number == lastNumber && now - lastAt < 8_000) return
       lastNumber = number
       lastAt = now
     }
-
-    val pending = goAsync()
+    val pending = if (finishAsync) goAsync() else null
     CoroutineScope(Dispatchers.IO).launch {
       try {
         val matches = lookup(app, number)
         if (matches.isEmpty()) return@launch
-        if (Settings.canDrawOverlays(app)) {
-          // Popup straight over the call screen; no notification needed.
-          app.startActivity(
-            Intent(app, CallSummaryActivity::class.java)
-              .putExtra(CallSummaryActivity.EXTRA_NUMBER, number)
-              .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION),
-          )
-        } else {
-          show(app, matches) // fallback until "Display over other apps" is allowed
-        }
+        if (Settings.canDrawOverlays(app)) CallOverlay.show(app, matches)
+        else if (SarimPush.canPostNotifications(app)) show(app, matches) // fallback until overlay is allowed
       } catch (_: Exception) {
         // Never let a lookup problem affect the call itself.
       } finally {
-        pending.finish()
+        pending?.finish()
       }
     }
+  }
+
+  private fun lastOutgoingNumber(app: Context): String? {
+    if (ContextCompat.checkSelfPermission(app, android.Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) return null
+    return runCatching {
+      app.contentResolver.query(
+        CallLog.Calls.CONTENT_URI,
+        arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DATE),
+        null, null, "${CallLog.Calls.DATE} DESC LIMIT 1",
+      )?.use { c ->
+        if (!c.moveToFirst()) return@use null
+        val type = c.getInt(1)
+        val ageMs = System.currentTimeMillis() - c.getLong(2)
+        if (type == CallLog.Calls.OUTGOING_TYPE && ageMs in 0..20_000) c.getString(0)?.takeIf { it.isNotBlank() } else null
+      }
+    }.getOrNull()
   }
 
   companion object {
@@ -100,6 +140,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
     val PERMISSIONS = arrayOf(
       android.Manifest.permission.READ_PHONE_STATE,
       android.Manifest.permission.READ_CALL_LOG,
+      android.Manifest.permission.PROCESS_OUTGOING_CALLS,
     )
 
     fun hasPermissions(context: Context): Boolean = PERMISSIONS.all {
