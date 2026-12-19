@@ -206,7 +206,10 @@ object SarimFormat {
    * parentheses (so "(0300) 1234567" is accepted), with 7 to 15 digits in total.
    */
   fun isValidPhone(phone: String): Boolean {
-    val v = phone.trim()
+    // A stored value may hold several numbers ("0300-1234567, 0321-7654321"); each one must be valid.
+    val all = PhoneNumbers.split(phone)
+    if (all.size > 1) return all.size <= PhoneNumbers.MAX_NUMBERS && all.all { isValidPhone(it) }
+    val v = (all.firstOrNull() ?: phone).trim()
     if (v.isEmpty()) return false
     val body = if (v.startsWith("+")) v.substring(1) else v
     if (body.isEmpty() || !body.all { it.isDigit() || it == ' ' || it == '-' || it == '(' || it == ')' }) return false

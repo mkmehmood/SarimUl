@@ -35,6 +35,7 @@ import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.util.AppDialogRequest
 import com.example.util.DialogTone
+import com.example.util.PhoneNumbers
 import com.example.util.SarimFormat
 import com.example.util.StatementData
 import com.example.util.StatementKind
@@ -653,13 +654,11 @@ fun CustomerEditScreen(
         accent = palette.cyan,
         uppercase = true,
       )
-      SarimTextField(
+      MultiPhoneField(
         value = phone,
         onValueChange = { phone = it },
         label = "Phone number",
-        placeholder = "03XX-XXXXXXX",
-        keyboardType = KeyboardType.Phone,
-        testTag = "edit_cust_phone",
+        testTagPrefix = "edit_cust_phone",
       )
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
         Box(modifier = Modifier.weight(1f)) {
@@ -820,7 +819,7 @@ fun CustomerEditScreen(
           }
 
           if (base == null) {
-            val cleanPhone = phone.trim()
+            val cleanPhone = PhoneNumbers.join(PhoneNumbers.split(phone))
             if (cleanPhone.isNotBlank() && !SarimFormat.isValidPhone(cleanPhone)) {
               viewModel.showDialog(AppDialogRequest("Invalid Phone", "Phone number must have 7 to 15 digits.", tone = DialogTone.ERROR, cancelLabel = null))
               return@SarimPrimaryButton
@@ -863,7 +862,7 @@ fun CustomerEditScreen(
             return@SarimPrimaryButton
           }
 
-          val cleanPhone = phone.trim()
+          val cleanPhone = PhoneNumbers.join(PhoneNumbers.split(phone))
           val cleanAddress = address.trim()
           val cleanLedger = ledgerPage.trim().take(12)
           val cleanOldDebitText = oldDebitText.trim()

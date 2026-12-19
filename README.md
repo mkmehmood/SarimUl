@@ -58,6 +58,7 @@ UI, tabs, navigation, theme (WCAG AA tested), `SarimViewModel`, Room schema/DAO,
 | Share | Share sheet / WhatsApp intent | Saved to `~/.sarim/exports`, `wa.me` link |
 | Back / reset link | System back, intent link | `Esc`, paste-reset-link hook |
 | Open backup | "Open with" intent | Command-line argument |
+| Caller summary (saved number rings) | `IncomingCallReceiver`: heads-up card with name, ledger page and balance; tap opens the account (needs Phone + Call log permission) | Not available (no telephony) |
 | Location & route pins | Device GPS/Network (`LocationHelper`) + `Geocoder` + shared `SarimOsmMapCard` route pins | IP geolocation + OSM Nominatim reverse geocoding (`DesktopLocationProvider`) with clear `Approximate (IP)` UI badge + shared `SarimOsmMapCard` route pins (`DesktopLocationAndRoutePinsTest` verified) |
 
 ### Known gaps (not equal today)

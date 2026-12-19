@@ -30,6 +30,7 @@ import com.example.ui.theme.TabularNumberStyle
 import com.example.util.AppDialogRequest
 import com.example.util.DialogChoice
 import com.example.util.DialogTone
+import com.example.util.PhoneNumbers
 import com.example.util.SarimFormat
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
@@ -152,13 +153,11 @@ fun AddEntityScreen(
         accent = palette.cyan,
         uppercase = true,
       )
-      SarimTextField(
+      MultiPhoneField(
         value = phone,
         onValueChange = { phone = it },
         label = "Phone number",
-        placeholder = "03XX-XXXXXXX",
-        keyboardType = KeyboardType.Phone,
-        testTag = "entityPhone",
+        testTagPrefix = "entityPhone",
       )
       SarimTextField(
         value = wallet,
@@ -279,7 +278,7 @@ fun AddEntityScreen(
               viewModel.showDialog(AppDialogRequest("Duplicate Entity", "An entity named '$clean' already exists.", tone = DialogTone.ERROR, cancelLabel = null))
               return@SarimPrimaryButton
             }
-            val cleanPhone = phone.trim()
+            val cleanPhone = PhoneNumbers.join(PhoneNumbers.split(phone))
             if (cleanPhone.isNotBlank() && !SarimFormat.isValidPhone(cleanPhone)) {
               viewModel.showDialog(AppDialogRequest("Invalid Phone", "Phone number must have 7 to 15 digits.", tone = DialogTone.ERROR, cancelLabel = null))
               return@SarimPrimaryButton
@@ -321,7 +320,7 @@ fun AddEntityScreen(
             return@SarimPrimaryButton
           }
 
-          val cleanPhone = phone.trim()
+          val cleanPhone = PhoneNumbers.join(PhoneNumbers.split(phone))
           val cleanWallet = wallet.trim()
           val cleanLedger = ledgerPage.trim().take(12)
           val cleanOpeningAmountText = openingAmountText.trim()

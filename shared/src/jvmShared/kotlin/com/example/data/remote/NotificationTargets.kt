@@ -14,6 +14,7 @@ object SarimNotificationTargets {
     "factory",
     "clients",
     "customer",
+    "entity",
     "calculator",
     "daily_ledger",
   )

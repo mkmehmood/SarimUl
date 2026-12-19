@@ -351,7 +351,7 @@ class DesktopPlatform(
   }
 
   override fun dial(phone: String) {
-    val clean = phone.filter { it.isDigit() || it == '+' }
+    val clean = com.example.util.PhoneNumbers.primary(phone).filter { it.isDigit() || it == '+' }
     if (clean.isNotEmpty()) openExternalUrl("tel:$clean")
   }
 

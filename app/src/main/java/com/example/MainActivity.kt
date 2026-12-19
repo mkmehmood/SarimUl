@@ -222,6 +222,19 @@ class MainActivity : ComponentActivity() {
           }
         }
       }
+      // Caller summary: ask once (after sign-in, admins only) for the permissions that let us see who is calling.
+      val callPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+      LaunchedEffect(state.isAuthenticated, state.isAdmin, state.showSplash) {
+        if (state.isAuthenticated && state.isAdmin && !state.showSplash &&
+          !com.example.util.IncomingCallReceiver.hasPermissions(context)
+        ) {
+          val prefs = context.getSharedPreferences("sarim_share", android.content.Context.MODE_PRIVATE)
+          if (!prefs.getBoolean("callSummaryPermissionAsked", false)) {
+            prefs.edit().putBoolean("callSummaryPermissionAsked", true).apply()
+            callPermissions.launch(com.example.util.IncomingCallReceiver.PERMISSIONS)
+          }
+        }
+      }
       LaunchedEffect(pendingPushTarget, state.isAuthenticated, state.isAdmin, state.isLockedByFingerprint, state.showSplash) {
         val target = pendingPushTarget
         if (target != null && state.isAuthenticated && !state.showSplash && !state.isLockedByFingerprint) {

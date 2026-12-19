@@ -2,7 +2,8 @@ package com.example.util
 
 /** Shared `toInternationalDigits` phone formatter (Pakistan default). */
 fun toInternationalDigits(raw: String?, countryCode: String = "92"): String {
-  var d = (raw ?: "").filter { it.isDigit() }
+  // With several saved numbers, WhatsApp / SMS / statements go to the primary (first) one.
+  var d = PhoneNumbers.primary(raw).filter { it.isDigit() }
   if (d.isEmpty()) return ""
   d = when {
     d.startsWith("00") -> d.drop(2)

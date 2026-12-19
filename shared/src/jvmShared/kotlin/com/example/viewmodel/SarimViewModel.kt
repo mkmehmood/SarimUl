@@ -1196,6 +1196,10 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           if (sale == null) postStatus("That transaction is not available locally yet.")
         }
       }
+      "entity" -> {
+        if (st.paymentEntities.any { !it.isDeleted && it.id == target.id }) openStandalone(StandaloneScreen.EntityDetails(target.id))
+        else postStatus("That entity is not available locally yet.")
+      }
       "customer" -> {
         if (st.customers.any { !it.isDeleted && it.id == target.id }) openBuyerInsightCustomer(target.id)
         else postStatus("That customer is not available locally yet.")

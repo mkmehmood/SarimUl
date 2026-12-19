@@ -119,7 +119,7 @@ class AndroidSarimPlatform(private val app: Application) : SarimPlatform {
 
   override fun dial(phone: String) {
     // Phones may be stored as "(0300) 123-4567"; the dialer only needs the digits and a leading "+".
-    val dialable = phone.trim().let { p -> (if (p.startsWith("+")) "+" else "") + p.filter { it.isDigit() } }
+    val dialable = com.example.util.PhoneNumbers.primary(phone).trim().let { p -> (if (p.startsWith("+")) "+" else "") + p.filter { it.isDigit() } }
     if (dialable.isEmpty()) return
     runCatching { app.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$dialable")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
   }
