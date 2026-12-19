@@ -159,6 +159,7 @@ class SarimRecycleRestoreEngine(
     val rt = t.recordType.trim().lowercase()
     return when {
       rt == "purchase_lot" -> "PURCHASE_LOT"
+      rt == "vendor_distribution" -> "DISTRIBUTION"
       rt == "stock_transfer" -> "STOCK_TRANSFER"
       rt == "payment_transfer" -> "PAYMENT_TRANSFER"
       rt == "saved_mix_calcs" -> "MIX_CALC"
@@ -169,6 +170,7 @@ class SarimRecycleRestoreEngine(
       t.collection == SarimWebSchema.COL_TRANSACTIONS -> "PAYMENT"
       t.collection == SarimWebSchema.COL_EXPENSES -> "EXPENSE"
       t.collection == SarimWebSchema.COL_RETURNS -> "RETURN"
+      t.collection == SarimWebSchema.COL_VENDOR_DISTRIBUTIONS -> "DISTRIBUTION"
       t.collection == SarimWebSchema.COL_DAILY_LEDGER -> "LEDGER"
       t.collection == SarimWebSchema.COL_FORMULAS -> "FORMULA"
       t.collection == SarimWebSchema.COL_INVENTORY -> "MATERIAL"
@@ -188,6 +190,7 @@ class SarimRecycleRestoreEngine(
     "BATCH" -> listOf(SarimWebSchema.COL_FACTORY)
     "PRODUCTION", "STOCK_TRANSFER" -> listOf(SarimWebSchema.COL_PRODUCTION)
     "RETURN" -> listOf(SarimWebSchema.COL_RETURNS)
+    "DISTRIBUTION" -> listOf(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS)
     "EXPENSE" -> listOf(SarimWebSchema.COL_EXPENSES)
     "SALE" -> listOf(SarimWebSchema.COL_SALES, SarimWebSchema.COL_REP)
     "PAYMENT", "PAYMENT_TRANSFER" -> listOf(SarimWebSchema.COL_TRANSACTIONS)
@@ -264,6 +267,10 @@ class SarimRecycleRestoreEngine(
       }
       "SETTLEMENT" -> {
         val row = dao.getAllSettlements().firstOrNull { it.id == item.id }
+        (row != null && !row.isDeleted) to (row?.isDeleted == true)
+      }
+      "DISTRIBUTION" -> {
+        val row = dao.getAllDistributions().firstOrNull { it.id == item.id }
         (row != null && !row.isDeleted) to (row?.isDeleted == true)
       }
       else -> false to false
@@ -447,6 +454,7 @@ class SarimRecycleRestoreEngine(
     val allExpensesPre = dao.getAllExpenses()
     val allPurchasesPre = dao.getAllPurchases()
     val allReturnsPre = dao.getAllReturns()
+    val allDistributionsPre = dao.getAllDistributions()
     val allLedgerPre = dao.getAllDailyLedger()
     val allPayTransfersPre = dao.getAllPaymentTransfers()
     val allFormulasRawPre = dao.getAllFormulas()
@@ -470,6 +478,17 @@ class SarimRecycleRestoreEngine(
           }
         }
         "RETURN" -> allReturnsPre.firstOrNull { it.id == id }?.let { ensureNotExpired(it.isDeleted, it.deletedAt, it.updatedAt) }
+        "DISTRIBUTION" -> {
+          val d = allDistributionsPre.firstOrNull { it.id == id } ?: continue
+          ensureNotExpired(d.isDeleted, d.deletedAt, d.updatedAt)
+          if (d.materialId !in allMatsPre) {
+            throw IllegalStateException("Cannot restore distribution: material (${d.materialName}) is missing or deleted.")
+          }
+          val bid = d.buyerId
+          if (!bid.isNullOrBlank() && bid !in liveEntityIds && bid !in restoringEntityIds) {
+            throw IllegalStateException("Cannot restore distribution: buyer (${d.buyerName ?: bid}) is missing or deleted.")
+          }
+        }
         "LEDGER" -> allLedgerPre.firstOrNull { it.id == id }?.let { ensureNotExpired(it.isDeleted, it.deletedAt, it.updatedAt) }
         "SETTLEMENT" -> allSettlementsPre.firstOrNull { it.id == id }?.let { ensureNotExpired(it.isDeleted, it.deletedAt, it.updatedAt) }
         "PAYMENT_TRANSFER" -> allPayTransfersPre.firstOrNull { it.id == id }?.let { ensureNotExpired(it.isDeleted, it.deletedAt, it.updatedAt) }
@@ -643,6 +662,7 @@ class SarimRecycleRestoreEngine(
         state.touchedFormulas = true
       }
       "PURCHASE_LOT" -> restorePurchaseLotItem(id, now)
+      "DISTRIBUTION" -> restoreDistributionItem(id, now)
       "BATCH" -> {
         if (restoreBatchItem(id, now)) state.touchedFormulas = true
       }
@@ -705,6 +725,27 @@ class SarimRecycleRestoreEngine(
       }
     }
     enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, lot.id, SarimWebSchema.purchaseLotToMap(lot.copy(isDeleted = false, deletedAt = null, updatedAt = now)), now)
+  }
+
+  private suspend fun restoreDistributionItem(id: String, now: Long) {
+    val d = dao.getAllDistributions().firstOrNull { it.id == id } ?: return
+    val mat = dao.getAllRawMaterials().firstOrNull { !it.isDeleted && it.id == d.materialId }
+      ?: throw IllegalStateException("Cannot restore distribution: material (${d.materialName}) is missing or deleted.")
+    if (mat.stockKg + 0.0005 < d.totalKg) {
+      throw IllegalStateException("Cannot restore distribution: only ${mat.stockKg} kg of ${mat.name} is in stock (needs ${d.totalKg} kg).")
+    }
+    dao.restoreDistribution(id, now)
+    val updatedMat = mat.copy(stockKg = (mat.stockKg - d.totalKg).coerceAtLeast(0.0), syncPending = true, updatedAt = now)
+    dao.upsertRawMaterial(updatedMat)
+    enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, updatedMat.id, SarimWebSchema.materialToMap(updatedMat), now)
+    if (!d.buyerId.isNullOrBlank()) {
+      dao.getAllPaymentEntities().firstOrNull { !it.isDeleted && it.id == d.buyerId }?.let { buyer ->
+        val updatedBuyer = buyer.copy(currentBalance = buyer.currentBalance - d.totalAmount, syncPending = true, updatedAt = now)
+        dao.upsertPaymentEntity(updatedBuyer)
+        enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, updatedBuyer.id, SarimWebSchema.entityToMap(updatedBuyer), now)
+      }
+    }
+    enqueueOutboxSet(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, d.id, SarimWebSchema.distributionToMap(d.copy(isDeleted = false, deletedAt = null, updatedAt = now)), now)
   }
 
   private suspend fun restoreBatchItem(id: String, now: Long): Boolean {

@@ -104,7 +104,8 @@ service cloud.firestore {
         && d.submittedBy.uid == request.auth.uid
         && d.action in ['set', 'delete']
         && d.collection in ['production', 'sales', 'rep', 'clients', 'customers', 'calculator',
-                            'inventory', 'factory', 'entities', 'transactions', 'expenses', 'returns'];
+                            'inventory', 'factory', 'entities', 'transactions', 'expenses', 'returns',
+                            'vendor_distributions'];
     }
 
     match /users/{uid}/pending/{pid} {

@@ -138,7 +138,11 @@ class InMemorySarimDao : SarimDao {
   override fun observeDistributions() = flowOf(distributions.values.filter { !it.isDeleted })
   override suspend fun getAllDistributions() = distributions.values.toList()
   override suspend fun upsertDistribution(item: RawMaterialDistributionEntity) { distributions[item.id] = item }
-  override suspend fun softDeleteDistribution(id: String, ts: Long) { distributions[id]?.let { distributions[id] = it.copy(isDeleted = true, deletedAt = ts, updatedAt = ts) } }
+  override suspend fun softDeleteDistribution(id: String, ts: Long) { distributions[id]?.let { distributions[id] = it.copy(isDeleted = true, deletedAt = ts, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
+  override suspend fun restoreDistribution(id: String, ts: Long) { distributions[id]?.let { distributions[id] = it.copy(isDeleted = false, deletedAt = null, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
+  override suspend fun hardDeleteDistribution(id: String) { distributions.remove(id) }
+  override suspend fun getDeletedDistributionsSince(cutoff: Long) = distributions.values.filter { it.isDeleted && (it.deletedAt ?: 0L) >= cutoff }
+  override suspend fun getDistributionCounts() = counts(distributions.values, { it.isDeleted }, { it.syncPending })
   override fun observePurchases() = flowOf(purchases.values.filter { !it.isDeleted })
   override suspend fun getAllPurchases() = purchases.values.toList()
   override suspend fun upsertPurchase(item: RawMaterialPurchaseEntity) { purchases[item.id] = item }

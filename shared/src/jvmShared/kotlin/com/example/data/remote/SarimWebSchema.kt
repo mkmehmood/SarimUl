@@ -27,6 +27,8 @@ object SarimWebSchema {
   const val COL_INVENTORY = "inventory"
   const val COL_FACTORY = "factory"
   const val COL_RETURNS = "returns"
+  /** Raw material distributions (stock out + buyer receivable): users/{uid}/vendor_distributions/{id}. */
+  const val COL_VENDOR_DISTRIBUTIONS = "vendor_distributions"
   const val COL_EXPENSES = "expenses"
   const val COL_CALCULATOR = "calculator"
   const val COL_PENDING = "pending"
@@ -43,12 +45,12 @@ object SarimWebSchema {
   val RECORD_COLLECTIONS = listOf(
     COL_PRODUCTION, COL_SALES, COL_CALCULATOR, COL_REP,
     COL_CLIENTS, COL_CUSTOMERS, COL_TRANSACTIONS, COL_ENTITIES,
-    COL_INVENTORY, COL_FACTORY, COL_RETURNS, COL_EXPENSES,
+    COL_INVENTORY, COL_FACTORY, COL_RETURNS, COL_EXPENSES, COL_VENDOR_DISTRIBUTIONS,
   )
 
   val GATED_COLLECTIONS = setOf(
     COL_PRODUCTION, COL_SALES, COL_REP, COL_CLIENTS, COL_CUSTOMERS, COL_CALCULATOR,
-    COL_INVENTORY, COL_FACTORY, COL_ENTITIES, COL_TRANSACTIONS, COL_EXPENSES, COL_RETURNS,
+    COL_INVENTORY, COL_FACTORY, COL_ENTITIES, COL_TRANSACTIONS, COL_EXPENSES, COL_RETURNS, COL_VENDOR_DISTRIBUTIONS,
   )
 
   fun isGatedCollection(col: String): Boolean = col in GATED_COLLECTIONS
@@ -68,6 +70,7 @@ object SarimWebSchema {
     COL_INVENTORY to "Raw material",
     COL_ENTITIES to "Entity",
     COL_RETURNS to "Return",
+    COL_VENDOR_DISTRIBUTIONS to "Distribution",
     COL_CALCULATOR to "Calculation",
   )
 
@@ -1237,6 +1240,28 @@ object SarimWebSchema {
     "createdAt" to e.createdAt,
     "updatedAt" to e.updatedAt,
     "timestamp" to e.dateEpoch,
+    "syncedAt" to isoUtc(e.updatedAt),
+  )
+
+  // ---------- VENDOR DISTRIBUTIONS (users/{uid}/vendor_distributions/{id}) ----------
+
+  fun distributionToMap(e: RawMaterialDistributionEntity): Map<String, Any?> = linkedMapOf(
+    "id" to e.id,
+    "materialId" to e.materialId,
+    "materialName" to e.materialName,
+    "date" to e.dateStr.ifBlank { SarimFormat.dateInput(e.dateEpoch) },
+    "timestamp" to e.dateEpoch,
+    "unitName" to e.unitName,
+    "unitsSold" to e.unitsSold,
+    "weightPerUnitKg" to e.weightPerUnitKg,
+    "pricePerUnit" to e.pricePerUnit,
+    "totalKg" to e.totalKg,
+    "totalAmount" to e.totalAmount,
+    "buyerMode" to e.buyerMode,
+    "buyerId" to (e.buyerId ?: ""),
+    "buyerName" to (e.buyerName ?: ""),
+    "createdAt" to e.createdAt,
+    "updatedAt" to e.updatedAt,
     "syncedAt" to isoUtc(e.updatedAt),
   )
 

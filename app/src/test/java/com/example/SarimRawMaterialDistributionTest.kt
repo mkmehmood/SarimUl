@@ -2,6 +2,8 @@ package com.example
 
 import com.example.data.local.*
 import com.example.data.remote.InMemoryKvStorePersistence
+import com.example.data.remote.SarimWebPullMappers
+import com.example.data.remote.SarimWebSchema
 import com.example.data.remote.UuidSyncRegistry
 import com.example.data.repository.SarimRepository
 import kotlinx.coroutines.runBlocking
@@ -90,5 +92,21 @@ class SarimRawMaterialDistributionTest {
     assertThrows(IllegalStateException::class.java) { runBlocking { distribute(mat, 11.0, 1000.0) } }
     assertEquals(100.0, dao.getAllRawMaterials().first { it.id == mat.id }.stockKg, 0.001)
     assertTrue(dao.getAllDistributions().isEmpty())
+  }
+
+  @Test
+  fun distributionRoundTripsThroughCloudMapAndIsMarkedPendingSync() = runBlocking {
+    val mat = seedLeaf()
+    distribute(mat, 2.0, 1500.0, mode = "NEW", newName = "Buyer Three")
+    val saved = dao.getAllDistributions().single()
+    assertTrue(saved.syncPending)
+    val back = SarimWebPullMappers.mapToDistribution(saved.id, SarimWebSchema.distributionToMap(saved))!!
+    assertEquals(saved.materialId, back.materialId)
+    assertEquals(saved.totalKg, back.totalKg, 0.0001)
+    assertEquals(saved.totalAmount, back.totalAmount, 0.0001)
+    assertEquals(saved.buyerId, back.buyerId)
+    assertEquals(saved.dateEpoch, back.dateEpoch)
+    assertEquals("vendor_distributions", SarimWebSchema.COL_VENDOR_DISTRIBUTIONS)
+    assertTrue(SarimWebSchema.isGatedCollection(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS))
   }
 }

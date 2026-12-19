@@ -1647,8 +1647,7 @@ class SarimRepository(
         buyerName = rec.name
       }
     }
-    dao.upsertDistribution(
-      RawMaterialDistributionEntity(
+    val savedDist = RawMaterialDistributionEntity(
         id = old?.id ?: SarimUuid.generateUUID("dst", tsMs = now),
         materialId = mat.id,
         materialName = mat.name,
@@ -1663,10 +1662,12 @@ class SarimRepository(
         buyerMode = if (buyerId != null) "ENTITY" else "NONE",
         buyerId = buyerId,
         buyerName = buyerName,
+        syncPending = true,
         createdAt = old?.createdAt ?: now,
         updatedAt = now,
-      ),
     )
+    dao.upsertDistribution(savedDist)
+    enqueueOutboxSet(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, savedDist.id, SarimWebSchema.distributionToMap(savedDist))
   }
 
   suspend fun deleteRawMaterialDistribution(id: String) {
@@ -1675,6 +1676,16 @@ class SarimRepository(
     applyDistributionStock(d.materialId, +d.totalKg, now)
     applyBuyerBalance(d.buyerId, +d.totalAmount, now)
     dao.softDeleteDistribution(id, now)
+    enqueueOutboxDelete(
+      collection = SarimWebSchema.COL_VENDOR_DISTRIBUTIONS,
+      docId = id,
+      title = "Distribution: ${d.materialName}",
+      subtitle = "${d.unitsSold} ${d.unitName} · ${d.totalKg} kg",
+      amountText = "${d.totalAmount}",
+      snapshotMap = SarimWebSchema.distributionToMap(d),
+      groupId = null,
+      recordType = "vendor_distribution",
+    )
   }
 
   private suspend fun applyDistributionStock(materialId: String, deltaKg: Double, now: Long) {

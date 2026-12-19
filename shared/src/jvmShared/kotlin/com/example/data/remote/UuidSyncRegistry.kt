@@ -476,6 +476,7 @@ class UuidSyncRegistry(
       SarimWebSchema.COL_INVENTORY,
       SarimWebSchema.COL_FACTORY,
       SarimWebSchema.COL_RETURNS,
+      SarimWebSchema.COL_VENDOR_DISTRIBUTIONS,
       SarimWebSchema.COL_EXPENSES,
       SarimWebSchema.COL_DELETIONS,
       SarimWebSchema.COL_PHOTOS,

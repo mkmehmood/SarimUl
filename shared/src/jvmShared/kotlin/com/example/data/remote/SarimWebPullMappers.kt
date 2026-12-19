@@ -158,6 +158,36 @@ object SarimWebPullMappers {
     )
   }
 
+  fun mapToDistribution(id: String, m: Map<String, Any?>): RawMaterialDistributionEntity? {
+    if (bool(m["_placeholder"])) return null
+    val materialId = str(m["materialId"])
+    if (materialId.isBlank()) return null
+    val dateStr = str(m["date"], SarimFormat.dateInput(System.currentTimeMillis()))
+    val epoch = parseEpoch(m["timestamp"] ?: m["createdAt"], dateStr)
+    val isDel = bool(m["isDeleted"])
+    return RawMaterialDistributionEntity(
+      id = id,
+      materialId = materialId,
+      materialName = str(m["materialName"]),
+      dateEpoch = epoch,
+      dateStr = dateStr,
+      unitName = str(m["unitName"], "bag"),
+      unitsSold = num(m["unitsSold"]),
+      weightPerUnitKg = num(m["weightPerUnitKg"]),
+      pricePerUnit = num(m["pricePerUnit"]),
+      totalKg = num(m["totalKg"]),
+      totalAmount = num(m["totalAmount"]),
+      buyerMode = str(m["buyerMode"], "NONE").ifBlank { "NONE" },
+      buyerId = str(m["buyerId"]).ifBlank { null },
+      buyerName = str(m["buyerName"]).ifBlank { null },
+      isDeleted = isDel,
+      deletedAt = if (isDel) parseEpoch(m["deletedAt"] ?: m["updatedAt"] ?: epoch) else null,
+      syncPending = false,
+      createdAt = parseEpoch(m["createdAt"] ?: epoch),
+      updatedAt = parseEpoch(m["updatedAt"] ?: epoch),
+    )
+  }
+
   fun mapToDailyLedger(raw: Map<*, *>): DailyLedgerEntity? {
     val id = str(raw["id"]).trim()
     if (id.isBlank()) return null

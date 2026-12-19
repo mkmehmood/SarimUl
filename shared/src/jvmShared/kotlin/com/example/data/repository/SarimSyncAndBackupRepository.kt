@@ -257,6 +257,7 @@ class SarimSyncAndBackupRepository(
     "BATCH" -> listOf(SarimWebSchema.COL_FACTORY)
     "PRODUCTION", "STOCK_TRANSFER" -> listOf(SarimWebSchema.COL_PRODUCTION)
     "RETURN" -> listOf(SarimWebSchema.COL_RETURNS)
+    "DISTRIBUTION" -> listOf(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS)
     "EXPENSE" -> listOf(SarimWebSchema.COL_EXPENSES)
     "SALE" -> when (tabCategoryHint) {
       "Rep Tab" -> listOf(SarimWebSchema.COL_REP)
@@ -314,6 +315,10 @@ class SarimSyncAndBackupRepository(
       }
       "RETURN" -> {
         val row = dao.getAllReturns().firstOrNull { it.id == id }
+        (row != null && !row.isDeleted) to (row?.isDeleted == true)
+      }
+      "DISTRIBUTION" -> {
+        val row = dao.getAllDistributions().firstOrNull { it.id == id }
         (row != null && !row.isDeleted) to (row?.isDeleted == true)
       }
       "EXPENSE" -> {
@@ -453,6 +458,12 @@ class SarimSyncAndBackupRepository(
         outboxDeletes += SarimWebSchema.COL_RETURNS to id
         uuidRemovals += SarimWebSchema.COL_RETURNS to id
         dao.hardDeleteReturnLog(id)
+      }
+      "DISTRIBUTION" -> {
+        guardPairs += SarimWebSchema.COL_VENDOR_DISTRIBUTIONS to id
+        outboxDeletes += SarimWebSchema.COL_VENDOR_DISTRIBUTIONS to id
+        uuidRemovals += SarimWebSchema.COL_VENDOR_DISTRIBUTIONS to id
+        dao.hardDeleteDistribution(id)
       }
       "LEDGER" -> {
         guardPairs += SarimWebSchema.COL_DAILY_LEDGER to id
@@ -611,6 +622,9 @@ class SarimSyncAndBackupRepository(
     dao.getAllReturns().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
       purgeRecordForever("RETURN", it.id, now, pruneCategories = false)
     }
+    dao.getAllDistributions().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
+      purgeRecordForever("DISTRIBUTION", it.id, now, pruneCategories = false)
+    }
     dao.getAllCustomers().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
       purgeRecordForever("CUSTOMER", it.id, now, pruneCategories = false)
     }
@@ -754,6 +768,7 @@ class SarimSyncAndBackupRepository(
     val batches = dao.getFactoryBatchCounts()
     val prod = dao.getProductionCounts()
     val returnsList = dao.getReturnCounts()
+    val distCounts = dao.getDistributionCounts()
     val regularCusts = dao.getCustomerCounts(isRep = false)
     val repClients = dao.getCustomerCounts(isRep = true)
     val regularSales = dao.getSaleCounts(isRep = false)
@@ -817,6 +832,7 @@ class SarimSyncAndBackupRepository(
       stat(SarimWebSchema.COL_INVENTORY, mats.activeCount + purchases.activeCount, mats.deletedCount + purchases.deletedCount, mats.pendingCount + purchases.pendingCount, true, false, "rawMaterials + lots", "inventory", "Raw materials & FIFO purchase lots"),
       stat(SarimWebSchema.COL_FACTORY, batches.activeCount, batches.deletedCount, batches.pendingCount, true, true, "factoryBatches", "factoryBatches", "Factory mixing batches produced"),
       stat(SarimWebSchema.COL_RETURNS, returnsList.activeCount, returnsList.deletedCount, returnsList.pendingCount, true, true, "returnLogs", "returns", "Rep settlement stock returns"),
+      stat(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, distCounts.activeCount, distCounts.deletedCount, distCounts.pendingCount, true, true, "rawMaterialDistributions", "vendorDistributions", "Raw material distributions (stock out + receivable)"),
       stat(SarimWebSchema.COL_CALCULATOR, calcs.activeCount, calcs.deletedCount, calcs.pendingCount, true, true, "settlements", "calculatorHistory", "Rep settlement reconciliations"),
       stat(SarimWebSchema.COL_DAILY_LEDGER, ledger.activeCount, ledger.deletedCount, ledger.pendingCount, true, true, "daily_ledger/entries", "dailyLedger", "Singleton daily cashbook entries"),
       stat(SarimWebSchema.COL_FORMULAS, formulas.activeCount + mixCalcs.activeCount, formulas.deletedCount + mixCalcs.deletedCount, formulas.pendingCount + mixCalcs.pendingCount, true, false, "formulas/config", "formulas", "Singleton formulas & mix calcs"),
@@ -1169,6 +1185,8 @@ class SarimSyncAndBackupRepository(
         if (payC > 0) { synced += payC; touchedCols += SarimWebSchema.COL_ENTITIES; touchedCols += SarimWebSchema.COL_TRANSACTIONS; touchedCols += SarimWebSchema.COL_EXPENSES }
         val retC = pushReturns()
         if (retC > 0) { synced += retC; touchedCols += SarimWebSchema.COL_RETURNS }
+        val distC = pushDistributions()
+        if (distC > 0) { synced += distC; touchedCols += SarimWebSchema.COL_VENDOR_DISTRIBUTIONS }
         val calcC = pushSettlements()
         if (calcC > 0) { synced += calcC; touchedCols += SarimWebSchema.COL_CALCULATOR }
         val photoC = pushPhotos()
@@ -1367,6 +1385,13 @@ class SarimSyncAndBackupRepository(
         uuidRegistry.clearDirty(SarimWebSchema.COL_RETURNS, r.id)
       }
     }
+    dao.getAllDistributions().filter { it.syncPending && (SarimWebSchema.COL_VENDOR_DISTRIBUTIONS to it.id) !in queuedKeys }.forEach { d ->
+      items += PendingSubmitItem(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, d.id, if (d.isDeleted) "delete" else "set", if (d.isDeleted) null else SarimWebSchema.distributionToMap(d), uuidRegistry.wasDownloaded(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, d.id))
+      markCallbacks += {
+        dao.upsertDistribution(d.copy(syncPending = false))
+        uuidRegistry.clearDirty(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, d.id)
+      }
+    }
     dao.getAllSettlements().filter { it.syncPending && (SarimWebSchema.COL_CALCULATOR to it.id) !in queuedKeys }.forEach { c ->
       items += PendingSubmitItem(SarimWebSchema.COL_CALCULATOR, c.id, if (c.isDeleted) "delete" else "set", if (c.isDeleted) null else SarimWebSchema.settlementToMap(c), uuidRegistry.wasDownloaded(SarimWebSchema.COL_CALCULATOR, c.id))
       markCallbacks += {
@@ -1473,6 +1498,12 @@ class SarimSyncAndBackupRepository(
       SarimWebSchema.COL_RETURNS -> {
         dao.getAllReturns().firstOrNull { it.id == docId }?.let {
           dao.upsertReturnLog(it.copy(syncPending = false))
+          updatedAt = it.updatedAt
+        }
+      }
+      SarimWebSchema.COL_VENDOR_DISTRIBUTIONS -> {
+        dao.getAllDistributions().firstOrNull { it.id == docId }?.let {
+          dao.upsertDistribution(it.copy(syncPending = false))
           updatedAt = it.updatedAt
         }
       }
@@ -1672,6 +1703,20 @@ class SarimSyncAndBackupRepository(
       rows.forEach { dao.upsertReturnLog(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_RETURNS, it.id, it.updatedAt) }
       uuidRegistry.markUploadedBatch(SarimWebSchema.COL_RETURNS, docs.map { it.first })
       uuidRegistry.updateSyncStats(SarimWebSchema.COL_RETURNS, 0, docs.size)
+      return res.getOrDefault(0)
+    }
+    return 0
+  }
+
+  private suspend fun pushDistributions(): Int {
+    val rows = dao.getAllDistributions().filter { it.syncPending && !it.isDeleted }
+    if (rows.isEmpty()) return 0
+    val docs = rows.map { it.id to SarimWebSchema.distributionToMap(it) }
+    val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, docs)
+    if (res.isSuccess) {
+      rows.forEach { dao.upsertDistribution(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, it.id, it.updatedAt) }
+      uuidRegistry.markUploadedBatch(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, docs.map { it.first })
+      uuidRegistry.updateSyncStats(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, 0, docs.size)
       return res.getOrDefault(0)
     }
     return 0
@@ -2043,6 +2088,15 @@ class SarimSyncAndBackupRepository(
           dao.upsertReturnLog(ret.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
       }
+      SarimWebSchema.COL_VENDOR_DISTRIBUTIONS -> {
+        dao.getAllDistributions().firstOrNull { it.id == req.docId }?.let { dist ->
+          title = "Distribution: ${dist.materialName}"
+          detail = "${dist.unitsSold} ${dist.unitName} · ${dist.totalKg} kg"
+          amountText = "${dist.totalAmount}"
+          snapshotMap = SarimWebSchema.distributionToMap(dist)
+          dao.upsertDistribution(dist.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
+        }
+      }
       SarimWebSchema.COL_CALCULATOR -> {
         dao.getAllSettlements().firstOrNull { it.id == req.docId }?.let { s ->
           title = "Settlement: ${s.repName}"
@@ -2158,6 +2212,9 @@ class SarimSyncAndBackupRepository(
       SarimWebSchema.COL_RETURNS -> {
         SarimWebPullMappers.mapToReturnLog(docId, m)?.let { dao.upsertReturnLog(it.copy(syncPending = false)) }
       }
+      SarimWebSchema.COL_VENDOR_DISTRIBUTIONS -> {
+        SarimWebPullMappers.mapToDistribution(docId, m)?.let { dao.upsertDistribution(it.copy(syncPending = false)) }
+      }
       SarimWebSchema.COL_CALCULATOR -> {
         SarimWebPullMappers.mapToSettlement(docId, m)?.let { dao.upsertSettlement(it.copy(syncPending = false)) }
       }
@@ -2194,6 +2251,7 @@ class SarimSyncAndBackupRepository(
       }
       SarimWebSchema.COL_EXPENSES -> dao.restoreExpense(docId)
       SarimWebSchema.COL_RETURNS -> dao.restoreReturnLog(docId)
+      SarimWebSchema.COL_VENDOR_DISTRIBUTIONS -> dao.restoreDistribution(docId)
       SarimWebSchema.COL_CALCULATOR -> dao.restoreSettlement(docId)
     }
   }
@@ -2222,6 +2280,7 @@ class SarimSyncAndBackupRepository(
       }
       SarimWebSchema.COL_EXPENSES -> dao.hardDeleteExpense(docId)
       SarimWebSchema.COL_RETURNS -> dao.hardDeleteReturnLog(docId)
+      SarimWebSchema.COL_VENDOR_DISTRIBUTIONS -> dao.hardDeleteDistribution(docId)
       SarimWebSchema.COL_CALCULATOR -> dao.hardDeleteSettlement(docId)
     }
   }
@@ -2901,6 +2960,10 @@ class SarimSyncAndBackupRepository(
         dao.getAllReturns().firstOrNull { it.id == recordId && !it.syncPending && !it.isDeleted }?.let {
           dao.upsertReturnLog(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
+      SarimWebSchema.COL_VENDOR_DISTRIBUTIONS ->
+        dao.getAllDistributions().firstOrNull { it.id == recordId && !it.syncPending && !it.isDeleted }?.let {
+          dao.upsertDistribution(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
+        }
       SarimWebSchema.COL_CALCULATOR ->
         dao.getAllSettlements().firstOrNull { it.id == recordId && !it.syncPending && !it.isDeleted }?.let {
           dao.upsertSettlement(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
@@ -3540,6 +3603,37 @@ class SarimSyncAndBackupRepository(
         }
       }
 
+      SarimWebSchema.COL_VENDOR_DISTRIBUTIONS -> {
+        val localMap = dao.getAllDistributions().associateBy { it.id }
+        docs.forEach { (id, m) ->
+          if (!isTombstoned(tombstones, collection, id)) {
+            SarimWebPullMappers.mapToDistribution(id, m)?.let { remote ->
+              val local = localMap[id]
+              if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
+                val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
+                val localSnap = local?.let { ConflictRecordSnapshot(it.id, it.updatedAt, it.dateEpoch, it.createdAt, it.syncPending, isDeleted = it.isDeleted, deletedAt = it.deletedAt ?: 0L) }
+                val remoteSnap = ConflictRecordSnapshot(remote.id, remote.updatedAt, remote.dateEpoch, remote.createdAt, false)
+                if (!keepRecentPush && !SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
+                  dao.upsertDistribution(remote)
+                  downloadedIds += id
+                }
+              }
+            }
+          }
+        }
+        val toRemove = if (isFullPull) {
+          localMap.values.filter { !it.syncPending && it.id !in remoteIds && (!it.isDeleted || !isTombstoned(tombstones, collection, it.id)) }.map { it.id }
+        } else removedIds
+        toRemove.forEach { id ->
+          localMap[id]?.let {
+            if (!it.syncPending && (!it.isDeleted || !isTombstoned(tombstones, collection, id))) {
+              dao.hardDeleteDistribution(id)
+              cleanRemovedIds += id
+            }
+          }
+        }
+      }
+
       SarimWebSchema.COL_CALCULATOR -> {
         val localMap = dao.getAllSettlements().associateBy { it.id }
         docs.forEach { (id, m) ->
@@ -3747,6 +3841,18 @@ class SarimSyncAndBackupRepository(
         entityType = "RETURN",
         createdAt = ret.createdAt,
         createdTimeStr = ret.time,
+      )
+    }
+    dao.getDeletedDistributionsSince(cutoff).forEach { d ->
+      list += RecycleBinRecord(
+        id = d.id,
+        tabCategory = "Factory Tab",
+        title = "Distribution: ${d.materialName}",
+        subtitle = "${d.unitsSold} ${d.unitName} · ${d.totalKg} kg",
+        amountText = "${d.totalAmount}",
+        deletedAt = d.deletedAt ?: d.updatedAt,
+        entityType = "DISTRIBUTION",
+        createdAt = d.createdAt,
       )
     }
     dao.getDeletedDailyLedgerSince(cutoff).forEach {
@@ -4237,18 +4343,8 @@ class SarimSyncAndBackupRepository(
     root.put("photos", photosObj)
     root.put("photostamps", photoStampsObj)
 
-    // Raw material distributions are local-only history (stock/receivable effects live in materials/entities).
-    root.put("rawMaterialDistributions", JSONArray().apply {
-      dao.getAllDistributions().filter { !it.isDeleted }.forEach { d ->
-        put(JSONObject().apply {
-          put("id", d.id); put("materialId", d.materialId); put("materialName", d.materialName)
-          put("dateEpoch", d.dateEpoch); put("dateStr", d.dateStr); put("unitName", d.unitName)
-          put("unitsSold", d.unitsSold); put("weightPerUnitKg", d.weightPerUnitKg); put("pricePerUnit", d.pricePerUnit)
-          put("totalKg", d.totalKg); put("totalAmount", d.totalAmount)
-          put("buyerMode", d.buyerMode); put("buyerId", d.buyerId ?: ""); put("buyerName", d.buyerName ?: "")
-          put("createdAt", d.createdAt); put("updatedAt", d.updatedAt)
-        })
-      }
+    root.put(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, JSONArray().apply {
+      dao.getAllDistributions().filter { !it.isDeleted }.forEach { put(JSONObject(SarimWebSchema.distributionToMap(it))) }
     })
 
     return root.toString(2)
@@ -4490,35 +4586,17 @@ class SarimSyncAndBackupRepository(
         }
       }
 
-      // Raw material distributions (history only; stock is already in the restored materials).
-      root.optJSONArray("rawMaterialDistributions")?.let { arr ->
-        for (i in 0 until arr.length()) {
-          val o = arr.optJSONObject(i)
-          if (o == null) continue
-          val id = o.optString("id")
-          if (id.isBlank() || o.optString("materialId").isBlank()) continue
-          val now = System.currentTimeMillis()
-          dao.upsertDistribution(
-            RawMaterialDistributionEntity(
-              id = id,
-              materialId = o.optString("materialId"),
-              materialName = o.optString("materialName"),
-              dateEpoch = o.optLong("dateEpoch", now),
-              dateStr = o.optString("dateStr"),
-              unitName = o.optString("unitName", "bag"),
-              unitsSold = o.optDouble("unitsSold", 0.0),
-              weightPerUnitKg = o.optDouble("weightPerUnitKg", 1.0),
-              pricePerUnit = o.optDouble("pricePerUnit", 0.0),
-              totalKg = o.optDouble("totalKg", 0.0),
-              totalAmount = o.optDouble("totalAmount", 0.0),
-              buyerMode = o.optString("buyerMode", "NONE").ifBlank { "NONE" },
-              buyerId = o.optString("buyerId").ifBlank { null },
-              buyerName = o.optString("buyerName").ifBlank { null },
-              createdAt = o.optLong("createdAt", now),
-              updatedAt = o.optLong("updatedAt", now),
-            ),
-          )
-          restoredCount++
+      // Raw material distributions (stock/receivable effects are already in the restored materials/entities).
+      SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS)).forEach { m ->
+        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
+        val id = SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID("dst") }
+        if (isBlockedByTombstone(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, id)) return@forEach
+        SarimWebPullMappers.mapToDistribution(id, m)?.let {
+          if (!it.isDeleted) {
+            dao.upsertDistribution(it.copy(syncPending = markPending))
+            restoredRecyclePairs += SarimWebSchema.COL_VENDOR_DISTRIBUTIONS to it.id
+            restoredCount++
+          }
         }
       }
 

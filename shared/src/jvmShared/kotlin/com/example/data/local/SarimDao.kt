@@ -333,8 +333,20 @@ interface SarimDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertDistribution(item: RawMaterialDistributionEntity)
 
-  @Query("UPDATE raw_material_distributions SET isDeleted = 1, deletedAt = :ts, updatedAt = :ts WHERE id = :id")
+  @Query("UPDATE raw_material_distributions SET isDeleted = 1, deletedAt = :ts, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
   suspend fun softDeleteDistribution(id: String, ts: Long = System.currentTimeMillis())
+
+  @Query("UPDATE raw_material_distributions SET isDeleted = 0, deletedAt = NULL, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
+  suspend fun restoreDistribution(id: String, ts: Long = System.currentTimeMillis())
+
+  @Query("DELETE FROM raw_material_distributions WHERE id = :id")
+  suspend fun hardDeleteDistribution(id: String)
+
+  @Query("SELECT * FROM raw_material_distributions WHERE isDeleted = 1 AND COALESCE(deletedAt, 0) >= :cutoff")
+  suspend fun getDeletedDistributionsSince(cutoff: Long): List<RawMaterialDistributionEntity>
+
+  @Query("SELECT COUNT(*) AS totalCount, COALESCE(SUM(CASE WHEN isDeleted = 0 THEN 1 ELSE 0 END), 0) AS activeCount, COALESCE(SUM(CASE WHEN isDeleted = 1 THEN 1 ELSE 0 END), 0) AS deletedCount, COALESCE(SUM(CASE WHEN syncPending = 1 THEN 1 ELSE 0 END), 0) AS pendingCount FROM raw_material_distributions")
+  suspend fun getDistributionCounts(): TableSyncCounts
 
   @Query("SELECT * FROM raw_material_purchases")
   suspend fun getAllPurchases(): List<RawMaterialPurchaseEntity>
