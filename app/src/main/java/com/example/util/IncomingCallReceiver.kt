@@ -73,26 +73,8 @@ class IncomingCallReceiver : BroadcastReceiver() {
   }
 
   private fun process(app: Context, number: String, finishAsync: Boolean = true) {
-    // Several broadcasts can describe the same call.
-    val now = System.currentTimeMillis()
-    synchronized(lock) {
-      if (number == lastNumber && now - lastAt < 8_000) return
-      lastNumber = number
-      lastAt = now
-    }
     val pending = if (finishAsync) goAsync() else null
-    CoroutineScope(Dispatchers.IO).launch {
-      try {
-        val matches = lookup(app, number)
-        if (matches.isEmpty()) return@launch
-        if (Settings.canDrawOverlays(app)) CallOverlay.show(app, matches)
-        else if (SarimPush.canPostNotifications(app)) show(app, matches) // fallback until overlay is allowed
-      } catch (_: Exception) {
-        // Never let a lookup problem affect the call itself.
-      } finally {
-        pending?.finish()
-      }
-    }
+    handleCall(app, number) { pending?.finish() }
   }
 
   private fun lastOutgoingNumber(app: Context): String? {
@@ -112,6 +94,33 @@ class IncomingCallReceiver : BroadcastReceiver() {
   }
 
   companion object {
+    /**
+     * Shared entry point for every call source (phone-state broadcast, outgoing-call broadcast, call screening service):
+     * de-duplicates, looks the number up and shows the overlay (or the notification fallback).
+     */
+    fun handleCall(app: Context, number: String, onDone: () -> Unit = {}) {
+      val now = System.currentTimeMillis()
+      val key = PhoneNumbers.canonical(number).ifEmpty { number }
+      val duplicate = synchronized(lock) {
+        val dup = key == lastNumber && now - lastAt < 8_000
+        if (!dup) { lastNumber = key; lastAt = now }
+        dup
+      }
+      if (duplicate) { onDone(); return }
+      CoroutineScope(Dispatchers.IO).launch {
+        try {
+          val matches = lookup(app, number)
+          if (matches.isEmpty()) return@launch
+          if (Settings.canDrawOverlays(app)) CallOverlay.show(app, matches)
+          else if (SarimPush.canPostNotifications(app)) show(app, matches) // fallback until overlay is allowed
+        } catch (_: Exception) {
+          // Never let a lookup problem affect the call itself.
+        } finally {
+          onDone()
+        }
+      }
+    }
+
     /** Matches [number] against every saved customer, rep customer and entity. Empty for non-admin accounts. */
     suspend fun lookup(app: Context, number: String): List<CallerSummary> {
       if (number.isBlank()) return emptyList()

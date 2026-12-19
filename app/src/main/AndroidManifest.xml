@@ -130,6 +130,15 @@
                 android:value="Shows the customer or entity summary card over the call screen while a call with a saved number is active" />
         </service>
 
+        <service
+            android:name=".util.CallerScreeningService"
+            android:exported="true"
+            android:permission="android.permission.BIND_SCREENING_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".util.IncomingCallReceiver"
             android:exported="true">

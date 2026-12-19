@@ -236,8 +236,27 @@ class MainActivity : ComponentActivity() {
           }
         }
       }
-      val overlaySettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+      // Call-screening role ("Caller ID & spam app"): Android then tells the app about every call as it rings, even when closed.
+      val screeningRole = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         askBatteryExemption()
+      }
+      fun askScreeningRole() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+          val rm = context.getSystemService(android.app.role.RoleManager::class.java)
+          if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_SCREENING) &&
+            !rm.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_SCREENING)
+          ) {
+            runCatching {
+              com.example.util.AppLockGuard.suppressFor()
+              screeningRole.launch(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_CALL_SCREENING))
+            }.onFailure { askBatteryExemption() }
+            return
+          }
+        }
+        askBatteryExemption()
+      }
+      val overlaySettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        askScreeningRole()
       }
       fun askOverlayPermission() {
         if (!android.provider.Settings.canDrawOverlays(context)) {
@@ -246,9 +265,9 @@ class MainActivity : ComponentActivity() {
             overlaySettings.launch(
               Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${context.packageName}")),
             )
-          }.onFailure { askBatteryExemption() }
+          }.onFailure { askScreeningRole() }
         } else {
-          askBatteryExemption()
+          askScreeningRole()
         }
       }
       val callPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -257,8 +276,8 @@ class MainActivity : ComponentActivity() {
       LaunchedEffect(state.isAuthenticated, state.isAdmin, state.showSplash) {
         if (state.isAuthenticated && state.isAdmin && !state.showSplash) {
           val prefs = context.getSharedPreferences("sarim_share", android.content.Context.MODE_PRIVATE)
-          if (!prefs.getBoolean("callSummaryPermissionAsked3", false)) {
-            prefs.edit().putBoolean("callSummaryPermissionAsked3", true).apply()
+          if (!prefs.getBoolean("callSummaryPermissionAsked4", false)) {
+            prefs.edit().putBoolean("callSummaryPermissionAsked4", true).apply()
             if (com.example.util.IncomingCallReceiver.hasPermissions(context)) askOverlayPermission()
             else callPermissions.launch(com.example.util.IncomingCallReceiver.PERMISSIONS)
           }
