@@ -71,6 +71,34 @@ object CallOverlay {
   /** [onShown] runs on the main thread once the window is on screen (or failed), so the caller can keep its broadcast alive until then. */
   fun show(context: Context, summaries: List<CallerSummary>, onShown: (Boolean) -> Unit = {}) {
     val app = context.applicationContext
+    present(app, onShown) { maxHeightDp -> CallSummaryCards(app, summaries, maxHeightDp) }
+  }
+
+  /** Warning for an unsaved caller that looks like spam. Overlay only (not shown on the lock screen). */
+  fun showSpam(context: Context, number: String, verdict: SpamCheck.Verdict, onShown: (Boolean) -> Unit = {}) {
+    val app = context.applicationContext
+    present(app, onShown) {
+      SpamWarningCard(
+        number = number,
+        verdict = verdict,
+        onBlock = {
+          SpamCheck.block(app, number)
+          dismiss()
+          val roleHeld = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q &&
+            app.getSystemService(android.app.role.RoleManager::class.java)?.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_SCREENING) == true
+          android.widget.Toast.makeText(
+            app,
+            if (roleHeld) "Number blocked. Future calls from it are rejected."
+            else "Number saved as blocked. Set Sarim as your Caller ID & spam app in Android settings so its calls are rejected.",
+            android.widget.Toast.LENGTH_LONG,
+          ).show()
+        },
+        onDismiss = { dismiss() },
+      )
+    }
+  }
+
+  private fun present(app: Context, onShown: (Boolean) -> Unit, content: @androidx.compose.runtime.Composable (maxHeightDp: Int) -> Unit) {
     appContext = app
     main.post {
       var ok = false
@@ -85,7 +113,7 @@ object CallOverlay {
           setViewTreeViewModelStoreOwner(o)
           setContent {
             SarimTheme(themeMode = AppThemeMode.AUTO, photoRenderer = CoilPhotoRenderer) {
-              CallSummaryCards(app, summaries, maxHeightDp)
+              content(maxHeightDp)
             }
           }
         }

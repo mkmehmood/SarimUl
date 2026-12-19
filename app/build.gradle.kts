@@ -171,6 +171,8 @@ dependencies {
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)
+  // On-device number analysis (Google libphonenumber, Apache-2.0) for the spam warning.
+  implementation(libs.libphonenumber.android)
   implementation(libs.androidx.work.runtime.ktx)
   // implementation(libs.converter.moshi)
   // implementation(libs.firebase.ai)
