@@ -71,10 +71,17 @@ object IosLifecycleBridge {
  * Wires [IosDatabase], [IosPrefs], [SarimFirestoreRestClient] (shared Ktor Firestore client in commonMain),
  * [IosSarimPlatform], [installIosPlatformUiHooks], and [SarimViewModel] to launch the full app shell.
  */
-fun MainViewController(
-  firebaseApiKey: String = "",
-  firebaseProjectId: String = "",
-): UIViewController {
+/** One shared app graph per process, so a background wake-up and the UI use the same database, session and ViewModel. */
+private class IosAppGraph(
+  val platform: IosSarimPlatform,
+  val cloud: SarimFirestoreRestClient,
+  val viewModel: SarimViewModel,
+)
+
+private var iosAppGraph: IosAppGraph? = null
+
+private fun obtainIosAppGraph(firebaseApiKey: String, firebaseProjectId: String): IosAppGraph {
+  iosAppGraph?.let { return it }
   val platform = IosSarimPlatform()
   installIosPlatformUiHooks(platform)
   val db = IosDatabase.getInstance()
@@ -94,8 +101,35 @@ fun MainViewController(
     platform = platform,
   )
   val viewModel = SarimViewModel(deps)
+  platform.setBackgroundSyncHandler { viewModel.runBackgroundRefresh {} }
   IosLifecycleBridge.attach(viewModel)
   SarimPlatformUiHooks.onPasteResetLink = { link -> viewModel.onPasswordResetLink(link) }
+  return IosAppGraph(platform, cloud, viewModel).also { iosAppGraph = it }
+}
+
+/**
+ * Called by the Swift `BGAppRefreshTask` handler when iOS wakes the app in the background: syncs pending changes, pulls
+ * fresh data and re-learns buyer insights (local alerts). [completion] must be called so iOS can suspend the app again.
+ */
+fun runIosBackgroundRefresh(
+  firebaseApiKey: String,
+  firebaseProjectId: String,
+  completion: () -> Unit,
+) {
+  val graph = obtainIosAppGraph(firebaseApiKey, firebaseProjectId)
+  graph.platform.ensureNotificationChannels()
+  graph.viewModel.onFirebaseAuthChanged(graph.cloud.authStateFlow.value)
+  graph.viewModel.runBackgroundRefresh(completion)
+}
+
+fun MainViewController(
+  firebaseApiKey: String = "",
+  firebaseProjectId: String = "",
+): UIViewController {
+  val graph = obtainIosAppGraph(firebaseApiKey, firebaseProjectId)
+  val platform = graph.platform
+  val cloud = graph.cloud
+  val viewModel = graph.viewModel
 
   return ComposeUIViewController {
     val state by viewModel.uiState.collectAsState()

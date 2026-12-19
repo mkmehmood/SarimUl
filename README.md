@@ -51,7 +51,7 @@ UI, tabs, navigation, theme (WCAG AA tested), `SarimViewModel`, Room schema/DAO,
 | Cloud backend & auth | `FirebaseSyncManager` (Firebase SDK + `AndroidFirebaseGateway`) | `DesktopFirebaseCloudBackend` (Firebase Auth/Firestore REST; shared `CloudBackendContractSuite` verified) |
 | Notifications | FCM push + local | Tray pop-ups while the app runs |
 | Buyer-insight alerts | `BuyerInsightsWorker` every 3 h (no network needed) + high-importance "AI Insights & Audit" channel (`BuyerInsightNotifier`) | Tray pop-ups while the app runs |
-| Background sync | WorkManager, 15 min, app closed | Timer, 2 min, only while the app runs |
+| Background sync | WorkManager, 15 min, app closed | Timer, 2 min while the app runs; closing the window hides it to the system tray so sync, alerts and buyer insights keep running (tray menu: Quit). iOS: ~30 s extra time when leaving the app plus a `BGAppRefreshTask` wake-up (iOS decides when, about every 15+ min) that syncs, pulls and runs buyer insights headlessly |
 | Realtime updates | Firestore snapshot listeners | 4-second polling |
 | Photos | In-app camera (CameraX) or gallery | File picker (up to 6), same 1280 px JPEG compression |
 | PDF & invoice export | `StatementPdf` / `StatementShare` (executes shared `PdfDocumentLayout` on `PdfDocument` / `Canvas`) | `DesktopPdfWriter` / `DesktopPlatform` (executes same shared `PdfDocumentLayout` via `Graphics2D`; `PdfLayoutParityContractSuite` verified) |

@@ -35,6 +35,10 @@ import platform.Foundation.NSUserDefaults
 import platform.Foundation.writeToFile
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
+import platform.darwin.dispatch_time
+import platform.darwin.dispatch_after
+import platform.darwin.DISPATCH_TIME_NOW
+import platform.UIKit.UIBackgroundTaskInvalid
 import platform.UIKit.UIImpactFeedbackGenerator
 import platform.UIKit.UIImpactFeedbackStyle
 import platform.UIKit.UINotificationFeedbackGenerator
@@ -73,7 +77,7 @@ object IosNetworkBridge {
  *
  * Android-only OS capabilities with no iOS equivalent:
  * - Call overlay & incoming call screening (`CallOverlayService`, `CallerScreeningService`, `IncomingCallReceiver`)
- * - WorkManager periodic background jobs (`BuyerInsightsWorker`) — iOS syncs while active
+ * - WorkManager periodic background jobs — iOS uses BGAppRefreshTask wake-ups plus ~30 s of extra time when leaving the app
  * - FCM push tokens (`SarimMessagingService`) — iOS uses live polling + local UserNotifications
  */
 @OptIn(ExperimentalForeignApi::class)
@@ -108,7 +112,30 @@ class IosSarimPlatform(
   }
 
   override fun setBackgroundSyncEnabled(enabled: Boolean) {
-    // Periodic WorkManager background sync is Android-only; iOS syncs while active.
+    // Periodic wake-ups are scheduled from Swift (BGAppRefreshTask, see iOSApp.swift).
+  }
+
+  private var backgroundSyncHandler: (() -> Unit)? = null
+
+  fun setBackgroundSyncHandler(handler: () -> Unit) {
+    backgroundSyncHandler = handler
+  }
+
+  /**
+   * Called when the app leaves the foreground: ask iOS for extra run time (about 30 s) so pending changes finish
+   * uploading instead of waiting for the next app open.
+   */
+  override fun enqueueBackgroundSync() {
+    val handler = backgroundSyncHandler ?: return
+    val app = UIApplication.sharedApplication
+    var taskId = UIBackgroundTaskInvalid
+    taskId = app.beginBackgroundTaskWithName("sarim.sync") {
+      if (taskId != UIBackgroundTaskInvalid) app.endBackgroundTask(taskId)
+    }
+    handler()
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 25L * 1_000_000_000L), dispatch_get_main_queue()) {
+      if (taskId != UIBackgroundTaskInvalid) app.endBackgroundTask(taskId)
+    }
   }
 
   override fun showRemoteActivityNotifications(alerts: List<RemoteActivityAlert>) {

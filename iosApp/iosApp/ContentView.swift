@@ -21,7 +21,7 @@ private struct ComposeView: UIViewControllerRepresentable {
   func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
 }
 
-private func loadFirebaseConfig() -> (apiKey: String, projectId: String) {
+func loadFirebaseConfig() -> (apiKey: String, projectId: String) {
   if let url = Bundle.main.url(forResource: "GoogleService-Info", withExtension: "plist"),
      let data = try? Data(contentsOf: url),
      let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {

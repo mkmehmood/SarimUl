@@ -174,8 +174,16 @@ fun main(args: Array<String>) {
       }
     }
 
+    // Closing the window hides it to the system tray (when there is one) so background sync, alerts and buyer
+    // insights keep running; "Quit" in the tray menu really exits.
+    var windowVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(platform) {
+      platform.setTrayHandlers(onOpen = { windowVisible = true }, onExit = ::exitApplication)
+    }
+
     Window(
-      onCloseRequest = ::exitApplication,
+      visible = windowVisible,
+      onCloseRequest = { if (platform.isTrayAvailable()) windowVisible = false else exitApplication() },
       title = "Sarim — Gull & Zubair",
       icon = remember { appIconPainter() },
       // Phone-shaped window by default so the desktop app opens looking cleanly proportioned like mobile.

@@ -271,33 +271,59 @@ class DesktopPlatform(
     postDesktopNotification(batch.title, body, type)
   }
 
+
+  @Volatile private var trayOpenHandler: (() -> Unit)? = null
+  @Volatile private var trayExitHandler: (() -> Unit)? = null
+
+  /** True when the OS has a system tray, so closing the window can keep the app running in the background. */
+  fun isTrayAvailable(): Boolean = !GraphicsEnvironment.isHeadless() && SystemTray.isSupported()
+
+  /**
+   * Registers what the tray icon's "Open" / "Quit" items and a double-click do, and makes sure the icon exists.
+   * With the icon present, closing the window can hide it instead of quitting, so sync, alerts and buyer insights keep running.
+   */
+  fun setTrayHandlers(onOpen: () -> Unit, onExit: () -> Unit) {
+    trayOpenHandler = onOpen
+    trayExitHandler = onExit
+    runCatching { ensureTrayIcon() }
+  }
+
+  private fun ensureTrayIcon(): TrayIcon? = synchronized(trayLock) {
+    if (!trayAttempted) {
+      trayAttempted = true
+      val img = runCatching {
+        Thread.currentThread().contextClassLoader.getResourceAsStream("icon.png")?.use { ImageIO.read(it) }
+      }.getOrNull() ?: BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB).also { bi ->
+        val g = bi.createGraphics()
+        g.color = AwtColor(16, 185, 129)
+        g.fillOval(1, 1, 14, 14)
+        g.dispose()
+      }
+      val menu = java.awt.PopupMenu().apply {
+        add(java.awt.MenuItem("Open Sarim").apply { addActionListener { trayOpenHandler?.invoke() } })
+        addSeparator()
+        add(java.awt.MenuItem("Quit").apply { addActionListener { trayExitHandler?.invoke() } })
+      }
+      val ti = TrayIcon(img, "Sarim — Gull & Zubair").apply {
+        isImageAutoSize = true
+        popupMenu = menu
+        addActionListener {
+          trayOpenHandler?.invoke()
+          lastNotificationTarget?.let { t -> notificationClickHandler?.invoke(t) }
+        }
+      }
+      runCatching {
+        SystemTray.getSystemTray().add(ti)
+        trayIcon = ti
+      }
+    }
+    trayIcon
+  }
+
   private fun postDesktopNotification(title: String, body: String, type: TrayIcon.MessageType) {
     runCatching {
       if (GraphicsEnvironment.isHeadless() || !SystemTray.isSupported()) return
-      val icon = synchronized(trayLock) {
-        if (!trayAttempted) {
-          trayAttempted = true
-          val img = runCatching {
-            Thread.currentThread().contextClassLoader.getResourceAsStream("icon.png")?.use { ImageIO.read(it) }
-          }.getOrNull() ?: BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB).also { bi ->
-            val g = bi.createGraphics()
-            g.color = AwtColor(16, 185, 129)
-            g.fillOval(1, 1, 14, 14)
-            g.dispose()
-          }
-          val ti = TrayIcon(img, "Sarim — Gull & Zubair").apply {
-            isImageAutoSize = true
-            addActionListener {
-              lastNotificationTarget?.let { t -> notificationClickHandler?.invoke(t) }
-            }
-          }
-          runCatching {
-            SystemTray.getSystemTray().add(ti)
-            trayIcon = ti
-          }
-        }
-        trayIcon
-      }
+      val icon = ensureTrayIcon()
       icon?.displayMessage(title, body, type)
     }
   }

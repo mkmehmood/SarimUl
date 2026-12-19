@@ -2298,7 +2298,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     _uiState.update { if (it.isOnline != online) it.copy(isOnline = online) else it }
     if (!online) return
     val st = _uiState.value
-    if (!st.isAuthenticated || st.showSplash) return
+    if (!st.isAuthenticated || (st.showSplash && !headlessRefresh)) return
 
     val user = currentFirebaseUser ?: cloud.currentSyncUser()
     if (user == null) {
@@ -2339,13 +2339,43 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
   }
 
-  /** Pushes pending local changes when signed in and online. Never shows dialogs; failures retry on the next tick. */
-  private fun autoSyncPending() {
-    val st0 = _uiState.value
-    if (!st0.isAuthenticated || st0.isOfflineSession || st0.showSplash || st0.isSyncing) return
-    if (!isNetworkConnected()) return
-    if (!autoSyncMutex.tryLock()) return
+  /** True only during [runBackgroundRefresh]: lets sync run behind the splash/lock screen, which stays untouched. */
+  @kotlin.concurrent.Volatile private var headlessRefresh = false
+
+  /**
+   * One headless pass for OS background wake-ups (iOS BGAppRefreshTask): wait briefly for the saved sign-in, push pending
+   * changes, pull fresh data and re-learn buyer insights (which posts local alerts). Never unlocks the app or touches the UI.
+   */
+  fun runBackgroundRefresh(onDone: () -> Unit) {
     viewModelScope.launch {
+      headlessRefresh = true
+      try {
+        var waited = 0
+        while (!_uiState.value.isAuthenticated && waited < 40) { delay(250L); waited++ }
+        val st = _uiState.value
+        if (st.isAuthenticated && !st.isOfflineSession && isNetworkConnected()) {
+          autoSyncPending()?.join()
+          reverifyAndRefreshFromFirestore(minPullIntervalMs = 0L)
+          refreshBuyerInsights()
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        // best effort; the next wake-up or app open retries
+      } finally {
+        headlessRefresh = false
+        onDone()
+      }
+    }
+  }
+
+  /** Pushes pending local changes when signed in and online. Never shows dialogs; failures retry on the next tick. */
+  private fun autoSyncPending(): kotlinx.coroutines.Job? {
+    val st0 = _uiState.value
+    if (!st0.isAuthenticated || st0.isOfflineSession || (st0.showSplash && !headlessRefresh) || st0.isSyncing) return null
+    if (!isNetworkConnected()) return null
+    if (!autoSyncMutex.tryLock()) return null
+    return viewModelScope.launch {
       try {
         val pending = runCatching { syncRepo.countPendingSync() }.getOrDefault(0)
         if (pending <= 0) {
