@@ -1,10 +1,14 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,10 +38,17 @@ fun EditHistoryCard(
   val palette = LocalSarimPalette.current
   var confirmDelete by remember { mutableStateOf<Pair<Int, EditHistoryEntry>?>(null) }
   val dateTimeFmt = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US) }
+  // Collapsed by default, like every other history.
+  var expanded by remember { mutableStateOf(false) }
+  val chevronRot by animateFloatAsState(if (expanded) 0f else -90f, label = "editHistoryChevron")
 
   SarimCard(modifier = modifier) {
     Row(
-      modifier = Modifier.fillMaxWidth(),
+      modifier = Modifier
+        .fillMaxWidth()
+        .defaultMinSize(minHeight = 40.dp)
+        .clickable { expanded = !expanded }
+        .testTag("edit_history_toggle"),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -53,11 +64,21 @@ fun EditHistoryCard(
         )
         SarimFieldLabel("Edit History")
       }
-      if (entries.isNotEmpty()) {
-        SarimChip("${entries.size} edit${if (entries.size == 1) "" else "s"}", palette.cyan)
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (entries.isNotEmpty()) {
+          SarimChip("${entries.size} edit${if (entries.size == 1) "" else "s"}", palette.cyan)
+        }
+        Icon(
+          SolarIcons.ExpandMore,
+          contentDescription = if (expanded) "Collapse" else "Expand",
+          tint = if (expanded) palette.green else palette.textMuted,
+          modifier = Modifier.size(22.dp).rotate(chevronRot),
+        )
       }
     }
 
+    AnimatedVisibility(visible = expanded) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     if (entries.isEmpty()) {
       Text(
         "No edits recorded yet.",
@@ -167,6 +188,8 @@ fun EditHistoryCard(
         fontSize = 11.5.sp,
         fontWeight = FontWeight.Medium,
       )
+    }
+    }
     }
   }
 

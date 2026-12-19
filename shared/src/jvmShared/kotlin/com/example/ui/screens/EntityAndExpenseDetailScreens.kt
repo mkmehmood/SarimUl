@@ -268,7 +268,6 @@ fun EntityDetailsScreen(
         val outLabel = "Out"
         val inLabel = "In"
         AccordionHistoryList(
-          expandAll = true,
           records = filtered.map { r ->
             val tx = r.tx
             val displayTime = SarimFormat.formatDisplayTime(tx.timeStr, tx.createdAt)

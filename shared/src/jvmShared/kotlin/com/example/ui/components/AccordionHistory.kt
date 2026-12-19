@@ -3,7 +3,6 @@ package com.example.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
@@ -313,34 +312,24 @@ fun HistorySheetButton(
   }
 }
 
-/** Expressive disclosure button: tonal circle that morphs into a rounded square and rotates when opened. */
+/** Disclosure chevron: a plain icon (no background) that rotates when opened. */
 @Composable
 private fun HistoryChevron(open: Boolean, modifier: Modifier = Modifier) {
   val palette = LocalSarimPalette.current
-  val scheme = MaterialTheme.colorScheme
   val rot by animateFloatAsState(
     targetValue = if (open) 0f else -90f,
     animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
     label = "historyChevron",
   )
-  val corner by animateDpAsState(
-    targetValue = if (open) 11.dp else 16.dp,
-    animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
-    label = "historyChevronCorner",
-  )
-  val bg by animateColorAsState(
-    targetValue = if (open) palette.green.copy(alpha = 0.18f) else scheme.surfaceContainerHighest,
-    label = "historyChevronBg",
-  )
   Box(
-    modifier = modifier.size(32.dp).clip(RoundedCornerShape(corner)).background(bg),
+    modifier = modifier.size(32.dp),
     contentAlignment = Alignment.Center,
   ) {
     Icon(
       imageVector = SolarIcons.ExpandMore,
-      contentDescription = null,
+      contentDescription = if (open) "Collapse" else "Expand",
       tint = if (open) palette.green else palette.textMuted,
-      modifier = Modifier.size(20.dp).rotate(rot),
+      modifier = Modifier.size(22.dp).rotate(rot),
     )
   }
 }
@@ -495,7 +484,7 @@ fun <T> AccordionHistoryList(
   itemKey: ((T) -> String)? = null,
   focusRecordKey: String? = null,
   onFocusConsumed: (() -> Unit)? = null,
-  /** Start every year, month and day open (customer / entity ledgers render every day card open). */
+  /** Start every year, month and day open. Off by default: every history starts collapsed. */
   expandAll: Boolean = false,
   expandedContent: @Composable (HistoryRecordDisplay<T>) -> Unit = {},
 ) {
@@ -532,18 +521,12 @@ fun <T> AccordionHistoryList(
   }
 
   val today = remember { SarimFormat.dateInput(System.currentTimeMillis()) }
-  val curY = today.substring(0, 4)
-  val curM = today.substring(0, 7)
-  val hasY = years.any { it.key == curY }
-  val hasM = years.any { y -> y.months.any { it.key == curM } }
-  val latestY = years.first().key
-  val latestM = years.first().months.first().key
 
   Column(verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap)) {
     years.forEach { y ->
       val yKey = "y:${y.key}"
       key(yKey) {
-      val yOpen = openState[yKey] ?: (expandAll || (if (hasY) y.key == curY else y.key == latestY))
+      val yOpen = openState[yKey] ?: expandAll
       LedgerGroupHeader(
         name = if (y.key == UNDATED) "No date" else y.key,
         count = entriesWord(y.items.size),
@@ -556,7 +539,7 @@ fun <T> AccordionHistoryList(
           y.months.forEach { m ->
             val mKey = "m:${m.key}"
             key(mKey) {
-            val mOpen = openState[mKey] ?: (expandAll || (if (hasM) m.key == curM else m.key == latestM))
+            val mOpen = openState[mKey] ?: expandAll
             LedgerGroupHeader(
               name = if (m.key == UNDATED) "No date" else SarimFormat.formatMonthYear(m.items.first().dateEpoch),
               count = entriesWord(m.items.size),
@@ -569,7 +552,7 @@ fun <T> AccordionHistoryList(
                 m.days.forEach { d ->
                   val dKey = "d:${d.key}"
                   key(dKey) {
-                  val dOpen = openState[dKey] ?: (expandAll || d.key == today)
+                  val dOpen = openState[dKey] ?: expandAll
                   val firstEpoch = d.items.first().dateEpoch
                   val scheme = MaterialTheme.colorScheme
                   val daySource = remember { MutableInteractionSource() }

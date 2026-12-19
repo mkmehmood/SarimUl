@@ -204,16 +204,6 @@ fun AddEntityScreen(
       )
     }
 
-    // Edit history (only when editing)
-    if (editingEntity != null) {
-      val history = remember(editingEntity.editHistoryJson) { JsonCodecs.decodeEditHistory(editingEntity.editHistoryJson) }
-      com.example.ui.components.EditHistoryCard(
-        entries = history,
-        createdAt = editingEntity.createdAt,
-        onDeleteEntry = { idx, entry -> viewModel.deletePaymentEntityEditHistoryEntry(editingEntity.id, idx, entry) },
-      )
-    }
-
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
       if (editingEntity != null) {
         SarimDangerButton(
@@ -424,6 +414,16 @@ fun AddEntityScreen(
             }
           }
         },
+      )
+    }
+
+    // Edit history (only when editing)
+    if (editingEntity != null) {
+      val history = remember(editingEntity.editHistoryJson) { JsonCodecs.decodeEditHistory(editingEntity.editHistoryJson) }
+      com.example.ui.components.EditHistoryCard(
+        entries = history,
+        createdAt = editingEntity.createdAt,
+        onDeleteEntry = { idx, entry -> viewModel.deletePaymentEntityEditHistoryEntry(editingEntity.id, idx, entry) },
       )
     }
     Spacer(Modifier.height(24.dp))
@@ -1135,18 +1135,40 @@ fun AddRawMaterialScreen(
 
       actionButtons()
 
-      Box(modifier = Modifier.onGloballyPositioned { historyTop = it.positionInParent().y.toInt() }) {
+      // History is per material: it only appears once a material is selected.
+      if (matchedMaterial == null) {
+        SarimCard {
+          SarimSectionHeader(
+            title = if (isDist) "Distribution history" else "Purchase history",
+            icon = SolarIcons.History,
+            accent = palette.purple,
+          )
+          Text(
+            if (isDist) "Select a material above to see its distribution history." else "Select a material above to see its purchase history.",
+            color = palette.textMuted,
+            fontSize = 12.5.sp,
+          )
+        }
+      } else Box(modifier = Modifier.onGloballyPositioned { historyTop = it.positionInParent().y.toInt() }) {
       if (isDist) {
         val distHist = remember(distributions, matchedMaterial) {
-          distributions.filter { !it.isDeleted && (matchedMaterial == null || it.materialId == matchedMaterial.id) }
+          distributions.filter { !it.isDeleted && it.materialId == matchedMaterial.id }
             .sortedByDescending { it.dateEpoch }
         }
         SarimCard {
           SarimSectionHeader(
             title = "Distribution history",
+            subtitle = matchedMaterial.name,
             icon = SolarIcons.History,
             accent = palette.purple,
+            badge = if (distHist.size == 1) "1 entry" else "${distHist.size} entries",
           )
+          if (distHist.isNotEmpty()) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              SarimStatTile("DISTRIBUTED", SarimFormat.formatKg(distHist.sumOf { it.totalKg }), modifier = Modifier.weight(1f), accentColor = palette.purple)
+              SarimStatTile("SOLD FOR", SarimFormat.formatRs(distHist.sumOf { it.totalAmount }, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f), accentColor = palette.green)
+            }
+          }
           AccordionHistoryList(
             records = distHist.map { d ->
               val money = { v: Double -> SarimFormat.formatRs(v, privacyHidden = state.hideMoneyFigures) }
@@ -1156,7 +1178,7 @@ fun AddRawMaterialScreen(
                 item = d,
                 dateEpoch = d.dateEpoch,
                 createdTimeText = SarimFormat.formatDisplayTime(null, d.createdAt.takeIf { it > 0L } ?: d.dateEpoch),
-                title = if (matchedMaterial != null) buyerLabel else d.materialName,
+                title = buyerLabel,
                 subtitle = "${SarimFormat.formatQty(d.unitsSold, 2)} ${d.unitName} · ${SarimFormat.formatKg(d.totalKg)}",
                 amountText = money(d.totalAmount),
                 amountColor = palette.green,
@@ -1213,17 +1235,12 @@ fun AddRawMaterialScreen(
       } else {
       // Purchase history accordion
       SarimCard {
-        SarimSectionHeader(
-          title = "Purchase history",
-          icon = SolarIcons.History,
-          accent = palette.purple,
-        )
         // A material whose purchases are not tracked (older stock) also gets an
         // "Opening stock" card. It is display-only, so it is a synthetic lot whose id no real lot can have.
-        val openingRowId = matchedMaterial?.let { "opening:${it.id}" }
+        val openingRowId = "opening:${matchedMaterial.id}"
         val hist = remember(state.purchases, matchedMaterial) {
-          val lots = state.purchases.filter { !it.isDeleted && (matchedMaterial == null || it.materialId == matchedMaterial.id) }
-          val opening = if (matchedMaterial != null && !matchedMaterial.purchasesTracked) {
+          val lots = state.purchases.filter { !it.isDeleted && it.materialId == matchedMaterial.id }
+          val opening = if (!matchedMaterial.purchasesTracked) {
             listOf(
               RawMaterialPurchaseEntity(
                 id = "opening:${matchedMaterial.id}",
@@ -1247,6 +1264,20 @@ fun AddRawMaterialScreen(
           } else emptyList()
           (lots + opening).sortedByDescending { it.dateEpoch }
         }
+        val boughtLots = hist.filter { it.id != openingRowId }
+        SarimSectionHeader(
+          title = "Purchase history",
+          subtitle = matchedMaterial.name,
+          icon = SolarIcons.History,
+          accent = palette.purple,
+          badge = if (boughtLots.size == 1) "1 entry" else "${boughtLots.size} entries",
+        )
+        if (boughtLots.isNotEmpty()) {
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SarimStatTile("PURCHASED", SarimFormat.formatKg(boughtLots.sumOf { it.totalKg }), modifier = Modifier.weight(1f), accentColor = palette.purple)
+            SarimStatTile("SPENT", SarimFormat.formatRs(boughtLots.sumOf { it.totalAmount }, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f), accentColor = palette.amber)
+          }
+        }
         AccordionHistoryList(
           records = hist.map { p ->
             val isOpening = p.id == openingRowId
@@ -1261,12 +1292,10 @@ fun AddRawMaterialScreen(
               item = p,
               dateEpoch = p.dateEpoch,
               createdTimeText = createdTime,
-              // With one material open the card is titled by who it was bought from; the all-materials
-              // list keeps the material name so rows stay identifiable.
+              // History is per material, so each card is titled by who it was bought from.
               title = when {
                 isOpening -> "Opening stock"
-                matchedMaterial != null -> if (hasSupplier) supplierLabel else "Cash purchase"
-                else -> p.materialName
+                else -> if (hasSupplier) supplierLabel else "Cash purchase"
               },
               subtitle = if (isOpening) "Stock now ${SarimFormat.formatKg(p.totalKg)}"
               else "${SarimFormat.formatQty(p.unitsBought, 2)} ${p.unitName} · ${SarimFormat.formatKg(p.totalKg)}",

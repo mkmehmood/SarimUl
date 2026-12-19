@@ -319,7 +319,6 @@ fun CustomerDetailsScreen(
       }
     }
     AccordionHistoryList(
-      expandAll = true,
       records = records,
       yearSummary = { "" },
       monthSummary = { list ->
@@ -748,15 +747,6 @@ fun CustomerEditScreen(
       )
     }
 
-    if (existing != null) {
-      val hist = remember(existing.editHistoryJson) { JsonCodecs.decodeEditHistory(existing.editHistoryJson) }
-      com.example.ui.components.EditHistoryCard(
-        entries = hist,
-        createdAt = existing.createdAt,
-        onDeleteEntry = { idx, entry -> viewModel.deleteCustomerEditHistoryEntry(existing.id, idx, entry) },
-      )
-    }
-
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
       if (existing != null) {
         SarimDangerButton(
@@ -982,6 +972,15 @@ fun CustomerEditScreen(
             }
           }
         },
+      )
+    }
+
+    if (existing != null) {
+      val hist = remember(existing.editHistoryJson) { JsonCodecs.decodeEditHistory(existing.editHistoryJson) }
+      com.example.ui.components.EditHistoryCard(
+        entries = hist,
+        createdAt = existing.createdAt,
+        onDeleteEntry = { idx, entry -> viewModel.deleteCustomerEditHistoryEntry(existing.id, idx, entry) },
       )
     }
     Spacer(Modifier.height(24.dp))
