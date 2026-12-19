@@ -225,6 +225,43 @@ class AuditAndBusinessInsightTest {
     assertFalse(AuditCode.STOCK_SOLD_OVER in codes(enough))
   }
 
+  @Test
+  fun shortStoreDayListsEveryDayWithASafeMoveToANeighbourWithRoom() {
+    // Day A (5 days ago): 100 kg made, 120 kg sold -> short 20. Day B (4 days ago): 100 kg made, nothing sold.
+    val input = AuditInput(
+      customers = listOf(customer()),
+      sales = listOf(
+        sale("a1", daysAgo = 5, qty = 70.0, storeKey = "s1", name = "Big"),
+        sale("a2", daysAgo = 5, qty = 50.0, storeKey = "s1", name = "Small"),
+      ),
+      production = listOf(production("pa", daysAgo = 5, net = 100.0), production("pb", daysAgo = 4, net = 100.0)),
+    )
+    val f = audit(input).findings.single { it.code == AuditCode.STOCK_SOLD_OVER }
+    assertTrue(f.detail.contains("All 1 store-day"))
+    assertTrue(f.detail.contains("move Small"))
+  }
+
+  @Test
+  fun plannedMovesDoNotPileOntoTheSameSpareDay() {
+    // A and C are both short by 20 and both sit next to B, which only has room for one 50 kg sale.
+    val input = AuditInput(
+      customers = listOf(customer()),
+      sales = listOf(
+        sale("a1", daysAgo = 5, qty = 70.0, storeKey = "s1", name = "A-big"),
+        sale("a2", daysAgo = 5, qty = 50.0, storeKey = "s1", name = "A-small"),
+        sale("c1", daysAgo = 3, qty = 70.0, storeKey = "s1", name = "C-big"),
+        sale("c2", daysAgo = 3, qty = 50.0, storeKey = "s1", name = "C-small"),
+      ),
+      production = listOf(
+        production("pa", daysAgo = 5, net = 100.0), production("pb", daysAgo = 4, net = 60.0), production("pc", daysAgo = 3, net = 100.0),
+      ),
+    )
+    val f = audit(input).findings.single { it.code == AuditCode.STOCK_SOLD_OVER }
+    assertTrue(f.detail.contains("move A-small"))
+    assertFalse(f.detail.contains("move C-small"))
+    assertTrue(f.detail.contains("no day within 3 days has room"))
+  }
+
   // ------------------------------------------------------------------ audit: payments, expenses, factory, production
 
   @Test

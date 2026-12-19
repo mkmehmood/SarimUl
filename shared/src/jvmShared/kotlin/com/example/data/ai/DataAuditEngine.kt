@@ -612,18 +612,72 @@ object DataAuditEngine {
           (if (it.supplyDate.isNotBlank()) ", supply ${it.supplyDate}" else "") + ")"
       }
       val spare = nearbySurplus(store, day, production, sales, settlements, liveTransfers)
+      val plan = shortagePlan(short, production, sales, settlements, liveTransfers)
       out += finding(
         AuditCode.STOCK_SOLD_OVER, AlertArea.STOCK, InsightSeverity.MEDIUM,
         "${plural(short.size, "store-day")} sold more than was available",
         "Worst: $store on $day by ${SarimFormat.formatKg(-kg)}. Sales counted on that day: $sampleText." +
           (spare?.let { " $store has ${SarimFormat.formatKg(it.second)} unsold on ${it.first}, so a supply date may be one day off." }
             ?: " Either production is missing or a sale is on the wrong store.") +
-          (if (shifted.isNotEmpty()) " ${shifted.size} of them were supplied on a different day than they were sold." else ""),
+          (if (shifted.isNotEmpty()) " ${shifted.size} of them were supplied on a different day than they were sold." else "") +
+          (if (plan.isNotEmpty()) "\n\nAll ${plural(short.size, "store-day")}, with a move that does not create a new shortage:\n" + plan.joinToString("\n") else ""),
         short.map { "${it.first}@${it.second}" },
-        "Open the sales listed above and check their supply date and store.",
+        "Apply every move listed above in one pass (each was checked against the other days), or add the missing production.",
         customerId = sample.firstOrNull()?.customerId,
       )
     }
+  }
+
+  /**
+   * One line per short store-day: which sale(s) to move to which nearby day. Stock is per day (no carry-over), so a
+   * move only counts if the target day still has room; spare/short kg are updated as moves are planned, which is
+   * why following the plan in one pass never just shifts the shortage to the next day.
+   */
+  internal fun shortagePlan(
+    short: List<Triple<String, String, Double>>,
+    production: List<ProductionEntryEntity>,
+    sales: List<SaleTransactionEntity>,
+    settlements: List<CalculatorSettlementEntity>,
+    transfers: List<StockTransferEntity>,
+    maxLines: Int = 8,
+  ): List<String> {
+    val avail = HashMap<String, Double>()
+    fun availOf(store: String, day: String): Double =
+      avail.getOrPut("$store@$day") { SarimStockCheck.snapshot(store, day, production, sales, settlements, transfers).availableKg }
+    fun supplyDay(t: SaleTransactionEntity) = t.supplyDate.ifBlank { t.dateStr }
+    val lines = mutableListOf<String>()
+    short.sortedBy { it.second }.forEach { (store, day, _) ->
+      var gap = -availOf(store, day)
+      if (gap <= 0.5) return@forEach // an earlier planned move already covers this day
+      val base = runCatching { java.time.LocalDate.parse(day) }.getOrNull()
+      val candidates = sales
+        .filter {
+          it.mode == "SALE" && !it.isRepSale && !it.isRepReturn && !it.isRepTransfer &&
+            it.storeKey == store && supplyDay(it) == day && it.quantityKg > 0.0
+        }
+        .sortedWith(compareBy({ if (it.quantityKg >= gap) 0 else 1 }, { if (it.quantityKg >= gap) it.quantityKg else -it.quantityKg }))
+      val moves = mutableListOf<String>()
+      if (base != null) {
+        for (sale in candidates) {
+          if (gap <= 0.5) break
+          val target = listOf(-1L, 1L, -2L, 2L, -3L, 3L)
+            .map { base.plusDays(it).toString() }
+            .firstOrNull { availOf(store, it) >= sale.quantityKg }
+            ?: continue
+          avail["$store@$day"] = availOf(store, day) + sale.quantityKg
+          avail["$store@$target"] = availOf(store, target) - sale.quantityKg
+          gap -= sale.quantityKg
+          moves += "move ${sale.customerName} ${SarimFormat.formatKg(sale.quantityKg)} to $target"
+        }
+      }
+      val shortKg = SarimFormat.formatKg(-SarimStockCheck.snapshot(store, day, production, sales, settlements, transfers).availableKg)
+      lines += when {
+        moves.isEmpty() -> "• $store $day (short $shortKg): no day within 3 days has room, so production is missing or the sale is on the wrong store."
+        gap > 0.5 -> "• $store $day (short $shortKg): " + moves.joinToString(", ") + "; still short ${SarimFormat.formatKg(gap)} after that, so production is missing."
+        else -> "• $store $day (short $shortKg): " + moves.joinToString(", ") + "."
+      }
+    }
+    return if (lines.size > maxLines) lines.take(maxLines) + "• …and ${lines.size - maxLines} more" else lines
   }
 
   /** The nearest day within 3 days (before or after) on which [store] ended with unsold stock, if any. */
