@@ -103,6 +103,12 @@ open class SarimFirestoreRestClient(
   private val pushNotifier: SarimPushNotifierClient = SarimPushNotifier.defaultClient,
   private val endpoints: SarimFirebaseEndpoints = SarimFirebaseEndpoints(),
   private val pollIntervalMs: Long = 4_000L,
+  /**
+   * Safety net for the live poller: every collection and singleton doc is re-listed at most this often.
+   * In between only the collections a writer announced in the `lastWrite` ping are re-read, which keeps
+   * Firestore read usage close to the Android SDK listeners (deltas only).
+   */
+  private val fullScanIntervalMs: Long = 600_000L,
 ) : CloudBackend {
 
   private val sessionLock = SarimLock()
@@ -1623,6 +1629,14 @@ open class SarimFirestoreRestClient(
     var prevPhotoSigs: Map<String, String>? = null
     val prevRecordSigs = hashMapOf<String, Map<String, String>>()
     var tickCount = 0
+    var lastFullScanAt = 0L
+    var idleTicks = 0
+    val pingedCollections = hashSetOf<String>()
+    val singletonCollections = setOf(
+      SarimFirestoreSchema.COL_SETTINGS, SarimFirestoreSchema.COL_STORES, SarimFirestoreSchema.COL_FORMULAS,
+      SarimFirestoreSchema.COL_DAILY_LEDGER, SarimFirestoreSchema.COL_CATEGORIES,
+      SarimFirestoreSchema.COL_FIELD_EXP_CATS, SarimFirestoreSchema.COL_COMM_CATS,
+    )
 
     fun docSignature(doc: Map<String, Any?>): String =
       doc.entries.sortedBy { it.key }.joinToString("|") { (k, v) -> "$k=${v?.toString()?.hashCode() ?: 0}" }
@@ -1637,6 +1651,8 @@ open class SarimFirestoreRestClient(
         lastSeenPingTs = pingTs
         if (lastEmitPingAt == 0L || abs(pingTs - lastEmitPingAt) > 3000L) {
           val cols = (lw["collections"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
+          pingedCollections.addAll(cols)
+          idleTicks = 0
           callbacks.onRemotePing(cols)
         }
       }
@@ -1646,6 +1662,8 @@ open class SarimFirestoreRestClient(
       while (isActive) {
         if (callbacks.isCurrentlyOnline() && authSession != null) {
           tickCount++
+          val tickAt = epochMillis()
+          val fullScanDue = lastFullScanAt == 0L || tickAt - lastFullScanAt >= fullScanIntervalMs
           // 1. Watch self profile (suspension / removal / forceLogout / role updates / ping)
           runCatching {
             val (status, body) = authedRequest(HttpMethod.Get, "${firestoreBaseUrl()}/users/${enc(selfUid)}")
@@ -1670,6 +1688,7 @@ open class SarimFirestoreRestClient(
               val sig = "${updated.name}|${updated.roles.joinToString(",")}|${updated.ownerUid}|${updated.legacy}|${updated.approved}"
               if (sig != lastSessionSig) {
                 lastSessionSig = sig
+                idleTicks = 0
                 callbacks.onSessionDocChanged(updated)
               }
               if (sharedRoot) handlePing(data)
@@ -1722,7 +1741,7 @@ open class SarimFirestoreRestClient(
           }
 
           // 4. Singletons every 3rd tick
-          if (tickCount % 3 == 0) {
+          if (fullScanDue || pingedCollections.any { it in singletonCollections }) {
             val singletonSpecs: List<Pair<String, (Map<String, Any>) -> Unit>> = listOf(
               "${SarimFirestoreSchema.COL_SETTINGS}/config" to callbacks::onSettingsConfigDoc,
               "${SarimFirestoreSchema.COL_SETTINGS}/team" to callbacks::onTeamDoc,
@@ -1749,7 +1768,7 @@ open class SarimFirestoreRestClient(
           }
 
           // 5. Deletions, Photos, and Record Collections diff check every 6th tick
-          if (tickCount % 6 == 0) {
+          if (fullScanDue || pingedCollections.isNotEmpty()) {
             runCatching {
               val (_, docs) = listCollectionRawDocs(wsUid, SarimFirestoreSchema.COL_DELETIONS)
               val cur = mapSignatures(docs)
@@ -1761,7 +1780,7 @@ open class SarimFirestoreRestClient(
                 callbacks.onDeletionsSnapshot(upserts, removed)
               }
             }
-            runCatching {
+            if (fullScanDue || SarimFirestoreSchema.COL_PHOTOS in pingedCollections) runCatching {
               val (_, docs) = listCollectionRawDocs(wsUid, SarimFirestoreSchema.COL_PHOTOS)
               val cur = mapSignatures(docs)
               val prev = prevPhotoSigs
@@ -1773,6 +1792,7 @@ open class SarimFirestoreRestClient(
             }
             SarimFirestoreSchema.RECORD_COLLECTIONS.forEach { col ->
               if (!callbacks.isCurrentlyOnline() || authSession == null) return@forEach
+              if (!fullScanDue && col !in pingedCollections) return@forEach
               runCatching {
                 val (_, docs) = listCollectionRawDocs(wsUid, col)
                 val cur = mapSignatures(docs)
@@ -1786,8 +1806,13 @@ open class SarimFirestoreRestClient(
               }
             }
           }
+          if (fullScanDue) lastFullScanAt = tickAt
+          pingedCollections.clear()
+          idleTicks++
         }
-        delay(pollIntervalMs.coerceAtLeast(10L))
+        // Back off to 3x the poll interval after ~2 quiet minutes; any ping or session change resets it.
+        val quietTicks = (120_000L / pollIntervalMs.coerceAtLeast(10L)).coerceAtLeast(1L)
+        delay(if (idleTicks > quietTicks) pollIntervalMs.coerceAtLeast(10L) * 3 else pollIntervalMs.coerceAtLeast(10L))
       }
     }
   }

@@ -90,6 +90,7 @@ class DesktopFirebaseCloudBackend(
   pushNotifier: SarimPushNotifierClient = SarimPushNotifier.defaultClient,
   endpoints: FirebaseEndpoints = FirebaseEndpoints(),
   pollIntervalMs: Long = 4_000L,
+  fullScanIntervalMs: Long = 600_000L,
 ) : SarimFirestoreRestClient(
   config = SarimFirebaseRestConfig(apiKey = config.apiKey, projectId = config.projectId),
   sessionStore = DesktopAuthSessionStore(home),
@@ -103,4 +104,5 @@ class DesktopFirebaseCloudBackend(
     secureTokenOrigin = endpoints.secureTokenOrigin,
   ),
   pollIntervalMs = pollIntervalMs,
+  fullScanIntervalMs = fullScanIntervalMs,
 )

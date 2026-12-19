@@ -512,6 +512,7 @@ internal class DesktopContractHarness : ContractBackendHarness {
     pushNotifier = SarimPushNotifierClient(postFn = { _, _ -> 200 }),
     endpoints = server.endpoints,
     pollIntervalMs = 25L,
+    fullScanIntervalMs = 150L,
   )
 
   override fun createDao(name: String): Pair<SarimDao, () -> Unit> {
