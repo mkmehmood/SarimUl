@@ -208,7 +208,7 @@ class SafeSqliteCacheReader(private val dao: SarimDao) {
     fun isBlobTooBigError(t: Throwable): Boolean {
       var cur: Throwable? = t
       while (cur != null) {
-        val name = cur.javaClass.simpleName
+        val name = cur::class.simpleName.orEmpty()
         val msg = cur.message.orEmpty()
         if (name == "SQLiteBlobTooBigException" ||
           msg.contains("CursorWindow", ignoreCase = true) ||

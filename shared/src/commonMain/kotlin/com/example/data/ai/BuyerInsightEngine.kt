@@ -267,7 +267,7 @@ object BuyerInsightEngine {
   ): Profile? {
     val buys = sales.filter { isPurchase(it) }
       .groupBy { dayIndex(it.dateEpoch, off) }
-      .toSortedMap()
+      .entries.sortedBy { it.key }
       .map { (day, list) -> Purchase(day, list.sumOf { it.quantityKg }, list.sumOf { it.totalValue }) }
     if (buys.isEmpty() && c.currentCredit <= 1.0) return null
 

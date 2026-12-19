@@ -7,6 +7,8 @@ import kotlin.math.asin
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import com.example.platform.SarimLock
+import com.example.platform.sarimSynchronized
 
 /** What happened, for choosing a haptic and sound cue. */
 enum class FeedbackKind { OPEN, CONFIRM, CANCEL, SELECT, REJECT, TOGGLE_ON, TOGGLE_OFF, TAP }
@@ -159,21 +161,22 @@ object SarimFeedbackSpecs {
 
   /** The same cue twice within 60 ms is dropped, and buzzes never closer than 150 ms. */
   class Throttle {
+    private val lock = SarimLock()
     private var lastKey = ""
     private var lastAt = Long.MIN_VALUE / 2
     private var lastBuzzAt = Long.MIN_VALUE / 2
 
-    @Synchronized fun allowCue(key: String, now: Long): Boolean {
-      if (key == lastKey && now - lastAt < MIN_GAP_MS) return false
+    fun allowCue(key: String, now: Long): Boolean = sarimSynchronized(lock) {
+      if (key == lastKey && now - lastAt < MIN_GAP_MS) return@sarimSynchronized false
       lastKey = key
       lastAt = now
-      return true
+      true
     }
 
-    @Synchronized fun allowBuzz(now: Long): Boolean {
-      if (now - lastBuzzAt < HAPTIC_COOLDOWN_MS) return false
+    fun allowBuzz(now: Long): Boolean = sarimSynchronized(lock) {
+      if (now - lastBuzzAt < HAPTIC_COOLDOWN_MS) return@sarimSynchronized false
       lastBuzzAt = now
-      return true
+      true
     }
   }
 }

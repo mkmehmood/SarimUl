@@ -394,7 +394,7 @@ object JsonCodecs {
         '\t' -> append("\\t")
         '\b' -> append("\\b")
         '\u000C' -> append("\\f")
-        else -> if (c.code < 0x20) append("\\u%04x".format(c.code)) else append(c)
+        else -> if (c.code < 0x20) append("\\u" + c.code.toString(16).padStart(4, '0')) else append(c)
       }
     }
   }

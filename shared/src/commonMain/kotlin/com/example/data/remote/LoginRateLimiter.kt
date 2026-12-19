@@ -3,6 +3,8 @@ package com.example.data.remote
 import kotlin.concurrent.Volatile
 
 import com.example.platform.epochMillis
+import com.example.platform.SarimLock
+import com.example.platform.sarimSynchronized
 
 /**
  * 5 failed password sign-ins lock sign-in for
@@ -15,6 +17,7 @@ object LoginRateLimiter {
   private const val BACKOFF_BASE_MS = 1_000L
   private const val BACKOFF_CAP_MS = 8_000L
 
+  private val lock = SarimLock()
   @Volatile private var attempts = 0
   @Volatile private var lockedUntil = 0L
 
@@ -27,16 +30,20 @@ object LoginRateLimiter {
     return if (n > 0) minOf(BACKOFF_BASE_MS * (1L shl (n - 1).coerceAtMost(20)), BACKOFF_CAP_MS) else 0L
   }
 
-  @Synchronized
   fun recordFailure(now: Long = epochMillis()) {
-    attempts += 1
-    if (attempts >= MAX_ATTEMPTS) lockedUntil = now + LOCKOUT_MS
+    sarimSynchronized(lock) {
+      attempts += 1
+      if (attempts >= MAX_ATTEMPTS) lockedUntil = now + LOCKOUT_MS
+      Unit
+    }
   }
 
-  @Synchronized
   fun recordSuccess() {
-    attempts = 0
-    lockedUntil = 0L
+    sarimSynchronized(lock) {
+      attempts = 0
+      lockedUntil = 0L
+      Unit
+    }
   }
 
   /** "Too many failed attempts. Try again in 14m 59s.". */
