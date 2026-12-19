@@ -25,6 +25,7 @@ object IosDatabase {
     instance ?: Room.databaseBuilder<SarimDatabase>(name = path)
       .setDriver(BundledSQLiteDriver())
       .setQueryCoroutineContext(Dispatchers.IO)
+      .addMigrations(*SarimMigrations.all)
       .fallbackToDestructiveMigration(dropAllTables = true)
       .build()
       .also { instance = it }

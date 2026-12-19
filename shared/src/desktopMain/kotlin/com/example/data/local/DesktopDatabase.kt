@@ -19,6 +19,7 @@ object DesktopDatabase {
         val built = Room.databaseBuilder<SarimDatabase>(name = file.absolutePath)
           .setDriver(BundledSQLiteDriver())
           .setQueryCoroutineContext(Dispatchers.IO)
+          .addMigrations(*SarimMigrations.all)
           .fallbackToDestructiveMigration(dropAllTables = true)
           .build()
           .also { instance = it }

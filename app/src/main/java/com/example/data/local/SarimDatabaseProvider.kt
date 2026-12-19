@@ -7,7 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
  * Android database builder + on-device schema migrations. The [SarimDatabase] schema itself lives in
- * the multiplatform `shared` module; desktop builds its own instance (fresh schema, no migrations).
+ * the multiplatform `shared` module; desktop and iOS build their own instances and use the shared `SarimMigrations`.
  */
 object SarimDatabaseProvider {
     val MIGRATION_3_4 = object : Migration(3, 4) {
