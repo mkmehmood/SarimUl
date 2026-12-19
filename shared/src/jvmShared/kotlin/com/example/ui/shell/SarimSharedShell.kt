@@ -78,6 +78,9 @@ fun SarimRouteContent(
     SarimRoute.CloseFinancialYear -> CloseFinancialYearScreen(state, viewModel)
     is SarimRoute.AddEntity -> AddEntityScreen(argOverride ?: SarimRoute.extractArg(route, SarimRoute.AddEntity.ARG), state, viewModel)
     is SarimRoute.AddRawMaterial -> AddRawMaterialScreen(argOverride ?: SarimRoute.extractArg(route, SarimRoute.AddRawMaterial.ARG), state, viewModel)
+    is SarimRoute.DistributeRawMaterial -> AddRawMaterialScreen(
+      argOverride ?: SarimRoute.extractArg(route, SarimRoute.DistributeRawMaterial.ARG), state, viewModel, fixedMode = "DISTRIBUTE",
+    )
     is SarimRoute.FormulaEdit -> FormulaEditScreen(argOverride ?: SarimRoute.extractArg(route, SarimRoute.FormulaEdit.ARG), state, viewModel)
     is SarimRoute.Batching -> BatchingScreen(argOverride ?: SarimRoute.extractArg(route, SarimRoute.Batching.ARG), state, viewModel)
     is SarimRoute.BatchCorrection -> BatchCorrectionScreen(argOverride ?: SarimRoute.extractArg(route, SarimRoute.BatchCorrection.ARG), state, viewModel)

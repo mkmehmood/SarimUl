@@ -140,11 +140,19 @@ fun SarimNavigationDrawerContent(
         DrawerGroupHeader("RECORDS")
         val addRawSelected = state.activeStandalone is StandaloneScreen.AddRawMaterial
         DrawerItemRow(
-          label = "Add Raw Materials",
+          label = "Purchase Raw Materials",
           icon = SolarIcons.Inventory2,
           selected = addRawSelected,
           testTag = "drawer_add_raw_materials",
           onClick = { onOpenStandalone(StandaloneScreen.AddRawMaterial()) },
+        )
+        val distributeRawSelected = state.activeStandalone is StandaloneScreen.DistributeRawMaterial
+        DrawerItemRow(
+          label = "Distribute Raw Materials",
+          icon = SolarIcons.SwapHoriz,
+          selected = distributeRawSelected,
+          testTag = "drawer_distribute_raw_materials",
+          onClick = { onOpenStandalone(StandaloneScreen.DistributeRawMaterial()) },
         )
         val formulaSelected = state.activeStandalone is StandaloneScreen.FormulaStore
         DrawerItemRow(

@@ -435,6 +435,8 @@ fun AddRawMaterialScreen(
   materialId: String?,
   state: SarimUiState,
   viewModel: SarimViewModel,
+  /** "PURCHASE" (stock in, payable) or "DISTRIBUTE" (stock out, receivable). Each has its own screen. */
+  fixedMode: String = "PURCHASE",
 ) {
   val palette = LocalSarimPalette.current
   val scope = rememberCoroutineScope()
@@ -442,7 +444,7 @@ fun AddRawMaterialScreen(
   val materials = remember(state.rawMaterials) { state.rawMaterials.filter { !it.isDeleted } }
   val initialMat = remember(materialId, materials) { materialId?.let { id -> materials.firstOrNull { it.id == id } } }
 
-  var mode by remember { mutableStateOf("PURCHASE") } // PURCHASE or DISTRIBUTE
+  val mode = fixedMode // PURCHASE or DISTRIBUTE - fixed per screen, no in-screen toggle
   val isDist = mode == "DISTRIBUTE"
   val distributions by viewModel.repository.distributions.collectAsState(initial = emptyList())
   var editingDistId by remember(materialId) { mutableStateOf<String?>(null) }
@@ -505,7 +507,6 @@ fun AddRawMaterialScreen(
   }
 
   fun loadDistIntoEditor(d: RawMaterialDistributionEntity) {
-    mode = "DISTRIBUTE"
     editingLotId = null
     editingDistId = d.id
     selectedMaterialId = d.materialId.takeIf { it.isNotBlank() }
@@ -524,7 +525,6 @@ fun AddRawMaterialScreen(
   }
 
   fun loadLotIntoEditor(p: RawMaterialPurchaseEntity) {
-    mode = "PURCHASE"
     editingDistId = null
     editingLotId = p.id
     selectedMaterialId = p.materialId.takeIf { it.isNotBlank() }
@@ -875,18 +875,6 @@ fun AddRawMaterialScreen(
         .padding(SarimLayout.ScreenPadding),
       verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
     ) {
-      SarimToggleGroup(
-        options = listOf("PURCHASE", "DISTRIBUTE"),
-        selected = mode,
-        labelOf = { if (it == "PURCHASE") "Purchase" else "Distribute" },
-        onSelect = {
-          if (it != mode) {
-            clearEditForm()
-            mode = it
-          }
-        },
-        testTagPrefix = "rawMaterialModeSeg",
-      )
       // Card 1: Material + New purchase + Supplier consolidated
       SarimCard {
         SarimSectionHeader(
