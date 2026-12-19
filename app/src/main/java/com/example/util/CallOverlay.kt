@@ -32,12 +32,16 @@ import com.example.data.model.AppThemeMode
 import com.example.data.remote.SarimPush
 import com.example.ui.components.CallerSummaryCardView
 import com.example.ui.components.CoilPhotoRenderer
+import com.example.ui.components.SarimMenuGroup
+import com.example.ui.components.SarimMenuItem
+import com.example.ui.components.SolarIcons
+import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.SarimTheme
 
 /**
  * Caller summary popup drawn as a system overlay (TYPE_APPLICATION_OVERLAY) at the top of the screen, so it sits above
  * the dialer / in-call screen and every other app, for incoming and outgoing calls. It stays until the call ends
- * (see [IncomingCallReceiver]) or the user taps the arrow to open the account. Touches outside the card go through to the app underneath.
+ * (see [IncomingCallReceiver]) or the user picks Dismiss / Open account from the card's three-dot menu. Touches outside the card go through to the app underneath.
  * Needs "Display over other apps". Android never draws overlays above the lock screen.
  */
 object CallOverlay {
@@ -80,7 +84,7 @@ object CallOverlay {
           setContent {
             SarimTheme(themeMode = AppThemeMode.AUTO, photoRenderer = CoilPhotoRenderer) {
               Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 0.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
               ) {
                 Column(
@@ -90,9 +94,33 @@ object CallOverlay {
                   summaries.forEach { summary ->
                     CallerSummaryCardView(
                       summary,
-                      onOpen = {
-                        dismiss()
-                        runCatching { app.startActivity(SarimPush.activityTapIntent(app, summary.target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                      menuItems = { close ->
+                        val palette = LocalSarimPalette.current
+                        SarimMenuGroup {
+                          SarimMenuItem(
+                            title = "Open account",
+                            index = 0,
+                            count = 2,
+                            leadingIcon = SolarIcons.OpenInNew,
+                            iconTint = palette.cyan,
+                            onClick = {
+                              close()
+                              dismiss()
+                              runCatching { app.startActivity(SarimPush.activityTapIntent(app, summary.target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            },
+                          )
+                          SarimMenuItem(
+                            title = "Dismiss",
+                            index = 1,
+                            count = 2,
+                            leadingIcon = SolarIcons.Close,
+                            iconTint = palette.red,
+                            onClick = {
+                              close()
+                              dismiss()
+                            },
+                          )
+                        }
                       },
                     )
                   }
@@ -109,7 +137,11 @@ object CallOverlay {
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
           PixelFormat.TRANSLUCENT,
-        ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
+        ).apply {
+          gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+          // Sit directly under the status bar / notification icons rather than over or far below them.
+          y = statusBarHeightPx(app) + (4 * app.resources.displayMetrics.density).toInt()
+        }
         wm.addView(cv, lp)
         view = cv
         owner = o
@@ -119,6 +151,11 @@ object CallOverlay {
         runCatching { androidx.core.content.ContextCompat.startForegroundService(app, Intent(app, CallOverlayService::class.java)) }
       }
     }
+  }
+
+  private fun statusBarHeightPx(context: Context): Int {
+    val id = context.resources.getIdentifier("status_bar_height", "dimen", "android")
+    return if (id > 0) context.resources.getDimensionPixelSize(id) else (24 * context.resources.displayMetrics.density).toInt()
   }
 
   fun dismiss(context: Context? = null) {

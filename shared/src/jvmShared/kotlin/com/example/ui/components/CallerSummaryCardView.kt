@@ -8,7 +8,7 @@ import com.example.util.CallerTone
 
 /** The full ledger summary card for a caller, identical in look to the account's detail screen card. */
 @Composable
-fun CallerSummaryCardView(summary: CallerSummary, modifier: Modifier = Modifier, onOpen: (() -> Unit)? = null) {
+fun CallerSummaryCardView(summary: CallerSummary, modifier: Modifier = Modifier, menuItems: (@Composable (close: () -> Unit) -> Unit)? = null) {
   val palette = LocalSarimPalette.current
   fun tone(t: CallerTone) = when (t) {
     CallerTone.NEUTRAL -> palette.textPrimary
@@ -29,7 +29,8 @@ fun CallerSummaryCardView(summary: CallerSummary, modifier: Modifier = Modifier,
     stamp = summary.stamp,
     tallyPercent = summary.tallyPercent,
     photoUri = summary.photoUri,
-    onOpen = onOpen,
+    menuDescription = "Caller menu",
+    menuItems = menuItems,
     modifier = modifier,
   )
 }
