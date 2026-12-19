@@ -138,7 +138,8 @@ val checkCommonMainImports by tasks.registering {
     val forbidden = Regex(
       """^\s*import\s+(java\.|javax\.|org\.json\.|android\.)|\bString\.format\s*\(|"\s*\.format\(|\)\.format\(|""" +
         """\.toSortedMap\(|\.toSortedSet\(|\bsortedMapOf\(|\bsortedSetOf\(|\.javaClass\b|::class\.java\b|""" +
-        """@Synchronized\b|\bsynchronized\s*\(|@Jvm(Static|Field|Name|Overloads)\b|\bConcurrentHashMap\b|\bTreeMap\b""",
+        """@Synchronized\b|\bsynchronized\s*\(|@Jvm(Static|Field|Name|Overloads)\b|\bConcurrentHashMap\b|\bTreeMap\b|""" +
+        """\.(putIfAbsent|computeIfAbsent|computeIfPresent|merge)\s*\(""",
     )
     val violations = mutableListOf<String>()
     srcDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { f ->

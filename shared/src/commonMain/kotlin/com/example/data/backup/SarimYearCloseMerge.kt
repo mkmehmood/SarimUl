@@ -167,8 +167,11 @@ object YearCloseMerge {
     returnItems.forEach { item ->
       val seller = str(item["returnedBy"]).ifEmpty { str(item["seller"]).ifEmpty { "Unknown" } }
       val store = str(item["store"]).ifEmpty { "UNKNOWN" }
-      sellerTotals.getOrPut(seller) { linkedMapOf() }.merge(store, num(item["net"]), Double::plus)
-      sellerStoreTotals.merge("$seller::$store", 0.0, Double::plus)
+      // Map.merge / putIfAbsent are JVM-only; commonMain must use plain Kotlin map operations (iOS compiles this too).
+      val perStore = sellerTotals.getOrPut(seller) { linkedMapOf() }
+      perStore[store] = (perStore[store] ?: 0.0) + num(item["net"])
+      val sellerStoreKey = "$seller::$store"
+      sellerStoreTotals[sellerStoreKey] = (sellerStoreTotals[sellerStoreKey] ?: 0.0) + 0.0
     }
     returnItems.groupBy {
       val seller = str(it["returnedBy"]).ifEmpty { str(it["seller"]).ifEmpty { "Unknown" } }
@@ -220,7 +223,7 @@ object YearCloseMerge {
     if (paymentType == "PARTIAL_PAYMENT") {
       b.partialPaymentTotal += total
       val linked = str(item["relatedSaleId"]).ifEmpty { str(item["linkedSaleId"]) }
-      if (linked.isNotEmpty()) b.partialPaymentsBySale.merge(linked, total, Double::plus)
+      if (linked.isNotEmpty()) b.partialPaymentsBySale[linked] = (b.partialPaymentsBySale[linked] ?: 0.0) + total
       return
     }
     if (paymentType == "COLLECTION" || item["isCollection"] == true) {
@@ -394,7 +397,12 @@ object YearCloseMerge {
       val totalSold = items.sumOf { num(it["totalSold"]) }
       val returned = items.sumOf { num(it["returned"]) }
       val returnsByStore = linkedMapOf<String, Double>()
-      items.forEach { if (num(it["returned"]) > 0 && str(it["returnStore"]).isNotEmpty()) returnsByStore.merge(str(it["returnStore"]), num(it["returned"]), Double::plus) }
+      items.forEach {
+        if (num(it["returned"]) > 0 && str(it["returnStore"]).isNotEmpty()) {
+          val returnStore = str(it["returnStore"])
+          returnsByStore[returnStore] = (returnsByStore[returnStore] ?: 0.0) + num(it["returned"])
+        }
+      }
       val totalCost = items.sumOf { num(it["totalCost"]) }
       val mergedNetSold = totalSold - returned
       val canonical = ctx.salePriceForStore(ctx.defaultStoreKey)

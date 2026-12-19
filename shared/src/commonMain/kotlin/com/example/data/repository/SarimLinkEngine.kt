@@ -223,8 +223,9 @@ object SarimLinkEngine {
     val byPayeeName = HashMap<String, Int>()
     val byId = HashMap<String, Int>()
     live.forEachIndexed { i, e ->
-      if (e.type == "payee") byPayeeName.putIfAbsent(e.name, i)
-      byId.putIfAbsent(e.id, i)
+      // putIfAbsent is JVM-only; keep the first index for each key using common Kotlin.
+      if (e.type == "payee" && e.name !in byPayeeName) byPayeeName[e.name] = i
+      if (e.id !in byId) byId[e.id] = i
     }
     val gaps = LinkedHashSet<String>()
     fun check(kind: String, id: String, name: String?, sid: String?) {
