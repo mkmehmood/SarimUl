@@ -42,28 +42,43 @@ class IncomingCallReceiver : BroadcastReceiver() {
     val app = context.applicationContext
     when (intent.action) {
       Intent.ACTION_NEW_OUTGOING_CALL -> {
+        callActive = true
         val number = intent.getStringExtra(Intent.EXTRA_PHONE_NUMBER)?.takeIf { it.isNotBlank() } ?: return
         process(app, number)
       }
       TelephonyManager.ACTION_PHONE_STATE_CHANGED -> when (intent.getStringExtra(TelephonyManager.EXTRA_STATE)) {
         TelephonyManager.EXTRA_STATE_RINGING -> {
+          callActive = true
           val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)?.takeIf { it.isNotBlank() } ?: return
           process(app, number)
         }
         // Call connected / dialling. For outgoing calls on devices that skip NEW_OUTGOING_CALL, read the dialled number
         // from the call log a moment later (the entry is written as the call starts).
         TelephonyManager.EXTRA_STATE_OFFHOOK -> {
+          callActive = true
+          // Skip the lookup when a card is already up (e.g. an incoming call that was just answered).
+          if (CallOverlay.isShowing()) return
           val pending = goAsync()
           CoroutineScope(Dispatchers.IO).launch {
             try {
-              delay(1_500)
-              lastOutgoingNumber(app)?.let { process(app, it, finishAsync = false) }
+              // Retry for a few seconds: the dialled number may not be readable the instant the line goes off hook.
+              repeat(8) {
+                if (!callActive || CallOverlay.isShowing()) return@launch
+                val number = lastOutgoingNumber(app)
+                if (number != null) {
+                  handleCall(app, number)
+                  return@launch
+                }
+                delay(1_000)
+              }
             } finally {
               pending.finish()
             }
           }
         }
         TelephonyManager.EXTRA_STATE_IDLE -> {
+          callActive = false
+          lastIdleAt = System.currentTimeMillis()
           CallOverlay.dismiss(app)
           NotificationManagerCompat.from(app).cancel(CHANNEL_ID, NOTIFICATION_ID)
           synchronized(lock) { lastNumber = null }
@@ -107,19 +122,28 @@ class IncomingCallReceiver : BroadcastReceiver() {
         dup
       }
       if (duplicate) { onDone(); return }
+      fun forgetKey() = synchronized(lock) { if (lastNumber == key) lastNumber = null }
       CoroutineScope(Dispatchers.IO).launch {
+        // The broadcast must stay alive until the window is really on screen: finishing it earlier lets the system
+        // freeze or kill a background / stopped app before the card is added, which made the popup show only sometimes.
+        var handedOff = false
         try {
           val matches = lookup(app, number)
-          if (matches.isEmpty()) return@launch
+          if (matches.isEmpty()) { forgetKey(); return@launch }
+          // The call already ended while we were looking it up: don't leave a card behind.
+          if (lastIdleAt >= now) { forgetKey(); return@launch }
           if (Settings.canDrawOverlays(app)) {
+            handedOff = true
+            val done: (Boolean) -> Unit = { ok -> if (!ok) forgetKey(); onDone() }
             // Locked: overlays can't draw above the lock screen, so use the lock-screen host; unlocked: the overlay.
-            if (CallOverlay.isLocked(app)) CallOverlay.showLocked(app, matches) else CallOverlay.show(app, matches)
+            if (CallOverlay.isLocked(app)) CallOverlay.showLocked(app, matches, done) else CallOverlay.show(app, matches, done)
+          } else if (SarimPush.canPostNotifications(app)) {
+            show(app, matches) // fallback until overlay is allowed
           }
-          else if (SarimPush.canPostNotifications(app)) show(app, matches) // fallback until overlay is allowed
         } catch (_: Exception) {
-          // Never let a lookup problem affect the call itself.
+          forgetKey() // Never let a lookup problem affect the call itself; allow the next broadcast to retry.
         } finally {
-          onDone()
+          if (!handedOff) onDone()
         }
       }
     }
@@ -147,6 +171,8 @@ class IncomingCallReceiver : BroadcastReceiver() {
     private val lock = Any()
     private var lastNumber: String? = null
     private var lastAt = 0L
+    @Volatile private var callActive = false
+    @Volatile private var lastIdleAt = 0L
 
     /** Runtime permissions the feature needs. */
     val PERMISSIONS = arrayOf(
@@ -170,6 +196,8 @@ class IncomingCallReceiver : BroadcastReceiver() {
         },
       )
     }
+
+    internal fun showNotification(app: Context, matches: List<CallerSummary>) = show(app, matches)
 
     private fun show(app: Context, matches: List<CallerSummary>) {
       ensureChannel(app)

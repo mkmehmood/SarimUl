@@ -68,10 +68,12 @@ object CallOverlay {
     }
   }
 
-  fun show(context: Context, summaries: List<CallerSummary>) {
+  /** [onShown] runs on the main thread once the window is on screen (or failed), so the caller can keep its broadcast alive until then. */
+  fun show(context: Context, summaries: List<CallerSummary>, onShown: (Boolean) -> Unit = {}) {
     val app = context.applicationContext
     appContext = app
     main.post {
+      var ok = false
       runCatching {
         removeNow(app)
         val wm = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -107,7 +109,9 @@ object CallOverlay {
         main.postDelayed(autoDismiss, MAX_VISIBLE_MS)
         // Keep the process alive for the whole call (app in background or closed).
         runCatching { androidx.core.content.ContextCompat.startForegroundService(app, Intent(app, CallOverlayService::class.java)) }
+        ok = true
       }
+      onShown(ok)
     }
   }
 
@@ -120,6 +124,9 @@ object CallOverlay {
   @Volatile internal var lockedSummaries: List<CallerSummary> = emptyList()
   @Volatile internal var lockedActivity: android.app.Activity? = null
 
+  /** True while a card (overlay or lock-screen host) is on screen or about to be. */
+  fun isShowing(): Boolean = view != null || lockedActivity != null || lockedSummaries.isNotEmpty()
+
   fun isLocked(context: Context): Boolean =
     (context.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager)?.isKeyguardLocked == true
 
@@ -127,10 +134,11 @@ object CallOverlay {
    * Lock-screen version: Android never draws overlay windows above the keyguard, so the same card is hosted in a small
    * top-aligned activity that is allowed to show over the lock screen. Switches to the normal overlay once the phone is unlocked.
    */
-  fun showLocked(context: Context, summaries: List<CallerSummary>) {
+  fun showLocked(context: Context, summaries: List<CallerSummary>, onShown: (Boolean) -> Unit = {}) {
     val app = context.applicationContext
     appContext = app
     main.post {
+      var ok = false
       runCatching {
         removeNow(app)
         lockedSummaries = summaries
@@ -141,7 +149,13 @@ object CallOverlay {
         main.removeCallbacks(autoDismiss)
         main.postDelayed(autoDismiss, MAX_VISIBLE_MS)
         runCatching { androidx.core.content.ContextCompat.startForegroundService(app, Intent(app, CallOverlayService::class.java)) }
+        ok = true
       }
+      onShown(ok)
+      // If the lock-screen activity could not start (background start blocked), fall back to the heads-up notification.
+      if (ok) main.postDelayed({
+        if (lockedActivity == null && lockedSummaries.isNotEmpty()) IncomingCallReceiver.showNotification(app, summaries)
+      }, 2_000)
     }
   }
 
