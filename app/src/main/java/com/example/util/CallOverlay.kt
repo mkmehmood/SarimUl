@@ -121,6 +121,8 @@ object CallOverlay {
         owner = o
         main.removeCallbacks(autoDismiss)
         main.postDelayed(autoDismiss, MAX_VISIBLE_MS)
+        // Keep the process alive for the whole call (app in background or closed).
+        runCatching { androidx.core.content.ContextCompat.startForegroundService(app, Intent(app, CallOverlayService::class.java)) }
       }
     }
   }
@@ -139,6 +141,7 @@ object CallOverlay {
       (ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeViewImmediate(v)
     }
     owner?.stop()
+    appContext?.let { runCatching { it.stopService(Intent(it, CallOverlayService::class.java)) } }
     view = null
     owner = null
     main.removeCallbacks(autoDismiss)

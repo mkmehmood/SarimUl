@@ -224,14 +224,31 @@ class MainActivity : ComponentActivity() {
       }
       // Caller summary popup: ask once (after sign-in, admins only) for the permissions that let us see who is calling
       // and for "Display over other apps" so the card can pop up over the call screen.
+      // Last step: let the app run in the background so the popup also works when the app is closed.
+      fun askBatteryExemption() {
+        val pm = context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+        if (pm != null && !pm.isIgnoringBatteryOptimizations(context.packageName)) {
+          runCatching {
+            com.example.util.AppLockGuard.suppressFor()
+            context.startActivity(
+              Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:${context.packageName}")),
+            )
+          }
+        }
+      }
+      val overlaySettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        askBatteryExemption()
+      }
       fun askOverlayPermission() {
         if (!android.provider.Settings.canDrawOverlays(context)) {
           runCatching {
             com.example.util.AppLockGuard.suppressFor()
-            context.startActivity(
+            overlaySettings.launch(
               Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${context.packageName}")),
             )
-          }
+          }.onFailure { askBatteryExemption() }
+        } else {
+          askBatteryExemption()
         }
       }
       val callPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -240,8 +257,8 @@ class MainActivity : ComponentActivity() {
       LaunchedEffect(state.isAuthenticated, state.isAdmin, state.showSplash) {
         if (state.isAuthenticated && state.isAdmin && !state.showSplash) {
           val prefs = context.getSharedPreferences("sarim_share", android.content.Context.MODE_PRIVATE)
-          if (!prefs.getBoolean("callSummaryPermissionAsked2", false)) {
-            prefs.edit().putBoolean("callSummaryPermissionAsked2", true).apply()
+          if (!prefs.getBoolean("callSummaryPermissionAsked3", false)) {
+            prefs.edit().putBoolean("callSummaryPermissionAsked3", true).apply()
             if (com.example.util.IncomingCallReceiver.hasPermissions(context)) askOverlayPermission()
             else callPermissions.launch(com.example.util.IncomingCallReceiver.PERMISSIONS)
           }
