@@ -324,15 +324,57 @@ fun DailyLedgerScreen(
           testTag = "dl_to_mode",
         )
       } else {
-        SarimTextField(
+        // Saved customers and payment entities (suppliers, payees, payors) first, then names used before in
+        // manual cashbook entries. Picking one fills the exact saved name, so the entry posts to that person.
+        val savedPartyNames = remember(state.customers, state.paymentEntities) {
+          (state.customers.filter { !it.isDeleted && !it.isRepCustomer }.map { it.name } +
+            state.paymentEntities.filter { !it.isDeleted }.map { it.name })
+            .map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
+        }
+        val partySuggestions = remember(savedPartyNames, activeEntries) {
+          val saved = savedPartyNames.map { it.lowercase() }.toSet()
+          val used = activeEntries.filter { it.sourceType == "MANUAL" && it.type != "TRANSFER" }
+            .map { it.party.trim() }.filter { it.isNotEmpty() && it.lowercase() !in saved }
+            .distinctBy { it.lowercase() }
+          savedPartyNames + used
+        }
+        SarimSearchFieldWithDropdown(
           value = partyText,
-          onValueChange = { partyText = it },
+          onValueChange = { partyText = it.take(80) },
           label = "Party / Customer / Vendor (optional)",
-          placeholder = "e.g. Ali Store",
-          maxLength = 80,
+          placeholder = "Search saved names or type a new one",
+          suggestions = partySuggestions,
+          onSuggestionSelected = { partyText = it },
+          leadingIcon = SolarIcons.Search,
           testTag = "dl_party",
         )
         val cleanTypedParty = partyText.trim()
+        if (cleanTypedParty.isNotEmpty()) {
+          val partyTarget = remember(cleanTypedParty, entryType, selectedScope, state.paymentEntities, state.customers, state.sales) {
+            SarimLinkEngine.resolveLedgerTarget(
+              type = entryType,
+              scope = if (entryType == "OUT") selectedScope else "",
+              party = cleanTypedParty,
+              category = "",
+              entities = state.paymentEntities,
+              customers = state.customers,
+              sales = state.sales,
+            )
+          }
+          val (hintText, hintColor) = when (partyTarget) {
+            is SarimLinkEngine.LedgerLinkTarget.EntityTarget ->
+              "Posts to ${partyTarget.entity.name}'s payment account" to palette.green
+            is SarimLinkEngine.LedgerLinkTarget.CustomerTarget ->
+              "Posts to customer ${partyTarget.name}'s ledger" to palette.green
+            is SarimLinkEngine.LedgerLinkTarget.ExpenseTarget ->
+              "Recorded as an expense for ${partyTarget.name}" to palette.amber
+            is SarimLinkEngine.LedgerLinkTarget.AmbiguousTarget ->
+              "Matches a payment entity and a customer - you will choose where to post" to palette.amber
+            SarimLinkEngine.LedgerLinkTarget.None ->
+              "Not a saved name - cashbook entry only" to palette.textMuted
+          }
+          Text(hintText, color = hintColor, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, modifier = Modifier.testTag("dl_party_hint"))
+        }
         val typedPartyMatches = remember(cleanTypedParty, activeEntries) {
           if (cleanTypedParty.isEmpty()) 0
           else activeEntries.count {

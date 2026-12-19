@@ -64,4 +64,14 @@ class HistoryLayoutTest {
     assertTrue(src.contains("openState[dKey] ?: expandAll"))
     assertTrue(source("$uiRoot/components/EditHistoryCard.kt").contains("var expanded by remember { mutableStateOf(false) }"))
   }
+
+  @Test
+  fun ledgerPartyFieldSuggestsSavedNamesAndShowsPostingTarget() {
+    val src = source("$uiRoot/screens/DailyLedgerScreen.kt")
+    val field = src.substring(src.indexOf("savedPartyNames"), src.indexOf("dl_forget_typed_party_btn"))
+    assertTrue(field.contains("SarimSearchFieldWithDropdown("))
+    assertTrue(field.contains("state.customers"))
+    assertTrue(field.contains("state.paymentEntities"))
+    assertTrue(field.contains("SarimLinkEngine.resolveLedgerTarget("))
+  }
 }
