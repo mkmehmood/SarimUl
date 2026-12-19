@@ -116,13 +116,27 @@ class IncomingCallReceiver : BroadcastReceiver() {
     fun handleCall(app: Context, number: String, onDone: () -> Unit = {}) {
       val now = System.currentTimeMillis()
       val key = PhoneNumbers.canonical(number).ifEmpty { number }
-      val duplicate = synchronized(lock) {
-        val dup = key == lastNumber && now - lastAt < 8_000
-        if (!dup) { lastNumber = key; lastAt = now }
-        dup
+      // 0 = first sight of this call, 1 = duplicate of a finished one, 2 = duplicate of one still being handled.
+      var state = 0
+      synchronized(lock) {
+        if (key == lastNumber && now - lastAt < 8_000) {
+          if (inFlight == key) { waiters += onDone; state = 2 } else state = 1
+        } else {
+          lastNumber = key; lastAt = now; inFlight = key; waiters.clear()
+        }
       }
-      if (duplicate) { onDone(); return }
+      if (state == 1) { onDone(); return }
+      // A duplicate keeps its broadcast open until the first one has put the card on screen, so the process is not
+      // reclaimed in between (the call-screening service and the phone-state broadcast both report the same call).
+      if (state == 2) return
       fun forgetKey() = synchronized(lock) { if (lastNumber == key) lastNumber = null }
+      fun finish() {
+        val toRun = synchronized(lock) {
+          val l = waiters.toList(); waiters.clear(); if (inFlight == key) inFlight = null; l
+        }
+        onDone()
+        toRun.forEach { it() }
+      }
       CoroutineScope(Dispatchers.IO).launch {
         // The broadcast must stay alive until the window is really on screen: finishing it earlier lets the system
         // freeze or kill a background / stopped app before the card is added, which made the popup show only sometimes.
@@ -134,7 +148,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
           if (lastIdleAt >= now) { forgetKey(); return@launch }
           if (Settings.canDrawOverlays(app)) {
             handedOff = true
-            val done: (Boolean) -> Unit = { ok -> if (!ok) forgetKey(); onDone() }
+            val done: (Boolean) -> Unit = { ok -> if (!ok) forgetKey(); finish() }
             // Locked: overlays can't draw above the lock screen, so use the lock-screen host; unlocked: the overlay.
             if (CallOverlay.isLocked(app)) CallOverlay.showLocked(app, matches, done) else CallOverlay.show(app, matches, done)
           } else if (SarimPush.canPostNotifications(app)) {
@@ -143,7 +157,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
         } catch (_: Exception) {
           forgetKey() // Never let a lookup problem affect the call itself; allow the next broadcast to retry.
         } finally {
-          if (!handedOff) onDone()
+          if (!handedOff) finish()
         }
       }
     }
@@ -171,6 +185,8 @@ class IncomingCallReceiver : BroadcastReceiver() {
     private val lock = Any()
     private var lastNumber: String? = null
     private var lastAt = 0L
+    private var inFlight: String? = null
+    private val waiters = mutableListOf<() -> Unit>()
     @Volatile private var callActive = false
     @Volatile private var lastIdleAt = 0L
 

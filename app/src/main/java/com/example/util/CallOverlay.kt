@@ -106,9 +106,9 @@ object CallOverlay {
         view = cv
         owner = o
         main.removeCallbacks(autoDismiss)
-        main.postDelayed(autoDismiss, MAX_VISIBLE_MS)
+        main.postDelayed(autoDismiss, maxVisibleMs(app))
         // Keep the process alive for the whole call (app in background or closed).
-        runCatching { androidx.core.content.ContextCompat.startForegroundService(app, Intent(app, CallOverlayService::class.java)) }
+        startService(app)
         ok = true
       }
       onShown(ok)
@@ -147,8 +147,8 @@ object CallOverlay {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS),
         )
         main.removeCallbacks(autoDismiss)
-        main.postDelayed(autoDismiss, MAX_VISIBLE_MS)
-        runCatching { androidx.core.content.ContextCompat.startForegroundService(app, Intent(app, CallOverlayService::class.java)) }
+        main.postDelayed(autoDismiss, maxVisibleMs(app))
+        startService(app)
         ok = true
       }
       onShown(ok)
@@ -164,10 +164,33 @@ object CallOverlay {
   }
 
   private var appContext: Context? = null
+  private var serviceStartedAt = 0L
+
+  private fun startService(app: Context) {
+    serviceStartedAt = android.os.SystemClock.elapsedRealtime()
+    runCatching { androidx.core.content.ContextCompat.startForegroundService(app, Intent(app, CallOverlayService::class.java)) }
+  }
+
+  /**
+   * Stopping a service that was started with startForegroundService() before it called startForeground() crashes the app
+   * ("did not then call startForeground"), which happens when a call is rejected a moment after the card appears.
+   */
+  private fun stopServiceSafely() {
+    val ctx = appContext ?: return
+    val wait = 2_000L - (android.os.SystemClock.elapsedRealtime() - serviceStartedAt)
+    val stop = Runnable { runCatching { ctx.stopService(Intent(ctx, CallOverlayService::class.java)) } }
+    if (wait > 0) main.postDelayed(stop, wait) else stop.run()
+  }
+
+  /** Without phone-state permission nothing tells us the call ended, so keep the safety timeout short. */
+  private fun maxVisibleMs(app: Context): Long =
+    if (androidx.core.content.ContextCompat.checkSelfPermission(app, android.Manifest.permission.READ_PHONE_STATE) ==
+      android.content.pm.PackageManager.PERMISSION_GRANTED
+    ) MAX_VISIBLE_MS else 3 * 60_000L
 
   private fun removeNow(context: Context?) {
     if (context != null) appContext = context.applicationContext
-    val hadLocked = lockedActivity != null
+    val hadLocked = lockedActivity != null || lockedSummaries.isNotEmpty()
     lockedActivity?.let { runCatching { it.finish() } }
     lockedActivity = null
     lockedSummaries = emptyList()
@@ -180,7 +203,7 @@ object CallOverlay {
       }
     }
     owner?.stop()
-    appContext?.let { runCatching { it.stopService(Intent(it, CallOverlayService::class.java)) } }
+    stopServiceSafely()
     view = null
     owner = null
     main.removeCallbacks(autoDismiss)
