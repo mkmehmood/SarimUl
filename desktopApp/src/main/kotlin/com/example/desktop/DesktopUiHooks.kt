@@ -129,24 +129,8 @@ fun installDesktopPlatformUiHooks(
     }
   }
 
-  val cachedLogo = runCatching {
-    DesktopFonts::class.java.getResourceAsStream("/brand_logo.jpg")
-      ?.use { ImageIO.read(it)?.toComposeImageBitmap() }
-      ?: Thread.currentThread().contextClassLoader.getResourceAsStream("brand_logo.jpg")
-        ?.use { ImageIO.read(it)?.toComposeImageBitmap() }
-  }.getOrNull()
-
-  SarimPlatformUiHooks.brandLogo = cachedLogo?.let { img ->
-    { modifier ->
-      val painter = remember(img) { BitmapPainter(img) }
-      Image(
-        painter = painter,
-        contentDescription = "Gull And Zubair Naswar Dealers",
-        contentScale = ContentScale.Fit,
-        modifier = modifier,
-      )
-    }
-  }
+  // brandLogo automatically uses shared Compose Multiplatform Res.drawable.brand_logo across all platforms.
+  SarimPlatformUiHooks.brandLogo = null
 
   SarimPlatformUiHooks.rememberAuthController = { backend, onAuthSuccess ->
     val currentOnAuthSuccess by rememberUpdatedState(onAuthSuccess)

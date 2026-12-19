@@ -17,7 +17,9 @@ import com.example.ui.components.FailedOpsDialog
 import com.example.ui.components.FullScreenPhotoViewer
 import com.example.ui.components.GlassAlertDialog
 import com.example.ui.components.InvoiceShareHost
+import com.example.ui.components.IosPhotoRenderer
 import com.example.ui.components.PasswordResetDialog
+import com.example.ui.components.SarimPlatformUiHooks
 import com.example.ui.components.installIosPlatformUiHooks
 import com.example.ui.shell.AppShell
 import com.example.ui.shell.AuthScreen
@@ -25,7 +27,44 @@ import com.example.ui.shell.SplashScreen
 import com.example.ui.theme.SarimTheme
 import com.example.viewmodel.SarimDependencies
 import com.example.viewmodel.SarimViewModel
+import kotlinx.coroutines.delay
 import platform.UIKit.UIViewController
+
+/**
+ * Bridge allowing SwiftUI (`iOSApp.swift`) to forward App Links / custom URLs and
+ * `scenePhase` foreground/background transitions into the active [SarimViewModel].
+ */
+object IosLifecycleBridge {
+  private var viewModel: SarimViewModel? = null
+  private var pendingUrl: String? = null
+
+  internal fun attach(vm: SarimViewModel) {
+    viewModel = vm
+    pendingUrl?.let { url ->
+      pendingUrl = null
+      vm.onPasswordResetLink(url)
+    }
+  }
+
+  fun openUrl(url: String) {
+    val vm = viewModel
+    if (vm != null) {
+      vm.onPasswordResetLink(url)
+    } else {
+      pendingUrl = url
+    }
+  }
+
+  fun onSceneActive() {
+    viewModel?.onAppForegroundChanged(true)
+    viewModel?.onAppResumed()
+  }
+
+  fun onSceneBackground() {
+    viewModel?.onAppForegroundChanged(false)
+    viewModel?.onAppBackgrounded(isChangingConfigurations = false)
+  }
+}
 
 /**
  * UIKit entry point for `iosApp/ContentView.swift`.
@@ -55,6 +94,8 @@ fun MainViewController(
     platform = platform,
   )
   val viewModel = SarimViewModel(deps)
+  IosLifecycleBridge.attach(viewModel)
+  SarimPlatformUiHooks.onPasteResetLink = { link -> viewModel.onPasswordResetLink(link) }
 
   return ComposeUIViewController {
     val state by viewModel.uiState.collectAsState()
@@ -67,8 +108,14 @@ fun MainViewController(
     LaunchedEffect(authUser?.uid) {
       viewModel.onFirebaseAuthChanged(authUser)
     }
+    LaunchedEffect(Unit) {
+      while (true) {
+        delay(60_000L)
+        viewModel.checkDateRollover()
+      }
+    }
 
-    SarimTheme(themeMode = state.prefs.themeMode) {
+    SarimTheme(themeMode = state.prefs.themeMode, photoRenderer = IosPhotoRenderer) {
       Box(modifier = Modifier.fillMaxSize()) {
         when {
           state.showSplash || (state.isLockedByFingerprint && state.isAuthenticated) -> {

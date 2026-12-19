@@ -58,6 +58,14 @@ fun installIosPlatformUiHooks(platform: IosSarimPlatform) {
   // brandLogo automatically falls back to shared Compose Multiplatform Res.drawable.brand_logo.
   SarimPlatformUiHooks.brandLogo = null
 
+  SarimPhotoAttachments.bar = { photoUris, onAddUris, onClearAll, onViewPhotos, modifier, onError, compact ->
+    IosPhotoAttachmentBar(photoUris, onAddUris, onClearAll, onViewPhotos, modifier, onError, compact)
+  }
+
+  com.example.util.SarimProductionPhotoShare.handler = { entries, privacyHidden, resolve ->
+    shareIosCaptionedPhotos(platform, entries, privacyHidden, resolve)
+  }
+
   SarimPlatformUiHooks.platformBackHandler = { enabled, onBack ->
     val entry = remember { IosBackEntry(enabled, onBack) }
     entry.enabled = enabled

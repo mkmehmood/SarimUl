@@ -13,10 +13,14 @@ import com.example.platform.epochMillis
 import com.example.util.DayInvoiceData
 import com.example.util.FeedbackKind
 import com.example.util.FeedbackTone
+import com.example.util.InvoiceDrawLayoutBuilder
+import com.example.util.InvoiceLayoutSpec
+import com.example.util.InvoiceRenderInput
 import com.example.util.ReportSpec
 import com.example.util.SafeExternalUrls
 import com.example.util.SarimFormat
 import com.example.util.StatementFormat
+import com.example.util.StatementKind
 import com.example.util.StatementPdfSpec
 import com.example.util.StatementSpec
 import com.example.util.StatementTextBuilder
@@ -147,31 +151,35 @@ class IosSarimPlatform(
 
   override fun feedback(kind: FeedbackKind, tone: FeedbackTone) {
     dispatch_async(dispatch_get_main_queue()) {
-      if (hapticIntensity != HapticIntensity.OFF) {
-        when (kind) {
-          FeedbackKind.SUCCESS -> UINotificationFeedbackGenerator().notificationOccurred(UINotificationFeedbackType.UINotificationFeedbackTypeSuccess)
-          FeedbackKind.ERROR -> UINotificationFeedbackGenerator().notificationOccurred(UINotificationFeedbackType.UINotificationFeedbackTypeError)
+      if (hapticIntensity != HapticIntensity.DISABLED) {
+        when {
+          tone == FeedbackTone.SUCCESS || kind == FeedbackKind.CONFIRM ->
+            UINotificationFeedbackGenerator().notificationOccurred(UINotificationFeedbackType.UINotificationFeedbackTypeSuccess)
+          tone == FeedbackTone.ERROR || tone == FeedbackTone.DANGER || kind == FeedbackKind.REJECT ->
+            UINotificationFeedbackGenerator().notificationOccurred(UINotificationFeedbackType.UINotificationFeedbackTypeError)
+          tone == FeedbackTone.WARNING ->
+            UINotificationFeedbackGenerator().notificationOccurred(UINotificationFeedbackType.UINotificationFeedbackTypeWarning)
           else -> {
             val style = when (hapticIntensity) {
               HapticIntensity.LIGHT -> UIImpactFeedbackStyle.UIImpactFeedbackStyleLight
-              HapticIntensity.STRONG -> UIImpactFeedbackStyle.UIImpactFeedbackStyleHeavy
+              HapticIntensity.STRONG, HapticIntensity.EXTREME -> UIImpactFeedbackStyle.UIImpactFeedbackStyleHeavy
               else -> UIImpactFeedbackStyle.UIImpactFeedbackStyleMedium
             }
             UIImpactFeedbackGenerator(style = style).impactOccurred()
           }
         }
       }
-      if (soundIntensity != SoundIntensity.OFF) {
+      if (soundIntensity != SoundIntensity.MUTED) {
         AudioServicesPlaySystemSound(1104u)
       }
     }
   }
 
   override fun triggerHapticTest(intensity: HapticIntensity): String {
-    if (intensity == HapticIntensity.OFF) return "Haptics are off"
+    if (intensity == HapticIntensity.DISABLED) return "Haptics are disabled"
     val style = when (intensity) {
       HapticIntensity.LIGHT -> UIImpactFeedbackStyle.UIImpactFeedbackStyleLight
-      HapticIntensity.STRONG -> UIImpactFeedbackStyle.UIImpactFeedbackStyleHeavy
+      HapticIntensity.STRONG, HapticIntensity.EXTREME -> UIImpactFeedbackStyle.UIImpactFeedbackStyleHeavy
       else -> UIImpactFeedbackStyle.UIImpactFeedbackStyleMedium
     }
     dispatch_async(dispatch_get_main_queue()) {
@@ -181,7 +189,7 @@ class IosSarimPlatform(
   }
 
   override fun triggerSoundTest(intensity: SoundIntensity): String {
-    if (intensity == SoundIntensity.OFF) return "Sound is off"
+    if (intensity == SoundIntensity.MUTED) return "Sound is muted"
     AudioServicesPlaySystemSound(1104u)
     return "Played confirmation sound"
   }
@@ -254,6 +262,21 @@ class IosSarimPlatform(
   }
 
   override fun shareDayInvoice(data: DayInvoiceData): String? {
+    val safeName = "Invoice_${data.name.replace(Regex("[^A-Za-z0-9]"), "_")}_${data.dayKey}"
+    val progress = InvoiceLayoutSpec.computeDialProgress(data.opening, data.sold, data.got)
+    val input = InvoiceRenderInput.fromDayInvoice(data, safeName).copy(
+      progress = progress,
+      showProgress = data.kind != StatementKind.ENTITY,
+    )
+    val plan = InvoiceDrawLayoutBuilder.build(input, logoAspectRatioHeightOverWidth = null, measurer = IosPdfRenderer.uiKitMeasurer)
+    val pngPath = plan.pages.firstOrNull()?.let { firstPage ->
+      IosPdfRenderer.renderPageToPngPath(firstPage, safeName, scale = InvoiceLayoutSpec.SCALE).getOrNull()
+    }
+    if (pngPath != null) {
+      presentShareSheet(listOf(NSURL.fileURLWithPath(pngPath)))
+      if (data.phone.isNotBlank()) openWhatsAppChat(data.phone)
+      return null
+    }
     val lines = buildList {
       add(data.name)
       add("Date: ${data.dateLabel}")

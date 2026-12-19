@@ -5,6 +5,7 @@ import com.example.util.DocTextAlign
 import com.example.util.DocTextMeasurer
 import com.example.util.PdfDocumentLayout
 import com.example.util.PdfDrawCommand
+import com.example.util.PdfPageLayout
 import com.example.util.StatementPdfLayoutBuilder
 import com.example.util.StatementPdfSpec
 import kotlin.math.PI
@@ -21,6 +22,7 @@ import platform.CoreGraphics.CGContextFillRect
 import platform.CoreGraphics.CGContextMoveToPoint
 import platform.CoreGraphics.CGContextRestoreGState
 import platform.CoreGraphics.CGContextSaveGState
+import platform.CoreGraphics.CGContextScaleCTM
 import platform.CoreGraphics.CGContextSetLineCap
 import platform.CoreGraphics.CGContextSetLineDash
 import platform.CoreGraphics.CGContextSetLineWidth
@@ -33,6 +35,7 @@ import platform.CoreGraphics.CGColorSpaceCreateDeviceRGB
 import platform.CoreGraphics.CGLineCap
 import platform.CoreGraphics.CGPointMake
 import platform.CoreGraphics.CGRectMake
+import platform.CoreGraphics.CGSizeMake
 import platform.CoreGraphics.kCGGradientDrawsAfterEndLocation
 import platform.CoreGraphics.kCGGradientDrawsBeforeStartLocation
 import platform.Foundation.NSData
@@ -49,10 +52,14 @@ import platform.UIKit.UIFontWeightBold
 import platform.UIKit.UIFontWeightMedium
 import platform.UIKit.UIFontWeightRegular
 import platform.UIKit.UIFontWeightSemibold
+import platform.UIKit.UIGraphicsBeginImageContextWithOptions
 import platform.UIKit.UIGraphicsBeginPDFContextToData
 import platform.UIKit.UIGraphicsBeginPDFPageWithInfo
+import platform.UIKit.UIGraphicsEndImageContext
 import platform.UIKit.UIGraphicsEndPDFContext
 import platform.UIKit.UIGraphicsGetCurrentContext
+import platform.UIKit.UIGraphicsGetImageFromCurrentImageContext
+import platform.UIKit.UIImagePNGRepresentation
 import platform.UIKit.drawAtPoint
 import platform.UIKit.sizeWithAttributes
 import kotlinx.cinterop.allocArray
@@ -112,6 +119,32 @@ object IosPdfRenderer {
     val path = "${NSTemporaryDirectory()}$safeName.pdf"
     val data = renderDocumentToPdfData(layout)
     check(data.writeToFile(path, atomically = true)) { "Unable to write PDF to $path" }
+    path
+  }
+
+  fun renderPageToPngPath(
+    page: PdfPageLayout,
+    fileBaseName: String,
+    scale: Float = 1f,
+  ): Result<String> = runCatching {
+    val safeScale = scale.toDouble().coerceIn(0.5, 4.0)
+    val width = (page.width * safeScale).coerceAtLeast(1.0)
+    val height = (page.height * safeScale).coerceAtLeast(1.0)
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(width, height), false, 1.0)
+    val image = try {
+      val ctx = UIGraphicsGetCurrentContext() ?: error("Unable to acquire CoreGraphics context")
+      CGContextScaleCTM(ctx, safeScale, safeScale)
+      for (cmd in page.commands) {
+        drawCommand(ctx, cmd)
+      }
+      UIGraphicsGetImageFromCurrentImageContext()
+    } finally {
+      UIGraphicsEndImageContext()
+    } ?: error("Unable to capture rendered invoice image")
+    val pngData = UIImagePNGRepresentation(image) ?: error("Unable to encode invoice PNG")
+    val safeName = fileBaseName.replace(Regex("[^A-Za-z0-9_.\\-]"), "_").ifBlank { "invoice" }
+    val path = "${NSTemporaryDirectory()}$safeName.png"
+    check(pngData.writeToFile(path, atomically = true)) { "Unable to write PNG to $path" }
     path
   }
 

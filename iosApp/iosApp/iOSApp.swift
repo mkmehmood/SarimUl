@@ -4,6 +4,7 @@ import SarimShared
 
 @main
 struct iOSApp: App {
+  @Environment(\.scenePhase) private var scenePhase
   private let pathMonitor = NWPathMonitor()
   private let monitorQueue = DispatchQueue(label: "com.example.sarim.network")
 
@@ -21,6 +22,19 @@ struct iOSApp: App {
   var body: some Scene {
     WindowGroup {
       ContentView()
+        .onOpenURL { url in
+          IosLifecycleBridge.shared.openUrl(url: url.absoluteString)
+        }
+        .onChange(of: scenePhase) { newPhase in
+          switch newPhase {
+          case .active:
+            IosLifecycleBridge.shared.onSceneActive()
+          case .background:
+            IosLifecycleBridge.shared.onSceneBackground()
+          default:
+            break
+          }
+        }
     }
   }
 }

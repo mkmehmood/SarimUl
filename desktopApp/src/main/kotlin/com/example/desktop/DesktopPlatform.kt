@@ -310,10 +310,20 @@ class DesktopPlatform(
   }
 
   override fun tapFeedback() {
+    feedback(com.example.util.FeedbackKind.TAP, com.example.util.FeedbackTone.PRIMARY)
+  }
+
+  override fun feedback(kind: com.example.util.FeedbackKind, tone: com.example.util.FeedbackTone) {
     val activeSound = soundSetting
     if (activeSound == SoundIntensity.MUTED) return
+    val freqHz = when {
+      tone == com.example.util.FeedbackTone.ERROR || tone == com.example.util.FeedbackTone.DANGER || kind == com.example.util.FeedbackKind.REJECT -> 420.0
+      tone == com.example.util.FeedbackTone.WARNING -> 560.0
+      tone == com.example.util.FeedbackTone.SUCCESS || kind == com.example.util.FeedbackKind.CONFIRM -> 1040.0
+      else -> 880.0
+    }
     scope.launch {
-      playDesktopTone(activeSound)
+      playDesktopTone(activeSound, freqHz = freqHz)
     }
   }
 
@@ -395,7 +405,7 @@ class DesktopPlatform(
     return "Audio output unavailable on this system (${intensity.label} saved)"
   }
 
-  private fun playDesktopTone(intensity: SoundIntensity): Boolean {
+  private fun playDesktopTone(intensity: SoundIntensity, freqHz: Double = 880.0): Boolean {
     val amplitude = when (intensity) {
       SoundIntensity.MUTED -> return false
       SoundIntensity.SOFT -> 0.14
@@ -408,7 +418,6 @@ class DesktopPlatform(
       val durationMs = 55
       val samples = ((sampleRate * durationMs) / 1000f).roundToInt().coerceAtLeast(1)
       val buffer = ByteArray(samples * 2)
-      val freqHz = 880.0
       for (i in 0 until samples) {
         val env = sin(PI * i / samples)
         val wave = sin(2.0 * PI * freqHz * i / sampleRate) * amplitude * env
