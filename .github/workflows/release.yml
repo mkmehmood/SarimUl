@@ -245,6 +245,18 @@ jobs:
           echo "short_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           ls -lh release-dist
 
+      - name: Verify APKs carry the Compose resources
+        # Regression guard for the launch crash "Missing resource ... brand_logo.jpg": the APK must contain the
+        # shared resources, otherwise the app dies as soon as the login/splash screen draws the logo.
+        run: |
+          for apk in release-dist/*.apk; do
+            for f in drawable/brand_logo.jpg font/plus_jakarta_sans.ttf font/noto_nastaliq_urdu.ttf; do
+              unzip -l "$apk" | grep -q "assets/composeResources/com.example.shared.resources/$f" \
+                || { echo "::error::$apk is missing composeResources/$f (app would crash at launch)"; exit 1; }
+            done
+            echo "$apk: Compose resources present"
+          done
+
       - name: Point rolling 'latest' tag to current commit
         run: |
           git config user.name "github-actions[bot]"
@@ -553,6 +565,20 @@ jobs:
           zip -qry ios-dist/GullZubair-Sarim-ios-unsigned.ipa Payload
           rm -rf Payload
           ls -lh ios-dist
+
+      - name: Verify .ipa carries the Compose resources and Firebase config
+        run: |
+          IPA=ios-dist/GullZubair-Sarim-ios-unsigned.ipa
+          for f in drawable/brand_logo.jpg font/plus_jakarta_sans.ttf font/noto_nastaliq_urdu.ttf; do
+            unzip -l "$IPA" | grep -q "Payload/Sarim.app/compose-resources/composeResources/com.example.shared.resources/$f" \
+              || { echo "::error::$IPA is missing compose-resources/$f (app would crash at launch)"; exit 1; }
+          done
+          unzip -p "$IPA" Payload/Sarim.app/Info.plist > /tmp/Info.plist
+          KEY=$(/usr/libexec/PlistBuddy -c "Print :SARIM_FIREBASE_API_KEY" /tmp/Info.plist 2>/dev/null || true)
+          if [ -z "$KEY" ]; then
+            echo "::warning::The iOS app was built without a Firebase API key; cloud sync will be disabled. Set the GOOGLE_SERVICES_JSON secret."
+          fi
+          echo "$IPA: Compose resources present"
 
       - name: Sign .ipa (optional)
         id: sign
