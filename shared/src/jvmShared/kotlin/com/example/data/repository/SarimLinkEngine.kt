@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import com.example.data.backup.YearCloseMerge
 import com.example.data.local.CalculatorSettlementEntity
+import com.example.data.local.isMaterialSale
 import com.example.data.local.CustomerEntity
 import com.example.data.local.DailyLedgerEntity
 import com.example.data.local.ExpenseRecordEntity
@@ -1684,7 +1685,7 @@ object SarimLinkEngine {
 
   /** Web `getRestoreCashNeed`: money a restored payment takes out of cash (non-payable OUT / expense, not merged). */
   fun getRestoreCashNeed(tx: PaymentTransactionEntity): Double =
-    if (!tx.isMerged && !tx.isPayable && (tx.type == "PAYMENT_OUT" || tx.type == "EXPENSE")) tx.amount.coerceAtLeast(0.0) else 0.0
+    if (!tx.isMerged && !tx.isPayable && !tx.isMaterialSale && (tx.type == "PAYMENT_OUT" || tx.type == "EXPENSE")) tx.amount.coerceAtLeast(0.0) else 0.0
 
   /** Web `getSupplierCreditReconsumeIssue`: the supplier credit a payment used must still be there to re-consume. */
   fun getSupplierCreditReconsumeIssue(tx: PaymentTransactionEntity, livePayments: List<PaymentTransactionEntity>): String? {
@@ -1901,6 +1902,9 @@ object SarimLinkEngine {
     if (YearCloseMerge.isMergedId(tx.id)) {
       return "Merged opening balance records cannot be deleted."
     }
+    if (tx.isMaterialSale) {
+      return "This is a raw material sale. Delete it from Distribute Raw Materials so the stock and the receivable are reversed together."
+    }
     if (tx.type == "PAYMENT_IN") {
       val consumedByOut = allTxs.any { other ->
         !other.isDeleted && other.type == "PAYMENT_OUT" &&
@@ -2099,7 +2103,7 @@ object SarimLinkEngine {
     val calcCash = round2(settlements.filter { !it.isDeleted && inRange(it.dateEpoch) }.sumOf { it.receivedCash })
     val activePay = payments.filter { !it.isDeleted && inRange(it.dateEpoch) }
     val paymentInCash = round2(activePay.filter { it.type == "PAYMENT_IN" && !it.isPayable }.sumOf { it.amount })
-    val paymentOutCash = round2(activePay.filter { it.type == "PAYMENT_OUT" }.sumOf { it.amount })
+    val paymentOutCash = round2(activePay.filter { it.type == "PAYMENT_OUT" && !it.isMaterialSale }.sumOf { it.amount })
     // Operating expenses only: a payment row's `category` is its expense label (Rent, Equipment, ...),
     // so only the IN/OUT cash-flow categories are excluded, never named operating categories.
     // Non-merged expenses come from `payments`; year-close merged operating totals come from `expenses`.

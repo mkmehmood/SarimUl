@@ -746,6 +746,16 @@ class SarimRecycleRestoreEngine(
       }
     }
     enqueueOutboxSet(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, d.id, SarimWebSchema.distributionToMap(d.copy(isDeleted = false, deletedAt = null, updatedAt = now)), now)
+    // Bring back the buyer-ledger "Credit sale" row that was removed together with the distribution.
+    if (!d.buyerId.isNullOrBlank()) {
+      dao.getAllPaymentTransactions()
+        .firstOrNull { it.isDeleted && it.category == MATERIAL_SALE_CATEGORY && it.materialId == d.id }
+        ?.let { old ->
+          dao.restorePaymentTransaction(old.id, now)
+          val live = old.copy(isDeleted = false, deletedAt = null, updatedAt = now, syncPending = true)
+          enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, live.id, SarimWebSchema.transactionToMap(live), now)
+        }
+    }
   }
 
   private suspend fun restoreBatchItem(id: String, now: Long): Boolean {

@@ -391,6 +391,16 @@ data class PaymentTransactionEntity(
   val isMerged: Boolean = false,
 )
 
+/** `category` marker of the ledger entry a raw-material distribution (sale) writes into the buyer's ledger. */
+const val MATERIAL_SALE_CATEGORY = "MATERIAL_SALE"
+
+/**
+ * A raw-material distribution booked as a receivable: a PAYMENT_OUT row (balance moves toward receivable) that is
+ * NOT cash leaving the business and is managed from the Distribute Raw Materials screen only.
+ */
+val PaymentTransactionEntity.isMaterialSale: Boolean
+  get() = type == "PAYMENT_OUT" && !isPayable && category == MATERIAL_SALE_CATEGORY
+
 /** Firestore: users/{uid}/expenses/{id} ({ id, name, amount, date, description, category, ledgerId, createdAt, updatedAt, timestamp }) */
 @Entity(tableName = "expenses")
 data class ExpenseRecordEntity(

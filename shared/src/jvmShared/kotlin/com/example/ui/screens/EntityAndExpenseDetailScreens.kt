@@ -24,6 +24,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.PaymentTransactionEntity
+import com.example.data.local.isMaterialSale
 import com.example.data.model.StandaloneScreen
 import com.example.data.model.TimePeriod
 import com.example.data.repository.SarimLinkEngine
@@ -114,6 +115,7 @@ fun EntityDetailsScreen(
       val label = when {
         transfer != null -> if (isIn) "Transfer in" else "Transfer out"
         t.type == "EXPENSE" -> "Expense"
+        t.isMaterialSale -> "Credit sale"
         t.isPayable && isIn -> "Credit purchase"
         t.isPayable && !isIn -> "Supplier payment"
         isIn -> "Payment in"

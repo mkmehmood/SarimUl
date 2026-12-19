@@ -4,6 +4,7 @@ import com.example.data.local.CalculatorSettlementEntity
 import com.example.data.local.CustomerEntity
 import com.example.data.local.PaymentEntityRecord
 import com.example.data.local.PaymentTransactionEntity
+import com.example.data.local.isMaterialSale
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.repository.SarimLinkEngine
 import kotlin.math.abs
@@ -312,6 +313,7 @@ object StatementData {
         val isIn = t.type == "PAYMENT_IN"
         if (isIn) totIn += t.amount else totOut += t.amount
         val txTypeLabel = when {
+          t.isMaterialSale -> "CREDIT SALE"
           t.isPayable && t.type == "PAYMENT_IN" -> "CREDIT PURCHASE"
           t.isPayable && t.type == "PAYMENT_OUT" -> "SUPPLIER PMT"
           else -> t.type
@@ -463,6 +465,7 @@ object StatementData {
     val lines = day.map { (t, _) ->
       val isIn = t.type == "PAYMENT_IN"
       val lineTitle = when {
+        t.isMaterialSale -> "Credit sale"
         t.isPayable && isIn -> "Credit purchase"
         t.isPayable && !isIn -> "Supplier payment"
         isIn -> "Payment in"

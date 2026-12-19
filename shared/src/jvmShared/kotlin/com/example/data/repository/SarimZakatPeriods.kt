@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import com.example.data.local.CalculatorSettlementEntity
+import com.example.data.local.isMaterialSale
 import com.example.data.local.CustomerEntity
 import com.example.data.local.ExpenseRecordEntity
 import com.example.data.local.FactoryBatchEntity
@@ -399,7 +400,7 @@ object SarimZakatPeriodEngine {
       .groupBy { label(it.entityOrExpenseName, "Other") }
       .map { (n, l) -> ZakatDetailLine(n, "${l.size} payment(s)", r2(l.sumOf { it.amount })) }
       .filter(::nonZero).sortedByDescending { it.amount }
-    val paymentsOutLines = periodPayments.filter { it.type == "PAYMENT_OUT" }
+    val paymentsOutLines = periodPayments.filter { it.type == "PAYMENT_OUT" && !it.isMaterialSale }
       .groupBy { label(it.entityOrExpenseName, "Other") }
       .map { (n, l) -> ZakatDetailLine(n, "${l.size} payment(s)", -r2(l.sumOf { it.amount })) }
       .filter(::nonZero).sortedBy { it.amount }

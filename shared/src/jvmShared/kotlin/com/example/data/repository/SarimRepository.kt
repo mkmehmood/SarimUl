@@ -1668,6 +1668,63 @@ class SarimRepository(
     )
     dao.upsertDistribution(savedDist)
     enqueueOutboxSet(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, savedDist.id, SarimWebSchema.distributionToMap(savedDist))
+    syncDistributionLedgerEntry(savedDist, now)
+  }
+
+  /**
+   * Writes (or updates / removes) the buyer-ledger row of a distribution so a sale shows up in the entity ledger as a
+   * "Credit sale". The balance itself is already moved by [applyBuyerBalance]; this row only makes it visible and keeps
+   * the running "balance after" consistent. Cash-in-hand ignores it (see [isMaterialSale]).
+   */
+  private suspend fun syncDistributionLedgerEntry(d: RawMaterialDistributionEntity, now: Long) {
+    val buyerId = d.buyerId
+    if (buyerId.isNullOrBlank()) {
+      removeDistributionLedgerEntry(d.id, now)
+      return
+    }
+    val existing = dao.getAllPaymentTransactions().firstOrNull { it.category == MATERIAL_SALE_CATEGORY && it.materialId == d.id }
+    val tx = PaymentTransactionEntity(
+      id = existing?.id ?: SarimUuid.generateUUID(SarimUuid.PREFIX_PAY, tsMs = now),
+      dateEpoch = d.dateEpoch,
+      type = "PAYMENT_OUT",
+      entityOrExpenseName = d.buyerName.orEmpty(),
+      entityId = buyerId,
+      amount = d.totalAmount,
+      description = "Material sale: ${d.materialName}",
+      addToLedger = false,
+      dateStr = d.dateStr,
+      timeStr = SarimFormat.formatTime(now),
+      isExpense = false,
+      isPayable = false,
+      entityType = "payor",
+      materialId = d.id,
+      materialIdsJson = JsonCodecs.encodeStrings(listOf(d.id)),
+      category = MATERIAL_SALE_CATEGORY,
+      createdBy = existing?.createdBy ?: creatorName(),
+      createdAt = existing?.createdAt ?: now,
+      updatedAt = now,
+      isEdited = existing != null,
+    )
+    dao.upsertPaymentTransaction(tx)
+    enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, tx.id, SarimWebSchema.transactionToMap(tx))
+  }
+
+  /** Removes the buyer-ledger row with no Recycle Bin entry of its own: it follows its distribution. */
+  private suspend fun removeDistributionLedgerEntry(distId: String, now: Long) {
+    val tx = dao.getAllPaymentTransactions()
+      .firstOrNull { !it.isDeleted && it.category == MATERIAL_SALE_CATEGORY && it.materialId == distId } ?: return
+    dao.softDeletePaymentTransaction(tx.id, now)
+    dao.removeOutboxForDoc(SarimWebSchema.COL_TRANSACTIONS, tx.id)
+    dao.insertOutbox(
+      NdappOutboxEntity(
+        id = SarimUuid.generateUUID(SarimUuid.PREFIX_OB, tsMs = now),
+        action = "delete",
+        collection = SarimWebSchema.COL_TRANSACTIONS,
+        docId = tx.id,
+        payload = null,
+        createdAt = now,
+      )
+    )
   }
 
   suspend fun deleteRawMaterialDistribution(id: String) {
@@ -1675,6 +1732,7 @@ class SarimRepository(
     val d = dao.getAllDistributions().firstOrNull { it.id == id && !it.isDeleted } ?: return
     applyDistributionStock(d.materialId, +d.totalKg, now)
     applyBuyerBalance(d.buyerId, +d.totalAmount, now)
+    removeDistributionLedgerEntry(id, now)
     dao.softDeleteDistribution(id, now)
     enqueueOutboxDelete(
       collection = SarimWebSchema.COL_VENDOR_DISTRIBUTIONS,

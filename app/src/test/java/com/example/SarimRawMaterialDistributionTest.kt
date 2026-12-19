@@ -109,4 +109,37 @@ class SarimRawMaterialDistributionTest {
     assertEquals("vendor_distributions", SarimWebSchema.COL_VENDOR_DISTRIBUTIONS)
     assertTrue(SarimWebSchema.isGatedCollection(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS))
   }
+
+  @Test
+  fun buyerDistributionWritesCreditSaleRowInBuyerLedgerAndFollowsEditAndDelete() = runBlocking {
+    val mat = seedLeaf()
+    distribute(mat, 2.0, 1500.0, mode = "NEW", newName = "Ledger Buyer")
+    val buyer = dao.getAllPaymentEntities().first { it.name == "Ledger Buyer" }
+    val dist = dao.getAllDistributions().single()
+
+    val row = dao.getAllPaymentTransactions().single { !it.isDeleted && it.isMaterialSale }
+    assertEquals(buyer.id, row.entityId)
+    assertEquals(3000.0, row.amount, 0.001)
+    assertEquals("PAYMENT_OUT", row.type)
+    assertEquals(dist.id, row.materialId)
+    // Balance and the ledger row agree (receivable = -3000) and it is not a supplier payable.
+    assertEquals(-3000.0, buyer.currentBalance, 0.001)
+    assertTrue(!row.isPayable)
+
+    distribute(mat, 4.0, 1500.0, mode = "EXISTING", buyerId = buyer.id, editingId = dist.id)
+    val edited = dao.getAllPaymentTransactions().filter { !it.isDeleted && it.isMaterialSale }
+    assertEquals(1, edited.size)
+    assertEquals(row.id, edited.single().id)
+    assertEquals(6000.0, edited.single().amount, 0.001)
+
+    repo.deleteRawMaterialDistribution(dist.id)
+    assertTrue(dao.getAllPaymentTransactions().none { !it.isDeleted && it.isMaterialSale })
+  }
+
+  @Test
+  fun cashDistributionWritesNoLedgerRow() = runBlocking {
+    val mat = seedLeaf()
+    distribute(mat, 1.0, 1500.0)
+    assertTrue(dao.getAllPaymentTransactions().none { it.isMaterialSale })
+  }
 }

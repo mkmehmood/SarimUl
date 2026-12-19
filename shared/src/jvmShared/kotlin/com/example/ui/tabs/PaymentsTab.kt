@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.backup.YearCloseMerge
 import com.example.data.local.PaymentEntityRecord
 import com.example.data.local.PaymentTransactionEntity
+import com.example.data.local.isMaterialSale
 import com.example.data.model.StandaloneScreen
 import com.example.data.model.TimePeriod
 import com.example.data.repository.SarimLinkEngine
@@ -207,6 +208,7 @@ fun PaymentsTab(
         com.example.data.local.JsonCodecs.decodeConsumedCredits(other.consumedCreditsJson).any { it.id == p.id }
     }
     val blockMsg = when {
+      p.isMaterialSale -> "This is a raw material sale. Edit it from Distribute Raw Materials."
       YearCloseMerge.isMergedId(p.id) -> "Merged opening balance records cannot be edited."
       isTransfer -> "Transfers are edited from the Payment Transfer screen."
       hasConsumedCredit -> "This Payment IN has supplier credit already consumed by a Payment OUT. Delete that Payment OUT first."
@@ -1052,6 +1054,7 @@ fun PaymentsTab(
           val linkedMatNames = SarimLinkEngine.txMaterialIds(p).mapNotNull { materialNameByTargetId[it] }.distinct()
           val entityType = when {
             p.type == "EXPENSE" -> "Expense"
+            p.isMaterialSale -> "Credit sale"
             p.isPayable && isIn -> "Credit purchase"
             p.isPayable && !isIn -> "Supplier payment"
             ent != null && ent.id in supplierIds -> "Supplier"
@@ -1070,6 +1073,7 @@ fun PaymentsTab(
             amountText = SarimFormat.formatSignedRs(p.amount, isIn, hideMoney),
             amountColor = if (isIn) palette.green else palette.red,
             chipText = when {
+              p.isMaterialSale -> "Sale"
               p.isPayable && isIn -> "Credit"
               p.isPayable && !isIn -> "Supplier"
               isIn -> "In"
@@ -1122,6 +1126,7 @@ fun PaymentsTab(
       else -> "Delete Expense"
     }
     val deleteTypeDesc = when {
+      p.isMaterialSale -> "Raw Material Sale (Receivable)"
       p.isPayable && p.type == "PAYMENT_IN" -> "Supplier Credit Purchase (IN)"
       p.isPayable && p.type == "PAYMENT_OUT" -> "Supplier Payment (OUT)"
       p.type == "PAYMENT_IN" -> "Payment Received (IN)"
@@ -1129,6 +1134,7 @@ fun PaymentsTab(
       else -> "Operating Expense"
     }
     val badgeLabel = when {
+      p.isMaterialSale -> "CREDIT SALE"
       p.isPayable && isIn -> "CREDIT PURCHASE"
       p.isPayable && !isIn -> "SUPPLIER PMT"
       else -> p.type.replace("_", " ")
