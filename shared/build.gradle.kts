@@ -128,7 +128,7 @@ val checkCommonMainImports by tasks.registering {
     srcDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { f ->
       f.readLines().forEachIndexed { idx, line ->
         val trimmed = line.trimStart()
-        if (!trimmed.startsWith("//") && !trimmed.startsWith("*") && forbidden.containsMatchIn(line)) {
+        if (!trimmed.startsWith("//") && !trimmed.startsWith("*") && !trimmed.startsWith("/*") && forbidden.containsMatchIn(line)) {
           violations += "${f.relativeTo(baseDir)}:${idx + 1}: $trimmed"
         }
       }
