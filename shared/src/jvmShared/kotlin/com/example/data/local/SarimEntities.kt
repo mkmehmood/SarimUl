@@ -97,6 +97,31 @@ data class RawMaterialEntity(
   val updatedAt: Long = System.currentTimeMillis(),
 )
 
+/** Local-only record of raw material sold/distributed out of stock (reverse of a purchase lot). */
+@Entity(tableName = "raw_material_distributions")
+data class RawMaterialDistributionEntity(
+  @PrimaryKey val id: String,
+  val materialId: String,
+  val materialName: String,
+  val dateEpoch: Long,
+  val dateStr: String,
+  val unitName: String,
+  val unitsSold: Double,
+  val weightPerUnitKg: Double,
+  val pricePerUnit: Double,
+  val totalKg: Double,
+  val totalAmount: Double,
+  /** "NONE" (cash) or "ENTITY" (receivable booked on [buyerId]). */
+  val buyerMode: String = "NONE",
+  val buyerId: String? = null,
+  val buyerName: String? = null,
+  val isDeleted: Boolean = false,
+  val deletedAt: Long? = null,
+  val syncPending: Boolean = false,
+  val createdAt: Long,
+  val updatedAt: Long,
+)
+
 /** Firestore: users/{uid}/inventory/{id} (isPurchaseLot = true, materialRefId -> material.id) */
 @Entity(tableName = "raw_material_purchases")
 data class RawMaterialPurchaseEntity(

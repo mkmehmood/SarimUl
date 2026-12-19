@@ -13,12 +13,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.JsonCodecs
+import com.example.data.local.RawMaterialDistributionEntity
 import com.example.data.local.RawMaterialPurchaseEntity
 import com.example.data.repository.SarimLinkEngine
 import com.example.ui.components.*
@@ -439,6 +442,14 @@ fun AddRawMaterialScreen(
   val materials = remember(state.rawMaterials) { state.rawMaterials.filter { !it.isDeleted } }
   val initialMat = remember(materialId, materials) { materialId?.let { id -> materials.firstOrNull { it.id == id } } }
 
+  var mode by remember { mutableStateOf("PURCHASE") } // PURCHASE or DISTRIBUTE
+  val isDist = mode == "DISTRIBUTE"
+  val distributions by viewModel.repository.distributions.collectAsState(initial = emptyList())
+  var editingDistId by remember(materialId) { mutableStateOf<String?>(null) }
+  val editingDist = remember(editingDistId, distributions) {
+    editingDistId?.let { id -> distributions.firstOrNull { it.id == id && !it.isDeleted } }
+  }
+  var historyTop by remember { mutableIntStateOf(0) }
   var editingLotId by remember(materialId) { mutableStateOf<String?>(null) }
   val editingLot = remember(editingLotId, state.purchases) {
     editingLotId?.let { id -> state.purchases.firstOrNull { it.id == id && !it.isDeleted } }
@@ -468,8 +479,13 @@ fun AddRawMaterialScreen(
     }
   }
 
+  fun showHistory() {
+    scope.launch { scrollState.animateScrollTo(historyTop) }
+  }
+
   fun clearEditForm() {
     editingLotId = null
+    editingDistId = null
     qtyText = ""
     costPerUnitText = ""
     supplierMode = "NONE"
@@ -488,7 +504,28 @@ fun AddRawMaterialScreen(
     weightPerUnitText = "1"
   }
 
+  fun loadDistIntoEditor(d: RawMaterialDistributionEntity) {
+    mode = "DISTRIBUTE"
+    editingLotId = null
+    editingDistId = d.id
+    selectedMaterialId = d.materialId.takeIf { it.isNotBlank() }
+    materialName = d.materialName
+    dateEpoch = d.dateEpoch
+    unitName = d.unitName
+    qtyText = d.unitsSold.toString()
+    weightPerUnitText = d.weightPerUnitKg.toString()
+    costPerUnitText = d.pricePerUnit.toString()
+    supplierMode = if (d.buyerId.isNullOrBlank()) "NONE" else "EXISTING"
+    selectedExistingSupplierId = d.buyerId?.takeIf { it.isNotBlank() }
+    existingSupplierName = d.buyerName.orEmpty()
+    newSupplierName = ""
+    newSupplierPhone = ""
+    scope.launch { scrollState.animateScrollTo(0) }
+  }
+
   fun loadLotIntoEditor(p: RawMaterialPurchaseEntity) {
+    mode = "PURCHASE"
+    editingDistId = null
     editingLotId = p.id
     selectedMaterialId = p.materialId.takeIf { it.isNotBlank() }
     materialName = p.materialName
@@ -522,23 +559,118 @@ fun AddRawMaterialScreen(
   val totalAmt = unitsBought * costPerUnit
   val costPerKg = if (wtPerUnit > 0.0001) costPerUnit / wtPerUnit else 0.0
 
-  Scaffold(
-    containerColor = palette.background,
-    // The shell Scaffold already applies status/nav-bar/keyboard insets; applying them again
-    // here pushed the form down and left the fields stuck behind doubled padding.
-    contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    bottomBar = {
-      Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 3.dp,
-      ) {
+  // Action buttons sit between the entry card and the history (not in a pinned bottom bar).
+  val actionButtons: @Composable () -> Unit = {
         Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = SarimLayout.ScreenHorizontal, vertical = 10.dp),
+          modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+          if (isDist) {
+            if (editingDist != null) {
+              SarimSecondaryButton(
+                text = "Cancel Edit",
+                icon = SolarIcons.Close,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                  viewModel.requestCancelEdit(hasChanges = true) {
+                    clearEditForm()
+                    showHistory()
+                  }
+                },
+              )
+            }
+            SarimPrimaryButton(
+              text = if (editingDist != null) "Update Distribution" else "Save Distribution",
+              icon = SolarIcons.Save,
+              modifier = Modifier.weight(1f),
+              testTag = "save_distribution_btn",
+              onClick = {
+                val mat = matchedMaterial
+                if (mat == null) {
+                  viewModel.showDialog(AppDialogRequest("Select Material", "Pick a saved raw material to distribute.", tone = DialogTone.ERROR, cancelLabel = null))
+                  return@SarimPrimaryButton
+                }
+                if (SarimFormat.isFutureDate(dateEpoch)) {
+                  viewModel.showDialog(AppDialogRequest("Invalid Date", "Future distribution dates are refused.", tone = DialogTone.ERROR, cancelLabel = null))
+                  return@SarimPrimaryButton
+                }
+                if (unitsBought !in 0.001..1_000_000.0) {
+                  viewModel.showDialog(AppDialogRequest("Invalid Quantity", "Units must be between 0.001 and 1,000,000.", tone = DialogTone.ERROR, cancelLabel = null))
+                  return@SarimPrimaryButton
+                }
+                if (wtPerUnit !in 0.001..100_000.0) {
+                  viewModel.showDialog(AppDialogRequest("Invalid Weight", "Weight per unit must be between 0.001 and 100,000 kg.", tone = DialogTone.ERROR, cancelLabel = null))
+                  return@SarimPrimaryButton
+                }
+                if (costPerUnit !in 0.0..100_000_000.0) {
+                  viewModel.showDialog(AppDialogRequest("Invalid Price", "Price per unit must be between 0 and 100,000,000.", tone = DialogTone.ERROR, cancelLabel = null))
+                  return@SarimPrimaryButton
+                }
+                if (supplierMode != "NONE" && totalAmt <= 0.0) {
+                  viewModel.showDialog(AppDialogRequest("Price Required", "Enter a price per unit to book a receivable.", tone = DialogTone.ERROR, cancelLabel = null))
+                  return@SarimPrimaryButton
+                }
+                if (supplierMode == "EXISTING" && selectedExistingSupplier == null) {
+                  viewModel.showDialog(AppDialogRequest("Buyer Required", "Select an existing buyer from the dropdown.", tone = DialogTone.ERROR, cancelLabel = null))
+                  return@SarimPrimaryButton
+                }
+                if (supplierMode == "NEW") {
+                  val buyerClean = newSupplierName.trim()
+                  if (buyerClean.isEmpty()) {
+                    viewModel.showDialog(AppDialogRequest("Buyer Name Required", "Enter the new buyer name.", tone = DialogTone.ERROR, cancelLabel = null))
+                    return@SarimPrimaryButton
+                  }
+                  if (entities.any { it.name.replace(" ", "").equals(buyerClean.replace(" ", ""), ignoreCase = true) }) {
+                    viewModel.showDialog(AppDialogRequest("Buyer Already Exists", "$buyerClean is already saved. Switch buyer mode to 'Existing' and select them.", tone = DialogTone.ERROR, cancelLabel = null))
+                    return@SarimPrimaryButton
+                  }
+                  if (newSupplierPhone.isNotBlank() && !SarimFormat.isValidPhone(newSupplierPhone)) {
+                    viewModel.showDialog(AppDialogRequest("Invalid Phone", "Buyer phone must be 7 to 15 digits.", tone = DialogTone.ERROR, cancelLabel = null))
+                    return@SarimPrimaryButton
+                  }
+                }
+                viewModel.confirmSave(
+                  "Distribution",
+                  listOf(
+                    "Material" to mat.name,
+                    "Quantity" to "${SarimFormat.formatQty(unitsBought, 2)} $unitName (${SarimFormat.formatKg(stockKgAdd)})",
+                    "Price / Unit" to viewModel.redactMoney(SarimFormat.formatRs(costPerUnit)),
+                    "Total" to viewModel.redactMoney(SarimFormat.formatRs(totalAmt)),
+                    "Buyer" to when (supplierMode) {
+                      "EXISTING" -> selectedExistingSupplier?.name.orEmpty()
+                      "NEW" -> newSupplierName.trim()
+                      else -> "Cash"
+                    },
+                  ),
+                  isUpdate = editingDist != null,
+                ) {
+                  viewModel.launchSafely(
+                    errorTitle = "Distribution Save Failed",
+                    successMessage = if (editingDist != null) "Updated distribution (${mat.name})" else "Saved distribution (${mat.name})",
+                    onSuccess = {
+                      resetAfterSave()
+                      showHistory()
+                    },
+                  ) {
+                    viewModel.repository.saveRawMaterialDistribution(
+                      editingId = editingDist?.id,
+                      materialId = mat.id,
+                      dateEpoch = dateEpoch,
+                      dateStr = SarimFormat.dateInput(dateEpoch),
+                      unitName = unitName,
+                      unitsSold = unitsBought,
+                      weightPerUnitKg = wtPerUnit,
+                      pricePerUnit = costPerUnit,
+                      buyerMode = supplierMode,
+                      existingBuyerId = selectedExistingSupplier?.id,
+                      newBuyerName = newSupplierName,
+                      newBuyerPhone = newSupplierPhone,
+                    )
+                  }
+                }
+              },
+            )
+          } else {
           if (editingLot != null) {
             SarimSecondaryButton(
               text = "Cancel Edit",
@@ -547,6 +679,7 @@ fun AddRawMaterialScreen(
               onClick = {
                 viewModel.requestCancelEdit(hasChanges = true) {
                   clearEditForm()
+                  showHistory()
                 }
               },
             )
@@ -665,7 +798,10 @@ fun AddRawMaterialScreen(
                 viewModel.launchSafely(
                   errorTitle = "Purchase Save Failed",
                   successMessage = if (editingLot != null) "Updated purchase ($cleanMat)" else "Saved raw material purchase ($cleanMat)",
-                  onSuccess = { resetAfterSave() },
+                  onSuccess = {
+                    resetAfterSave()
+                    showHistory()
+                  },
                 ) {
                   viewModel.repository.saveRawMaterialPurchase(
                     materialName = cleanMat,
@@ -721,9 +857,15 @@ fun AddRawMaterialScreen(
               }
             },
           )
+          }
         }
-      }
-    },
+  }
+
+  Scaffold(
+    containerColor = palette.background,
+    // The shell Scaffold already applies status/nav-bar/keyboard insets; applying them again
+    // here pushed the form down and left the fields stuck behind doubled padding.
+    contentWindowInsets = WindowInsets(0, 0, 0, 0),
   ) { pad ->
     Column(
       modifier = Modifier
@@ -733,6 +875,18 @@ fun AddRawMaterialScreen(
         .padding(SarimLayout.ScreenPadding),
       verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
     ) {
+      SarimToggleGroup(
+        options = listOf("PURCHASE", "DISTRIBUTE"),
+        selected = mode,
+        labelOf = { if (it == "PURCHASE") "Purchase" else "Distribute" },
+        onSelect = {
+          if (it != mode) {
+            clearEditForm()
+            mode = it
+          }
+        },
+        testTagPrefix = "rawMaterialModeSeg",
+      )
       // Card 1: Material + New purchase + Supplier consolidated
       SarimCard {
         SarimSectionHeader(
@@ -791,7 +945,7 @@ fun AddRawMaterialScreen(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
         SarimSectionHeader(
-          title = "New purchase",
+          title = if (isDist) "Distribute stock" else "New purchase",
           icon = SolarIcons.ShoppingCart,
           accent = palette.cyan,
           uppercase = true,
@@ -809,7 +963,7 @@ fun AddRawMaterialScreen(
           SarimTextField(
             value = qtyText,
             onValueChange = { qtyText = it },
-            label = "Units bought",
+            label = if (isDist) "Units to distribute" else "Units bought",
             placeholder = "0",
             keyboardType = KeyboardType.Decimal,
             modifier = Modifier.weight(1f),
@@ -830,7 +984,7 @@ fun AddRawMaterialScreen(
           SarimTextField(
             value = costPerUnitText,
             onValueChange = { costPerUnitText = it },
-            label = "Cost per unit",
+            label = if (isDist) "Price per unit" else "Cost per unit",
             placeholder = "0.00",
             prefixText = "Rs",
             keyboardType = KeyboardType.Decimal,
@@ -839,15 +993,15 @@ fun AddRawMaterialScreen(
           )
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          SarimStatTile("Stock (kg)", SarimFormat.formatKg(stockKgAdd), modifier = Modifier.weight(1f))
-          SarimStatTile("Cost per kg", SarimFormat.formatRs(costPerKg, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f))
+          SarimStatTile(if (isDist) "Stock out (kg)" else "Stock (kg)", SarimFormat.formatKg(stockKgAdd), modifier = Modifier.weight(1f))
+          SarimStatTile(if (isDist) "Price per kg" else "Cost per kg", SarimFormat.formatRs(costPerKg, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f))
           SarimStatTile("Total amount", SarimFormat.formatRs(totalAmt, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f), accentColor = palette.green)
         }
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
         SarimSectionHeader(
-          title = "Supplier",
+          title = if (isDist) "Buyer (receivable)" else "Supplier",
           icon = SolarIcons.LocalShipping,
           accent = palette.amber,
           uppercase = true,
@@ -855,7 +1009,7 @@ fun AddRawMaterialScreen(
         SarimToggleGroup(
           options = listOf("NONE", "EXISTING", "NEW"),
           selected = supplierMode,
-          labelOf = { it.lowercase().replaceFirstChar { c -> c.uppercase() } },
+          labelOf = { if (isDist && it == "NONE") "Cash" else it.lowercase().replaceFirstChar { c -> c.uppercase() } },
           onSelect = { supplierMode = it },
           testTagPrefix = "factorySupplierSeg",
         )
@@ -874,7 +1028,7 @@ fun AddRawMaterialScreen(
                   selectedExistingSupplierId = null
                 }
               },
-              label = "Select supplier",
+              label = if (isDist) "Select buyer" else "Select supplier",
               placeholder = "Search or select supplier...",
               options = supplierOptions,
               onOptionSelected = { opt ->
@@ -889,7 +1043,7 @@ fun AddRawMaterialScreen(
               SarimTextField(
                 value = newSupplierName,
                 onValueChange = { newSupplierName = it },
-                label = "Supplier name",
+                label = if (isDist) "Buyer name" else "Supplier name",
                 maxLength = 80,
                 placeholder = "Company or person",
                 modifier = Modifier.weight(1f),
@@ -909,13 +1063,13 @@ fun AddRawMaterialScreen(
               checked = true,
               onCheckedChange = {},
               enabled = false,
-              label = "Also add to Quick Entity Selection as a PAYEE",
+              label = if (isDist) "Also add to Quick Entity Selection as a PAYOR (receivable)" else "Also add to Quick Entity Selection as a PAYEE",
               testTag = "factorySupplierAutoEntity",
             )
           }
         }
         val linkedSupId = matchedMaterial?.supplierId?.takeIf { it.isNotBlank() }
-        if (matchedMaterial != null && linkedSupId != null && editingLot == null) {
+        if (!isDist && matchedMaterial != null && linkedSupId != null && editingLot == null) {
           val linkedSupName = matchedMaterial.supplierName?.ifBlank { "Supplier" } ?: "Supplier"
           val linkedPayableCount = state.paymentTransactions.count {
             !it.isDeleted && it.isPayable && it.entityId == linkedSupId &&
@@ -984,6 +1138,83 @@ fun AddRawMaterialScreen(
         }
       }
 
+      actionButtons()
+
+      Box(modifier = Modifier.onGloballyPositioned { historyTop = it.positionInParent().y.toInt() }) {
+      if (isDist) {
+        val distHist = remember(distributions, matchedMaterial) {
+          distributions.filter { !it.isDeleted && (matchedMaterial == null || it.materialId == matchedMaterial.id) }
+            .sortedByDescending { it.dateEpoch }
+        }
+        SarimCard {
+          SarimSectionHeader(
+            title = "Distribution history",
+            icon = SolarIcons.History,
+            accent = palette.purple,
+          )
+          AccordionHistoryList(
+            records = distHist.map { d ->
+              val money = { v: Double -> SarimFormat.formatRs(v, privacyHidden = state.hideMoneyFigures) }
+              val hasBuyer = !d.buyerId.isNullOrBlank()
+              val buyerLabel = d.buyerName?.takeIf { it.isNotBlank() } ?: if (hasBuyer) "Buyer" else "Cash"
+              HistoryRecordDisplay(
+                item = d,
+                dateEpoch = d.dateEpoch,
+                createdTimeText = SarimFormat.formatDisplayTime(null, d.createdAt.takeIf { it > 0L } ?: d.dateEpoch),
+                title = if (matchedMaterial != null) buyerLabel else d.materialName,
+                subtitle = "${SarimFormat.formatQty(d.unitsSold, 2)} ${d.unitName} · ${SarimFormat.formatKg(d.totalKg)}",
+                amountText = money(d.totalAmount),
+                amountColor = palette.green,
+                chipText = if (hasBuyer) "Receivable" else "Cash",
+                chipColor = if (hasBuyer) palette.amber else palette.cyan,
+                tone = if (hasBuyer) HistoryTone.WARN else HistoryTone.MUTED,
+                detailMetrics = listOf(
+                  "Material" to d.materialName,
+                  "Units" to "${SarimFormat.formatQty(d.unitsSold, 2)} ${d.unitName}",
+                  "Total Weight" to SarimFormat.formatKg(d.totalKg),
+                  "Price / ${d.unitName}" to money(d.pricePerUnit),
+                  "Buyer" to buyerLabel,
+                  "Date" to SarimFormat.dateInput(d.dateEpoch),
+                ),
+              )
+            },
+            yearSummary = { items -> "Distributed ${SarimFormat.formatRs(items.sumOf { it.item.totalAmount }, showSymbol = false, privacyHidden = state.hideMoneyFigures)}" },
+            monthSummary = { items -> "${SarimFormat.formatKg(items.sumOf { it.item.totalKg })} · ${SarimFormat.formatRs(items.sumOf { it.item.totalAmount }, showSymbol = false, privacyHidden = state.hideMoneyFigures)}" },
+            daySummary = { items -> SarimFormat.formatKg(items.sumOf { it.item.totalKg }) },
+            itemKey = { it.id },
+            emptyIcon = SolarIcons.Inventory2,
+            emptySubtitle = "No distributions recorded yet.",
+            actions = HistoryRecordActions<RawMaterialDistributionEntity>(
+              editLabel = "Edit",
+              onEdit = { d -> loadDistIntoEditor(d) },
+              deleteLabel = "Delete Distribution",
+              onDelete = { d ->
+                viewModel.showDialog(
+                  AppDialogRequest(
+                    title = "Delete Distribution",
+                    body = "Return ${SarimFormat.formatKg(d.totalKg)} to ${d.materialName} stock" +
+                      (if (!d.buyerId.isNullOrBlank() && d.totalAmount > 0.01) " and reverse the ${viewModel.redactMoney(SarimFormat.formatRs(d.totalAmount))} receivable" else "") + "?",
+                    tone = DialogTone.PERMANENT,
+                    confirmLabel = "Delete",
+                    onConfirm = {
+                      viewModel.launchSafely(
+                        errorTitle = "Delete Distribution Failed",
+                        successMessage = "Deleted distribution",
+                        onSuccess = {
+                          if (editingDistId == d.id) clearEditForm()
+                          showHistory()
+                        },
+                      ) {
+                        viewModel.repository.deleteRawMaterialDistribution(d.id)
+                      }
+                    },
+                  )
+                )
+              },
+            ),
+          )
+        }
+      } else {
       // Purchase history accordion
       SarimCard {
         SarimSectionHeader(
@@ -1115,7 +1346,10 @@ fun AddRawMaterialScreen(
                       viewModel.launchSafely(
                         errorTitle = "Delete Purchase Failed",
                         successMessage = "Deleted purchase lot",
-                        onSuccess = { if (editingLotId == p.id) clearEditForm() },
+                        onSuccess = {
+                          if (editingLotId == p.id) clearEditForm()
+                          showHistory()
+                        },
                       ) {
                         viewModel.repository.deletePurchaseLot(p.id)
                       }
@@ -1126,6 +1360,8 @@ fun AddRawMaterialScreen(
             },
           ),
         )
+      }
+      }
       }
     }
   }

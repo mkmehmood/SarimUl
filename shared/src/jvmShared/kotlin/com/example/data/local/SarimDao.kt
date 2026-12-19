@@ -324,6 +324,18 @@ interface SarimDao {
   @Query("SELECT * FROM raw_material_purchases WHERE isDeleted = 0 ORDER BY dateEpoch DESC, updatedAt DESC")
   fun observePurchases(): Flow<List<RawMaterialPurchaseEntity>>
 
+  @Query("SELECT * FROM raw_material_distributions WHERE isDeleted = 0 ORDER BY dateEpoch DESC, updatedAt DESC")
+  fun observeDistributions(): Flow<List<RawMaterialDistributionEntity>>
+
+  @Query("SELECT * FROM raw_material_distributions")
+  suspend fun getAllDistributions(): List<RawMaterialDistributionEntity>
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun upsertDistribution(item: RawMaterialDistributionEntity)
+
+  @Query("UPDATE raw_material_distributions SET isDeleted = 1, deletedAt = :ts, updatedAt = :ts WHERE id = :id")
+  suspend fun softDeleteDistribution(id: String, ts: Long = System.currentTimeMillis())
+
   @Query("SELECT * FROM raw_material_purchases")
   suspend fun getAllPurchases(): List<RawMaterialPurchaseEntity>
 
@@ -745,6 +757,9 @@ interface SarimDao {
 
   @Query("DELETE FROM raw_material_purchases")
   suspend fun clearPurchases()
+
+  @Query("DELETE FROM raw_material_distributions")
+  suspend fun clearDistributions()
 
   @Query("DELETE FROM customers")
   suspend fun clearCustomers()

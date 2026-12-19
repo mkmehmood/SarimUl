@@ -3632,6 +3632,7 @@ class SarimSyncAndBackupRepository(
     dao.clearPaymentTransfers()
     dao.clearFactoryBatches()
     dao.clearPurchases()
+    dao.clearDistributions()
     dao.clearCustomers()
     dao.clearPaymentEntities()
     dao.clearRawMaterials()
@@ -4236,6 +4237,20 @@ class SarimSyncAndBackupRepository(
     root.put("photos", photosObj)
     root.put("photostamps", photoStampsObj)
 
+    // Raw material distributions are local-only history (stock/receivable effects live in materials/entities).
+    root.put("rawMaterialDistributions", JSONArray().apply {
+      dao.getAllDistributions().filter { !it.isDeleted }.forEach { d ->
+        put(JSONObject().apply {
+          put("id", d.id); put("materialId", d.materialId); put("materialName", d.materialName)
+          put("dateEpoch", d.dateEpoch); put("dateStr", d.dateStr); put("unitName", d.unitName)
+          put("unitsSold", d.unitsSold); put("weightPerUnitKg", d.weightPerUnitKg); put("pricePerUnit", d.pricePerUnit)
+          put("totalKg", d.totalKg); put("totalAmount", d.totalAmount)
+          put("buyerMode", d.buyerMode); put("buyerId", d.buyerId ?: ""); put("buyerName", d.buyerName ?: "")
+          put("createdAt", d.createdAt); put("updatedAt", d.updatedAt)
+        })
+      }
+    })
+
     return root.toString(2)
   }
 
@@ -4472,6 +4487,38 @@ class SarimSyncAndBackupRepository(
             restoredRecyclePairs += SarimWebSchema.COL_STORES to s.storeKey
             restoredCount++
           }
+        }
+      }
+
+      // Raw material distributions (history only; stock is already in the restored materials).
+      root.optJSONArray("rawMaterialDistributions")?.let { arr ->
+        for (i in 0 until arr.length()) {
+          val o = arr.optJSONObject(i)
+          if (o == null) continue
+          val id = o.optString("id")
+          if (id.isBlank() || o.optString("materialId").isBlank()) continue
+          val now = System.currentTimeMillis()
+          dao.upsertDistribution(
+            RawMaterialDistributionEntity(
+              id = id,
+              materialId = o.optString("materialId"),
+              materialName = o.optString("materialName"),
+              dateEpoch = o.optLong("dateEpoch", now),
+              dateStr = o.optString("dateStr"),
+              unitName = o.optString("unitName", "bag"),
+              unitsSold = o.optDouble("unitsSold", 0.0),
+              weightPerUnitKg = o.optDouble("weightPerUnitKg", 1.0),
+              pricePerUnit = o.optDouble("pricePerUnit", 0.0),
+              totalKg = o.optDouble("totalKg", 0.0),
+              totalAmount = o.optDouble("totalAmount", 0.0),
+              buyerMode = o.optString("buyerMode", "NONE").ifBlank { "NONE" },
+              buyerId = o.optString("buyerId").ifBlank { null },
+              buyerName = o.optString("buyerName").ifBlank { null },
+              createdAt = o.optLong("createdAt", now),
+              updatedAt = o.optLong("updatedAt", now),
+            ),
+          )
+          restoredCount++
         }
       }
 

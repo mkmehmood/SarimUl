@@ -69,6 +69,18 @@ object SarimDatabaseProvider {
       }
     }
 
+    val MIGRATION_10_11 = object : Migration(10, 11) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+          "CREATE TABLE IF NOT EXISTS `raw_material_distributions` (`id` TEXT NOT NULL, `materialId` TEXT NOT NULL, " +
+            "`materialName` TEXT NOT NULL, `dateEpoch` INTEGER NOT NULL, `dateStr` TEXT NOT NULL, `unitName` TEXT NOT NULL, " +
+            "`unitsSold` REAL NOT NULL, `weightPerUnitKg` REAL NOT NULL, `pricePerUnit` REAL NOT NULL, `totalKg` REAL NOT NULL, " +
+            "`totalAmount` REAL NOT NULL, `buyerMode` TEXT NOT NULL, `buyerId` TEXT, `buyerName` TEXT, `isDeleted` INTEGER NOT NULL, " +
+            "`deletedAt` INTEGER, `syncPending` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        )
+      }
+    }
+
     @Volatile private var INSTANCE: SarimDatabase? = null
 
     fun getInstance(context: Context): SarimDatabase {
@@ -78,7 +90,7 @@ object SarimDatabaseProvider {
           SarimDatabase::class.java,
           "naswar_dealers.sqlite",
         )
-          .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+          .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_10_11)
           .fallbackToDestructiveMigration(true)
           .build()
           .also { INSTANCE = it }

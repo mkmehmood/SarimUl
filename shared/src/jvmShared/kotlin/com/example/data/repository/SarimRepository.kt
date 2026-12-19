@@ -23,6 +23,7 @@ class SarimRepository(
   val stores: Flow<List<StoreEntity>> = dao.observeStores()
   val rawMaterials: Flow<List<RawMaterialEntity>> = dao.observeRawMaterials()
   val purchases: Flow<List<RawMaterialPurchaseEntity>> = dao.observePurchases()
+  val distributions: Flow<List<RawMaterialDistributionEntity>> = dao.observeDistributions()
   val formulas: Flow<List<FormulaEntity>> = dao.observeFormulas()
   val factoryBatches: Flow<List<FactoryBatchEntity>> = dao.observeFactoryBatches()
   val productionEntries: Flow<List<ProductionEntryEntity>> = dao.observeProductionEntries()
@@ -1552,6 +1553,143 @@ class SarimRepository(
       groupId = groupId,
       recordType = "purchase_lot",
     )
+  }
+
+  /**
+   * Distribute (sell) raw material out of stock: the reverse of [saveRawMaterialPurchase].
+   * Stock goes down; when a buyer entity is chosen/created the amount is booked as a receivable
+   * (their balance moves toward DEBIT, i.e. they owe us). Editing reverses the old effect first.
+   */
+  suspend fun saveRawMaterialDistribution(
+    editingId: String?,
+    materialId: String,
+    dateEpoch: Long,
+    dateStr: String,
+    unitName: String,
+    unitsSold: Double,
+    weightPerUnitKg: Double,
+    pricePerUnit: Double,
+    buyerMode: String,
+    existingBuyerId: String?,
+    newBuyerName: String,
+    newBuyerPhone: String,
+  ) {
+    val now = System.currentTimeMillis()
+    require(unitsSold > 0.0) { "Enter how many units to distribute." }
+    require(weightPerUnitKg > 0.0) { "Enter weight per unit (kg)." }
+    require(pricePerUnit >= 0.0) { "Price cannot be negative." }
+    val totalKg = unitsSold * weightPerUnitKg
+    val totalAmount = unitsSold * pricePerUnit
+    val old = editingId?.let { id -> dao.getAllDistributions().firstOrNull { it.id == id && !it.isDeleted } }
+    if (editingId != null && old == null) throw IllegalStateException("This distribution no longer exists.")
+
+    val mat = dao.getAllRawMaterials().firstOrNull { it.id == materialId && !it.isDeleted }
+      ?: throw IllegalStateException("Pick a saved raw material to distribute.")
+    val availableKg = mat.stockKg + (if (old != null && old.materialId == mat.id) old.totalKg else 0.0)
+    if (totalKg > availableKg + 0.0005) {
+      throw IllegalStateException("Only ${SarimFormat.formatQty(availableKg, 3)} kg of ${mat.name} is in stock.")
+    }
+
+    val wantsBuyer = buyerMode == "EXISTING" || buyerMode == "NEW"
+    if (wantsBuyer && totalAmount <= 0.0) throw IllegalStateException("Enter a price to book a receivable.")
+    if (buyerMode == "NEW") {
+      val clean = newBuyerName.trim()
+      if (clean.isBlank()) throw IllegalStateException("Enter the buyer name.")
+      if (dao.getAllPaymentEntities().any { !it.isDeleted && it.name.trim().equals(clean, ignoreCase = true) }) {
+        throw IllegalStateException("An entity named \"$clean\" already exists. Choose it from the existing list.")
+      }
+    }
+    if (buyerMode == "EXISTING" &&
+      dao.getAllPaymentEntities().none { it.id == existingBuyerId && !it.isDeleted }
+    ) {
+      throw IllegalStateException("Choose a buyer entity.")
+    }
+
+    // 1) Reverse the previous version (stock + receivable).
+    if (old != null) {
+      applyDistributionStock(old.materialId, +old.totalKg, now)
+      applyBuyerBalance(old.buyerId, +old.totalAmount, now)
+    }
+    // 2) Apply the new version.
+    applyDistributionStock(mat.id, -totalKg, now)
+    var buyerId: String? = null
+    var buyerName: String? = null
+    when {
+      buyerMode == "EXISTING" -> {
+        val buyer = dao.getAllPaymentEntities().first { it.id == existingBuyerId && !it.isDeleted }
+        buyerId = buyer.id
+        buyerName = buyer.name
+        applyBuyerBalance(buyer.id, -totalAmount, now)
+      }
+      buyerMode == "NEW" -> {
+        val rec = PaymentEntityRecord(
+          id = SarimUuid.generateUUID(SarimUuid.PREFIX_ENT, tsMs = now),
+          name = newBuyerName.trim(),
+          phone = newBuyerPhone.trim(),
+          wallet = "",
+          ledgerPage = "",
+          openingType = "DEBIT",
+          openingAmount = 0.0,
+          currentBalance = -totalAmount,
+          photoUri = "",
+          address = "",
+          category = "",
+          notes = "",
+          editHistoryJson = "[]",
+          type = "payor",
+          syncPending = true,
+          createdAt = now,
+          updatedAt = now,
+        )
+        dao.upsertPaymentEntity(rec)
+        enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, rec.id, SarimWebSchema.entityToMap(rec))
+        buyerId = rec.id
+        buyerName = rec.name
+      }
+    }
+    dao.upsertDistribution(
+      RawMaterialDistributionEntity(
+        id = old?.id ?: SarimUuid.generateUUID("dst", tsMs = now),
+        materialId = mat.id,
+        materialName = mat.name,
+        dateEpoch = dateEpoch,
+        dateStr = dateStr,
+        unitName = unitName,
+        unitsSold = unitsSold,
+        weightPerUnitKg = weightPerUnitKg,
+        pricePerUnit = pricePerUnit,
+        totalKg = totalKg,
+        totalAmount = totalAmount,
+        buyerMode = if (buyerId != null) "ENTITY" else "NONE",
+        buyerId = buyerId,
+        buyerName = buyerName,
+        createdAt = old?.createdAt ?: now,
+        updatedAt = now,
+      ),
+    )
+  }
+
+  suspend fun deleteRawMaterialDistribution(id: String) {
+    val now = System.currentTimeMillis()
+    val d = dao.getAllDistributions().firstOrNull { it.id == id && !it.isDeleted } ?: return
+    applyDistributionStock(d.materialId, +d.totalKg, now)
+    applyBuyerBalance(d.buyerId, +d.totalAmount, now)
+    dao.softDeleteDistribution(id, now)
+  }
+
+  private suspend fun applyDistributionStock(materialId: String, deltaKg: Double, now: Long) {
+    val m = dao.getAllRawMaterials().firstOrNull { it.id == materialId && !it.isDeleted } ?: return
+    val updated = m.copy(stockKg = (m.stockKg + deltaKg).coerceAtLeast(0.0), syncPending = true, updatedAt = now)
+    dao.upsertRawMaterial(updated)
+    enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, updated.id, SarimWebSchema.materialToMap(updated))
+  }
+
+  private suspend fun applyBuyerBalance(entityId: String?, delta: Double, now: Long) {
+    if (entityId.isNullOrBlank() || delta == 0.0) return
+    val e = dao.getAllPaymentEntities().firstOrNull { it.id == entityId && !it.isDeleted } ?: return
+    val updated = e.copy(currentBalance = e.currentBalance + delta, syncPending = true, updatedAt = now)
+    dao.upsertPaymentEntity(updated)
+    enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, updated.id, SarimWebSchema.entityToMap(updated))
   }
 
   suspend fun deleteRawMaterial(id: String) {

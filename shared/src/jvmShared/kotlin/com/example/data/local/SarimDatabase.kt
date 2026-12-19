@@ -12,6 +12,7 @@ import androidx.room.RoomDatabase
     StoreEntity::class,
     RawMaterialEntity::class,
     RawMaterialPurchaseEntity::class,
+    RawMaterialDistributionEntity::class,
     FormulaEntity::class,
     FactoryBatchEntity::class,
     ProductionEntryEntity::class,
@@ -31,7 +32,7 @@ import androidx.room.RoomDatabase
     DeletionTombstoneEntity::class,
     PhotoRecordEntity::class,
   ],
-  version = 10,
+  version = 11,
   exportSchema = false,
 )
 abstract class SarimDatabase : RoomDatabase() {
@@ -40,7 +41,7 @@ abstract class SarimDatabase : RoomDatabase() {
   val safeReader: SafeSqliteCacheReader by lazy { SafeSqliteCacheReader(dao()) }
 
   companion object {
-    const val SCHEMA_VERSION = 10
+    const val SCHEMA_VERSION = 11
 
   }
 }

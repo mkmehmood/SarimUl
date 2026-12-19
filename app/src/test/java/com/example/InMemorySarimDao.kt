@@ -11,6 +11,7 @@ class InMemorySarimDao : SarimDao {
   private val stores = linkedMapOf<String, StoreEntity>()
   private val materials = linkedMapOf<String, RawMaterialEntity>()
   private val purchases = linkedMapOf<String, RawMaterialPurchaseEntity>()
+  private val distributions = linkedMapOf<String, RawMaterialDistributionEntity>()
   private val formulas = linkedMapOf<String, FormulaEntity>()
   private val batches = linkedMapOf<String, FactoryBatchEntity>()
   private val production = linkedMapOf<String, ProductionEntryEntity>()
@@ -134,6 +135,10 @@ class InMemorySarimDao : SarimDao {
   override suspend fun restoreRawMaterial(id: String, ts: Long) { materials[id]?.let { materials[id] = it.copy(isDeleted = false, deletedAt = null, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
   override suspend fun hardDeleteRawMaterial(id: String) { materials.remove(id) }
 
+  override fun observeDistributions() = flowOf(distributions.values.filter { !it.isDeleted })
+  override suspend fun getAllDistributions() = distributions.values.toList()
+  override suspend fun upsertDistribution(item: RawMaterialDistributionEntity) { distributions[item.id] = item }
+  override suspend fun softDeleteDistribution(id: String, ts: Long) { distributions[id]?.let { distributions[id] = it.copy(isDeleted = true, deletedAt = ts, updatedAt = ts) } }
   override fun observePurchases() = flowOf(purchases.values.filter { !it.isDeleted })
   override suspend fun getAllPurchases() = purchases.values.toList()
   override suspend fun upsertPurchase(item: RawMaterialPurchaseEntity) { purchases[item.id] = item }
@@ -296,6 +301,7 @@ class InMemorySarimDao : SarimDao {
   override suspend fun clearPaymentTransfers() { paymentTransfers.clear() }
   override suspend fun clearFactoryBatches() { batches.clear() }
   override suspend fun clearPurchases() { purchases.clear() }
+  override suspend fun clearDistributions() { distributions.clear() }
   override suspend fun clearCustomers() { customers.clear() }
   override suspend fun clearPaymentEntities() { entities.clear() }
   override suspend fun clearRawMaterials() { materials.clear() }
