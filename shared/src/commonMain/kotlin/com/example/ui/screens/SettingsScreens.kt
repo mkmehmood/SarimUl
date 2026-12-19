@@ -406,7 +406,7 @@ fun BackupRestoreScreen(
                   when (choice) {
                     "cloud" -> viewModel.syncDataNow()
                     "file" -> runCatching { askPasswordAndBackup(share = false) }.onFailure { err ->
-                      fail("Backup Unavailable", err.localizedMessage ?: "No file picker available.")
+                      fail("Backup Unavailable", err.message ?: "No file picker available.")
                     }
                   }
                 },
@@ -414,7 +414,7 @@ fun BackupRestoreScreen(
             )
           } else {
             runCatching { askPasswordAndBackup(share = false) }.onFailure { err ->
-              fail("Backup Unavailable", err.localizedMessage ?: "No file picker available.")
+              fail("Backup Unavailable", err.message ?: "No file picker available.")
             }
           }
         },

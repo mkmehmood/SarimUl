@@ -53,7 +53,7 @@ abstract class BaseFeatureViewModel<S>(
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
-        onError(e.localizedMessage ?: "Operation failed")
+        onError(e.message ?: "Operation failed")
       }
     }
   }
@@ -183,7 +183,7 @@ open class BaseLedgerViewModel(
         )
       }.flowOn(Dispatchers.Default),
       onError = { err ->
-        updateState { it.copy(isLoading = false, errorMessage = err.localizedMessage ?: "Failed to load ledger") }
+        updateState { it.copy(isLoading = false, errorMessage = err.message ?: "Failed to load ledger") }
       },
     ) { computed ->
       updateState { current ->

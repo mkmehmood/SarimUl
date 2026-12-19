@@ -590,7 +590,7 @@ fun ProductionTab(
               }
             },
             onFailure = { err ->
-              viewModel.postStatus(err.localizedMessage ?: "Failed to prepare captioned photos")
+              viewModel.postStatus(err.message ?: "Failed to prepare captioned photos")
             },
           )
         }
@@ -749,7 +749,7 @@ fun ProductionTab(
                     }
                   },
                   onFailure = { err ->
-                    viewModel.postStatus(err.localizedMessage ?: "Failed to prepare captioned photos")
+                    viewModel.postStatus(err.message ?: "Failed to prepare captioned photos")
                   },
                 )
               }
@@ -870,7 +870,7 @@ fun ProductionTab(
                       }
                     },
                     onFailure = { err ->
-                      viewModel.postStatus(err.localizedMessage ?: "Failed to prepare captioned photos")
+                      viewModel.postStatus(err.message ?: "Failed to prepare captioned photos")
                     },
                   )
                 }

@@ -425,7 +425,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
-        postStatus(e.localizedMessage ?: "Failed to initialize local workspace")
+        postStatus(e.message ?: "Failed to initialize local workspace")
       }
     }
     observeAllData()
@@ -678,7 +678,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         .flowOn(Dispatchers.Default)
         .catch { err ->
           if (err is CancellationException) throw err
-          postStatus(err.localizedMessage ?: "Error refreshing business data")
+          postStatus(err.message ?: "Error refreshing business data")
         }
         .collect { bundle ->
           // Formula units are derived from batches + production, so re-derive them
@@ -1862,7 +1862,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     showDialog(
       AppDialogRequest(
         title = "Backup Failed",
-        body = "Backup could not be completed (${error.localizedMessage ?: "unknown error"}).\n\nDo you want to proceed with closing the financial year anyway?\n\n⚠ This is irreversible — proceed only if you have an existing backup.",
+        body = "Backup could not be completed (${error.message ?: "unknown error"}).\n\nDo you want to proceed with closing the financial year anyway?\n\n⚠ This is irreversible — proceed only if you have an existing backup.",
         tone = DialogTone.PERMANENT,
         confirmLabel = "Proceed Anyway",
         cancelLabel = "Abort",
@@ -1937,7 +1937,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
-        _closeYear.value = CloseYearUiState(error = e.localizedMessage ?: "Unable to close the financial year.")
+        _closeYear.value = CloseYearUiState(error = e.message ?: "Unable to close the financial year.")
       } finally {
         com.example.platform.sarimSynchronized(closeYearLock) { closeYearRunningFlag = false }
         if (_closeYear.value.running) _closeYear.value = _closeYear.value.copy(running = false)
@@ -2253,11 +2253,11 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         throw e
       } catch (e: Exception) {
         onError?.invoke()
-        runCatching { platform.notifyFailure(errorTitle, e.localizedMessage.orEmpty()) }
+        runCatching { platform.notifyFailure(errorTitle, e.message.orEmpty()) }
         showDialog(
           AppDialogRequest(
             title = errorTitle,
-            body = e.localizedMessage ?: "An unexpected error occurred. Your changes were not saved.",
+            body = e.message ?: "An unexpected error occurred. Your changes were not saved.",
             confirmLabel = "OK",
             cancelLabel = null,
           )
@@ -2463,7 +2463,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         showDialog(
           AppDialogRequest(
             title = "Sync Failed",
-            body = e.localizedMessage ?: "Unable to sync right now.",
+            body = e.message ?: "Unable to sync right now.",
             confirmLabel = "OK",
             cancelLabel = null,
           )
@@ -3122,7 +3122,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           throw e
         } catch (e: Exception) {
           zakatBookLoaded = false
-          postStatus("Could not load Zakat history: ${e.localizedMessage}")
+          postStatus("Could not load Zakat history: ${e.message}")
         }
       }
     }
@@ -3142,7 +3142,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         } catch (e: CancellationException) {
           throw e
         } catch (e: Exception) {
-          postStatus("Could not save Zakat data: ${e.localizedMessage}")
+          postStatus("Could not save Zakat data: ${e.message}")
         }
       }
     }

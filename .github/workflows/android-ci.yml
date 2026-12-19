@@ -159,11 +159,11 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Check commonMain Imports, Run Desktop Tests & Package JAR
+      - name: Check commonMain (imports + common-stdlib compile), Run Desktop Tests & Package JAR
         shell: bash
         run: |
           set -o pipefail
-          gradle :shared:checkCommonMainImports :shared:desktopTest :desktopApp:compileKotlin :desktopApp:jar --no-daemon --console=plain 2>&1 | tee desktop-build.log
+          gradle :shared:checkCommonMainImports :shared:compileCommonMainKotlinMetadata :shared:desktopTest :desktopApp:compileKotlin :desktopApp:jar --no-daemon --console=plain 2>&1 | tee desktop-build.log
 
       - name: Annotate desktop failures
         if: failure()
