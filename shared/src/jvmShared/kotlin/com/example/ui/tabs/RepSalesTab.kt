@@ -604,7 +604,7 @@ fun RepSalesTab(
               details = if (c.phone.isNotBlank()) {
                 listOf(
                   RecordDetail(
-                    text = c.phone,
+                    text = com.example.util.PhoneNumbers.primary(c.phone),
                     color = palette.green,
                     underline = true,
                     onClick = {

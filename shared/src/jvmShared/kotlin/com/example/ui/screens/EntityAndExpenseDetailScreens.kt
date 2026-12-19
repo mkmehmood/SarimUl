@@ -174,7 +174,7 @@ fun EntityDetailsScreen(
     LedgerSummaryCard(
       name = entity.name,
       page = entity.ledgerPage,
-      contactLine = listOf(entity.phone, entity.wallet).filter { it.isNotBlank() }.joinToString(" · "),
+      contactLine = listOf(com.example.util.PhoneNumbers.primary(entity.phone), entity.wallet).filter { it.isNotBlank() }.joinToString(" · "),
       address = entity.address,
       tone = balTone,
       badge = if (isSupplier) "Supplier" else null,

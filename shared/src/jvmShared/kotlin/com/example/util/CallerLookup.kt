@@ -94,7 +94,7 @@ object CallerLookup {
       val pct = if (received + debt > 0.005) ((received / (received + debt)) * 100).toInt().coerceIn(0, 100) else 0
       out += CallerSummary(
         kind = if (c.isRepCustomer) CallerKind.REP_CUSTOMER else CallerKind.CUSTOMER,
-        id = c.id, name = c.name, numbers = c.phone, ledgerPage = c.ledgerPage,
+        id = c.id, name = c.name, numbers = PhoneNumbers.primary(c.phone), ledgerPage = c.ledgerPage,
         balanceLabel = label, balanceAmount = amount,
         address = c.address, photoUri = c.photoUri,
         lines = buildList {
@@ -125,7 +125,7 @@ object CallerLookup {
         else -> "BALANCE"
       }
       out += CallerSummary(
-        kind = CallerKind.ENTITY, id = e.id, name = e.name, numbers = e.phone, ledgerPage = e.ledgerPage,
+        kind = CallerKind.ENTITY, id = e.id, name = e.name, numbers = PhoneNumbers.primary(e.phone), ledgerPage = e.ledgerPage,
         balanceLabel = label, balanceAmount = amount,
         address = e.address, photoUri = e.photoUri,
         lines = listOf(

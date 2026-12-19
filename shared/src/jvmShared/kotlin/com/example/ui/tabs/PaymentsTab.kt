@@ -180,7 +180,7 @@ fun PaymentsTab(
           filterText = listOfNotNull(
             trimmed,
             ent.wallet.takeIf { it.isNotBlank() },
-            ent.phone.takeIf { it.isNotBlank() },
+            com.example.util.PhoneNumbers.primary(ent.phone).takeIf { it.isNotBlank() },
             if (isSup) "supplier" else null,
             supMats.takeIf { it.isNotBlank() },
           ).joinToString(" "),
@@ -962,7 +962,7 @@ fun PaymentsTab(
                 val bal = ent.currentBalance
                 val isSup = ent.id in supplierIds
                 val contactDetail = when {
-                  ent.phone.isNotBlank() -> phoneDetail(ent.phone)
+                  ent.phone.isNotBlank() -> phoneDetail(com.example.util.PhoneNumbers.primary(ent.phone))
                   ent.wallet.isNotBlank() -> RecordDetail(ent.wallet)
                   else -> RecordDetail("No contact")
                 }

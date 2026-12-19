@@ -34,7 +34,7 @@ object CustomerListPdf {
       val received = if (rows.isNotEmpty()) com.example.data.repository.SarimLinkEngine.periodTotals(rows).second else c.totalReceived.coerceAtLeast(0.0)
       CustomerListRow(
         name = c.name,
-        phone = c.phone,
+        phone = PhoneNumbers.primary(c.phone),
         address = c.address,
         debit = debt + received,
         credit = received,
@@ -65,7 +65,7 @@ object CustomerListPdf {
       if (net > 0.01) debtors++ else settled++
       listOf(
         c.name,
-        c.phone,
+        PhoneNumbers.primary(c.phone),
         c.address.take(35),
         if (c.debit > 0) money(c.debit) else "-",
         if (c.credit > 0) money(c.credit) else "-",

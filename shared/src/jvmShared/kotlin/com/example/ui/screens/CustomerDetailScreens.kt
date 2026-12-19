@@ -153,7 +153,7 @@ fun CustomerDetailsScreen(
     LedgerSummaryCard(
       name = customer.name,
       page = customer.ledgerPage,
-      contactLine = customer.phone,
+      contactLine = com.example.util.PhoneNumbers.primary(customer.phone),
       address = customer.address,
       tone = debtColor,
       lines = buildList {

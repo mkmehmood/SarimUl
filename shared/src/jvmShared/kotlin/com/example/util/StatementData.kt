@@ -234,7 +234,7 @@ object StatementData {
     return StatementSpec(
       kind = kind,
       name = customer.name,
-      phone = customer.phone,
+      phone = PhoneNumbers.primary(customer.phone),
       rangeLabel = rangeLabel(from, to),
       lines = lines,
       summary = emptyList(),
@@ -243,7 +243,7 @@ object StatementData {
       closingForText = balDisplay(finalBal, hide).replace('\n', ' '),
       infoLeft = listOfNotNull(
         "Customer" to customer.name,
-        customer.phone.takeIf { it.isNotBlank() }?.let { "Phone" to it },
+        PhoneNumbers.primary(customer.phone).takeIf { it.isNotBlank() }?.let { "Phone" to it },
         if (isRep) customer.repName.takeIf { it.isNotBlank() }?.let { "Sales Rep" to it }
         else customer.address.takeIf { it.isNotBlank() }?.let { "Address" to it.take(60) },
       ),
@@ -351,14 +351,14 @@ object StatementData {
     return StatementSpec(
       kind = StatementKind.ENTITY,
       name = entity.name,
-      phone = entity.phone,
+      phone = PhoneNumbers.primary(entity.phone),
       rangeLabel = rangeLabel(from, to),
       lines = lines,
       summary = emptyList(),
       closingLabel = "Net Balance: $closing",
       closingValue = "",
       closingForText = closing,
-      infoLeft = listOfNotNull("Name" to entity.name, entity.phone.takeIf { it.isNotBlank() }?.let { "Phone" to it }),
+      infoLeft = listOfNotNull("Name" to entity.name, PhoneNumbers.primary(entity.phone).takeIf { it.isNotBlank() }?.let { "Phone" to it }),
       infoRight = if (entity.wallet.isNotBlank()) listOf("Wallet/Account" to entity.wallet) else emptyList(),
       hasPrior = prior != null,
       totals = totals,
@@ -433,7 +433,7 @@ object StatementData {
     return DayInvoiceData(
       kind = kind,
       name = customer.name,
-      phone = customer.phone,
+      phone = PhoneNumbers.primary(customer.phone),
       dayKey = dayKey,
       dateLabel = SarimFormat.formatDate(day.first().dateEpoch),
       previous = if (abs(opening) >= 0.01) ibalText(opening, hide) else null,
@@ -480,7 +480,7 @@ object StatementData {
     return DayInvoiceData(
       kind = StatementKind.ENTITY,
       name = entity.name,
-      phone = entity.phone,
+      phone = PhoneNumbers.primary(entity.phone),
       dayKey = dayKey,
       dateLabel = SarimFormat.formatDate(day.first().first.dateEpoch),
       previous = if (abs(opening) >= 0.01) (if (opening < 0) "${amt(-opening, hide)} REC" else amt(opening, hide)) else null,

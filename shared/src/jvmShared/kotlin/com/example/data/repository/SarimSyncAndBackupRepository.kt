@@ -2021,7 +2021,7 @@ class SarimSyncAndBackupRepository(
       SarimFirestoreSchema.COL_CUSTOMERS, SarimFirestoreSchema.COL_CLIENTS -> {
         dao.getAllCustomers().firstOrNull { it.id == req.docId }?.let { cust ->
           title = "Customer: ${cust.name}"
-          detail = cust.phone.ifBlank { "Credit: ${cust.currentCredit}" }
+          detail = com.example.util.PhoneNumbers.primary(cust.phone).ifBlank { "Credit: ${cust.currentCredit}" }
           amountText = "${cust.currentCredit}"
           snapshotMap = SarimFirestoreSchema.customerToMap(cust)
           dao.upsertCustomer(cust.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
@@ -2039,7 +2039,7 @@ class SarimSyncAndBackupRepository(
       SarimFirestoreSchema.COL_ENTITIES -> {
         dao.getAllPaymentEntities().firstOrNull { it.id == req.docId }?.let { ent ->
           title = "Entity: ${ent.name}"
-          detail = ent.phone.ifBlank { ent.type }
+          detail = com.example.util.PhoneNumbers.primary(ent.phone).ifBlank { ent.type }
           amountText = "${ent.currentBalance}"
           snapshotMap = SarimFirestoreSchema.entityToMap(ent)
           dao.upsertPaymentEntity(ent.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
@@ -3932,7 +3932,7 @@ class SarimSyncAndBackupRepository(
         id = c.id,
         tabCategory = if (c.isRepCustomer) "Rep Tab" else "Sales Tab",
         title = "Customer: ${c.name}",
-        subtitle = c.phone.ifBlank { "Credit: ${c.currentCredit}" },
+        subtitle = com.example.util.PhoneNumbers.primary(c.phone).ifBlank { "Credit: ${c.currentCredit}" },
         amountText = "${c.currentCredit}",
         deletedAt = c.deletedAt ?: c.updatedAt,
         entityType = "CUSTOMER",
@@ -3944,7 +3944,7 @@ class SarimSyncAndBackupRepository(
         id = e.id,
         tabCategory = "Payments Tab",
         title = "Entity: ${e.name}",
-        subtitle = e.phone.ifBlank { e.type },
+        subtitle = com.example.util.PhoneNumbers.primary(e.phone).ifBlank { e.type },
         amountText = "${e.currentBalance}",
         deletedAt = e.deletedAt ?: e.updatedAt,
         entityType = "ENTITY",

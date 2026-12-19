@@ -90,7 +90,7 @@ fun MultiPhoneField(
     }
     if (slots.size > 1) {
       Text(
-        "The first number is used for calls, WhatsApp and statements. Calls from any saved number show this account's summary.",
+        "Only the first number is shown in lists, cards and statements. The others are used just to recognise calls and show this account's summary.",
         color = palette.textMuted,
         fontSize = 11.5.sp,
       )

@@ -56,7 +56,7 @@ object ReportSpecs {
       listOf(
         ent.name + if (ent.id in mergedEntityIds) " (Merged)" else "",
         role,
-        ent.phone,
+        PhoneNumbers.primary(ent.phone),
         source,
         balDisp,
         status,
