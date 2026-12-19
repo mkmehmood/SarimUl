@@ -152,6 +152,9 @@ dependencies {
   implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
+  // Installs the precompiled (baseline) profiles that ship inside Compose and other AndroidX libraries. This app is
+  // sideloaded from GitHub releases, not Play, so nothing else would install them: faster first open and smoother scrolling.
+  implementation(libs.androidx.profileinstaller)
   implementation(libs.androidx.camera.camera2)
   implementation(libs.androidx.camera.core)
   implementation(libs.androidx.camera.lifecycle)

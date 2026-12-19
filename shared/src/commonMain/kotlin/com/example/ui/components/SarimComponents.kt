@@ -22,12 +22,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
@@ -79,19 +82,32 @@ fun ShimmerHeading(
     ),
     label = "shimmer_shift",
   )
-  val brush = Brush.linearGradient(
-    colors = listOf(baseColor, palette.textPrimary, palette.cyan, baseColor),
-    start = Offset(shift, 0f),
-    end = Offset(shift + 220f, 40f),
-  )
+  val colors = remember(baseColor, palette.textPrimary, palette.cyan) {
+    listOf(baseColor, palette.textPrimary, palette.cyan, baseColor)
+  }
+  // The gradient is painted over the glyphs in the draw phase (SrcIn keeps it inside the letters). `shift` is only
+  // read there, so the always-running animation repaints the heading instead of recomposing and re-laying out the
+  // text on every frame, which used to compete with scrolling and screen transitions.
   Text(
     text = text,
-    modifier = modifier,
+    modifier = modifier
+      .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+      .drawWithContent {
+        drawContent()
+        drawRect(
+          brush = Brush.linearGradient(
+            colors = colors,
+            start = Offset(shift, 0f),
+            end = Offset(shift + 220f, 40f),
+          ),
+          blendMode = BlendMode.SrcIn,
+        )
+      },
     style = TextStyle(
       fontFamily = PlayfairDisplayFontFamily,
       fontWeight = FontWeight.Bold,
       fontSize = fontSizeSp.sp,
-      brush = brush,
+      color = Color.White,
     ),
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,

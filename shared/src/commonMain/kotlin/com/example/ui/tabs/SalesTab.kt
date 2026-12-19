@@ -1076,8 +1076,10 @@ fun SalesTab(
     item {
       SarimSectionHeader("Sales History", icon = SolarIcons.History, accent = palette.cyan)
       Spacer(Modifier.height(6.dp))
+      // Cached: mapping and formatting every sale is expensive, so only redo it when the data or display inputs change.
+      val records = remember(state.sales, hideMoney, balAfter, palette) {
       val directTx = state.sales.filter { !it.isRepSale }
-      val records = directTx.map { s ->
+      directTx.map { s ->
         val isCash = s.paymentType == "CASH" || s.mode == "COLLECTION"
         val dispAmt = displaySaleAmount(s)
         val subtitle = when {
@@ -1100,6 +1102,7 @@ fun SalesTab(
           amountColor = if (isCash || s.creditReceived || s.isRepReturn) palette.green else palette.amber,
           detailMetrics = buildSaleMetrics(s, hideMoney, balAfter[s.id]),
         )
+      }
       }
       AccordionHistoryList(
         records = records,

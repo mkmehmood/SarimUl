@@ -22,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -136,8 +137,8 @@ private fun splashInkFor(p: com.example.ui.theme.SarimPalette) = SplashInk(
   soft = p.green.copy(alpha = if (p.isDark) 0.16f else 0.14f),
 )
 
-private const val SPLASH_HOLD_MS = 2800L
-private const val SPLASH_FADE_MS = 550
+private const val SPLASH_HOLD_MS = 1400L
+private const val SPLASH_FADE_MS = 300
 
 private class SplashPeriod(val g1: Color, val g2: Color, val dot: Color)
 
@@ -455,7 +456,7 @@ fun SplashScreen(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      Box(modifier = Modifier.size(14.dp).alpha(blink).clip(CircleShape).background(ink.soft), contentAlignment = Alignment.Center) {
+      Box(modifier = Modifier.size(14.dp).graphicsLayer { alpha = blink }.clip(CircleShape).background(ink.soft), contentAlignment = Alignment.Center) {
         Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(ink.ink))
       }
       Text(

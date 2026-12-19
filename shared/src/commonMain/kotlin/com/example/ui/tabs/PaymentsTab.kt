@@ -1037,6 +1037,12 @@ fun PaymentsTab(
         val typed = nameText.trim().lowercase()
         val exactPick = pickedKind != null
         val targetEntId = pickedEntityId
+        // Cached: only rebuilt when the payments, the search/pick or a display input changes, not on every unrelated
+        // state update (sync status, timestamps, ...).
+        val records = remember(
+          state.paymentEntities, state.paymentTransactions, typed, exactPick, targetEntId,
+          materialNameByTargetId, supplierIds, hideMoney, palette,
+        ) {
         val entityById = state.paymentEntities.filter { !it.isDeleted }.associateBy { it.id }
         val historyTxs = state.paymentTransactions.filter { p ->
           if (p.isDeleted) return@filter false
@@ -1048,7 +1054,7 @@ fun PaymentsTab(
           val n = p.entityOrExpenseName.trim().lowercase()
           if (exactPick) n == typed else n.contains(typed)
         }
-        val records = historyTxs.map { p ->
+        historyTxs.map { p ->
           val isIn = p.type == "PAYMENT_IN"
           val ent = p.entityId?.let { entityById[it] }
           val linkedMatNames = SarimLinkEngine.txMaterialIds(p).mapNotNull { materialNameByTargetId[it] }.distinct()
@@ -1093,6 +1099,7 @@ fun PaymentsTab(
               add("Daily Ledger" to if (p.addToLedger) "Linked" else "Not linked")
             },
           )
+        }
         }
         AccordionHistoryList(
           records = records,

@@ -709,7 +709,9 @@ fun FactoryTab(
           val fid = selectedFormula?.id
           if (fid.isNullOrBlank()) liveBatches else liveBatches.filter { it.formulaId.equals(fid, ignoreCase = true) }
         }
-        val records = filteredBatches.map { b ->
+        // Cached: only rebuilt when the batches or a display input changes.
+        val records = remember(filteredBatches, hideMoney, palette) {
+        filteredBatches.map { b ->
           val perUnit = if (b.unitsProduced > 0.0001) b.totalCost / b.unitsProduced else b.costPerUnit
           HistoryRecordDisplay(
             item = b,
@@ -730,6 +732,7 @@ fun FactoryTab(
               "Cost / Unit" to SarimFormat.formatRs(perUnit, false, hideMoney),
             ),
           )
+        }
         }
         AccordionHistoryList(
           records = records,
