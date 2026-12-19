@@ -241,7 +241,9 @@ class MainActivity : ComponentActivity() {
         askBatteryExemption()
       }
       fun askScreeningRole() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        // Optional: holding this role replaces the phone's own caller-ID / spam app (e.g. Google Phone), so it is not asked by default.
+        val offerScreeningRole = false
+        if (offerScreeningRole && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
           val rm = context.getSystemService(android.app.role.RoleManager::class.java)
           if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_SCREENING) &&
             !rm.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_SCREENING)
@@ -276,8 +278,8 @@ class MainActivity : ComponentActivity() {
       LaunchedEffect(state.isAuthenticated, state.isAdmin, state.showSplash) {
         if (state.isAuthenticated && state.isAdmin && !state.showSplash) {
           val prefs = context.getSharedPreferences("sarim_share", android.content.Context.MODE_PRIVATE)
-          if (!prefs.getBoolean("callSummaryPermissionAsked4", false)) {
-            prefs.edit().putBoolean("callSummaryPermissionAsked4", true).apply()
+          if (!prefs.getBoolean("callSummaryPermissionAsked5", false)) {
+            prefs.edit().putBoolean("callSummaryPermissionAsked5", true).apply()
             if (com.example.util.IncomingCallReceiver.hasPermissions(context)) askOverlayPermission()
             else callPermissions.launch(com.example.util.IncomingCallReceiver.PERMISSIONS)
           }
