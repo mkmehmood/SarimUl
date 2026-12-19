@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -70,8 +69,6 @@ fun LedgerSummaryCard(
   onContactClick: (() -> Unit)? = null,
   onContactLongClick: (() -> Unit)? = null,
   menuItems: (@Composable (close: () -> Unit) -> Unit)? = null,
-  /** Expand the menu inside the card instead of a dropdown popup (needed in the call overlay window, where popups are unreliable). */
-  inlineMenu: Boolean = false,
   extraContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
   val palette = LocalSarimPalette.current
@@ -187,7 +184,7 @@ fun LedgerSummaryCard(
                 onClick = { menuOpen = !menuOpen },
                 testTag = menuTestTag,
               )
-              if (!inlineMenu) DropdownMenu(
+              DropdownMenu(
                 expanded = menuOpen,
                 onDismissRequest = { menuOpen = false },
                 shape = SarimMenuDefaults.ContainerShape,
@@ -196,14 +193,6 @@ fun LedgerSummaryCard(
                 border = BorderStroke(1.dp, ink.copy(alpha = 0.12f)),
               ) { menuItems { menuOpen = false } }
             }
-          }
-        }
-      }
-
-      if (inlineMenu && menuItems != null) {
-        AnimatedVisibility(visible = menuOpen) {
-          Column(modifier = Modifier.fillMaxWidth().padding(start = 66.dp, end = 18.dp, top = 4.dp, bottom = 4.dp)) {
-            menuItems { menuOpen = false }
           }
         }
       }

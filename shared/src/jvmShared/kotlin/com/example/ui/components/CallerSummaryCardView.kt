@@ -31,7 +31,6 @@ fun CallerSummaryCardView(summary: CallerSummary, modifier: Modifier = Modifier,
     photoUri = summary.photoUri,
     menuDescription = "Caller menu",
     menuItems = menuItems,
-    inlineMenu = true,
     modifier = modifier,
   )
 }
