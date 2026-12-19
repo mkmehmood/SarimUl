@@ -44,13 +44,13 @@ class IncomingCallReceiver : BroadcastReceiver() {
       Intent.ACTION_NEW_OUTGOING_CALL -> {
         callActive = true
         val number = intent.getStringExtra(Intent.EXTRA_PHONE_NUMBER)?.takeIf { it.isNotBlank() } ?: return
-        process(app, number, incoming = false)
+        process(app, number)
       }
       TelephonyManager.ACTION_PHONE_STATE_CHANGED -> when (intent.getStringExtra(TelephonyManager.EXTRA_STATE)) {
         TelephonyManager.EXTRA_STATE_RINGING -> {
           callActive = true
           val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)?.takeIf { it.isNotBlank() } ?: return
-          process(app, number, incoming = true)
+          process(app, number)
         }
         // Call connected / dialling. For outgoing calls on devices that skip NEW_OUTGOING_CALL, read the dialled number
         // from the call log a moment later (the entry is written as the call starts).
@@ -66,7 +66,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
                 if (!callActive || CallOverlay.isShowing()) return@launch
                 val number = lastOutgoingNumber(app)
                 if (number != null) {
-                  handleCall(app, number, incoming = false)
+                  handleCall(app, number)
                   return@launch
                 }
                 delay(1_000)
@@ -87,9 +87,9 @@ class IncomingCallReceiver : BroadcastReceiver() {
     }
   }
 
-  private fun process(app: Context, number: String, incoming: Boolean, finishAsync: Boolean = true) {
+  private fun process(app: Context, number: String, finishAsync: Boolean = true) {
     val pending = if (finishAsync) goAsync() else null
-    handleCall(app, number, incoming) { pending?.finish() }
+    handleCall(app, number) { pending?.finish() }
   }
 
   private fun lastOutgoingNumber(app: Context): String? {
@@ -113,7 +113,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
      * Shared entry point for every call source (phone-state broadcast, outgoing-call broadcast, call screening service):
      * de-duplicates, looks the number up and shows the overlay (or the notification fallback).
      */
-    fun handleCall(app: Context, number: String, incoming: Boolean? = null, onDone: () -> Unit = {}) {
+    fun handleCall(app: Context, number: String, onDone: () -> Unit = {}) {
       val now = System.currentTimeMillis()
       val key = PhoneNumbers.canonical(number).ifEmpty { number }
       val duplicate = synchronized(lock) {
@@ -129,17 +129,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
         var handedOff = false
         try {
           val matches = lookup(app, number)
-          if (matches.isEmpty()) {
-            // Not a saved account: warn if an incoming call from this number looks like spam.
-            val verdict = if (incoming == true && lastIdleAt < now && Settings.canDrawOverlays(app) && !CallOverlay.isLocked(app)) SpamCheck.assess(app, number) else null
-            if (verdict != null) {
-              handedOff = true
-              CallOverlay.showSpam(app, number, verdict) { ok -> if (!ok) forgetKey(); onDone() }
-            } else {
-              forgetKey()
-            }
-            return@launch
-          }
+          if (matches.isEmpty()) { forgetKey(); return@launch }
           // The call already ended while we were looking it up: don't leave a card behind.
           if (lastIdleAt >= now) { forgetKey(); return@launch }
           if (Settings.canDrawOverlays(app)) {
