@@ -4,6 +4,7 @@ import com.example.util.AppUpdateLogic
 import com.example.util.OwnerFilePermissions
 import com.example.util.SafeExternalUrls
 import com.example.util.SafeFileNames
+import com.example.util.resolveInsideDir
 import com.example.util.SecretObfuscator
 import com.example.util.SensitiveRedactor
 import java.io.File

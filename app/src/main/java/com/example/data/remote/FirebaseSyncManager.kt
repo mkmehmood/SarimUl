@@ -1752,7 +1752,7 @@ class FirebaseSyncManager private constructor(
               )
             } else {
               val rawMap = runCatching {
-                SarimFirestoreSchema.jsonObjectToMap(JSONObject(req.payloadJson))
+                SarimFirestoreSchema.jsonObjectToMap(com.example.platform.SarimJsonObject(req.payloadJson))
               }.getOrDefault(emptyMap())
                 .toGatewayMergePayload()
               rawMap["id"] = docId
@@ -1984,9 +1984,10 @@ class FirebaseSyncManager private constructor(
           d.displayDetail?.let { payload["displayDetail"] = it }
           d.displayAmount?.let { payload["displayAmount"] = it }
           d.groupId?.let { payload["_groupId"] = it }
-          if (!d.snapshotJson.isNullOrBlank()) {
+          val snapJson = d.snapshotJson
+          if (!snapJson.isNullOrBlank()) {
             runCatching {
-              SarimFirestoreSchema.jsonObjectToMap(JSONObject(d.snapshotJson)).filterValues { it != null }
+              SarimFirestoreSchema.jsonObjectToMap(com.example.platform.SarimJsonObject(snapJson)).filterValues { it != null }
             }.getOrNull()?.let { snapMap ->
               payload["snapshot"] = snapMap
             }
@@ -2032,10 +2033,11 @@ class FirebaseSyncManager private constructor(
         // Non-admins cannot write to admin-only singletons (stores/formulas/daily_ledger/settings/deletions).
         return Result.success(Unit)
       }
-      val dataMap = if (op.action == "delete" || op.payload.isNullOrBlank()) {
+      val opPayload = op.payload
+      val dataMap = if (op.action == "delete" || opPayload.isNullOrBlank()) {
         null
       } else {
-        SarimFirestoreSchema.jsonObjectToMap(JSONObject(op.payload))
+        SarimFirestoreSchema.jsonObjectToMap(com.example.platform.SarimJsonObject(opPayload))
       }
       return submitPendingBatch(
         items = listOf(
@@ -2058,8 +2060,9 @@ class FirebaseSyncManager private constructor(
       val batchOp = when (op.action) {
         "delete" -> GatewayBatchOp.Delete(docPath)
         else -> {
-          val rawMap = if (!op.payload.isNullOrBlank()) {
-            SarimFirestoreSchema.jsonObjectToMap(JSONObject(op.payload)).toGatewayMergePayload()
+          val opPayload = op.payload
+          val rawMap = if (!opPayload.isNullOrBlank()) {
+            SarimFirestoreSchema.jsonObjectToMap(com.example.platform.SarimJsonObject(opPayload)).toGatewayMergePayload()
           } else {
             mutableMapOf()
           }

@@ -13,7 +13,7 @@ import org.junit.Test
  */
 class HistoryPillsRemovedTest {
 
-  private val uiRoot = "shared/src/jvmShared/kotlin/com/example/ui"
+  private val uiRoot = "shared/src/commonMain/kotlin/com/example/ui"
 
   /** Unit tests run with the module dir (app/) as cwd; walk up to the repo root. */
   private fun source(relative: String): String {

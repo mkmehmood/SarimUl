@@ -746,7 +746,7 @@ class SarimCompleteKeyDeletionAuditTest {
     val postDeleteBackup = backupService.createEncryptedBackup("admin@sarim.test", "secret123", "admin_1")
     val postDeletePreview = backupService.openBackup(postDeleteBackup, "admin@sarim.test", "secret123", "admin_1")
     val deletedArr = postDeletePreview.json.optJSONArray("deleted")!!
-    val exportedDeletedIds = (0 until deletedArr.length()).map { deletedArr.getString(it) }.toSet()
+    val exportedDeletedIds = (0 until deletedArr.length()).map { deletedArr.optString(it) }.toSet()
     assertTrue("st_bak_1" in exportedDeletedIds)
     assertTrue("mc_bak_1" in exportedDeletedIds)
     assertTrue("exp_bak_1" in exportedDeletedIds)

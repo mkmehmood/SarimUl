@@ -1303,7 +1303,7 @@ class DesktopFirebaseCloudBackend(
               )
             } else {
               val rawMap = runCatching {
-                SarimFirestoreSchema.jsonObjectToMap(JSONObject(req.payloadJson))
+                SarimFirestoreSchema.jsonObjectToMap(com.example.platform.SarimJsonObject(req.payloadJson))
               }.getOrDefault(emptyMap()).toMutableMap()
               rawMap["id"] = docId
               rawMap["approvedBy"] = deciderName.ifBlank { "Admin" }
@@ -1522,9 +1522,10 @@ class DesktopFirebaseCloudBackend(
           d.displayDetail?.let { payload["displayDetail"] = it }
           d.displayAmount?.let { payload["displayAmount"] = it }
           d.groupId?.let { payload["_groupId"] = it }
-          if (!d.snapshotJson.isNullOrBlank()) {
+          val snapJson = d.snapshotJson
+          if (!snapJson.isNullOrBlank()) {
             runCatching {
-              SarimFirestoreSchema.jsonObjectToMap(JSONObject(d.snapshotJson)).filterValues { it != null }
+              SarimFirestoreSchema.jsonObjectToMap(com.example.platform.SarimJsonObject(snapJson)).filterValues { it != null }
             }.getOrNull()?.let { snapMap -> payload["snapshot"] = snapMap }
           }
           writes += FirestoreValueCodec.buildCommitWrite(
@@ -1567,10 +1568,11 @@ class DesktopFirebaseCloudBackend(
       if (!SarimFirestoreSchema.isGatedCollection(op.collection)) {
         return Result.success(Unit)
       }
-      val dataMap = if (op.action == "delete" || op.payload.isNullOrBlank()) {
+      val opPayload = op.payload
+      val dataMap = if (op.action == "delete" || opPayload.isNullOrBlank()) {
         null
       } else {
-        SarimFirestoreSchema.jsonObjectToMap(JSONObject(op.payload))
+        SarimFirestoreSchema.jsonObjectToMap(com.example.platform.SarimJsonObject(opPayload))
       }
       return submitPendingBatch(
         items = listOf(
@@ -1593,8 +1595,9 @@ class DesktopFirebaseCloudBackend(
       val write = when (op.action) {
         "delete" -> FirestoreValueCodec.buildCommitDelete(fullName)
         else -> {
-          val rawMap = if (!op.payload.isNullOrBlank()) {
-            SarimFirestoreSchema.jsonObjectToMap(JSONObject(op.payload)).toMutableMap()
+          val opPayload = op.payload
+          val rawMap = if (!opPayload.isNullOrBlank()) {
+            SarimFirestoreSchema.jsonObjectToMap(com.example.platform.SarimJsonObject(opPayload)).toMutableMap()
           } else {
             mutableMapOf()
           }

@@ -6,7 +6,7 @@ Naswar dealer ledger app: customers, sales, production, payments, factory/store 
 
 | Module | What it is |
 | --- | --- |
-| `shared` | Kotlin Multiplatform library (targets: `android` and `desktop`). Holds nearly everything: Room schema/DAO, business engines (balances, formulas, stock, metrics), repositories and sync, `SarimViewModel`, theme, components, tabs, screens, navigation routes/host (`SarimNavHost`), shared shell (`AppShell`, `AuthScreen`, `SplashScreen`), notification/action classifiers, and photo caption helpers. JVM-shared code is in `shared/src/jvmShared/kotlin`; the few platform actuals are in `androidMain` / `desktopMain`. |
+| `shared` | Kotlin Multiplatform library (targets: `android`, `desktop`, `iosArm64`, `iosSimulatorArm64`). Holds nearly everything: Room schema/DAO, business engines (balances, formulas, stock, metrics), repositories and sync, `SarimViewModel`, theme, components, tabs, screens, navigation routes/host (`SarimNavHost`), shared shell (`AppShell`, `AuthScreen`, `SplashScreen`), notification/action classifiers, and photo caption helpers. All shared code lives in `shared/src/commonMain/kotlin` (enforced by `:shared:checkCommonMainImports`); thin OS actuals live in `jvmCommonMain`, `androidMain`, `desktopMain`, and `iosMain`. |
 | `app` | Thin Android host: `MainActivity` (intents, runtime permissions, push taps), Firebase/FCM, CameraX overlay, OSM map, PDF/share exporters, WorkManager (`PendingSyncWorker`), and the Android implementations of the shared interfaces/hooks. |
 | `desktopApp` | Compose Desktop host (`com.example.desktop.MainKt`) reusing shared `AuthScreen`, `AppShell`, and `SarimNavHost` with its own `DesktopPlatform`, `DesktopPrefs`, Skiko photo renderer, OSM map card, captioned production photo exporter, and Firestore REST `CloudBackend`. Data lives in `~/.sarim/naswar_dealers.sqlite`. Run with `gradle :desktopApp:run`; package with `gradle :desktopApp:packageDistributionForCurrentOS` (Deb, Msi, Dmg). |
 
@@ -34,8 +34,8 @@ Naswar dealer ledger app: customers, sales, production, payments, factory/store 
 | Dialog dim/blur | `SarimWindowEffects` | `installSarimWindowEffects()` | no-op |
 | Back, unlock, auth, logo, maps, pickers | `SarimPlatformUiHooks` | `AndroidPlatformUiHooks` | `DesktopUiHooks` + `DesktopOsmMapCard` |
 
-**iOS Target Decision:**
-- **Deferred (stay on Android + Desktop `jvmShared` for now).** `shared/src/jvmShared/kotlin` relies on 58 JVM-only imports (`java.util.Locale`, `java.text.SimpleDateFormat`, `java.util.Calendar`, `java.util.Date`, `javax.crypto.*`, `org.json.*`, `java.security.*`, `java.net.*`) plus JVM-bound Room/SQLite drivers, and CI currently builds on `ubuntu-latest` without a macOS/Xcode runner. Enabling an iOS K/N target later requires migrating date/JSON/crypto helpers into `commonMain` (`kotlinx-datetime`, `kotlinx-serialization-json`, multiplatform crypto) and adding a macOS CI runner.
+**iOS Target Status:**
+- **Migrated (`iosArm64` + `iosSimulatorArm64`, framework `SarimShared`).** All shared code lives in `shared/src/commonMain` with zero JVM-only imports, paired with `shared/src/iosMain` actuals (`PlatformClock`, `PlatformLock`, `PlatformCrypto`, `PlatformTime`, `PlatformHttp`/`PlatformFileOps`, `IosDatabase`, `MainViewController`) and the SwiftUI wrapper under `iosApp/`. Compiling/linking the iOS framework and Xcode app requires a macOS runner with Xcode 16+ (configured in `.github/workflows/android-ci.yml`).
 
 ## Android vs Desktop parity (audited against `main`, Dec 2026)
 
@@ -128,10 +128,10 @@ The desktop packaging jobs bundle `app/google-services.json` (restored from the 
 
 **Put new work in `shared` first.** Anything that is not Android-specific belongs in `shared`, not in `app`.
 
-- **Business rules, data, engines, ViewModel, UI** go in `shared/src/jvmShared/kotlin` (or `commonMain` when they avoid JVM-only APIs such as `java.*`). Both apps use that code.
-- **Android-only code** (Firebase, camera, location, PDF/share intents, notifications, workers, `AndroidManifest`) stays in `app` or `shared/src/androidMain`. Desktop-only code goes in `desktopApp` or `shared/src/desktopMain`.
-- **Reach platform features through an interface** (see the seam table) and install the implementation from the host, rather than importing Android classes into shared code.
-- **Do not add Android imports** (`android.*`, `androidx.activity/core/navigation`, `coil`, `com.example.R`) to `shared/commonMain` or `shared/jvmShared`. Shared helpers that `app` calls must be `public`, not `internal`.
+- **Business rules, data, engines, ViewModel, UI** go in `shared/src/commonMain/kotlin` (no `java.*`, `javax.*`, `org.json.*`, `android.*`, or `String.format`). All targets (Android, Desktop, iOS) use that code.
+- **Android-only code** (Firebase, camera, location, PDF/share intents, notifications, workers, `AndroidManifest`) stays in `app` or `shared/src/androidMain`. Desktop-only code goes in `desktopApp` or `shared/src/desktopMain`. iOS-only glue goes in `shared/src/iosMain` or `iosApp/`.
+- **Reach platform features through an interface** (see the seam table) and install the implementation from the host, rather than importing OS classes into shared code.
+- **Do not add JVM/Android imports** (`java.*`, `javax.*`, `org.json.*`, `android.*`, `androidx.activity/core/navigation`, `coil`, `com.example.R`) to `shared/src/commonMain`. Shared helpers that `app` calls must be `public`, not `internal`.
 - **Keep Firestore documents and backup files compatible** with what is already stored: do not rename fields, collections or change sync shapes without a migration.
 - **Verify before pushing.** Run both `gradle :app:testDebugUnitTest` and `gradle :shared:desktopTest :desktopApp:compileKotlin :desktopApp:jar` before pushing changes.
 

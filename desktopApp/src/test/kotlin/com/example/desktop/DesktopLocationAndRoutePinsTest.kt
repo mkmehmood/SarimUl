@@ -202,9 +202,9 @@ class DesktopLocationAndRoutePinsTest {
             customerId = "c_rep_1",
             customerName = "Bannu Dealer",
             repName = "Ali",
-            store = "Factory",
+            storeKey = "Factory",
             quantityKg = 10.0,
-            costPerKg = 500.0,
+            pricePerKg = 500.0,
             totalValue = 5000.0,
             paymentType = "CASH",
             amountReceived = 5000.0,
@@ -249,9 +249,9 @@ class DesktopLocationAndRoutePinsTest {
             customerId = "c_rep_gps",
             customerName = "Kohat Dealer",
             repName = "Ali",
-            store = "Factory",
+            storeKey = "Factory",
             quantityKg = 5.0,
-            costPerKg = 500.0,
+            pricePerKg = 500.0,
             totalValue = 2500.0,
             paymentType = "CASH",
             amountReceived = 2500.0,
@@ -285,9 +285,9 @@ class DesktopLocationAndRoutePinsTest {
         customerId = "c1",
         customerName = "Dealer A",
         repName = "Zain",
-        store = "Factory",
+        storeKey = "Factory",
         quantityKg = 20.0,
-        costPerKg = 400.0,
+        pricePerKg = 400.0,
         totalValue = 8000.0,
         paymentType = "CASH",
         amountReceived = 8000.0,
@@ -305,9 +305,9 @@ class DesktopLocationAndRoutePinsTest {
         customerId = "c2",
         customerName = "Dealer B",
         repName = "Zain",
-        store = "Factory",
+        storeKey = "Factory",
         quantityKg = 0.0,
-        costPerKg = 0.0,
+        pricePerKg = 0.0,
         totalValue = 5000.0,
         paymentType = "COLLECTION",
         amountReceived = 5000.0,
@@ -351,12 +351,8 @@ class DesktopLocationAndRoutePinsTest {
       node.config.getOrNull(SemanticsProperties.Text)?.forEach { result += it.text }
       node.children.forEach(::walk)
     }
-    scene.roots.forEach { root ->
-      val sem = runCatching {
-        val method = root::class.java.methods.firstOrNull { it.name == "getSemanticsOwner" && it.parameterCount == 0 }
-        method?.invoke(root)
-      }.getOrNull() as? androidx.compose.ui.semantics.SemanticsOwner
-      sem?.unmergedRootSemanticsNode?.let(::walk)
+    scene.semanticsOwners.forEach { sem ->
+      sem.unmergedRootSemanticsNode.let(::walk)
     }
     return result
   }

@@ -13,6 +13,7 @@ import com.example.util.OwnerFilePermissions
 import com.example.util.ReportSpec
 import com.example.util.SafeExternalUrls
 import com.example.util.SafeFileNames
+import com.example.util.resolveInsideDir
 import com.example.util.SarimActionClassifier
 import com.example.util.SarimBatchedActionNotification
 import com.example.util.SarimFormat
@@ -371,7 +372,7 @@ class DesktopPlatform(
     val safeUri = SafeExternalUrls.parseSafeExternalUri(url) ?: return@runCatching false
     AppLockGuard.suppressFor()
     if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-      Desktop.getDesktop().browse(safeUri)
+      Desktop.getDesktop().browse(java.net.URI(safeUri.raw))
       true
     } else false
   }.getOrDefault(false)

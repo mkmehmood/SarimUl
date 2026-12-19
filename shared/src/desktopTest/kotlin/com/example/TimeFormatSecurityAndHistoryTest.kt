@@ -310,7 +310,7 @@ class TimeFormatSecurityAndHistoryTest {
 
   @Test
   fun everyHistoryRecordDisplayPassesCreationTime() {
-    val uiDir = repoFile("shared/src/jvmShared/kotlin/com/example/ui")
+    val uiDir = repoFile("shared/src/commonMain/kotlin/com/example/ui")
     val kotlinFiles = uiDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
     val missing = mutableListOf<String>()
     for (file in kotlinFiles) {

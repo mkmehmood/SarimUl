@@ -1,12 +1,12 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 /*
- * Compose Multiplatform shared module (Android + Desktop).
+ * Compose Multiplatform shared module (Android + Desktop JVM + iOS).
  *
- * Code that runs on every JVM target lives in `src/jvmShared/kotlin` and is compiled into both the
- * Android and the Desktop target (it may use JDK APIs such as java.util / java.time / javax.crypto,
- * and org.json, which Android provides and desktop gets from org.json:json).
- * Platform-specific code goes to `src/androidMain/kotlin` and `src/desktopMain/kotlin`.
+ * ALL shared business logic, data layer, engines, PDF layout, and Compose UI live in
+ * `src/commonMain/kotlin` with ZERO `java.*`, `javax.*`, `org.json.*`, `android.*`, or `String.format`.
+ * Thin OS primitives live in `src/jvmCommonMain/kotlin` (Android + Desktop), `src/androidMain`,
+ * `src/desktopMain`, and `src/iosMain`.
  */
 plugins {
   alias(libs.plugins.kotlin.multiplatform)
@@ -23,6 +23,7 @@ kotlin {
       "-Xno-param-assertions",
       "-Xno-call-assertions",
       "-Xno-receiver-assertions",
+      "-Xexpect-actual-classes",
     )
   }
 
@@ -35,9 +36,22 @@ kotlin {
 
   jvm("desktop")
 
-  sourceSets {
-    val jvmSharedDir = "src/jvmShared/kotlin"
+  // iOS targets are enabled when building on macOS or when -Psarim.enableIos=true is passed.
+  val enableIos = providers.gradleProperty("sarim.enableIos").orNull?.toBoolean()
+    ?: System.getProperty("os.name").lowercase().contains("mac")
+  if (enableIos) {
+    listOf(
+      iosArm64(),
+      iosSimulatorArm64(),
+    ).forEach { target ->
+      target.binaries.framework {
+        baseName = "SarimShared"
+        isStatic = true
+      }
+    }
+  }
 
+  sourceSets {
     commonMain.dependencies {
       api(libs.cmp.runtime)
       api(libs.cmp.foundation)
@@ -48,14 +62,21 @@ kotlin {
       api(libs.kotlinx.coroutines.core)
       api(libs.androidx.lifecycle.viewmodel)
     }
+    commonTest.dependencies {
+      implementation(kotlin("test"))
+    }
+
+    val jvmCommonMain by creating {
+      dependsOn(commonMain.get())
+    }
     androidMain {
-      kotlin.srcDir(jvmSharedDir)
+      dependsOn(jvmCommonMain)
       dependencies {
         implementation(libs.kotlinx.coroutines.android)
       }
     }
     val desktopMain by getting {
-      kotlin.srcDir(jvmSharedDir)
+      dependsOn(jvmCommonMain)
       dependencies {
         implementation(libs.androidx.sqlite.bundled)
         implementation(libs.kotlinx.coroutines.swing)
@@ -67,10 +88,55 @@ kotlin {
         implementation(libs.junit)
       }
     }
+
+    if (enableIos) {
+      val iosMain by creating {
+        dependsOn(commonMain.get())
+        dependencies {
+          implementation(libs.androidx.sqlite.bundled)
+        }
+      }
+      val iosArm64Main by getting { dependsOn(iosMain) }
+      val iosSimulatorArm64Main by getting { dependsOn(iosMain) }
+    }
   }
 }
 
 dependencies {
   add("kspAndroid", libs.androidx.room.compiler)
   add("kspDesktop", libs.androidx.room.compiler)
+  val enableIos = providers.gradleProperty("sarim.enableIos").orNull?.toBoolean()
+    ?: System.getProperty("os.name").lowercase().contains("mac")
+  if (enableIos) {
+    add("kspIosArm64", libs.androidx.room.compiler)
+    add("kspIosSimulatorArm64", libs.androidx.room.compiler)
+  }
+}
+
+// Guard: fail immediately if any JVM/Android-only import or String.format slips back into commonMain.
+val checkCommonMainImports by tasks.registering {
+  val srcDir = file("src/commonMain/kotlin")
+  val baseDir = projectDir
+  inputs.dir(srcDir)
+  doLast {
+    val forbidden = Regex("""^\s*import\s+(java\.|javax\.|org\.json\.|android\.)|\bString\.format\s*\(""")
+    val violations = mutableListOf<String>()
+    srcDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { f ->
+      f.readLines().forEachIndexed { idx, line ->
+        val trimmed = line.trimStart()
+        if (!trimmed.startsWith("//") && !trimmed.startsWith("*") && forbidden.containsMatchIn(line)) {
+          violations += "${f.relativeTo(baseDir)}:${idx + 1}: $trimmed"
+        }
+      }
+    }
+    if (violations.isNotEmpty()) {
+      throw GradleException(
+        "Forbidden JVM/Android APIs found in shared/src/commonMain:\n" + violations.joinToString("\n"),
+      )
+    }
+  }
+}
+
+tasks.matching { it.name.startsWith("compile") && it.name.contains("Kotlin") }.configureEach {
+  dependsOn(checkCommonMainImports)
 }

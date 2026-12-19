@@ -12,7 +12,7 @@ import org.junit.Test
  */
 class TabCardTitlesTest {
 
-  private val tabsRoot = "shared/src/jvmShared/kotlin/com/example/ui/tabs"
+  private val tabsRoot = "shared/src/commonMain/kotlin/com/example/ui/tabs"
 
   /** Unit tests run with the module dir (app/) as cwd; walk up to the repo root. */
   private fun source(file: String): String {

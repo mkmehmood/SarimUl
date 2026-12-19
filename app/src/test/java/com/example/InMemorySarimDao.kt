@@ -84,6 +84,7 @@ class InMemorySarimDao : SarimDao {
   override suspend fun getStoreCounts() = counts(stores.values, { it.isDeleted }, { it.syncPending })
   override suspend fun getRawMaterialCounts() = counts(materials.values, { it.isDeleted }, { it.syncPending })
   override suspend fun getPurchaseCounts() = counts(purchases.values, { it.isDeleted }, { it.syncPending })
+  override suspend fun getDistributionCounts() = counts(distributions.values, { it.isDeleted }, { it.syncPending })
   override suspend fun getFormulaCounts() = counts(formulas.values, { it.isDeleted }, { it.syncPending })
   override suspend fun getFactoryBatchCounts() = counts(batches.values, { it.isDeleted }, { it.syncPending })
   override suspend fun getProductionCounts() = counts(production.values, { it.isDeleted }, { it.syncPending })
@@ -114,6 +115,7 @@ class InMemorySarimDao : SarimDao {
   override suspend fun getDeletedFormulasSince(cutoff: Long) = formulas.values.filter { it.isDeleted && (it.deletedAt ?: 0L) >= cutoff }
   override suspend fun getDeletedRawMaterialsSince(cutoff: Long) = materials.values.filter { it.isDeleted && (it.deletedAt ?: 0L) >= cutoff }
   override suspend fun getDeletedPurchasesSince(cutoff: Long) = purchases.values.filter { it.isDeleted && (it.deletedAt ?: 0L) >= cutoff }
+  override suspend fun getDeletedDistributionsSince(cutoff: Long) = distributions.values.filter { it.isDeleted && (it.deletedAt ?: 0L) >= cutoff }
   override suspend fun getDeletedCustomersSince(cutoff: Long) = customers.values.filter { it.isDeleted && (it.deletedAt ?: 0L) >= cutoff }
   override suspend fun getDeletedPaymentEntitiesSince(cutoff: Long) = entities.values.filter { it.isDeleted && (it.deletedAt ?: 0L) >= cutoff }
   override suspend fun getDeletedStockTransfersSince(cutoff: Long) = stockTransfers.values.filter { it.isDeleted && (it.deletedAt ?: 0L) >= cutoff }
@@ -141,8 +143,6 @@ class InMemorySarimDao : SarimDao {
   override suspend fun softDeleteDistribution(id: String, ts: Long) { distributions[id]?.let { distributions[id] = it.copy(isDeleted = true, deletedAt = ts, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
   override suspend fun restoreDistribution(id: String, ts: Long) { distributions[id]?.let { distributions[id] = it.copy(isDeleted = false, deletedAt = null, updatedAt = maxOf(it.updatedAt, ts), syncPending = true) } }
   override suspend fun hardDeleteDistribution(id: String) { distributions.remove(id) }
-  override suspend fun getDeletedDistributionsSince(cutoff: Long) = distributions.values.filter { it.isDeleted && (it.deletedAt ?: 0L) >= cutoff }
-  override suspend fun getDistributionCounts() = counts(distributions.values, { it.isDeleted }, { it.syncPending })
   override fun observePurchases() = flowOf(purchases.values.filter { !it.isDeleted })
   override suspend fun getAllPurchases() = purchases.values.toList()
   override suspend fun upsertPurchase(item: RawMaterialPurchaseEntity) { purchases[item.id] = item }

@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from solar_icon_map import SOLAR, MIRROR, STROKE_SCALE, style
 
 SRC = sys.argv[1] if len(sys.argv) > 1 else 'package/icons.json'
-OUT = os.path.join(os.path.dirname(__file__), '..', 'shared', 'src', 'jvmShared', 'kotlin', 'com', 'example', 'ui', 'components', 'SolarIcons.kt')
+OUT = os.path.join(os.path.dirname(__file__), '..', 'shared', 'src', 'commonMain', 'kotlin', 'com', 'example', 'ui', 'components', 'SolarIcons.kt')
 DATA = json.load(open(SRC)); ICONS = DATA['icons']; ALIAS = DATA.get('aliases', {})
 NS = '{http://www.w3.org/2000/svg}'
 

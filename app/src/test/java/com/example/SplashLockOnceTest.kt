@@ -21,7 +21,7 @@ class SplashLockOnceTest {
     throw AssertionError("Source file not found: $path")
   }
 
-  private val shared = "shared/src/jvmShared/kotlin/com/example"
+  private val shared = "shared/src/commonMain/kotlin/com/example"
 
   @Test fun coldStartSplashIsTheLockScreenWhenTheLockIsOn() {
     val activity = source("app/src/main/java/com/example/MainActivity.kt")

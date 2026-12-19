@@ -13,7 +13,7 @@ import org.junit.Test
  */
 class HistoryLayoutTest {
 
-  private val uiRoot = "shared/src/jvmShared/kotlin/com/example/ui"
+  private val uiRoot = "shared/src/commonMain/kotlin/com/example/ui"
 
   private fun source(relative: String): String {
     var dir: File? = File("").absoluteFile
