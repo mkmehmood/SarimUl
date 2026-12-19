@@ -4,19 +4,20 @@ This directory holds the SwiftUI wrapper for the Compose Multiplatform `:shared`
 
 > **Note:** This repository was migrated on a Linux CI/build host without macOS/Xcode, so `.xcodeproj` generation and iOS framework linking must be run on a macOS runner with Xcode 16+.
 
-## Setup on macOS
+## Build on macOS
 
-1. Open Xcode and create a new **iOS App** project inside `iosApp/` using SwiftUI (keep `iosApp/iOSApp.swift`, `iosApp/ContentView.swift`, and `iosApp/IosBridges.swift`).
-2. Add a Run Script build phase before **Compile Sources** to build the Kotlin framework:
-   ```sh
-   cd "$SRCROOT/.."
-   ./gradlew :shared:embedAndSignAppleFrameworkForXcode -Psarim.enableIos=true
-   ```
-   (On macOS, `iosArm64` and `iosSimulatorArm64` are enabled automatically by `shared/build.gradle.kts`.)
-3. Add Firebase via Swift Package Manager (`https://github.com/firebase/firebase-ios-sdk`: `FirebaseAuth`, `FirebaseFirestore`) and implement the shared `CloudBackend` protocol in Swift.
-4. Keep `GoogleService-Info.plist` **out of git** (add it to `.gitignore` and inject it via CI secrets for release builds).
-5. Wire `IosDatabase.shared.getInstance()` (using `BundledSQLiteDriver`) and pass the constructed `SarimViewModel` into `MainViewControllerKt.MainViewController(viewModel:onLogout:)`.
-   (The Xcode framework module name configured in `shared/build.gradle.kts` is `SarimShared`.)
+The Xcode project is generated from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen); it is not committed.
+
+```sh
+brew install xcodegen
+cd iosApp && xcodegen generate && open Sarim.xcodeproj
+```
+
+A pre-build script runs `./gradlew :shared:embedAndSignAppleFrameworkForXcode -Psarim.enableIos=true`, which builds the `SarimShared` framework and the Compose resources. Needs macOS, Xcode 16+ and JDK 21.
+
+Firebase: set `SARIM_FIREBASE_API_KEY` and `SARIM_FIREBASE_PROJECT_ID` as build settings (CI fills them from the `GOOGLE_SERVICES_JSON` secret), or drop a `GoogleService-Info.plist` into `iosApp/iosApp/` (git-ignored). `ContentView.swift` reads either.
+
+CI: the `ios` job in `android-ci.yml` builds the app for the Simulator on every push/PR, and the `ios-package` job in `release.yml` produces `GullZubair-Sarim-ios-unsigned.ipa` (and a signed `GullZubair-Sarim-ios.ipa` when the signing secrets are set).
 
 ## Deliberately Android-Only Features (Not Ported)
 - Call summary popup (`CallOverlay`, `CallOverlayService`, `CallSummaryActivity`, `CallerScreeningService`, `IncomingCallReceiver`)

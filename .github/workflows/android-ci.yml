@@ -1,4 +1,4 @@
-name: Android PR Check
+name: CI (Android, iOS, Desktop)
 
 on:
   pull_request:
@@ -174,7 +174,7 @@ jobs:
           done
 
   ios:
-    name: Compile iOS Shared Framework (macOS)
+    name: iOS - build app for Simulator (macOS)
     runs-on: macos-latest
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.ref_name == 'main' || github.ref_name == 'master' || contains(github.ref_name, 'kmp-')
 
@@ -199,18 +199,49 @@ jobs:
           set -o pipefail
           gradle :shared:compileKotlinIosSimulatorArm64 :shared:linkDebugFrameworkIosSimulatorArm64 --no-daemon --console=plain 2>&1 | tee ios-build.log
 
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        shell: bash
+        run: |
+          cd iosApp
+          xcodegen generate
+
+      - name: Build iOS app for Simulator (Swift host + Kotlin framework)
+        shell: bash
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project iosApp/Sarim.xcodeproj -scheme Sarim -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/ios \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee -a ios-build.log
+
       - name: Annotate iOS failures
         if: failure()
         shell: bash
         run: |
-          grep -E "^e: |FAILED$|What went wrong|Execution failed|Unresolved|error:" ios-build.log | head -60 | while IFS= read -r line; do
+          grep -E "^e: |FAILED$|What went wrong|Execution failed|Unresolved|error:|BUILD FAILED" ios-build.log | head -60 | while IFS= read -r line; do
             echo "::error::$(echo "$line" | sed 's#file:///home/runner/work/[^/]*/[^/]*/##' | cut -c1-400)"
           done
 
-  windows:
-    name: Package Windows MSI (JVM)
-    runs-on: windows-latest
-    if: github.event_name == 'workflow_dispatch'
+  desktop-os:
+    name: Desktop (${{ matrix.label }}) - compile & package check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            label: Windows
+            tasks: ":desktopApp:compileKotlin :desktopApp:packageMsi"
+          - os: macos-latest
+            label: macOS
+            tasks: ":desktopApp:compileKotlin :desktopApp:packageDmg"
+    runs-on: ${{ matrix.os }}
+    # Same rule as the release: a hosted-runner outage on one OS must not turn the check red.
+    continue-on-error: ${{ matrix.label == 'macOS' }}
 
     steps:
       - name: Checkout repository
@@ -227,16 +258,16 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Package Windows MSI Installer
+      - name: Compile and package (${{ matrix.label }})
         shell: bash
         run: |
           set -o pipefail
-          gradle :desktopApp:packageMsi --no-daemon --console=plain 2>&1 | tee windows-build.log
+          gradle ${{ matrix.tasks }} --no-daemon --console=plain 2>&1 | tee desktop-os-build.log
 
-      - name: Upload Windows MSI Artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: sarim-windows-msi
-          path: desktopApp/build/compose/binaries/main/msi/*.msi
-          retention-days: 7
-
+      - name: Annotate failures
+        if: failure()
+        shell: bash
+        run: |
+          grep -E "^e: |FAILED$|What went wrong|Execution failed|Unresolved|error:" desktop-os-build.log | head -40 | cut -c1-400 | while IFS= read -r line; do
+            echo "::error::${line}"
+          done

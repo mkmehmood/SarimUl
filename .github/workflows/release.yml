@@ -1,4 +1,4 @@
-name: Release Latest Android APK
+name: Release Latest (Android, iOS, Windows, macOS, Linux)
 
 on:
   push:
@@ -11,12 +11,12 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-latest-apk
+  group: release-latest
   cancel-in-progress: true
 
 jobs:
-  release-latest-apk:
-    name: Build & Update Latest APK Release
+  release-android:
+    name: Android (APK) - build, sign & publish 'latest'
     runs-on: ubuntu-latest
 
     steps:
@@ -261,6 +261,7 @@ jobs:
               [ -z "$asset" ] && continue
               case "$asset" in
                 GullZubair-Sarim-release.apk|GullZubair-Sarim-debug.apk|SHA256SUMS.txt) ;;
+                GullZubair-Sarim-ios.ipa|GullZubair-Sarim-ios-unsigned.ipa|SHA256SUMS-ios.txt) ;;
                 Sarim-Desktop-linux.deb|Sarim-Desktop-windows.exe|Sarim-Desktop-windows.msi|Sarim-Desktop-windows-portable.zip|Sarim-Desktop-macos.dmg|SHA256SUMS-desktop.txt) ;;
                 *) gh release delete-asset latest "$asset" --repo "$GITHUB_REPOSITORY" -y || true ;;
               esac
@@ -271,15 +272,24 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: latest
-          name: "Gull & Zubair Naswar Dealers (Latest APK)"
+          name: "Gull & Zubair Naswar Dealers - Latest (Android, iOS, Windows, macOS, Linux)"
           make_latest: "true"
           body: |
-            Latest Android APK build from `${{ github.ref_name }}` (`${{ steps.pkg.outputs.short_sha }}`).
+            Rolling build from `${{ github.ref_name }}` (`${{ steps.pkg.outputs.short_sha }}`). Every platform is built from the same commit by the same workflow run.
 
-            - **Signing**: ${{ steps.pkg.outputs.sign_mode }}
-            - **Certificate SHA-1**: `${{ steps.pkg.outputs.sha1 }}`
-            - Downloading and installing updates cleanly in place using the same stable signing key.
-            - Desktop installers (`Sarim-Desktop-linux.deb`, `Sarim-Desktop-windows.exe` / `.msi` / `-portable.zip`, `Sarim-Desktop-macos.dmg`) are attached by the desktop jobs of the same run when they succeed.
+            | Device | Download | Notes |
+            | --- | --- | --- |
+            | Android phone / tablet | `GullZubair-Sarim-release.apk` | Signed. Installs over the previous build and updates itself in-app. `GullZubair-Sarim-debug.apk` is the debuggable twin. |
+            | iPhone / iPad | `GullZubair-Sarim-ios.ipa` (signed, only if the iOS signing secrets are set) or `GullZubair-Sarim-ios-unsigned.ipa` | The unsigned file must be re-signed or sideloaded (AltStore, Sideloadly, TrollStore). iOS has no in-app updater. |
+            | Windows 10 / 11 | `Sarim-Desktop-windows.exe` (installer), `Sarim-Desktop-windows.msi`, `Sarim-Desktop-windows-portable.zip` | Per-user install, no admin rights needed. Unsigned unless the Windows certificate secrets are set. |
+            | macOS (Apple Silicon) | `Sarim-Desktop-macos.dmg` | Unsigned: right-click, Open the first time. |
+            | Linux | `Sarim-Desktop-linux.deb` | Debian / Ubuntu. |
+
+            Integrity: `SHA256SUMS.txt` (Android), `SHA256SUMS-ios.txt` (iOS), `SHA256SUMS-desktop.txt` (Windows, macOS, Linux).
+
+            - **Android signing**: ${{ steps.pkg.outputs.sign_mode }}
+            - **Android certificate SHA-1**: `${{ steps.pkg.outputs.sha1 }}`
+            - The iOS and desktop files are attached by their own jobs in the same run when they succeed; a failed platform never blocks the others, its file is simply missing until the next run.
           files: |
             release-dist/GullZubair-Sarim-release.apk
             release-dist/GullZubair-Sarim-debug.apk
@@ -443,18 +453,192 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  attach-desktop:
-    name: Attach desktop installers to 'latest' release
-    needs: [release-latest-apk, desktop-packages]
-    # Publish whatever desktop installers were built, as long as the Android release itself succeeded.
-    if: ${{ always() && needs.release-latest-apk.result == 'success' }}
+  ios-package:
+    name: Package iOS (.ipa)
+    runs-on: macos-latest
+    # GitHub sometimes never assigns a macOS runner, and iOS signing is optional; neither may fail the whole release.
+    continue-on-error: true
+    defaults:
+      run:
+        shell: bash
+    # Job-level so the optional signing step's `if:` can test them (secrets cannot be used in `if:` directly).
+    env:
+      IOS_CERT_P12_BASE64: ${{ secrets.IOS_CERT_P12_BASE64 }}
+      IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Read Firebase config for the iOS app
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          # The shared Kotlin cloud backend only needs the Firebase API key and project id (see ContentView.swift).
+          # Both come from the same google-services.json the Android job uses, so no extra secret is needed.
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            if printf '%s' "$GOOGLE_SERVICES_JSON" | sed 's/^[[:space:]]*//' | grep -q '^{'; then
+              printf '%s\n' "$GOOGLE_SERVICES_JSON" > /tmp/gs.json
+            else
+              printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '\r\n ' | base64 --decode > /tmp/gs.json
+            fi
+          elif [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n ' | base64 --decode > /tmp/gs.json
+          elif [ -f app/google-services.json ]; then
+            cp app/google-services.json /tmp/gs.json
+          else
+            echo "::warning::No google-services.json available; the iOS app is built without cloud sync config."
+            exit 0
+          fi
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import json
+          d = json.load(open("/tmp/gs.json"))
+          key = ""
+          for c in d.get("client", []):
+              for k in c.get("api_key", []):
+                  key = key or k.get("current_key", "")
+          print(f"SARIM_FIREBASE_API_KEY={key}")
+          print(f"SARIM_FIREBASE_PROJECT_ID={d.get('project_info', {}).get('project_id', '')}")
+          PY
+          rm -f /tmp/gs.json
+
+      - name: Generate Xcode project
+        run: |
+          cd iosApp
+          xcodegen generate
+
+      - name: Build unsigned iOS app (device, Release)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project iosApp/Sarim.xcodeproj -scheme Sarim -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build/ios \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
+            SARIM_FIREBASE_API_KEY="${SARIM_FIREBASE_API_KEY:-}" \
+            SARIM_FIREBASE_PROJECT_ID="${SARIM_FIREBASE_PROJECT_ID:-}" \
+            build 2>&1 | tee ios-build.log
+
+      - name: Surface build errors as annotations
+        if: failure()
+        run: |
+          grep -E "error:|^e: |What went wrong|BUILD FAILED|Execution failed" ios-build.log | head -30 | cut -c1-400 | while IFS= read -r line; do
+            echo "::error::${line}"
+          done
+
+      - name: Package unsigned .ipa
+        run: |
+          APP=$(find build/ios/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          test -d "$APP" || { echo "::error::No .app produced"; exit 1; }
+          # The Kotlin framework is static, so it must be linked into the executable, not embedded.
+          test -f "$APP/Sarim" || { echo "::error::App executable missing"; exit 1; }
+          mkdir -p ios-dist Payload
+          cp -R "$APP" Payload/
+          zip -qry ios-dist/GullZubair-Sarim-ios-unsigned.ipa Payload
+          rm -rf Payload
+          ls -lh ios-dist
+
+      - name: Sign .ipa (optional)
+        id: sign
+        # Runs only when all three secrets exist. A failure here keeps the unsigned .ipa.
+        if: ${{ env.IOS_CERT_P12_BASE64 != '' && env.IOS_PROVISIONING_PROFILE_BASE64 != '' }}
+        continue-on-error: true
+        env:
+          IOS_CERT_PASSWORD: ${{ secrets.IOS_CERT_PASSWORD }}
+          IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+          IOS_EXPORT_METHOD: ${{ secrets.IOS_EXPORT_METHOD }}
+        run: |
+          set -euo pipefail
+          KC="$RUNNER_TEMP/sarim.keychain-db"; KC_PW="$(uuidgen)"
+          printf '%s' "$IOS_CERT_P12_BASE64" | tr -d '\r\n ' | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          printf '%s' "$IOS_PROVISIONING_PROFILE_BASE64" | tr -d '\r\n ' | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
+          security create-keychain -p "$KC_PW" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KC_PW" "$KC"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P "$IOS_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PW" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" login.keychain-db
+          security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c "Print :UUID" "$RUNNER_TEMP/profile.plist")
+          PROFILE_NAME=$(/usr/libexec/PlistBuddy -c "Print :Name" "$RUNNER_TEMP/profile.plist")
+          TEAM_ID="${IOS_TEAM_ID:-$(/usr/libexec/PlistBuddy -c "Print :TeamIdentifier:0" "$RUNNER_TEMP/profile.plist")}"
+          IDENTITY=$(security find-identity -v -p codesigning "$KC" | head -n 1 | sed -E 's/.*"(.*)".*/\1/')
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          cp "$RUNNER_TEMP/profile.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>${IOS_EXPORT_METHOD:-ad-hoc}</string>
+            <key>teamID</key><string>${TEAM_ID}</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>${IDENTITY}</string>
+            <key>provisioningProfiles</key><dict><key>com.gullzubair.sarim</key><string>${PROFILE_NAME}</string></dict>
+          </dict></plist>
+          EOF
+          xcodebuild \
+            -project iosApp/Sarim.xcodeproj -scheme Sarim -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath build/ios/Sarim.xcarchive \
+            CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_IDENTITY="$IDENTITY" \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
+            CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
+            SARIM_FIREBASE_API_KEY="${SARIM_FIREBASE_API_KEY:-}" \
+            SARIM_FIREBASE_PROJECT_ID="${SARIM_FIREBASE_PROJECT_ID:-}" \
+            archive
+          xcodebuild -exportArchive -archivePath build/ios/Sarim.xcarchive \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath build/ios/export
+          IPA=$(find build/ios/export -name "*.ipa" | head -n 1)
+          test -f "$IPA"
+          cp "$IPA" ios-dist/GullZubair-Sarim-ios.ipa
+          security delete-keychain "$KC" || true
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/profile.mobileprovision"
+          ls -lh ios-dist
+
+      - name: Upload iOS artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-ipa
+          path: ios-dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  attach-platforms:
+    name: Attach iOS & desktop files to 'latest' release
+    needs: [release-android, desktop-packages, ios-package]
+    # Publish whatever was built, as long as the Android release itself succeeded.
+    if: ${{ always() && needs.release-android.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download desktop installers
         uses: actions/download-artifact@v8
         with:
           pattern: desktop-*
-          path: desktop-dist
+          path: dist
+          merge-multiple: true
+        continue-on-error: true
+
+      - name: Download iOS .ipa
+        uses: actions/download-artifact@v8
+        with:
+          pattern: ios-*
+          path: dist
           merge-multiple: true
         continue-on-error: true
 
@@ -462,10 +646,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if ! ls desktop-dist/Sarim-Desktop-* >/dev/null 2>&1; then
-            echo "::warning::No desktop installers were built; leaving the release with the APKs only."
+          if ! ls dist/Sarim-Desktop-* dist/GullZubair-Sarim-ios* >/dev/null 2>&1; then
+            echo "::warning::No iOS or desktop files were built; leaving the release with the APKs only."
             exit 0
           fi
-          (cd desktop-dist && sha256sum Sarim-Desktop-* > SHA256SUMS-desktop.txt)
-          ls -lh desktop-dist
-          gh release upload latest desktop-dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          (cd dist
+            if ls Sarim-Desktop-* >/dev/null 2>&1; then sha256sum Sarim-Desktop-* > SHA256SUMS-desktop.txt; fi
+            if ls GullZubair-Sarim-ios* >/dev/null 2>&1; then sha256sum GullZubair-Sarim-ios*.ipa > SHA256SUMS-ios.txt; fi
+          )
+          ls -lh dist
+          gh release upload latest dist/* --clobber --repo "$GITHUB_REPOSITORY"

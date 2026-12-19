@@ -35,7 +35,7 @@ Naswar dealer ledger app: customers, sales, production, payments, factory/store 
 | Back, unlock, auth, logo, maps, pickers | `SarimPlatformUiHooks` | `AndroidPlatformUiHooks` | `DesktopUiHooks` + `DesktopOsmMapCard` |
 
 **iOS Target Status:**
-- **Migrated (`iosArm64` + `iosSimulatorArm64`, framework `SarimShared`).** All shared code lives in `shared/src/commonMain` with zero JVM-only imports, paired with `shared/src/iosMain` actuals (`PlatformClock`, `PlatformLock`, `PlatformCrypto`, `PlatformTime`, `PlatformHttp`/`PlatformFileOps`, `IosDatabase`, `MainViewController`) and the SwiftUI wrapper under `iosApp/`. Compiling/linking the iOS framework and Xcode app requires a macOS runner with Xcode 16+ (configured in `.github/workflows/android-ci.yml`).
+- **Migrated (`iosArm64` + `iosSimulatorArm64`, framework `SarimShared`).** All shared code lives in `shared/src/commonMain` with zero JVM-only imports, paired with `shared/src/iosMain` actuals (`PlatformClock`, `PlatformLock`, `PlatformCrypto`, `PlatformTime`, `PlatformHttp`/`PlatformFileOps`, `IosDatabase`, `MainViewController`) and the SwiftUI wrapper under `iosApp/`. Compiling/linking the iOS framework and Xcode app requires a macOS runner with Xcode 16+ (configured in `.github/workflows/android-ci.yml` and `release.yml`).
 
 ## Android vs Desktop parity (audited against `main`, Dec 2026)
 
@@ -116,11 +116,25 @@ stale customer balances run the existing balance rebuild, collection-link proble
 
 | Workflow | When | What |
 | --- | --- | --- |
-| `Android PR Check` (`verify` job) | pull requests and feature branches | compile, debug APK and Android unit tests |
-| `Android PR Check` (`desktop` job) | pull requests and feature branches | `:shared:desktopTest`, `:desktopApp:compileKotlin`, and `:desktopApp:jar` |
-| `Release Latest Android APK` (`release-latest-apk` job) | push to `main` | tests, signed release + debug APK, updates the `latest` release |
-| `Release Latest Android APK` (`desktop-packages` jobs) | push to `main` | packages the desktop app on Linux (`.deb`), Windows (`.exe` installer, `.msi`, and a portable `.zip` containing `Sarim.exe`) and macOS (`.dmg`). `:shared:desktopTest` and a launch smoke test of the packaged app (30 s under Xvfb, fails on missing classes/libraries) run on the Linux leg |
-| `Release Latest Android APK` (`attach-desktop` job) | after the two above | uploads `Sarim-Desktop-linux.deb`, `Sarim-Desktop-windows.exe`, `Sarim-Desktop-windows.msi`, `Sarim-Desktop-windows-portable.zip`, `Sarim-Desktop-macos.dmg` and `SHA256SUMS-desktop.txt` to the same `latest` release. A failed desktop leg never blocks the APK release; that installer is just missing until the next run |
+| `CI (Android, iOS, Desktop)` (`verify`) | pull requests, `main`, `kmp-*` branches | compile, debug APK and Android unit tests |
+| `CI (Android, iOS, Desktop)` (`desktop`) | same | `:shared:desktopTest`, `:desktopApp:compileKotlin`, `:desktopApp:jar` (Linux) |
+| `CI (Android, iOS, Desktop)` (`desktop-os`) | same | compiles and packages the desktop app on Windows (`.msi`) and macOS (`.dmg`); a macOS runner outage does not fail the check |
+| `CI (Android, iOS, Desktop)` (`ios`) | same | compiles the Kotlin/Native framework, generates the Xcode project with XcodeGen and builds the full iOS app for the Simulator |
+| `Release Latest (Android, iOS, Windows, macOS, Linux)` | push to `main` | one run builds every platform from the same commit and publishes the rolling `latest` release (jobs below) |
+
+### The `latest` release: one file per device
+
+| Device | File in the `latest` release | Built by job |
+| --- | --- | --- |
+| Android phone / tablet | `GullZubair-Sarim-release.apk` (+ `GullZubair-Sarim-debug.apk`, `SHA256SUMS.txt`) | `release-android` |
+| iPhone / iPad | `GullZubair-Sarim-ios-unsigned.ipa`, and `GullZubair-Sarim-ios.ipa` when iOS signing secrets exist (+ `SHA256SUMS-ios.txt`) | `ios-package` |
+| Windows | `Sarim-Desktop-windows.exe`, `Sarim-Desktop-windows.msi`, `Sarim-Desktop-windows-portable.zip` | `desktop-packages` (windows) |
+| macOS (Apple Silicon) | `Sarim-Desktop-macos.dmg` | `desktop-packages` (macos) |
+| Linux | `Sarim-Desktop-linux.deb` (+ `SHA256SUMS-desktop.txt` for all desktop files) | `desktop-packages` (linux) |
+
+`attach-platforms` uploads the iOS and desktop files to the same release after the Android job. A failed platform never blocks the others; its file is just missing until the next run. **Do not rename these files:** the in-app updaters (`AndroidUpdatePlatform`, `DesktopUpdatePlatform`) look for these exact names, and the stale-asset cleanup in `release.yml` deletes anything not on its allowlist. Mobile files use the `GullZubair-Sarim-*` family and desktop files the `Sarim-Desktop-*` family.
+
+**iOS builds** use `iosApp/project.yml` (XcodeGen) so no `.xcodeproj` is committed. The Firebase API key and project id are read from the same `GOOGLE_SERVICES_JSON` secret as Android. The unsigned `.ipa` has to be re-signed or sideloaded (AltStore, Sideloadly). To get an installable signed `.ipa` add the secrets `IOS_CERT_P12_BASE64`, `IOS_CERT_PASSWORD`, `IOS_PROVISIONING_PROFILE_BASE64` and optionally `IOS_TEAM_ID` and `IOS_EXPORT_METHOD` (`ad-hoc` by default, or `development`, `enterprise`, `app-store`). iOS has no in-app updater.
 
 The desktop packaging jobs bundle `app/google-services.json` (restored from the same secrets) so the desktop cloud backend works; they warn and build without it if no secret is set. Windows installers are signed only if the optional secrets `WINDOWS_CERT_PFX_BASE64` and `WINDOWS_CERT_PASSWORD` are set; otherwise they are unsigned and SmartScreen warns (More info, Run anyway). The macOS `.dmg` is unsigned (needs an Apple Developer ID to fix): right-click, Open the first time. Windows installers are per-user and keep a fixed `upgradeUuid` in `desktopApp/build.gradle.kts` so updates replace the old install; do not change it. Runtimes are large because `includeAllModules = true` is set; trim it with `gradle :desktopApp:suggestRuntimeModules` once the smoke test is trusted. The Android workflows restore `google-services.json` and the upload keystore from repository secrets and **fail early if the Firebase client package does not match `applicationId`**. The secret is for `com.gullzubair.sarim`, so do not change `applicationId` in `app/build.gradle.kts` unless you also update the `GOOGLE_SERVICES_JSON` secret (changing it to `com.sarim.dealersapp` broke every `main` build until it was reverted). Gradle compiler and test errors are surfaced as run annotations.
 

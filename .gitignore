@@ -16,3 +16,8 @@
 local.properties
 .env
 debug.keystore
+
+# iOS: the Xcode project is generated from iosApp/project.yml (XcodeGen)
+iosApp/Sarim.xcodeproj/
+iosApp/Info.plist
+iosApp/GoogleService-Info.plist
