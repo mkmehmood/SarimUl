@@ -42,20 +42,17 @@ class IncomingCallReceiver : BroadcastReceiver() {
     val app = context.applicationContext
     when (intent.action) {
       Intent.ACTION_NEW_OUTGOING_CALL -> {
-        CallOverlay.onOutgoing()
         val number = intent.getStringExtra(Intent.EXTRA_PHONE_NUMBER)?.takeIf { it.isNotBlank() } ?: return
         process(app, number)
       }
       TelephonyManager.ACTION_PHONE_STATE_CHANGED -> when (intent.getStringExtra(TelephonyManager.EXTRA_STATE)) {
         TelephonyManager.EXTRA_STATE_RINGING -> {
-          CallOverlay.onRinging()
           val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)?.takeIf { it.isNotBlank() } ?: return
           process(app, number)
         }
         // Call connected / dialling. For outgoing calls on devices that skip NEW_OUTGOING_CALL, read the dialled number
         // from the call log a moment later (the entry is written as the call starts).
         TelephonyManager.EXTRA_STATE_OFFHOOK -> {
-          CallOverlay.onOffHook()
           val pending = goAsync()
           CoroutineScope(Dispatchers.IO).launch {
             try {
@@ -67,7 +64,6 @@ class IncomingCallReceiver : BroadcastReceiver() {
           }
         }
         TelephonyManager.EXTRA_STATE_IDLE -> {
-          CallOverlay.onIdle()
           CallOverlay.dismiss(app)
           NotificationManagerCompat.from(app).cancel(CHANNEL_ID, NOTIFICATION_ID)
           synchronized(lock) { lastNumber = null }
