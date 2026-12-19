@@ -1853,7 +1853,22 @@ object SarimLinkEngine {
         return "This return belongs to ${owner.repName}'s Calculator settlement (${owner.dateStr}). Delete that Calculator settlement first."
       }
     }
-    if (!entry.isReturn || !entry.returnLogId.isNullOrBlank()) {
+    if (!entry.isReturn) {
+      // Stock is checked per store per day, exactly like the Sales tab: only that day's production, returns and
+      // transfers in can cover that day's sales and transfers out.
+      val day = entry.dateStr.ifBlank { SarimFormat.dateInput(entry.dateEpoch) }
+      val snap = SarimStockCheck.snapshot(
+        storeKey = entry.storeKey,
+        dateStr = day,
+        production = production.filter { it.id != entry.id },
+        sales = sales,
+        settlements = settlements,
+        transfers = stockTransfers,
+      )
+      if (snap.availableKg < -0.001) {
+        return storeDayShortMessage("Cannot delete this production entry:", entry.storeName.ifBlank { entry.storeKey }, day, snap)
+      }
+    } else if (!entry.returnLogId.isNullOrBlank()) {
       val projected = projectedStoreStockAfterProductionDelete(
         storeKey = entry.storeKey,
         excludingProdId = entry.id,
@@ -1868,6 +1883,13 @@ object SarimLinkEngine {
     }
     return null
   }
+
+  /** Plain-language "why" for a store-day that would end below zero (shared by every per-day stock guard). */
+  fun storeDayShortMessage(prefix: String, storeName: String, day: String, snap: DayStockSnapshot): String =
+    "$prefix ${storeName.uppercase()} would be short by ${SarimFormat.formatKg(-snap.availableKg)} on $day. " +
+      "That day it has ${SarimFormat.formatKg(snap.totalInKg)} in (production, returns, transfers in) but already " +
+      "sold ${SarimFormat.formatKg(snap.soldKg)} and sent out ${SarimFormat.formatKg(snap.transferOutKg)}. " +
+      "Stock is checked per store per day, so reduce, move or delete those sales/transfers first (or change their supply date)."
 
   fun getEntityDeleteBlockReason(
     entity: PaymentEntityRecord,
@@ -1929,20 +1951,19 @@ object SarimLinkEngine {
     stockTransfers: List<StockTransferEntity>,
     settlements: List<CalculatorSettlementEntity>,
   ): String? {
-    val cleanTo = transfer.toStoreKey.trim()
-    val produced = production.filter { !it.isDeleted && !it.isReturn && it.storeKey.equals(cleanTo, true) }.sumOf { it.netWeightKg }
-    val tIn = stockTransfers.filter { !it.isDeleted && it.id != transfer.id && it.toStoreKey.equals(cleanTo, true) }.sumOf { it.quantityKg }
-    val tOut = stockTransfers.filter { !it.isDeleted && it.fromStoreKey.equals(cleanTo, true) }.sumOf { it.quantityKg }
-    val returned = settlements.filter {
-      !it.isDeleted && !it.returnType.equals("TRANSFER", true) && it.returnStoreKey.equals(cleanTo, true)
-    }.sumOf { it.returnedKg }
-    val sold = sales.filter {
-      !it.isDeleted && !it.isRepSale && !it.isRepReturn && !it.isRepTransfer &&
-        it.mode == "SALE" && it.storeKey.equals(cleanTo, true)
-    }.sumOf { it.quantityKg }
-    val projected = round2(produced + tIn + returned - sold - tOut)
-    if (projected < -0.001) {
-      return "Cannot delete transfer: destination store ${transfer.toStoreName} has already sold or transferred ${SarimFormat.formatKg(abs(projected))} of this stock."
+    // Per store per day (like the Sales tab): the destination's stock on the transfer day must still cover that
+    // day's sales and transfers out once this transfer's quantity is taken away.
+    val day = transfer.dateStr.ifBlank { SarimFormat.dateInput(transfer.dateEpoch) }
+    val snap = SarimStockCheck.snapshot(
+      storeKey = transfer.toStoreKey.trim(),
+      dateStr = day,
+      production = production,
+      sales = sales,
+      settlements = settlements,
+      transfers = stockTransfers.filter { it.id != transfer.id },
+    )
+    if (snap.availableKg < -0.001) {
+      return storeDayShortMessage("Cannot delete this transfer:", transfer.toStoreName, day, snap)
     }
     return null
   }

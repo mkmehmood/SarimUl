@@ -668,8 +668,7 @@ class SarimRepository(
     val shortBy = -(snap.availableKg + addedNetKg)
     if (shortBy > 1e-6) {
       throw IllegalStateException(
-        "Cannot change this entry: ${SarimFormat.formatKg(shortBy)} of ${storeKey.uppercase()} stock on $day was already sold or transferred. " +
-          "Reduce or delete those records first.",
+        SarimLinkEngine.storeDayShortMessage("Cannot change this entry:", storeKey, day, snap.copy(producedKg = snap.producedKg + addedNetKg)),
       )
     }
   }
@@ -5383,27 +5382,18 @@ class SarimRepository(
     val toLive = liveStores.firstOrNull { it.storeKey == to.storeKey }
       ?: throw IllegalStateException("Selected store not found.")
     val transferDay = SarimFormat.dateInput(dateEpoch)
-    fun dayOf(dateStr: String, ep: Long): String = dateStr.ifBlank { SarimFormat.dateInput(ep) }
     val allProds = dao.getAllProductionEntries()
     val allSettlements = dao.getAllSettlements()
     val allTransfers = dao.getAllStockTransfers()
     val allSales = dao.getAllSales()
-    fun cumulativeAvailable(maxDay: String?): Double {
-      val prod = allProds.filter { !it.isDeleted && !it.isReturn && it.storeKey == fromLive.storeKey && (maxDay == null || dayOf(it.dateStr, it.dateEpoch) <= maxDay) }.sumOf { it.netWeightKg }
-      val ret = allSettlements.filter { !it.isDeleted && !it.returnType.equals("TRANSFER", true) && it.returnStoreKey == fromLive.storeKey && (maxDay == null || dayOf(it.dateStr, it.dateEpoch) <= maxDay) }.sumOf { it.returnedKg }
-      val tIn = allTransfers.filter { !it.isDeleted && it.toStoreKey == fromLive.storeKey && (maxDay == null || dayOf(it.dateStr, it.dateEpoch) <= maxDay) }.sumOf { it.quantityKg }
-      val tOut = allTransfers.filter { !it.isDeleted && it.fromStoreKey == fromLive.storeKey && (maxDay == null || dayOf(it.dateStr, it.dateEpoch) <= maxDay) }.sumOf { it.quantityKg }
-      val sold = allSales.filter {
-        !it.isDeleted && !it.isRepSale && !it.isRepReturn && !it.isRepTransfer &&
-          it.mode == "SALE" && it.storeKey == fromLive.storeKey && (maxDay == null || it.supplyDate.ifBlank { dayOf(it.dateStr, it.dateEpoch) } <= maxDay)
-      }.sumOf { it.quantityKg }
-      return Math.round((prod + ret + tIn - tOut - sold) * 1e6) / 1e6
-    }
-    val availableUpTo = minOf(cumulativeAvailable(transferDay), cumulativeAvailable(null))
+    // Same rule as the Sales tab: per store, per day. Only what the source store made, got back or received on the
+    // transfer day (minus that day's sales and transfers out) can be moved.
+    val daySnap = SarimStockCheck.snapshot(fromLive.storeKey, transferDay, allProds, allSales, allSettlements, allTransfers)
+    val availableUpTo = daySnap.availableKg
     if (qtyKg - availableUpTo > 1e-6) {
       throw IllegalStateException(
-        "Insufficient stock at ${fromLive.name}. Available: ${SarimFormat.formatKg(availableUpTo.coerceAtLeast(0.0))}, " +
-          "Requested: ${SarimFormat.formatKg(qtyKg)}.",
+        "Insufficient stock at ${fromLive.name} on $transferDay. Available that day: ${SarimFormat.formatKg(availableUpTo.coerceAtLeast(0.0))} " +
+          "(production, returns and transfers in, minus sales and transfers out that day), Requested: ${SarimFormat.formatKg(qtyKg)}.",
       )
     }
     val transfer = StockTransferEntity(

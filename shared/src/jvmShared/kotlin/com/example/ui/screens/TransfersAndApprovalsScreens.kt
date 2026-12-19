@@ -58,7 +58,19 @@ fun StockTransferScreen(
 
   val fromStore = stores.firstOrNull { it.storeKey == fromStoreKey }
   val toStore = stores.firstOrNull { it.storeKey == toStoreKey }
-  val availableAtSource = fromStore?.let { state.snapshot?.storeMetrics?.get(it.storeKey)?.remainingKg ?: 0.0 } ?: 0.0
+  // Same rule as the Sales tab: stock is per store per day, so only what the source store made, got back or received
+  // on the chosen date (minus that day's sales and transfers out) can be moved.
+  val daySnap = fromStore?.let {
+    com.example.data.repository.SarimStockCheck.snapshot(
+      storeKey = it.storeKey,
+      dateStr = SarimFormat.dateInput(dateEpoch),
+      production = state.productionEntries,
+      sales = state.sales,
+      settlements = state.settlements,
+      transfers = state.stockTransfers,
+    )
+  }
+  val availableAtSource = daySnap?.availableKg ?: 0.0
 
   Column(
     modifier = Modifier
@@ -121,7 +133,8 @@ fun StockTransferScreen(
 
       Text(
         text = if (fromStore != null) {
-          "Available at ${fromStore.name}: ${SarimFormat.formatKg(availableAtSource)}"
+          "Available at ${fromStore.name} on ${SarimFormat.formatDate(dateEpoch)}: ${SarimFormat.formatKg(availableAtSource.coerceAtLeast(0.0))}" +
+            (daySnap?.takeIf { it.totalInKg <= 0.0 }?.let { "\nNo production, returns or transfers in on this day. Pick the day the stock was made." }.orEmpty())
         } else {
           "Select a source store to view available stock."
         },
@@ -157,7 +170,7 @@ fun StockTransferScreen(
             viewModel.showDialog(
               AppDialogRequest(
                 title = "Insufficient Stock",
-                body = "${fromStore.name} only has ${SarimFormat.formatKg(availableAtSource)} available.",
+                body = "${fromStore.name} only has ${SarimFormat.formatKg(availableAtSource.coerceAtLeast(0.0))} available on ${SarimFormat.formatDate(dateEpoch)}. Stock is checked per store per day, like sales.",
                 tone = DialogTone.ERROR,
                 cancelLabel = null,
               )

@@ -158,8 +158,12 @@ class SarimFullCycleMathFixesTest {
     // Production is now 50kg using 2 units (cost 2,000 -> 40/kg), so 20 kg sale totalCost = 800
     assertEquals(800.0, repricedSale.totalCost, 0.5)
 
-    // Bug #8: Transfer 20 kg from S1 (50 made - 20 sold = 30 remaining from Day 0) ON DAY 1 succeeds!
-    repo.saveStockTransfer(s1, s2, d1, 20.0, "Carry-forward transfer")
+    // Transfers follow the Sales tab rule: per store per day. S1 made 50 and sold 20 on Day 0, so Day 1 has nothing to move...
+    val onDay1 = runCatching { repo.saveStockTransfer(s1, s2, d1, 20.0, "Next-day transfer") }.exceptionOrNull()
+    assertTrue(onDay1 is IllegalStateException && onDay1.message!!.contains("Insufficient stock"))
+    assertEquals(0, dao.getAllStockTransfers().count { !it.isDeleted })
+    // ...while the 30 kg still free on Day 0 can be transferred on Day 0.
+    repo.saveStockTransfer(s1, s2, d0, 20.0, "Same-day transfer")
     assertEquals(1, dao.getAllStockTransfers().count { !it.isDeleted })
   }
 
