@@ -635,7 +635,7 @@ fun AddRawMaterialScreen(
                     "Material" to mat.name,
                     "Quantity" to "${SarimFormat.formatQty(unitsBought, 2)} $unitName (${SarimFormat.formatKg(stockKgAdd)})",
                     "Price / Unit" to viewModel.redactMoney(SarimFormat.formatRs(costPerUnit)),
-                    "Total" to viewModel.redactMoney(SarimFormat.formatRs(totalAmt)),
+                    "Total sale" to viewModel.redactMoney(SarimFormat.formatRs(totalAmt)),
                     "Buyer" to when (supplierMode) {
                       "EXISTING" -> selectedExistingSupplier?.name.orEmpty()
                       "NEW" -> newSupplierName.trim()
@@ -927,14 +927,21 @@ fun AddRawMaterialScreen(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           SarimStatTile("Collected", SarimFormat.formatKg(matchedMaterial?.collectedKg ?: 0.0), modifier = Modifier.weight(1f), accentColor = palette.cyan)
           SarimStatTile("In stock", SarimFormat.formatKg(matchedMaterial?.stockKg ?: 0.0), modifier = Modifier.weight(1f), accentColor = palette.green)
-          SarimStatTile("Pending suppliers", SarimFormat.formatRs(matchedMaterial?.pendingSupplierAmount ?: 0.0, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f), accentColor = palette.amber)
+          if (isDist) {
+            val distributedKg = distributions
+              .filter { !it.isDeleted && (matchedMaterial == null || it.materialId == matchedMaterial.id) }
+              .sumOf { it.totalKg }
+            SarimStatTile("Distributed", SarimFormat.formatKg(distributedKg), modifier = Modifier.weight(1f), accentColor = palette.amber)
+          } else {
+            SarimStatTile("Pending suppliers", SarimFormat.formatRs(matchedMaterial?.pendingSupplierAmount ?: 0.0, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f), accentColor = palette.amber)
+          }
         }
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
         SarimSectionHeader(
-          title = if (isDist) "Distribute stock" else "New purchase",
-          icon = SolarIcons.ShoppingCart,
+          title = if (isDist) "Distribute stock (sale)" else "New purchase",
+          icon = if (isDist) SolarIcons.Payments else SolarIcons.ShoppingCart,
           accent = palette.cyan,
           uppercase = true,
         )
@@ -983,14 +990,14 @@ fun AddRawMaterialScreen(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           SarimStatTile(if (isDist) "Stock out (kg)" else "Stock (kg)", SarimFormat.formatKg(stockKgAdd), modifier = Modifier.weight(1f))
           SarimStatTile(if (isDist) "Price per kg" else "Cost per kg", SarimFormat.formatRs(costPerKg, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f))
-          SarimStatTile("Total amount", SarimFormat.formatRs(totalAmt, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f), accentColor = palette.green)
+          SarimStatTile(if (isDist) "Total sale" else "Total cost", SarimFormat.formatRs(totalAmt, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f), accentColor = palette.green)
         }
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
         SarimSectionHeader(
-          title = if (isDist) "Buyer (receivable)" else "Supplier",
-          icon = SolarIcons.LocalShipping,
+          title = if (isDist) "Buyer (receivable)" else "Supplier (payable)",
+          icon = if (isDist) SolarIcons.Storefront else SolarIcons.LocalShipping,
           accent = palette.amber,
           uppercase = true,
         )
