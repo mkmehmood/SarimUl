@@ -1,5 +1,6 @@
 package com.example.desktop
 
+import com.example.security.SarimLockSecretCodec
 import java.io.File
 import java.security.MessageDigest
 import java.util.Base64
@@ -26,7 +27,7 @@ class DesktopSecurityHardeningTest {
       val stored = Properties().apply {
         File(tempHome, "prefs.properties").inputStream().use { load(it) }
       }
-      assertEquals(DesktopPrefs.LOCK_ALGO_PBKDF2_V2, stored.getProperty("lockSecretAlgo"))
+      assertEquals(SarimLockSecretCodec.ALGO_PBKDF2_SHA512_V3, stored.getProperty("lockSecretAlgo"))
       assertFalse(stored.getProperty("lockSecretHash").contains("MyStrongPass"))
     } finally {
       tempHome.deleteRecursively()
@@ -59,7 +60,7 @@ class DesktopSecurityHardeningTest {
       assertTrue(prefs.verifyLockSecret(uid, secret))
 
       val upgraded = Properties().apply { propsFile.inputStream().use { load(it) } }
-      assertEquals(DesktopPrefs.LOCK_ALGO_PBKDF2_V2, upgraded.getProperty("lockSecretAlgo"))
+      assertEquals(SarimLockSecretCodec.ALGO_PBKDF2_SHA512_V3, upgraded.getProperty("lockSecretAlgo"))
     } finally {
       tempHome.deleteRecursively()
     }

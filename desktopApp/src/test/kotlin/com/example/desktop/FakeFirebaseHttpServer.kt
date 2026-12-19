@@ -90,14 +90,14 @@ internal class FakeFirebaseHttpServer(
     val fields = JSONObject()
     data.forEach { (k, v) ->
       if (v != null) {
-        fields.put(k, FirestoreValueCodec.encodeValue(v))
+        fields.put(k, JSONObject(com.example.data.remote.SarimFirestoreValueCodec.encodeValue(v).toString()))
       }
     }
     docs[path] = fields
   }
 
   fun readDoc(path: String): Map<String, Any?>? =
-    docs[path]?.let { FirestoreValueCodec.decodeFields(it) }
+    docs[path]?.let { com.example.data.remote.SarimFirestoreValueCodec.decodeFields(com.example.platform.SarimJsonObject(it.toString())) }
 
   fun deleteDoc(path: String) {
     docs.remove(path)
@@ -107,7 +107,9 @@ internal class FakeFirebaseHttpServer(
     val prefix = "$collectionPath/"
     return docs.entries
       .filter { (p, _) -> p.startsWith(prefix) && !p.removePrefix(prefix).contains('/') }
-      .associate { (p, fields) -> p.removePrefix(prefix) to FirestoreValueCodec.decodeFields(fields) }
+      .associate { (p, fields) ->
+        p.removePrefix(prefix) to com.example.data.remote.SarimFirestoreValueCodec.decodeFields(com.example.platform.SarimJsonObject(fields.toString()))
+      }
   }
 
   fun resetAll() {
@@ -432,7 +434,9 @@ internal class FakeFirebaseHttpServer(
         val matches = if (fieldPath.isNullOrBlank() || equalVal == null) {
           true
         } else {
-          val decoded = FirestoreValueCodec.decodeFields(fields)
+          val decoded = com.example.data.remote.SarimFirestoreValueCodec.decodeFields(
+            com.example.platform.SarimJsonObject(fields.toString()),
+          )
           var cur: Any? = decoded
           for (seg in fieldPath.split(".")) {
             cur = (cur as? Map<*, *>)?.get(seg)

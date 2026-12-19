@@ -7,17 +7,15 @@ import com.example.data.model.AppThemeMode
 import com.example.data.model.HapticIntensity
 import com.example.data.model.OverviewPanel
 import com.example.data.model.SoundIntensity
+import com.example.security.SarimLockSecretCodec
 import com.example.util.OwnerFilePermissions
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
-import java.security.MessageDigest
-import java.security.SecureRandom
-import java.util.Base64
 import java.util.Properties
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.PBEKeySpec
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 /** [AppPrefs] persisted to ~/.sarim/prefs.properties with owner-only permissions. */
 class DesktopPrefs(home: File = File(System.getProperty("user.home"), ".sarim")) : AppPrefs {
@@ -76,16 +74,14 @@ class DesktopPrefs(home: File = File(System.getProperty("user.home"), ".sarim"))
   override suspend fun setOfflineMode(active: Boolean) = put("offline", active.toString()) { it.copy(offlineModeActive = active) }
   override suspend fun saveSnippets(list: List<String>) = put("snippets", list.joinToString("\u001F")) { it.copy(snippets = list) }
 
-  /** Stores a PBKDF2-HMAC-SHA256 hash of [password] bound to [uid] for offline & instant desktop App Lock unlock. */
+  /** Stores a PBKDF2-HMAC-SHA512 hash of [password] bound to [uid] via shared [SarimLockSecretCodec]. */
+  @OptIn(ExperimentalEncodingApi::class)
   fun saveLockSecret(uid: String, password: String) {
-    if (uid.isBlank() || password.isEmpty()) return
-    val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
-    val digest = pbkdf2Secret(salt, uid, password)
-    val enc = Base64.getEncoder()
-    props.setProperty("lockSecretUid", uid)
-    props.setProperty("lockSecretAlgo", LOCK_ALGO_PBKDF2_V2)
-    props.setProperty("lockSecretSalt", enc.encodeToString(salt))
-    props.setProperty("lockSecretHash", enc.encodeToString(digest))
+    val encoded = SarimLockSecretCodec.create(uid, password) ?: return
+    props.setProperty("lockSecretUid", encoded.uid)
+    props.setProperty("lockSecretAlgo", encoded.algo)
+    props.setProperty("lockSecretSalt", encoded.saltBase64)
+    props.setProperty("lockSecretHash", encoded.hashBase64)
     persistProps()
   }
 
@@ -95,45 +91,33 @@ class DesktopPrefs(home: File = File(System.getProperty("user.home"), ".sarim"))
       !props.getProperty("lockSecretSalt").isNullOrBlank() &&
       !props.getProperty("lockSecretHash").isNullOrBlank()
 
+  @OptIn(ExperimentalEncodingApi::class)
   fun verifyLockSecret(uid: String, entered: String): Boolean {
     if (!hasLockSecret(uid) || entered.isEmpty()) return false
-    val dec = Base64.getDecoder()
-    val salt = runCatching { dec.decode(props.getProperty("lockSecretSalt")) }.getOrNull() ?: return false
-    val expected = runCatching { dec.decode(props.getProperty("lockSecretHash")) }.getOrNull() ?: return false
+    val saltB64 = props.getProperty("lockSecretSalt").orEmpty()
+    val hashB64 = props.getProperty("lockSecretHash").orEmpty()
     val algo = props.getProperty("lockSecretAlgo").orEmpty()
-    if (algo == LOCK_ALGO_PBKDF2_V2) {
-      return MessageDigest.isEqual(expected, pbkdf2Secret(salt, uid, entered))
+    val record = SarimLockSecretCodec.EncodedLockSecret(
+      uid = uid,
+      algo = algo,
+      saltBase64 = saltB64,
+      hashBase64 = hashB64,
+    )
+    if (algo == SarimLockSecretCodec.ALGO_PBKDF2_SHA512_V3) {
+      return SarimLockSecretCodec.verify(record, uid, entered)
     }
-    // Transparent legacy v1 upgrade to PBKDF2-HMAC-SHA256 upon valid verification
-    val legacyMatch = MessageDigest.isEqual(expected, legacySha256Secret(salt, uid, entered))
-    if (legacyMatch) {
+    // Transparent upgrade from legacy SHA-256 v1 to shared PBKDF2-HMAC-SHA512 v3 on valid unlock.
+    val salt = runCatching { Base64.decode(saltB64) }.getOrNull() ?: return false
+    val expected = runCatching { Base64.decode(hashB64) }.getOrNull() ?: return false
+    if (algo.isEmpty() && com.example.platform.PlatformCrypto.constantTimeEquals(
+        expected,
+        SarimLockSecretCodec.legacySha256(salt, uid, entered),
+      )
+    ) {
       saveLockSecret(uid, entered)
+      return true
     }
-    return legacyMatch
-  }
-
-  private fun pbkdf2Secret(salt: ByteArray, uid: String, secret: String): ByteArray {
-    val input = (uid + "\u0000" + secret).toCharArray()
-    val spec = PBEKeySpec(input, salt, PBKDF2_ITERATIONS, 256)
-    return try {
-      SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
-    } finally {
-      spec.clearPassword()
-    }
-  }
-
-  private fun legacySha256Secret(salt: ByteArray, uid: String, secret: String): ByteArray {
-    val md = MessageDigest.getInstance("SHA-256")
-    md.update(salt)
-    md.update(uid.toByteArray(Charsets.UTF_8))
-    md.update(0)
-    md.update(secret.toByteArray(Charsets.UTF_8))
-    return md.digest()
-  }
-
-  companion object {
-    internal const val LOCK_ALGO_PBKDF2_V2 = "pbkdf2_v2"
-    private const val PBKDF2_ITERATIONS = 120_000
+    return false
   }
 
   override suspend fun saveAccountSession(info: AccountSessionInfo) {

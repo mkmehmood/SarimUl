@@ -16,13 +16,13 @@ import com.example.data.remote.SarimFirestorePullMappers
 import com.example.data.remote.SarimFirestoreSchema
 import com.example.data.remote.UuidSyncRegistry
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SarimSyncAndAccountsUnitTest {
 
@@ -245,7 +245,6 @@ class SarimSyncAndAccountsUnitTest {
     assertTrue(meta.sequence in 0..255)
     assertEquals(8, meta.v5entropy.length)
 
-    // Monotonic tie-breaker when timestamps equal
     val secondId = SarimUuid.generateUUID(SarimUuid.PREFIX_SALE, tsMs = fixedNow)
     assertNotEquals(saleId, secondId)
     val cmp = SarimUuid.compareRecordVersions(
@@ -258,7 +257,6 @@ class SarimSyncAndAccountsUnitTest {
 
   @Test
   fun sarimUuid_semanticConflictGuardsProtectLocalData() {
-    // 1. Pending syncPending always keeps local
     assertTrue(
       SarimUuid.shouldLocalWinConflict(
         collection = "sales",
@@ -267,7 +265,6 @@ class SarimSyncAndAccountsUnitTest {
       )
     )
 
-    // 2. Calculator protects non-zero local financial totals against zeroed remote
     assertTrue(
       SarimUuid.shouldLocalWinConflict(
         collection = "calculator",
@@ -283,7 +280,6 @@ class SarimSyncAndAccountsUnitTest {
       )
     )
 
-    // 3. Production guards isReturn & formula cost/units
     assertTrue(
       SarimUuid.shouldLocalWinConflict(
         collection = "production",
@@ -299,7 +295,6 @@ class SarimSyncAndAccountsUnitTest {
       )
     )
 
-    // 4. Inventory guards supplierId & paid status
     assertTrue(
       SarimUuid.shouldLocalWinConflict(
         collection = "inventory",
@@ -323,18 +318,14 @@ class SarimSyncAndAccountsUnitTest {
     assertTrue(registry.isLocalOrigin(localId))
     assertTrue(registry.skipDownload(SarimFirestoreSchema.COL_PRODUCTION, localId))
 
-    // Dirty local-origin doc should NOT skip download or upload
     registry.markLocalModified(SarimFirestoreSchema.COL_PRODUCTION, localId, nowMs = t0)
     assertFalse(registry.skipUpload(SarimFirestoreSchema.COL_PRODUCTION, localId))
     assertFalse(registry.skipDownload(SarimFirestoreSchema.COL_PRODUCTION, localId))
 
-    // Marking uploaded clears dirty and causes skipUpload
     registry.markUploaded(SarimFirestoreSchema.COL_PRODUCTION, localId, nowMs = t0 + 10L)
     assertFalse(registry.isDirtyId(SarimFirestoreSchema.COL_PRODUCTION, localId))
     assertTrue(registry.skipUpload(SarimFirestoreSchema.COL_PRODUCTION, localId))
 
-    // Downloaded remote ID skips future download when absent locally unless newDeviceRestore is enabled,
-    // but allows updates to existing local records to proceed to conflict resolution.
     val remoteId = "sale-01900000-0000-4120-8000-deadbeefcafe"
     assertTrue(registry.shouldApplyCloud(SarimFirestoreSchema.COL_SALES, remoteId))
     assertTrue(registry.shouldApplyCloudForRecord(SarimFirestoreSchema.COL_SALES, remoteId, hasLocal = false))
@@ -349,7 +340,6 @@ class SarimSyncAndAccountsUnitTest {
     assertTrue(registry.shouldApplyCloudForRecord(SarimFirestoreSchema.COL_SALES, remoteId, hasLocal = false))
     registry.setNewDeviceRestore(false)
 
-    // Quota tracking and 24h auto-reset
     registry.trackFirestoreRead(count = 12, nowMs = t0)
     val qAfterWrite = registry.trackFirestoreWrite(count = 5, nowMs = t0 + 100L)
     assertEquals(12, qAfterWrite.reads)
@@ -359,7 +349,6 @@ class SarimSyncAndAccountsUnitTest {
     assertEquals(0, qReset.reads)
     assertEquals(0, qReset.writes)
 
-    // Reloading fresh instance from same persistence retains uploaded/downloaded/deltastats
     registry.updateSyncStats(SarimFirestoreSchema.COL_SALES, reads = 4, writes = 2, nowMs = t0 + 200L)
     val reloaded = UuidSyncRegistry(kv)
     reloaded.loadAll()
@@ -449,11 +438,10 @@ class SarimSyncAndAccountsUnitTest {
     assertTrue(dlId.startsWith("dl_-"))
 
     listOf(payId, expId, entId, pairId, dlId).forEach { id ->
-      assertTrue("Expected valid UUID: $id", SarimUuid.validateUUID(id))
-      assertNotNull("Expected extractable v3 meta: $id", SarimUuid.extractUUIDMeta(id))
+      assertTrue(SarimUuid.validateUUID(id), "Expected valid UUID: $id")
+      assertNotNull(SarimUuid.extractUUIDMeta(id), "Expected extractable v3 meta: $id")
     }
 
-    // Round-trip transactions document with consumedCredits [{id, amount}] format
     val remoteDoc = mapOf<String, Any?>(
       "id" to payId,
       "entityId" to entId,

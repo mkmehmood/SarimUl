@@ -1,5 +1,8 @@
 package com.example.desktop
 
+import com.example.data.remote.SarimFirestoreValueCodec
+import com.example.data.remote.SarimServerTimestamp
+import com.example.data.remote.SarimTimestampValue
 import com.example.data.remote.SessionCheckResult
 import com.example.util.SarimFormat
 import com.example.util.StatementKind
@@ -55,15 +58,15 @@ class DesktopFirebaseCodecAndStoreTest {
       "count" to 7,
       "approved" to true,
       "deletedField" to null,
-      "updatedAt" to FirestoreServerTimestamp,
-      "expiresAt" to FirestoreTimestampValue(1_735_689_600_000L),
+      "updatedAt" to SarimServerTimestamp,
+      "expiresAt" to SarimTimestampValue(1_735_689_600_000L),
       "lastWrite" to mapOf(
-        "ts" to FirestoreServerTimestamp,
+        "ts" to SarimServerTimestamp,
         "collections" to listOf("sales", "rep"),
       ),
     )
 
-    val write = FirestoreValueCodec.buildCommitWrite(
+    val write = SarimFirestoreValueCodec.buildCommitWrite(
       fullDocName = "projects/gull-and-zubair-3207d/databases/(default)/documents/users/u1/sales/s1",
       data = payload,
       merge = true,
@@ -72,25 +75,25 @@ class DesktopFirebaseCodecAndStoreTest {
     val updateDoc = write.getJSONObject("update")
     val fields = updateDoc.getJSONObject("fields")
     assertEquals("Khan Traders", fields.getJSONObject("name").getString("stringValue"))
-    assertEquals(1250.5, fields.getJSONObject("amount").getDouble("doubleValue"))
+    assertEquals(1250.5, fields.getJSONObject("amount").optDouble("doubleValue"))
     assertEquals("7", fields.getJSONObject("count").getString("integerValue"))
     assertTrue(fields.getJSONObject("approved").getBoolean("booleanValue"))
     assertFalse(fields.has("deletedField"), "Deleted fields must be omitted from write fields and included in updateMask")
-    assertEquals("2025-01-01T00:00:00Z", fields.getJSONObject("expiresAt").getString("timestampValue"))
+    assertEquals("2025-01-01T00:00:00.000Z", fields.getJSONObject("expiresAt").getString("timestampValue"))
 
     val maskPaths = write.getJSONObject("updateMask").getJSONArray("fieldPaths")
-    val maskList = List(maskPaths.length()) { maskPaths.getString(it) }
+    val maskList = List(maskPaths.length()) { maskPaths.optString(it) }
     assertTrue("deletedField" in maskList)
     assertTrue("lastWrite.collections" in maskList)
     assertFalse("updatedAt" in maskList, "ServerTimestamp transform fields must not be inside updateMask")
     assertFalse("lastWrite.ts" in maskList)
 
     val transforms = write.getJSONArray("updateTransforms")
-    val transformFields = List(transforms.length()) { transforms.getJSONObject(it).getString("fieldPath") }
+    val transformFields = List(transforms.length()) { transforms.optJSONObject(it)?.optString("fieldPath") }
     assertTrue("updatedAt" in transformFields)
     assertTrue("lastWrite.ts" in transformFields)
 
-    val decoded = FirestoreValueCodec.decodeDocument(updateDoc)
+    val decoded = SarimFirestoreValueCodec.decodeDocument(updateDoc)
     assertEquals("s1", decoded.first)
     assertEquals(1_735_689_600_000L, decoded.second["expiresAt"])
     assertEquals("Khan Traders", decoded.second["name"])

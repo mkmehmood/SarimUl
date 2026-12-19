@@ -4,15 +4,16 @@ import com.example.data.local.CalculatorSettlementEntity
 import com.example.data.local.JsonCodecs
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.repository.SarimLinkEngine
+import com.example.platform.epochMillis
 import com.example.util.SarimFormat
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class SarimSettlementAlignmentTest {
   private val day = 24L * 60 * 60 * 1000
-  private val today = SarimFormat.startOfDay(System.currentTimeMillis()) + 12 * 60 * 60 * 1000
+  private val today = SarimFormat.startOfDay(epochMillis()) + 12 * 60 * 60 * 1000
   private fun at(daysAgo: Int) = today - daysAgo * day
 
   private fun delivery(id: String, daysAgo: Int) = SaleTransactionEntity(
