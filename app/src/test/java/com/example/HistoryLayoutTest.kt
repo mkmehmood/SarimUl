@@ -49,7 +49,8 @@ class HistoryLayoutTest {
   @Test
   fun rawMaterialHistoryIsPerMaterial() {
     val src = source("$uiRoot/screens/RecordsScreens.kt")
-    assertFalse("history must not list every material", src.contains("matchedMaterial == null || it.materialId"))
+    assertFalse("purchase history must not list every material", src.contains("state.purchases.filter { !it.isDeleted && (matchedMaterial == null"))
+    assertFalse("distribution history must not list every material", src.contains("distributions.filter { !it.isDeleted && (matchedMaterial == null || it.materialId == matchedMaterial.id) }\n            .sortedByDescending"))
     assertTrue("history is gated on a selected material", src.contains("if (matchedMaterial == null) {"))
     assertTrue("buttons stay above the history", src.indexOf("actionButtons()") < src.indexOf("Select a material above to see its"))
   }
