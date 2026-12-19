@@ -8,7 +8,7 @@ import com.example.data.model.SarimUuid
 import com.example.util.SarimFormat
 
 // =====================================================================
-// SQLite Meta & Infrastructure Tables (mirrors modules/business.js)
+// SQLite Meta & Infrastructure Tables
 // =====================================================================
 
 @Entity(tableName = "schema_version")
@@ -325,7 +325,7 @@ data class SaleTransactionEntity(
   val editedAt: String? = null,
   val isMerged: Boolean = false,
   val transferFrom: String? = null,
-  /** Web `mergedSummary` (year-close merged sale): cashSales / unpaidCredit / oldDebt ... as a JSON object. */
+  /** `mergedSummary` (year-close merged sale): cashSales / unpaidCredit / oldDebt ... as a JSON object. */
   val mergedSummaryJson: String = "",
 )
 

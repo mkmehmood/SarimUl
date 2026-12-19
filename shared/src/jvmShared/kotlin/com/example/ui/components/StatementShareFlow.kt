@@ -27,7 +27,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Web `promptStatementRange`: pick the From / To dates a statement should cover. */
+/** Pick the From / To dates a statement should cover. */
 @Composable
 fun StatementRangeDialog(
   title: String,
@@ -184,7 +184,7 @@ fun shareReportChoices(viewModel: SarimViewModel, spec: ReportSpec) {
 }
 
 /**
- * The web "Share Statement" flow for a customer, rep customer or payment entity:
+ * The "Share Statement" flow for a customer, rep customer or payment entity:
  * date range, then PDF / PDF to WhatsApp / image to WhatsApp / WhatsApp text / SMS.
  */
 @Composable

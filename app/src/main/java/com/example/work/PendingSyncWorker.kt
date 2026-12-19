@@ -32,7 +32,7 @@ object AppForeground {
 }
 
 /**
- * Android port of the web service worker's `offline-queue-sync` background sync: when the app is closed and
+ * Background sync: when the app is closed and
  * a connection is available, upload pending local changes using the saved sign-in (no UI, no dialogs).
  */
 class PendingSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {

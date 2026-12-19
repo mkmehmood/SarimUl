@@ -24,15 +24,13 @@ import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /**
- * Pure deterministic transaction-link graph ported from mkmehmood/sarim web
- * (modules/link-graph.js, modules/rep-return-link.js, modules/ledger-link.js,
- *  modules/link-repair.js, modules/finance.js, modules/utilities-payments.js, modules/data-ops.js).
+ * Pure deterministic transaction-link graph: balances, ledger deltas, link guards, repair and audit rules.
  */
 object SarimLinkEngine {
 
   /**
-   * Web `round2`: `Math.round((n + sign(n) * EPSILON) * 100) / 100`, i.e. ties round UP. `kotlin.math.round` rounds ties
-   * to even, which made totals such as 1.5 kg x 333.33 differ from the web by one paisa.
+   * `Math.round((n + sign(n) * EPSILON) * 100) / 100`, i.e. ties round UP. `kotlin.math.round` rounds ties
+   * to even, which made totals such as 1.5 kg x 333.33 differ by one paisa.
    */
   fun round2(v: Double): Double {
     if (!v.isFinite()) return 0.0
@@ -90,7 +88,7 @@ object SarimLinkEngine {
   }
 
   /**
-   * Matches web `finance.js::debtDelta`.
+   * Change in what a party owes for one row.
    * Note: When a Collection has `allocations`, only unallocated excess cash & expired goods credit remain on
    * the collection row so allocated credit sales (`partialPaymentReceived`) are not double-subtracted.
    */
@@ -156,8 +154,7 @@ object SarimLinkEngine {
   }
 
   /**
-   * Live "Balance after" per sale row, ported from the web customer ledger
-   * (customers.js / rep-sales.js `_runBal`): each party's rows are walked oldest → newest and the
+   * Live "Balance after" per sale row: each party's rows are walked oldest → newest and the
    * running total of [debtDelta] after each row is recorded. Negative values mean the party is in credit.
    * Returns saleId → balance after that row.
    */
@@ -178,10 +175,10 @@ object SarimLinkEngine {
     s.mode == "MONEY_OUT" || s.mode == "RETURN" || s.isRepReturn
 
   // =====================================================================
-  // Live entity balances (web `calculateEntityBalances` / `link-graph.js`)
+  // Live entity balances (derived on every render, never stored)
   // =====================================================================
 
-  /** One web `inventory` document: a material or a purchase lot. Only the fields the payable maths needs. */
+  /** One `inventory` document: a material or a purchase lot. Only the fields the payable maths needs. */
   data class InventoryDoc(
     val id: String,
     val supplierId: String?,
@@ -191,7 +188,7 @@ object SarimLinkEngine {
     val purchasesTracked: Boolean,
   )
 
-  /** The web keeps materials and purchase lots in the same `inventory` collection; so do the payable rules. */
+  /** Materials and purchase lots live in the same `inventory` collection; so do the payable rules. */
   fun inventoryDocs(materials: List<RawMaterialEntity>, lots: List<RawMaterialPurchaseEntity>): List<InventoryDoc> =
     materials.filter { !it.isDeleted }.map {
       InventoryDoc(it.id, it.supplierId, it.paymentStatus, it.pendingSupplierAmount, isLot = false, purchasesTracked = it.purchasesTracked)
@@ -199,7 +196,7 @@ object SarimLinkEngine {
       InventoryDoc(it.id, it.supplierId, it.paymentStatus, it.totalPayable, isLot = true, purchasesTracked = true)
     }
 
-  /** Web `txMaterialIds`. */
+  /** Material / lot ids a transaction points at. */
   fun txMaterialIds(t: PaymentTransactionEntity): Set<String> {
     val ids = linkedSetOf<String>()
     t.materialId?.takeIf { it.isNotBlank() }?.let { ids += it }
@@ -207,7 +204,7 @@ object SarimLinkEngine {
     return ids
   }
 
-  /** Web `isOrphanSupplierTx`: a payable row whose material/lot no longer belongs to that supplier. */
+  /** A payable row whose material/lot no longer belongs to that supplier. */
   /**
    * Cheap in-memory check behind the supplier-entity repair: which materials / lots name a supplier that has no
    * payee entity ("missing") or point at a different id than the entity found ("repoint")? Empty = nothing to repair.
@@ -248,22 +245,22 @@ object SarimLinkEngine {
     return docs.none { d -> d.id in ids && !d.supplierId.isNullOrBlank() && d.supplierId == t.entityId }
   }
 
-  /** Web `hasLiveSupplierInvoice`: a payable PAYMENT_IN of that supplier still points at the material/lot. */
+  /** A payable PAYMENT_IN of that supplier still points at the material/lot. */
   fun hasLiveSupplierInvoice(d: InventoryDoc, payments: List<PaymentTransactionEntity>): Boolean {
     val sid = d.supplierId?.takeIf { it.isNotBlank() } ?: return false
     return payments.any { t -> !t.isDeleted && t.isPayable && t.type == "PAYMENT_IN" && t.entityId == sid && d.id in txMaterialIds(t) }
   }
 
-  /** Signed opening balance as the web stores it: positive = payable (credit), negative = receivable (debit). */
+  /** Signed opening balance as it is stored: positive = payable (credit), negative = receivable (debit). */
   fun signedOpening(e: PaymentEntityRecord): Double =
     if (e.openingType == "DEBIT") -abs(e.openingAmount) else abs(e.openingAmount)
 
   /**
-   * Port of web `calculateEntityBalances`. The web never stores an entity balance; it derives it on every render:
+   * An entity balance is never stored; it is derived on every render:
    * opening + pending supplier invoices + supplier credit for raw-material suppliers (their payment rows are
    * skipped), and opening + IN - OUT for everyone else (orphan supplier rows skipped). Positive = Payable,
    * negative = Receivable. Returned entities carry that live figure in `currentBalance`, so every screen reads
-   * the same number as the web app instead of a stale stored one.
+   * the same number instead of a stale stored one.
    */
   fun withLiveEntityBalances(
     entities: List<PaymentEntityRecord>,
@@ -332,7 +329,7 @@ object SarimLinkEngine {
   }
 
   /**
-   * Port of web `utilities-core.js::_describeSupplierLinkImpact`: impact summary when deleting a payable
+   * Impact summary when deleting a payable
    * PAYMENT_IN invoice (lists unlinked materials/lots and any exclusive PAYMENT_OUT payouts that cascade).
    */
   fun describeSupplierLinkImpact(
@@ -472,14 +469,14 @@ object SarimLinkEngine {
   private fun isMoneyOutRow(t: SaleTransactionEntity): Boolean =
     t.mode == "MONEY_OUT" || t.isMoneyOut || t.paymentType == "MONEY_OUT"
 
-  /** Port of web `finance.js::soldQuantity`: kg a row sold. Opening rows, returns, money-out and collections sold nothing. */
+  /** Kg a row sold. Opening rows, returns, money-out and collections sold nothing. */
   fun soldQuantity(t: SaleTransactionEntity): Double {
     if (isOpeningRow(t)) return 0.0
     if (isRepReturnRow(t) || isMoneyOutRow(t) || isCollectionRow(t) || t.paymentType == "PARTIAL_PAYMENT") return 0.0
     return t.quantityKg.coerceAtLeast(0.0)
   }
 
-  /** Port of web `finance.js::returnedQuantity`: kg a rep return took back, or the expired kg a collection settled. */
+  /** Kg a rep return took back, or the expired kg a collection settled. */
   fun returnedQuantity(t: SaleTransactionEntity): Double {
     if (isOpeningRow(t)) return 0.0
     if (isRepReturnRow(t)) return t.returnedQtyKg.coerceAtLeast(0.0) + t.expiredQtyKg.coerceAtLeast(0.0)
@@ -487,12 +484,12 @@ object SarimLinkEngine {
     return 0.0
   }
 
-  /** Port of web `finance.js::netSoldQuantity`. */
+  /** Kg sold net of returned and expired kg. */
   fun netSoldQuantity(t: SaleTransactionEntity): Double = round2(soldQuantity(t) - returnedQuantity(t))
 
   /**
-   * Port of web `finance.js::periodQuantity`: the "kg sold" the customer and rep ledgers show for a period, net of
-   * returned and expired goods and never below zero. Deleted rows are skipped (the web filters them before this point).
+   * The "kg sold" the customer and rep ledgers show for a period, net of
+   * returned and expired goods and never below zero. Deleted rows are skipped (they are filtered before this point).
    */
   fun periodQuantity(rows: List<SaleTransactionEntity>): Double =
     round2(rows.filterNot { it.isDeleted }.sumOf { netSoldQuantity(it) }).coerceAtLeast(0.0)
@@ -672,7 +669,7 @@ object SarimLinkEngine {
     settlements: List<CalculatorSettlementEntity> = emptyList(),
   ): Map<String, Double> {
     val reconciledReturns = reconciledRepReturnIds(settlements)
-    // Web `_runBal`: every row moves the balance by exactly its ledger debit minus credit, so
+    // Every row moves the balance by exactly its ledger debit minus credit, so
     // "balance after previous row" + "this row's amount" always equals "balance after this row".
     val honor = allocHonor(sales)
     val out = HashMap<String, Double>(sales.size * 2)
@@ -697,11 +694,11 @@ object SarimLinkEngine {
     return out
   }
 
-  /** Collection rows (web `_isCol`): bulk collections and partial payments. */
+  /** Collection rows: bulk collections and partial payments. */
   private fun isCollectionRow(t: SaleTransactionEntity): Boolean = t.mode == "COLLECTION" || t.isCollection
 
   /**
-   * Port of web `finance.js::allocHonor`. A collection that was allocated to credit sales stores only its
+   * A collection that was allocated to credit sales stores only its
    * unapplied cash, while each paid sale stores what it received. To show every row with its FULL amount
    * (like a paper ledger) the allocated part is added back to the sale row and taken off the collection row.
    * [bySale] / [byCol] always hold the same total, so they cancel out in the party's closing balance.
@@ -743,7 +740,7 @@ object SarimLinkEngine {
     return AllocHonor(bySale, byCol)
   }
 
-  /** Port of web `finance.js::ledgerDelta`: the row's change in what the party owes, with allocations honored. */
+  /** The row's change in what the party owes, with allocations honored. */
   fun ledgerDelta(
     t: SaleTransactionEntity,
     reconciledReturnIds: Set<String> = emptySet(),
@@ -759,7 +756,7 @@ object SarimLinkEngine {
   class LedgerSplit(val debit: Double, val credit: Double, val delta: Double)
 
   /**
-   * Port of web `finance.js::ledgerSplit`. A sale shows its full value as debit and the part already paid as
+   * A sale shows its full value as debit and the part already paid as
    * credit; collections, returns and money-out follow their change in debt. debit - credit == delta.
    */
   fun ledgerSplit(
@@ -777,7 +774,7 @@ object SarimLinkEngine {
   }
 
   /**
-   * The amount a ledger row shows. A collection shows cash received plus any expired-goods credit (web `rAmt`),
+   * The amount a ledger row shows. A collection shows cash received plus any expired-goods credit,
    * which is exactly how far it lowers the balance once its allocations are honored.
    */
   fun ledgerAmount(t: SaleTransactionEntity): Double = when {
@@ -794,7 +791,7 @@ object SarimLinkEngine {
     else -> t.totalValue
   }
 
-  /** Web `tx-date.js::txOpeningRank`: merged opening rows first, then old debt, then everything else. */
+  /** Merged opening rows first, then old debt, then everything else. */
   private fun openingRank(s: SaleTransactionEntity): Int = when {
     s.isMerged -> 0
     s.mode == "OLD_DEBT" || s.transactionType == "OLD_DEBT" -> 1
@@ -852,7 +849,7 @@ object SarimLinkEngine {
   }
 
   /**
-   * Web `markRepSalesEntriesAsUsed` only links rep sales whose paymentType is CREDIT or COLLECTION:
+   * Only rep sales whose paymentType is CREDIT or COLLECTION are linked:
    * cash sales and partial-payment children never carry `usedInCalcId`.
    */
   /** Rep sub-sale on credit that a Calculator settlement can mark as received. */
@@ -963,11 +960,11 @@ object SarimLinkEngine {
   }
 
   /**
-   * Exact port of web `modules/rep-return-link.js::pickReturnsCovered`:
+   * Picks which pending returns a settlement covers:
    * 1. Exact chronological subset-sum match up to 24 pending returns (200k step cap).
    * 2. Otherwise a greedy chronological fit that skips any return which would push the
-   *    linked returned/expired totals above the targets (0.0001 tolerance, like the web `EPS`).
-   * The web has no further "remainder" pass, so returns that do not fit stay pending for a later settlement.
+   *    linked returned/expired totals above the targets (0.0001 tolerance).
+   * There is no further "remainder" pass, so returns that do not fit stay pending for a later settlement.
    */
   fun pickReturnsCovered(
     pending: List<SaleTransactionEntity>,
@@ -1221,7 +1218,7 @@ object SarimLinkEngine {
     val returnedKg = round2(pendingReturns.sumOf { it.returnedQtyKg })
     val expiredKg = round2(pendingReturns.sumOf { it.expiredQtyKg })
     val creditSalesQty = round2(pendingRepSales.filter { it.mode == "SALE" && it.paymentType == "CREDIT" }.sumOf { it.quantityKg })
-    // Web autoFillTotalSoldQuantity: recovered cash is the collection's totalValue.
+    // Recovered cash is the collection's totalValue.
     val recoveredCredit = round2(
       pendingRepSales.filter { it.mode == "COLLECTION" || it.isCollection }
         .sumOf { s -> s.collectedAmount.takeIf { it > 0.0 } ?: s.amountReceived.takeIf { it > 0.0 } ?: s.totalValue }
@@ -1245,7 +1242,7 @@ object SarimLinkEngine {
     )
   }
 
-  /** Matches `link-graph.js::planSupplierCreditConsumption`. */
+  /** Plans how much supplier credit a payment consumes. */
   fun planSupplierCreditConsumption(
     neededAmount: Double,
     entityInPayments: List<PaymentTransactionEntity>,
@@ -1473,7 +1470,7 @@ object SarimLinkEngine {
   }
 
   /**
-   * Matches web `link-graph.js::usedUnitsByBatch`: FIFO consumption of produced batch units by Production entries.
+   * FIFO consumption of produced batch units by Production entries.
    */
   fun usedUnitsByBatch(
     factoryBatches: List<FactoryBatchEntity>,
@@ -1496,7 +1493,7 @@ object SarimLinkEngine {
     return map
   }
 
-  /** Web `computeUnitPools` (formula-pools.js): per-formula produced / consumed / available plus the unit cost history. */
+  /** Per-formula produced / consumed / available plus the unit cost history. */
   data class UnitPool(
     val produced: Double = 0.0,
     val consumed: Double = 0.0,
@@ -1524,7 +1521,7 @@ object SarimLinkEngine {
     return pools
   }
 
-  /** Web `_usedBatchMessage`: any unit of this batch already consumed by production blocks edit / update / delete. */
+  /** Any unit of this batch already consumed by production blocks edit / update / delete. */
   fun getFactoryBatchUsedBlockReason(
     batch: FactoryBatchEntity,
     factoryBatches: List<FactoryBatchEntity>,
@@ -1536,14 +1533,14 @@ object SarimLinkEngine {
     return "Cannot $action: ${fmtNum(used)} of this batch's ${fmtNum(batch.unitsProduced)} units are already used in production entries. Delete or reduce those production entries first."
   }
 
-  /** Web `startEditFactoryEntry`: only the used-units rule applies when starting an edit. */
+  /** Only the used-units rule applies when starting an edit. */
   fun getFactoryBatchEditBlockReason(
     batch: FactoryBatchEntity,
     factoryBatches: List<FactoryBatchEntity>,
     production: List<ProductionEntryEntity>,
   ): String? = getFactoryBatchUsedBlockReason(batch, factoryBatches, production, "edit")
 
-  /** Web `deleteFactoryEntry`: used-units rule first, then the formula's remaining pool must still cover the batch. */
+  /** Used-units rule first, then the formula's remaining pool must still cover the batch. */
   fun getFactoryBatchDeleteBlockReason(
     batch: FactoryBatchEntity,
     formula: FormulaEntity?,
@@ -1558,7 +1555,7 @@ object SarimLinkEngine {
     return null
   }
 
-  /** Web factory save: one shortage gets the detailed line, several get a bulleted list. */
+  /** Factory save: one shortage gets the detailed line, several get a bulleted list. */
   fun factoryShortageMessage(shortages: List<Triple<String, Double, Double>>): String? = when {
     shortages.isEmpty() -> null
     shortages.size == 1 -> shortages[0].let { (n, have, need) ->
@@ -1569,7 +1566,7 @@ object SarimLinkEngine {
     }
   }
 
-  /** Web `fmtNum`: up to 2 decimals, trailing zeros dropped. */
+  /** Up to 2 decimals, trailing zeros dropped. */
   fun fmtNum(v: Double): String = java.math.BigDecimal.valueOf(round2(v)).stripTrailingZeros().toPlainString()
 
   fun getPurchaseLotDeleteBlockReason(
@@ -1615,16 +1612,16 @@ object SarimLinkEngine {
     return null
   }
 
-  // ---- Ports of web `link-graph.js` guards -------------------------------------------------------------
+  // ---- Link guards -------------------------------------------------------------
 
-  /** Web `getOldDebtEditIssue`: an opening balance cannot be set below what was already collected against it. */
+  /** An opening balance cannot be set below what was already collected against it. */
   fun getOldDebtEditIssue(newAmount: Double, collected: Double): String? =
     if (collected > 0.0 && newAmount + 0.01 < collected) {
       "${round2(collected)} has already been collected against this old balance, so it cannot be set below that. Delete those payment records first."
     } else null
 
   /**
-   * Web `getCollectionReapplyIssue` (+ the cap check of `planChildReattach`): a deleted collection can only be
+   * A deleted collection can only be
    * recovered while every credit sale / opening balance it paid still exists, is still unpaid, and still has room.
    * [pendingSaleIds] are sales restored in the same batch (restored first, so they count as present).
    */
@@ -1649,11 +1646,11 @@ object SarimLinkEngine {
     return null
   }
 
-  /** Web `isSettleableSale`: only credit sales and opening balances can be marked paid / unpaid. */
+  /** Only credit sales and opening balances can be marked paid / unpaid. */
   fun isSettleableSale(sale: SaleTransactionEntity): Boolean =
     sale.mode == "OLD_DEBT" || sale.transactionType == "OLD_DEBT" || (sale.mode == "SALE" && sale.paymentType == "CREDIT")
 
-  /** Web `getStockOverdrawIssue`. */
+  /** Stock-overdraw guard. */
   fun getStockOverdrawIssue(label: String, qty: Double, availableNow: Double): String? {
     if (qty <= 0.0) return null
     if (availableNow - qty < -0.0001) {
@@ -1662,7 +1659,7 @@ object SarimLinkEngine {
     return null
   }
 
-  /** Web `planChildReattach` guard: a deleted part-payment can only return to a live credit sale with room for it. */
+  /** Re-attach guard: a deleted part-payment can only return to a live credit sale with room for it. */
   fun getChildReattachIssue(child: SaleTransactionEntity, parent: SaleTransactionEntity?): String? {
     if (child.relatedSaleId.isNullOrBlank() || !(child.mode == "COLLECTION" || child.isCollection)) return null
     if (parent == null || parent.isDeleted) {
@@ -1677,17 +1674,17 @@ object SarimLinkEngine {
     return null
   }
 
-  /** Web `getCashShortIssue`. */
+  /** Cash-shortfall guard. */
   fun getCashShortIssue(need: Double, available: Double, what: String): String? {
     if (need <= 0.0 || available - need >= -0.0001) return null
     return "$what would take ${round2(need)} out of cash in hand, but only ${round2(available.coerceAtLeast(0.0))} is available. Record the money in first."
   }
 
-  /** Web `getRestoreCashNeed`: money a restored payment takes out of cash (non-payable OUT / expense, not merged). */
+  /** Money a restored payment takes out of cash (non-payable OUT / expense, not merged). */
   fun getRestoreCashNeed(tx: PaymentTransactionEntity): Double =
     if (!tx.isMerged && !tx.isPayable && !tx.isMaterialSale && (tx.type == "PAYMENT_OUT" || tx.type == "EXPENSE")) tx.amount.coerceAtLeast(0.0) else 0.0
 
-  /** Web `getSupplierCreditReconsumeIssue`: the supplier credit a payment used must still be there to re-consume. */
+  /** The supplier credit a payment used must still be there to re-consume. */
   fun getSupplierCreditReconsumeIssue(tx: PaymentTransactionEntity, livePayments: List<PaymentTransactionEntity>): String? {
     val consumed = JsonCodecs.decodeConsumedCredits(tx.consumedCreditsJson)
     if (consumed.isEmpty()) return null
@@ -1757,7 +1754,7 @@ object SarimLinkEngine {
     return null
   }
 
-  /** Port of web `utilities-payments.js::getCalcEditBlockReason` (also enforces delete guards). */
+  /** Reason a calculation cannot be edited, if any (also enforces delete guards). */
   fun getCalcEditBlockReason(
     entry: CalculatorSettlementEntity,
     settlements: List<CalculatorSettlementEntity>,
@@ -2012,38 +2009,38 @@ object SarimLinkEngine {
     val expensesCash: Double,
     val factoryAdditionalCost: Double,
     val netCash: Double,
-    /** Web `totalProductionValue`: production entries (excluding returns) in the window. */
+    /** Production entries (excluding returns) in the window. */
     val productionValue: Double = 0.0,
-    /** Web `returnedStockValue`: production-return entries in the window. */
+    /** Production-return entries in the window. */
     val returnedStockValue: Double = 0.0,
-    /** Web `soldStockValue` summed over sales rows in the window. */
+    /** Sold stock value summed over sales rows in the window. */
     val soldStockValue: Double = 0.0,
   ) {
-    /** Web "Net Production Cash" / stock movement term of the cash formula. */
+    /** "Net Production Cash" / stock movement term of the cash formula. */
     val productionStockNet: Double get() = productionValue - soldStockValue + returnedStockValue
   }
 
-  /** Web only knows `paymentType`; Kotlin also flags cash-flow rows through `mode` / booleans. */
-  private fun webPaymentType(s: SaleTransactionEntity): String = when {
+  /** Legacy rows only carry `paymentType`; Kotlin also flags cash-flow rows through `mode` / booleans. */
+  private fun salePaymentType(s: SaleTransactionEntity): String = when {
     s.isCollection || s.mode == "COLLECTION" -> "COLLECTION"
     s.isMoneyOut || s.mode == "MONEY_OUT" -> "MONEY_OUT"
     else -> s.paymentType
   }
 
-  /** Web `sale.salesRep && sale.salesRep !== 'NONE'`; Kotlin stores "Direct" for direct sales. */
-  private fun isWebRepLinked(s: SaleTransactionEntity): Boolean =
+  /** A sale has a rep when `salesRep` is set and not 'NONE'; Kotlin stores "Direct" for direct sales. */
+  private fun isRepLinkedSale(s: SaleTransactionEntity): Boolean =
     s.isRepSale || (s.repName.isNotBlank() && !s.repName.equals("Direct", true) && !s.repName.equals("NONE", true))
 
-  /** Web `sale.isMerged && sale.mergedSummary` -> (cashSales, unpaidCredit), or null when not a merged sale. */
-  private fun webMergedAmounts(s: SaleTransactionEntity): Pair<Double, Double>? {
+  /** A merged sale (`isMerged` with a `mergedSummary`) -> (cashSales, unpaidCredit), or null when not a merged sale. */
+  private fun mergedSaleAmounts(s: SaleTransactionEntity): Pair<Double, Double>? {
     if (!s.isMerged || s.mergedSummaryJson.isBlank()) return null
     val m = JsonCodecs.decodeLedgerLink(s.mergedSummaryJson) ?: return null
     fun n(k: String) = (m[k] as? Number)?.toDouble() ?: m[k]?.toString()?.toDoubleOrNull() ?: 0.0
     return n("cashSales") to n("unpaidCredit")
   }
 
-  /** Web `collectionPartialCash`: partial (non-full) allocations received against an unpaid credit sale. */
-  private fun webCollectionPartialCash(s: SaleTransactionEntity): Double {
+  /** Partial (non-full) allocations received against an unpaid credit sale. */
+  private fun collectionPartialCash(s: SaleTransactionEntity): Double {
     if (s.creditReceived) return 0.0
     return round2(JsonCodecs.decodeCollectionAllocs(s.collectionAllocsJson).filter { !it.full }.sumOf { it.amount })
   }
@@ -2056,7 +2053,7 @@ object SarimLinkEngine {
     cutoffEpoch: Long = 0L,
     endEpoch: Long = Long.MAX_VALUE,
     /**
-     * Web `calculateNetCash` / `getAvailableCashInHand` include production value minus the stock value
+     * Net cash / available cash in hand include production value minus the stock value
      * sold (plus returned stock). Pass the production entries to use that formula; null keeps the
      * cash-flow-only figure.
      */
@@ -2079,7 +2076,7 @@ object SarimLinkEngine {
     }
     productionValue = round2(productionValue)
     returnedStockValue = round2(returnedStockValue)
-    // Port of web `calculateNetCash` (modules/utilities-sales.js): one pass over the sales rows that
+    // One pass over the sales rows that
     // yields sold-stock value and sales cash together. Collection rows add only the cash left after
     // allocation (their totalValue) minus expired credit; the allocated part already lives on the parent
     // credit sale as partial cash. Using the full collected amount here double counted cash.
@@ -2088,9 +2085,9 @@ object SarimLinkEngine {
     // Same as above: rep-customer rows would otherwise inflate sold stock value (their collections counted as stock sold).
     sales.filter { !it.isDeleted && !it.isRepSale && inRange(it.dateEpoch) }.forEach { s ->
       val v = s.totalValue
-      val pt = webPaymentType(s)
-      val repLinked = isWebRepLinked(s)
-      val merged = webMergedAmounts(s)
+      val pt = salePaymentType(s)
+      val repLinked = isRepLinkedSale(s)
+      val merged = mergedSaleAmounts(s)
       when {
         merged != null -> {
           salesCashRaw += merged.first
@@ -2100,7 +2097,7 @@ object SarimLinkEngine {
         // must not reduce the stock value or the cash derived from it.
         s.mode == "OLD_DEBT" || s.transactionType == "OLD_DEBT" -> Unit
         pt == "CREDIT" && !s.creditReceived -> {
-          salesCashRaw += webCollectionPartialCash(s)
+          salesCashRaw += collectionPartialCash(s)
           soldStockValue += v
         }
         repLinked -> soldStockValue += v
@@ -2115,8 +2112,8 @@ object SarimLinkEngine {
     }
     soldStockValue = round2(soldStockValue)
     if (productions == null) soldStockValue = 0.0
-    // Whole web "sales cash" lives in salesCash; the two legacy fields stay 0 so callers that sum
-    // salesCash + collectionsCash - moneyOutCash still get the web figure.
+    // Whole "sales cash" lives in salesCash; the two legacy fields stay 0 so callers that sum
+    // salesCash + collectionsCash - moneyOutCash still get the full figure.
     val salesCash = round2(salesCashRaw)
     val collectionsCash = 0.0
     val moneyOutCash = 0.0
@@ -2145,7 +2142,7 @@ object SarimLinkEngine {
       }
       .sumOf { it.amount }
     val expensesCash = round2(txExpensesCash + mergedExpensesCash)
-    // Web skips year-close merged factory rows (`entry.isMerged`) when summing additional cost.
+    // Year-close merged factory rows (`entry.isMerged`) are skipped when summing additional cost.
     val factoryAddCost = round2(
       factoryBatches.filter { !it.isDeleted && inRange(it.dateEpoch) && !com.example.data.backup.YearCloseMerge.isMergedId(it.id) }.sumOf { it.additionalCost }
     )
@@ -2170,7 +2167,7 @@ object SarimLinkEngine {
   }
 
   /**
-   * Port of web `payments-tab.js` (`_seMaterialOffset`): how much of a new `PAYMENT_OUT` to [entityId]
+   * How much of a new `PAYMENT_OUT` to [entityId]
    * settles pending raw-material supplier payables before counting as a net cash outflow in the guard.
    */
   fun computePaymentOutMaterialOffset(
@@ -2222,7 +2219,7 @@ object SarimLinkEngine {
   )
 
   /**
-   * Port of web `payments-tab.js` cash checks:
+   * Cash checks:
    * - Edits compare signed cash impact delta (`newSigned - oldSigned`): reducing `PAYMENT_IN` or
    *   increasing `PAYMENT_OUT` / `EXPENSE` must not drop available cash below zero.
    * - New `EXPENSE` / `PAYMENT_OUT` subtracts any pending supplier material offset from required cash.
@@ -2266,7 +2263,7 @@ object SarimLinkEngine {
     return null
   }
 
-  /** Web `calculateCashTracker` "TOTAL OUTSTANDING CREDITS" card for one date window. */
+  /** "TOTAL OUTSTANDING CREDITS" card for one date window. */
   data class OutstandingCredits(
     val salesTabCredits: Double,
     val calculatorCredits: Double,
@@ -2284,16 +2281,16 @@ object SarimLinkEngine {
   ): OutstandingCredits {
     fun inRange(epoch: Long) = epoch >= cutoffEpoch && epoch <= endEpoch
     var salesCredits = 0.0
-    // Web reads only the `sales` collection here; rep customers live in the separate `rep` collection. Android keeps
+    // Only the `sales` collection is read here; rep customers live in the separate `rep` collection. Android keeps
     // both in one table, so rep-customer rows (isRepSale) must be left out or their collections get ADDED as credit.
     sales.filter { !it.isDeleted && !it.isRepSale && inRange(it.dateEpoch) }.forEach { s ->
       val v = s.totalValue
-      val pt = webPaymentType(s)
-      val merged = webMergedAmounts(s)
+      val pt = salePaymentType(s)
+      val merged = mergedSaleAmounts(s)
       when {
         merged != null -> salesCredits += merged.second
         pt == "CREDIT" && !s.creditReceived -> salesCredits += (v - s.partialPaymentReceived).coerceAtLeast(0.0)
-        isWebRepLinked(s) -> if (!s.creditReceived) salesCredits += (v - s.partialPaymentReceived).coerceAtLeast(0.0)
+        isRepLinkedSale(s) -> if (!s.creditReceived) salesCredits += (v - s.partialPaymentReceived).coerceAtLeast(0.0)
         (pt == "CASH" || s.creditReceived) && pt != "COLLECTION" && pt != "PARTIAL_PAYMENT" && pt != "MONEY_OUT" -> Unit
         // Goods returned as expired settle debt too, so receivables here match the sum of the customers' balances.
         pt == "COLLECTION" -> salesCredits -= v + s.expiredValue
@@ -2301,7 +2298,7 @@ object SarimLinkEngine {
         pt == "MONEY_OUT" -> salesCredits += v
       }
     }
-    // Web `calculateCashTracker`: raw = issued - recovered; `calculateNetCash`: max(0, issued - recovered)
+    // Raw = issued - recovered; net cash: max(0, issued - recovered)
     val rawCalc = settlements.filter { !it.isDeleted && inRange(it.dateEpoch) }
       .sumOf { it.creditIssuedValue - it.recoveredCredit }
     val calc = rawCalc.coerceAtLeast(0.0)
@@ -2313,7 +2310,7 @@ object SarimLinkEngine {
   }
 
   // =====================================================================
-  // Link Audit & Repair (Matches modules/link-repair.js & audit.js)
+  // Link Audit & Repair
   // =====================================================================
 
   data class LinkIssue(
@@ -2584,7 +2581,6 @@ object SarimLinkEngine {
   }
 
   /**
-   * Port of `modules/rep-sales.js` `autoUpdateCustomerLocation`:
    * Automatically confirms a GPS address on a rep customer when at least 3 previous rep
    * visits with GPS lie within 150 m of the current visit, provided the customer has not
    * already confirmed location or entered a manual non-GPS address.
@@ -2635,7 +2631,6 @@ object SarimLinkEngine {
   }
 
   /**
-   * Port of `modules/edit-history.js` `historyDiff`:
    * Compares `(fieldKey, label, before, after)` tuples and returns structured changes.
    */
   fun buildEditDiffs(
@@ -2662,7 +2657,6 @@ object SarimLinkEngine {
   )
 
   /**
-   * Port of `modules/date-rollover.js`:
    * If the current date field is still pointing to [previousDayStartEpoch] (not manually
    * changed by the user) and we are not editing an old record, roll it forward to [newDayEpoch].
    */

@@ -8,7 +8,7 @@ import java.io.FileOutputStream
 
 object PdfExporter {
   /**
-   * Generic report in the web statement look (banner, info block, grid table, summary box, footer).
+   * Generic report in the statement look (banner, info block, grid table, summary box, footer).
    * Account statements build a [StatementPdfSpec] directly; every other report comes through here.
    */
   fun createStatementPdf(
@@ -48,8 +48,8 @@ object PdfExporter {
     ReportSender.createPdf(context, spec, generatedLabel)
 
   /**
-   * Port of the web `renderJsPdfToCanvases` + `_exportDocAsImageAndOpenWhatsApp`: rasterise each PDF
-   * page to a JPEG (scale 3 like the web) so the statement can be sent as pictures.
+   * Rasterise each PDF
+   * page to a JPEG (scale 3) so the statement can be sent as pictures.
    */
   fun pdfToJpegs(context: Context, pdf: File, baseName: String, scale: Float = 3f): Result<List<File>> {
     return try {

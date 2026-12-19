@@ -18,7 +18,7 @@ object StatementLayout {
     StatementKind.ENTITY -> rgbInt(0, 122, 200)
   }
 
-  /** Web `styleStatementRow` type column colours (later matches win, like the web). */
+  /** Type column colours (later matches win). */
   fun typeColor(t: String): Int? {
     var c: Int? = null
     if (t.contains("CASH")) c = GREEN

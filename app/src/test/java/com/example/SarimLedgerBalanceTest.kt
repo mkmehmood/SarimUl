@@ -7,7 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Running balance must behave like a paper ledger (and the web app): every row's balance equals the previous
+ * Running balance must behave like a paper ledger: every row's balance equals the previous
  * row's balance plus that row's debit minus credit, and the last balance equals the live debt.
  */
 class SarimLedgerBalanceTest {

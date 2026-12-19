@@ -2,7 +2,7 @@ package com.example.data.repository
 
 import com.example.data.local.*
 import com.example.data.model.SarimUuid
-import com.example.data.remote.SarimWebSchema
+import com.example.data.remote.SarimFirestoreSchema
 
 /**
  * Keeps the Recycle Bin (`deletions` tombstones + `hard_deleted_ids` permanent-purge guards) in sync
@@ -20,12 +20,12 @@ object RecycleBinStateHelper {
     if (docId.isBlank()) return
     dao.deleteDeletion(docId)
     if (!enqueueCloudDelete) return
-    dao.removeOutboxForDoc(SarimWebSchema.COL_DELETIONS, docId)
+    dao.removeOutboxForDoc(SarimFirestoreSchema.COL_DELETIONS, docId)
     dao.insertOutbox(
       NdappOutboxEntity(
         id = SarimUuid.generateUUID(SarimUuid.PREFIX_OB, tsMs = now),
         action = "delete",
-        collection = SarimWebSchema.COL_DELETIONS,
+        collection = SarimFirestoreSchema.COL_DELETIONS,
         docId = docId,
         payload = null,
         createdAt = now,
@@ -89,7 +89,7 @@ object RecycleBinStateHelper {
     val removedGuardDocIds = clearHardDeletedGuards(dao, safeReader, cleanPairs, now)
     val pendingSetTombstoneDocIds = safeReader.getOutboxAllOnce()
       .asSequence()
-      .filter { it.collection == SarimWebSchema.COL_DELETIONS && it.action == "set" && it.docId in targetDocIds }
+      .filter { it.collection == SarimFirestoreSchema.COL_DELETIONS && it.action == "set" && it.docId in targetDocIds }
       .mapTo(linkedSetOf()) { it.docId }
 
     val cloudClearIds = if (!enqueueCloudDeletionDelete) {
@@ -102,12 +102,12 @@ object RecycleBinStateHelper {
 
     cloudClearIds.forEach { docId ->
       if (docId.isNotBlank()) {
-        dao.removeOutboxForDoc(SarimWebSchema.COL_DELETIONS, docId)
+        dao.removeOutboxForDoc(SarimFirestoreSchema.COL_DELETIONS, docId)
         dao.insertOutbox(
           NdappOutboxEntity(
             id = SarimUuid.generateUUID(SarimUuid.PREFIX_OB, tsMs = now),
             action = "delete",
-            collection = SarimWebSchema.COL_DELETIONS,
+            collection = SarimFirestoreSchema.COL_DELETIONS,
             docId = docId,
             payload = null,
             createdAt = now,

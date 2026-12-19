@@ -19,7 +19,7 @@ data class DialogChoice(
   val subtitle: String? = null,
 )
 
-/** Optional tick box inside a dialog (web `dialogBoxes`: "Share invoice after saving"). */
+/** Optional tick box inside a dialog ("Share invoice after saving"). */
 data class DialogCheckbox(
   val label: String,
   val checked: Boolean,
@@ -46,8 +46,8 @@ data class AppDialogRequest(
 )
 
 /**
- * Web `pickTone()` equivalent for dialogs that don't pass an explicit tone: destructive wording is
- * permanent, titles matching the web warning pattern (or a body starting with "Warning"/"Caution") are
+ * Picks the tone for dialogs that don't pass an explicit tone: destructive wording is
+ * permanent, titles matching the warning pattern (or a body starting with "Warning"/"Caution") are
  * warnings, and everything else is a plain confirmation.
  */
 fun inferDialogTone(title: String, body: String): DialogTone {

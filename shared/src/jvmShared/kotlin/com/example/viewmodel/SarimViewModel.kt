@@ -58,7 +58,7 @@ data class SarimUiState(
   val prefs: UserPrefs = UserPrefs(),
   val isOnline: Boolean = true,
   val pendingSyncCount: Int = 0,
-  /** Uploads that exhausted their retries (web "Failed Uploads"). */
+  /** Uploads that exhausted their retries ("Failed Uploads"). */
   val failedOps: List<FailedOp> = emptyList(),
   val showFailedOps: Boolean = false,
   val isSyncing: Boolean = false,
@@ -97,11 +97,11 @@ data class SarimUiState(
   val photoViewerUris: List<String> = emptyList(),
   val photoViewerIndex: Int = 0,
   val pendingRecordFocus: PendingRecordFocus? = null,
-  /** Payment the Payments tab should load into its edit form (Edit from the entity screen, like the web `startEdit`). */
+  /** Payment the Payments tab should load into its edit form (Edit from the entity screen). */
   val pendingPaymentEditId: String? = null,
-  /** Entity pre-selected when opening Payments tab from an empty Entity Details card (web `openEntityPaymentFromDetails`). */
+  /** Entity pre-selected when opening Payments tab from an empty Entity Details card. */
   val pendingPreselectedEntityId: String? = null,
-  /** Transfer the Payment Transfer screen should load into its edit form (web `startEditPaymentTransfer`). */
+  /** Transfer the Payment Transfer screen should load into its edit form. */
   val pendingTransferEditId: String? = null,
   /** Sale / collection / return the Sales or Rep tab should load into its edit form (Edit from the customer screen). */
   val pendingSaleEdit: PendingSaleEdit? = null,
@@ -149,16 +149,16 @@ data class SarimUiState(
   }
 }
 
-/** What the "Share invoice after saving" tick box asks for (web `opts.share`). */
+/** What the "Share invoice after saving" tick box asks for. */
 data class ShareAfterSave(val kind: com.example.util.StatementKind, val name: String, val dateEpoch: Long)
 
-/** A day invoice waiting for its save to land before it is rendered and shared (web `shareInvoiceAfterSave`). */
+/** A day invoice waiting for its save to land before it is rendered and shared. */
 data class PendingInvoiceShare(val kind: com.example.util.StatementKind, val name: String, val dayKey: String, val requestedAt: Long)
 
 /** A sale-type record to open in edit mode on the Sales (admin) or Rep Sales tab. */
 data class PendingSaleEdit(val id: String, val isRep: Boolean)
 
-/** Target record to expand, scroll to, and open after tapping a notification (web `notify-open.js`). */
+/** Target record to expand, scroll to, and open after tapping a notification. */
 data class PendingRecordFocus(
   val targetKey: String,
   val recordId: String,
@@ -279,7 +279,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
       viewModelScope.launch {
         val sigType = doc["type"]?.toString()?.trim().orEmpty()
         if (sigType.isNotEmpty() && sigType !in setOf("close", "restore", "fyClose")) return@launch
-        val triggeredAt = if (doc["triggeredAt"] != null) SarimWebSchema.parseEpoch(doc["triggeredAt"]) else 0L
+        val triggeredAt = if (doc["triggeredAt"] != null) SarimFirestoreSchema.parseEpoch(doc["triggeredAt"]) else 0L
         val triggeredBy = doc["triggeredBy"]?.toString().orEmpty()
         val lastHandled = runCatching { appPrefs.getLastHandledYearCloseSignal() }.getOrDefault(0L)
         if (triggeredAt > lastHandled && triggeredBy != deviceId) {
@@ -387,10 +387,10 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
             )
           }
           if (collection in setOf(
-              SarimWebSchema.COL_SALES,
-              SarimWebSchema.COL_REP,
-              SarimWebSchema.COL_TRANSACTIONS,
-              SarimWebSchema.COL_CALCULATOR,
+              SarimFirestoreSchema.COL_SALES,
+              SarimFirestoreSchema.COL_REP,
+              SarimFirestoreSchema.COL_TRANSACTIONS,
+              SarimFirestoreSchema.COL_CALCULATOR,
             )
           ) {
             repository.syncLedgerFromTabs()
@@ -607,8 +607,8 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
         // One source of truth: every screen/report/metric reads debt computed from live transactions.
         val liveCustomers = SarimLinkEngine.withLiveDebt(g2.b, g2.c, g3.b)
-        // Same for entities: the web derives every entity balance from payments + supplier invoices on each render
-        // and never stores it, so derive it here too (the stored `currentBalance` goes stale and disagreed with web).
+        // Same for entities: every entity balance is derived from payments + supplier invoices on each render
+        // and never stored, so derive it here too (the stored `currentBalance` goes stale and disagreed with the derived one).
         val liveEntities = SarimLinkEngine.withLiveEntityBalances(g2.d, g1.b, g1.c, g2.e)
         val snap = SarimMetricsEngine.compute(
           stores = g1.a,
@@ -677,7 +677,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           postStatus(err.localizedMessage ?: "Error refreshing business data")
         }
         .collect { bundle ->
-          // Web `updateFormulaInventory`: formula units are derived from batches + production, so re-derive them
+          // Formula units are derived from batches + production, so re-derive them
           // whenever either list (or the stored numbers) changes. A no-op when nothing differs.
           val unitsSig = bundle.factoryBatches.sumOf { (it.id.hashCode() + it.unitsProduced.hashCode() + (if (it.isDeleted) 7 else 0)).toLong() } +
             bundle.productionEntries.sumOf { (it.id.hashCode() + it.formulaUnitsUsed.hashCode() + (if (it.isDeleted || it.isReturn) 11 else 0)).toLong() } +
@@ -1102,7 +1102,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
   }
 
-  /** Admin devices register for approval alerts once notifications are allowed (web `registerAdminPush`). */
+  /** Admin devices register for approval alerts once notifications are allowed. */
   fun registerPush() {
     val st = _uiState.value
     if (!st.isAuthenticated || !st.isAdmin || st.isOfflineSession || !isNetworkConnected()) return
@@ -1112,7 +1112,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   private var wasBackgroundedForLock: Boolean = false
   private var backgroundedAtMs: Long = 0L
 
-  /** Tap on an approval alert (web `openApprovalFromPush`). */
+  /** Tap on an approval alert. */
   fun openApprovalsFromPush() {
     if (_uiState.value.isAdmin) openStandalone(StandaloneScreen.Approvals)
   }
@@ -1121,13 +1121,13 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     _uiState.update { it.copy(pendingRecordFocus = null) }
   }
 
-  /** Web `startEdit('payment', id)` from the entity overlay: switch to Payments and open the entry in edit mode. */
+  /** From the entity overlay: switch to Payments and open the entry in edit mode. */
   fun requestPaymentEdit(txId: String) {
     selectTab(MainTab.PAYMENTS, clearSubScreens = true)
     _uiState.update { it.copy(pendingPaymentEditId = txId) }
   }
 
-  /** Web `startEditPaymentTransfer`: open Payment Transfer focused on this transfer and loaded into edit mode. */
+  /** Open Payment Transfer focused on this transfer and loaded into edit mode. */
   fun openTransferForEdit(transferId: String) {
     _uiState.update {
       it.copy(
@@ -1156,7 +1156,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     _uiState.update { it.copy(pendingPaymentEditId = null) }
   }
 
-  /** Web `openEntityPaymentFromDetails`: jump to Payments tab and pre-select this entity for a new payment. */
+  /** Jump to Payments tab and pre-select this entity for a new payment. */
   fun openEntityPaymentFromDetails(entityId: String) {
     selectTab(MainTab.PAYMENTS, clearSubScreens = true)
     _uiState.update { it.copy(pendingPreselectedEntityId = entityId, pendingPaymentEditId = null) }
@@ -1775,7 +1775,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
 
   val backupService = SarimBackupService(syncRepo, repository, dao, cloud)
 
-  /** (email, uid) the encrypted backups are tied to, same as the web app's `currentUser`. */
+  /** (email, uid) the encrypted backups are tied to. */
   fun backupIdentity(): Pair<String, String> = _uiState.value.signedInEmail to _uiState.value.currentUid
 
   private fun cloudAvailable(): Boolean = !_uiState.value.isOfflineSession && isNetworkConnected()
@@ -1787,17 +1787,17 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     val (fyCount, _, _) = repository.readYearCloseMeta()
     runCatching { appPrefs.setLastHandledYearCloseSignal(now) }
     cloud.pushSingletonDoc(
-      SarimWebSchema.COL_SETTINGS,
+      SarimFirestoreSchema.COL_SETTINGS,
       "yearCloseSignal",
-      SarimWebSchema.yearCloseSignalPayload(type = type, triggeredAt = now, triggeredBy = activeDevId, fyCloseCount = fyCount),
+      SarimFirestoreSchema.yearCloseSignalPayload(type = type, triggeredAt = now, triggeredBy = activeDevId, fyCloseCount = fyCount),
     )
     syncRepo.syncWithFirestore(isGated = st.isGatedSession, session = currentSessionInfo())
   }
 
   /**
-   * Web "Close Financial Year": encrypted backup, merge into opening balances, cloud update, broadcast.
+   * Close Financial Year: encrypted backup, merge into opening balances, cloud update, broadcast.
    * [onCloudWarning] is called when the cloud could not be fully brought along (offline, upload failed, or the
-   * cross-device signal failed); the close itself is still complete on this device, like the web's non-fatal warnings.
+   * cross-device signal failed); the close itself is still complete on this device.
    */
   suspend fun closeFinancialYearSecure(
     password: String,
@@ -1810,8 +1810,8 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     val (email, uid) = backupIdentity()
     val online = cloudAvailable()
     if (online) {
-      // Web: push everything to the cloud first, so the cloud copy is a backup of the pre-close data too.
-      // Not fatal when it fails (web warns and carries on; the encrypted local backup still gets written).
+      // Push everything to the cloud first, so the cloud copy is a backup of the pre-close data too.
+      // Not fatal when it fails (it warns and carries on; the encrypted local backup still gets written).
       onStage("Uploading cloud backup…", 0.03f)
       val uploaded = try {
         syncRepo.syncWithFirestore(isGated = _uiState.value.isGatedSession, session = currentSessionInfo()).isSuccess
@@ -1826,7 +1826,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
     val result = backupService.closeFinancialYear(email, password, uid, online, onStage, onBackupReady, onBackupFailed, onModuleDone)
     if (online) {
-      // Web: "Failed to write cross-device signal (non-fatal)". The data is already closed, so never report a failure here.
+      // "Failed to write cross-device signal (non-fatal)". The data is already closed, so never report a failure here.
       try {
         broadcastYearSignal("close")
       } catch (e: CancellationException) {
@@ -1844,7 +1844,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   val closeYear: StateFlow<CloseYearUiState> = _closeYear.asStateFlow()
 
   /**
-   * Web "Backup Failed" confirm: the encrypted backup could not be made. Nothing has changed yet, so the safe
+   * "Backup Failed" confirm: the encrypted backup could not be made. Nothing has changed yet, so the safe
    * answer (also used if the dialog is dismissed or left unanswered for two minutes) is to abort.
    */
   private suspend fun confirmCloseWithoutBackup(error: Throwable): Boolean {
@@ -1864,7 +1864,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     return kotlinx.coroutines.withTimeoutOrNull(120_000L) { answer.await() } ?: false
   }
 
-  /** Web `generateCloseYearSummary`: the per-module compaction preview. */
+  /** The per-module compaction preview. */
   suspend fun previewCloseYear(): com.example.data.backup.CloseYearSummary = backupService.previewCloseYear()
 
   fun clearCloseYearError() {
@@ -1877,8 +1877,8 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   }
 
   /**
-   * Web `verifyAndExecuteCloseYear` + `executeCloseFinancialYear`. Runs in the ViewModel so leaving the screen
-   * cannot cancel it halfway; a second start while one is running is refused (web `closeYearInProgress`).
+   * Runs in the ViewModel so leaving the screen
+   * cannot cancel it halfway; a second start while one is running is refused.
    */
   fun startCloseFinancialYear(password: String, persistBackup: suspend (String, ByteArray) -> Result<String>) {
     if (!closeYearRunning.compareAndSet(false, true)) return
@@ -1919,7 +1919,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           closedDate = lastDate ?: SarimFormat.dateInput(System.currentTimeMillis()),
           cloudSyncIncomplete = cloudSyncIncomplete,
         )
-        // Web `sendDeviceNotification('Financial year closed', ...)`.
+        // Device notification: 'Financial year closed'.
         platform.notifyStatus("Financial year closed. The year-end close finished. Balances were carried forward and old records were merged.")
       } catch (e: CancellationException) {
         throw e
@@ -1971,7 +1971,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   }
 
   /**
-   * Web-parity "Save / Update / Send for Approval" confirmation (modules/confirm-guard.js).
+   * "Save / Update / Send for Approval" confirmation.
    * Call after validation; [onConfirm] runs only when the person confirms.
    */
   fun confirmSave(
@@ -2208,12 +2208,12 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     _uiState.update { it.copy(photoViewerUris = emptyList(), photoViewerIndex = 0) }
   }
 
-  /** In-app toasts, delivered one by one in the order they were posted (web `_toastQueue`). Never conflated. */
+  /** In-app toasts, delivered one by one in the order they were posted. Never conflated. */
   private val toastChannel = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
   val toasts: Flow<String> = toastChannel.receiveAsFlow()
 
   /**
-   * Web `showToast` routing, one surface per action: a save / delete / update confirmation becomes a single
+   * Toast routing, one surface per action: a save / delete / update confirmation becomes a single
    * device notification (no snackbar); everything else is an in-app snackbar only and is never mirrored to the
    * device. If the device notification cannot be delivered the snackbar is the fallback, so nothing is silent.
    */
@@ -2500,7 +2500,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
   }
 
-  /** Writes the failed operations as JSON and opens the share sheet (web "Export JSON"). */
+  /** Writes the failed operations as JSON and opens the share sheet ("Export JSON"). */
   fun exportFailedOps() {
     viewModelScope.launch {
       val json = runCatching { syncRepo.failedOps.exportJson() }.getOrNull()
@@ -2929,7 +2929,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   }
 
   /**
-   * Web `syncSuppliersToEntities` as a data-driven side effect owned by the ViewModel (not by UI recomposition):
+   * Supplier-to-entity sync as a data-driven side effect owned by the ViewModel (not by UI recomposition):
    * recompute a tiny gap set only when the three source lists actually change, and touch the database only when
    * that set is non-empty and new. A consistent workspace costs no I/O at all.
    */
@@ -2969,7 +2969,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   }
 
   /**
-   * Port of the web `syncOutcome` / `syncMessage`: after an Overview fix, say whether it already
+   * After an Overview fix, say whether it already
    * reached the person's other devices, is queued for when they are back online, or stays on this device.
    */
   private suspend fun fixSyncMessage(base: String): String {

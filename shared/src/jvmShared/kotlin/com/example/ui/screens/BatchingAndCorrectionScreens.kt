@@ -45,7 +45,7 @@ private fun modeLabel(mode: String) = when (mode) {
   else -> "Weight"
 }
 
-/** Flattened (links expanded) mix ingredients for a formula, exactly like web `resolveAll` + `formulaIngredients`. */
+/** Flattened (links expanded) mix ingredients for a formula. */
 private fun mixIngredientsOf(
   formula: FormulaEntity?,
   engFormulas: Map<String, com.example.data.repository.EngineFormula>,
@@ -194,7 +194,7 @@ fun BatchingScreen(
   fun openSaved(calc: SavedMixCalcEntity) {
     val d = SarimMixCalcRecords.details(calc)
     editingCalcId = calc.id
-    // Web scrolls the form back into view when a saved calculation is opened for editing.
+    // The form scrolls back into view when a saved calculation is opened for editing.
     scope.launch { scrollState.animateScrollTo(0) }
     selectedFormulaId = formulas.firstOrNull { it.id == calc.formulaId }?.id.orEmpty()
     unit = if (calc.unit == "g") "g" else "kg"
@@ -467,7 +467,7 @@ fun BatchCorrectionScreen(
   fun openSaved(calc: SavedMixCalcEntity) {
     val d = SarimMixCalcRecords.details(calc)
     editingCalcId = calc.id
-    // Web scrolls the form back into view when a saved calculation is opened for editing.
+    // The form scrolls back into view when a saved calculation is opened for editing.
     scope.launch { scrollState.animateScrollTo(0) }
     selectedFormulaId = formulas.firstOrNull { it.id == calc.formulaId }?.id.orEmpty()
     unit = if (calc.unit == "kg") "kg" else "g"

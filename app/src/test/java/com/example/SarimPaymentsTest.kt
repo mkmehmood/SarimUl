@@ -7,8 +7,8 @@ import com.example.data.repository.SarimLinkEngine
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Payments tab parity with the web app's Cash In Hand Tracker (date window + outstanding credits). */
-class SarimPaymentsParityTest {
+/** Payments tab Cash In Hand Tracker (date window + outstanding credits). */
+class SarimPaymentsTest {
 
   private val day = 24L * 60 * 60 * 1000
   private val base = 1_700_000_000_000L
@@ -37,7 +37,7 @@ class SarimPaymentsParityTest {
   }
 
   @Test
-  fun outstandingCredits_followWebCashTracker() {
+  fun outstandingCredits_followCashTracker() {
     val sales = listOf(
       sale(base, "SALE", "CREDIT", 1000.0, partial = 200.0), // +800
       sale(base, "SALE", "CASH", 500.0), // no credit
@@ -52,7 +52,7 @@ class SarimPaymentsParityTest {
   }
 
   @Test
-  fun collections_countOnlyLeftoverCash_andCredits_followWeb() {
+  fun collections_countOnlyLeftoverCash_andCredits() {
     val allocs = com.example.data.local.JsonCodecs.encodeCollectionAllocs(
       listOf(com.example.data.local.JsonCodecs.CollectionAllocItem("c1", 400.0, false)),
     )
@@ -68,7 +68,7 @@ class SarimPaymentsParityTest {
   }
 
   @Test
-  fun mergedSales_useMergedSummaryLikeWeb() {
+  fun mergedSales_useMergedSummary() {
     val merged = sale(base, "SALE", "CREDIT", 550.0).copy(
       isMerged = true,
       mergedSummaryJson = """{"cashSales":300,"unpaidCredit":200,"oldDebt":50}""",
@@ -89,7 +89,7 @@ class SarimPaymentsParityTest {
     )
 
   @Test
-  fun cashBreakdown_includesProductionStockLikeWeb() {
+  fun cashBreakdown_includesProductionStock() {
     val sales = listOf(
       sale(base, "SALE", "CASH", 300.0),
       sale(base, "SALE", "CREDIT", 200.0),
@@ -97,16 +97,16 @@ class SarimPaymentsParityTest {
     )
     val productions = listOf(prod(base, 1000.0), prod(base, 40.0, isReturn = true))
     val legacy = SarimLinkEngine.computeCashInHandBreakdown(sales, emptyList(), emptyList())
-    val web = SarimLinkEngine.computeCashInHandBreakdown(sales, emptyList(), emptyList(), productions = productions)
-    assertEquals(1000.0, web.productionValue, 0.001)
-    assertEquals(40.0, web.returnedStockValue, 0.001)
-    assertEquals(500.0, web.soldStockValue, 0.001)
+    val withProduction = SarimLinkEngine.computeCashInHandBreakdown(sales, emptyList(), emptyList(), productions = productions)
+    assertEquals(1000.0, withProduction.productionValue, 0.001)
+    assertEquals(40.0, withProduction.returnedStockValue, 0.001)
+    assertEquals(500.0, withProduction.soldStockValue, 0.001)
     // production − sold + returned = 540 on top of the cash flows
-    assertEquals(legacy.netCash + 540.0, web.netCash, 0.001)
+    assertEquals(legacy.netCash + 540.0, withProduction.netCash, 0.001)
   }
 
   @Test
-  fun runningBalances_followWebLedgerOrderAndCredit() {
+  fun runningBalances_followLedgerOrderAndCredit() {
     val sales = listOf(
       // newest first in the list, like the UI; the engine must walk oldest → newest
       sale(base + 2 * day, "COLLECTION", "COLLECTION", 1500.0).copy(id = "c2", createdAt = 3), // -1500 → -200 (CR)

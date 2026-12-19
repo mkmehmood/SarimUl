@@ -141,7 +141,7 @@ private const val SPLASH_FADE_MS = 550
 private class SplashPeriod(val g1: Color, val g2: Color, val dot: Color)
 
 private fun splashPeriodFor(h: Float): SplashPeriod = when {
-  // The web splash's own colours (index.html `P`): night indigo, dawn gold, day emerald, dusk orange.
+  // The splash colours: night indigo, dawn gold, day emerald, dusk orange.
   h < 5f -> SplashPeriod(Color(0x4D6366F1), Color(0x1F10B981), Color(0xFFE2E8F0)) // Night
   h < 8f -> SplashPeriod(Color(0x57FBBF24), Color(0x2910B981), Color(0xFFF59E0B)) // Dawn
   h < 16f -> SplashPeriod(Color(0x4210B981), Color(0x240891B2), Color(0xFFF59E0B)) // Day
@@ -163,7 +163,7 @@ fun SplashScreen(
   val palette = LocalSarimPalette.current
   val ink = remember(palette) { splashInkFor(palette) }
   var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-  // Web: the next saved quote, else a built-in one; the pool is topped up a few seconds in.
+  // The next saved quote, else a built-in one; the pool is topped up a few seconds in.
   val selectedQuote = remember { SplashQuotes.next(SarimPlatformUiHooks.splashQuoteStore, SPLASH_QUOTES) }
   LaunchedEffect(Unit) {
     delay(4_000L)

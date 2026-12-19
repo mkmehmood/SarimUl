@@ -8,7 +8,7 @@ import com.example.util.SarimFormat
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Web parity: entity balances are derived live (never read from the stored `currentBalance`). */
+/** Entity balances are derived live (never read from the stored `currentBalance`). */
 class SarimLiveEntityBalancesTest {
   private val day = 1_700_000_000_000L
 

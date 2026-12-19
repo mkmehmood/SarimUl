@@ -1,8 +1,8 @@
 package com.example.data.remote
 
 /**
- * Port of the web `LoginRateLimiter` (`modules/sync.js`): 5 failed password sign-ins lock sign-in for
- * 15 minutes, and between attempts the next try is delayed 1s, 2s, 4s … up to 8s. The web keeps this in
+ * 5 failed password sign-ins lock sign-in for
+ * 15 minutes, and between attempts the next try is delayed 1s, 2s, 4s … up to 8s. It is kept in
  * `sessionStorage`, so it resets when the session ends; an in-memory object gives the same lifetime here.
  */
 object LoginRateLimiter {
@@ -35,7 +35,7 @@ object LoginRateLimiter {
     lockedUntil = 0L
   }
 
-  /** "Too many failed attempts. Try again in 14m 59s." (web wording). */
+  /** "Too many failed attempts. Try again in 14m 59s.". */
   fun lockoutMessage(accountLocked: Boolean = false): String {
     val sec = (lockoutRemainingMs() + 999L) / 1000L
     val prefix = if (accountLocked) "Too many failed attempts. Account temporarily locked." else "Too many failed attempts."

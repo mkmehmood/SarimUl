@@ -181,7 +181,7 @@ class FirebaseSyncManager private constructor(
   )
 
   init {
-    SarimWebSchema.externalEpochReader = { v -> (v as? Timestamp)?.toDate()?.time }
+    SarimFirestoreSchema.externalEpochReader = { v -> (v as? Timestamp)?.toDate()?.time }
   }
 
   private val gateway: AndroidFirebaseGateway = customGateway ?: RealAndroidFirebaseGateway(
@@ -310,9 +310,6 @@ class FirebaseSyncManager private constructor(
     cachedWorkspaceUid = null
   }
 
-  /**
-   * Mirrors `dataRootUid()` from web repo `modules/business.js`.
-   */
   override suspend fun resolveWorkspaceRootUid(): String {
     val uid = requireUserId()
     cachedWorkspaceUid?.let { (forUid, ownerUid) ->
@@ -330,8 +327,7 @@ class FirebaseSyncManager private constructor(
   }
 
   /**
-   * Mirrors `_checkUserApproved()` + `_applyGoogleUser()` / `syncAccountSession()` from web `modules/sync.js`
-   * and `modules/account-session.js`.
+   * Checks the signed-in user is approved, applies the Google user and loads the account session.
    */
   suspend fun checkUserApprovedAndLoadSession(
     user: FirebaseUser,
@@ -1198,7 +1194,7 @@ class FirebaseSyncManager private constructor(
 
   private suspend fun readAccountsIndex(wsUid: String): MutableList<Map<String, Any?>> {
     return try {
-      val snap = gateway.getDocument("users/$wsUid/${SarimWebSchema.COL_SETTINGS}/accounts")
+      val snap = gateway.getDocument("users/$wsUid/${SarimFirestoreSchema.COL_SETTINGS}/accounts")
       val raw = if (snap.exists) snap.data["accounts"] as? List<*> else null
       if (raw == null) return mutableListOf()
       raw.mapNotNull { item ->
@@ -1214,7 +1210,7 @@ class FirebaseSyncManager private constructor(
     gateway.commitBatch(
       listOf(
         GatewayBatchOp.Set(
-          path = "users/$wsUid/${SarimWebSchema.COL_SETTINGS}/accounts",
+          path = "users/$wsUid/${SarimFirestoreSchema.COL_SETTINGS}/accounts",
           data = mapOf(
             "accounts" to entries,
             "updatedAt" to System.currentTimeMillis(),
@@ -1248,20 +1244,20 @@ class FirebaseSyncManager private constructor(
       indexed.forEach { a ->
         val u = a["uid"]?.toString()?.trim().orEmpty()
         if (u.isNotBlank()) {
-          byUid[u] = SarimWebPullMappers.mapToAppAccount(u, a).copy(approved = a["approved"] != false)
+          byUid[u] = SarimFirestorePullMappers.mapToAppAccount(u, a).copy(approved = a["approved"] != false)
         }
       }
       val live = hashSetOf<String>()
       fun takeSnap(docSnap: GatewayDocSnapshot?) {
         if (docSnap != null && docSnap.exists) {
-          byUid[docSnap.id] = SarimWebPullMappers.mapToAppAccount(docSnap.id, docSnap.data)
+          byUid[docSnap.id] = SarimFirestorePullMappers.mapToAppAccount(docSnap.id, docSnap.data)
           live.add(docSnap.id)
         }
       }
       takeSnap(ownerSnap)
       takeSnap(meSnap)
       ownedDocs?.forEach { (id, d) ->
-        byUid[id] = SarimWebPullMappers.mapToAppAccount(id, d)
+        byUid[id] = SarimFirestorePullMappers.mapToAppAccount(id, d)
         live.add(id)
       }
 
@@ -1270,7 +1266,7 @@ class FirebaseSyncManager private constructor(
         val snap = runCatching { gateway.getDocument("users/$staleUid") }.getOrNull()
         if (snap != null) {
           if (snap.exists) {
-            byUid[staleUid] = SarimWebPullMappers.mapToAppAccount(staleUid, snap.data)
+            byUid[staleUid] = SarimFirestorePullMappers.mapToAppAccount(staleUid, snap.data)
           } else {
             byUid.remove(staleUid)
           }
@@ -1566,7 +1562,7 @@ class FirebaseSyncManager private constructor(
 
   private val pushScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-  /** Admin devices only (web `registerAdminPush`): store this device's FCM token for the workspace. */
+  /** Admin devices only : store this device's FCM token for the workspace. */
   override suspend fun registerPushToken(): Result<Unit> {
     val ctx = appContext ?: return Result.failure(IllegalStateException("No context"))
     return try {
@@ -1586,7 +1582,7 @@ class FirebaseSyncManager private constructor(
     }
   }
 
-  /** Web `removePushToken`: call before signing out so a signed-out device stops getting alerts. */
+  /** Call before signing out so a signed-out device stops getting alerts. */
   override suspend fun removePushToken() {
     val ctx = appContext ?: return
     val root = SarimPush.tokenRoot(ctx) ?: return
@@ -1622,7 +1618,7 @@ class FirebaseSyncManager private constructor(
   }
 
   /**
-   * Year close / restore (web `_commitMergedBatch`): delete [deleteIds] and write [writes] in
+   * Year close / restore: delete [deleteIds] and write [writes] in
    * batches of 400. Documents are written exactly as given, so flags such as `isMerged` survive.
    */
   override suspend fun commitCollectionChanges(
@@ -1657,12 +1653,12 @@ class FirebaseSyncManager private constructor(
     }
   }
 
-  /** Year close hard-deletes tombstones (web "Purging deleted records"). */
+  /** Year close hard-deletes tombstones. */
   override suspend fun purgeDeletionTombstones(): Result<Int> {
-    var path = "users/${currentSyncUser()?.uid ?: "unauthenticated"}/${SarimWebSchema.COL_DELETIONS}"
+    var path = "users/${currentSyncUser()?.uid ?: "unauthenticated"}/${SarimFirestoreSchema.COL_DELETIONS}"
     return try {
       val rootUid = resolveWorkspaceRootUid()
-      path = "users/$rootUid/${SarimWebSchema.COL_DELETIONS}"
+      path = "users/$rootUid/${SarimFirestoreSchema.COL_DELETIONS}"
       val docs = gateway.listCollection(path)
       val ops = docs.map { (id, _) -> GatewayBatchOp.Delete("$path/$id") }
       ops.chunked(400).forEach { chunk -> gateway.commitBatch(chunk) }
@@ -1689,8 +1685,8 @@ class FirebaseSyncManager private constructor(
       path = "users/$rootUid/pending"
       val now = System.currentTimeMillis()
       val ops = items.map { item ->
-        val pid = SarimWebSchema.pendingId(item.collection, item.docId)
-        val payload = SarimWebSchema.buildPendingDocMap(
+        val pid = SarimFirestoreSchema.pendingId(item.collection, item.docId)
+        val payload = SarimFirestoreSchema.buildPendingDocMap(
           collection = item.collection,
           docId = item.docId,
           action = item.action,
@@ -1702,11 +1698,11 @@ class FirebaseSyncManager private constructor(
           isEdit = item.isEdit,
         ).toMutableMap()
         payload["submittedAt"] = GatewayServerTimestamp
-        GatewayBatchOp.Set("users/$rootUid/${SarimWebSchema.COL_PENDING}/$pid", payload, merge = false)
+        GatewayBatchOp.Set("users/$rootUid/${SarimFirestoreSchema.COL_PENDING}/$pid", payload, merge = false)
       }
       ops.chunked(350).forEach { chunk -> gateway.commitBatch(chunk) }
       recordQuota(writes = ops.size)
-      if (ops.isNotEmpty()) notifyAdminsInBackground(SarimWebSchema.pendingId(items.first().collection, items.first().docId))
+      if (ops.isNotEmpty()) notifyAdminsInBackground(SarimFirestoreSchema.pendingId(items.first().collection, items.first().docId))
       Result.success(ops.size)
     } catch (e: CancellationException) {
       throw e
@@ -1737,7 +1733,7 @@ class FirebaseSyncManager private constructor(
           val docId = req.docId.trim()
           if (col.isNotBlank() && docId.isNotBlank()) {
             val targetPath = "users/$rootUid/$col/$docId"
-            val delPath = "users/$rootUid/${SarimWebSchema.COL_DELETIONS}/$docId"
+            val delPath = "users/$rootUid/${SarimFirestoreSchema.COL_DELETIONS}/$docId"
             if (req.action == "delete") {
               ops += GatewayBatchOp.Delete(targetPath)
               ops += GatewayBatchOp.Set(
@@ -1748,7 +1744,7 @@ class FirebaseSyncManager private constructor(
                   "collection" to col,
                   "recordType" to col,
                   "deletedAt" to GatewayServerTimestamp,
-                  "expiresAt" to GatewayTimestamp(System.currentTimeMillis() + SarimWebSchema.TOMBSTONE_EXPIRY_MS),
+                  "expiresAt" to GatewayTimestamp(System.currentTimeMillis() + SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS),
                   "deleted_by" to deciderName.ifBlank { "Admin" },
                   "deletion_version" to "2.0",
                 ),
@@ -1756,7 +1752,7 @@ class FirebaseSyncManager private constructor(
               )
             } else {
               val rawMap = runCatching {
-                SarimWebSchema.jsonObjectToMap(JSONObject(req.payloadJson))
+                SarimFirestoreSchema.jsonObjectToMap(JSONObject(req.payloadJson))
               }.getOrDefault(emptyMap())
                 .toGatewayMergePayload()
               rawMap["id"] = docId
@@ -1767,7 +1763,7 @@ class FirebaseSyncManager private constructor(
             }
           }
           ops += GatewayBatchOp.Set(
-            path = "users/$rootUid/${SarimWebSchema.COL_PENDING}/${req.id}",
+            path = "users/$rootUid/${SarimFirestoreSchema.COL_PENDING}/${req.id}",
             data = mapOf(
               "status" to "approved",
               "decidedBy" to decider,
@@ -1802,7 +1798,7 @@ class FirebaseSyncManager private constructor(
       val decider = mapOf("uid" to deciderUid, "name" to deciderName)
       val ops = items.map { req ->
         GatewayBatchOp.Set(
-          path = "users/$rootUid/${SarimWebSchema.COL_PENDING}/${req.id}",
+          path = "users/$rootUid/${SarimFirestoreSchema.COL_PENDING}/${req.id}",
           data = mapOf(
             "status" to "discarded",
             "decidedBy" to decider,
@@ -1825,7 +1821,7 @@ class FirebaseSyncManager private constructor(
   override suspend fun deleteOwnPendingDoc(pendingId: String) {
     val rootUid = runCatching { resolveWorkspaceRootUid() }.getOrNull() ?: return
     runCatching {
-      gateway.commitBatch(listOf(GatewayBatchOp.Delete("users/$rootUid/${SarimWebSchema.COL_PENDING}/$pendingId")))
+      gateway.commitBatch(listOf(GatewayBatchOp.Delete("users/$rootUid/${SarimFirestoreSchema.COL_PENDING}/$pendingId")))
     }
   }
 
@@ -1926,7 +1922,7 @@ class FirebaseSyncManager private constructor(
       val rootUid = resolveWorkspaceRootUid()
       path = "users/$rootUid/$collectionName"
       val raw = gateway.listCollection(path)
-      val items = raw.filter { (_, data) -> !SarimWebSchema.bool(data["_placeholder"]) }
+      val items = raw.filter { (_, data) -> !SarimFirestoreSchema.bool(data["_placeholder"]) }
       recordQuota(reads = raw.size.coerceAtLeast(1))
       Result.success(items)
     } catch (e: CancellationException) {
@@ -1943,7 +1939,7 @@ class FirebaseSyncManager private constructor(
       val rootUid = resolveWorkspaceRootUid()
       path = "users/$rootUid/pending"
       val items = gateway.queryCollectionEquals(
-        collectionPath = "users/$rootUid/${SarimWebSchema.COL_PENDING}",
+        collectionPath = "users/$rootUid/${SarimFirestoreSchema.COL_PENDING}",
         fieldPath = "submittedBy.uid",
         equalValue = selfUid,
       )
@@ -1964,15 +1960,15 @@ class FirebaseSyncManager private constructor(
       val rootUid = resolveWorkspaceRootUid()
       path = "users/$rootUid/deletions"
       val singletonCollections = setOf(
-        SarimWebSchema.COL_FORMULAS,
-        SarimWebSchema.COL_DAILY_LEDGER,
-        SarimWebSchema.COL_STORES,
+        SarimFirestoreSchema.COL_FORMULAS,
+        SarimFirestoreSchema.COL_DAILY_LEDGER,
+        SarimFirestoreSchema.COL_STORES,
       )
       var count = 0
       tombstones.chunked(200).forEach { chunk ->
         val ops = ArrayList<GatewayBatchOp>(chunk.size * 2)
         chunk.forEach { d ->
-          val expiresMs = if (d.expiresAt > 0L) d.expiresAt else (d.deletedAt + SarimWebSchema.TOMBSTONE_EXPIRY_MS)
+          val expiresMs = if (d.expiresAt > 0L) d.expiresAt else (d.deletedAt + SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS)
           val payload = linkedMapOf<String, Any>(
             "id" to d.id,
             "recordId" to d.recordId,
@@ -1990,12 +1986,12 @@ class FirebaseSyncManager private constructor(
           d.groupId?.let { payload["_groupId"] = it }
           if (!d.snapshotJson.isNullOrBlank()) {
             runCatching {
-              SarimWebSchema.jsonObjectToMap(JSONObject(d.snapshotJson)).filterValues { it != null }
+              SarimFirestoreSchema.jsonObjectToMap(JSONObject(d.snapshotJson)).filterValues { it != null }
             }.getOrNull()?.let { snapMap ->
               payload["snapshot"] = snapMap
             }
           }
-          ops += GatewayBatchOp.Set("users/$rootUid/${SarimWebSchema.COL_DELETIONS}/${d.id}", payload, merge = true)
+          ops += GatewayBatchOp.Set("users/$rootUid/${SarimFirestoreSchema.COL_DELETIONS}/${d.id}", payload, merge = true)
           if (d.collection.isNotBlank() && d.collection != "unknown" && d.collection !in singletonCollections) {
             ops += GatewayBatchOp.Delete("users/$rootUid/${d.collection}/${d.recordId}")
           }
@@ -2014,7 +2010,7 @@ class FirebaseSyncManager private constructor(
   }
 
   /**
-   * Mirrors `_drainOutbox()` in `modules/business.js`, with gated-session routing into `/pending`.
+   * Drains the outbox, with gated-session routing into `/pending`.
    */
   override suspend fun drainOutboxOp(
     op: NdappOutboxEntity,
@@ -2032,14 +2028,14 @@ class FirebaseSyncManager private constructor(
     if (op.collection.isBlank() || op.docId.isBlank()) return Result.success(Unit)
     val selfUser = currentSyncUser()
     if (isGated) {
-      if (!SarimWebSchema.isGatedCollection(op.collection)) {
+      if (!SarimFirestoreSchema.isGatedCollection(op.collection)) {
         // Non-admins cannot write to admin-only singletons (stores/formulas/daily_ledger/settings/deletions).
         return Result.success(Unit)
       }
       val dataMap = if (op.action == "delete" || op.payload.isNullOrBlank()) {
         null
       } else {
-        SarimWebSchema.jsonObjectToMap(JSONObject(op.payload))
+        SarimFirestoreSchema.jsonObjectToMap(JSONObject(op.payload))
       }
       return submitPendingBatch(
         items = listOf(
@@ -2063,7 +2059,7 @@ class FirebaseSyncManager private constructor(
         "delete" -> GatewayBatchOp.Delete(docPath)
         else -> {
           val rawMap = if (!op.payload.isNullOrBlank()) {
-            SarimWebSchema.jsonObjectToMap(JSONObject(op.payload)).toGatewayMergePayload()
+            SarimFirestoreSchema.jsonObjectToMap(JSONObject(op.payload)).toGatewayMergePayload()
           } else {
             mutableMapOf()
           }
@@ -2090,12 +2086,12 @@ class FirebaseSyncManager private constructor(
     }
     return try {
       val colCounts = linkedMapOf<String, Int>()
-      val cols = SarimWebSchema.RECORD_COLLECTIONS + listOf(SarimWebSchema.COL_DELETIONS, SarimWebSchema.COL_PHOTOS)
+      val cols = SarimFirestoreSchema.RECORD_COLLECTIONS + listOf(SarimFirestoreSchema.COL_DELETIONS, SarimFirestoreSchema.COL_PHOTOS)
       var totalReads = 0
       cols.forEach { colName ->
         val raw = runCatching { gateway.listCollection("users/$wsUid/$colName") }.getOrNull()
         if (raw != null) {
-          val count = raw.count { (_, data) -> !SarimWebSchema.bool(data["_placeholder"]) }
+          val count = raw.count { (_, data) -> !SarimFirestoreSchema.bool(data["_placeholder"]) }
           colCounts[colName] = count
           totalReads += raw.size.coerceAtLeast(1)
         }
@@ -2147,7 +2143,7 @@ class FirebaseSyncManager private constructor(
   }
 
   // =====================================================================
-  // Realtime Snapshot Listeners Coordinator (mirrors subscribeToRealtime in sync.js)
+  // Realtime Snapshot Listeners Coordinator
   // =====================================================================
 
   override fun stopRealtimeListeners() {
@@ -2174,7 +2170,7 @@ class FirebaseSyncManager private constructor(
     fun handlePing(data: Map<String, Any?>, hasPendingWrites: Boolean, fromCache: Boolean) {
       if (hasPendingWrites || fromCache) return
       val lw = data["lastWrite"] as? Map<*, *> ?: return
-      val pingTs = SarimWebSchema.parseEpoch(lw["ts"])
+      val pingTs = SarimFirestoreSchema.parseEpoch(lw["ts"])
       if (pingTs > lastSeenPingTs + 1000L) {
         lastSeenPingTs = pingTs
         if (lastEmitPingAt == 0L || kotlin.math.abs(pingTs - lastEmitPingAt) > 3000L) {
@@ -2199,7 +2195,7 @@ class FirebaseSyncManager private constructor(
       }
       val data = snap.data
       val fl = data["forceLogout"] as? Map<*, *>
-      val forceAt = fl?.get("at")?.let { SarimWebSchema.parseEpoch(it) } ?: 0L
+      val forceAt = fl?.get("at")?.let { SarimFirestoreSchema.parseEpoch(it) } ?: 0L
       val sessionStart = callbacks.getSessionStartMillis()
       if (forceAt > 0L && sessionStart > 0L && forceAt > sessionStart) {
         callbacks.onForceSignOut("Your account access has been revoked. Signing out…")
@@ -2233,14 +2229,14 @@ class FirebaseSyncManager private constructor(
     // 3. Pending / Approvals listener
     if (isGated) {
       regs += gateway.listenCollection(
-        collectionPath = "users/$wsUid/${SarimWebSchema.COL_PENDING}",
+        collectionPath = "users/$wsUid/${SarimFirestoreSchema.COL_PENDING}",
         whereField = "submittedBy.uid",
         whereValue = selfUid,
       ) { snap, err ->
         if (err != null || snap == null || snap.isFromCache) return@listenCollection
         snap.changes.forEach { ch ->
           if (!ch.removed) {
-            SarimWebPullMappers.mapToApproval(ch.id, ch.data)?.let { mapped ->
+            SarimFirestorePullMappers.mapToApproval(ch.id, ch.data)?.let { mapped ->
               if (mapped.status == "APPROVED" || mapped.status == "DISCARDED") {
                 callbacks.onOwnPendingResolved(mapped)
               }
@@ -2250,54 +2246,54 @@ class FirebaseSyncManager private constructor(
       }
     } else if (isAdmin) {
       regs += gateway.listenCollection(
-        collectionPath = "users/$wsUid/${SarimWebSchema.COL_PENDING}",
+        collectionPath = "users/$wsUid/${SarimFirestoreSchema.COL_PENDING}",
         whereField = "status",
         whereValue = "pending",
       ) { snap, err ->
         if (err != null || snap == null || snap.isFromCache) return@listenCollection
         val list = snap.docs.mapNotNull { (id, data) ->
-          SarimWebPullMappers.mapToApproval(id, data)
+          SarimFirestorePullMappers.mapToApproval(id, data)
         }.sortedBy { it.createdAt }
         callbacks.onAdminPendingSnapshot(list)
       }
     }
 
     // 4. Settings, Team & YearCloseSignal
-    regs += gateway.listenDocument("users/$wsUid/${SarimWebSchema.COL_SETTINGS}/config") { doc, err ->
+    regs += gateway.listenDocument("users/$wsUid/${SarimFirestoreSchema.COL_SETTINGS}/config") { doc, err ->
       if (err != null || doc == null || !doc.exists || doc.hasPendingWrites || doc.isFromCache) return@listenDocument
       callbacks.onSettingsConfigDoc(doc.data)
     }
 
-    regs += gateway.listenDocument("users/$wsUid/${SarimWebSchema.COL_SETTINGS}/team") { doc, err ->
+    regs += gateway.listenDocument("users/$wsUid/${SarimFirestoreSchema.COL_SETTINGS}/team") { doc, err ->
       if (err != null || doc == null || !doc.exists || doc.hasPendingWrites || doc.isFromCache) return@listenDocument
       callbacks.onTeamDoc(doc.data)
     }
 
-    regs += gateway.listenDocument("users/$wsUid/${SarimWebSchema.COL_SETTINGS}/yearCloseSignal") { doc, err ->
+    regs += gateway.listenDocument("users/$wsUid/${SarimFirestoreSchema.COL_SETTINGS}/yearCloseSignal") { doc, err ->
       if (err != null || doc == null || !doc.exists || doc.hasPendingWrites || doc.isFromCache) return@listenDocument
       callbacks.onYearCloseSignal(doc.data)
     }
 
     // 5. Singleton collections: stores, formulas, daily_ledger, categories
-    regs += gateway.listenDocument("users/$wsUid/${SarimWebSchema.COL_STORES}/list") { doc, err ->
+    regs += gateway.listenDocument("users/$wsUid/${SarimFirestoreSchema.COL_STORES}/list") { doc, err ->
       if (err != null || doc == null || !doc.exists || doc.hasPendingWrites || doc.isFromCache) return@listenDocument
       callbacks.onStoresDoc(doc.data)
     }
 
-    regs += gateway.listenDocument("users/$wsUid/${SarimWebSchema.COL_FORMULAS}/config") { doc, err ->
+    regs += gateway.listenDocument("users/$wsUid/${SarimFirestoreSchema.COL_FORMULAS}/config") { doc, err ->
       if (err != null || doc == null || !doc.exists || doc.hasPendingWrites || doc.isFromCache) return@listenDocument
       callbacks.onFormulasDoc(doc.data)
     }
 
-    regs += gateway.listenDocument("users/$wsUid/${SarimWebSchema.COL_DAILY_LEDGER}/entries") { doc, err ->
+    regs += gateway.listenDocument("users/$wsUid/${SarimFirestoreSchema.COL_DAILY_LEDGER}/entries") { doc, err ->
       if (err != null || doc == null || !doc.exists || doc.hasPendingWrites || doc.isFromCache) return@listenDocument
       callbacks.onDailyLedgerDoc(doc.data)
     }
 
     listOf(
-      SarimWebSchema.COL_CATEGORIES,
-      SarimWebSchema.COL_FIELD_EXP_CATS,
-      SarimWebSchema.COL_COMM_CATS,
+      SarimFirestoreSchema.COL_CATEGORIES,
+      SarimFirestoreSchema.COL_FIELD_EXP_CATS,
+      SarimFirestoreSchema.COL_COMM_CATS,
     ).forEach { catCol ->
       regs += gateway.listenDocument("users/$wsUid/$catCol/list") { doc, err ->
         if (err != null || doc == null || !doc.exists || doc.hasPendingWrites || doc.isFromCache) return@listenDocument
@@ -2306,14 +2302,14 @@ class FirebaseSyncManager private constructor(
     }
 
     // 6. Deletions & Photos
-    regs += gateway.listenCollection("users/$wsUid/${SarimWebSchema.COL_DELETIONS}") { snap, err ->
+    regs += gateway.listenCollection("users/$wsUid/${SarimFirestoreSchema.COL_DELETIONS}") { snap, err ->
       if (err != null || snap == null || snap.hasPendingWrites || snap.isFromCache) return@listenCollection
       val upserts = mutableListOf<Pair<String, Map<String, Any>>>()
       val removedIds = mutableListOf<String>()
       snap.changes.forEach { ch ->
         if (ch.removed) {
           removedIds += ch.id
-        } else if (!SarimWebSchema.bool(ch.data["_placeholder"])) {
+        } else if (!SarimFirestoreSchema.bool(ch.data["_placeholder"])) {
           upserts += ch.id to ch.data
         }
       }
@@ -2322,7 +2318,7 @@ class FirebaseSyncManager private constructor(
       }
     }
 
-    regs += gateway.listenCollection("users/$wsUid/${SarimWebSchema.COL_PHOTOS}") { snap, err ->
+    regs += gateway.listenCollection("users/$wsUid/${SarimFirestoreSchema.COL_PHOTOS}") { snap, err ->
       if (err != null || snap == null || snap.hasPendingWrites || snap.isFromCache) return@listenCollection
       val upserts = snap.changes.mapNotNull { ch ->
         if (ch.removed) null else ch.id to ch.data
@@ -2333,10 +2329,10 @@ class FirebaseSyncManager private constructor(
     }
 
     // 7. Record Collections incremental snapshots
-    SarimWebSchema.RECORD_COLLECTIONS.forEach { col ->
+    SarimFirestoreSchema.RECORD_COLLECTIONS.forEach { col ->
       regs += gateway.listenCollection("users/$wsUid/$col") { snap, err ->
         if (err != null || snap == null || snap.hasPendingWrites || snap.isFromCache) return@listenCollection
-        val docs = snap.docs.filter { (_, data) -> !SarimWebSchema.bool(data["_placeholder"]) }
+        val docs = snap.docs.filter { (_, data) -> !SarimFirestoreSchema.bool(data["_placeholder"]) }
         val removed = snap.changes.filter { it.removed }.map { it.id }
         callbacks.onRecordCollectionSnapshot(col, docs, removed)
       }

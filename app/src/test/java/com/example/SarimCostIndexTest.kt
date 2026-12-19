@@ -5,7 +5,7 @@ import com.example.util.CostIndex
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Cost per kg follows the web profit-cost.js rules: same-day production cost first, else the costed store average. */
+/** Cost per kg rules: same-day production cost first, else the costed store average. */
 class SarimCostIndexTest {
   private fun prod(store: String, date: String, net: Double, cost: Double, ret: Boolean = false, merged: Boolean = false) =
     ProductionEntryEntity(

@@ -2,7 +2,7 @@ package com.example
 
 import com.example.data.local.*
 import com.example.data.remote.InMemoryKvStorePersistence
-import com.example.data.remote.SarimWebSchema
+import com.example.data.remote.SarimFirestoreSchema
 import com.example.data.remote.UuidSyncRegistry
 import com.example.data.repository.PatchOverlay
 import com.example.data.repository.SarimRepository
@@ -44,9 +44,9 @@ class SarimPartialEditSyncTest {
   @Test
   fun customerEdit_syncsOnlyTheEditedField() = runBlocking {
     val c = repo.saveCustomer(null, "Ali", "0300", "Lahore", 0.0, null, "", "", false, "")
-    settle(SarimWebSchema.COL_CUSTOMERS, c.id)
+    settle(SarimFirestoreSchema.COL_CUSTOMERS, c.id)
     repo.saveCustomer(c.id, "Ali", "0311", "Lahore", 0.0, null, "", "", false, "")
-    val patch = queued(SarimWebSchema.COL_CUSTOMERS, c.id)
+    val patch = queued(SarimFirestoreSchema.COL_CUSTOMERS, c.id)
     assertEquals("0311", patch["phone"])
     assertTrue(patch.containsKey("updatedAt"))
     for (untouched in listOf("name", "address", "oldDebit", "currentCredit", "customSalePrice", "ledgerPage")) {
@@ -57,10 +57,10 @@ class SarimPartialEditSyncTest {
   @Test
   fun editingNothing_changesNothingAndQueuesNothing() = runBlocking {
     val c = repo.saveCustomer(null, "Ali", "0300", "Lahore", 0.0, null, "", "", false, "")
-    settle(SarimWebSchema.COL_CUSTOMERS, c.id)
+    settle(SarimFirestoreSchema.COL_CUSTOMERS, c.id)
     val same = repo.saveCustomer(c.id, "Ali", "0300", "Lahore", 0.0, null, "", "", false, "")
     assertEquals(c.updatedAt, same.updatedAt)
-    assertTrue(reader.getOutboxAllOnce().none { it.collection == SarimWebSchema.COL_CUSTOMERS && it.docId == c.id })
+    assertTrue(reader.getOutboxAllOnce().none { it.collection == SarimFirestoreSchema.COL_CUSTOMERS && it.docId == c.id })
   }
 
   @Test
@@ -69,7 +69,7 @@ class SarimPartialEditSyncTest {
     // The first upload never happened and nothing is queued for it any more (e.g. it was dropped after retries).
     reader.getOutboxAllOnce().filter { it.docId == c.id }.forEach { dao.removeOutbox(it.id) }
     repo.saveCustomer(c.id, "Ali", "0311", "Lahore", 0.0, null, "", "", false, "")
-    val doc = queued(SarimWebSchema.COL_CUSTOMERS, c.id)
+    val doc = queued(SarimFirestoreSchema.COL_CUSTOMERS, c.id)
     assertEquals("0311", doc["phone"])
     assertEquals("Ali", doc["name"]) // full document: the unedited fields are there too
     assertEquals("Lahore", doc["address"])
@@ -79,7 +79,7 @@ class SarimPartialEditSyncTest {
   fun editBeforeTheFirstUploadFinishes_keepsTheCreationFieldsAndTheEdit() = runBlocking {
     val c = repo.saveCustomer(null, "Ali", "0300", "Lahore", 0.0, null, "", "", false, "")
     repo.saveCustomer(c.id, "Ali", "0311", "Lahore", 0.0, null, "", "", false, "")
-    val doc = queued(SarimWebSchema.COL_CUSTOMERS, c.id)
+    val doc = queued(SarimFirestoreSchema.COL_CUSTOMERS, c.id)
     assertEquals("Ali", doc["name"])
     assertEquals("0311", doc["phone"])
   }
@@ -88,9 +88,9 @@ class SarimPartialEditSyncTest {
   fun entityEdit_syncsOnlyTheEditedField() = runBlocking {
     repo.savePaymentEntity(null, "Landlord", "0300", "", "", "CREDIT", 0.0, "", "")
     val e = dao.getAllPaymentEntities().first { it.name.equals("Landlord", true) }
-    settle(SarimWebSchema.COL_ENTITIES, e.id)
+    settle(SarimFirestoreSchema.COL_ENTITIES, e.id)
     repo.savePaymentEntity(e.id, "Landlord", "0322", "", "", "CREDIT", 0.0, "", "")
-    val patch = queued(SarimWebSchema.COL_ENTITIES, e.id)
+    val patch = queued(SarimFirestoreSchema.COL_ENTITIES, e.id)
     assertEquals("0322", patch["phone"])
     assertFalse(patch.containsKey("name"))
     assertFalse(patch.containsKey("openingBalance"))
@@ -102,13 +102,13 @@ class SarimPartialEditSyncTest {
     repo.saveRawMaterialPurchase("Lime", now, "bag", 10.0, 50.0, 1000.0, "NEW", null, "Supplier S", "")
     val tx = dao.getAllPaymentTransactions().first { !it.isDeleted }
     val patch = linkedMapOf<String, Any?>("id" to tx.id, "entityName" to "RENAMED", "updatedAt" to now)
-    assertTrue(PatchOverlay.isPartial(SarimWebSchema.COL_TRANSACTIONS, patch))
-    val resolved = PatchOverlay.resolve(dao, SarimWebSchema.COL_TRANSACTIONS, tx.id, patch)!!
-    val applied = SarimWebSchema.mapToTransaction(tx.id, resolved)!!
+    assertTrue(PatchOverlay.isPartial(SarimFirestoreSchema.COL_TRANSACTIONS, patch))
+    val resolved = PatchOverlay.resolve(dao, SarimFirestoreSchema.COL_TRANSACTIONS, tx.id, patch)!!
+    val applied = SarimFirestoreSchema.mapToTransaction(tx.id, resolved)!!
     assertEquals("RENAMED", applied.entityOrExpenseName)
     assertEquals(tx.amount, applied.amount, 0.001) // a bare patch would have rebuilt this row with amount 0
-    assertNull(PatchOverlay.resolve(dao, SarimWebSchema.COL_TRANSACTIONS, "no-such-row", patch)) // nothing to land on
-    val full = SarimWebSchema.transactionToMap(tx)
-    assertSame(full, PatchOverlay.resolve(dao, SarimWebSchema.COL_TRANSACTIONS, tx.id, full)) // full documents pass through
+    assertNull(PatchOverlay.resolve(dao, SarimFirestoreSchema.COL_TRANSACTIONS, "no-such-row", patch)) // nothing to land on
+    val full = SarimFirestoreSchema.transactionToMap(tx)
+    assertSame(full, PatchOverlay.resolve(dao, SarimFirestoreSchema.COL_TRANSACTIONS, tx.id, full)) // full documents pass through
   }
 }

@@ -50,7 +50,6 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.delay
 
 /**
- * Port of web `#photo-capture-modal` (`utilities-core.js`):
  * Custom CameraX capture dialog with 3x3 composition grid toggle, tap-to-focus reticle,
  * pinch + preset zoom stops (1x, 2x, 3x, 5x, 8x), torch toggle, front/back lens flip,
  * and quick gallery picker fallback.

@@ -941,7 +941,7 @@ fun CloseFinancialYearScreen(
           }
         }
         if (cy.cloudSyncIncomplete) {
-          // Web `cy-sync-warn`: merged and safe on this device, the cloud catches up on its own.
+          // Merged and safe on this device, the cloud catches up on its own.
           Row(
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(palette.amber.copy(alpha = 0.12f)).padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -970,7 +970,7 @@ fun CloseFinancialYearScreen(
   }
 }
 
-/** One module of the preview (web `previewRow`); with [compacted] set it also shows the result. */
+/** One module of the preview; with [compacted] set it also shows the result. */
 @Composable
 private fun CloseYearModuleRow(m: CloseYearModule, compacted: Int?) {
   val palette = LocalSarimPalette.current
@@ -993,7 +993,7 @@ private fun CloseYearModuleRow(m: CloseYearModule, compacted: Int?) {
   }
 }
 
-/** One module while the close runs (web `liveUpdate`): waiting, then the merged result as soon as it is done. */
+/** One module while the close runs: waiting, then the merged result as soon as it is done. */
 @Composable
 private fun CloseYearLiveModuleRow(m: CloseYearModule, done: CloseYearLiveRow?) {
   val palette = LocalSarimPalette.current

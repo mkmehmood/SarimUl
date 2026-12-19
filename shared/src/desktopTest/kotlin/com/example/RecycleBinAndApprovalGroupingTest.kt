@@ -4,7 +4,7 @@ import com.example.data.local.ApprovalRequestEntity
 import com.example.data.model.ApprovalGrouping
 import com.example.data.model.RecycleBinScope
 import com.example.data.model.UserRole
-import com.example.data.remote.SarimWebSchema
+import com.example.data.remote.SarimFirestoreSchema
 import com.example.util.StatementKind
 import com.example.util.StatementLayout
 import com.example.util.StatementLine
@@ -36,7 +36,7 @@ class RecycleBinAndApprovalGroupingTest {
   fun approvalGroupingBundlesFactoryWithInventoryAndFormatsSheet() {
     val factoryReq = ApprovalRequestEntity(
       id = "req_factory",
-      targetCollection = SarimWebSchema.COL_FACTORY,
+      targetCollection = SarimFirestoreSchema.COL_FACTORY,
       docId = "f1",
       category = "Factory",
       actionKind = "New",
@@ -60,7 +60,7 @@ class RecycleBinAndApprovalGroupingTest {
     )
     val childInv1 = ApprovalRequestEntity(
       id = "req_inv1",
-      targetCollection = SarimWebSchema.COL_INVENTORY,
+      targetCollection = SarimFirestoreSchema.COL_INVENTORY,
       docId = "inv1",
       category = "Inventory",
       actionKind = "Change",
@@ -72,7 +72,7 @@ class RecycleBinAndApprovalGroupingTest {
     )
     val standaloneSale = ApprovalRequestEntity(
       id = "req_sale",
-      targetCollection = SarimWebSchema.COL_REP,
+      targetCollection = SarimFirestoreSchema.COL_REP,
       docId = "sale1",
       category = "Rep Sales",
       actionKind = "New",

@@ -98,8 +98,7 @@ class InMemoryKvStorePersistence : KvStorePersistence {
 }
 
 /**
- * Pure-Kotlin port of `DeltaSync`, `UUIDSyncRegistry`, and `dbstats` from sarim_ref
- * (`modules/utilities-sales.js` & `modules/sync.js`), persisted via Room `kv_store`.
+ * Pure-Kotlin delta sync, UUID sync registry and db stats, persisted via Room `kv_store`.
  */
 class UuidSyncRegistry(
   private val kv: KvStorePersistence,
@@ -202,7 +201,7 @@ class UuidSyncRegistry(
     downloaded[col]?.contains(docId) == true
 
   /**
-   * Matches `UUIDSyncRegistry.skipUpload(col, docId)` in `utilities-sales.js`.
+   * Whether the upload of this document should be skipped.
    */
   fun skipUpload(col: String, docId: String): Boolean {
     if (isDirtyId(col, docId)) return false
@@ -213,7 +212,7 @@ class UuidSyncRegistry(
   }
 
   /**
-   * Matches `UUIDSyncRegistry.skipDownload(col, docId)` in `utilities-sales.js`.
+   * Whether the download of this document should be skipped.
    */
   fun skipDownload(col: String, docId: String, forceFullPull: Boolean = false): Boolean {
     if (forceFullPull || newDeviceRestore) return false
@@ -226,7 +225,7 @@ class UuidSyncRegistry(
     !skipDownload(col, docId, forceFullPull)
 
   /**
-   * Record-aware cloud apply check matching web `sync.js` / `UUIDSyncRegistry.shouldApplyCloud`:
+   * Record-aware cloud apply check:
    * when a local record already exists, allow cloud candidates to reach timestamp/UUID conflict resolution
    * even on incremental/realtime snapshots (`forceFullPull = false`).
    */
@@ -465,26 +464,26 @@ class UuidSyncRegistry(
     const val MAX_DIRTY_PER_COL = 5_000
 
     val ALL_TRACKED_COLS = listOf(
-      SarimWebSchema.COL_PRODUCTION,
-      SarimWebSchema.COL_SALES,
-      SarimWebSchema.COL_CALCULATOR,
-      SarimWebSchema.COL_REP,
-      SarimWebSchema.COL_CLIENTS,
-      SarimWebSchema.COL_CUSTOMERS,
-      SarimWebSchema.COL_TRANSACTIONS,
-      SarimWebSchema.COL_ENTITIES,
-      SarimWebSchema.COL_INVENTORY,
-      SarimWebSchema.COL_FACTORY,
-      SarimWebSchema.COL_RETURNS,
-      SarimWebSchema.COL_VENDOR_DISTRIBUTIONS,
-      SarimWebSchema.COL_EXPENSES,
-      SarimWebSchema.COL_DELETIONS,
-      SarimWebSchema.COL_PHOTOS,
-      SarimWebSchema.COL_STORES,
-      SarimWebSchema.COL_FORMULAS,
-      SarimWebSchema.COL_DAILY_LEDGER,
-      SarimWebSchema.COL_SETTINGS,
-      SarimWebSchema.COL_PENDING,
+      SarimFirestoreSchema.COL_PRODUCTION,
+      SarimFirestoreSchema.COL_SALES,
+      SarimFirestoreSchema.COL_CALCULATOR,
+      SarimFirestoreSchema.COL_REP,
+      SarimFirestoreSchema.COL_CLIENTS,
+      SarimFirestoreSchema.COL_CUSTOMERS,
+      SarimFirestoreSchema.COL_TRANSACTIONS,
+      SarimFirestoreSchema.COL_ENTITIES,
+      SarimFirestoreSchema.COL_INVENTORY,
+      SarimFirestoreSchema.COL_FACTORY,
+      SarimFirestoreSchema.COL_RETURNS,
+      SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS,
+      SarimFirestoreSchema.COL_EXPENSES,
+      SarimFirestoreSchema.COL_DELETIONS,
+      SarimFirestoreSchema.COL_PHOTOS,
+      SarimFirestoreSchema.COL_STORES,
+      SarimFirestoreSchema.COL_FORMULAS,
+      SarimFirestoreSchema.COL_DAILY_LEDGER,
+      SarimFirestoreSchema.COL_SETTINGS,
+      SarimFirestoreSchema.COL_PENDING,
     )
   }
 }

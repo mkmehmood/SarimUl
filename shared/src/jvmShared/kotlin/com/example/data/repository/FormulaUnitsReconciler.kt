@@ -3,7 +3,7 @@ package com.example.data.repository
 import com.example.data.local.SarimDao
 
 /**
- * Web `updateFormulaInventory`: a formula's available / used units are never edited by hand, they are worked out
+ * A formula's available / used units are never edited by hand, they are worked out
  * from the factory batches and production entries (`computeUnitPools`). The Android entity still keeps the two
  * numbers so screens stay cheap, but they are recomputed locally from the records after every change and sync,
  * without dirtying `syncPending` or overwriting `updatedAt` / `formulas_timestamp` (which would otherwise block

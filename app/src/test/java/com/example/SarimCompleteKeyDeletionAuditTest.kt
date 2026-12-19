@@ -147,22 +147,22 @@ class SarimCompleteKeyDeletionAuditTest {
         updatedAt = now,
       )
     )
-    dao.upsertPhoto(PhotoRecordEntity(photoKey = "prod:prod_del:0", docId = SarimWebSchema.photoDocId("prod:prod_del:0"), data = "data:image/jpeg;base64,PROD_DATA", deleted = false, updatedAt = now, syncPending = true))
+    dao.upsertPhoto(PhotoRecordEntity(photoKey = "prod:prod_del:0", docId = SarimFirestoreSchema.photoDocId("prod:prod_del:0"), data = "data:image/jpeg;base64,PROD_DATA", deleted = false, updatedAt = now, syncPending = true))
 
     dao.upsertStockTransfer(StockTransferEntity(id = "str_del", outDocId = "str_out", inDocId = "str_in", dateEpoch = now, dateStr = "2026-10-01", fromStoreKey = "st_keep", fromStoreName = "KEEP STORE", toStoreKey = "st_del", toStoreName = "DEL STORE", quantityKg = 5.0, createdAt = now, updatedAt = now))
 
     dao.upsertCustomer(CustomerEntity(id = "cust_del", name = "Ali Khan", phone = "0300", currentCredit = 1500.0, photoUri = "cust:ali khan", createdAt = now, updatedAt = now))
-    dao.upsertPhoto(PhotoRecordEntity(photoKey = "cust:ali khan", docId = SarimWebSchema.photoDocId("cust:ali khan"), data = "data:image/jpeg;base64,CUST_DATA", deleted = false, updatedAt = now, syncPending = true))
+    dao.upsertPhoto(PhotoRecordEntity(photoKey = "cust:ali khan", docId = SarimFirestoreSchema.photoDocId("cust:ali khan"), data = "data:image/jpeg;base64,CUST_DATA", deleted = false, updatedAt = now, syncPending = true))
 
     dao.upsertSale(SaleTransactionEntity(id = "sale_del", dateEpoch = now, dateStr = "2026-10-01", mode = "SALE", customerId = "cust_del", customerName = "Ali Khan", storeKey = "st_keep", storeName = "KEEP STORE", quantityKg = 10.0, pricePerKg = 400.0, totalValue = 4000.0, totalCost = 1000.0, profit = 3000.0, paymentType = "CASH", creditReceived = true, createdAt = now, updatedAt = now))
 
     dao.upsertPaymentEntity(PaymentEntityRecord(id = "ent_del", name = "Ghost Bank", currentBalance = 2500.0, type = "payee", isExpenseEntity = true, photoUri = "entity:ent_del", createdAt = now, updatedAt = now))
-    dao.upsertPhoto(PhotoRecordEntity(photoKey = "entity:ent_del", docId = SarimWebSchema.photoDocId("entity:ent_del"), data = "data:image/jpeg;base64,ENT_DATA", deleted = false, updatedAt = now, syncPending = true))
+    dao.upsertPhoto(PhotoRecordEntity(photoKey = "entity:ent_del", docId = SarimFirestoreSchema.photoDocId("entity:ent_del"), data = "data:image/jpeg;base64,ENT_DATA", deleted = false, updatedAt = now, syncPending = true))
 
     dao.upsertExpense(ExpenseRecordEntity(id = "exp_standalone", date = "2026-10-01", dateEpoch = now, name = "Fuel Special", category = "Diesel Van", amount = 900.0, createdAt = now, updatedAt = now))
-    dao.upsertPhoto(PhotoRecordEntity(photoKey = "expense:exp_standalone", docId = SarimWebSchema.photoDocId("expense:exp_standalone"), data = "data:image/jpeg;base64,EXP_DATA", deleted = false, updatedAt = now, syncPending = true))
-    repo.saveCategoryIfNew(SarimWebSchema.COL_CATEGORIES, "Diesel Van")
-    repo.saveCategoryIfNew(SarimWebSchema.COL_CATEGORIES, "Ghost Bank")
+    dao.upsertPhoto(PhotoRecordEntity(photoKey = "expense:exp_standalone", docId = SarimFirestoreSchema.photoDocId("expense:exp_standalone"), data = "data:image/jpeg;base64,EXP_DATA", deleted = false, updatedAt = now, syncPending = true))
+    repo.saveCategoryIfNew(SarimFirestoreSchema.COL_CATEGORIES, "Diesel Van")
+    repo.saveCategoryIfNew(SarimFirestoreSchema.COL_CATEGORIES, "Ghost Bank")
 
     dao.upsertLedgerEntry(DailyLedgerEntity(id = "led_del", dateEpoch = now, dateStr = "2026-10-01", type = "IN", amount = 1234.0, mode = "Cash", party = "Ali Khan", sourceType = "MANUAL", createdAt = now, updatedAt = now))
     dao.upsertReturnLog(ReturnLogEntity(id = "ret_del", seller = "Rep A", store = "st_keep", quantity = 3.0, date = "2026-10-01", dateEpoch = now, createdAt = now, updatedAt = now))
@@ -231,12 +231,12 @@ class SarimCompleteKeyDeletionAuditTest {
     assertTrue(bin.any { it.entityType == "FORMULA" && it.id == "f_del" })
     assertTrue(bin.any { it.entityType == "MIX_CALC" && it.id == "mc_single" })
     assertTrue(bin.any { it.entityType == "MIX_CALC" && it.id == "mc_cascade" })
-    assertNotNull(dao.getKvMetaByUserKey("${SarimWebSchema.COL_STORES}_dirty"))
-    assertNotNull(dao.getKvMetaByUserKey("${SarimWebSchema.COL_FORMULAS}_dirty"))
-    assertNotNull(dao.getKvMetaByUserKey("${SarimWebSchema.COL_DAILY_LEDGER}_dirty"))
+    assertNotNull(dao.getKvMetaByUserKey("${SarimFirestoreSchema.COL_STORES}_dirty"))
+    assertNotNull(dao.getKvMetaByUserKey("${SarimFirestoreSchema.COL_FORMULAS}_dirty"))
+    assertNotNull(dao.getKvMetaByUserKey("${SarimFirestoreSchema.COL_DAILY_LEDGER}_dirty"))
 
     // Verify pruned category no longer contains "Diesel Van" or "Ghost Bank"
-    val cats = JsonCodecs.decodeNamedStrings(safeReader.getKvByUserKeyOnce(SarimWebSchema.COL_CATEGORIES)?.value ?: "[]")
+    val cats = JsonCodecs.decodeNamedStrings(safeReader.getKvByUserKeyOnce(SarimFirestoreSchema.COL_CATEGORIES)?.value ?: "[]")
     assertFalse(cats.any { it.equals("Diesel Van", ignoreCase = true) })
     assertFalse(cats.any { it.equals("Ghost Bank", ignoreCase = true) })
 
@@ -271,15 +271,15 @@ class SarimCompleteKeyDeletionAuditTest {
 
     // Verify exportBackupJson contains ONLY st_keep and f_keep, ZERO deleted records or photos
     val exported = JSONObject(syncRepo.exportBackupJson())
-    assertEquals(1, exported.getJSONArray(SarimWebSchema.COL_STORES).length())
-    assertEquals(1, exported.getJSONArray(SarimWebSchema.COL_FORMULAS).length())
-    assertEquals(0, exported.getJSONArray(SarimWebSchema.COL_FORMULAS).getJSONObject(0).getJSONArray("savedCalcs").length())
-    assertEquals(0, exported.getJSONArray(SarimWebSchema.COL_PRODUCTION).length())
-    assertEquals(0, exported.getJSONArray(SarimWebSchema.COL_SALES).length())
-    assertEquals(0, exported.getJSONArray(SarimWebSchema.COL_CUSTOMERS).length())
-    assertEquals(0, exported.getJSONArray(SarimWebSchema.COL_ENTITIES).length())
-    assertEquals(0, exported.getJSONArray(SarimWebSchema.COL_EXPENSES).length())
-    assertEquals(0, exported.getJSONArray(SarimWebSchema.COL_DAILY_LEDGER).length())
+    assertEquals(1, exported.getJSONArray(SarimFirestoreSchema.COL_STORES).length())
+    assertEquals(1, exported.getJSONArray(SarimFirestoreSchema.COL_FORMULAS).length())
+    assertEquals(0, exported.getJSONArray(SarimFirestoreSchema.COL_FORMULAS).getJSONObject(0).getJSONArray("savedCalcs").length())
+    assertEquals(0, exported.getJSONArray(SarimFirestoreSchema.COL_PRODUCTION).length())
+    assertEquals(0, exported.getJSONArray(SarimFirestoreSchema.COL_SALES).length())
+    assertEquals(0, exported.getJSONArray(SarimFirestoreSchema.COL_CUSTOMERS).length())
+    assertEquals(0, exported.getJSONArray(SarimFirestoreSchema.COL_ENTITIES).length())
+    assertEquals(0, exported.getJSONArray(SarimFirestoreSchema.COL_EXPENSES).length())
+    assertEquals(0, exported.getJSONArray(SarimFirestoreSchema.COL_DAILY_LEDGER).length())
     assertEquals(0, exported.getJSONObject("photos").length())
   }
 
@@ -305,8 +305,8 @@ class SarimCompleteKeyDeletionAuditTest {
       )
     )
     dao.upsertExpense(ExpenseRecordEntity(id = "exp_rest", date = "2026-10-01", dateEpoch = now, name = "OfficeTea", category = "Refreshments", amount = 500.0, createdAt = now, updatedAt = now))
-    dao.upsertPhoto(PhotoRecordEntity(photoKey = "expense:exp_rest", docId = SarimWebSchema.photoDocId("expense:exp_rest"), data = "data:image/jpeg;base64,EXP_RESTORE_BYTES", deleted = false, updatedAt = now, syncPending = true))
-    repo.saveCategoryIfNew(SarimWebSchema.COL_CATEGORIES, "Refreshments")
+    dao.upsertPhoto(PhotoRecordEntity(photoKey = "expense:exp_rest", docId = SarimFirestoreSchema.photoDocId("expense:exp_rest"), data = "data:image/jpeg;base64,EXP_RESTORE_BYTES", deleted = false, updatedAt = now, syncPending = true))
+    repo.saveCategoryIfNew(SarimFirestoreSchema.COL_CATEGORIES, "Refreshments")
 
     repo.deleteStore("st_rest")
     repo.deleteFormula("f_rest") // cascades to mc_rest in same groupId
@@ -336,13 +336,13 @@ class SarimCompleteKeyDeletionAuditTest {
     syncRepo.restoreRecycleItem(expItem)
     assertFalse(dao.getAllExpenses().first { it.id == "exp_rest" }.isDeleted)
     assertEquals("data:image/jpeg;base64,EXP_RESTORE_BYTES", dao.getPhotoData("expense:exp_rest"))
-    val cats = JsonCodecs.decodeNamedStrings(safeReader.getKvByUserKeyOnce(SarimWebSchema.COL_CATEGORIES)?.value ?: "[]")
+    val cats = JsonCodecs.decodeNamedStrings(safeReader.getKvByUserKeyOnce(SarimFirestoreSchema.COL_CATEGORIES)?.value ?: "[]")
     assertTrue(cats.any { it.equals("Refreshments", ignoreCase = true) })
 
     // Verify >90 day expired deleted item is blocked in both preview and restore
-    val expiredAt = now - SarimWebSchema.TOMBSTONE_EXPIRY_MS - 60_000L
+    val expiredAt = now - SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS - 60_000L
     dao.upsertExpense(ExpenseRecordEntity(id = "exp_expired", date = "2026-01-01", dateEpoch = expiredAt, name = "Old Bill", category = "Old", amount = 100.0, isDeleted = true, deletedAt = expiredAt, updatedAt = expiredAt, createdAt = expiredAt))
-    dao.upsertDeletion(DeletionTombstoneEntity(id = "exp_expired", recordId = "exp_expired", collection = SarimWebSchema.COL_EXPENSES, recordType = SarimWebSchema.COL_EXPENSES, deletedAt = expiredAt, expiresAt = expiredAt + SarimWebSchema.TOMBSTONE_EXPIRY_MS, syncedToCloud = true))
+    dao.upsertDeletion(DeletionTombstoneEntity(id = "exp_expired", recordId = "exp_expired", collection = SarimFirestoreSchema.COL_EXPENSES, recordType = SarimFirestoreSchema.COL_EXPENSES, deletedAt = expiredAt, expiresAt = expiredAt + SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS, syncedToCloud = true))
     val expiredRec = RecycleBinRecord(id = "exp_expired", tabCategory = "Payments Tab", title = "Expense: Old Bill", subtitle = "Old", amountText = "Rs 100", deletedAt = expiredAt, entityType = "EXPENSE")
     assertNotNull(syncRepo.previewRecycleRestore(expiredRec).blockedReason)
     var threw = false
@@ -402,35 +402,35 @@ class SarimCompleteKeyDeletionAuditTest {
       )
     )
     val prodPhotoKey = "prod:prod_perm:0"
-    val prodPhotoDocId = SarimWebSchema.photoDocId(prodPhotoKey)
+    val prodPhotoDocId = SarimFirestoreSchema.photoDocId(prodPhotoKey)
     dao.upsertPhoto(PhotoRecordEntity(photoKey = prodPhotoKey, docId = prodPhotoDocId, data = "data:image/jpeg;base64,PERM_PROD", deleted = false, updatedAt = now, syncPending = true))
     dao.upsertExpense(ExpenseRecordEntity(id = "exp_perm", date = "2026-10-01", dateEpoch = now, name = "Perm Expense", category = "PermCat", amount = 250.0, createdAt = now, updatedAt = now))
     val expPhotoKey = "expense:exp_perm"
-    val expPhotoDocId = SarimWebSchema.photoDocId(expPhotoKey)
+    val expPhotoDocId = SarimFirestoreSchema.photoDocId(expPhotoKey)
     dao.upsertPhoto(PhotoRecordEntity(photoKey = expPhotoKey, docId = expPhotoDocId, data = "data:image/jpeg;base64,PERM_EXP", deleted = false, updatedAt = now, syncPending = true))
     dao.upsertCustomer(CustomerEntity(id = "cust_perm", name = "Perm Cust", createdAt = now, updatedAt = now))
     val custPhotoKey = "cust:perm cust"
-    val custPhotoDocId = SarimWebSchema.photoDocId(custPhotoKey)
+    val custPhotoDocId = SarimFirestoreSchema.photoDocId(custPhotoKey)
     dao.upsertPhoto(PhotoRecordEntity(photoKey = custPhotoKey, docId = custPhotoDocId, data = "data:image/jpeg;base64,PERM_CUST", deleted = false, updatedAt = now, syncPending = true))
     dao.upsertPaymentEntity(PaymentEntityRecord(id = "ent_perm", name = "Perm Ent", createdAt = now, updatedAt = now))
     val entPhotoKey = "entity:ent_perm"
-    val entPhotoDocId = SarimWebSchema.photoDocId(entPhotoKey)
+    val entPhotoDocId = SarimFirestoreSchema.photoDocId(entPhotoKey)
     dao.upsertPhoto(PhotoRecordEntity(photoKey = entPhotoKey, docId = entPhotoDocId, data = "data:image/jpeg;base64,PERM_ENT", deleted = false, updatedAt = now, syncPending = true))
 
     // Seed UuidSyncRegistry, pending approvals, and DLQ entries for these docIds
-    uuidReg.markUploadedBatch(SarimWebSchema.COL_PRODUCTION, listOf("prod_perm"), now)
-    uuidReg.markDownloadedBatch(SarimWebSchema.COL_EXPENSES, listOf("exp_perm"), now)
-    uuidReg.markUploadedBatch(SarimWebSchema.COL_CUSTOMERS, listOf("cust_perm"), now)
-    uuidReg.markUploadedBatch(SarimWebSchema.COL_PHOTOS, listOf(prodPhotoDocId, expPhotoDocId, custPhotoDocId, entPhotoDocId), now)
-    dao.upsertApproval(ApprovalRequestEntity(id = "req_1", submittedBy = "Staff", submittedRole = "STAFF", category = "Expenses", actionKind = "New", targetSummary = "Perm Expense", action = "set", targetCollection = SarimWebSchema.COL_EXPENSES, docId = "exp_perm", submittedByUid = "u1", createdAt = now))
-    dao.upsertApproval(ApprovalRequestEntity(id = "req_2", submittedBy = "Staff", submittedRole = "STAFF", category = "Production", actionKind = "Delete", targetSummary = "Prod", action = "delete", targetCollection = SarimWebSchema.COL_PRODUCTION, docId = "prod_perm", submittedByUid = "u1", createdAt = now))
+    uuidReg.markUploadedBatch(SarimFirestoreSchema.COL_PRODUCTION, listOf("prod_perm"), now)
+    uuidReg.markDownloadedBatch(SarimFirestoreSchema.COL_EXPENSES, listOf("exp_perm"), now)
+    uuidReg.markUploadedBatch(SarimFirestoreSchema.COL_CUSTOMERS, listOf("cust_perm"), now)
+    uuidReg.markUploadedBatch(SarimFirestoreSchema.COL_PHOTOS, listOf(prodPhotoDocId, expPhotoDocId, custPhotoDocId, entPhotoDocId), now)
+    dao.upsertApproval(ApprovalRequestEntity(id = "req_1", submittedBy = "Staff", submittedRole = "STAFF", category = "Expenses", actionKind = "New", targetSummary = "Perm Expense", action = "set", targetCollection = SarimFirestoreSchema.COL_EXPENSES, docId = "exp_perm", submittedByUid = "u1", createdAt = now))
+    dao.upsertApproval(ApprovalRequestEntity(id = "req_2", submittedBy = "Staff", submittedRole = "STAFF", category = "Production", actionKind = "Delete", targetSummary = "Prod", action = "delete", targetCollection = SarimFirestoreSchema.COL_PRODUCTION, docId = "prod_perm", submittedByUid = "u1", createdAt = now))
     syncRepo.failedOps.add(
-      NdappOutboxEntity(id = "ob_dlq_1", action = "set", collection = SarimWebSchema.COL_EXPENSES, docId = "exp_perm", payload = "{}", createdAt = now),
+      NdappOutboxEntity(id = "ob_dlq_1", action = "set", collection = SarimFirestoreSchema.COL_EXPENSES, docId = "exp_perm", payload = "{}", createdAt = now),
       "failed-once",
       now,
     )
     syncRepo.failedOps.add(
-      NdappOutboxEntity(id = "ob_dlq_photo", action = "set", collection = SarimWebSchema.COL_PHOTOS, docId = prodPhotoDocId, payload = "{}", createdAt = now),
+      NdappOutboxEntity(id = "ob_dlq_photo", action = "set", collection = SarimFirestoreSchema.COL_PHOTOS, docId = prodPhotoDocId, payload = "{}", createdAt = now),
       "failed-photo",
       now,
     )
@@ -462,7 +462,7 @@ class SarimCompleteKeyDeletionAuditTest {
 
     // 2. UuidSyncRegistry no longer holds deleted IDs
     assertFalse(uuidReg.isLocalOrigin("prod_perm"))
-    assertFalse(uuidReg.wasDownloaded(SarimWebSchema.COL_EXPENSES, "exp_perm"))
+    assertFalse(uuidReg.wasDownloaded(SarimFirestoreSchema.COL_EXPENSES, "exp_perm"))
     assertFalse(uuidReg.isLocalOrigin("cust_perm"))
     assertFalse(uuidReg.isLocalOrigin(prodPhotoDocId))
     assertFalse(uuidReg.isLocalOrigin(expPhotoDocId))
@@ -470,16 +470,16 @@ class SarimCompleteKeyDeletionAuditTest {
     // 3. No "set" outbox ops remain for purged docs, only "delete" ops + hard_deleted_ids + singleton _dirty
     val outbox = dao.getOutboxAll()
     assertTrue(outbox.none { it.action == "set" })
-    assertTrue(outbox.any { it.action == "delete" && it.collection == SarimWebSchema.COL_PRODUCTION && it.docId == "prod_perm" })
-    assertTrue(outbox.any { it.action == "delete" && it.collection == SarimWebSchema.COL_EXPENSES && it.docId == "exp_perm" })
-    assertTrue(outbox.any { it.action == "delete" && it.collection == SarimWebSchema.COL_PHOTOS && it.docId == prodPhotoDocId })
-    assertTrue(outbox.any { it.action == "delete" && it.collection == SarimWebSchema.COL_PHOTOS && it.docId == expPhotoDocId })
-    assertNotNull(dao.getKvMetaByUserKey("${SarimWebSchema.COL_STORES}_dirty"))
-    assertNotNull(dao.getKvMetaByUserKey("${SarimWebSchema.COL_FORMULAS}_dirty"))
+    assertTrue(outbox.any { it.action == "delete" && it.collection == SarimFirestoreSchema.COL_PRODUCTION && it.docId == "prod_perm" })
+    assertTrue(outbox.any { it.action == "delete" && it.collection == SarimFirestoreSchema.COL_EXPENSES && it.docId == "exp_perm" })
+    assertTrue(outbox.any { it.action == "delete" && it.collection == SarimFirestoreSchema.COL_PHOTOS && it.docId == prodPhotoDocId })
+    assertTrue(outbox.any { it.action == "delete" && it.collection == SarimFirestoreSchema.COL_PHOTOS && it.docId == expPhotoDocId })
+    assertNotNull(dao.getKvMetaByUserKey("${SarimFirestoreSchema.COL_STORES}_dirty"))
+    assertNotNull(dao.getKvMetaByUserKey("${SarimFirestoreSchema.COL_FORMULAS}_dirty"))
 
     // 4. Stale cloud snapshots / photo pulls / deleted JSON backup entries CANNOT resurrect forever-deleted items
-    syncRepo.applyRemoteRecordSnapshot(SarimWebSchema.COL_PRODUCTION, listOf("prod_perm" to mapOf("id" to "prod_perm", "store" to "st_perm", "net" to 10.0, "updatedAt" to now + 100_000L)), emptyList(), isFullPull = true)
-    syncRepo.applyRemoteRecordSnapshot(SarimWebSchema.COL_EXPENSES, listOf("exp_perm" to mapOf("id" to "exp_perm", "name" to "Perm Expense", "amount" to 250.0, "updatedAt" to now + 100_000L)), emptyList(), isFullPull = true)
+    syncRepo.applyRemoteRecordSnapshot(SarimFirestoreSchema.COL_PRODUCTION, listOf("prod_perm" to mapOf("id" to "prod_perm", "store" to "st_perm", "net" to 10.0, "updatedAt" to now + 100_000L)), emptyList(), isFullPull = true)
+    syncRepo.applyRemoteRecordSnapshot(SarimFirestoreSchema.COL_EXPENSES, listOf("exp_perm" to mapOf("id" to "exp_perm", "name" to "Perm Expense", "amount" to 250.0, "updatedAt" to now + 100_000L)), emptyList(), isFullPull = true)
     syncRepo.applyRemotePhotosSnapshot(
       upserts = listOf(
         prodPhotoDocId to mapOf("key" to prodPhotoKey, "data" to "data:image/jpeg;base64,RESURRECTED", "deleted" to false, "updatedAt" to now + 100_000L),
@@ -504,9 +504,9 @@ class SarimCompleteKeyDeletionAuditTest {
 
     // 5. Restoring a backup JSON that accidentally still includes isDeleted = true flags ignores them
     val deletedBackupJson = JSONObject().apply {
-      put(SarimWebSchema.COL_STORES, JSONArray().put(JSONObject().put("key", "st_back_del").put("name", "GONE").put("isDeleted", true)))
-      put(SarimWebSchema.COL_EXPENSES, JSONArray().put(JSONObject().put("id", "exp_back_del").put("name", "GoneExp").put("amount", 10.0).put("isDeleted", true)))
-      put(SarimWebSchema.COL_FORMULAS, JSONArray().put(JSONObject().put("id", "f_back_del").put("name", "GoneForm").put("isDeleted", true)))
+      put(SarimFirestoreSchema.COL_STORES, JSONArray().put(JSONObject().put("key", "st_back_del").put("name", "GONE").put("isDeleted", true)))
+      put(SarimFirestoreSchema.COL_EXPENSES, JSONArray().put(JSONObject().put("id", "exp_back_del").put("name", "GoneExp").put("amount", 10.0).put("isDeleted", true)))
+      put(SarimFirestoreSchema.COL_FORMULAS, JSONArray().put(JSONObject().put("id", "f_back_del").put("name", "GoneForm").put("isDeleted", true)))
     }.toString()
     val restoreRes = syncRepo.restoreBackupJson(deletedBackupJson)
     assertTrue(restoreRes.isSuccess)
@@ -519,7 +519,7 @@ class SarimCompleteKeyDeletionAuditTest {
   @Test
   fun ninetyDayExpiryPurge_permanentlyDeletesExpiredOfflineAndSyncedRecordsPhotosAndTombstonesWhileKeepingRecentOnes() = runBlocking {
     val now = 20_000_000_000L
-    val expiredTs = now - SarimWebSchema.TOMBSTONE_EXPIRY_MS - 3_600_000L
+    val expiredTs = now - SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS - 3_600_000L
     val recentTs = now - (10L * 24L * 60L * 60L * 1000L)
 
     // Expired soft-deleted items (including offline syncPending = true)
@@ -544,17 +544,17 @@ class SarimCompleteKeyDeletionAuditTest {
     )
     dao.upsertExpense(ExpenseRecordEntity(id = "exp_old", date = "2026-01-01", dateEpoch = expiredTs, name = "Old Exp", category = "OldExpCat", amount = 700.0, isDeleted = true, deletedAt = expiredTs, updatedAt = expiredTs, syncPending = true))
     val oldExpPhotoKey = "expense:exp_old"
-    val oldExpPhotoDocId = SarimWebSchema.photoDocId(oldExpPhotoKey)
+    val oldExpPhotoDocId = SarimFirestoreSchema.photoDocId(oldExpPhotoKey)
     dao.upsertPhoto(PhotoRecordEntity(photoKey = oldExpPhotoKey, docId = oldExpPhotoDocId, data = "data:image/jpeg;base64,EXPIRED_PHOTO", deleted = true, updatedAt = expiredTs, syncPending = false))
-    dao.upsertDeletion(DeletionTombstoneEntity(id = "exp_old", recordId = "exp_old", collection = SarimWebSchema.COL_EXPENSES, recordType = SarimWebSchema.COL_EXPENSES, deletedAt = expiredTs, expiresAt = expiredTs + SarimWebSchema.TOMBSTONE_EXPIRY_MS, syncedToCloud = true))
-    dao.upsertDeletion(DeletionTombstoneEntity(id = "orphan_tombstone", recordId = "orphan_tombstone", collection = SarimWebSchema.COL_SALES, recordType = SarimWebSchema.COL_SALES, deletedAt = expiredTs, expiresAt = expiredTs + SarimWebSchema.TOMBSTONE_EXPIRY_MS, syncedToCloud = true))
-    repo.saveCategoryIfNew(SarimWebSchema.COL_CATEGORIES, "OldExpCat")
+    dao.upsertDeletion(DeletionTombstoneEntity(id = "exp_old", recordId = "exp_old", collection = SarimFirestoreSchema.COL_EXPENSES, recordType = SarimFirestoreSchema.COL_EXPENSES, deletedAt = expiredTs, expiresAt = expiredTs + SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS, syncedToCloud = true))
+    dao.upsertDeletion(DeletionTombstoneEntity(id = "orphan_tombstone", recordId = "orphan_tombstone", collection = SarimFirestoreSchema.COL_SALES, recordType = SarimFirestoreSchema.COL_SALES, deletedAt = expiredTs, expiresAt = expiredTs + SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS, syncedToCloud = true))
+    repo.saveCategoryIfNew(SarimFirestoreSchema.COL_CATEGORIES, "OldExpCat")
 
     // Recent (<90d) soft-deleted item + photo (must survive!)
     dao.upsertExpense(ExpenseRecordEntity(id = "exp_recent", date = "2026-09-20", dateEpoch = recentTs, name = "Recent Exp", category = "RecentCat", amount = 200.0, isDeleted = true, deletedAt = recentTs, updatedAt = recentTs, syncPending = false))
     val recentPhotoKey = "expense:exp_recent"
-    dao.upsertPhoto(PhotoRecordEntity(photoKey = recentPhotoKey, docId = SarimWebSchema.photoDocId(recentPhotoKey), data = "data:image/jpeg;base64,RECENT_PHOTO", deleted = true, updatedAt = recentTs, syncPending = false))
-    dao.upsertDeletion(DeletionTombstoneEntity(id = "exp_recent", recordId = "exp_recent", collection = SarimWebSchema.COL_EXPENSES, recordType = SarimWebSchema.COL_EXPENSES, deletedAt = recentTs, expiresAt = recentTs + SarimWebSchema.TOMBSTONE_EXPIRY_MS, syncedToCloud = true))
+    dao.upsertPhoto(PhotoRecordEntity(photoKey = recentPhotoKey, docId = SarimFirestoreSchema.photoDocId(recentPhotoKey), data = "data:image/jpeg;base64,RECENT_PHOTO", deleted = true, updatedAt = recentTs, syncPending = false))
+    dao.upsertDeletion(DeletionTombstoneEntity(id = "exp_recent", recordId = "exp_recent", collection = SarimFirestoreSchema.COL_EXPENSES, recordType = SarimFirestoreSchema.COL_EXPENSES, deletedAt = recentTs, expiresAt = recentTs + SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS, syncedToCloud = true))
 
     // Run 90-day expiry purge
     syncRepo.purgeExpiredDeletesNow(now)
@@ -566,16 +566,16 @@ class SarimCompleteKeyDeletionAuditTest {
     assertTrue(dao.getAllExpenses().none { it.id == "exp_old" })
     assertTrue(dao.getPhotoMetaAll().none { it.photoKey == oldExpPhotoKey })
     assertTrue(dao.getAllDeletions().none { it.id == "exp_old" || it.id == "orphan_tombstone" })
-    val cats = JsonCodecs.decodeNamedStrings(safeReader.getKvByUserKeyOnce(SarimWebSchema.COL_CATEGORIES)?.value ?: "[]")
+    val cats = JsonCodecs.decodeNamedStrings(safeReader.getKvByUserKeyOnce(SarimFirestoreSchema.COL_CATEGORIES)?.value ?: "[]")
     assertFalse(cats.any { it.equals("OldExpCat", ignoreCase = true) })
 
     // Cloud deletes were queued for expired records, photos, and expired tombstones, and singletons marked _dirty
     val outbox = dao.getOutboxAll()
-    assertTrue(outbox.any { it.action == "delete" && it.collection == SarimWebSchema.COL_EXPENSES && it.docId == "exp_old" })
-    assertTrue(outbox.any { it.action == "delete" && it.collection == SarimWebSchema.COL_PHOTOS && it.docId == oldExpPhotoDocId })
-    assertTrue(outbox.any { it.action == "delete" && it.collection == SarimWebSchema.COL_DELETIONS && it.docId == "orphan_tombstone" })
-    assertNotNull(dao.getKvMetaByUserKey("${SarimWebSchema.COL_STORES}_dirty"))
-    assertNotNull(dao.getKvMetaByUserKey("${SarimWebSchema.COL_FORMULAS}_dirty"))
+    assertTrue(outbox.any { it.action == "delete" && it.collection == SarimFirestoreSchema.COL_EXPENSES && it.docId == "exp_old" })
+    assertTrue(outbox.any { it.action == "delete" && it.collection == SarimFirestoreSchema.COL_PHOTOS && it.docId == oldExpPhotoDocId })
+    assertTrue(outbox.any { it.action == "delete" && it.collection == SarimFirestoreSchema.COL_DELETIONS && it.docId == "orphan_tombstone" })
+    assertNotNull(dao.getKvMetaByUserKey("${SarimFirestoreSchema.COL_STORES}_dirty"))
+    assertNotNull(dao.getKvMetaByUserKey("${SarimFirestoreSchema.COL_FORMULAS}_dirty"))
 
     // Recent (<90d) deleted item + photo bytes + tombstone remain intact for restore
     assertTrue(dao.getAllExpenses().any { it.id == "exp_recent" && it.isDeleted })
@@ -628,58 +628,58 @@ class SarimCompleteKeyDeletionAuditTest {
     suspend fun kvList(key: String): List<String> =
       JsonCodecs.decodeNamedStrings(dao.getKvByUserKey(key)?.value ?: "[]")
 
-    assertTrue("Highway Toll Custom" in kvList(SarimWebSchema.COL_FIELD_EXP_CATS))
-    assertTrue("Fuel" in kvList(SarimWebSchema.COL_FIELD_EXP_CATS))
-    assertTrue("Bonus Tier 1" in kvList(SarimWebSchema.COL_COMM_CATS))
+    assertTrue("Highway Toll Custom" in kvList(SarimFirestoreSchema.COL_FIELD_EXP_CATS))
+    assertTrue("Fuel" in kvList(SarimFirestoreSchema.COL_FIELD_EXP_CATS))
+    assertTrue("Bonus Tier 1" in kvList(SarimFirestoreSchema.COL_COMM_CATS))
 
     // Soft-delete prunes custom settlement categories from KV while keeping defaults
     repo.deleteSettlement(settlement.id)
-    assertFalse("Highway Toll Custom" in kvList(SarimWebSchema.COL_FIELD_EXP_CATS))
-    assertTrue("Fuel" in kvList(SarimWebSchema.COL_FIELD_EXP_CATS))
-    assertFalse("Bonus Tier 1" in kvList(SarimWebSchema.COL_COMM_CATS))
+    assertFalse("Highway Toll Custom" in kvList(SarimFirestoreSchema.COL_FIELD_EXP_CATS))
+    assertTrue("Fuel" in kvList(SarimFirestoreSchema.COL_FIELD_EXP_CATS))
+    assertFalse("Bonus Tier 1" in kvList(SarimFirestoreSchema.COL_COMM_CATS))
 
     // Stale remote category doc push must not resurrect deleted settlement's custom category
     val newerTs = now + 20_000L
-    dao.deleteKv("${SarimWebSchema.COL_FIELD_EXP_CATS}_dirty")
-    dao.deleteKv("${SarimWebSchema.COL_COMM_CATS}_dirty")
+    dao.deleteKv("${SarimFirestoreSchema.COL_FIELD_EXP_CATS}_dirty")
+    dao.deleteKv("${SarimFirestoreSchema.COL_COMM_CATS}_dirty")
     syncRepo.applyRemoteCategoryDoc(
-      catCol = SarimWebSchema.COL_FIELD_EXP_CATS,
+      catCol = SarimFirestoreSchema.COL_FIELD_EXP_CATS,
       doc = mapOf(
-        SarimWebSchema.COL_FIELD_EXP_CATS to listOf("Fuel", "Highway Toll Custom"),
-        "${SarimWebSchema.COL_FIELD_EXP_CATS}_timestamp" to newerTs,
+        SarimFirestoreSchema.COL_FIELD_EXP_CATS to listOf("Fuel", "Highway Toll Custom"),
+        "${SarimFirestoreSchema.COL_FIELD_EXP_CATS}_timestamp" to newerTs,
       ),
       now = newerTs,
     )
     syncRepo.applyRemoteCategoryDoc(
-      catCol = SarimWebSchema.COL_COMM_CATS,
+      catCol = SarimFirestoreSchema.COL_COMM_CATS,
       doc = mapOf(
-        SarimWebSchema.COL_COMM_CATS to listOf("Standard Commission", "Bonus Tier 1"),
-        "${SarimWebSchema.COL_COMM_CATS}_timestamp" to newerTs,
+        SarimFirestoreSchema.COL_COMM_CATS to listOf("Standard Commission", "Bonus Tier 1"),
+        "${SarimFirestoreSchema.COL_COMM_CATS}_timestamp" to newerTs,
       ),
       now = newerTs,
     )
-    assertFalse("Highway Toll Custom" in kvList(SarimWebSchema.COL_FIELD_EXP_CATS))
-    assertFalse("Bonus Tier 1" in kvList(SarimWebSchema.COL_COMM_CATS))
+    assertFalse("Highway Toll Custom" in kvList(SarimFirestoreSchema.COL_FIELD_EXP_CATS))
+    assertFalse("Bonus Tier 1" in kvList(SarimFirestoreSchema.COL_COMM_CATS))
 
     // Restoring from Recycle Bin recovers the settlement AND its custom categories
     val binItem = syncRepo.getRecycleBinItems().first { it.id == settlement.id }
     syncRepo.restoreRecycleItem(binItem)
     assertTrue(dao.getAllSettlements().any { it.id == settlement.id && !it.isDeleted })
-    assertTrue("Highway Toll Custom" in kvList(SarimWebSchema.COL_FIELD_EXP_CATS))
-    assertTrue("Bonus Tier 1" in kvList(SarimWebSchema.COL_COMM_CATS))
+    assertTrue("Highway Toll Custom" in kvList(SarimFirestoreSchema.COL_FIELD_EXP_CATS))
+    assertTrue("Bonus Tier 1" in kvList(SarimFirestoreSchema.COL_COMM_CATS))
 
     // Forever delete permanently strips the custom categories from KV and marks dirty
     repo.deleteSettlement(settlement.id)
     val binAfterReDelete = syncRepo.getRecycleBinItems().first { it.id == settlement.id }
     syncRepo.deleteForeverRecycleItem(binAfterReDelete)
     assertTrue(dao.getAllSettlements().none { it.id == settlement.id })
-    assertFalse("Highway Toll Custom" in kvList(SarimWebSchema.COL_FIELD_EXP_CATS))
-    assertFalse("Bonus Tier 1" in kvList(SarimWebSchema.COL_COMM_CATS))
-    assertNotNull(dao.getKvMetaByUserKey("${SarimWebSchema.COL_FIELD_EXP_CATS}_dirty"))
-    assertNotNull(dao.getKvMetaByUserKey("${SarimWebSchema.COL_COMM_CATS}_dirty"))
+    assertFalse("Highway Toll Custom" in kvList(SarimFirestoreSchema.COL_FIELD_EXP_CATS))
+    assertFalse("Bonus Tier 1" in kvList(SarimFirestoreSchema.COL_COMM_CATS))
+    assertNotNull(dao.getKvMetaByUserKey("${SarimFirestoreSchema.COL_FIELD_EXP_CATS}_dirty"))
+    assertNotNull(dao.getKvMetaByUserKey("${SarimFirestoreSchema.COL_COMM_CATS}_dirty"))
 
     // 90-day expiry also prunes expired settlement categories
-    val expiredAt = now - SarimWebSchema.TOMBSTONE_EXPIRY_MS - 1_000L
+    val expiredAt = now - SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS - 1_000L
     dao.upsertSettlement(
       settlement.copy(
         id = "calc_expired_1",
@@ -690,12 +690,12 @@ class SarimCompleteKeyDeletionAuditTest {
         updatedAt = expiredAt,
       )
     )
-    repo.saveCategoryIfNew(SarimWebSchema.COL_FIELD_EXP_CATS, "Expired Ferry")
-    repo.saveCategoryIfNew(SarimWebSchema.COL_COMM_CATS, "Expired Comm")
+    repo.saveCategoryIfNew(SarimFirestoreSchema.COL_FIELD_EXP_CATS, "Expired Ferry")
+    repo.saveCategoryIfNew(SarimFirestoreSchema.COL_COMM_CATS, "Expired Comm")
     syncRepo.purgeExpiredDeletesNow(now)
     assertTrue(dao.getAllSettlements().none { it.id == "calc_expired_1" })
-    assertFalse("Expired Ferry" in kvList(SarimWebSchema.COL_FIELD_EXP_CATS))
-    assertFalse("Expired Comm" in kvList(SarimWebSchema.COL_COMM_CATS))
+    assertFalse("Expired Ferry" in kvList(SarimFirestoreSchema.COL_FIELD_EXP_CATS))
+    assertFalse("Expired Comm" in kvList(SarimFirestoreSchema.COL_COMM_CATS))
   }
 
   @Test
@@ -705,9 +705,9 @@ class SarimCompleteKeyDeletionAuditTest {
 
     // 1. Create active data + photos, then export an encrypted backup BEFORE deletion
     val expPhotoKey = "expense:exp_bak_1"
-    val expPhotoDocId = SarimWebSchema.photoDocId(expPhotoKey)
+    val expPhotoDocId = SarimFirestoreSchema.photoDocId(expPhotoKey)
     val custPhotoKey = "cust:bak customer"
-    val custPhotoDocId = SarimWebSchema.photoDocId(custPhotoKey)
+    val custPhotoDocId = SarimFirestoreSchema.photoDocId(custPhotoKey)
 
     dao.upsertStore(StoreEntity(storeKey = "st_bak_1", name = "BAK STORE", formulaId = "f_bak_1", salePricePerKg = 450.0, updatedAt = now))
     dao.upsertFormula(FormulaEntity(id = "f_bak_1", name = "BAK FORMULA", updatedAt = now))
@@ -813,7 +813,7 @@ class SarimCompleteKeyDeletionAuditTest {
 
     // 2. Remote full pull where neither the deleted sale nor its tombstone exists anymore -> hard-deletes local row AND zeroes stored customer debt/totals
     syncRepo.applyRemoteRecordSnapshot(
-      collection = SarimWebSchema.COL_SALES,
+      collection = SarimFirestoreSchema.COL_SALES,
       docs = emptyList(),
       removedIds = emptyList(),
       isFullPull = true,

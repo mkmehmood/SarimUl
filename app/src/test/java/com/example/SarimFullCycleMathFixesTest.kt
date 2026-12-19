@@ -7,7 +7,7 @@ import com.example.data.local.*
 import com.example.data.model.FormulaIngredient
 import com.example.data.model.SarimUuid
 import com.example.data.remote.InMemoryKvStorePersistence
-import com.example.data.remote.SarimWebSchema
+import com.example.data.remote.SarimFirestoreSchema
 import com.example.data.remote.UuidSyncRegistry
 import com.example.data.repository.FormulaCalculator
 import com.example.data.repository.FormulaPool

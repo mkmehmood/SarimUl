@@ -202,7 +202,7 @@ object SarimFormat {
   }
 
   /**
-   * Port of web `input-guards.js::phoneIssue`: an optional leading "+", then only digits, spaces, dashes and
+   * An optional leading "+", then only digits, spaces, dashes and
    * parentheses (so "(0300) 1234567" is accepted), with 7 to 15 digits in total.
    */
   fun isValidPhone(phone: String): Boolean {

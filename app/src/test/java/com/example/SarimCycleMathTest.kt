@@ -7,17 +7,17 @@ import org.junit.Test
 
 /**
  * Regression tests from the full purchase -> produce -> sell -> pay audit. Each case pins a place where Android's
- * arithmetic disagreed with the web app (checked with a headless run of the real repository code).
+ * arithmetic disagreed with the repository code.
  */
-class SarimCycleMathParityTest {
+class SarimCycleMathTest {
   private val day = 1_700_000_000_000L
 
-  @Test fun round2RoundsTiesUpLikeTheWeb() {
+  @Test fun round2RoundsTiesUp() {
     // JS: Math.round(479832.5) = 479833; kotlin.math.round gave 479832 (ties to even).
     assertEquals(4798.33, SarimLinkEngine.round2(4798.325), 1e-9)
     assertEquals(0.13, SarimLinkEngine.round2(0.125), 1e-9)
     assertEquals(0.14, SarimLinkEngine.round2(0.135), 1e-9)
-    // The web adds +/-EPSILON before rounding, so negative ties also move away from zero.
+    // Adds +/-EPSILON before rounding, so negative ties also move away from zero.
     assertEquals(-0.13, SarimLinkEngine.round2(-0.125), 1e-9)
     assertEquals(0.0, SarimLinkEngine.round2(Double.NaN), 0.0)
   }

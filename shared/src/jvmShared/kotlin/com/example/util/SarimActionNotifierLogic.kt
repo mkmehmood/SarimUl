@@ -4,7 +4,7 @@ import com.example.data.remote.NotificationTarget
 
 /**
  * Shared classification and formatting logic for user workspace action notifications
- * (matching web `notify.js` rules).
+ * (saved / deleted / updated rules).
  */
 data class SarimActionDescriptor(
   val title: String,
@@ -15,11 +15,11 @@ data class SarimActionDescriptor(
   val inferredTarget: NotificationTarget?,
 )
 
-/** Title + body shown on the device for one saved / deleted / updated action (web `notify.js` wording). */
+/** Title + body shown on the device for one saved / deleted / updated action. */
 data class SarimToastNote(val title: String, val body: String)
 
 /**
- * Port of the web `notify.js` toast rules.
+ * Toast rules.
  * - [isActionToast]: a success message about a save / delete / update. These are shown as ONE device notification
  *   and no in-app toast ("one surface per action"). Every other message stays an in-app toast only.
  * - [describe]: friendly title + body (explanation table, otherwise Saved / Deleted / Updated / Record recovered).
@@ -56,7 +56,7 @@ object SarimToastNotes {
 
   private fun row(pattern: String, make: (MatchResult) -> SarimToastNote) = Row(Regex(pattern, RegexOption.IGNORE_CASE), make)
 
-  // Rows of the web `_EXPLAIN` table that describe successful actions, in the same order.
+  // Rows that describe successful actions, in the same order.
   private val ROWS = listOf(
     row("transaction saved!\\s*(\\d+) sales entries reconciled") { m ->
       val n = m.groupValues[1]
@@ -259,14 +259,14 @@ class SarimOwnActionBatcher(
     enqueue(buildStatusItem(clean, target))
   }
 
-  /** Web: an explaining event notification already told the story, so the generic toast adds nothing (6 s window). */
+  /** An explaining event notification already told the story, so the generic toast adds nothing (6 s window). */
   private fun explainedRecently(): Boolean = synchronized(lock) {
     val at = lastExplicitAt
     at != null && clockMs() - at < EXPLICIT_SUPPRESS_MS
   }
 
   /**
-   * Web `sendDeviceNotification` event for a transaction saved on this device ("Sale recorded", "Payment updated").
+   * Event notification for a transaction saved on this device ("Sale recorded", "Payment updated").
    * Any generic toast notification still waiting in the queue is merged into it. False = dropped by a gate.
    */
   fun notifyEvent(event: SarimLocalTxEvent): Boolean {
@@ -296,7 +296,7 @@ class SarimOwnActionBatcher(
   }
 
   /**
-   * Like [notifyStatus] for web "action toasts" only (saved / deleted / updated). Returns true when a device
+   * Like [notifyStatus] for "action toasts" only (saved / deleted / updated). Returns true when a device
    * notification is queued (or an identical one was just shown); false means the caller must show the message
    * in-app instead (not an action toast, startup quiet window, or burst limit).
    */

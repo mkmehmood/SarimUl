@@ -18,9 +18,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 
-/** Parity with the web app's modules/feedback.js. */
 class SarimFeedbackSpecsTest {
-  @Test fun hapticCuesMatchTheWebTable() {
+  @Test fun hapticCuesMatchTheTable() {
     assertEquals(HapticSpec(HapticImpact.LIGHT, 40), F.haptic(FeedbackKind.OPEN, FeedbackTone.PRIMARY))
     assertEquals(HapticSpec(HapticImpact.HEAVY, 80), F.haptic(FeedbackKind.OPEN, FeedbackTone.ERROR))
     assertEquals(HapticSpec(HapticImpact.HEAVY, 90), F.haptic(FeedbackKind.CONFIRM, FeedbackTone.DANGER))
@@ -29,14 +28,14 @@ class SarimFeedbackSpecsTest {
     assertEquals(HapticSpec(HapticImpact.HEAVY, 80), F.haptic(FeedbackKind.REJECT))
   }
 
-  @Test fun soundCuesMatchTheWebNotesAndATapIsSilent() {
+  @Test fun soundCuesMatchTheNotesAndATapIsSilent() {
     assertEquals(listOf(SoundNote(784, 0.11)), F.sound(FeedbackKind.OPEN, FeedbackTone.SUCCESS))
     assertEquals(listOf(SoundNote(392, 0.10)), F.sound(FeedbackKind.CONFIRM, FeedbackTone.DANGER))
     assertEquals(listOf(SoundNote(311, 0.12)), F.sound(FeedbackKind.REJECT))
     assertNull(F.sound(FeedbackKind.TAP))
   }
 
-  @Test fun strengthSettingScalesTheBuzzLikeTheWeb() {
+  @Test fun strengthSettingScalesTheBuzz() {
     val base = HapticSpec(HapticImpact.LIGHT, 40)
     assertNull(F.scaleHaptic(base, HapticIntensity.DISABLED))
     assertEquals(HapticSpec(HapticImpact.LIGHT, 30), F.scaleHaptic(HapticSpec(HapticImpact.HEAVY, 90), HapticIntensity.LIGHT))
@@ -47,7 +46,7 @@ class SarimFeedbackSpecsTest {
     assertEquals(HapticImpact.HEAVY, F.scaleHaptic(HapticSpec(HapticImpact.HEAVY, 80), HapticIntensity.STRONG)!!.impact)
   }
 
-  @Test fun soundLevelsMatchTheWebProfiles() {
+  @Test fun soundLevelsMatchTheProfiles() {
     assertNull(F.profile(SoundIntensity.MUTED))
     assertEquals(0.10, F.profile(SoundIntensity.SOFT)!!.gain, 1e-9)
     assertEquals(SoundWave.SINE, F.profile(SoundIntensity.SOFT)!!.wave)
@@ -79,7 +78,7 @@ class SarimFeedbackSpecsTest {
     assertTrue(loud.takeLast(20).all { abs(it.toInt()) < 40 })
   }
 
-  @Test fun twoNoteCuesLeaveTheWebGapBetweenNotes() {
+  @Test fun twoNoteCuesLeaveTheGapBetweenNotes() {
     val one = F.renderPcm(listOf(SoundNote(440, 0.1)), F.profile(SoundIntensity.STANDARD)!!)
     val two = F.renderPcm(listOf(SoundNote(440, 0.1), SoundNote(660, 0.1)), F.profile(SoundIntensity.STANDARD)!!)
     assertTrue(two.size > one.size + (0.1 * 22_050).toInt())

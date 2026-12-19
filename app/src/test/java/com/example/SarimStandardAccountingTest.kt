@@ -15,7 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Standard-accounting rules found by the full-cycle audit (the web app is archived, so Android is the reference):
+ * Standard-accounting rules found by the full-cycle audit (Android is the reference):
  * inventory costed at what it cost to make, supplier prepayments kept as advances, and a customer balance that can
  * never silently turn into an overpayment.
  */

@@ -4,11 +4,11 @@ import com.example.data.local.CustomerEntity
 import com.example.data.local.SaleTransactionEntity
 
 /**
- * Same ordering as web `txDeviceCompare`: opening balances (OLD_DEBT) come first, then everything else by
- * date and creation time. Used for statements and customer history so running balances match the web app.
+ * Ordering: opening balances (OLD_DEBT) come first, then everything else by
+ * date and creation time. Used for statements and customer history so running balances stay consistent.
  */
 object TxOrder {
-  /** Year-end merged balances first, then old debt, then everything else (web `txChronoCompare`). */
+  /** Year-end merged balances first, then old debt, then everything else. */
   private fun rank(t: SaleTransactionEntity): Int = when {
     t.isMerged -> 0
     t.transactionType == "OLD_DEBT" || t.mode == "OLD_DEBT" -> 1

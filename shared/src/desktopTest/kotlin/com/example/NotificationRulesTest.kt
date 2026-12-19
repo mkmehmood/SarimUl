@@ -12,11 +12,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Web `notify.js` parity: which messages become device notifications, and how they read. */
-class WebNotificationRulesTest {
+/** Which messages become device notifications, and how they read. */
+class NotificationRulesTest {
 
   @Test
-  fun actionToast_classification_matchesWeb() {
+  fun actionToast_classification_isStable() {
     assertTrue(SarimToastNotes.isActionToast("Transaction Saved Successfully"))
     assertTrue(SarimToastNotes.isActionToast("Entity updated successfully"))
     assertTrue(SarimToastNotes.isActionToast("Sale deleted"))
@@ -27,7 +27,7 @@ class WebNotificationRulesTest {
   }
 
   @Test
-  fun genericNotes_useWebTitles() {
+  fun genericNotes_useTitles() {
     assertEquals("Updated", SarimToastNotes.describe("Entity updated successfully")!!.title)
     assertEquals("Entity updated successfully.", SarimToastNotes.describe("Entity updated successfully")!!.body)
     assertEquals("Deleted", SarimToastNotes.describe("Sale deleted")!!.title)
@@ -43,7 +43,7 @@ class WebNotificationRulesTest {
     assertEquals("Payment saved", one!!.title)
     assertTrue(one.body.contains("1 related sales entry was marked as settled"))
     assertEquals("Raw material saved", SarimToastNotes.describe("Material saved successfully")!!.title)
-    // "unlinked" is not an action word in the web rules, so it stays an in-app toast; the table row still exists.
+    // "unlinked" is not an action word in the rules, so it stays an in-app toast; the table row still exists.
     assertNull(SarimToastNotes.describe("Flour unlinked from Ali Traders"))
     assertEquals("Supplier unlinked", SarimToastNotes.explain("Flour unlinked from Ali Traders")!!.title)
     assertEquals("New entry added", SarimToastNotes.describe("Zubair added")!!.title)
@@ -64,7 +64,7 @@ class WebNotificationRulesTest {
     now = 10_000L
     // not an action toast -> in-app only
     assertFalse(batcher.tryNotifyStatus("Please select a customer"))
-    // action toast -> one device notification with the web wording
+    // action toast -> one device notification
     assertTrue(batcher.tryNotifyStatus("Entity updated successfully"))
     batcher.flush()
     assertEquals("Updated", batches.single().title)
@@ -83,7 +83,7 @@ class WebNotificationRulesTest {
   private val rs: (Double) -> String = { "Rs ${it.toLong()}" }
 
   @Test
-  fun localTx_created_and_edited_followWebWording() {
+  fun localTx_created_and_edited_followWording() {
     val sale = mapOf("id" to "s1", "customerName" to "Ali", "totalValue" to 500.0)
     val created = SarimLocalTxNotes.event("sales", "s1", null, sale, rs)!!
     assertEquals("Sale recorded", created.title)
@@ -155,7 +155,7 @@ class WebNotificationRulesTest {
   }
 
   @Test
-  fun toastKeyframes_matchWebSlideDownAndSlideUp() {
+  fun toastKeyframes_matchSlideDownAndSlideUp() {
     val start = SarimToastMotion.enter(0f)
     assertEquals(0f, start.alpha, 0.001f); assertEquals(-22f, start.translateDp, 0.001f); assertEquals(0.88f, start.scale, 0.001f)
     val peak = SarimToastMotion.enter(0.55f)

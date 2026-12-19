@@ -44,17 +44,16 @@ import com.example.ui.theme.contrastInkOn
 import com.example.util.SarimFormat
 
 /**
- * Shared history-card family. Mirrors the web app's `history-ledger.js` (dated ledger rows + entry
- * sheet) and `history-card.js` (undated hc-card), so every history list, popup and card in the app
- * reads the same way.
+ * Shared history-card family: dated ledger rows with an entry sheet, and undated cards, so every
+ * history list, popup and card in the app reads the same way.
  */
 
-/** Same tone vocabulary as the web `is-good / is-bad / is-warn / is-info / is-muted` classes. */
+/** Tone vocabulary: good / bad / warn / info / muted. */
 enum class HistoryTone { GOOD, BAD, WARN, INFO, MUTED }
 
 data class HistoryRecordDisplay<T>(
   val item: T,
-  /** Epoch millis of the record. A value <= 0 puts the record in the "No date" bucket (web `undated`). */
+  /** Epoch millis of the record. A value <= 0 puts the record in the "No date" bucket (undated). */
   val dateEpoch: Long,
   val title: String,
   val subtitle: String,
@@ -70,9 +69,9 @@ data class HistoryRecordDisplay<T>(
   val tone: HistoryTone? = null,
   /** Optional 12-hour creation time shown on the history card and entry sheet. */
   val createdTimeText: String = "",
-  /** Web `.badge` flags (edited, MERGED, created-by, managed-by, rep, transfer, OLD DEBT). */
+  /** Badge flags (edited, MERGED, created-by, managed-by, rep, transfer, OLD DEBT). */
   val badges: List<RecordBadge> = emptyList(),
-  /** Web `.txn-balance-after`: live running balance after this row ("" hides the strip). */
+  /** Live running balance after this row ("" hides the strip). */
   val balanceAfterText: String = "",
   val balanceAfterTone: BalanceAfterTone = BalanceAfterTone.CLEAR,
   val balanceAfterLabel: String = "Balance after",
@@ -80,16 +79,16 @@ data class HistoryRecordDisplay<T>(
   val footer: (@Composable () -> Unit)? = null,
 )
 
-/** Web `runningBalanceHtml` text: a negative running balance is shown as "X CR" (party in credit). */
+/** Running balance text: a negative running balance is shown as "X CR" (party in credit). */
 fun balanceAfterText(balance: Double, privacyHidden: Boolean = false, showSymbol: Boolean = true): String =
   if (balance < -0.005) "${SarimFormat.formatRs(-balance, showSymbol, privacyHidden)} CR"
   else SarimFormat.formatRs(balance.coerceAtLeast(0.0), showSymbol, privacyHidden)
 
-/** Web tone: `bal > 0.005 ? 'debt' : 'clear'`. */
+/** Tone: debt when the balance is above 0.005, otherwise clear. */
 fun balanceAfterTone(balance: Double): BalanceAfterTone =
   if (balance > 0.005) BalanceAfterTone.DEBT else BalanceAfterTone.CLEAR
 
-/** Web `.txn-balance-{debt|clear|in|out}` value colours. */
+/** Value colours for the debt / clear / in / out balance states. */
 enum class BalanceAfterTone { DEBT, CLEAR, IN, OUT }
 
 @Composable
@@ -102,7 +101,7 @@ fun balanceAfterToneColor(tone: BalanceAfterTone): Color {
   }
 }
 
-/** Web `balanceAfterHtml`: a hairline-topped "Balance after ··· amount" strip. */
+/** A hairline-topped "Balance after ··· amount" strip. */
 @Composable
 fun BalanceAfterStrip(text: String, tone: BalanceAfterTone, label: String = "Balance after", modifier: Modifier = Modifier) {
   val palette = LocalSarimPalette.current
@@ -138,7 +137,7 @@ class HistoryRecordActions<T>(
   val extraLabel: (T) -> String? = { null },
   val extraIcon: ImageVector? = null,
   val onExtra: ((T) -> Unit)? = null,
-  /** Day footer button (web `cm-share` "Invoice"): receives every record of that day. */
+  /** Day footer button ("Invoice"): receives every record of that day. */
   val dayActionLabel: String = "Invoice",
   val onDayAction: ((List<T>) -> Unit)? = null,
 )
@@ -165,7 +164,7 @@ fun historyToneColor(tone: HistoryTone, p: SarimPalette): Color = when (tone) {
 }
 
 /**
- * Tone wash used behind ledger rows and the entry sheet (web `.hl-row.is-*` / `.hl-sheet.is-*`).
+ * Tone wash used behind ledger rows and the entry sheet (row and sheet tones).
  * [stripeColor] adds the warn hatch, [dotColor] adds the info dot grid.
  */
 fun Modifier.historyToneBackground(
@@ -221,7 +220,7 @@ fun Modifier.historyToneBackground(
   }
 }
 
-/** Web `.badge.status-badge`: expressive tinted pill. */
+/** Expressive tinted pill. */
 @Composable
 fun HistoryStatusBadge(
   text: String,
@@ -346,7 +345,7 @@ private fun HistoryChevron(open: Boolean, modifier: Modifier = Modifier) {
   }
 }
 
-/** Web `.hc-more` panel: a titled collapsible tonal block used inside cards and sheets. */
+/** A titled collapsible tonal block used inside cards and sheets. */
 @Composable
 fun SarimCollapsibleDropdownSection(
   title: String,
@@ -433,7 +432,7 @@ private fun <T> buildLedger(records: List<HistoryRecordDisplay<T>>): List<YearGr
 
 private fun entriesWord(n: Int) = if (n == 1) "1 entry" else "$n entries"
 
-/** Web `.cm-month-head`: name, entry pill badge, optional sums line, expressive chevron. */
+/** Month header: name, entry pill badge, optional sums line, expressive chevron. */
 @Composable
 private fun LedgerGroupHeader(name: String, count: String, sum: String, open: Boolean, onToggle: () -> Unit) {
   val palette = LocalSarimPalette.current
@@ -478,7 +477,7 @@ private fun LedgerGroupHeader(name: String, count: String, sum: String, open: Bo
 
 /**
  * Year > month > day history ledger. Records without a date (dateEpoch <= 0) are collected under
- * "No date", exactly like the web ledger. Tapping a row opens the shared entry sheet: the caller's
+ * "No date". Tapping a row opens the shared entry sheet: the caller's
  * own via [onItemClick], or the built-in one fed by the record's detail metrics, [actions] and
  * [expandedContent].
  */
@@ -496,7 +495,7 @@ fun <T> AccordionHistoryList(
   itemKey: ((T) -> String)? = null,
   focusRecordKey: String? = null,
   onFocusConsumed: (() -> Unit)? = null,
-  /** Start every year, month and day open (the web customer / entity ledgers render every day card open). */
+  /** Start every year, month and day open (customer / entity ledgers render every day card open). */
   expandAll: Boolean = false,
   expandedContent: @Composable (HistoryRecordDisplay<T>) -> Unit = {},
 ) {
@@ -727,7 +726,7 @@ fun <T> AccordionHistoryList(
   }
 }
 
-/** Web `.txn-balance-after` row: muted label on the left, bold value on the right. */
+/** Balance-after row: muted label on the left, bold value on the right. */
 @Composable
 fun HistoryKeyValueRow(
   label: String,
@@ -775,7 +774,7 @@ private fun sheetToneIcon(tone: HistoryTone): ImageVector = when (tone) {
 }
 
 /**
- * The one entry popup for every history list (web `#hl-sheet`), aligned with the Sarim glass
+ * The one entry popup for every history list, aligned with the Sarim glass
  * design system: blurred scrim, vertical glass gradient with hairline edge and radial tone glow,
  * tonal badge header, frosted hairline metrics card, and a docked 48dp expressive action bar.
  */
@@ -954,7 +953,7 @@ fun SarimRecordBottomSheet(
   }
 }
 
-/** Web `.hl-row`: expressive tonal transaction card with leading accent bar, dot, title, badge, subtitle, and amount. */
+/** Expressive tonal transaction card with leading accent bar, dot, title, badge, subtitle, and amount. */
 @Composable
 fun <T> LedgerRow(rec: HistoryRecordDisplay<T>, index: Int, onClick: () -> Unit) {
   val palette = LocalSarimPalette.current

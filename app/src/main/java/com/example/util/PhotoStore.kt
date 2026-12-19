@@ -16,9 +16,9 @@ import java.io.ByteArrayOutputStream
 
 /**
  * Turns a picked / captured photo into a self-contained JPEG data URL (max 1280 px, quality 75,
- * same as the web `_compressPhoto`). Gallery `content://` grants and cache files do not survive an
+ * as the standard compression). Gallery `content://` grants and cache files do not survive an
  * app restart or a cache clean, which made saved production photos unreadable later; a data URL
- * always stays readable and is also what the web app stores and syncs.
+ * always stays readable and is also what is stored and synced.
  */
 object PhotoStore {
   private const val MAX_DIM = 1280
@@ -86,7 +86,7 @@ private fun decodeDataUrl(raw: String, maxDim: Int): Bitmap? {
     if (comma < 0) return null
     t.substring(comma + 1)
   } else t
-  // Web data URLs can carry line breaks / URL-encoding; Base64.DEFAULT tolerates whitespace.
+  // Data URLs can carry line breaks / URL-encoding; Base64.DEFAULT tolerates whitespace.
   val clean = payload.replace("%2B", "+").replace("%2F", "/").replace("%3D", "=")
   val bytes = Base64.decode(clean, Base64.DEFAULT)
   val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -98,7 +98,7 @@ private fun decodeDataUrl(raw: String, maxDim: Int): Bitmap? {
 
 /**
  * Off-main-thread, down-sampled photo model. Accepts data URLs, content/file/http URIs and photo keys
- * (e.g. "prod:<id>:0" saved by the web app), resolving keys from the local photo store.
+ * (e.g. "prod:<id>:0" saved by another client), resolving keys from the local photo store.
  */
 @Composable
 fun rememberPhotoModel(raw: String, maxDim: Int = 2048): State<Any?> =

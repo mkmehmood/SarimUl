@@ -1222,7 +1222,7 @@ fun InitialsAvatar(
   badgeText: String = "",
   /** Profile photo saved on the Add/Edit screen (data URL, URI or photo key). Falls back to initials. */
   photoUri: String = "",
-  /** Tap on the photo (web: avatar opens the image popup). Only active while a photo is shown. */
+  /** Tap on the photo (the avatar opens the image popup). Only active while a photo is shown. */
   onPhotoClick: (() -> Unit)? = null,
 ) {
   val palette = LocalSarimPalette.current

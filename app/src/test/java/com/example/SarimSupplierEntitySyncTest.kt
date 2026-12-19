@@ -3,7 +3,7 @@ package com.example
 import com.example.data.local.*
 import com.example.data.model.SarimUuid
 import com.example.data.remote.InMemoryKvStorePersistence
-import com.example.data.remote.SarimWebSchema
+import com.example.data.remote.SarimFirestoreSchema
 import com.example.data.remote.UuidSyncRegistry
 import com.example.data.repository.SarimLinkEngine
 import com.example.data.repository.SarimRepository
@@ -15,7 +15,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Web `syncSuppliersToEntities` parity: a supplier named on a material / lot always has a payee entity. */
+/** A supplier named on a material / lot always has a payee entity. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class SarimSupplierEntitySyncTest {
@@ -78,8 +78,8 @@ class SarimSupplierEntitySyncTest {
   fun supplierEntitySyncMap_carriesRawMaterialsCategory() {
     val sup = PaymentEntityRecord(name = "Ali", isSupplier = true)
     val plain = PaymentEntityRecord(name = "Bob", isSupplier = false)
-    assertEquals("raw_materials", SarimWebSchema.entityToMap(sup)["supplierCategory"])
-    assertNull(SarimWebSchema.entityToMap(plain)["supplierCategory"])
+    assertEquals("raw_materials", SarimFirestoreSchema.entityToMap(sup)["supplierCategory"])
+    assertNull(SarimFirestoreSchema.entityToMap(plain)["supplierCategory"])
   }
 
   @Test

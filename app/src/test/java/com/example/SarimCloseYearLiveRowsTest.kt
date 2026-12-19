@@ -6,7 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
-/** Web `liveUpdate` parity: finished collections show up one by one while the close runs. */
+/** Live update: finished collections show up one by one while the close runs. */
 class SarimCloseYearLiveRowsTest {
   @Test fun finishedCollectionsAreAddedOneByOne() {
     var s = CloseYearUiState(running = true)

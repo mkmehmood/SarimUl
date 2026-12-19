@@ -2,7 +2,7 @@ package com.example.util
 
 import kotlin.math.abs
 
-/** One device notification for a transaction saved on this device (web `_notifyLocalTransactions`). */
+/** One device notification for a transaction saved on this device. */
 data class SarimLocalTxEvent(
   val key: String,
   val id: String,
@@ -12,14 +12,14 @@ data class SarimLocalTxEvent(
 )
 
 /**
- * Port of the web `sync.js` local-transaction notifications: "Sale recorded — customer — amount" for a new record,
- * "Sale updated — Details were changed: …" when a watched field changed on an edit. Works on the web-schema maps.
+ * Local-transaction notifications: "Sale recorded — customer — amount" for a new record,
+ * "Sale updated — Details were changed: …" when a watched field changed on an edit. Works on the Firestore-schema maps.
  */
 object SarimLocalTxNotes {
-  /** Collections the web app announces ('rep', 'sales', 'transactions', 'expenses', 'production'). */
+  /** Collections that are announced ('rep', 'sales', 'transactions', 'expenses', 'production'). */
   val KEYS = setOf("rep", "sales", "transactions", "expenses", "production")
 
-  // Web `_EDIT_FIELDS`: an edit only notifies when one of these changed.
+  // An edit only notifies when one of these changed.
   private val EDIT_FIELDS = listOf(
     "totalValue", "amount", "quantityKg", "quantity", "net", "customerName", "entityName", "name",
     "description", "date", "type", "paymentType", "pricePerKg",
@@ -29,7 +29,7 @@ object SarimLocalTxNotes {
   private fun num(v: Any?): Double = (v as? Number)?.toDouble() ?: str(v).toDoubleOrNull() ?: 0.0
   private fun flag(v: Any?): Boolean = v == true || str(v).equals("true", true)
 
-  /** Web `_describeLocalTx`: (title, body) or null when this record is never announced. */
+  /** (title, body) or null when this record is never announced. */
   fun describe(key: String, r: Map<String, Any?>, fmt: (Double) -> String = { SarimFormat.formatRs(it) }): Pair<String, String>? {
     if (str(r["id"]).isEmpty() || flag(r["isMerged"]) || str(r["id"]).startsWith("_placeholder")) return null
     val who = str(r["customerName"]).ifEmpty { "customer" }
@@ -66,7 +66,7 @@ object SarimLocalTxNotes {
     }
   }
 
-  /** Web `_txChanged`. */
+  /** True when a watched field changed. */
   fun changed(before: Map<String, Any?>, after: Map<String, Any?>): Boolean =
     EDIT_FIELDS.any { f -> str(before[f]) != str(after[f]) || num(before[f]) != num(after[f]) }
 

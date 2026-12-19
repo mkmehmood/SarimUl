@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
 
-/** Parity with the web splash's quote pool (index.html). */
+/** Splash quote pool behaviour. */
 class SplashQuotesTest {
   private val fallback = listOf("Built in quote one" to "Someone", "Built in quote two" to "Other")
   private fun q(id: String, text: String = "A quote that is long enough to be shown", a: String = "Author") = Quote(id, text, a)

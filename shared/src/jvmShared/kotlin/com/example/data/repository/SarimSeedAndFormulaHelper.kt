@@ -8,13 +8,13 @@ data class FormulaCostSummary(
   val rawMaterialCostPerUnit: Double,
   val totalCostPerUnit: Double,
   /**
-   * Real cost per kg used by sales / profit maths. Matches the web chain:
+   * Real cost per kg used by sales / profit maths. The chain is:
    * (total cost per unit / cost-adjustment factor) / kg per unit.
    */
   val costPerKgAdjusted: Double,
-  /** Web "Cost per kg (Sales/Calc)" card figure: total cost per unit / cost-adjustment factor. */
+  /** "Cost per kg (Sales/Calc)" card figure: total cost per unit / cost-adjustment factor. */
   val salesCalcCost: Double = 0.0,
-  /** Additional cost carried in from linked sub-formulas (shown separately on the web card). */
+  /** Additional cost carried in from linked sub-formulas (shown separately on that card). */
   val linkedAdditionalCost: Double = 0.0,
   val problems: List<FormulaProblem> = emptyList(),
 )
@@ -57,7 +57,7 @@ object FormulaCalculator {
     )
   }
 
-  /** Raw-material kg needed for [units] of [formula], linked formulas expanded (web `flattenFormula` x units). */
+  /** Raw-material kg needed for [units] of [formula], linked formulas expanded (flattened formula x units). */
   fun flattenRawMaterials(
     formula: FormulaEntity,
     units: Double,
@@ -178,12 +178,12 @@ object SarimSeedHelper {
     }
   }
 
-  /** Web `slugifyStoreName`: Unicode letters/digits kept, everything else becomes `_`. */
+  /** Unicode letters/digits kept, everything else becomes `_`. */
   fun slugifyStoreName(name: String): String =
     java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFKC).trim().lowercase(Locale.ROOT)
       .replace(Regex("[^\\p{L}\\p{N}]+"), "_").trim('_').ifBlank { "store" }
 
-  /** Web `makeStoreKey`: slug, then `_2`, `_3`… until it is unused. */
+  /** Slug, then `_2`, `_3`… until it is unused. */
   fun makeStoreKey(name: String, taken: Collection<String>): String {
     val used = taken.toSet()
     val base = slugifyStoreName(name)
@@ -193,7 +193,7 @@ object SarimSeedHelper {
     return key
   }
 
-  /** Web `DEFAULT_STORE_KEYS`. */
+  /** Default store keys. */
   val BUILTIN_STORE_KEYS: Set<String> = setOf("zubair", "mahmood", "asaan")
   fun isBuiltinStoreKey(key: String): Boolean = key in BUILTIN_STORE_KEYS
 

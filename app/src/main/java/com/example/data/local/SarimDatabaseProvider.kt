@@ -41,7 +41,7 @@ object SarimDatabaseProvider {
 
     val MIGRATION_6_7 = object : Migration(6, 7) {
       override fun migrate(db: SupportSQLiteDatabase) {
-        // Web flags / badges: edited, merged, creator ("created by") and production manager.
+        // Flags / badges: edited, merged, creator ("created by") and production manager.
         for (t in listOf("production", "sales", "transactions", "expenses", "calculator")) {
           db.execSQL("ALTER TABLE $t ADD COLUMN isEdited INTEGER NOT NULL DEFAULT 0")
           db.execSQL("ALTER TABLE $t ADD COLUMN editedAt TEXT")
@@ -56,7 +56,7 @@ object SarimDatabaseProvider {
 
     val MIGRATION_7_8 = object : Migration(7, 8) {
       override fun migrate(db: SupportSQLiteDatabase) {
-        // Keep the web `mergedSummary` of year-close merged sales so cash/credit maths can use it.
+        // Keep the `mergedSummary` of year-close merged sales so cash/credit maths can use it.
         db.execSQL("ALTER TABLE sales ADD COLUMN mergedSummaryJson TEXT NOT NULL DEFAULT ''")
       }
     }

@@ -1,7 +1,7 @@
 package com.example.util
 
 /**
- * Shared pure-Kotlin port of the web `_buildStatementText` (utilities-core.js) RTL Urdu
+ * Shared pure-Kotlin RTL Urdu
  * WhatsApp/SMS formatter used identically on both Android and Desktop.
  */
 object StatementTextBuilder {

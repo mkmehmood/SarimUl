@@ -10,7 +10,7 @@ import java.io.FileOutputStream
 import kotlin.math.roundToInt
 
 /**
- * Android ports of the web app's shareable artefacts: the invoice picture (`prepareInvoiceFile`)
+ * Android shareable artefacts: the invoice picture (`prepareInvoiceFile`)
  * and the Urdu statement message (`_buildStatementText`), both sent through [DirectShare].
  */
 object StatementShare {
@@ -126,7 +126,7 @@ object StatementShare {
     file
   }
 
-  /** Port of the web `_buildStatementText`: an RTL Urdu WhatsApp/SMS-friendly statement. */
+  /** An RTL Urdu WhatsApp/SMS-friendly statement. */
   fun buildStatementText(
     kind: StatementKind,
     name: String,

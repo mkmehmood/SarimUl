@@ -338,7 +338,7 @@ fun CalculatorTab(
           (returnedKg > 0.0001 && (!curRetType.equals(origRetType, true) || !curRetTarget.equals(origRetTarget, true)))
       }
       val isQuickEdit = editingOrig != null && !isFullEdit
-      // Web parity (calc-tab.js): quick edit locks original unit/cost prices; new or full edit uses store sale price & CostIndex + formula fallback.
+      // Quick edit locks original unit/cost prices; new or full edit uses store sale price & CostIndex + formula fallback.
       val avgUnitPrice = if (isQuickEdit && editingOrig!!.netSoldKg > 0.0001 && editingOrig.grossRevenue > 0.0) {
         editingOrig.grossRevenue / editingOrig.netSoldKg
       } else if (cycle != null && cycle.totalSoldKg > 0.0001 && cycle.avgUnitPrice > 0.0) {
@@ -369,16 +369,16 @@ fun CalculatorTab(
       val commPerUnit = SarimFormat.parseSafeDouble(commissionPerUnitText) ?: 0.0
       val grossCommission = SarimLinkEngine.round2(netSoldKg * commPerUnit)
       val commPaidTotal = SarimLinkEngine.round2(commissionItems.sumOf { it.amount })
-      // Web parity: payable never goes below zero.
+      // Payable never goes below zero.
       val commPayable = SarimLinkEngine.round2((grossCommission - commPaidTotal).coerceAtLeast(0.0))
       val recoveredNum = SarimFormat.parseSafeDouble(recoveredCreditText) ?: 0.0
       val fieldExpTotal = SarimLinkEngine.round2(expenseItems.sumOf { it.amount })
-      // Web parity (calculateSales): cash quantity is never negative.
+      // Cash quantity is never negative.
       val cashQtyKg = (netSoldKg - creditQtyNum).coerceAtLeast(0.0)
       val expectedCash = SarimLinkEngine.round2(cashQtyKg * avgUnitPrice + recoveredNum - fieldExpTotal - commPaidTotal)
       val receivedNum = SarimFormat.parseSafeDouble(receivedCashText) ?: 0.0
       val cashDiff = SarimLinkEngine.round2(receivedNum - expectedCash)
-      // Web parity: 0.01 tolerance; "over" is shown in the same tone as a perfect match.
+      // 0.01 tolerance; "over" is shown in the same tone as a perfect match.
       val statusLabel = when {
         abs(cashDiff) < 0.01 -> "OK"
         cashDiff < 0 -> "Short"
@@ -529,7 +529,7 @@ fun CalculatorTab(
           }
           SarimTextField(receivedCashText, { receivedCashText = it }, "Physical Cash Received from Rep", prefixText = "Rs", keyboardType = KeyboardType.Decimal, testTag = "calc_received_cash")
 
-          // Result box (web: #calc-result-card) — flat left-accented inline summary.
+          // Result box flat left-accented inline summary.
           Row(
             modifier = Modifier
               .fillMaxWidth()

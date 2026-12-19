@@ -883,7 +883,7 @@ fun AddRawMaterialScreen(
           accent = palette.green,
           uppercase = true,
         )
-        // Web .pf-inline-row: material search grows, date sits beside it
+        // Inline row: material search grows, date sits beside it
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
           Box(modifier = Modifier.weight(1.4f)) {
             val materialOptions = remember(materials) {
@@ -1218,7 +1218,7 @@ fun AddRawMaterialScreen(
           icon = SolarIcons.History,
           accent = palette.purple,
         )
-        // Web `renderFactoryPurchaseHistory`: a material whose purchases are not tracked (older stock) also gets an
+        // A material whose purchases are not tracked (older stock) also gets an
         // "Opening stock" card. It is display-only, so it is a synthetic lot whose id no real lot can have.
         val openingRowId = matchedMaterial?.let { "opening:${it.id}" }
         val hist = remember(state.purchases, matchedMaterial) {
@@ -1251,7 +1251,7 @@ fun AddRawMaterialScreen(
           records = hist.map { p ->
             val isOpening = p.id == openingRowId
             val hasSupplier = !p.supplierId.isNullOrBlank()
-            // Web `pendingOf`: nothing is pending without a supplier or once the lot is paid.
+            // Nothing is pending without a supplier or once the lot is paid.
             val pending = if (!hasSupplier || p.paymentStatus == "paid") 0.0 else p.totalPayable.coerceAtLeast(0.0)
             val owes = hasSupplier && pending > 0.005
             val supplierLabel = p.supplierName?.takeIf { it.isNotBlank() } ?: if (hasSupplier) "Supplier" else "None"
@@ -1261,7 +1261,7 @@ fun AddRawMaterialScreen(
               item = p,
               dateEpoch = p.dateEpoch,
               createdTimeText = createdTime,
-              // With one material open (web view) the card is titled by who it was bought from; the all-materials
+              // With one material open the card is titled by who it was bought from; the all-materials
               // list keeps the material name so rows stay identifiable.
               title = when {
                 isOpening -> "Opening stock"

@@ -6,8 +6,7 @@ import kotlin.math.abs
 
 /**
  * Pure-Kotlin port of the enriched UUIDv3/v5-hybrid identity, device-shard,
- * validation, metadata extraction, and semantic conflict-resolution system
- * from sarim_ref (`modules/business.js`, `modules/sync.js`, `tests/delta-sync.test.js`).
+ * validation, metadata extraction, and semantic conflict-resolution system.
  */
 data class UuidMeta(
   val deviceShard: String,
@@ -118,7 +117,7 @@ object SarimUuid {
   )
 
   @Volatile var currentAppMode: String = MODE_ADMIN
-  /** Web `window._assignedManagerName`: the signed-in account name for non-admin (assigned) accounts. */
+  /** The signed-in account name for non-admin (assigned) accounts. */
   @Volatile var assignedManagerName: String? = null
   @Volatile var currentDeviceId: String? = null
   @Volatile var currentDeviceShard: String = "0000"
@@ -349,7 +348,7 @@ object SarimUuid {
   }
 
   /**
-   * Port of semantic conflict guards from `modules/sync.js` & `tests/delta-sync.test.js`:
+   * Semantic conflict guard:
    * returns true if LOCAL must be kept over REMOTE for the given record pair.
    */
   fun shouldLocalWinConflict(

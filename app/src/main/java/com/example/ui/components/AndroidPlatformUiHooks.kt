@@ -122,7 +122,7 @@ fun installAndroidPlatformUiHooks(appContext: Context) {
     }
   }
 
-  // Web `BiometricAuth.register`: prove the phone can unlock before the fingerprint lock is switched on.
+  // Prove the phone can unlock before the fingerprint lock is switched on.
   SarimPlatformUiHooks.rememberBiometricSetupVerifier = {
     val context = LocalContext.current
     val verify: (onResult: (Boolean, String?) -> Unit) -> Unit = { onResult ->

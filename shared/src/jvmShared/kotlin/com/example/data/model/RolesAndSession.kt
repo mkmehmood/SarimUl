@@ -214,7 +214,7 @@ data class RepRemovalPlan(
 )
 
 /**
- * Pure Kotlin port of web repo `modules/roles.js` and `modules/rep-data.js`.
+ * Pure Kotlin role and rep-data helpers.
  */
 object RolesHelper {
   val ROLE_KEYS: List<String> = listOf("admin", "rep", "production", "factory", "payments", "sales")
@@ -429,7 +429,7 @@ object RolesHelper {
     )
   }
 
-  // ---- Rep data & list helpers (modules/rep-data.js) ----
+  // ---- Rep data & list helpers ----
 
   fun repKey(name: String?): String = (name ?: "").trim().uppercase()
 

@@ -20,20 +20,20 @@ interface SarimPlatform {
   fun notifyStatus(message: String)
   fun notifyFailure(title: String, detail: String)
   /**
-   * Web "one surface per action": show a save / delete / update confirmation as ONE device notification.
+   * "One surface per action": show a save / delete / update confirmation as ONE device notification.
    * Returns true when it was delivered that way, false when the caller must show it in-app instead
    * (notifications unavailable or denied, quiet window, burst limit, or not an action message).
    */
   fun deliverActionNotification(message: String): Boolean = false
 
-  /** Web explaining event for a transaction saved on this device ("Sale recorded", "Payment updated"). */
+  /** Explaining event for a transaction saved on this device ("Sale recorded", "Payment updated"). */
   fun notifyLocalTransaction(event: com.example.util.SarimLocalTxEvent) {}
   suspend fun currentLocationOrNull(): Pair<Double, Double>?
   /** True when coordinates come from coarse network/IP estimation rather than device GPS. */
   val isApproximateLocation: Boolean get() = false
   fun tapFeedback()
   fun updateFeedbackSettings(haptic: HapticIntensity, sound: SoundIntensity)
-  /** Web `dialogFeedback(kind, tone)`: the vibration and sound for what just happened. Defaults to a plain tap. */
+  /** The vibration and sound for what just happened. Defaults to a plain tap. */
   fun feedback(kind: com.example.util.FeedbackKind, tone: com.example.util.FeedbackTone = com.example.util.FeedbackTone.PRIMARY) { tapFeedback() }
   fun release()
   fun getFlag(key: String, default: Boolean): Boolean

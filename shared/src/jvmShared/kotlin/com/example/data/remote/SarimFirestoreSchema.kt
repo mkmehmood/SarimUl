@@ -14,9 +14,9 @@ import java.util.Locale
 
 /**
  * Exact Firestore collection paths, singleton document paths, SQLite/KV key names,
- * and bidirectional serialization contracts cloned from the Sarim web repository.
+ * and bidirectional serialization contracts.
  */
-object SarimWebSchema {
+object SarimFirestoreSchema {
   const val COL_PRODUCTION = "production"
   const val COL_SALES = "sales"
   const val COL_REP = "rep"
@@ -289,7 +289,7 @@ object SarimWebSchema {
     else -> default
   }
 
-  /** Matches web `btoa(unescape(encodeURIComponent(key))).replace(/[+/=]/g, ...)` */
+  /** Base64 of the UTF-8 key with `+`, `/` and `=` replaced. */
   @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
   fun photoDocId(photoKey: String): String =
     kotlin.io.encoding.Base64.UrlSafe.withPadding(kotlin.io.encoding.Base64.PaddingOption.ABSENT)
@@ -313,7 +313,7 @@ object SarimWebSchema {
       )
     }
 
-  fun mapEditHistoryFromWeb(raw: Any?): String {
+  fun mapEditHistoryFromRemote(raw: Any?): String {
     val arr = raw as? List<*> ?: return "[]"
     val parsed = arr.mapNotNull { entry ->
       val m = entry as? Map<*, *> ?: return@mapNotNull null
@@ -457,7 +457,7 @@ object SarimWebSchema {
       returnedBy = m["returnedBy"]?.toString(),
       returnNote = m["returnNote"]?.toString(),
       returnLogId = m["returnLogId"]?.toString(),
-      editHistoryJson = mapEditHistoryFromWeb(m["editHistory"]),
+      editHistoryJson = mapEditHistoryFromRemote(m["editHistory"]),
       createdBy = m["createdBy"]?.toString(),
       isDeleted = isDel,
       deletedAt = if (isDel) parseEpoch(m["deletedAt"] ?: m["updatedAt"] ?: epoch) else null,
@@ -510,7 +510,7 @@ object SarimWebSchema {
 
   fun saleToMap(e: SaleTransactionEntity): Map<String, Any?> {
     val isOldDebt = e.transactionType == "OLD_DEBT" || e.mode == "OLD_DEBT"
-    val webPayType = when {
+    val remotePayType = when {
       isOldDebt -> "CREDIT"
       e.paymentType == "REP_RETURN" || e.isRepReturn -> "REP_RETURN"
       e.mode == "COLLECTION" -> if (!e.relatedSaleId.isNullOrBlank()) "PARTIAL_PAYMENT" else "COLLECTION"
@@ -523,7 +523,7 @@ object SarimWebSchema {
     val collAllocs = JsonCodecs.decodeCollectionAllocs(e.collectionAllocsJson).map {
       linkedMapOf<String, Any?>("cid" to it.cid, "amount" to it.amount, "full" to it.full)
     }
-    val webSalesRep = when {
+    val remoteSalesRep = when {
       e.isRepSale -> e.repName
       isOldDebt -> "ADMIN"
       e.repName.isNotBlank() && !e.repName.equals("Direct", true) && !e.repName.equals("NONE", true) -> e.repName
@@ -539,15 +539,15 @@ object SarimWebSchema {
       "customerPhone" to e.customerPhone,
       "quantity" to e.quantityKg,
       "supplyStore" to e.storeKey.ifBlank { null },
-      "paymentType" to webPayType,
-      "salesRep" to webSalesRep,
+      "paymentType" to remotePayType,
+      "salesRep" to remoteSalesRep,
       "currentRepProfile" to if (e.isRepSale) e.repName else "admin",
       "totalCost" to e.totalCost,
       "costSource" to e.costSource,
       "totalValue" to e.totalValue,
       "profit" to e.profit,
       "unitPrice" to e.pricePerKg,
-      "creditReceived" to (e.creditReceived || (!isOldDebt && (webPayType == "CASH" || webPayType == "COLLECTION" || webPayType == "PARTIAL_PAYMENT" || webPayType == "REP_RETURN"))),
+      "creditReceived" to (e.creditReceived || (!isOldDebt && (remotePayType == "CASH" || remotePayType == "COLLECTION" || remotePayType == "PARTIAL_PAYMENT" || remotePayType == "REP_RETURN"))),
       "creditReceivedDate" to e.creditReceivedDate?.takeIf { it.isNotBlank() },
       "creditReceivedTime" to e.creditReceivedTime?.takeIf { it.isNotBlank() },
       "creditReceivedManually" to e.creditReceivedManually.takeIf { it },
@@ -560,8 +560,8 @@ object SarimWebSchema {
       "returnValue" to e.returnValue.takeIf { it > 0.0 },
       "returnUnitPrice" to e.returnUnitPrice.takeIf { it > 0.0 },
       "affectsInventory" to e.affectsInventory,
-      "isMoneyOut" to (e.isMoneyOut || webPayType == "MONEY_OUT"),
-      "isRepReturn" to (e.isRepReturn || webPayType == "REP_RETURN"),
+      "isMoneyOut" to (e.isMoneyOut || remotePayType == "MONEY_OUT"),
+      "isRepReturn" to (e.isRepReturn || remotePayType == "REP_RETURN"),
       "isRepTransfer" to true.takeIf { e.isRepTransfer },
       "repTransferFrom" to e.repTransferFrom?.takeIf { it.isNotBlank() },
       "notes" to e.notes.ifBlank { null },
@@ -630,7 +630,7 @@ object SarimWebSchema {
       customerId = "",
       customerName = str(m["customerName"]),
       repName = mappedRep,
-      // Web writes "N/A" for records with no store (transfers); keep that out of local data.
+      // Cloud documents carry "N/A" for records with no store (transfers); keep that out of local data.
       storeKey = str(m["supplyStore"]).takeUnless { it.equals("N/A", true) } ?: "",
       storeName = str(m["supplyStore"]).takeUnless { it.equals("N/A", true) }?.uppercase() ?: "",
       quantityKg = qty,
@@ -675,7 +675,7 @@ object SarimWebSchema {
       allocationsJson = JsonCodecs.encodeAllocations(allocs),
       partialPaymentReceived = num(m["partialPaymentReceived"]),
       collectionAllocsJson = JsonCodecs.encodeCollectionAllocs(collAllocs),
-      editHistoryJson = mapEditHistoryFromWeb(m["editHistory"]),
+      editHistoryJson = mapEditHistoryFromRemote(m["editHistory"]),
       createdBy = m["createdBy"]?.toString(),
       isDeleted = isDel,
       deletedAt = if (isDel) parseEpoch(m["deletedAt"] ?: m["updatedAt"] ?: epoch) else null,
@@ -733,7 +733,7 @@ object SarimWebSchema {
       totalQuantityKg = num(m["totalQuantityKg"]),
       totalSaleValue = num(m["totalSaleValue"]),
       totalReceived = num(m["totalReceived"]),
-      editHistoryJson = mapEditHistoryFromWeb(m["editHistory"]),
+      editHistoryJson = mapEditHistoryFromRemote(m["editHistory"]),
       isDeleted = isDel,
       deletedAt = if (isDel) parseEpoch(m["deletedAt"] ?: m["updatedAt"] ?: m["createdAt"] ?: m["timestamp"], defaultEpoch = System.currentTimeMillis()) else null,
       syncPending = false,
@@ -833,7 +833,7 @@ object SarimWebSchema {
       totalQuantityKg = if (m.containsKey("totalQuantityKg")) num(m["totalQuantityKg"]) else existing.totalQuantityKg,
       totalSaleValue = if (m.containsKey("totalSaleValue")) num(m["totalSaleValue"]) else existing.totalSaleValue,
       totalReceived = if (m.containsKey("totalReceived")) num(m["totalReceived"]) else existing.totalReceived,
-      editHistoryJson = if (m.containsKey("editHistory")) mapEditHistoryFromWeb(m["editHistory"]) else existing.editHistoryJson,
+      editHistoryJson = if (m.containsKey("editHistory")) mapEditHistoryFromRemote(m["editHistory"]) else existing.editHistoryJson,
       isDeleted = nextIsDel,
       deletedAt = nextDeletedAt,
       syncPending = false,
@@ -857,7 +857,7 @@ object SarimWebSchema {
       "currentBalance" to e.currentBalance,
       "ledgerPage" to e.ledgerPage,
       "isSupplier" to e.isSupplier,
-      // Web stamps raw-material suppliers with supplierCategory = "raw_materials" (factory purchase form / syncSuppliersToEntities).
+      // Raw-material suppliers are stamped with supplierCategory = "raw_materials".
       "supplierCategory" to if (e.isSupplier && !e.isExpenseEntity) "raw_materials" else null,
       "isExpenseEntity" to e.isExpenseEntity,
       "category" to e.category.ifBlank { null },
@@ -946,7 +946,7 @@ object SarimWebSchema {
       isExpenseEntity = bool(m["isExpenseEntity"]),
       category = JsonCodecs.extractDisplayLabel(m["category"]),
       notes = str(m["notes"]),
-      editHistoryJson = mapEditHistoryFromWeb(m["editHistory"]),
+      editHistoryJson = mapEditHistoryFromRemote(m["editHistory"]),
       isDeleted = isDel,
       deletedAt = if (isDel) parseEpoch(m["deletedAt"] ?: m["updatedAt"] ?: m["createdAt"], defaultEpoch = System.currentTimeMillis()) else null,
       syncPending = false,
@@ -1013,7 +1013,7 @@ object SarimWebSchema {
       isExpenseEntity = if (m.containsKey("isExpenseEntity")) bool(m["isExpenseEntity"]) else existing.isExpenseEntity,
       category = if (m.containsKey("category")) JsonCodecs.extractDisplayLabel(m["category"]) else existing.category,
       notes = if (m.containsKey("notes")) str(m["notes"]) else existing.notes,
-      editHistoryJson = if (m.containsKey("editHistory")) mapEditHistoryFromWeb(m["editHistory"]) else existing.editHistoryJson,
+      editHistoryJson = if (m.containsKey("editHistory")) mapEditHistoryFromRemote(m["editHistory"]) else existing.editHistoryJson,
       isDeleted = nextIsDel,
       deletedAt = nextDeletedAt,
       syncPending = false,
@@ -1102,7 +1102,7 @@ object SarimWebSchema {
       consumedCreditsJson = JsonCodecs.encodeConsumedCredits(consumed),
       category = m["category"]?.let { JsonCodecs.extractDisplayLabel(it).takeIf { s -> s.isNotBlank() } },
       supplierCreditAmount = num(m["supplierCreditAmount"]),
-      editHistoryJson = mapEditHistoryFromWeb(m["editHistory"]),
+      editHistoryJson = mapEditHistoryFromRemote(m["editHistory"]),
       isDeleted = isDel,
       deletedAt = if (isDel) parseEpoch(m["deletedAt"] ?: m["updatedAt"] ?: epoch) else null,
       isEdited = bool(m["isEdited"]),
@@ -1346,7 +1346,7 @@ object SarimWebSchema {
       val ings = JsonCodecs.decodeIngredients(f.ingredientsJson).map { ing ->
         val isLink = ing.refType.equals("FORMULA", ignoreCase = true)
         if (isLink) {
-          // Same shape as web `linkIngredient`: id "formula:<id>", kind "formula", cost 0.
+          // Linked ingredient: id "formula:<id>", kind "formula", cost 0.
           linkedMapOf<String, Any?>(
             "id" to "formula:${ing.refId}",
             "kind" to "formula",
@@ -1366,7 +1366,7 @@ object SarimWebSchema {
       }
       val calcs = calcsByFormula[f.id].orEmpty()
         .sortedByDescending { it.createdAt }
-        .map { c -> SarimMixCalcRecords.toWebRecord(c) }
+        .map { c -> SarimMixCalcRecords.toRemoteRecord(c) }
       linkedMapOf(
         "id" to f.id,
         "name" to f.name,
@@ -1387,7 +1387,7 @@ object SarimWebSchema {
       }
       costs[f.id] = f.additionalCostPerUnit
       adjustment[f.id] = f.costAdjustmentFactor
-      // Same shape as web `computeUnitPools`: produced / consumed / available / unitCostHistory.
+      // Unit pools: produced / consumed / available / unitCostHistory.
       val pool = pools?.get(f.id)
       tracking[f.id] = if (pool != null) {
         mapOf(
@@ -1439,7 +1439,7 @@ object SarimWebSchema {
     "synced" to isoUtc(ts),
   )
 
-  fun mapIngredientsFromWeb(raw: Any?): List<FormulaIngredient> {
+  fun mapIngredientsFromRemote(raw: Any?): List<FormulaIngredient> {
     val arr = raw as? List<*> ?: return emptyList()
     return arr.mapNotNull { item ->
       val obj = item as? Map<*, *> ?: return@mapNotNull null
@@ -1473,12 +1473,12 @@ object SarimWebSchema {
     }
   }
 
-  /** Web `_saveEntityTransferImpl` writes "Transfer to X" or "Transfer to X: note". */
+  /** A transfer is written as "Transfer to X" or "Transfer to X: note". */
   fun transferDescription(prefix: String, note: String): String =
     if (note.isBlank()) prefix else "$prefix: ${note.trim()}"
 
   /**
-   * Inverse of [transferDescription]: recovers the user's note from a web description. Only an exact
+   * Inverse of [transferDescription]: recovers the user's note from a stored description. Only an exact
    * "<prefix>" or "<prefix>: " match is stripped, so older Android-written bare notes are left untouched.
    */
   fun transferNoteFromDescription(description: String, prefix: String): String {

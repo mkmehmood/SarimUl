@@ -4,7 +4,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.round
 
-/** A web-shaped record (Firestore document / backup JSON object). */
+/** A Firestore-shaped record (Firestore document / backup JSON object). */
 typealias Rec = Map<String, Any?>
 
 /** Services the merge needs from the app (prices, ids, clock) so the maths stays pure and testable. */
@@ -31,9 +31,9 @@ class MergeOutcome(
 
 class ConsistencyResult(val valid: Boolean, val errors: List<String>, val warnings: List<String>)
 
-/** One row of the Close Financial Year preview (web `generateCloseYearSummary` -> `previewRow`). */
+/** One row of the Close Financial Year preview. */
 class CloseYearModule(
-  /** Web row id: prod, sales, calc, pay, factory, repsales, exp, ret. */
+  /** Row id: prod, sales, calc, pay, factory, repsales, exp, ret. */
   val id: String,
   /** The record collection this row compacts (matches [YearCloseMerge.COLLECTIONS]). */
   val collection: String,
@@ -53,7 +53,7 @@ class CloseYearSummary(val modules: List<CloseYearModule>) {
 }
 
 /**
- * Port of the web app's Close Financial Year merge (modules/admin-data.js `merge*Data`).
+ * Close Financial Year merge.
  * Every old record is folded into one opening-balance record per group; merged records carry
  * `isMerged: true` and an id like `sale-merged-<uuid>`.
  */
@@ -343,7 +343,7 @@ object YearCloseMerge {
     val buckets = linkedMapOf<String, Pair<Key, Bucket>>()
     rep.forEach { item ->
       if (isMerged(item)) return@forEach
-      // The web guard is `!item.salesRep === 'NONE' || item.salesRep === 'ADMIN'`, i.e. only ADMIN is skipped.
+      // The guard is `!item.salesRep === 'NONE' || item.salesRep === 'ADMIN'`, i.e. only ADMIN is skipped.
       if (str(item["salesRep"]) == "ADMIN") return@forEach
       if (recTs(item) > ctx.closeEpoch) return@forEach
       val name = str(item["customerName"]).ifEmpty { "Unknown" }
@@ -542,7 +542,7 @@ object YearCloseMerge {
 
   // ---------------------------------------------------------------- consistency (verifyMergeConsistency)
 
-  // ---------------------------------------------------------------- preview (web generateCloseYearSummary)
+  // ---------------------------------------------------------------- preview
 
   private fun isRealRep(r: Rec): Boolean {
     val rep = str(r["salesRep"])
@@ -555,7 +555,7 @@ object YearCloseMerge {
   private fun isOpenCredit(r: Rec): Boolean = str(r["paymentType"]) == "CREDIT" && r["creditReceived"] != true
 
   /**
-   * What the close will do, per module, before anything is changed. Port of the web preview: counts only
+   * What the close will do, per module, before anything is changed. Counts only
    * records that are not already merged, and describes what each module collapses into.
    */
   fun summarize(

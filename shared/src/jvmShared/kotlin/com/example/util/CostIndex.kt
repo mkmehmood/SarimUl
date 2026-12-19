@@ -7,12 +7,12 @@ import com.example.data.local.StoreEntity
 import com.example.data.repository.FormulaCalculator
 
 /**
- * Port of web `profit-cost.js` (`buildCostIndex` / `costPerKgFromIndex`) and `factory-core.js` (`getCostPriceDetail`):
+ * Cost resolution:
  * the cost per kg of a sale is:
  *   1. store's production cost for the SAME DAY ("production-day"),
  *   2. store's overall production average ("store-average"),
  *   3. store's assigned formula estimate ("formula-estimate").
- * Records with no net weight or no cost, deleted records and returns are ignored, exactly like the web app.
+ * Records with no net weight or no cost, deleted records and returns are ignored.
  */
 class CostIndex private constructor(
   private val byStoreDate: Map<String, Pair<Double, Double>>,
@@ -29,7 +29,7 @@ class CostIndex private constructor(
     return if (dated > 0.0) dated else perKg(byStore[storeKey])
   }
 
-  /** Full cost resolution matching web `getCostPriceDetail(store, date)`. */
+  /** Full cost resolution for a store and date. */
   fun detail(
     storeKey: String,
     dateStr: String,

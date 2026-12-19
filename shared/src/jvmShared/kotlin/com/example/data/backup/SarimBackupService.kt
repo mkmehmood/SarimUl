@@ -7,8 +7,8 @@ import com.example.data.local.KvStoreEntity
 import com.example.data.local.SarimDao
 import com.example.data.model.SarimUuid
 import com.example.data.remote.SyncRemote
-import com.example.data.remote.SarimWebPullMappers
-import com.example.data.remote.SarimWebSchema
+import com.example.data.remote.SarimFirestorePullMappers
+import com.example.data.remote.SarimFirestoreSchema
 import com.example.data.repository.SarimRepository
 import com.example.data.repository.SarimSyncAndBackupRepository
 import com.example.util.SarimFormat
@@ -40,15 +40,15 @@ class CloseYearResult(
   /** Merged (opening-balance) records now in each collection, old ones from earlier closes included. */
   val mergedTotalByCollection: Map<String, Int> = emptyMap(),
 ) {
-  /** Web "Merged Rec." tile. */
+  /** "Merged Rec." tile. */
   val totalMergedRecords: Int get() = mergedTotalByCollection.values.sum()
 
-  /** Web "Collections" tile: collections that now hold merged records. */
+  /** "Collections" tile: collections that now hold merged records. */
   val collectionsCompacted: Int get() = mergedTotalByCollection.count { it.value > 0 }
 }
 
 /**
- * Encrypted backup / restore and Close Financial Year, ported from the web app.
+ * Encrypted backup / restore and Close Financial Year.
  * The record maths lives in the pure [YearCloseMerge] / [BackupRestoreLogic]; this class only moves
  * data between Room, the backup file and Firestore.
  */
@@ -60,7 +60,7 @@ class SarimBackupService(
 ) {
   companion object {
     /**
-     * Web parity (`unifiedRestore`): strictly block any unencrypted or non-`.gznd` import.
+     * Strictly block any unencrypted or non-`.gznd` import.
      * Both filename (when known) and the binary `GZND_ENC_V4` magic header are required.
      */
     fun isAllowedEncryptedUpload(fileName: String?, bytes: ByteArray): Boolean {
@@ -73,7 +73,7 @@ class SarimBackupService(
   }
   // ------------------------------------------------------------------ small helpers
 
-  private fun JSONArray?.records(): List<Rec> = SarimWebPullMappers.jsonObjectToMapList(this)
+  private fun JSONArray?.records(): List<Rec> = SarimFirestorePullMappers.jsonObjectToMapList(this)
 
   private fun JSONArray?.strings(): List<String> {
     if (this == null) return emptyList()
@@ -154,7 +154,7 @@ class SarimBackupService(
     return withContext(Dispatchers.Default) { SarimBackupCrypto.encrypt(bytes, email, password, uid) }
   }
 
-  /** `.gznd` file for a normal backup (readable by the web app). */
+  /** `.gznd` file for a normal backup. */
   suspend fun createEncryptedBackup(email: String, password: String, uid: String): ByteArray =
     encrypt(buildBackupRoot(email, uid, yearClose = false), email, password, uid)
 
@@ -203,7 +203,7 @@ class SarimBackupService(
           collection = "unknown",
           recordType = "backup_tombstone",
           deletedAt = now,
-          expiresAt = now + SarimWebSchema.TOMBSTONE_EXPIRY_MS,
+          expiresAt = now + SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS,
           syncedToCloud = false,
         )
       )
@@ -212,20 +212,20 @@ class SarimBackupService(
     val filtered = JSONObject()
     plan.toApply.forEach { (k, v) -> filtered.put(k, toJsonArray(v)) }
 
-    // Reference data: only add what this device does not have yet (web adds missing store keys).
+    // Reference data: only add what this device does not have yet.
     val localStoreKeys = dao.getAllStores().map { it.storeKey }.toSet()
-    root.optJSONArray(SarimWebSchema.COL_STORES)?.let { arr ->
+    root.optJSONArray(SarimFirestoreSchema.COL_STORES)?.let { arr ->
       val out = JSONArray()
       for (i in 0 until arr.length()) {
         val o = arr.optJSONObject(i) ?: continue
         val key = o.optString("key").ifBlank { o.optString("storeKey") }
         if (key.isNotBlank() && key !in localStoreKeys && key !in deleted) out.put(o)
       }
-      filtered.put(SarimWebSchema.COL_STORES, out)
+      filtered.put(SarimFirestoreSchema.COL_STORES, out)
     }
     val localFormulasById = dao.getAllFormulas().associateBy { it.id }
     val localFormulaIds = localFormulasById.keys
-    root.optJSONArray(SarimWebSchema.COL_FORMULAS)?.let { arr ->
+    root.optJSONArray(SarimFirestoreSchema.COL_FORMULAS)?.let { arr ->
       val out = JSONArray()
       for (i in 0 until arr.length()) {
         val o = arr.optJSONObject(i) ?: continue
@@ -234,22 +234,22 @@ class SarimBackupService(
         val localEmpty = existingLocal != null && JsonCodecs.decodeIngredients(existingLocal.ingredientsJson).isEmpty()
         if (fid.isNotBlank() && (fid !in localFormulaIds || localEmpty) && fid !in deleted) out.put(o)
       }
-      filtered.put(SarimWebSchema.COL_FORMULAS, out)
+      filtered.put(SarimFirestoreSchema.COL_FORMULAS, out)
     }
-    // Daily ledger: add new entries and take newer copies (web `mergeNewestById`).
+    // Daily ledger: add new entries and take newer copies.
     val localLedgerVersions = dao.getAllDailyLedger().associate { it.id to it.updatedAt.toDouble() }
-    (root.optJSONArray(SarimWebSchema.COL_DAILY_LEDGER) ?: root.optJSONArray("ledger"))?.let { arr ->
+    (root.optJSONArray(SarimFirestoreSchema.COL_DAILY_LEDGER) ?: root.optJSONArray("ledger"))?.let { arr ->
       val out = JSONArray()
       for (i in 0 until arr.length()) {
         val o = arr.optJSONObject(i) ?: continue
         val lid = o.optString("id")
         if (lid.isBlank() || lid in deleted) continue
         val localVersion = localLedgerVersions[lid]
-        if (localVersion == null || BackupRestoreLogic.versionMs(SarimWebSchema.jsonObjectToMap(o)) > localVersion) out.put(o)
+        if (localVersion == null || BackupRestoreLogic.versionMs(SarimFirestoreSchema.jsonObjectToMap(o)) > localVersion) out.put(o)
       }
-      filtered.put(SarimWebSchema.COL_DAILY_LEDGER, out)
+      filtered.put(SarimFirestoreSchema.COL_DAILY_LEDGER, out)
     }
-    // Reference lists carried by the web backup.
+    // Reference lists carried by the backup.
     for (k in listOf("categories", "field_expense_categories", "commission_categories", "reps", "costs", "adjustment", "tracking")) {
       root.opt(k)?.let { filtered.put(k, it) }
     }
@@ -257,12 +257,12 @@ class SarimBackupService(
     syncRepo.restoreBackupJson(filtered.toString(), markPending = true, respectTombstones = true).getOrThrow()
 
     // Formulas this device already has: merge their saved calculations and apply costs / factor / units.
-    root.optJSONArray(SarimWebSchema.COL_FORMULAS)?.let { arr ->
+    root.optJSONArray(SarimFirestoreSchema.COL_FORMULAS)?.let { arr ->
       for (i in 0 until arr.length()) {
         val o = arr.optJSONObject(i) ?: continue
         val fid = o.optString("id")
         if (fid.isBlank() || fid !in localFormulaIds || fid in deleted) continue
-        val calcs = SarimWebSchema.jsonObjectToMap(o)["savedCalcs"] as? List<*> ?: continue
+        val calcs = SarimFirestoreSchema.jsonObjectToMap(o)["savedCalcs"] as? List<*> ?: continue
         syncRepo.mergeSavedCalcs(fid, o.optString("name"), calcs)
       }
     }
@@ -273,7 +273,7 @@ class SarimBackupService(
     return RestoreSummary(plan.added, plan.updated, plan.skipped, isYearClose = false)
   }
 
-  /** Reverse a financial-year close using the pre-close backup (web `_doYearCloseRestore`). */
+  /** Reverse a financial-year close using the pre-close backup. */
   suspend fun applyYearCloseRestore(preview: BackupPreview, honourDeletions: Boolean, online: Boolean): RestoreSummary {
     val root = preview.json
     val now = System.currentTimeMillis()
@@ -290,7 +290,7 @@ class SarimBackupService(
       repNames = repNames,
     )
 
-    // Web `_doYearCloseRestore`: tombstone all merged FY records so cloud/other devices delete them too.
+    // Tombstone all merged FY records so cloud/other devices delete them too.
     val newTombstones = plan.mergedToTombstone.filter { it.isNotBlank() }.map { mergedId ->
       DeletionTombstoneEntity(
         id = mergedId,
@@ -298,7 +298,7 @@ class SarimBackupService(
         collection = "unknown",
         recordType = "year_close_merge_reversal",
         deletedAt = now,
-        expiresAt = now + SarimWebSchema.TOMBSTONE_EXPIRY_MS,
+        expiresAt = now + SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS,
         syncedToCloud = false,
       )
     }
@@ -311,23 +311,23 @@ class SarimBackupService(
     // clients / customers / inventory / entities are plain upserts and always go through normal sync
     syncRepo.restoreBackupJson(importJson(plan.replaceData, reference), markPending = true, respectTombstones = honourDeletions).getOrThrow()
 
-    // Non-transactional singletons & lists: replace cleanly matching web `_doYearCloseRestore`.
+    // Non-transactional singletons & lists: replace cleanly.
     val singletonRestore = JSONObject()
-    root.optJSONArray(SarimWebSchema.COL_STORES)?.takeIf { it.length() > 0 }?.let { storesArr ->
+    root.optJSONArray(SarimFirestoreSchema.COL_STORES)?.takeIf { it.length() > 0 }?.let { storesArr ->
       dao.clearStores()
-      singletonRestore.put(SarimWebSchema.COL_STORES, storesArr)
-      dao.upsertKv(KvStoreEntity("stores_timestamp", "stores_timestamp", collection = SarimWebSchema.COL_STORES, rowType = "meta", value = now.toString(), ts = now, createdAt = now))
+      singletonRestore.put(SarimFirestoreSchema.COL_STORES, storesArr)
+      dao.upsertKv(KvStoreEntity("stores_timestamp", "stores_timestamp", collection = SarimFirestoreSchema.COL_STORES, rowType = "meta", value = now.toString(), ts = now, createdAt = now))
     }
-    root.optJSONArray(SarimWebSchema.COL_FORMULAS)?.let { formArr ->
+    root.optJSONArray(SarimFirestoreSchema.COL_FORMULAS)?.let { formArr ->
       dao.clearFormulas()
       dao.clearMixCalcs()
-      singletonRestore.put(SarimWebSchema.COL_FORMULAS, formArr)
+      singletonRestore.put(SarimFirestoreSchema.COL_FORMULAS, formArr)
       listOf("defaults", "costs", "adjustment", "tracking").forEach { k ->
         root.optJSONObject(k)?.let { singletonRestore.put(k, it) }
       }
-      dao.upsertKv(KvStoreEntity("formulas_timestamp", "formulas_timestamp", collection = SarimWebSchema.COL_FORMULAS, rowType = "meta", value = now.toString(), ts = now, createdAt = now))
+      dao.upsertKv(KvStoreEntity("formulas_timestamp", "formulas_timestamp", collection = SarimFirestoreSchema.COL_FORMULAS, rowType = "meta", value = now.toString(), ts = now, createdAt = now))
     }
-    val backupLedger = root.optJSONArray(SarimWebSchema.COL_DAILY_LEDGER) ?: root.optJSONArray("ledger")
+    val backupLedger = root.optJSONArray(SarimFirestoreSchema.COL_DAILY_LEDGER) ?: root.optJSONArray("ledger")
     if (backupLedger != null) {
       val currentLedger = dao.getAllDailyLedger()
       val allDel = deleted + plan.mergedToTombstone
@@ -344,11 +344,11 @@ class SarimBackupService(
       currentLedger.filter {
         !it.isDeleted && it.createdAt > preview.createdAt && it.id !in backupLedgerIds && (!honourDeletions || it.id !in allDel)
       }.forEach { post ->
-        combinedLedger.put(JSONObject(SarimWebSchema.dailyLedgerEntryToMap(post)))
+        combinedLedger.put(JSONObject(SarimFirestoreSchema.dailyLedgerEntryToMap(post)))
       }
       dao.clearDailyLedger()
-      singletonRestore.put(SarimWebSchema.COL_DAILY_LEDGER, combinedLedger)
-      dao.upsertKv(KvStoreEntity("daily_ledger_timestamp", "daily_ledger_timestamp", collection = SarimWebSchema.COL_DAILY_LEDGER, rowType = "meta", value = now.toString(), ts = now, createdAt = now))
+      singletonRestore.put(SarimFirestoreSchema.COL_DAILY_LEDGER, combinedLedger)
+      dao.upsertKv(KvStoreEntity("daily_ledger_timestamp", "daily_ledger_timestamp", collection = SarimFirestoreSchema.COL_DAILY_LEDGER, rowType = "meta", value = now.toString(), ts = now, createdAt = now))
     }
     if (singletonRestore.length() > 0) {
       syncRepo.restoreBackupJson(singletonRestore.toString(), markPending = true, respectTombstones = honourDeletions).getOrThrow()
@@ -359,13 +359,13 @@ class SarimBackupService(
       root.optJSONArray(listKey)?.let { arr ->
         val rawItems = (0 until arr.length()).map { idx ->
           when (val v = arr.opt(idx)) {
-            is JSONObject -> SarimWebSchema.jsonObjectToMap(v)
+            is JSONObject -> SarimFirestoreSchema.jsonObjectToMap(v)
             else -> v
           }
         }
         val incoming = JsonCodecs.extractNamedStrings(
           rawItems,
-          excludeCashFlowTypes = (listKey == SarimWebSchema.COL_CATEGORIES),
+          excludeCashFlowTypes = (listKey == SarimFirestoreSchema.COL_CATEGORIES),
         )
         syncRepo.replaceKvStringList(listKey, incoming)
       }
@@ -393,21 +393,21 @@ class SarimBackupService(
         newTombstones.forEach { dao.upsertDeletion(it.copy(syncedToCloud = true)) }
       }
       runCatching {
-        val settingsMap = SarimWebSchema.jsonObjectToMap(repository.readSettingsObject())
+        val settingsMap = SarimFirestoreSchema.jsonObjectToMap(repository.readSettingsObject())
         syncManager.pushSingletonDoc(
-          SarimWebSchema.COL_SETTINGS,
+          SarimFirestoreSchema.COL_SETTINGS,
           "config",
           mapOf("settings" to settingsMap, "settings_timestamp" to now),
         )
         syncManager.pushSingletonDoc(
-          SarimWebSchema.COL_STORES,
+          SarimFirestoreSchema.COL_STORES,
           "list",
-          SarimWebSchema.storesListDocPayload(dao.getAllStores(), now),
+          SarimFirestoreSchema.storesListDocPayload(dao.getAllStores(), now),
         )
         syncManager.pushSingletonDoc(
-          SarimWebSchema.COL_FORMULAS,
+          SarimFirestoreSchema.COL_FORMULAS,
           "config",
-          SarimWebSchema.formulasConfigDocPayload(
+          SarimFirestoreSchema.formulasConfigDocPayload(
             dao.getAllFormulas(),
             dao.getAllMixCalcs(),
             dao.getAllRawMaterials().associateBy { it.id },
@@ -417,9 +417,9 @@ class SarimBackupService(
           ),
         )
         syncManager.pushSingletonDoc(
-          SarimWebSchema.COL_DAILY_LEDGER,
+          SarimFirestoreSchema.COL_DAILY_LEDGER,
           "entries",
-          SarimWebSchema.dailyLedgerDocPayload(dao.getAllDailyLedger(), now),
+          SarimFirestoreSchema.dailyLedgerDocPayload(dao.getAllDailyLedger(), now),
         )
       }
       if (failed) {
@@ -434,7 +434,7 @@ class SarimBackupService(
 
   // ------------------------------------------------------------------ close financial year
 
-  /** Web `generateCloseYearSummary`: what a close would do right now, per module. Changes nothing. */
+  /** What a close would do right now, per module. Changes nothing. */
   suspend fun previewCloseYear(): CloseYearSummary {
     val maps = recordMaps(exportRoot())
     val names = dao.getAllStores().filter { !it.isDeleted }.associate { it.storeKey to it.name }
@@ -442,7 +442,7 @@ class SarimBackupService(
   }
 
   /**
-   * Close the financial year like the web app: write an encrypted pre-close backup, fold every old
+   * Close the financial year the same way: write an encrypted pre-close backup, fold every old
    * record into one opening-balance record per group, check the totals, update the cloud, then carry
    * customer / entity balances forward. Everything is computed before anything is changed, and a
    * failure after that point restores the pre-close data.
@@ -454,9 +454,9 @@ class SarimBackupService(
     online: Boolean,
     onStage: (String, Float) -> Unit,
     onBackupReady: suspend (ByteArray) -> Unit = {},
-    /** Web "Backup Failed": asked when the encrypted file could not be made; true carries on without it. */
+    /** "Backup Failed": asked when the encrypted file could not be made; true carries on without it. */
     onBackupFailed: suspend (Throwable) -> Boolean = { false },
-    /** Web `liveUpdate`: called as each collection is finished, with its new merged and removed record counts. */
+    /** Called as each collection is finished, with its new merged and removed record counts. */
     onModuleDone: (collection: String, merged: Int, removed: Int) -> Unit = { _, _, _ -> },
   ): CloseYearResult {
     onStage("Creating encrypted year-end backup…", 0.05f)

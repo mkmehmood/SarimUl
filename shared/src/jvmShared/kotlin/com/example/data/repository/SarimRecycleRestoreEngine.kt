@@ -2,7 +2,7 @@ package com.example.data.repository
 
 import com.example.data.local.*
 import com.example.data.model.SarimUuid
-import com.example.data.remote.SarimWebSchema
+import com.example.data.remote.SarimFirestoreSchema
 import com.example.data.remote.UuidSyncRegistry
 import com.example.util.SarimFormat
 import org.json.JSONArray
@@ -118,7 +118,7 @@ class SarimRecycleRestoreEngine(
         createdAt = now,
       )
     )
-    if (collection in setOf(SarimWebSchema.COL_STORES, SarimWebSchema.COL_FORMULAS, SarimWebSchema.COL_DAILY_LEDGER)) {
+    if (collection in setOf(SarimFirestoreSchema.COL_STORES, SarimFirestoreSchema.COL_FORMULAS, SarimFirestoreSchema.COL_DAILY_LEDGER)) {
       val dirtyKey = "${collection}_dirty"
       dao.upsertKv(
         KvStoreEntity(
@@ -148,8 +148,8 @@ class SarimRecycleRestoreEngine(
       val matchedPrefix = !prefix.isNullOrBlank() && p.photoKey.startsWith(prefix)
       if ((matchedKey || matchedPrefix) && p.deleted && !p.data.isNullOrBlank()) {
         dao.upsertPhoto(p.copy(deleted = false, updatedAt = now, syncPending = true))
-        dao.removeOutboxForDoc(SarimWebSchema.COL_PHOTOS, p.docId)
-        cleared += SarimWebSchema.COL_PHOTOS to p.docId
+        dao.removeOutboxForDoc(SarimFirestoreSchema.COL_PHOTOS, p.docId)
+        cleared += SarimFirestoreSchema.COL_PHOTOS to p.docId
       }
     }
     clearHardDeletedGuards(cleared, now)
@@ -163,39 +163,39 @@ class SarimRecycleRestoreEngine(
       rt == "stock_transfer" -> "STOCK_TRANSFER"
       rt == "payment_transfer" -> "PAYMENT_TRANSFER"
       rt == "saved_mix_calcs" -> "MIX_CALC"
-      t.collection == SarimWebSchema.COL_SALES || t.collection == SarimWebSchema.COL_REP -> "SALE"
-      t.collection == SarimWebSchema.COL_PRODUCTION -> "PRODUCTION"
-      t.collection == SarimWebSchema.COL_CALCULATOR -> "SETTLEMENT"
-      t.collection == SarimWebSchema.COL_FACTORY -> "BATCH"
-      t.collection == SarimWebSchema.COL_TRANSACTIONS -> "PAYMENT"
-      t.collection == SarimWebSchema.COL_EXPENSES -> "EXPENSE"
-      t.collection == SarimWebSchema.COL_RETURNS -> "RETURN"
-      t.collection == SarimWebSchema.COL_VENDOR_DISTRIBUTIONS -> "DISTRIBUTION"
-      t.collection == SarimWebSchema.COL_DAILY_LEDGER -> "LEDGER"
-      t.collection == SarimWebSchema.COL_FORMULAS -> "FORMULA"
-      t.collection == SarimWebSchema.COL_INVENTORY -> "MATERIAL"
-      t.collection == SarimWebSchema.COL_CUSTOMERS || t.collection == SarimWebSchema.COL_CLIENTS -> "CUSTOMER"
-      t.collection == SarimWebSchema.COL_ENTITIES -> "ENTITY"
-      t.collection == SarimWebSchema.COL_STORES -> "STORE"
+      t.collection == SarimFirestoreSchema.COL_SALES || t.collection == SarimFirestoreSchema.COL_REP -> "SALE"
+      t.collection == SarimFirestoreSchema.COL_PRODUCTION -> "PRODUCTION"
+      t.collection == SarimFirestoreSchema.COL_CALCULATOR -> "SETTLEMENT"
+      t.collection == SarimFirestoreSchema.COL_FACTORY -> "BATCH"
+      t.collection == SarimFirestoreSchema.COL_TRANSACTIONS -> "PAYMENT"
+      t.collection == SarimFirestoreSchema.COL_EXPENSES -> "EXPENSE"
+      t.collection == SarimFirestoreSchema.COL_RETURNS -> "RETURN"
+      t.collection == SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS -> "DISTRIBUTION"
+      t.collection == SarimFirestoreSchema.COL_DAILY_LEDGER -> "LEDGER"
+      t.collection == SarimFirestoreSchema.COL_FORMULAS -> "FORMULA"
+      t.collection == SarimFirestoreSchema.COL_INVENTORY -> "MATERIAL"
+      t.collection == SarimFirestoreSchema.COL_CUSTOMERS || t.collection == SarimFirestoreSchema.COL_CLIENTS -> "CUSTOMER"
+      t.collection == SarimFirestoreSchema.COL_ENTITIES -> "ENTITY"
+      t.collection == SarimFirestoreSchema.COL_STORES -> "STORE"
       else -> null
     }
   }
 
   private fun guardCollectionsForType(type: String): List<String> = when (type) {
-    "STORE" -> listOf(SarimWebSchema.COL_STORES)
-    "CUSTOMER" -> listOf(SarimWebSchema.COL_CUSTOMERS, SarimWebSchema.COL_CLIENTS)
-    "ENTITY" -> listOf(SarimWebSchema.COL_ENTITIES)
-    "MATERIAL", "PURCHASE_LOT" -> listOf(SarimWebSchema.COL_INVENTORY)
-    "FORMULA", "MIX_CALC" -> listOf(SarimWebSchema.COL_FORMULAS)
-    "BATCH" -> listOf(SarimWebSchema.COL_FACTORY)
-    "PRODUCTION", "STOCK_TRANSFER" -> listOf(SarimWebSchema.COL_PRODUCTION)
-    "RETURN" -> listOf(SarimWebSchema.COL_RETURNS)
-    "DISTRIBUTION" -> listOf(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS)
-    "EXPENSE" -> listOf(SarimWebSchema.COL_EXPENSES)
-    "SALE" -> listOf(SarimWebSchema.COL_SALES, SarimWebSchema.COL_REP)
-    "PAYMENT", "PAYMENT_TRANSFER" -> listOf(SarimWebSchema.COL_TRANSACTIONS)
-    "LEDGER" -> listOf(SarimWebSchema.COL_DAILY_LEDGER)
-    "SETTLEMENT" -> listOf(SarimWebSchema.COL_CALCULATOR)
+    "STORE" -> listOf(SarimFirestoreSchema.COL_STORES)
+    "CUSTOMER" -> listOf(SarimFirestoreSchema.COL_CUSTOMERS, SarimFirestoreSchema.COL_CLIENTS)
+    "ENTITY" -> listOf(SarimFirestoreSchema.COL_ENTITIES)
+    "MATERIAL", "PURCHASE_LOT" -> listOf(SarimFirestoreSchema.COL_INVENTORY)
+    "FORMULA", "MIX_CALC" -> listOf(SarimFirestoreSchema.COL_FORMULAS)
+    "BATCH" -> listOf(SarimFirestoreSchema.COL_FACTORY)
+    "PRODUCTION", "STOCK_TRANSFER" -> listOf(SarimFirestoreSchema.COL_PRODUCTION)
+    "RETURN" -> listOf(SarimFirestoreSchema.COL_RETURNS)
+    "DISTRIBUTION" -> listOf(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS)
+    "EXPENSE" -> listOf(SarimFirestoreSchema.COL_EXPENSES)
+    "SALE" -> listOf(SarimFirestoreSchema.COL_SALES, SarimFirestoreSchema.COL_REP)
+    "PAYMENT", "PAYMENT_TRANSFER" -> listOf(SarimFirestoreSchema.COL_TRANSACTIONS)
+    "LEDGER" -> listOf(SarimFirestoreSchema.COL_DAILY_LEDGER)
+    "SETTLEMENT" -> listOf(SarimFirestoreSchema.COL_CALCULATOR)
     else -> emptyList()
   }
 
@@ -305,10 +305,10 @@ class SarimRecycleRestoreEngine(
     clearHardDeletedGuards(guardClears, now)
 
     if (state.touchedFormulas) {
-      touchTimestampKey("formulas_timestamp", SarimWebSchema.COL_FORMULAS, now)
+      touchTimestampKey("formulas_timestamp", SarimFirestoreSchema.COL_FORMULAS, now)
     }
     if (state.touchedLedger) {
-      touchTimestampKey("daily_ledger_timestamp", SarimWebSchema.COL_DAILY_LEDGER, now)
+      touchTimestampKey("daily_ledger_timestamp", SarimFirestoreSchema.COL_DAILY_LEDGER, now)
     }
     if (state.repricingDays.isNotEmpty()) {
       repriceRestoredProductionDays(state.repricingDays, now)
@@ -344,7 +344,7 @@ class SarimRecycleRestoreEngine(
       }
     }
 
-    // Web `expandRecoveryMembers` / `findParentTombstones`: deleted parents travel with the record, so recovering a
+    // Deleted parents travel with the record, so recovering a
     // sale also recovers its deleted customer, a collection its deleted sales, a payment its deleted entity, and a
     // material its deleted supplier (instead of making the user hunt for them in the Recycle Bin).
     val allSalesX = dao.getAllSales()
@@ -419,7 +419,7 @@ class SarimRecycleRestoreEngine(
     val liveEntityIds = dao.getAllPaymentEntities().filter { !it.isDeleted }.map { it.id }.toSet()
     val liveExpenseIds = dao.getAllExpenses().filter { !it.isDeleted }.map { it.id }.toSet()
     val allMatsRaw = dao.getAllRawMaterials()
-    // Cash already promised to payments restored earlier in this same batch (web `ctx.cashUsed`).
+    // Cash already promised to payments restored earlier in this same batch.
     var cashUsed = 0.0
     val allTransfersPre = dao.getAllStockTransfers()
     val stockUsed = HashMap<String, Double>()
@@ -434,7 +434,7 @@ class SarimRecycleRestoreEngine(
     }
 
     val nowCheck = System.currentTimeMillis()
-    val expiryCutoff = nowCheck - SarimWebSchema.TOMBSTONE_EXPIRY_MS
+    val expiryCutoff = nowCheck - SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS
     val allDeletionsPre = dao.getAllDeletions()
     val expiredMsg = "This deleted item has expired past 90 days and can no longer be restored."
     fun ensureNotExpired(deleted: Boolean, deletedAt: Long?, updatedAt: Long) {
@@ -517,7 +517,7 @@ class SarimRecycleRestoreEngine(
             SarimLinkEngine.getSupplierCreditReconsumeIssue(tx, allPaymentsPre)?.let { throw IllegalStateException(it) }
           }
           if (tx.isPayable) {
-            // Web `getTxLinkIssue`: a supplier payment/invoice must still have at least one material or purchase lot.
+            // A supplier payment/invoice must still have at least one material or purchase lot.
             val matIds = SarimLinkEngine.txMaterialIds(tx)
             if (matIds.isNotEmpty() && matIds.none { mid ->
                 allMatsRaw.any { it.id == mid && !it.isDeleted } ||
@@ -625,16 +625,16 @@ class SarimRecycleRestoreEngine(
     when (type) {
       "STORE" -> {
         dao.restoreStore(id, now)
-        touchTimestampKey("stores_timestamp", SarimWebSchema.COL_STORES, now)
+        touchTimestampKey("stores_timestamp", SarimFirestoreSchema.COL_STORES, now)
       }
       "CUSTOMER" -> {
         dao.restoreCustomer(id, now)
         dao.getAllCustomers().firstOrNull { it.id == id }?.let { c ->
-          val col = if (c.isRepCustomer) SarimWebSchema.COL_CLIENTS else SarimWebSchema.COL_CUSTOMERS
+          val col = if (c.isRepCustomer) SarimFirestoreSchema.COL_CLIENTS else SarimFirestoreSchema.COL_CUSTOMERS
           val cleanName = c.name.trim().lowercase()
           val pKey = if (c.isRepCustomer) "rep-cust:${c.repName}:$cleanName" else "cust:$cleanName"
           restorePhotosMatching(keys = listOf(pKey, "cust:$cleanName"), now = now)
-          enqueueOutboxSet(col, c.id, SarimWebSchema.customerToMap(c.copy(updatedAt = now)), now)
+          enqueueOutboxSet(col, c.id, SarimFirestoreSchema.customerToMap(c.copy(updatedAt = now)), now)
         }
       }
       "ENTITY" -> {
@@ -644,13 +644,13 @@ class SarimRecycleRestoreEngine(
             OperatingCategoriesHelper.append(dao, safeReader, uuidRegistry, e.name, now)
           }
           restorePhotosMatching(keys = listOf("entity:${e.id}"), now = now)
-          enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, e.id, SarimWebSchema.entityToMap(e.copy(updatedAt = now)), now)
+          enqueueOutboxSet(SarimFirestoreSchema.COL_ENTITIES, e.id, SarimFirestoreSchema.entityToMap(e.copy(updatedAt = now)), now)
         }
       }
       "MATERIAL" -> {
         dao.restoreRawMaterial(id, now)
         dao.getAllRawMaterials().firstOrNull { it.id == id }?.let { m ->
-          enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, m.id, SarimWebSchema.materialToMap(m.copy(updatedAt = now)), now)
+          enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, m.id, SarimFirestoreSchema.materialToMap(m.copy(updatedAt = now)), now)
         }
       }
       "FORMULA" -> {
@@ -670,7 +670,7 @@ class SarimRecycleRestoreEngine(
       "RETURN" -> {
         dao.restoreReturnLog(id, now)
         dao.getAllReturns().firstOrNull { it.id == id }?.let { ret ->
-          enqueueOutboxSet(SarimWebSchema.COL_RETURNS, ret.id, SarimWebSchema.returnLogToMap(ret.copy(updatedAt = now)), now)
+          enqueueOutboxSet(SarimFirestoreSchema.COL_RETURNS, ret.id, SarimFirestoreSchema.returnLogToMap(ret.copy(updatedAt = now)), now)
         }
       }
       "EXPENSE" -> {
@@ -681,7 +681,7 @@ class SarimRecycleRestoreEngine(
             OperatingCategoriesHelper.append(dao, safeReader, uuidRegistry, catName, now)
           }
           restorePhotosMatching(keys = listOf("expense:${exp.id}"), now = now)
-          enqueueOutboxSet(SarimWebSchema.COL_EXPENSES, exp.id, SarimWebSchema.expenseToMap(exp.copy(updatedAt = now)), now)
+          enqueueOutboxSet(SarimFirestoreSchema.COL_EXPENSES, exp.id, SarimFirestoreSchema.expenseToMap(exp.copy(updatedAt = now)), now)
         }
       }
       "SALE" -> restoreSaleItem(id, now, state)
@@ -715,16 +715,16 @@ class SarimRecycleRestoreEngine(
         updatedAt = now,
       )
       dao.upsertRawMaterial(updatedMat)
-      enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, updatedMat.id, SarimWebSchema.materialToMap(updatedMat), now)
+      enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updatedMat.id, SarimFirestoreSchema.materialToMap(updatedMat), now)
     }
     if (!lot.supplierId.isNullOrBlank() && lot.totalPayable > 0.0) {
       dao.getAllPaymentEntities().firstOrNull { !it.isDeleted && it.id == lot.supplierId }?.let { sup ->
         val updatedSup = sup.copy(currentBalance = sup.currentBalance + lot.totalPayable, syncPending = true, updatedAt = now)
         dao.upsertPaymentEntity(updatedSup)
-        enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, updatedSup.id, SarimWebSchema.entityToMap(updatedSup), now)
+        enqueueOutboxSet(SarimFirestoreSchema.COL_ENTITIES, updatedSup.id, SarimFirestoreSchema.entityToMap(updatedSup), now)
       }
     }
-    enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, lot.id, SarimWebSchema.purchaseLotToMap(lot.copy(isDeleted = false, deletedAt = null, updatedAt = now)), now)
+    enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, lot.id, SarimFirestoreSchema.purchaseLotToMap(lot.copy(isDeleted = false, deletedAt = null, updatedAt = now)), now)
   }
 
   private suspend fun restoreDistributionItem(id: String, now: Long) {
@@ -737,15 +737,15 @@ class SarimRecycleRestoreEngine(
     dao.restoreDistribution(id, now)
     val updatedMat = mat.copy(stockKg = (mat.stockKg - d.totalKg).coerceAtLeast(0.0), syncPending = true, updatedAt = now)
     dao.upsertRawMaterial(updatedMat)
-    enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, updatedMat.id, SarimWebSchema.materialToMap(updatedMat), now)
+    enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updatedMat.id, SarimFirestoreSchema.materialToMap(updatedMat), now)
     if (!d.buyerId.isNullOrBlank()) {
       dao.getAllPaymentEntities().firstOrNull { !it.isDeleted && it.id == d.buyerId }?.let { buyer ->
         val updatedBuyer = buyer.copy(currentBalance = buyer.currentBalance - d.totalAmount, syncPending = true, updatedAt = now)
         dao.upsertPaymentEntity(updatedBuyer)
-        enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, updatedBuyer.id, SarimWebSchema.entityToMap(updatedBuyer), now)
+        enqueueOutboxSet(SarimFirestoreSchema.COL_ENTITIES, updatedBuyer.id, SarimFirestoreSchema.entityToMap(updatedBuyer), now)
       }
     }
-    enqueueOutboxSet(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, d.id, SarimWebSchema.distributionToMap(d.copy(isDeleted = false, deletedAt = null, updatedAt = now)), now)
+    enqueueOutboxSet(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, d.id, SarimFirestoreSchema.distributionToMap(d.copy(isDeleted = false, deletedAt = null, updatedAt = now)), now)
     // Bring back the buyer-ledger "Credit sale" row that was removed together with the distribution.
     if (!d.buyerId.isNullOrBlank()) {
       dao.getAllPaymentTransactions()
@@ -753,7 +753,7 @@ class SarimRecycleRestoreEngine(
         ?.let { old ->
           dao.restorePaymentTransaction(old.id, now)
           val live = old.copy(isDeleted = false, deletedAt = null, updatedAt = now, syncPending = true)
-          enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, live.id, SarimWebSchema.transactionToMap(live), now)
+          enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, live.id, SarimFirestoreSchema.transactionToMap(live), now)
         }
     }
   }
@@ -773,14 +773,14 @@ class SarimRecycleRestoreEngine(
           updatedAt = now,
         )
         dao.upsertRawMaterial(updatedMat)
-        enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, updatedMat.id, SarimWebSchema.materialToMap(updatedMat), now)
+        enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updatedMat.id, SarimFirestoreSchema.materialToMap(updatedMat), now)
       }
     }
     dao.getAllFormulas().firstOrNull { !it.isDeleted && it.id == batch.formulaId }?.let { f ->
       dao.upsertFormula(f.copy(unitsAvailable = f.unitsAvailable + batch.unitsProduced, syncPending = true, updatedAt = now))
       touchedFormula = true
     }
-    enqueueOutboxSet(SarimWebSchema.COL_FACTORY, batch.id, SarimWebSchema.factoryBatchToMap(batch.copy(isDeleted = false, deletedAt = null, updatedAt = now)), now)
+    enqueueOutboxSet(SarimFirestoreSchema.COL_FACTORY, batch.id, SarimFirestoreSchema.factoryBatchToMap(batch.copy(isDeleted = false, deletedAt = null, updatedAt = now)), now)
     return touchedFormula
   }
 
@@ -805,17 +805,17 @@ class SarimRecycleRestoreEngine(
       state.repricingDays += prod.storeKey to prod.dateStr.ifBlank { SarimFormat.dateInput(prod.dateEpoch) }
     }
     restorePhotosMatching(prefix = "prod:$id:", now = now)
-    enqueueOutboxSet(SarimWebSchema.COL_PRODUCTION, prod.id, SarimWebSchema.productionToMap(prod.copy(isDeleted = false, deletedAt = null, updatedAt = now)), now)
+    enqueueOutboxSet(SarimFirestoreSchema.COL_PRODUCTION, prod.id, SarimFirestoreSchema.productionToMap(prod.copy(isDeleted = false, deletedAt = null, updatedAt = now)), now)
   }
 
   private suspend fun restoreSaleItem(id: String, now: Long, state: RestoreState) {
     val sale = dao.getAllSales().firstOrNull { it.id == id }
     dao.restoreSale(id, now)
     if (sale == null) return
-    val saleCol = if (sale.isRepSale) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES
+    val saleCol = if (sale.isRepSale) SarimFirestoreSchema.COL_REP else SarimFirestoreSchema.COL_SALES
     var finalSale = sale.copy(isDeleted = false, deletedAt = null, syncPending = true, updatedAt = now)
 
-    // Web `applyRenameOnRecovery`: if the customer was renamed after this record was deleted, it comes back under the
+    // If the customer was renamed after this record was deleted, it comes back under the
     // customer's current name (matched by id) instead of reappearing as an orphan under the old one.
     if (sale.customerId.isNotBlank()) {
       dao.getAllCustomers().firstOrNull { !it.isDeleted && it.isRepCustomer == sale.isRepSale && it.id == sale.customerId }
@@ -826,7 +826,7 @@ class SarimRecycleRestoreEngine(
         }
     }
 
-    // Web `planChildReattach`: a restored part-payment goes back onto its credit sale's paid-so-far total.
+    // A restored part-payment goes back onto its credit sale's paid-so-far total.
     if ((sale.mode == "COLLECTION" || sale.isCollection) && !sale.relatedSaleId.isNullOrBlank() &&
       JsonCodecs.decodeAllocations(sale.allocationsJson).isEmpty()
     ) {
@@ -834,7 +834,7 @@ class SarimRecycleRestoreEngine(
         val next = SarimLinkEngine.round2(parent.partialPaymentReceived + sale.totalValue)
         val updParent = parent.copy(partialPaymentReceived = next, syncPending = true, updatedAt = now)
         dao.upsertSale(updParent)
-        enqueueOutboxSet(saleCol, updParent.id, SarimWebSchema.saleToMap(updParent), now)
+        enqueueOutboxSet(saleCol, updParent.id, SarimFirestoreSchema.saleToMap(updParent), now)
       }
     }
 
@@ -859,7 +859,7 @@ class SarimRecycleRestoreEngine(
                 updatedAt = now,
               )
               dao.upsertSale(updParent)
-              enqueueOutboxSet(saleCol, updParent.id, SarimWebSchema.saleToMap(updParent), now)
+              enqueueOutboxSet(saleCol, updParent.id, SarimFirestoreSchema.saleToMap(updParent), now)
             }
             validAllocs += alloc
           }
@@ -886,7 +886,7 @@ class SarimRecycleRestoreEngine(
             updatedAt = now,
           )
           dao.upsertRawMaterial(updChora)
-          enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, updChora.id, SarimWebSchema.materialToMap(updChora), now)
+          enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updChora.id, SarimFirestoreSchema.materialToMap(updChora), now)
         }
       }
     }
@@ -920,8 +920,8 @@ class SarimRecycleRestoreEngine(
           updatedAt = now,
         )
         dao.upsertCustomer(updatedCust)
-        val custCol = if (updatedCust.isRepCustomer) SarimWebSchema.COL_CLIENTS else SarimWebSchema.COL_CUSTOMERS
-        enqueueOutboxSet(custCol, updatedCust.id, SarimWebSchema.customerToMap(updatedCust), now)
+        val custCol = if (updatedCust.isRepCustomer) SarimFirestoreSchema.COL_CLIENTS else SarimFirestoreSchema.COL_CUSTOMERS
+        enqueueOutboxSet(custCol, updatedCust.id, SarimFirestoreSchema.customerToMap(updatedCust), now)
       }
     }
 
@@ -929,11 +929,11 @@ class SarimRecycleRestoreEngine(
       if (dao.getAllDailyLedger().any { it.id == lid && it.isDeleted }) {
         dao.restoreLedgerEntry(lid, now)
         removeTombstoneAndEnqueueCloudDelete(lid, now)
-        clearHardDeletedGuards(listOf(SarimWebSchema.COL_DAILY_LEDGER to lid), now)
+        clearHardDeletedGuards(listOf(SarimFirestoreSchema.COL_DAILY_LEDGER to lid), now)
         state.touchedLedger = true
       }
     }
-    enqueueOutboxSet(saleCol, finalSale.id, SarimWebSchema.saleToMap(finalSale), now)
+    enqueueOutboxSet(saleCol, finalSale.id, SarimFirestoreSchema.saleToMap(finalSale), now)
   }
 
   private suspend fun restorePaymentItem(
@@ -952,11 +952,11 @@ class SarimRecycleRestoreEngine(
     tx.expenseId?.let { expId ->
       dao.restoreExpense(expId, now)
       dao.getAllExpenses().firstOrNull { it.id == expId }?.let { exp ->
-        enqueueOutboxSet(SarimWebSchema.COL_EXPENSES, exp.id, SarimWebSchema.expenseToMap(exp.copy(updatedAt = now)), now)
+        enqueueOutboxSet(SarimFirestoreSchema.COL_EXPENSES, exp.id, SarimFirestoreSchema.expenseToMap(exp.copy(updatedAt = now)), now)
       }
       restorePhotosMatching(keys = listOf("expense:$expId"), now = now)
       removeTombstoneAndEnqueueCloudDelete(expId, now)
-      clearHardDeletedGuards(listOf(SarimWebSchema.COL_EXPENSES to expId), now)
+      clearHardDeletedGuards(listOf(SarimFirestoreSchema.COL_EXPENSES to expId), now)
     }
 
     val txTargets = SarimLinkEngine.txMaterialIds(tx)
@@ -968,16 +968,16 @@ class SarimRecycleRestoreEngine(
       val balDelta = if (tx.type == "PAYMENT_IN") tx.amount else -tx.amount
       val updEnt = liveEntity.copy(currentBalance = liveEntity.currentBalance + balDelta, syncPending = true, updatedAt = now)
       dao.upsertPaymentEntity(updEnt)
-      enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, updEnt.id, SarimWebSchema.entityToMap(updEnt), now)
+      enqueueOutboxSet(SarimFirestoreSchema.COL_ENTITIES, updEnt.id, SarimFirestoreSchema.entityToMap(updEnt), now)
     }
     // Same rename rule for payments: follow the entity's current name.
     if (liveEntity != null && !liveEntity.name.equals(tx.entityOrExpenseName, ignoreCase = true) && tx.type != "EXPENSE") {
       val renamed = tx.copy(isDeleted = false, deletedAt = null, entityOrExpenseName = liveEntity.name, syncPending = true, updatedAt = now)
       dao.upsertPaymentTransaction(renamed)
-      enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, renamed.id, SarimWebSchema.transactionToMap(renamed), now)
+      enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, renamed.id, SarimFirestoreSchema.transactionToMap(renamed), now)
     }
 
-    // Web `_reconcileSupplierLinkAfterRecovery`: if recovering a standalone payable PAYMENT_IN invoice,
+    // If recovering a standalone payable PAYMENT_IN invoice,
     // re-link any matching unlinked purchase lot / material back to this supplier.
     if (tx.isPayable && tx.type == "PAYMENT_IN" && liveEntity != null && !restoredLotOrMatTogether && txTargets.isNotEmpty()) {
       val affectedParentMatIds = linkedSetOf<String>()
@@ -993,7 +993,7 @@ class SarimRecycleRestoreEngine(
           updatedAt = now,
         )
         dao.upsertPurchase(relinked)
-        enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, relinked.id, SarimWebSchema.purchaseLotToMap(relinked), now)
+        enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, relinked.id, SarimFirestoreSchema.purchaseLotToMap(relinked), now)
         affectedParentMatIds += relinked.materialId
       }
       dao.getAllRawMaterials().filter { !it.isDeleted && !it.purchasesTracked && it.id in txTargets && it.supplierId.isNullOrBlank() }.forEach { mat ->
@@ -1006,7 +1006,7 @@ class SarimRecycleRestoreEngine(
           updatedAt = now,
         )
         dao.upsertRawMaterial(relinked)
-        enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, relinked.id, SarimWebSchema.materialToMap(relinked), now)
+        enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, relinked.id, SarimFirestoreSchema.materialToMap(relinked), now)
       }
       if (affectedParentMatIds.isNotEmpty()) {
         val allLiveLots = dao.getAllPurchases().filter { !it.isDeleted }
@@ -1022,7 +1022,7 @@ class SarimRecycleRestoreEngine(
               updatedAt = now,
             )
             dao.upsertRawMaterial(updMat)
-            enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, updMat.id, SarimWebSchema.materialToMap(updMat), now)
+            enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updMat.id, SarimFirestoreSchema.materialToMap(updMat), now)
           }
         }
       }
@@ -1042,7 +1042,7 @@ class SarimRecycleRestoreEngine(
             updatedAt = now,
           )
           dao.upsertPaymentTransaction(updIn)
-          enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, updIn.id, SarimWebSchema.transactionToMap(updIn), now)
+          enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, updIn.id, SarimFirestoreSchema.transactionToMap(updIn), now)
         }
       }
     }
@@ -1072,7 +1072,7 @@ class SarimRecycleRestoreEngine(
           updatedAt = now,
         )
         dao.upsertPurchase(updLot)
-        enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, updLot.id, SarimWebSchema.purchaseLotToMap(updLot), now)
+        enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updLot.id, SarimFirestoreSchema.purchaseLotToMap(updLot), now)
         matDeltas[lot.materialId] = (matDeltas[lot.materialId] ?: 0.0) + take
       }
       if (rem > 0.001 && matIds.isNotEmpty()) {
@@ -1091,7 +1091,7 @@ class SarimRecycleRestoreEngine(
             updatedAt = now,
           )
           dao.upsertRawMaterial(updMat)
-          enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, updMat.id, SarimWebSchema.materialToMap(updMat), now)
+          enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updMat.id, SarimFirestoreSchema.materialToMap(updMat), now)
         }
       }
     }
@@ -1099,11 +1099,11 @@ class SarimRecycleRestoreEngine(
       if (dao.getAllDailyLedger().any { it.id == lid && it.isDeleted }) {
         dao.restoreLedgerEntry(lid, now)
         removeTombstoneAndEnqueueCloudDelete(lid, now)
-        clearHardDeletedGuards(listOf(SarimWebSchema.COL_DAILY_LEDGER to lid), now)
+        clearHardDeletedGuards(listOf(SarimFirestoreSchema.COL_DAILY_LEDGER to lid), now)
         state.touchedLedger = true
       }
     }
-    enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, tx.id, SarimWebSchema.transactionToMap(tx.copy(isDeleted = false, deletedAt = null, updatedAt = now)), now)
+    enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, tx.id, SarimFirestoreSchema.transactionToMap(tx.copy(isDeleted = false, deletedAt = null, updatedAt = now)), now)
   }
 
   private suspend fun restoreStockTransferItem(id: String, now: Long) {
@@ -1113,15 +1113,15 @@ class SarimRecycleRestoreEngine(
       removeTombstoneAndEnqueueCloudDelete(tr.inDocId, now)
       clearHardDeletedGuards(
         listOf(
-          SarimWebSchema.COL_PRODUCTION to tr.id,
-          SarimWebSchema.COL_PRODUCTION to tr.outDocId,
-          SarimWebSchema.COL_PRODUCTION to tr.inDocId,
+          SarimFirestoreSchema.COL_PRODUCTION to tr.id,
+          SarimFirestoreSchema.COL_PRODUCTION to tr.outDocId,
+          SarimFirestoreSchema.COL_PRODUCTION to tr.inDocId,
         ),
         now,
       )
-      val (o, i) = SarimWebSchema.stockTransferToOutInMaps(tr.copy(isDeleted = false, deletedAt = null, updatedAt = now))
-      enqueueOutboxSet(SarimWebSchema.COL_PRODUCTION, o.first, o.second, now)
-      enqueueOutboxSet(SarimWebSchema.COL_PRODUCTION, i.first, i.second, now)
+      val (o, i) = SarimFirestoreSchema.stockTransferToOutInMaps(tr.copy(isDeleted = false, deletedAt = null, updatedAt = now))
+      enqueueOutboxSet(SarimFirestoreSchema.COL_PRODUCTION, o.first, o.second, now)
+      enqueueOutboxSet(SarimFirestoreSchema.COL_PRODUCTION, i.first, i.second, now)
     }
   }
 
@@ -1133,18 +1133,18 @@ class SarimRecycleRestoreEngine(
       dao.getAllPaymentEntities().firstOrNull { !it.isDeleted && it.id == tr.fromEntityId }?.let { fromEnt ->
         val upd = fromEnt.copy(currentBalance = fromEnt.currentBalance - tr.amount, syncPending = true, updatedAt = now)
         dao.upsertPaymentEntity(upd)
-        enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, upd.id, SarimWebSchema.entityToMap(upd), now)
+        enqueueOutboxSet(SarimFirestoreSchema.COL_ENTITIES, upd.id, SarimFirestoreSchema.entityToMap(upd), now)
       }
       dao.getAllPaymentEntities().firstOrNull { !it.isDeleted && it.id == tr.toEntityId }?.let { toEnt ->
         val upd = toEnt.copy(currentBalance = toEnt.currentBalance + tr.amount, syncPending = true, updatedAt = now)
         dao.upsertPaymentEntity(upd)
-        enqueueOutboxSet(SarimWebSchema.COL_ENTITIES, upd.id, SarimWebSchema.entityToMap(upd), now)
+        enqueueOutboxSet(SarimFirestoreSchema.COL_ENTITIES, upd.id, SarimFirestoreSchema.entityToMap(upd), now)
       }
       restorePhotosMatching(keys = listOf("expense:${tr.outDocId}", "expense:${tr.inDocId}"), now = now)
-      clearHardDeletedGuards(listOf(SarimWebSchema.COL_TRANSACTIONS to tr.outDocId, SarimWebSchema.COL_TRANSACTIONS to tr.inDocId), now)
-      val (o, i) = SarimWebSchema.paymentTransferToOutInMaps(tr.copy(isDeleted = false, deletedAt = null, updatedAt = now))
-      enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, o.first, o.second, now)
-      enqueueOutboxSet(SarimWebSchema.COL_TRANSACTIONS, i.first, i.second, now)
+      clearHardDeletedGuards(listOf(SarimFirestoreSchema.COL_TRANSACTIONS to tr.outDocId, SarimFirestoreSchema.COL_TRANSACTIONS to tr.inDocId), now)
+      val (o, i) = SarimFirestoreSchema.paymentTransferToOutInMaps(tr.copy(isDeleted = false, deletedAt = null, updatedAt = now))
+      enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, o.first, o.second, now)
+      enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, i.first, i.second, now)
     }
   }
 
@@ -1160,26 +1160,26 @@ class SarimRecycleRestoreEngine(
     s.returnLogId?.takeIf { it.isNotBlank() && it !in targetIdsSet }?.let { rLogId ->
       dao.restoreReturnLog(rLogId, now)
       dao.getAllReturns().firstOrNull { it.id == rLogId }?.let { log ->
-        enqueueOutboxSet(SarimWebSchema.COL_RETURNS, log.id, SarimWebSchema.returnLogToMap(log.copy(updatedAt = now)), now)
+        enqueueOutboxSet(SarimFirestoreSchema.COL_RETURNS, log.id, SarimFirestoreSchema.returnLogToMap(log.copy(updatedAt = now)), now)
       }
       removeTombstoneAndEnqueueCloudDelete(rLogId, now)
-      clearHardDeletedGuards(listOf(SarimWebSchema.COL_RETURNS to rLogId), now)
+      clearHardDeletedGuards(listOf(SarimFirestoreSchema.COL_RETURNS to rLogId), now)
     }
     s.returnEntryId?.takeIf { it.isNotBlank() && it !in targetIdsSet }?.let { rEntryId ->
       dao.restoreProductionEntry(rEntryId, now)
       dao.getAllProductionEntries().firstOrNull { it.id == rEntryId }?.let { prod ->
-        enqueueOutboxSet(SarimWebSchema.COL_PRODUCTION, prod.id, SarimWebSchema.productionToMap(prod.copy(updatedAt = now)), now)
+        enqueueOutboxSet(SarimFirestoreSchema.COL_PRODUCTION, prod.id, SarimFirestoreSchema.productionToMap(prod.copy(updatedAt = now)), now)
       }
       removeTombstoneAndEnqueueCloudDelete(rEntryId, now)
-      clearHardDeletedGuards(listOf(SarimWebSchema.COL_PRODUCTION to rEntryId), now)
+      clearHardDeletedGuards(listOf(SarimFirestoreSchema.COL_PRODUCTION to rEntryId), now)
     }
     s.transferSaleId?.takeIf { it.isNotBlank() && it !in targetIdsSet }?.let { tSaleId ->
       dao.restoreSale(tSaleId, now)
       dao.getAllSales().firstOrNull { it.id == tSaleId }?.let { trSale ->
-        enqueueOutboxSet(SarimWebSchema.COL_SALES, trSale.id, SarimWebSchema.saleToMap(trSale.copy(updatedAt = now)), now)
+        enqueueOutboxSet(SarimFirestoreSchema.COL_SALES, trSale.id, SarimFirestoreSchema.saleToMap(trSale.copy(updatedAt = now)), now)
       }
       removeTombstoneAndEnqueueCloudDelete(tSaleId, now)
-      clearHardDeletedGuards(listOf(SarimWebSchema.COL_SALES to tSaleId), now)
+      clearHardDeletedGuards(listOf(SarimFirestoreSchema.COL_SALES to tSaleId), now)
     }
 
     val linkedSalesIds = JsonCodecs.decodeStrings(s.linkedSalesIdsJson).toSet()
@@ -1202,7 +1202,7 @@ class SarimRecycleRestoreEngine(
           updatedAt = now,
         )
         dao.upsertSale(relinked)
-        enqueueOutboxSet(SarimWebSchema.COL_SALES, relinked.id, SarimWebSchema.saleToMap(relinked), now)
+        enqueueOutboxSet(SarimFirestoreSchema.COL_SALES, relinked.id, SarimFirestoreSchema.saleToMap(relinked), now)
       } else if (sale.isRepSale && sale.id in linkedRepSalesIds) {
         val markPaid = SarimLinkEngine.isRepCreditSale(sale)
         val relinked = sale.copy(
@@ -1215,11 +1215,11 @@ class SarimRecycleRestoreEngine(
           updatedAt = now,
         )
         dao.upsertSale(relinked)
-        enqueueOutboxSet(SarimWebSchema.COL_REP, relinked.id, SarimWebSchema.saleToMap(relinked), now)
+        enqueueOutboxSet(SarimFirestoreSchema.COL_REP, relinked.id, SarimFirestoreSchema.saleToMap(relinked), now)
       } else if (!sale.isRepSale && sale.isRepReturn && sale.id in linkedRepReturnIds) {
         val relinked = sale.copy(usedInCalcId = s.id, syncPending = true, updatedAt = now)
         dao.upsertSale(relinked)
-        enqueueOutboxSet(SarimWebSchema.COL_SALES, relinked.id, SarimWebSchema.saleToMap(relinked), now)
+        enqueueOutboxSet(SarimFirestoreSchema.COL_SALES, relinked.id, SarimFirestoreSchema.saleToMap(relinked), now)
       }
     }
 
@@ -1232,7 +1232,7 @@ class SarimRecycleRestoreEngine(
           updatedAt = now,
         )
         dao.upsertRawMaterial(updChora)
-        enqueueOutboxSet(SarimWebSchema.COL_INVENTORY, updChora.id, SarimWebSchema.materialToMap(updChora), now)
+        enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updChora.id, SarimFirestoreSchema.materialToMap(updChora), now)
       }
     }
 
@@ -1240,17 +1240,17 @@ class SarimRecycleRestoreEngine(
       dao.getAllDailyLedger().filter { it.isDeleted && it.sourceType == "CALCULATOR" && it.sourceId == s.id }.forEach { l ->
         dao.restoreLedgerEntry(l.id, now)
         removeTombstoneAndEnqueueCloudDelete(l.id, now)
-        clearHardDeletedGuards(listOf(SarimWebSchema.COL_DAILY_LEDGER to l.id), now)
+        clearHardDeletedGuards(listOf(SarimFirestoreSchema.COL_DAILY_LEDGER to l.id), now)
         state.touchedLedger = true
       }
     }
     JsonCodecs.decodeLineItems(s.expenseItemsJson).forEach {
-      OperatingCategoriesHelper.appendSettlementCategory(dao, safeReader, uuidRegistry, SarimWebSchema.COL_FIELD_EXP_CATS, it.category, now)
+      OperatingCategoriesHelper.appendSettlementCategory(dao, safeReader, uuidRegistry, SarimFirestoreSchema.COL_FIELD_EXP_CATS, it.category, now)
     }
     JsonCodecs.decodeLineItems(s.commissionItemsJson).forEach {
-      OperatingCategoriesHelper.appendSettlementCategory(dao, safeReader, uuidRegistry, SarimWebSchema.COL_COMM_CATS, it.category, now)
+      OperatingCategoriesHelper.appendSettlementCategory(dao, safeReader, uuidRegistry, SarimFirestoreSchema.COL_COMM_CATS, it.category, now)
     }
-    enqueueOutboxSet(SarimWebSchema.COL_CALCULATOR, s.id, SarimWebSchema.settlementToMap(s.copy(isDeleted = false, deletedAt = null, updatedAt = now)), now)
+    enqueueOutboxSet(SarimFirestoreSchema.COL_CALCULATOR, s.id, SarimFirestoreSchema.settlementToMap(s.copy(isDeleted = false, deletedAt = null, updatedAt = now)), now)
   }
 
   private suspend fun repriceRestoredProductionDays(
@@ -1275,7 +1275,7 @@ class SarimRecycleRestoreEngine(
           if (kotlin.math.abs(sale.totalCost - newCost) > 0.05 || kotlin.math.abs(sale.profit - newProfit) > 0.05) {
             val upd = sale.copy(totalCost = newCost, profit = newProfit, syncPending = true, updatedAt = now)
             dao.upsertSale(upd)
-            enqueueOutboxSet(SarimWebSchema.COL_SALES, upd.id, SarimWebSchema.saleToMap(upd), now)
+            enqueueOutboxSet(SarimFirestoreSchema.COL_SALES, upd.id, SarimFirestoreSchema.saleToMap(upd), now)
           }
         }
       }

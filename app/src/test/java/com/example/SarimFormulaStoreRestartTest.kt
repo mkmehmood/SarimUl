@@ -45,8 +45,8 @@ class SarimFormulaStoreRestartTest {
       createdAt = cloudTs,
       updatedAt = cloudTs,
     )
-    remote.collections[SarimWebSchema.COL_INVENTORY] = linkedMapOf(
-      mat.id to SarimWebSchema.materialToMap(mat).toMutableMap()
+    remote.collections[SarimFirestoreSchema.COL_INVENTORY] = linkedMapOf(
+      mat.id to SarimFirestoreSchema.materialToMap(mat).toMutableMap()
     )
 
     val cloudStandard = FormulaEntity(
@@ -75,7 +75,7 @@ class SarimFormulaStoreRestartTest {
       createdAt = cloudTs,
       updatedAt = cloudTs,
     )
-    remote.singletons["${SarimWebSchema.COL_FORMULAS}/config"] = SarimWebSchema.formulasConfigDocPayload(
+    remote.singletons["${SarimFirestoreSchema.COL_FORMULAS}/config"] = SarimFirestoreSchema.formulasConfigDocPayload(
       formulas = listOf(cloudStandard, cloudAsaan),
       savedCalcs = emptyList(),
       materials = mapOf(mat.id to mat),
@@ -87,8 +87,8 @@ class SarimFormulaStoreRestartTest {
       StoreEntity(storeKey = "mahmood", name = "MAHMOOD", formulaId = cloudStandard.id, salePricePerKg = 400.0, syncPending = false, updatedAt = cloudTs),
       StoreEntity(storeKey = "asaan", name = "ASAAN", formulaId = cloudAsaan.id, salePricePerKg = 380.0, syncPending = false, updatedAt = cloudTs),
     )
-    remote.singletons["${SarimWebSchema.COL_STORES}/list"] =
-      SarimWebSchema.storesListDocPayload(cloudStores, cloudTs).toMutableMap()
+    remote.singletons["${SarimFirestoreSchema.COL_STORES}/list"] =
+      SarimFirestoreSchema.storesListDocPayload(cloudStores, cloudTs).toMutableMap()
 
     // Simulate device restart initialization before cloud sync completes
     SarimSeedHelper.ensureStructuralDefaults(dao)
@@ -115,7 +115,7 @@ class SarimFormulaStoreRestartTest {
 
     // Cloud singleton must NOT have been overwritten with empty seeds
     @Suppress("UNCHECKED_CAST")
-    val remoteFormulasAfter = remote.singletons["${SarimWebSchema.COL_FORMULAS}/config"]?.get("formulas") as List<Map<String, Any?>>
+    val remoteFormulasAfter = remote.singletons["${SarimFirestoreSchema.COL_FORMULAS}/config"]?.get("formulas") as List<Map<String, Any?>>
     assertEquals(2, remoteFormulasAfter.size)
     assertFalse((remoteFormulasAfter.first()["ingredients"] as List<*>).isEmpty())
 
@@ -232,7 +232,7 @@ class SarimFormulaStoreRestartTest {
       ),
     )
 
-    val (mapped, _) = SarimWebPullMappers.mapFormulasConfigDoc(doc, emptyMap())
+    val (mapped, _) = SarimFirestorePullMappers.mapFormulasConfigDoc(doc, emptyMap())
     val child = mapped.first { it.id == "frm-child" }
     val parent = mapped.first { it.id == "frm-parent" }
 

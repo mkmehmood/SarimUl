@@ -34,11 +34,11 @@ class PasswordResetLinkTest {
   }
 
   @Test
-  fun `parses web app host and dedicated reset-password path`() {
-    val url = "https://calculator-fabd3.web.app/reset-password?oobCode=WebAppCode456&email=user@example.com"
+  fun `parses hosted app host and dedicated reset-password path`() {
+    val url = "https://calculator-fabd3.web.app/reset-password?oobCode=ResetCodeCalc456&email=user@example.com"
     val parsed = PasswordResetLinks.parse(url)
     assertNotNull(parsed)
-    assertEquals("WebAppCode456", parsed?.oobCode)
+    assertEquals("ResetCodeCalc456", parsed?.oobCode)
     assertEquals("user@example.com", parsed?.emailHint)
   }
 

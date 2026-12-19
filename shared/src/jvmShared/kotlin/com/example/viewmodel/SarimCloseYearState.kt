@@ -2,7 +2,7 @@ package com.example.viewmodel
 
 import com.example.data.backup.CloseYearResult
 
-/** One collection that has been finished during a close (web `liveUpdate`). */
+/** One collection that has been finished during a close. */
 data class CloseYearLiveRow(val merged: Int, val removed: Int)
 
 /**
@@ -20,10 +20,10 @@ data class CloseYearUiState(
   val backupName: String? = null,
   val backupBytes: ByteArray? = null,
   val autoSavedPath: String? = null,
-  /** Web "Year #N" and the closing date, read back after a successful close. */
+  /** "Year #N" and the closing date, read back after a successful close. */
   val closeCount: Int = 0,
   val closedDate: String = "",
-  /** Web "Cloud Sync Incomplete": the close is merged on this device, but not everything reached the cloud yet. */
+  /** "Cloud Sync Incomplete": the close is merged on this device, but not everything reached the cloud yet. */
   val cloudSyncIncomplete: Boolean = false,
   /** Collections finished so far, by collection name, while the close is running. */
   val liveRows: Map<String, CloseYearLiveRow> = emptyMap(),

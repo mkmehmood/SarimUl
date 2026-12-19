@@ -2,20 +2,18 @@ package com.example.data.remote
 
 import com.example.data.local.*
 import com.example.data.model.LineItemBreakdown
-import com.example.data.remote.SarimWebSchema.bool
-import com.example.data.remote.SarimWebSchema.num
-import com.example.data.remote.SarimWebSchema.parseEpoch
-import com.example.data.remote.SarimWebSchema.str
+import com.example.data.remote.SarimFirestoreSchema.bool
+import com.example.data.remote.SarimFirestoreSchema.num
+import com.example.data.remote.SarimFirestoreSchema.parseEpoch
+import com.example.data.remote.SarimFirestoreSchema.str
 import com.example.util.SarimFormat
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Reverse mappers converting Firestore/web-repo JSON payloads back into Room entities.
- * Mirrors the exact keys documented in `modules/sync.js`, `modules/business.js`,
- * `modules/ledger-sync.js`, and feature tabs of the cloned Sarim web repo.
+ * Reverse mappers converting Firestore JSON payloads back into Room entities.
  */
-object SarimWebPullMappers {
+object SarimFirestorePullMappers {
 
   fun mapToStore(raw: Map<*, *>): StoreEntity? {
     val key = str(raw["key"], str(raw["storeKey"])).trim()
@@ -283,7 +281,7 @@ object SarimWebPullMappers {
       linkedSalesIdsJson = JsonCodecs.encodeStrings(linkedSales),
       linkedRepSalesIdsJson = JsonCodecs.encodeStrings(linkedRepSales),
       linkedRepReturnIdsJson = JsonCodecs.encodeStrings(linkedRepReturns),
-      editHistoryJson = SarimWebSchema.mapEditHistoryFromWeb(m["editHistory"]),
+      editHistoryJson = SarimFirestoreSchema.mapEditHistoryFromRemote(m["editHistory"]),
       isDeleted = isDel,
       deletedAt = if (isDel) parseEpoch(m["deletedAt"] ?: m["updatedAt"] ?: epoch) else null,
       isEdited = bool(m["isEdited"]),
@@ -339,11 +337,11 @@ object SarimWebPullMappers {
         listOf(t, b).filter { it.isNotBlank() }.joinToString(" — ").ifBlank { id }
       }
       is String -> s.ifBlank {
-        val computed = SarimWebSchema.summarizePending(col, docId, action, isEdit, rawDataMap)
+        val computed = SarimFirestoreSchema.summarizePending(col, docId, action, isEdit, rawDataMap)
         listOf(computed["title"].orEmpty(), computed["body"].orEmpty()).filter { it.isNotBlank() }.joinToString(" — ")
       }
       else -> {
-        val computed = SarimWebSchema.summarizePending(col, docId, action, isEdit, rawDataMap)
+        val computed = SarimFirestoreSchema.summarizePending(col, docId, action, isEdit, rawDataMap)
         listOf(computed["title"].orEmpty(), computed["body"].orEmpty()).filter { it.isNotBlank() }.joinToString(" — ")
       }
     }
@@ -353,7 +351,7 @@ object SarimWebPullMappers {
       num(tv, 0.0)
     } ?: 0.0
 
-    val category = if (col.isNotBlank()) SarimWebSchema.categoryForPending(col) else "Other"
+    val category = if (col.isNotBlank()) SarimFirestoreSchema.categoryForPending(col) else "Other"
     val created = parseEpoch(m["submittedAt"] ?: m["createdAt"])
     return ApprovalRequestEntity(
       id = id,
@@ -418,8 +416,8 @@ object SarimWebPullMappers {
       val id = str(m["id"]).trim()
       val name = str(m["name"]).trim()
       if (id.isBlank() || name.isBlank()) return@forEach
-      val ings = SarimWebSchema.mapIngredientsFromWeb(m["ingredients"])
-        .ifEmpty { SarimWebSchema.mapIngredientsFromWeb(defaultsMap[id]) }
+      val ings = SarimFirestoreSchema.mapIngredientsFromRemote(m["ingredients"])
+        .ifEmpty { SarimFirestoreSchema.mapIngredientsFromRemote(defaultsMap[id]) }
       @Suppress("UNCHECKED_CAST")
       val tr = trackingMap[id] as? Map<String, Any?>
       val existing = existingFormulas[id]
@@ -437,7 +435,7 @@ object SarimWebPullMappers {
         syncPending = false,
         createdAt = existing?.createdAt ?: ts,
         updatedAt = ts,
-        editHistoryJson = if (m.containsKey("editHistory")) SarimWebSchema.mapEditHistoryFromWeb(m["editHistory"]) else (existing?.editHistoryJson ?: "[]"),
+        editHistoryJson = if (m.containsKey("editHistory")) SarimFirestoreSchema.mapEditHistoryFromRemote(m["editHistory"]) else (existing?.editHistoryJson ?: "[]"),
       )
       val savedCalcsRaw = m["savedCalcs"] as? List<*> ?: emptyList<Any>()
       savedCalcsRaw.forEach { scRaw ->
@@ -445,7 +443,7 @@ object SarimWebPullMappers {
         val scId = str(sc["id"]).trim()
         val scName = str(sc["name"]).trim()
         if (scId.isBlank() || scName.isBlank()) return@forEach
-        val webRec: Map<String, Any?> = sc.entries.associate { it.key.toString() to it.value }
+        val remoteRec: Map<String, Any?> = sc.entries.associate { it.key.toString() to it.value }
         val isFix = str(sc["kind"]) == "fix"
         val isCalcDel = bool(sc["isDeleted"])
         calcsOut += SavedMixCalcEntity(
@@ -456,9 +454,9 @@ object SarimWebPullMappers {
           formulaName = name.uppercase(),
           unit = str(sc["unit"], if (isFix) "g" else "kg"),
           mode = if (isFix) "CORRECTION" else com.example.data.repository.SarimFormulaEngine.normalizeMode(str(sc["mode"])),
-          inputValue = com.example.data.repository.SarimMixCalcRecords.inputValueOf(webRec),
+          inputValue = com.example.data.repository.SarimMixCalcRecords.inputValueOf(remoteRec),
           summaryText = str(sc["summaryText"]),
-          detailsJson = com.example.data.repository.SarimMixCalcRecords.detailsJsonOf(webRec),
+          detailsJson = com.example.data.repository.SarimMixCalcRecords.detailsJsonOf(remoteRec),
           isDeleted = isCalcDel,
           deletedAt = if (isCalcDel) parseEpoch(sc["deletedAt"] ?: sc["updatedAt"] ?: ts) else null,
           syncPending = false,
@@ -524,7 +522,7 @@ object SarimWebPullMappers {
         toEntityId = str(mOut["transferPeerEntityId"], inEntry?.second?.get("entityId")?.toString() ?: ""),
         toEntityName = toName,
         amount = num(mOut["amount"]),
-        note = SarimWebSchema.transferNoteFromDescription(str(mOut["description"]), "Transfer to $toName"),
+        note = SarimFirestoreSchema.transferNoteFromDescription(str(mOut["description"]), "Transfer to $toName"),
         dateStr = dateStr,
         outDocId = outEntry.first,
         inDocId = inEntry?.first ?: com.example.data.model.SarimUuid.generateUUID(com.example.data.model.SarimUuid.PREFIX_PAY),
@@ -552,7 +550,7 @@ object SarimWebPullMappers {
       collection = col,
       recordType = str(m["recordType"], col),
       deletedAt = delAt,
-      expiresAt = parseEpoch(m["expiresAt"], null).let { if (it > delAt) it else delAt + SarimWebSchema.TOMBSTONE_EXPIRY_MS },
+      expiresAt = parseEpoch(m["expiresAt"], null).let { if (it > delAt) it else delAt + SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS },
       syncedToCloud = true,
       displayName = m["displayName"]?.toString(),
       displayDetail = m["displayDetail"]?.toString(),
@@ -567,7 +565,7 @@ object SarimWebPullMappers {
   fun jsonObjectToMapList(arr: JSONArray?): List<Map<String, Any?>> {
     if (arr == null) return emptyList()
     return (0 until arr.length()).mapNotNull { idx ->
-      arr.optJSONObject(idx)?.let { SarimWebSchema.jsonObjectToMap(it) }
+      arr.optJSONObject(idx)?.let { SarimFirestoreSchema.jsonObjectToMap(it) }
     }
   }
 

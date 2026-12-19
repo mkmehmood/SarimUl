@@ -158,7 +158,7 @@ fun SalesTab(
 
   val store = activeStores.firstOrNull { it.storeKey == selectedStoreKey } ?: activeStores.firstOrNull()
   val storeStock = store?.let { snap?.storeMetrics?.get(it.storeKey) }
-  // Per-store, per-day stock exactly like the web app: what this store produced / got back on the
+  // Per-store, per-day stock: what this store produced / got back on the
   // selected date, minus what it already sold that date (the sale being edited is excluded).
   val dateKey = SarimFormat.dateInput(dateEpoch)
   val daySnap = remember(store?.storeKey, dateKey, state.productionEntries, state.sales, state.settlements, state.stockTransfers, editingSaleId) {
@@ -167,7 +167,7 @@ fun SalesTab(
     }
   }
   val inStockKg = daySnap?.availableKg ?: 0.0
-  // Web parity (profit-cost.js + factory-core.js + utilities-sales.js): production-day -> store-avg -> formula-estimate, with _sameBasis lock on edit.
+  // Cost basis: production-day -> store-avg -> formula-estimate, with _sameBasis lock on edit.
   val origEditSale = editingSaleId?.let { id -> state.sales.firstOrNull { !it.isDeleted && it.id == id } }
   val isSameSaleBasis = origEditSale != null && mode == SalesMode.SALE && origEditSale.mode == "SALE" &&
     origEditSale.storeKey == (store?.storeKey ?: "") && origEditSale.customerName.equals(activePartyName, true) &&
@@ -200,7 +200,7 @@ fun SalesTab(
 
   val repOptions = remember(snap?.repsList) { listOf("Direct") + (snap?.repsList ?: emptyList()) }
   val reconciledReturns = remember(state.settlements) { SarimLinkEngine.reconciledRepReturnIds(state.settlements) }
-  // Web Sales tab `_balAfter`: live running balance per admin customer (oldest → newest).
+  // Live running balance per admin customer (oldest → newest).
   val balAfter = remember(state.sales, state.settlements) { SarimLinkEngine.runningBalances(state.sales.filter { !it.isRepSale }, state.settlements) }
 
   val repOutstanding = remember(selectedRep, isRepSelected, state.sales, state.settlements, editingSaleId) {
@@ -1266,7 +1266,7 @@ private fun displaySaleAmount(s: SaleTransactionEntity): Double = when {
   else -> s.totalValue
 }
 
-/** [balanceAfter] is the live running balance (web Sales tab `_balAfter`), shown first like the web detail rows. */
+/** [balanceAfter] is the live running balance, shown first. */
 private fun buildSaleMetrics(s: SaleTransactionEntity, hideMoney: Boolean, balanceAfter: Double?): List<Pair<String, String>> = buildList {
   if (balanceAfter != null) add("Balance after" to balanceStatusText(balanceAfter, hideMoney, showSymbol = false))
   add("Mode" to s.mode)
@@ -1313,7 +1313,7 @@ private fun buildSaleMetrics(s: SaleTransactionEntity, hideMoney: Boolean, balan
   if (s.notes.isNotBlank()) add("Notes" to s.notes)
 }
 
-/** Web parity: "Supply Date" is shown only when it differs from the recorded date. */
+/** "Supply Date" is shown only when it differs from the recorded date. */
 fun hasDistinctSupplyDate(s: SaleTransactionEntity): Boolean {
   if (s.mode != "SALE" || s.isRepReturn || s.supplyDate.isBlank()) return false
   val rec = s.dateStr.ifBlank { SarimFormat.dateInput(s.dateEpoch) }
@@ -1339,7 +1339,7 @@ private fun loadSaleIntoEditor(
   onSetRepRet: (String) -> Unit,
 ) {
   onSetEditing(s.id)
-  // Web parity: the editor's date field is the supply date; the record date itself is kept on save.
+  // The editor's date field is the supply date; the record date itself is kept on save.
   onSetDate(com.example.data.repository.SarimLinkEngine.editPickerEpoch(s))
   val rep = s.repName.takeIf { it.isNotBlank() && !it.equals("NONE", true) && !it.equals("ADMIN", true) } ?: "Direct"
   onSetRep(rep)

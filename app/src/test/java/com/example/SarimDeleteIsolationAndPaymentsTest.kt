@@ -60,7 +60,7 @@ class SarimDeleteIsolationAndPaymentsTest {
 
     // 1. Remote doc returns with NO updatedAt (legacy doc missing timestamps)
     syncRepo.applyRemoteRecordSnapshot(
-      collection = SarimWebSchema.COL_ENTITIES,
+      collection = SarimFirestoreSchema.COL_ENTITIES,
       docs = listOf(
         entId to mapOf(
           "id" to entId,
@@ -79,7 +79,7 @@ class SarimDeleteIsolationAndPaymentsTest {
 
     // 2. Remote doc returns with older or equal updatedAt
     syncRepo.applyRemoteRecordSnapshot(
-      collection = SarimWebSchema.COL_ENTITIES,
+      collection = SarimFirestoreSchema.COL_ENTITIES,
       docs = listOf(
         entId to mapOf(
           "id" to entId,
@@ -99,7 +99,7 @@ class SarimDeleteIsolationAndPaymentsTest {
     // 3. Intentional cross-device restore: newer updatedAt and no tombstone
     val restoredAt = deletedAt + 50_000L
     syncRepo.applyRemoteRecordSnapshot(
-      collection = SarimWebSchema.COL_ENTITIES,
+      collection = SarimFirestoreSchema.COL_ENTITIES,
       docs = listOf(
         entId to mapOf(
           "id" to entId,
@@ -135,10 +135,10 @@ class SarimDeleteIsolationAndPaymentsTest {
       DeletionTombstoneEntity(
         id = entId,
         recordId = entId,
-        collection = SarimWebSchema.COL_ENTITIES,
+        collection = SarimFirestoreSchema.COL_ENTITIES,
         recordType = "entity",
         deletedAt = now,
-        expiresAt = now + SarimWebSchema.TOMBSTONE_EXPIRY_MS,
+        expiresAt = now + SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS,
         syncedToCloud = true,
       )
     )
@@ -158,12 +158,12 @@ class SarimDeleteIsolationAndPaymentsTest {
     assertTrue(dao.getAllPaymentEntities().none { it.id == entId })
     assertTrue(dao.getAllDeletions().none { it.id == entId })
     val outboxOps = dao.getOutboxAll()
-    assertTrue(outboxOps.any { it.action == "delete" && it.collection == SarimWebSchema.COL_ENTITIES && it.docId == entId })
-    assertTrue(outboxOps.any { it.action == "delete" && it.collection == SarimWebSchema.COL_DELETIONS && it.docId == entId })
+    assertTrue(outboxOps.any { it.action == "delete" && it.collection == SarimFirestoreSchema.COL_ENTITIES && it.docId == entId })
+    assertTrue(outboxOps.any { it.action == "delete" && it.collection == SarimFirestoreSchema.COL_DELETIONS && it.docId == entId })
 
     // 1. Before outbox drains, a snapshot from Firestore still contains the stale entity doc
     syncRepo.applyRemoteRecordSnapshot(
-      collection = SarimWebSchema.COL_ENTITIES,
+      collection = SarimFirestoreSchema.COL_ENTITIES,
       docs = listOf(
         entId to mapOf(
           "id" to entId,
@@ -180,12 +180,12 @@ class SarimDeleteIsolationAndPaymentsTest {
     )
 
     // 2. Move outbox op to FailedOpsQueue (DLQ) and clear outbox, mimicking exhausted retries
-    val entDeleteOp = dao.getOutboxAll().first { it.collection == SarimWebSchema.COL_ENTITIES && it.docId == entId }
+    val entDeleteOp = dao.getOutboxAll().first { it.collection == SarimFirestoreSchema.COL_ENTITIES && it.docId == entId }
     syncRepo.failedOps.add(entDeleteOp, "permission-denied", now + 100L)
-    assertFalse(dao.getOutboxAll().any { it.collection == SarimWebSchema.COL_ENTITIES && it.docId == entId })
+    assertFalse(dao.getOutboxAll().any { it.collection == SarimFirestoreSchema.COL_ENTITIES && it.docId == entId })
 
     syncRepo.applyRemoteRecordSnapshot(
-      collection = SarimWebSchema.COL_ENTITIES,
+      collection = SarimFirestoreSchema.COL_ENTITIES,
       docs = listOf(
         entId to mapOf(
           "id" to entId,
@@ -204,7 +204,7 @@ class SarimDeleteIsolationAndPaymentsTest {
     // 3. Even after DLQ dismiss (simulating outbox+DLQ empty, only persistent hard_deleted_ids guard remains)
     syncRepo.failedOps.dismiss(entDeleteOp.id)
     syncRepo.applyRemoteRecordSnapshot(
-      collection = SarimWebSchema.COL_ENTITIES,
+      collection = SarimFirestoreSchema.COL_ENTITIES,
       docs = listOf(
         entId to mapOf(
           "id" to entId,
@@ -228,7 +228,7 @@ class SarimDeleteIsolationAndPaymentsTest {
       DeletionTombstoneEntity(
         id = "unsynced_del",
         recordId = "unsynced_del",
-        collection = SarimWebSchema.COL_ENTITIES,
+        collection = SarimFirestoreSchema.COL_ENTITIES,
         recordType = "entity",
         deletedAt = now,
         expiresAt = now + 86_400_000L,
@@ -239,7 +239,7 @@ class SarimDeleteIsolationAndPaymentsTest {
       DeletionTombstoneEntity(
         id = "pending_outbox_del",
         recordId = "pending_outbox_del",
-        collection = SarimWebSchema.COL_ENTITIES,
+        collection = SarimFirestoreSchema.COL_ENTITIES,
         recordType = "entity",
         deletedAt = now,
         expiresAt = now + 86_400_000L,
@@ -250,7 +250,7 @@ class SarimDeleteIsolationAndPaymentsTest {
       NdappOutboxEntity(
         id = "ob_del_1",
         action = "delete",
-        collection = SarimWebSchema.COL_ENTITIES,
+        collection = SarimFirestoreSchema.COL_ENTITIES,
         docId = "pending_outbox_del",
         payload = null,
         createdAt = now,
@@ -260,7 +260,7 @@ class SarimDeleteIsolationAndPaymentsTest {
       DeletionTombstoneEntity(
         id = "remote_removed_del",
         recordId = "remote_removed_del",
-        collection = SarimWebSchema.COL_ENTITIES,
+        collection = SarimFirestoreSchema.COL_ENTITIES,
         recordType = "entity",
         deletedAt = now,
         expiresAt = now + 86_400_000L,
@@ -293,9 +293,9 @@ class SarimDeleteIsolationAndPaymentsTest {
     assertEquals(3, removed)
 
     val outbox = dao.getOutboxAll()
-    assertTrue(outbox.any { it.action == "delete" && it.collection == SarimWebSchema.COL_CLIENTS && it.docId == "rep_dup" })
-    assertTrue(outbox.any { it.action == "delete" && it.collection == SarimWebSchema.COL_CUSTOMERS && it.docId == "cust_dup" })
-    assertTrue(outbox.any { it.action == "delete" && it.collection == SarimWebSchema.COL_ENTITIES && it.docId == "ent_dup" })
+    assertTrue(outbox.any { it.action == "delete" && it.collection == SarimFirestoreSchema.COL_CLIENTS && it.docId == "rep_dup" })
+    assertTrue(outbox.any { it.action == "delete" && it.collection == SarimFirestoreSchema.COL_CUSTOMERS && it.docId == "cust_dup" })
+    assertTrue(outbox.any { it.action == "delete" && it.collection == SarimFirestoreSchema.COL_ENTITIES && it.docId == "ent_dup" })
   }
 
   @Test
@@ -354,12 +354,12 @@ class SarimDeleteIsolationAndPaymentsTest {
 
     // Cloud pushes newer category list without deleted name: local must NOT union-merge deleted categories back
     val newerTs = System.currentTimeMillis() + 50_000L
-    dao.deleteKv("${SarimWebSchema.COL_CATEGORIES}_dirty")
+    dao.deleteKv("${SarimFirestoreSchema.COL_CATEGORIES}_dirty")
     dao.upsertKv(
       KvStoreEntity(
-        fullKey = SarimWebSchema.COL_CATEGORIES,
-        userKey = SarimWebSchema.COL_CATEGORIES,
-        collection = SarimWebSchema.COL_CATEGORIES,
+        fullKey = SarimFirestoreSchema.COL_CATEGORIES,
+        userKey = SarimFirestoreSchema.COL_CATEGORIES,
+        collection = SarimFirestoreSchema.COL_CATEGORIES,
         rowType = "settings",
         value = JsonCodecs.encodeStrings(listOf("Operating Expense", "STALE OLD CAT")),
         ts = 100L,
@@ -367,10 +367,10 @@ class SarimDeleteIsolationAndPaymentsTest {
       )
     )
     syncRepo.applyRemoteCategoryDoc(
-      catCol = SarimWebSchema.COL_CATEGORIES,
+      catCol = SarimFirestoreSchema.COL_CATEGORIES,
       doc = mapOf(
-        SarimWebSchema.COL_CATEGORIES to listOf("Operating Expense"),
-        "${SarimWebSchema.COL_CATEGORIES}_timestamp" to newerTs,
+        SarimFirestoreSchema.COL_CATEGORIES to listOf("Operating Expense"),
+        "${SarimFirestoreSchema.COL_CATEGORIES}_timestamp" to newerTs,
       ),
       now = newerTs,
     )
@@ -378,10 +378,10 @@ class SarimDeleteIsolationAndPaymentsTest {
 
     // If cloud categories/list still carried deleted NEW EXPENSE, realtime doc application strips known deleted names
     syncRepo.applyRemoteCategoryDoc(
-      catCol = SarimWebSchema.COL_CATEGORIES,
+      catCol = SarimFirestoreSchema.COL_CATEGORIES,
       doc = mapOf(
-        SarimWebSchema.COL_CATEGORIES to listOf("Operating Expense", "NEW EXPENSE"),
-        "${SarimWebSchema.COL_CATEGORIES}_timestamp" to (newerTs + 10_000L),
+        SarimFirestoreSchema.COL_CATEGORIES to listOf("Operating Expense", "NEW EXPENSE"),
+        "${SarimFirestoreSchema.COL_CATEGORIES}_timestamp" to (newerTs + 10_000L),
       ),
       now = newerTs + 10_000L,
     )
@@ -404,9 +404,9 @@ class SarimDeleteIsolationAndPaymentsTest {
     // initDefaults prunes orphaned categories left over in kv_store
     dao.upsertKv(
       KvStoreEntity(
-        fullKey = SarimWebSchema.COL_CATEGORIES,
-        userKey = SarimWebSchema.COL_CATEGORIES,
-        collection = SarimWebSchema.COL_CATEGORIES,
+        fullKey = SarimFirestoreSchema.COL_CATEGORIES,
+        userKey = SarimFirestoreSchema.COL_CATEGORIES,
+        collection = SarimFirestoreSchema.COL_CATEGORIES,
         rowType = "settings",
         value = JsonCodecs.encodeStrings(listOf("Operating Expense", "NEW EXPENSE", "ORPHAN GHOST")),
         ts = System.currentTimeMillis(),
@@ -419,14 +419,14 @@ class SarimDeleteIsolationAndPaymentsTest {
   }
 
   @Test
-  fun categorySanitization_unwrapsWebCategoryMaps_excludesCashFlowTypes_andSelfHealsCorruptedKvStore() = runBlocking {
+  fun categorySanitization_unwrapsCategoryMaps_excludesCashFlowTypes_andSelfHealsCorruptedKvStore() = runBlocking {
     val now = System.currentTimeMillis()
     // 1. Pre-corrupted kv_store strings produced by previous Map.toString() bug
     dao.upsertKv(
       KvStoreEntity(
-        fullKey = SarimWebSchema.COL_CATEGORIES,
-        userKey = SarimWebSchema.COL_CATEGORIES,
-        collection = SarimWebSchema.COL_CATEGORIES,
+        fullKey = SarimFirestoreSchema.COL_CATEGORIES,
+        userKey = SarimFirestoreSchema.COL_CATEGORIES,
+        collection = SarimFirestoreSchema.COL_CATEGORIES,
         rowType = "settings",
         value = JsonCodecs.encodeStrings(
           listOf(
@@ -442,9 +442,9 @@ class SarimDeleteIsolationAndPaymentsTest {
     )
     dao.upsertKv(
       KvStoreEntity(
-        fullKey = SarimWebSchema.COL_FIELD_EXP_CATS,
-        userKey = SarimWebSchema.COL_FIELD_EXP_CATS,
-        collection = SarimWebSchema.COL_FIELD_EXP_CATS,
+        fullKey = SarimFirestoreSchema.COL_FIELD_EXP_CATS,
+        userKey = SarimFirestoreSchema.COL_FIELD_EXP_CATS,
+        collection = SarimFirestoreSchema.COL_FIELD_EXP_CATS,
         rowType = "settings",
         value = JsonCodecs.encodeStrings(listOf("{id=fuel, name=Fuel, color=#111}", "Toll")),
         ts = now,
@@ -455,7 +455,7 @@ class SarimDeleteIsolationAndPaymentsTest {
       KvStoreEntity(
         fullKey = "reps",
         userKey = "reps",
-        collection = SarimWebSchema.COL_SETTINGS,
+        collection = SarimFirestoreSchema.COL_SETTINGS,
         rowType = "settings",
         value = JsonCodecs.encodeStrings(listOf("{name=Zeeshan, id=rep_1}")),
         ts = now,
@@ -465,7 +465,7 @@ class SarimDeleteIsolationAndPaymentsTest {
 
     // UI decoder must immediately sanitize corrupted entries without waiting for initDefaults
     val decodedImmediate = JsonCodecs.decodeNamedStrings(
-      safeReader.getKvByUserKeyOnce(SarimWebSchema.COL_CATEGORIES)?.value ?: "[]",
+      safeReader.getKvByUserKeyOnce(SarimFirestoreSchema.COL_CATEGORIES)?.value ?: "[]",
       excludeCashFlowTypes = true,
     )
     assertEquals(listOf("Operating Expense", "Fuel & Oil"), decodedImmediate)
@@ -486,24 +486,24 @@ class SarimDeleteIsolationAndPaymentsTest {
     assertEquals(listOf("Operating Expense", "Fuel & Oil"), currentCategories())
     assertEquals(
       listOf("Fuel", "Toll"),
-      JsonCodecs.decodeStrings(safeReader.getKvByUserKeyOnce(SarimWebSchema.COL_FIELD_EXP_CATS)?.value ?: "[]"),
+      JsonCodecs.decodeStrings(safeReader.getKvByUserKeyOnce(SarimFirestoreSchema.COL_FIELD_EXP_CATS)?.value ?: "[]"),
     )
     assertEquals(listOf("Zeeshan"), repo.getSalesReps())
 
     // 2. Remote Firestore category doc containing Map objects must unwrap cleanly and strip in/out types
     val remoteTs = now + 20_000L
-    dao.deleteKv("${SarimWebSchema.COL_CATEGORIES}_dirty")
+    dao.deleteKv("${SarimFirestoreSchema.COL_CATEGORIES}_dirty")
     syncRepo.applyRemoteCategoryDoc(
-      catCol = SarimWebSchema.COL_CATEGORIES,
+      catCol = SarimFirestoreSchema.COL_CATEGORIES,
       doc = mapOf(
-        SarimWebSchema.COL_CATEGORIES to listOf(
+        SarimFirestoreSchema.COL_CATEGORIES to listOf(
           mapOf("color" to "#3b82f6", "name" to "Operating Expense", "id" to "operating"),
           mapOf("color" to "#10b981", "name" to "Payment IN", "id" to "in"),
           mapOf("color" to "#ef4444", "name" to "Payment OUT", "id" to "out"),
           mapOf("color" to "#f59e0b", "name" to "Office Rent", "id" to "rent"),
           "Ggg",
         ),
-        "${SarimWebSchema.COL_CATEGORIES}_timestamp" to remoteTs,
+        "${SarimFirestoreSchema.COL_CATEGORIES}_timestamp" to remoteTs,
       ),
       now = remoteTs,
     )
@@ -535,11 +535,11 @@ class SarimDeleteIsolationAndPaymentsTest {
     assertFalse("Payment IN must stay excluded after backup restore", afterBackupCats.any { it.equals("Payment IN", true) })
     assertTrue(
       "Bonus Commission should be unwrapped from backup JSONObject",
-      "Bonus Commission" in JsonCodecs.decodeStrings(safeReader.getKvByUserKeyOnce(SarimWebSchema.COL_COMM_CATS)?.value ?: "[]"),
+      "Bonus Commission" in JsonCodecs.decodeStrings(safeReader.getKvByUserKeyOnce(SarimFirestoreSchema.COL_COMM_CATS)?.value ?: "[]"),
     )
 
     // 4. Remote mappers unwrap category maps on expense/transaction/entity docs
-    val mappedExpense = SarimWebSchema.mapToExpense(
+    val mappedExpense = SarimFirestoreSchema.mapToExpense(
       "exp_map_1",
       mapOf(
         "name" to "Shop Rent",
@@ -599,9 +599,9 @@ class SarimDeleteIsolationAndPaymentsTest {
     )
     dao.upsertKv(
       KvStoreEntity(
-        fullKey = SarimWebSchema.COL_CATEGORIES,
-        userKey = SarimWebSchema.COL_CATEGORIES,
-        collection = SarimWebSchema.COL_CATEGORIES,
+        fullKey = SarimFirestoreSchema.COL_CATEGORIES,
+        userKey = SarimFirestoreSchema.COL_CATEGORIES,
+        collection = SarimFirestoreSchema.COL_CATEGORIES,
         rowType = "settings",
         value = JsonCodecs.encodeStrings(listOf("Operating Expense", "Ggg")),
         ts = now,
@@ -635,12 +635,12 @@ class SarimDeleteIsolationAndPaymentsTest {
     assertFalse("Ggg must be pruned from categories", currentCategories().any { it.equals("Ggg", ignoreCase = true) })
 
     // 2. Cloud categories doc pushing "Ggg" while categories_dirty=1 must STILL strip known deleted "Ggg"
-    assertNotNull(dao.getKvMetaByUserKey("${SarimWebSchema.COL_CATEGORIES}_dirty"))
+    assertNotNull(dao.getKvMetaByUserKey("${SarimFirestoreSchema.COL_CATEGORIES}_dirty"))
     syncRepo.applyRemoteCategoryDoc(
-      catCol = SarimWebSchema.COL_CATEGORIES,
+      catCol = SarimFirestoreSchema.COL_CATEGORIES,
       doc = mapOf(
-        SarimWebSchema.COL_CATEGORIES to listOf("Operating Expense", "Ggg"),
-        "${SarimWebSchema.COL_CATEGORIES}_timestamp" to (now + 5_000L),
+        SarimFirestoreSchema.COL_CATEGORIES to listOf("Operating Expense", "Ggg"),
+        "${SarimFirestoreSchema.COL_CATEGORIES}_timestamp" to (now + 5_000L),
       ),
       now = now + 5_000L,
     )
@@ -677,9 +677,9 @@ class SarimDeleteIsolationAndPaymentsTest {
         updatedAt = now,
       )
     )
-    repo.saveCategoryIfNew(SarimWebSchema.COL_CATEGORIES, "Tea Snacks")
+    repo.saveCategoryIfNew(SarimFirestoreSchema.COL_CATEGORIES, "Tea Snacks")
     syncRepo.applyRemoteRecordSnapshot(
-      collection = SarimWebSchema.COL_TRANSACTIONS,
+      collection = SarimFirestoreSchema.COL_TRANSACTIONS,
       docs = emptyList(),
       removedIds = listOf("pay_remote"),
       isFullPull = false,
@@ -690,7 +690,7 @@ class SarimDeleteIsolationAndPaymentsTest {
   }
 
   private suspend fun currentCategories(): List<String> =
-    JsonCodecs.decodeStrings(safeReader.getKvByUserKeyOnce(SarimWebSchema.COL_CATEGORIES)?.value ?: "[]")
+    JsonCodecs.decodeStrings(safeReader.getKvByUserKeyOnce(SarimFirestoreSchema.COL_CATEGORIES)?.value ?: "[]")
 
   private class FakeSyncRemote : SyncRemote {
     private val syncUser = object : SyncUser {

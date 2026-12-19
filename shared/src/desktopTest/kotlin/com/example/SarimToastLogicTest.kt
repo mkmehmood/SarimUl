@@ -24,7 +24,7 @@ class SarimToastLogicTest {
     assertTrue(T.isLong("x".repeat(49)))
   }
 
-  @Test fun durationsMatchTheWebAppAndStayBounded() {
+  @Test fun durationsMatchExpectedAndStayBounded() {
     assertEquals(3_000L, T.durationMs("Saved", SarimToastType.Success))
     assertEquals(4_500L, T.durationMs("Saved", SarimToastType.Error))
     assertEquals(7_000L, T.durationMs("x".repeat(500), SarimToastType.Success))

@@ -1,6 +1,6 @@
 package com.example.util
 
-/** Shared port of the web app's `phone-format.js` `toInternationalDigits` (Pakistan default). */
+/** Shared `toInternationalDigits` phone formatter (Pakistan default). */
 fun toInternationalDigits(raw: String?, countryCode: String = "92"): String {
   var d = (raw ?: "").filter { it.isDigit() }
   if (d.isEmpty()) return ""

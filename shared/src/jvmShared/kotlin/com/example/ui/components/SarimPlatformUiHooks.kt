@@ -57,7 +57,7 @@ object SarimPlatformUiHooks {
   var onPasteResetLink: ((String) -> Unit)? = null
 
   /**
-   * Web `BiometricAuth.register`: asks the phone to verify the person before the fingerprint lock is turned on, so a
+   * Asks the phone to verify the person before the fingerprint lock is turned on, so a
    * phone with no fingerprint or screen lock is never locked out. The result is (ok, message); a null message with
    * ok = false means the person simply cancelled.
    */

@@ -17,7 +17,7 @@ import com.google.firebase.firestore.FieldValue
 import java.util.UUID
 
 /**
- * Approval push notifications. Port of the web app's `modules/push.js` + `worker/` flow:
+ * Approval push notifications:
  *  - an admin device stores its FCM token in `users/{workspace}/fcm_tokens/{uid}_{deviceId}`;
  *  - when a team member submits something for approval, the app tells the push Worker the pending id
  *    (`POST /notify` with the Firebase ID token) and the Worker pushes a generic alert to admin devices;

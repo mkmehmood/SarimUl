@@ -262,7 +262,7 @@ class SarimAuditAndSyncRoundTripTest {
       "createdAt" to yesterday,
       "updatedAt" to yesterday,
     )
-    remote.collections[SarimWebSchema.COL_SALES] = mutableMapOf("sale_cr_1" to staleRemoteSale)
+    remote.collections[SarimFirestoreSchema.COL_SALES] = mutableMapOf("sale_cr_1" to staleRemoteSale)
 
     // Mirror stale over-allocated + duplicated + mismatched-total state locally
     dao.upsertCustomer(CustomerEntity(id = "cust_a", name = "Customer A"))
@@ -346,7 +346,7 @@ class SarimAuditAndSyncRoundTripTest {
 
     // Verify outbox JSON explicitly carries "collectionAllocs": null instead of dropping the key!
     val outboxRows = safeReader.getOutboxAllOnce()
-    val saleOutbox = outboxRows.firstOrNull { it.collection == SarimWebSchema.COL_SALES && it.docId == "sale_cr_1" }
+    val saleOutbox = outboxRows.firstOrNull { it.collection == SarimFirestoreSchema.COL_SALES && it.docId == "sale_cr_1" }
     assertNotNull("Expected sale_cr_1 in outbox", saleOutbox)
     val parsedOutboxMap = JsonCodecs.decodeObjectPreservingNulls(saleOutbox!!.payload.orEmpty())
     assertTrue("Outbox payload must explicitly retain null key for collectionAllocs", parsedOutboxMap.containsKey("collectionAllocs"))
@@ -360,7 +360,7 @@ class SarimAuditAndSyncRoundTripTest {
     assertTrue("Second sync failed: ${secondSync.exceptionOrNull()}", secondSync.isSuccess)
 
     // Ensure Firestore doc no longer has stale collectionAllocs!
-    val remoteDocAfter = remote.collections[SarimWebSchema.COL_SALES]?.get("sale_cr_1")
+    val remoteDocAfter = remote.collections[SarimFirestoreSchema.COL_SALES]?.get("sale_cr_1")
     assertNotNull(remoteDocAfter)
     assertFalse(
       "Firestore SetOptions.merge() must delete null keys via FieldValue.delete()",
@@ -425,9 +425,9 @@ class SarimAuditAndSyncRoundTripTest {
     assertTrue("sync1 failed: ${sync1.exceptionOrNull()}", sync1.isSuccess)
 
     // Simulate Firestore returning stale cached snapshot with SAME millisecond updatedAt (tie!)
-    val staleSameMsMap = SarimWebSchema.saleToMap(fixedLocal.copy(totalCost = 0.0, profit = 3000.0)).toMutableMap()
+    val staleSameMsMap = SarimFirestoreSchema.saleToMap(fixedLocal.copy(totalCost = 0.0, profit = 3000.0)).toMutableMap()
     staleSameMsMap["updatedAt"] = fixedLocal.updatedAt
-    remote.collections[SarimWebSchema.COL_SALES]?.put("sale_tie_1", staleSameMsMap)
+    remote.collections[SarimFirestoreSchema.COL_SALES]?.put("sale_tie_1", staleSameMsMap)
 
     val sync2 = syncRepo.syncWithFirestore(isGated = false, session = null)
     assertTrue("sync2 failed: ${sync2.exceptionOrNull()}", sync2.isSuccess)

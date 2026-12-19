@@ -1,9 +1,9 @@
 package com.example.util
 
-/** One "Label: value" pair of a dialog body (web `facts` item). */
+/** One "Label: value" pair of a dialog body. */
 data class DialogFact(val key: String, val value: String)
 
-/** Parsed dialog body block; mirrors `parseMessage()` in the web app's modules/dialog.js. */
+/** Parsed dialog body block. */
 sealed interface DialogBlock {
   data class Paragraph(val text: String, val lead: Boolean) : DialogBlock
   data class Subhead(val text: String) : DialogBlock
@@ -27,14 +27,14 @@ object DialogMessageParser {
     "^collecting$", "^this credit sale$", "^credit sales?$", "^net profit$",
   ).map { Regex(it, RegexOption.IGNORE_CASE) }
 
-  /** Web `WARN_RE`: titles that should be shown with the warning tone. */
+  /** Titles that should be shown with the warning tone. */
   val warnRe = Regex(
     "warning|insufficient|exceed|over-?collect|overpay|high credit|caution|unsaved|mismatch|cannot|can't|" +
       "not enough|shortage|short by|already (used|sold|has)|outstanding",
     RegexOption.IGNORE_CASE,
   )
 
-  /** Web `DELETE_RE`: danger dialogs about removing things get the trash icon. */
+  /** Danger dialogs about removing things get the trash icon. */
   val deleteRe = Regex("delete|remove|erase|purge|discard|clear|wipe", RegexOption.IGNORE_CASE)
 
   fun parse(message: String): ParsedDialogMessage {
@@ -60,7 +60,7 @@ object DialogMessageParser {
         blocks += DialogBlock.Callout(CalloutKind.WARNING, "Warning", raw.replace(leadingGlyphs, ""))
         continue
       }
-      // Web drops "info" notes (↩ / ℹ lines and "Note:" lines) from the dialog body.
+      // Drops "info" notes (↩ / ℹ lines and "Note:" lines) from the dialog body.
       if (raw.startsWith("\u21A9") || raw.startsWith("\u2139")) { flush(); continue }
       val line = raw.replace(leadingGlyphs, "").ifEmpty { raw }
       val bullet = bulletRe.find(line)

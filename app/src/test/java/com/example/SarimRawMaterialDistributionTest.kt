@@ -2,8 +2,8 @@ package com.example
 
 import com.example.data.local.*
 import com.example.data.remote.InMemoryKvStorePersistence
-import com.example.data.remote.SarimWebPullMappers
-import com.example.data.remote.SarimWebSchema
+import com.example.data.remote.SarimFirestorePullMappers
+import com.example.data.remote.SarimFirestoreSchema
 import com.example.data.remote.UuidSyncRegistry
 import com.example.data.repository.SarimRepository
 import kotlinx.coroutines.runBlocking
@@ -100,14 +100,14 @@ class SarimRawMaterialDistributionTest {
     distribute(mat, 2.0, 1500.0, mode = "NEW", newName = "Buyer Three")
     val saved = dao.getAllDistributions().single()
     assertTrue(saved.syncPending)
-    val back = SarimWebPullMappers.mapToDistribution(saved.id, SarimWebSchema.distributionToMap(saved))!!
+    val back = SarimFirestorePullMappers.mapToDistribution(saved.id, SarimFirestoreSchema.distributionToMap(saved))!!
     assertEquals(saved.materialId, back.materialId)
     assertEquals(saved.totalKg, back.totalKg, 0.0001)
     assertEquals(saved.totalAmount, back.totalAmount, 0.0001)
     assertEquals(saved.buyerId, back.buyerId)
     assertEquals(saved.dateEpoch, back.dateEpoch)
-    assertEquals("vendor_distributions", SarimWebSchema.COL_VENDOR_DISTRIBUTIONS)
-    assertTrue(SarimWebSchema.isGatedCollection(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS))
+    assertEquals("vendor_distributions", SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS)
+    assertTrue(SarimFirestoreSchema.isGatedCollection(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS))
   }
 
   @Test

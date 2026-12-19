@@ -52,7 +52,7 @@ private data class IngredientLine(
   val shortKg: Double,
 )
 
-/** Same behaviour as the web picker: nothing -> "No formula", one -> plain label, 2+ -> toggle. */
+/** Nothing -> "No formula", one -> plain label, 2+ -> toggle. */
 @Composable
 private fun FormulaChoice(
   options: List<FormulaEntity>,
@@ -114,7 +114,7 @@ fun FactoryTab(
     SarimLinkEngine.computeUnitPools(liveBatches, liveProduction)
   }
 
-  // Only formulas selected on a store in Store Manager can be produced (matches the web Factory tab).
+  // Only formulas selected on a store in Store Manager can be produced.
   val usedFormulaIds = remember(state.stores) {
     state.stores.filter { !it.isDeleted && it.formulaId.isNotBlank() }.map { it.formulaId }.toSet()
   }
@@ -252,7 +252,7 @@ fun FactoryTab(
           }
         }
 
-        // Formula preview (flattened through sub-formulas, live cost + stock check, matching web)
+        // Formula preview (flattened through sub-formulas, live cost + stock check)
         val previewAccent = if (selectedFormula != null) palette.green else palette.textMuted
         Row(
           modifier = Modifier
@@ -699,7 +699,7 @@ fun FactoryTab(
         }
       }
 
-      // 5. Recent Production Activity Accordion (filtered by active top formula like web)
+      // 5. Recent Production Activity Accordion (filtered by active top formula)
       item {
         SarimSectionHeader("Recent Production Activity", icon = SolarIcons.History, accent = palette.amber)
         Spacer(Modifier.height(6.dp))

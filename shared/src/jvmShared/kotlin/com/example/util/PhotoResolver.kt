@@ -1,6 +1,6 @@
 package com.example.util
 
-/** Lets the UI turn a photo key (what the web app and synced records store) into its image data. */
+/** Lets the UI turn a photo key (what synced records store) into its image data. */
 object PhotoResolver {
   @Volatile var lookup: (suspend (String) -> String?)? = null
 

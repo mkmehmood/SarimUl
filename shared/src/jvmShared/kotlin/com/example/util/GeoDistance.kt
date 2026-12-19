@@ -10,7 +10,7 @@ object GeoDistance {
   const val GPS_CLUSTER_RADIUS_METERS = 150.0
   private const val EARTH_RADIUS_METERS = 6_371_000.0
 
-  /** Exact port of web `getDistanceFromLatLonInMeters` using Earth radius 6,371,000 m. */
+  /** Distance in meters using Earth radius 6,371,000 m. */
   fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
     val dLat = Math.toRadians(lat2 - lat1)
     val dLon = Math.toRadians(lon2 - lon1)

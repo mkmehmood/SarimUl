@@ -24,7 +24,7 @@ import com.example.data.remote.LiveFirestoreDiagnostics
 import com.example.data.remote.PendingSubmitItem
 import com.example.data.remote.RealtimeSyncCallbacks
 import com.example.data.remote.RemoteActivityAlert
-import com.example.data.remote.SarimWebSchema
+import com.example.data.remote.SarimFirestoreSchema
 import com.example.data.remote.SessionCheckResult
 import com.example.data.remote.SyncUser
 import com.example.data.repository.SarimSyncAndBackupRepository
@@ -343,7 +343,7 @@ class AuthSessionAndSyncFreshnessTest {
       dao.upsertPaymentEntity(PaymentEntityRecord(id = "ent_stale", name = "Stale Bank", syncPending = false))
 
       repo.applyRemoteRecordSnapshot(
-        collection = SarimWebSchema.COL_INVENTORY,
+        collection = SarimFirestoreSchema.COL_INVENTORY,
         docs = listOf(
           "mat_keep" to mapOf(
             "id" to "mat_keep",
@@ -358,7 +358,7 @@ class AuthSessionAndSyncFreshnessTest {
         isFullPull = true,
       )
       repo.applyRemoteRecordSnapshot(
-        collection = SarimWebSchema.COL_CUSTOMERS,
+        collection = SarimFirestoreSchema.COL_CUSTOMERS,
         docs = listOf(
           "cust_keep" to mapOf(
             "id" to "cust_keep",
@@ -370,13 +370,13 @@ class AuthSessionAndSyncFreshnessTest {
         isFullPull = true,
       )
       repo.applyRemoteRecordSnapshot(
-        collection = SarimWebSchema.COL_CLIENTS,
+        collection = SarimFirestoreSchema.COL_CLIENTS,
         docs = emptyList(),
         removedIds = emptyList(),
         isFullPull = true,
       )
       repo.applyRemoteRecordSnapshot(
-        collection = SarimWebSchema.COL_ENTITIES,
+        collection = SarimFirestoreSchema.COL_ENTITIES,
         docs = listOf(
           "ent_keep" to mapOf(
             "id" to "ent_keep",

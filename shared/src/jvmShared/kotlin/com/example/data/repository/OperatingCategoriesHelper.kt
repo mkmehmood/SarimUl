@@ -1,7 +1,7 @@
 package com.example.data.repository
 
 import com.example.data.local.*
-import com.example.data.remote.SarimWebSchema
+import com.example.data.remote.SarimFirestoreSchema
 import com.example.data.remote.UuidSyncRegistry
 
 internal object OperatingCategoriesHelper {
@@ -186,7 +186,7 @@ internal object OperatingCategoriesHelper {
     now: Long = System.currentTimeMillis(),
   ) {
     val clean = JsonCodecs.extractNamedStrings(listOf(categoryName), excludeCashFlowTypes = true).firstOrNull() ?: return
-    val existing = safeReader.getKvByUserKeyOnce(SarimWebSchema.COL_CATEGORIES)
+    val existing = safeReader.getKvByUserKeyOnce(SarimFirestoreSchema.COL_CATEGORIES)
     val rawStrings = JsonCodecs.decodeStrings(existing?.value ?: "[]")
     val list = JsonCodecs.decodeNamedStrings(existing?.value ?: "[]", excludeCashFlowTypes = true).toMutableList()
     val added = list.none { it.equals(clean, ignoreCase = true) }
@@ -206,7 +206,7 @@ internal object OperatingCategoriesHelper {
     categoryName: String,
     now: Long = System.currentTimeMillis(),
   ) {
-    if (catCol != SarimWebSchema.COL_FIELD_EXP_CATS && catCol != SarimWebSchema.COL_COMM_CATS) return
+    if (catCol != SarimFirestoreSchema.COL_FIELD_EXP_CATS && catCol != SarimFirestoreSchema.COL_COMM_CATS) return
     val clean = JsonCodecs.extractNamedStrings(listOf(categoryName), excludeCashFlowTypes = false).firstOrNull() ?: return
     val existing = safeReader.getKvByUserKeyOnce(catCol)
     val rawStrings = JsonCodecs.decodeStrings(existing?.value ?: "[]")
@@ -227,7 +227,7 @@ internal object OperatingCategoriesHelper {
     now: Long = System.currentTimeMillis(),
     markDirty: Boolean = true,
   ): Boolean {
-    val existing = safeReader.getKvByUserKeyOnce(SarimWebSchema.COL_CATEGORIES) ?: return false
+    val existing = safeReader.getKvByUserKeyOnce(SarimFirestoreSchema.COL_CATEGORIES) ?: return false
     val rawStrings = JsonCodecs.decodeStrings(existing.value ?: "[]")
     val currentList = JsonCodecs.decodeNamedStrings(existing.value ?: "[]", excludeCashFlowTypes = true)
     if (rawStrings.isEmpty() && currentList.isEmpty()) return false
@@ -256,8 +256,8 @@ internal object OperatingCategoriesHelper {
     var anyChanged = false
     val settlements = dao.getAllSettlements()
     val specs = listOf(
-      Triple(SarimWebSchema.COL_FIELD_EXP_CATS, true, extraRemovedFieldLower),
-      Triple(SarimWebSchema.COL_COMM_CATS, false, extraRemovedCommLower),
+      Triple(SarimFirestoreSchema.COL_FIELD_EXP_CATS, true, extraRemovedFieldLower),
+      Triple(SarimFirestoreSchema.COL_COMM_CATS, false, extraRemovedCommLower),
     )
     for ((catCol, isFieldExpense, extraRemoved) in specs) {
       val existing = safeReader.getKvByUserKeyOnce(catCol) ?: continue
@@ -296,9 +296,9 @@ internal object OperatingCategoriesHelper {
     now: Long = System.currentTimeMillis(),
   ) {
     val keys = listOf(
-      SarimWebSchema.COL_FIELD_EXP_CATS to SarimWebSchema.COL_FIELD_EXP_CATS,
-      SarimWebSchema.COL_COMM_CATS to SarimWebSchema.COL_COMM_CATS,
-      "reps" to SarimWebSchema.COL_SETTINGS,
+      SarimFirestoreSchema.COL_FIELD_EXP_CATS to SarimFirestoreSchema.COL_FIELD_EXP_CATS,
+      SarimFirestoreSchema.COL_COMM_CATS to SarimFirestoreSchema.COL_COMM_CATS,
+      "reps" to SarimFirestoreSchema.COL_SETTINGS,
     )
     for ((userKey, col) in keys) {
       val existing = safeReader.getKvByUserKeyOnce(userKey) ?: continue
@@ -330,7 +330,7 @@ internal object OperatingCategoriesHelper {
     now: Long,
     markDirty: Boolean,
   ) {
-    writeCategoryListKv(dao, uuidRegistry, SarimWebSchema.COL_CATEGORIES, existing, list, now, markDirty)
+    writeCategoryListKv(dao, uuidRegistry, SarimFirestoreSchema.COL_CATEGORIES, existing, list, now, markDirty)
   }
 
   private suspend fun writeCategoryListKv(

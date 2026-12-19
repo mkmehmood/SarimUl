@@ -15,9 +15,9 @@ class SarimBackupCryptoTest {
   private val uid = "uid-123"
 
   private fun fixture(): ByteArray =
-    javaClass.classLoader!!.getResourceAsStream("web_v4_fixture.gznd")!!.use { it.readBytes() }
+    javaClass.classLoader!!.getResourceAsStream("legacy_v4_fixture.gznd")!!.use { it.readBytes() }
 
-  @Test fun decryptsAFileMadeByTheWebApp() {
+  @Test fun decryptsALegacyV4File() {
     val plain = String(SarimBackupCrypto.decrypt(fixture(), email, password, uid), Charsets.UTF_8)
     assertTrue(plain.contains("\"hello\":\"wörld\""))
     assertTrue(plain.contains("\"version\":4"))
@@ -29,14 +29,14 @@ class SarimBackupCryptoTest {
     assertEquals("""{"a":1}""", String(SarimBackupCrypto.decrypt(enc, email, password, uid)))
   }
 
-  @Test fun reportsTheSameErrorCodesAsTheWebApp() {
+  @Test fun reportsStableErrorCodes() {
     fun code(block: () -> Unit): String = try { block(); "NONE" } catch (e: BackupCryptoException) { e.code }
     assertEquals("WRONG_CREDENTIALS", code { SarimBackupCrypto.decrypt(fixture(), email, "nope", uid) })
     assertEquals("WRONG_ACCOUNT", code { SarimBackupCrypto.decrypt(fixture(), email, password, "someone-else") })
     assertEquals("INVALID_FORMAT", code { SarimBackupCrypto.decrypt("junk".toByteArray(), email, password, uid) })
   }
 
-  @Test fun emailIsCaseAndSpaceInsensitiveLikeTheWeb() {
+  @Test fun emailIsCaseAndSpaceInsensitive() {
     val enc = SarimBackupCrypto.encrypt("x".toByteArray(), "A@B.com", password, uid)
     assertEquals("x", String(SarimBackupCrypto.decrypt(enc, "  a@b.COM ", password, uid)))
     try { SarimBackupCrypto.decrypt(enc, "a@b.com", password + "x", uid); fail("should not decrypt") } catch (_: BackupCryptoException) {}

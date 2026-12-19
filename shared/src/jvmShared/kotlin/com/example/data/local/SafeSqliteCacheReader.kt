@@ -133,7 +133,7 @@ class SafeSqliteCacheReader(private val dao: SarimDao) {
     )
   }
 
-  /** Reads one photo's data by key, in chunks so large web-captured photos never overflow the cursor window. */
+  /** Reads one photo's data by key, in chunks so large cloud-synced photos never overflow the cursor window. */
   suspend fun getPhotoDataByKey(photoKey: String): String? {
     val len = runCatchingExceptCancel { dao.getPhotoCharLength(photoKey) } ?: return null
     if (len <= 0) return null

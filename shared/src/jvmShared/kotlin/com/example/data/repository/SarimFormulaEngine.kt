@@ -3,9 +3,8 @@ package com.example.data.repository
 import com.example.data.model.FormulaIngredient
 
 /**
- * Pure (no Android / Room) port of the web modules `formula-links.js`, `batch-calc.js`
- * and `formula-checks.js`, so the Formula Store, Batching and Correction screens compute
- * exactly what the web app computes.
+ * Pure (no Android / Room) formula links, batch calculation and formula checks, so the Formula Store,
+ * Batching and Correction screens all compute the same results.
  */
 
 data class EngineFormula(
@@ -21,7 +20,7 @@ data class EngineMaterial(val id: String, val name: String, val costPerKg: Doubl
 /** One raw material after every linked formula has been expanded. */
 data class FlatItem(val id: String, val name: String, val quantity: Double, val costPerKg: Double)
 
-/** `type` is "cycle" or "missing" (same values the web uses). */
+/** `type` is "cycle" or "missing". */
 data class FormulaProblem(val type: String, val name: String)
 
 data class FlatFormula(
@@ -41,7 +40,7 @@ data class FormulaDescription(
   val extraCost: Double,
   val additionalCost: Double,
   val perUnit: Double,
-  /** Web "Cost per kg (Sales/Calc)" figure: total cost per unit divided by the cost-adjustment factor. */
+  /** "Cost per kg (Sales/Calc)" figure: total cost per unit divided by the cost-adjustment factor. */
   val perKg: Double,
   val problems: List<FormulaProblem>,
 )
@@ -135,7 +134,7 @@ object SarimFormulaEngine {
 
   private fun isLink(i: FormulaIngredient) = i.refType.equals("FORMULA", ignoreCase = true) && i.refId.isNotBlank()
 
-  // ---------------------------------------------------------------- formula-links.js
+  // ---------------------------------------------------------------- formula links
 
   fun flatten(
     formula: EngineFormula,
@@ -237,7 +236,7 @@ object SarimFormulaEngine {
   fun canLink(formulas: Map<String, EngineFormula>, parentId: String, childId: String): Boolean =
     parentId != childId && !dependsOn(formulas, childId, parentId)
 
-  // ---------------------------------------------------------------- batch-calc.js
+  // ---------------------------------------------------------------- batch calculation
 
   private fun num(v: Double?): Double = if (v != null && v.isFinite() && v > 0.0 && v <= MAX_BATCH_KG) v else 0.0
 
@@ -420,7 +419,7 @@ object SarimFormulaEngine {
   fun defaultCalcName(formulaName: String, isFix: Boolean, day: String): String =
     "${if (isFix) "Correction" else "Batch"} · ${formulaName.ifBlank { "Formula" }} · $day"
 
-  // ---------------------------------------------------------------- formula-checks.js
+  // ---------------------------------------------------------------- formula checks
 
   private fun clean(v: String?): String = (v ?: "").replace(Regex("\\s+"), " ").trim()
 

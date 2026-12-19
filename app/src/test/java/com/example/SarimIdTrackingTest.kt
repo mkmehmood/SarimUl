@@ -2,7 +2,7 @@ package com.example
 
 import com.example.data.local.*
 import com.example.data.remote.InMemoryKvStorePersistence
-import com.example.data.remote.SarimWebSchema
+import com.example.data.remote.SarimFirestoreSchema
 import com.example.data.remote.UuidSyncRegistry
 import com.example.data.repository.SarimRepository
 import com.example.util.SarimFormat
@@ -169,7 +169,7 @@ class SarimIdTrackingTest {
     val updatedTransfer = dao.getAllPaymentTransfers().first { it.id == "ptr_1" }
     assertEquals("New Sender", updatedTransfer.fromEntityName)
     assertEquals("Old Receiver", updatedTransfer.toEntityName)
-    val outboxDocs = dao.getOutboxAll().filter { it.collection == SarimWebSchema.COL_TRANSACTIONS }.map { it.docId }.toSet()
+    val outboxDocs = dao.getOutboxAll().filter { it.collection == SarimFirestoreSchema.COL_TRANSACTIONS }.map { it.docId }.toSet()
     assertTrue(outboxDocs.contains("ptx_out_1"))
     assertTrue(outboxDocs.contains("ptx_in_1"))
   }

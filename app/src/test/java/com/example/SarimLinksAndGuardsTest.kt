@@ -608,7 +608,7 @@ class SarimLinksAndGuardsTest {
     assertThrows(IllegalStateException::class.java) {
       runBlocking { repo.saveProductionEntry(prodDay1.id, day2, d1, dao.getAllFormulas().first { it.id == formula.id }, 52.0, 2.0, 1.0, 100.0, emptyList()) }
     }
-    // Net must be positive and units must be given, as on the web.
+    // Net must be positive and units must be given.
     assertThrows(IllegalStateException::class.java) {
       runBlocking { repo.saveProductionEntry(null, day2, d1, dao.getAllFormulas().first { it.id == formula.id }, 2.0, 2.0, 1.0, 100.0, emptyList()) }
     }
@@ -619,7 +619,7 @@ class SarimLinksAndGuardsTest {
   fun purchaseSave_rejectsDuplicateSupplierMissingSupplierAndBadNumbers() = runBlocking {
     val now = System.currentTimeMillis()
     repo.savePaymentEntity(null, "Haji Traders", "03001234567", "Bank", "", "CREDIT", 0.0, "")
-    // Same name (case/spacing-insensitive) as an existing entity: web asks to pick the existing supplier.
+    // Same name (case/spacing-insensitive) as an existing entity: the user is asked to pick the existing supplier.
     assertThrows(IllegalStateException::class.java) {
       runBlocking { repo.saveRawMaterialPurchase("Leaf", now, "bag", 1.0, 50.0, 100.0, "NEW", null, "  haji   TRADERS ", "") }
     }
@@ -672,7 +672,7 @@ class SarimLinksAndGuardsTest {
     assertNotEquals(sale.id, moved.id)
     assertEquals(moved.id, dao.getAllDailyLedger().first { !it.isDeleted }.sourceId)
 
-    // Values are validated like the web audit screen.
+    // Values are validated like the audit screen.
     assertThrows(IllegalStateException::class.java) { runBlocking { repo.applyAuditFix("SALE", moved.id, "quantityKg", "-5") } }
     assertThrows(IllegalStateException::class.java) {
       runBlocking { repo.applyAuditFix("SALE", moved.id, "dateEpoch", (now + 3L * 24 * 60 * 60 * 1000).toString()) }
@@ -686,7 +686,7 @@ class SarimLinksAndGuardsTest {
   }
 
   @Test
-  fun factoryBatchSave_refusesStaleEditAndKeepsWebShape() = runBlocking {
+  fun factoryBatchSave_refusesStaleEditAndKeepsShape() = runBlocking {
     val now = System.currentTimeMillis()
     val yesterday = now - 86_400_000L
     repo.saveRawMaterialPurchase("Leaf", now, "kg", 100.0, 1.0, 200.0, "NONE", null, "", "")
@@ -697,7 +697,7 @@ class SarimLinksAndGuardsTest {
 
     repo.saveFactoryBatch(yesterday, f, 2.0)
     val batch = dao.getAllFactoryBatches().first { !it.isDeleted }
-    // Web stores the per-kg cost of each material used, not the line total.
+    // Stores the per-kg cost of each material used, not the line total.
     val used = JsonCodecs.decodeFormulaMaterialsUsed(batch.materialsUsedJson).single()
     assertEquals(200.0, used.cost, 0.01)
     assertEquals(20.0, used.quantity, 0.0001)

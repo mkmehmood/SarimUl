@@ -5,7 +5,7 @@ import com.example.data.model.FormulaIngredient
 import com.example.data.model.LineItemBreakdown
 import com.example.data.model.SarimUuid
 import com.example.data.remote.InMemoryKvStorePersistence
-import com.example.data.remote.SarimWebSchema
+import com.example.data.remote.SarimFirestoreSchema
 import com.example.data.remote.UuidSyncRegistry
 import com.example.data.repository.SarimLinkEngine
 import com.example.data.repository.SarimRepository

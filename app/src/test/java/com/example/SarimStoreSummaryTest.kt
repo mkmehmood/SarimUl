@@ -82,7 +82,7 @@ class SarimStoreSummaryTest {
     assertEquals(0.0, SarimStoreSummary.summarize(stores, emptyList(), listOf(s), emptyList(), Period.DAY, ep(9)).stores[0].sold, 1e-9)
   }
 
-  @Test fun calculatorReturnsOverrideTheReturnEntriesLikeWeb() {
+  @Test fun calculatorReturnsOverrideTheReturnEntries() {
     fun calc(returned: Double, merged: Boolean = false, store: String = "") = CalculatorSettlementEntity(
       repName = "r1", fromDateEpoch = ep(29), toDateEpoch = ep(29), dateEpoch = ep(29), totalSoldKg = 0.0, returnedKg = returned,
       expiredKg = 0.0, sharedDeductionKg = 0.0, netSoldKg = 0.0, returnStoreKey = store, creditSalesQty = 0.0, commissionPerUnit = 0.0,

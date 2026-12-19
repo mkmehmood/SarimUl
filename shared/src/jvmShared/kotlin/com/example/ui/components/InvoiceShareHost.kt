@@ -60,7 +60,7 @@ private fun buildPendingInvoice(state: SarimUiState, p: PendingInvoiceShare) =
   }
 
 /**
- * Web `shareInvoiceAfterSave`: after a Payments / Sales / Rep Sales entry was saved with
+ * Share invoice after save: after a Payments / Sales / Rep Sales entry was saved with
  * "Share invoice after saving" ticked, wait for the saved entry to show up, then render that
  * day's invoice and send it to the customer's WhatsApp chat.
  */

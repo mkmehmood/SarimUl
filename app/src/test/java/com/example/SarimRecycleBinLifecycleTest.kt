@@ -152,7 +152,7 @@ class SarimRecycleBinLifecycleTest {
     val storeRec = syncRepo.getRecycleBinItems().first { it.id == "st_active" }
     syncRepo.deleteForeverRecycleItem(storeRec)
     assertTrue(dao.getAllStores().none { it.storeKey == "st_active" })
-    assertTrue("${SarimWebSchema.COL_STORES}:st_active" in readHardDeletedGuardsSet())
+    assertTrue("${SarimFirestoreSchema.COL_STORES}:st_active" in readHardDeletedGuardsSet())
   }
 
   @Test
@@ -162,12 +162,12 @@ class SarimRecycleBinLifecycleTest {
 
     // Seed stale tombstones + hard_deleted_ids guards as if these IDs were previously recycled/purged
     val idsToSeed = listOf(
-      SarimWebSchema.COL_STORES to "st_reuse",
-      SarimWebSchema.COL_FORMULAS to "f_reuse",
-      SarimWebSchema.COL_FORMULAS to "mc_reuse",
-      SarimWebSchema.COL_CUSTOMERS to "cust_reuse",
-      SarimWebSchema.COL_PHOTOS to SarimWebSchema.photoDocId("cust:reused cust"),
-      SarimWebSchema.COL_EXPENSES to "exp_bak_reuse",
+      SarimFirestoreSchema.COL_STORES to "st_reuse",
+      SarimFirestoreSchema.COL_FORMULAS to "f_reuse",
+      SarimFirestoreSchema.COL_FORMULAS to "mc_reuse",
+      SarimFirestoreSchema.COL_CUSTOMERS to "cust_reuse",
+      SarimFirestoreSchema.COL_PHOTOS to SarimFirestoreSchema.photoDocId("cust:reused cust"),
+      SarimFirestoreSchema.COL_EXPENSES to "exp_bak_reuse",
     )
     val hardObj = JSONObject()
     idsToSeed.forEach { (col, docId) ->
@@ -179,7 +179,7 @@ class SarimRecycleBinLifecycleTest {
           collection = col,
           recordType = col,
           deletedAt = now,
-          expiresAt = now + SarimWebSchema.TOMBSTONE_EXPIRY_MS,
+          expiresAt = now + SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS,
           syncedToCloud = true,
         )
       )
@@ -200,8 +200,8 @@ class SarimRecycleBinLifecycleTest {
     dao.upsertFormula(FormulaEntity(id = "f_reuse", name = "REUSED FORMULA", additionalCostPerUnit = 10.0, costAdjustmentFactor = 1.0, createdAt = now, updatedAt = now))
     repo.saveStore(name = "Reused Store", formulaId = "f_reuse", salePrice = 420.0, editingKey = "st_reuse")
     assertNull(dao.getAllDeletions().firstOrNull { it.id == "st_reuse" })
-    assertFalse("${SarimWebSchema.COL_STORES}:st_reuse" in readHardDeletedGuardsSet())
-    assertTrue(dao.getOutboxAll().any { it.collection == SarimWebSchema.COL_DELETIONS && it.docId == "st_reuse" && it.action == "delete" })
+    assertFalse("${SarimFirestoreSchema.COL_STORES}:st_reuse" in readHardDeletedGuardsSet())
+    assertTrue(dao.getOutboxAll().any { it.collection == SarimFirestoreSchema.COL_DELETIONS && it.docId == "st_reuse" && it.action == "delete" })
 
     // 2. Writing Formula clears its Recycle Bin state & queues deletion removal
     repo.saveFormula(
@@ -212,8 +212,8 @@ class SarimRecycleBinLifecycleTest {
       ingredients = listOf(FormulaIngredient("MATERIAL", "mat_1", "Wheat", 5.0)),
     )
     assertNull(dao.getAllDeletions().firstOrNull { it.id == "f_reuse" })
-    assertFalse("${SarimWebSchema.COL_FORMULAS}:f_reuse" in readHardDeletedGuardsSet())
-    assertTrue(dao.getOutboxAll().any { it.collection == SarimWebSchema.COL_DELETIONS && it.docId == "f_reuse" && it.action == "delete" })
+    assertFalse("${SarimFirestoreSchema.COL_FORMULAS}:f_reuse" in readHardDeletedGuardsSet())
+    assertTrue(dao.getOutboxAll().any { it.collection == SarimFirestoreSchema.COL_DELETIONS && it.docId == "f_reuse" && it.action == "delete" })
 
     // 3. Writing MixCalc clears its Recycle Bin state & queues deletion removal
     repo.saveMixCalc(
@@ -232,8 +232,8 @@ class SarimRecycleBinLifecycleTest {
       )
     )
     assertNull(dao.getAllDeletions().firstOrNull { it.id == "mc_reuse" })
-    assertFalse("${SarimWebSchema.COL_FORMULAS}:mc_reuse" in readHardDeletedGuardsSet())
-    assertTrue(dao.getOutboxAll().any { it.collection == SarimWebSchema.COL_DELETIONS && it.docId == "mc_reuse" && it.action == "delete" })
+    assertFalse("${SarimFirestoreSchema.COL_FORMULAS}:mc_reuse" in readHardDeletedGuardsSet())
+    assertTrue(dao.getOutboxAll().any { it.collection == SarimFirestoreSchema.COL_DELETIONS && it.docId == "mc_reuse" && it.action == "delete" })
 
     // 4. Saving Customer + Photo clears customer & photo Recycle Bin state
     val createdCust = repo.saveCustomer(
@@ -248,15 +248,15 @@ class SarimRecycleBinLifecycleTest {
       isRepCustomer = false,
       repName = "",
     )
-    val custPhotoDocId = SarimWebSchema.photoDocId("cust:reused cust")
+    val custPhotoDocId = SarimFirestoreSchema.photoDocId("cust:reused cust")
     assertNotNull(createdCust.id)
     assertNull(dao.getAllDeletions().firstOrNull { it.id == custPhotoDocId })
-    assertFalse("${SarimWebSchema.COL_PHOTOS}:$custPhotoDocId" in readHardDeletedGuardsSet())
+    assertFalse("${SarimFirestoreSchema.COL_PHOTOS}:$custPhotoDocId" in readHardDeletedGuardsSet())
 
     // 5. Full backup restore (respectTombstones = false) reconciles Recycle Bin for restored records
     val backup = JSONObject().apply {
       put(
-        SarimWebSchema.COL_EXPENSES,
+        SarimFirestoreSchema.COL_EXPENSES,
         JSONArray().apply {
           put(
             JSONObject().apply {
@@ -274,8 +274,8 @@ class SarimRecycleBinLifecycleTest {
     }
     syncRepo.restoreBackupJson(backup.toString(), markPending = true, respectTombstones = false).getOrThrow()
     assertNull(dao.getAllDeletions().firstOrNull { it.id == "exp_bak_reuse" })
-    assertFalse("${SarimWebSchema.COL_EXPENSES}:exp_bak_reuse" in readHardDeletedGuardsSet())
-    assertTrue(dao.getOutboxAll().any { it.collection == SarimWebSchema.COL_DELETIONS && it.docId == "exp_bak_reuse" && it.action == "delete" })
+    assertFalse("${SarimFirestoreSchema.COL_EXPENSES}:exp_bak_reuse" in readHardDeletedGuardsSet())
+    assertTrue(dao.getOutboxAll().any { it.collection == SarimFirestoreSchema.COL_DELETIONS && it.docId == "exp_bak_reuse" && it.action == "delete" })
   }
 
   @Test
@@ -336,7 +336,7 @@ class SarimRecycleBinLifecycleTest {
     assertNotNull(dao.getAllDeletions().firstOrNull { it.id == linkedSaleLedger.id })
 
     // Inject stale hard_deleted_ids guard on linked ledger to verify restore cleans secondary IDs too
-    val hardObj = JSONObject().put("${SarimWebSchema.COL_DAILY_LEDGER}:${linkedSaleLedger.id}", now)
+    val hardObj = JSONObject().put("${SarimFirestoreSchema.COL_DAILY_LEDGER}:${linkedSaleLedger.id}", now)
     dao.upsertKv(
       KvStoreEntity(
         fullKey = RecycleBinStateHelper.HARD_DELETED_IDS_KEY,
@@ -355,7 +355,7 @@ class SarimRecycleBinLifecycleTest {
     assertFalse(dao.getAllDailyLedger().first { it.id == linkedSaleLedger.id }.isDeleted)
     assertNull(dao.getAllDeletions().firstOrNull { it.id == sale.id })
     assertNull(dao.getAllDeletions().firstOrNull { it.id == linkedSaleLedger.id })
-    assertFalse("${SarimWebSchema.COL_DAILY_LEDGER}:${linkedSaleLedger.id}" in readHardDeletedGuardsSet())
+    assertFalse("${SarimFirestoreSchema.COL_DAILY_LEDGER}:${linkedSaleLedger.id}" in readHardDeletedGuardsSet())
   }
 
   @Test
@@ -369,7 +369,7 @@ class SarimRecycleBinLifecycleTest {
       category = "Customers",
       actionKind = "Delete",
       targetSummary = "Approval Customer",
-      targetCollection = SarimWebSchema.COL_CUSTOMERS,
+      targetCollection = SarimFirestoreSchema.COL_CUSTOMERS,
       docId = "c_app",
       action = "delete",
       submittedByUid = "member_1",

@@ -8,7 +8,7 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** What happened, in the web app's words (`dialogFeedback(kind, tone)` in modules/feedback.js). */
+/** What happened, for choosing a haptic and sound cue. */
 enum class FeedbackKind { OPEN, CONFIRM, CANCEL, SELECT, REJECT, TOGGLE_ON, TOGGLE_OFF, TAP }
 
 enum class FeedbackTone { PRIMARY, SUCCESS, WARNING, DANGER, ERROR }
@@ -27,7 +27,7 @@ enum class SoundWave { SINE, TRIANGLE }
 data class SoundProfile(val gain: Double, val wave: SoundWave, val partial: Double)
 
 /**
- * The web app's haptic and sound cues, ported unchanged: the same pulses, the same notes, the same four
+ * Haptic and sound cues: the pulses, the notes and the four
  * strengths. Pure data and arithmetic so it is shared by Android, desktop and the tests.
  */
 object SarimFeedbackSpecs {
@@ -60,7 +60,7 @@ object SarimFeedbackSpecs {
     FeedbackKind.TAP -> h(HapticImpact.LIGHT, 30)
   }
 
-  /** Notes for a cue, or null when the cue is silent (a plain tap only vibrates, like the web). */
+  /** Notes for a cue, or null when the cue is silent (a plain tap only vibrates). */
   fun sound(kind: FeedbackKind, tone: FeedbackTone = FeedbackTone.PRIMARY): List<SoundNote>? {
     fun n(f: Int, d: Double) = listOf(SoundNote(f, d))
     return when (kind) {
@@ -95,7 +95,7 @@ object SarimFeedbackSpecs {
     DialogTone.SUCCESS -> FeedbackTone.SUCCESS
   }
 
-  /** Web `scaleHaptic`: the person's strength setting applied to a cue. Null means no vibration. */
+  /** The person's strength setting applied to a cue. Null means no vibration. */
   fun scaleHaptic(spec: HapticSpec, level: HapticIntensity): HapticSpec? = when (level) {
     HapticIntensity.DISABLED -> null
     HapticIntensity.LIGHT -> HapticSpec(HapticImpact.LIGHT, MIN_PULSE_MS)
@@ -107,7 +107,7 @@ object SarimFeedbackSpecs {
   private fun bump(i: HapticImpact): HapticImpact = HapticImpact.entries[(i.ordinal + 1).coerceAtMost(HapticImpact.entries.size - 1)]
   private fun scalePulse(ms: Int, factor: Double): Int = (ms * factor).roundToInt().coerceAtLeast(MIN_PULSE_MS)
 
-  /** Web `SOUND_PROFILES`. Null when muted. */
+  /** Sound profile. Null when muted. */
   fun profile(level: SoundIntensity): SoundProfile? = when (level) {
     SoundIntensity.MUTED -> null
     SoundIntensity.SOFT -> SoundProfile(0.10, SoundWave.SINE, 0.0)
@@ -116,13 +116,13 @@ object SarimFeedbackSpecs {
     SoundIntensity.EXTREME -> SoundProfile(0.70, SoundWave.TRIANGLE, 0.25)
   }
 
-  /** Gap the web leaves between the notes of one cue. */
+  /** Gap left between the notes of one cue. */
   private const val NOTE_GAP_SEC = 0.03
   private const val ATTACK_SEC = 0.008
   private const val FLOOR = 0.0001
 
   /**
-   * Draws a cue as 16-bit mono sound, the way the web's oscillator does: a quick rise over 8 ms, then a
+   * Draws a cue as 16-bit mono sound, as a synthesised oscillator would: a quick rise over 8 ms, then a
    * smooth fall to silence over the rest of the note.
    */
   fun renderPcm(notes: List<SoundNote>, profile: SoundProfile, sampleRate: Int = 22_050): ShortArray {
@@ -150,14 +150,14 @@ object SarimFeedbackSpecs {
     return if (w == SoundWave.SINE) s else 2 / PI * asin(s)
   }
 
-  /** Exponential rise to [peak] then exponential fall, like the web's `exponentialRampToValueAtTime`. */
+  /** Exponential rise to [peak] then exponential fall. */
   private fun envelope(t: Double, dur: Double, peak: Double): Double = when {
     t < ATTACK_SEC -> FLOOR * (peak / FLOOR).pow(t / ATTACK_SEC)
     t < dur -> peak * (FLOOR / peak).pow((t - ATTACK_SEC) / (dur - ATTACK_SEC))
     else -> 0.0
   }
 
-  /** Web `MIN_GAP_MS` and `HAPTIC_COOLDOWN_MS`: the same cue twice within 60 ms is dropped, and buzzes never closer than 150 ms. */
+  /** The same cue twice within 60 ms is dropped, and buzzes never closer than 150 ms. */
   class Throttle {
     private var lastKey = ""
     private var lastAt = Long.MIN_VALUE / 2

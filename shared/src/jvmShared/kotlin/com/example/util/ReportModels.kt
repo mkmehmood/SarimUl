@@ -8,7 +8,7 @@ data class PdfColumn(
   val center: Boolean = false,
   val bold: Boolean = false,
   val color: Int? = null,
-  /** Per-cell text colour (web `didParseCell`), e.g. type / balance columns. */
+  /** Per-cell text colour , e.g. type / balance columns. */
   val colorFor: ((String) -> Int?)? = null,
 )
 
@@ -33,7 +33,7 @@ data class ReportSpec(
   val generatedLabel: String? = null,
 )
 
-/** Everything needed to send one account statement (web `promptStatementShare` flow). */
+/** Everything needed to send one account statement. */
 data class StatementSpec(
   val kind: StatementKind,
   val name: String,
@@ -46,7 +46,7 @@ data class StatementSpec(
   val closingValue: String,
   /** Text for the "Total balance" line of the WhatsApp / SMS message. */
   val closingForText: String,
-  /** Header info block (label to value), left and right of the web statement header. */
+  /** Header info block (label to value), left and right of the statement header. */
   val infoLeft: List<Pair<String, String>> = emptyList(),
   val infoRight: List<Pair<String, String>> = emptyList(),
   /** An opening ("Prior") row leads the table. */
@@ -64,7 +64,7 @@ object StatementFormat {
   const val SMS = "SMS"
 }
 
-/** One statement line, shared by the PDF table and the text message (web `_captureAutoTables`). */
+/** One statement line, shared by the PDF table and the text message. */
 data class StatementLine(
   val date: String,
   /** Machine key: SALE/CASH/CREDIT/COLLECTION/MONEY_OUT/REP_RETURN/PAYMENT_IN/PAYMENT_OUT. */
@@ -75,14 +75,14 @@ data class StatementLine(
   val balance: String,
 )
 
-/** One printed line of an invoice (web `invp-row`). */
+/** One printed line of an invoice. */
 data class InvoiceLine(val title: String, val sub: String, val amount: String, val incoming: Boolean = false)
 
 /** One line of the summary box. */
 data class SummaryText(val text: String, val color: Int)
 
 /**
- * Summary box under the table. Web statements use [top] / [left] / [right] / [closing]; generic reports
+ * Summary box under the table. Statements use [top] / [left] / [right] / [closing]; generic reports
  * use [kv] rows and a [closingKv] line.
  */
 data class StatementTotals(

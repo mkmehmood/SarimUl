@@ -5,7 +5,6 @@ import com.example.data.local.SarimDao
 import com.example.util.SarimFormat
 
 /**
- * Pure-Kotlin port of the web app's `modules/remote-activity.js`.
  * Diffs a baseline snapshot of known record IDs against newly arrived cloud records
  * and generates user-friendly local notifications (skipping own device shard,
  * merged year-end records, placeholders, and entries older than 24 hours).
@@ -335,22 +334,22 @@ object RemoteActivityPlanner {
     val managed = m["managedBy"]?.toString()?.trim().orEmpty()
     val createdBy = m["createdBy"]?.toString()?.trim().orEmpty()
     val author = managed.ifBlank { createdBy }
-    val createdAt = SarimWebSchema.parseEpoch(m["createdAt"], null)
-    val timestamp = SarimWebSchema.parseEpoch(m["timestamp"], null)
+    val createdAt = SarimFirestoreSchema.parseEpoch(m["createdAt"], null)
+    val timestamp = SarimFirestoreSchema.parseEpoch(m["timestamp"], null)
     return RemoteActivityRecord(
       id = docId,
       collection = collection,
       createdAt = createdAt,
       timestamp = timestamp,
-      isMerged = SarimWebSchema.bool(m["isMerged"]),
-      isDeleted = SarimWebSchema.bool(m["deleted"]) || SarimWebSchema.bool(m["isDeleted"]),
+      isMerged = SarimFirestoreSchema.bool(m["isMerged"]),
+      isDeleted = SarimFirestoreSchema.bool(m["deleted"]) || SarimFirestoreSchema.bool(m["isDeleted"]),
       author = author,
       salesRep = m["salesRep"]?.toString()?.trim().orEmpty(),
-      isCollection = SarimWebSchema.bool(m["isCollection"]),
-      isTransfer = SarimWebSchema.bool(m["isTransfer"]),
+      isCollection = SarimFirestoreSchema.bool(m["isCollection"]),
+      isTransfer = SarimFirestoreSchema.bool(m["isTransfer"]),
       transferDirection = m["transferDirection"]?.toString()?.trim().orEmpty(),
-      isReturn = SarimWebSchema.bool(m["isReturn"]),
-      isExpense = SarimWebSchema.bool(m["isExpense"]),
+      isReturn = SarimFirestoreSchema.bool(m["isReturn"]),
+      isExpense = SarimFirestoreSchema.bool(m["isExpense"]),
       customerName = m["customerName"]?.toString()?.trim().orEmpty(),
       name = m["name"]?.toString()?.trim().orEmpty(),
       entityName = m["entityName"]?.toString()?.trim().orEmpty(),
@@ -362,11 +361,11 @@ object RemoteActivityPlanner {
       mode = m["mode"]?.toString()?.trim().orEmpty(),
       toMode = m["toMode"]?.toString()?.trim().orEmpty(),
       seller = m["seller"]?.toString()?.trim().orEmpty(),
-      amount = SarimWebSchema.num(m["amount"]),
-      totalValue = SarimWebSchema.num(m["totalValue"]),
-      netKg = SarimWebSchema.num(m["net"]),
-      units = SarimWebSchema.num(m["units"]),
-      revenue = SarimWebSchema.num(m["revenue"]),
+      amount = SarimFirestoreSchema.num(m["amount"]),
+      totalValue = SarimFirestoreSchema.num(m["totalValue"]),
+      netKg = SarimFirestoreSchema.num(m["net"]),
+      units = SarimFirestoreSchema.num(m["units"]),
+      revenue = SarimFirestoreSchema.num(m["revenue"]),
     )
   }
 
@@ -376,7 +375,7 @@ object RemoteActivityPlanner {
     return entries.mapNotNull { m ->
       val id = m["id"]?.toString()?.trim().orEmpty()
       if (id.isEmpty()) return@mapNotNull null
-      val created = SarimWebSchema.parseEpoch(m["timestamp"] ?: m["createdAt"], null)
+      val created = SarimFirestoreSchema.parseEpoch(m["timestamp"] ?: m["createdAt"], null)
       val author = m["managedBy"]?.toString()?.trim().orEmpty()
         .ifBlank { m["createdBy"]?.toString()?.trim().orEmpty() }
       RemoteActivityRecord(
@@ -384,15 +383,15 @@ object RemoteActivityPlanner {
         collection = "daily_ledger",
         createdAt = created,
         timestamp = created,
-        isMerged = SarimWebSchema.bool(m["isMerged"]),
-        isDeleted = SarimWebSchema.bool(m["deleted"]),
+        isMerged = SarimFirestoreSchema.bool(m["isMerged"]),
+        isDeleted = SarimFirestoreSchema.bool(m["deleted"]),
         author = author,
         type = m["type"]?.toString()?.trim().orEmpty(),
         mode = m["mode"]?.toString()?.trim().orEmpty(),
         toMode = m["toMode"]?.toString()?.trim().orEmpty(),
         category = m["category"]?.toString()?.trim().orEmpty(),
         party = m["party"]?.toString()?.trim().orEmpty(),
-        amount = SarimWebSchema.num(m["amount"]),
+        amount = SarimFirestoreSchema.num(m["amount"]),
       )
     }
   }

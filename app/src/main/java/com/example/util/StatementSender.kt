@@ -4,8 +4,8 @@ import android.content.Context
 
 
 /**
- * Port of the web statement senders: PDF file, PDF/images straight into the customer's WhatsApp chat
- * (`_exportDocAsImageAndOpenWhatsApp`), the Urdu text message (`_shareStatementText`) and SMS.
+ * Statement senders: PDF file, PDF/images straight into the customer's WhatsApp chat
+ *, the Urdu text message and SMS.
  * Returns an error message, or null when the share sheet / app was opened.
  */
 object StatementSender {

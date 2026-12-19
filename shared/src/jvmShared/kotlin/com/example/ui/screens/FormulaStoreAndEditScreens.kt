@@ -430,7 +430,7 @@ fun FormulaEditScreen(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
               Box(modifier = Modifier.weight(1.4f)) {
                 val selectedOptionId = row.refId.takeIf { it.isNotBlank() }?.let { "${row.refType}|$it" }
-                // Web dropdown: typing a name that is not in inventory offers it as a custom material.
+                // Dropdown: typing a name that is not in inventory offers it as a custom material.
                 val typedName = searchLabel.trim()
                 val typedIsKnown = typedName.isBlank() || allMaterials.any { it.name.trim().equals(typedName, ignoreCase = true) } ||
                   row.refId.isNotBlank()
@@ -449,7 +449,7 @@ fun FormulaEditScreen(
                         r.refId.isNotBlank() && !r.refName.equals(v.trim(), ignoreCase = true) ->
                           r.copy(refType = "MATERIAL", refId = "", refName = v)
                         r.refId.isBlank() -> {
-                          // Web blur handler: an exact inventory name links to that material straight away.
+                          // On blur: an exact inventory name links to that material straight away.
                           val inv = allMaterials.firstOrNull { it.name.trim().equals(v.trim(), ignoreCase = true) && v.isNotBlank() }
                           if (inv != null) r.copy(refType = "MATERIAL", refId = inv.id, refName = inv.name) else r.copy(refName = v)
                         }
@@ -485,7 +485,7 @@ fun FormulaEditScreen(
                             alreadyLinked -> viewModel.showDialog(AppDialogRequest("Already Linked", "\"$resolvedName\" is already linked here. Change its quantity instead.", tone = DialogTone.WARNING, cancelLabel = null))
                             !(subWeight > 0.0) -> viewModel.showDialog(AppDialogRequest("Nothing To Link", "\"$resolvedName\" has no materials to link.", tone = DialogTone.WARNING, cancelLabel = null))
                             else -> {
-                              // Web `_pickFormula`: a linked formula starts at its own full weight.
+                              // A linked formula starts at its own full weight.
                               val w6 = Math.round(subWeight * 1e6) / 1e6
                               searchLabel = resolvedName
                               qtyInput = if (w6 % 1.0 == 0.0) w6.toLong().toString() else w6.toString()
@@ -542,7 +542,7 @@ fun FormulaEditScreen(
                 fontSize = 11.sp,
               )
             }
-            // Web `_refreshChildren`: show the linked formula's own materials scaled to this quantity.
+            // Show the linked formula's own materials scaled to this quantity.
             if (row.refType == "FORMULA" && row.qtyKg > 0.0) {
               val sub = formulasMap[row.refId]
               val d = sub?.let { FormulaCalculator.describe(it, formulasMap, materialsMap) }
@@ -676,7 +676,7 @@ fun FormulaEditScreen(
             viewModel.showDialog(AppDialogRequest("Duplicate Formula", "A formula named \"$clean\" already exists. Choose a different name or edit that formula.", tone = DialogTone.WARNING, cancelLabel = null))
             return@SarimPrimaryButton
           }
-          // Web editor: a typed name that matches inventory links to it; otherwise it becomes a custom material.
+          // A typed name that matches inventory links to it; otherwise it becomes a custom material.
           val invByName = allMaterials.associateBy { it.name.trim().lowercase() }
           val stamp = java.lang.Long.toString(System.currentTimeMillis(), 36)
           val saveRows = rows.mapIndexed { idx, r ->

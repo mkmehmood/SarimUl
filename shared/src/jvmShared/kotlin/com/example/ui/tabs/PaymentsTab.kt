@@ -46,14 +46,14 @@ import com.example.viewmodel.SarimViewModel
 import java.util.Calendar
 import kotlinx.coroutines.launch
 
-/** Web `#btn-category-operating / -in / -out` toggle group in the Transaction Manager. */
+/** Operating / in / out toggle group in the Transaction Manager. */
 private enum class PayTxType(val label: String, val title: String, val sub: String, val code: String) {
   EXPENSE("Operating Expense", "Operating Expense", "", "EXPENSE"),
   PAYMENT_IN("Payment IN (Cash In)", "Payment IN", "Cash In", "PAYMENT_IN"),
   PAYMENT_OUT("Payment OUT (Cash Out)", "Payment OUT", "Cash Out", "PAYMENT_OUT"),
 }
 
-/** Web `selectExpense(name, type)`: picking from the dropdown locks the type buttons that don't fit. */
+/** Picking from the dropdown locks the type buttons that don't fit. */
 private enum class PickedKind { ENTITY, EXPENSE }
 
 private enum class UnifiedViewMode(val label: String) {
@@ -61,7 +61,7 @@ private enum class UnifiedViewMode(val label: String) {
   EXPENSES("Expenses"),
 }
 
-/** Web `#unifiedPeriodFilter`: today, last 7 days, last 30 days, or everything. */
+/** Period filter: today, last 7 days, last 30 days, or everything. */
 private enum class UnifiedPeriod(val label: String, val daysBack: Int?) {
   TODAY("Today", 0),
   WEEK("This Week", 7),
@@ -91,13 +91,13 @@ fun PaymentsTab(
   var descriptionText by remember { mutableStateOf("") }
   var photoUris by remember { mutableStateOf<List<String>>(emptyList()) }
   var txType by remember { mutableStateOf(PayTxType.PAYMENT_OUT) }
-  // Web clears `#expenseAddToLedger` to unchecked on every fresh form.
+  // The add-to-ledger box is unchecked on every fresh form.
   var addToLedger by remember { mutableStateOf(false) }
   var pickedKind by remember { mutableStateOf<PickedKind?>(null) }
   var pickedName by remember { mutableStateOf("") }
   var pickedEntityId by remember { mutableStateOf<String?>(null) }
 
-  // Web tracker opens on "Daily" for the selected date.
+  // The tracker opens on "Daily" for the selected date.
   var trackerPeriod by remember { mutableStateOf(TimePeriod.DAILY) }
   var unifiedSearch by remember { mutableStateOf("") }
   var unifiedMode by remember { mutableStateOf(UnifiedViewMode.ENTITIES) }
@@ -132,7 +132,7 @@ fun PaymentsTab(
 
   val editingOriginal = editingTxId?.let { id -> state.paymentTransactions.firstOrNull { it.id == id } }
 
-  // Web `handleExpenseSearch`: one dropdown with an EXPENSES section and an ENTITIES section.
+  // One dropdown with an EXPENSES section and an ENTITIES section.
   val activeEntities = remember(state.paymentEntities) {
     state.paymentEntities.filter { !it.isDeleted && !it.isExpenseEntity }
   }
@@ -382,7 +382,7 @@ fun PaymentsTab(
         }
 
 
-        // Web hides `#expense-ledger-wrap` for operating expenses.
+        // The ledger section is hidden for operating expenses.
         if (txType != PayTxType.EXPENSE) {
           SarimCheckboxRow(checked = addToLedger, onCheckedChange = { addToLedger = it }, label = "Add to Daily Ledger")
         }
@@ -541,7 +541,7 @@ fun PaymentsTab(
     }
 
     if (state.isAdmin && !hideMoney && snap != null) {
-      // Shared window for Economic Health Dashboard & Cash In Hand Tracker (web `setCashTrackerMode` + `calculateNetCash`)
+      // Shared window for Economic Health Dashboard & Cash In Hand Tracker
       val (trackerFrom, trackerTo) = SarimPaymentsSummary.cashTrackerWindow(trackerPeriod, dateEpoch)
       val windowedCash = SarimLinkEngine.computeCashInHandBreakdown(
         sales = state.sales,
@@ -818,7 +818,7 @@ fun PaymentsTab(
         }
       }
 
-      // 4. Unified Records (web `renderUnifiedTable`)
+      // 4. Unified Records
       item {
         val q = unifiedSearch.trim().lowercase()
         val periodStart = unifiedPeriodStart(unifiedPeriod)
@@ -1018,7 +1018,7 @@ fun PaymentsTab(
             )
           }
 
-          // Web `#unified-summary` grid
+          // Unified summary grid
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SarimStatTile("Total Receivable", SarimFormat.formatRs(totalReceivables, true, hideMoney), Modifier.weight(1f), palette.green)
             SarimStatTile("Expenses", SarimFormat.formatRs(totalExpenses, true, hideMoney), Modifier.weight(1f), palette.amber)
@@ -1030,7 +1030,7 @@ fun PaymentsTab(
         }
       }
 
-      // 5. Payment History (web `refreshPaymentTab` cards, filtered by the Name/Entity box)
+      // 5. Payment History (cards, filtered by the Name/Entity box)
       item {
         SarimSectionHeader("Payment History", icon = SolarIcons.History, accent = palette.cyan)
         Spacer(Modifier.height(6.dp))

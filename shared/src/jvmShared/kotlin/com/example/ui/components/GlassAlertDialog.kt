@@ -80,7 +80,7 @@ import com.example.util.DialogMessageParser
 import com.example.util.DialogTone
 import com.example.util.inferDialogTone
 
-/** Web `.dlg-overlay[data-tone]` gradient pair (--g1 → --g2) for each tone, per theme. */
+/** Overlay gradient pair (--g1 → --g2) for each tone, per theme. */
 private data class DlgTone(val g1: Color, val g2: Color)
 
 private fun toneStyle(tone: DialogTone, palette: SarimPalette): DlgTone {
@@ -95,7 +95,7 @@ private fun toneStyle(tone: DialogTone, palette: SarimPalette): DlgTone {
 }
 
 /**
- * Card outline of the web `.dlg-card`: a 26dp rounded rectangle with a rounded notch cut out of the
+ * Card outline: a 26dp rounded rectangle with a rounded notch cut out of the
  * top-right corner, where the tone chip sits.
  */
 private class NotchedCardShape(
@@ -352,7 +352,7 @@ fun SarimGlassDialogButton(
   )
 }
 
-/** Android counterpart of the web app's glass dialog (modules/dialog.js + `.dlg-*` styles). */
+/** Glass-styled alert dialog. */
 @Composable
 fun GlassAlertDialog(
   request: AppDialogRequest,
@@ -373,7 +373,7 @@ fun GlassAlertDialog(
 
   val feedback = LocalSarimFeedback.current
   val cue = SarimFeedbackSpecs.tone(tone)
-  // Web `dialogFeedback('open', tone)` when a dialog appears.
+  // Open feedback cue when a dialog appears.
   LaunchedEffect(request) { feedback(FeedbackKind.OPEN, cue) }
   val cancel = {
     feedback(FeedbackKind.CANCEL, FeedbackTone.PRIMARY)
@@ -575,7 +575,7 @@ private fun DialogBlockView(block: DialogBlock, style: DlgTone, palette: SarimPa
 @Composable
 private fun FactsBlockView(items: List<DialogFact>, palette: SarimPalette, faint: Color, line: Color) {
   if (items.size <= 3) {
-    // Web `.dlg-meta`: horizontal columns separated by hairlines.
+    // Meta: horizontal columns separated by hairlines.
     Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
       items.forEachIndexed { i, f ->
         if (i > 0) Box(Modifier.fillMaxHeight().width(1.dp).background(line))
@@ -590,7 +590,7 @@ private fun FactsBlockView(items: List<DialogFact>, palette: SarimPalette, faint
       }
     }
   } else {
-    // Web `.dlg-facts`: label left, tabular value right, hairline rows.
+    // Facts: label left, tabular value right, hairline rows.
     Column(modifier = Modifier.fillMaxWidth()) {
       Box(Modifier.fillMaxWidth().height(1.dp).background(line))
       items.forEach { f ->
@@ -613,7 +613,7 @@ private fun FactsBlockView(items: List<DialogFact>, palette: SarimPalette, faint
   }
 }
 
-/** Web `.dlg-btn`: 48dp pill; ghost = secondary tonal pill, solid = tone gradient with ink text. */
+/** Dialog button: 48dp pill; ghost = secondary tonal pill, solid = tone gradient with ink text. */
 @Composable
 private fun DlgButton(
   text: String,

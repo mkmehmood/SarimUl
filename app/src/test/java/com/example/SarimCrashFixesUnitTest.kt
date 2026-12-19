@@ -1,7 +1,7 @@
 package com.example
 
 import com.example.data.local.SafeSqliteCacheReader
-import com.example.data.remote.SarimWebSchema
+import com.example.data.remote.SarimFirestoreSchema
 import com.example.ui.theme.avatarColorForName
 import com.example.ui.theme.storeColorForKey
 import com.example.util.SarimFormat
@@ -65,16 +65,16 @@ class SarimCrashFixesUnitTest {
   }
 
   @Test
-  fun sarimWebSchema_filtersNonFiniteNumbersAndParsesIsoDates() {
-    assertEquals(12.5, SarimWebSchema.num(12.5), 0.0001)
-    assertEquals(0.0, SarimWebSchema.num(Double.NaN), 0.0001)
-    assertEquals(0.0, SarimWebSchema.num(Double.POSITIVE_INFINITY), 0.0001)
-    assertEquals(0.0, SarimWebSchema.num("NaN"), 0.0001)
-    assertEquals(0.0, SarimWebSchema.num("Infinity"), 0.0001)
-    assertEquals(99.0, SarimWebSchema.num("not_a_num", default = 99.0), 0.0001)
+  fun sarimFirestoreSchema_filtersNonFiniteNumbersAndParsesIsoDates() {
+    assertEquals(12.5, SarimFirestoreSchema.num(12.5), 0.0001)
+    assertEquals(0.0, SarimFirestoreSchema.num(Double.NaN), 0.0001)
+    assertEquals(0.0, SarimFirestoreSchema.num(Double.POSITIVE_INFINITY), 0.0001)
+    assertEquals(0.0, SarimFirestoreSchema.num("NaN"), 0.0001)
+    assertEquals(0.0, SarimFirestoreSchema.num("Infinity"), 0.0001)
+    assertEquals(99.0, SarimFirestoreSchema.num("not_a_num", default = 99.0), 0.0001)
 
-    val millisNoMs = SarimWebSchema.parseEpoch("2025-02-15T10:30:00Z")
-    val millisWithMs = SarimWebSchema.parseEpoch("2025-02-15T10:30:00.000Z")
+    val millisNoMs = SarimFirestoreSchema.parseEpoch("2025-02-15T10:30:00Z")
+    val millisWithMs = SarimFirestoreSchema.parseEpoch("2025-02-15T10:30:00.000Z")
     assertEquals(millisWithMs, millisNoMs)
   }
 
@@ -213,7 +213,7 @@ class SarimCrashFixesUnitTest {
   }
 
   @Test
-  fun sarimNavigation_excludesRemovedInventoryAndSupportsWebTabs() {
+  fun sarimNavigation_excludesRemovedInventoryAndSupportsAllTabs() {
     assertFalse(com.example.ui.navigation.SarimRoute.isTopBarPrimaryRoute("inventory"))
     assertEquals(null, com.example.ui.navigation.SarimRoute.fromRoute("inventory"))
     assertTrue(com.example.ui.navigation.SarimRoute.isTopBarPrimaryRoute("dashboard"))

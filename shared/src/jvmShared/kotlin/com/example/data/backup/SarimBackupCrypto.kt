@@ -7,11 +7,11 @@ import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-/** Error codes match the web `CryptoEngine`: WRONG_ACCOUNT, WRONG_CREDENTIALS, INVALID_FORMAT. */
+/** Error codes: WRONG_ACCOUNT, WRONG_CREDENTIALS, INVALID_FORMAT. */
 class BackupCryptoException(val code: String) : Exception(code)
 
 /**
- * `.gznd` v4 container, byte-compatible with the web app's `CryptoEngine` (modules/business.js):
+ * `.gznd` v4 container, byte-compatible with existing backups:
  *
  *   "GZND_ENC_V4" (11) | SHA-256(uid) (32) | salt (32) | iv (12) | AES-256-GCM ciphertext+tag
  *
@@ -80,7 +80,7 @@ object SarimBackupCrypto {
     return pbkdf2HmacSha512(ikm, salt, PBKDF2_ITERS, KEY_BYTES)
   }
 
-  /** Straight PBKDF2 over raw bytes so the result is identical to WebCrypto on every JVM / Android build. */
+  /** Straight PBKDF2 over raw bytes so the result is identical on every JVM / Android build. */
   fun pbkdf2HmacSha512(password: ByteArray, salt: ByteArray, iterations: Int, dkLen: Int): ByteArray {
     val mac = Mac.getInstance("HmacSHA512")
     mac.init(SecretKeySpec(password, "HmacSHA512"))

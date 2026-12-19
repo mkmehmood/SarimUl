@@ -26,7 +26,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Web "Failed Uploads" modal: Retry / Dismiss per operation, Export JSON and Dismiss all. */
+/** "Failed Uploads" dialog: Retry / Dismiss per operation, Export JSON and Dismiss all. */
 @Composable
 fun FailedOpsDialog(ops: List<FailedOp>, viewModel: SarimViewModel) {
   val palette = LocalSarimPalette.current

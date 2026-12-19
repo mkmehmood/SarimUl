@@ -19,11 +19,10 @@ class YearCloseRestorePlan(
 )
 
 /**
- * Port of the web restore rules (modules/utilities-sales.js `_doRestoreMerge` / `_doYearCloseRestore`,
- * modules/business.js `compareRecordVersions`, modules/sync.js `mergeDatasets`).
+ * Backup restore rules: settings, year-close counters, record version comparison and dataset merging.
  */
 object BackupRestoreLogic {
-  /** Web `RECORD_KEYS`: a file is a supported backup if it has at least one of these as an array. */
+  /** A file is a supported backup if it has at least one of these as an array. */
   val RECORD_KEYS = listOf(
     "production", "sales", "calculator", "rep", "clients", "customers",
     "transactions", "entities", "inventory", "factory", "expenses", "returns",
@@ -73,7 +72,7 @@ object BackupRestoreLogic {
     return seen.values.toList()
   }
 
-  /** Web `mergeDatasets(localArray, cloudArray)`: union by id; [local] wins when it is at least as new. */
+  /** Union by id; [local] wins when it is at least as new. */
   fun mergeDatasets(local: List<Rec>, cloud: List<Rec>, deleted: Set<String> = emptySet()): List<Rec> {
     val merged = linkedMapOf<String, Rec>()
     cloud.forEach { r -> val i = id(r); if (i.isNotEmpty() && i !in deleted) merged[i] = r }

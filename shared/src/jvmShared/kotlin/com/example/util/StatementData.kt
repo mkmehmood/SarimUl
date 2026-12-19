@@ -9,7 +9,7 @@ import com.example.data.local.SaleTransactionEntity
 import com.example.data.repository.SarimLinkEngine
 import kotlin.math.abs
 
-/** Everything the invoice picture needs for one day (web `invoicePaperHtml`). */
+/** Everything the invoice picture needs for one day. */
 data class DayInvoiceData(
   val kind: StatementKind,
   val name: String,
@@ -22,14 +22,14 @@ data class DayInvoiceData(
   val dueLabel: String,
   val dueText: String,
   val dueNegative: Boolean,
-  /** Opening balance, sold and received of the day: drive the dial arc (web `invoicePaperHtml`). */
+  /** Opening balance, sold and received of the day: drive the dial arc. */
   val opening: Double = 0.0,
   val sold: Double = 0.0,
   val got: Double = 0.0,
 )
 
 /**
- * Builds the account statements and day invoices of the three web ledgers (customer, rep customer,
+ * Builds the account statements and day invoices of the three ledgers (customer, rep customer,
  * payment entity) from Android records, and sends the invoice picture.
  */
 object StatementData {
@@ -52,7 +52,7 @@ object StatementData {
   private fun saleOrder(): Comparator<SaleTransactionEntity> = TxOrder.sales
 
   /**
-   * Live running balance after each row, walked in statement order (web `_runBal`), instead of the
+   * Live running balance after each row, walked in statement order, instead of the
    * `balanceAfter` snapshot stored when the row was saved (which goes stale after edits / deletes).
    * Each row moves the balance by its ledger debit minus credit (allocations honored), so the previous
    * balance plus this row's amount always equals this row's balance.
@@ -99,7 +99,7 @@ object StatementData {
     else -> t.mode
   }
 
-  /** Web `buildSaleRow` type label (two-line labels use a line break). */
+  /** Sale row type label (two-line labels use a line break). */
   private fun typeLabel(t: SaleTransactionEntity): String {
     val key = saleType(t)
     return when {
@@ -115,7 +115,7 @@ object StatementData {
 
   private fun fmtAmt(v: Double) = SarimFormat.formatSouthAsian(v, 2, true)
 
-  /** Web `buildSaleRow` details column. */
+  /** Sale row details column. */
   private fun saleDetails(t: SaleTransactionEntity, hide: Boolean): String {
     val key = saleType(t)
     fun at(price: Double) = if (price > 0.0) " @${amt(price, hide)}" else ""
@@ -150,7 +150,7 @@ object StatementData {
     }
   }
 
-  /** Web balance cell: SETTLED / amount / "OVERPAID" over the amount. */
+  /** Balance cell: SETTLED / amount / "OVERPAID" over the amount. */
   private fun balDisplay(b: Double, hide: Boolean) = when {
     abs(b) < 0.01 -> "SETTLED"
     b > 0 -> amt(b, hide)

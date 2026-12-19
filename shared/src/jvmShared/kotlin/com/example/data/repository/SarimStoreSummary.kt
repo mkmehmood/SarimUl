@@ -7,10 +7,10 @@ import com.example.data.local.StockTransferEntity
 import java.util.Calendar
 
 /**
- * Port of the web production summaries:
+ * Production summaries:
  *  - `refreshUI` Day / Week / Month / Year / All stats for the selected store ([periodStats])
  *  - `updateAllStoresOverview` per-store cards + "Total combined" with the "Sold by customer" breakdown ([summarize])
- * Everything is relative to the date selected on the Production screen, like the web `sys-date`.
+ * Everything is relative to the date selected on the Production screen.
  */
 object SarimStoreSummary {
   enum class Period(val label: String) { DAY("Day"), WEEK("Week"), MONTH("Month"), YEAR("Year"), ALL("All time") }
@@ -21,7 +21,7 @@ object SarimStoreSummary {
     set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
   }.timeInMillis
 
-  /** Web `_inPeriod`: week = selected day and the 6 days before it; month / year = same calendar month / year. */
+  /** Week = selected day and the 6 days before it; month / year = same calendar month / year. */
   fun inPeriod(epoch: Long, period: Period, anchor: Long): Boolean {
     if (period == Period.ALL) return true
     val d = cal(epoch)
@@ -42,13 +42,13 @@ object SarimStoreSummary {
 
   /**
    * The day a sale takes its stock from: its Supply Date (Sales tab) when set, otherwise the entry date the Sales tab shows
-   * (web: `sale.supplyDate || sale.date`). Same rule as [SarimStockCheck.snapshot], so the Sales tab's
+   * (`sale.supplyDate || sale.date`). Same rule as [SarimStockCheck.snapshot], so the Sales tab's
    * inventory tile and this overview count a sale on the same day.
    */
   fun saleSupplyEpoch(s: SaleTransactionEntity): Long {
     val raw = s.supplyDate.trim()
     if (raw.length >= 10) com.example.util.SarimFormat.parseDateInput(raw.take(10))?.let { return it }
-    // Web: `sale.supplyDate || sale.date`. The entry date shown on the Sales tab is dateStr.
+    // `sale.supplyDate || sale.date`. The entry date shown on the Sales tab is dateStr.
     if (s.dateStr.length >= 10) com.example.util.SarimFormat.parseDateInput(s.dateStr.take(10))?.let { return it }
     return s.dateEpoch
   }
@@ -62,7 +62,7 @@ object SarimStoreSummary {
     val formulaCost: Double = 0.0,
   )
 
-  /** Store view header: stats of one store's real production (returns excluded) per period, like web `stats.*`. */
+  /** Store view header: stats of one store's real production (returns excluded) per period. */
   fun periodStats(entries: List<ProductionEntryEntity>, anchor: Long): Map<Period, Stats> =
     Period.entries.associateWith { p ->
       val rows = entries.filter { !it.isDeleted && !it.isReturn && inPeriod(it.dateEpoch, p, anchor) }
@@ -76,7 +76,7 @@ object SarimStoreSummary {
       )
     }
 
-  /** Web store view history: that store's records on the selected day (newest first). */
+  /** Store view history: that store's records on the selected day (newest first). */
   fun storeDayHistory(entries: List<ProductionEntryEntity>, storeKey: String, anchor: Long): List<ProductionEntryEntity> =
     entries.filter { !it.isDeleted && it.storeKey == storeKey && inPeriod(it.dateEpoch, Period.DAY, anchor) }
       .sortedByDescending { it.createdAt }
@@ -104,14 +104,14 @@ object SarimStoreSummary {
     val soldByCustomer: List<CustomerSold>,
     val opening: Double = 0.0,
     /**
-     * Returns that count toward the stock in. Equals [returns] except on the combined card, where web shows the
+     * Returns that count toward the stock in. Equals [returns] except on the combined card, where the card shows the
      * Calculator tab's returned kg as the Total returns figure but still works out remaining stock from the store sums.
      */
     val stockReturns: Double = returns,
   ) {
     val totalIn: Double get() = opening + production + stockReturns
     val remaining: Double get() = totalIn - sold
-    /** Web "% left" chip. */
+    /** "% left" chip. */
     val percentLeft: Int? get() = if (totalIn > 0.0) Math.max(0L, Math.round(remaining / totalIn * 100)).toInt() else null
     val marginPercent: Int? get() = if (value > 0.0) Math.round(profit / value * 100).toInt() else null
   }
@@ -131,7 +131,7 @@ object SarimStoreSummary {
     anchor: Long,
     settlements: List<CalculatorSettlementEntity> = emptyList(),
     /**
-     * The web overview (`updateAllStoresOverview`) counts only what was made, returned and sold inside the period, with
+     * The overview counts only what was made, returned and sold inside the period, with
      * nothing carried in from earlier days. Pass true to also carry earlier unsold stock into the period's opening.
      */
     carryOpening: Boolean = false,
@@ -174,7 +174,7 @@ object SarimStoreSummary {
         val prev = byCustomer[who]
         byCustomer[who] = CustomerSold(who, prev?.customerId?.ifBlank { it.customerId } ?: it.customerId, (prev?.kg ?: 0.0) + it.quantityKg)
       }
-      // Stock moved between stores counts as production in / out, as web does for transfer records.
+      // Stock moved between stores counts as production in / out.
       val transferNet = moves.filter { it.toStoreKey == key }.sumOf { it.quantityKg } -
         moves.filter { it.fromStoreKey == key }.sumOf { it.quantityKg }
       val returned = resolvedReturnsForStore(key, prod) { inPeriod(it, period, anchor) }
@@ -212,7 +212,7 @@ object SarimStoreSummary {
         merged[c.name] = CustomerSold(c.name, prev?.customerId?.ifBlank { c.customerId } ?: c.customerId, (prev?.kg ?: 0.0) + c.kg)
       }
     }
-    // Web: when the Calculator tab's returned kg for the period differs from the store sum, the Total returns tile shows
+    // When the Calculator tab's returned kg for the period differs from the store sum, the Total returns tile shows
     // the Calculator figure (the remaining stock above still uses the store sum).
     val calcTotalReturns = settlements.filter { !it.isDeleted && inPeriod(it.dateEpoch, period, anchor) }.sumOf { it.returnedKg }
     val storeReturnsSum = per.sumOf { it.returns }

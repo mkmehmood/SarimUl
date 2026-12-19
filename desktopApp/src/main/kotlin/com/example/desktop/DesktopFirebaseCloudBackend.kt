@@ -16,8 +16,8 @@ import com.example.data.remote.PendingSubmitItem
 import com.example.data.remote.RealtimeSyncCallbacks
 import com.example.data.remote.SarimPushNotifier
 import com.example.data.remote.SarimPushNotifierClient
-import com.example.data.remote.SarimWebPullMappers
-import com.example.data.remote.SarimWebSchema
+import com.example.data.remote.SarimFirestorePullMappers
+import com.example.data.remote.SarimFirestoreSchema
 import com.example.data.remote.SessionCheckResult
 import com.example.data.remote.SyncUser
 import kotlinx.coroutines.CancellationException
@@ -695,7 +695,7 @@ class DesktopFirebaseCloudBackend(
 
   private suspend fun readAccountsIndex(wsUid: String): MutableList<Map<String, Any?>> {
     return try {
-      val doc = getDocumentOrNull("users/$wsUid/${SarimWebSchema.COL_SETTINGS}/accounts") ?: return mutableListOf()
+      val doc = getDocumentOrNull("users/$wsUid/${SarimFirestoreSchema.COL_SETTINGS}/accounts") ?: return mutableListOf()
       val raw = doc["accounts"] as? List<*> ?: return mutableListOf()
       raw.mapNotNull { item ->
         @Suppress("UNCHECKED_CAST")
@@ -707,7 +707,7 @@ class DesktopFirebaseCloudBackend(
   }
 
   private suspend fun writeAccountsIndex(wsUid: String, entries: List<Map<String, Any?>>) {
-    val fullName = "${docRoot()}/users/${enc(wsUid)}/${SarimWebSchema.COL_SETTINGS}/accounts"
+    val fullName = "${docRoot()}/users/${enc(wsUid)}/${SarimFirestoreSchema.COL_SETTINGS}/accounts"
     val write = FirestoreValueCodec.buildCommitWrite(
       fullDocName = fullName,
       data = mapOf("accounts" to entries, "updatedAt" to System.currentTimeMillis()),
@@ -742,20 +742,20 @@ class DesktopFirebaseCloudBackend(
       indexed.forEach { a ->
         val u = a["uid"]?.toString()?.trim().orEmpty()
         if (u.isNotBlank()) {
-          byUid[u] = SarimWebPullMappers.mapToAppAccount(u, a).copy(approved = a["approved"] != false)
+          byUid[u] = SarimFirestorePullMappers.mapToAppAccount(u, a).copy(approved = a["approved"] != false)
         }
       }
       val live = hashSetOf<String>()
       if (ownerDoc != null) {
-        byUid[wsUid] = SarimWebPullMappers.mapToAppAccount(wsUid, ownerDoc)
+        byUid[wsUid] = SarimFirestorePullMappers.mapToAppAccount(wsUid, ownerDoc)
         live.add(wsUid)
       }
       if (meDoc != null) {
-        byUid[selfUid] = SarimWebPullMappers.mapToAppAccount(selfUid, meDoc)
+        byUid[selfUid] = SarimFirestorePullMappers.mapToAppAccount(selfUid, meDoc)
         live.add(selfUid)
       }
       ownedDocs.forEach { (id, d) ->
-        byUid[id] = SarimWebPullMappers.mapToAppAccount(id, d)
+        byUid[id] = SarimFirestorePullMappers.mapToAppAccount(id, d)
         live.add(id)
       }
 
@@ -768,7 +768,7 @@ class DesktopFirebaseCloudBackend(
         if (snap != null) {
           if (snap.first in 200..299) {
             val d = FirestoreValueCodec.decodeFields(JSONObject(snap.second).optJSONObject("fields"))
-            byUid[staleUid] = SarimWebPullMappers.mapToAppAccount(staleUid, d)
+            byUid[staleUid] = SarimFirestorePullMappers.mapToAppAccount(staleUid, d)
           } else if (snap.first == 404) {
             byUid.remove(staleUid)
           }
@@ -1208,8 +1208,8 @@ class DesktopFirebaseCloudBackend(
 
   override suspend fun purgeDeletionTombstones(): Result<Int> = try {
     val rootUid = resolveWorkspaceRootUid()
-    val (rawCount, docs) = listCollectionRawDocs(rootUid, SarimWebSchema.COL_DELETIONS)
-    val colPath = "${docRoot()}/users/${enc(rootUid)}/${enc(SarimWebSchema.COL_DELETIONS)}"
+    val (rawCount, docs) = listCollectionRawDocs(rootUid, SarimFirestoreSchema.COL_DELETIONS)
+    val colPath = "${docRoot()}/users/${enc(rootUid)}/${enc(SarimFirestoreSchema.COL_DELETIONS)}"
     val deletes = docs.map { (id, _) -> FirestoreValueCodec.buildCommitDelete("$colPath/${enc(id)}") }
     deletes.chunked(400).forEach { chunk -> commitWrites(chunk) }
     recordQuota(reads = rawCount.coerceAtLeast(1), writes = deletes.size)
@@ -1231,8 +1231,8 @@ class DesktopFirebaseCloudBackend(
       val rootUid = resolveWorkspaceRootUid()
       val now = System.currentTimeMillis()
       val writes = items.map { item ->
-        val pid = SarimWebSchema.pendingId(item.collection, item.docId)
-        val payload = SarimWebSchema.buildPendingDocMap(
+        val pid = SarimFirestoreSchema.pendingId(item.collection, item.docId)
+        val payload = SarimFirestoreSchema.buildPendingDocMap(
           collection = item.collection,
           docId = item.docId,
           action = item.action,
@@ -1245,7 +1245,7 @@ class DesktopFirebaseCloudBackend(
         ).toMutableMap()
         payload["submittedAt"] = FirestoreServerTimestamp
         FirestoreValueCodec.buildCommitWrite(
-          fullDocName = "${docRoot()}/users/${enc(rootUid)}/${enc(SarimWebSchema.COL_PENDING)}/${enc(pid)}",
+          fullDocName = "${docRoot()}/users/${enc(rootUid)}/${enc(SarimFirestoreSchema.COL_PENDING)}/${enc(pid)}",
           data = payload,
           merge = false,
         )
@@ -1253,7 +1253,7 @@ class DesktopFirebaseCloudBackend(
       writes.chunked(350).forEach { chunk -> commitWrites(chunk) }
       recordQuota(writes = writes.size)
       if (writes.isNotEmpty()) {
-        val firstPid = SarimWebSchema.pendingId(items.first().collection, items.first().docId)
+        val firstPid = SarimFirestoreSchema.pendingId(items.first().collection, items.first().docId)
         listenerScope.launch {
           runCatching { pushNotifier.notifyAdmins({ ensureValidIdToken(false) }, firstPid) }
         }
@@ -1284,7 +1284,7 @@ class DesktopFirebaseCloudBackend(
           val docId = req.docId.trim()
           if (col.isNotBlank() && docId.isNotBlank()) {
             val targetPath = "$baseDocPath/${enc(col)}/${enc(docId)}"
-            val delPath = "$baseDocPath/${enc(SarimWebSchema.COL_DELETIONS)}/${enc(docId)}"
+            val delPath = "$baseDocPath/${enc(SarimFirestoreSchema.COL_DELETIONS)}/${enc(docId)}"
             if (req.action == "delete") {
               writes += FirestoreValueCodec.buildCommitDelete(targetPath)
               writes += FirestoreValueCodec.buildCommitWrite(
@@ -1295,7 +1295,7 @@ class DesktopFirebaseCloudBackend(
                   "collection" to col,
                   "recordType" to col,
                   "deletedAt" to FirestoreServerTimestamp,
-                  "expiresAt" to FirestoreTimestampValue(System.currentTimeMillis() + SarimWebSchema.TOMBSTONE_EXPIRY_MS),
+                  "expiresAt" to FirestoreTimestampValue(System.currentTimeMillis() + SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS),
                   "deleted_by" to deciderName.ifBlank { "Admin" },
                   "deletion_version" to "2.0",
                 ),
@@ -1303,7 +1303,7 @@ class DesktopFirebaseCloudBackend(
               )
             } else {
               val rawMap = runCatching {
-                SarimWebSchema.jsonObjectToMap(JSONObject(req.payloadJson))
+                SarimFirestoreSchema.jsonObjectToMap(JSONObject(req.payloadJson))
               }.getOrDefault(emptyMap()).toMutableMap()
               rawMap["id"] = docId
               rawMap["approvedBy"] = deciderName.ifBlank { "Admin" }
@@ -1313,7 +1313,7 @@ class DesktopFirebaseCloudBackend(
             }
           }
           writes += FirestoreValueCodec.buildCommitWrite(
-            fullDocName = "$baseDocPath/${enc(SarimWebSchema.COL_PENDING)}/${enc(req.id)}",
+            fullDocName = "$baseDocPath/${enc(SarimFirestoreSchema.COL_PENDING)}/${enc(req.id)}",
             data = mapOf(
               "status" to "approved",
               "decidedBy" to decider,
@@ -1346,7 +1346,7 @@ class DesktopFirebaseCloudBackend(
       val decider = mapOf("uid" to deciderUid, "name" to deciderName)
       val writes = items.map { req ->
         FirestoreValueCodec.buildCommitWrite(
-          fullDocName = "$baseDocPath/${enc(SarimWebSchema.COL_PENDING)}/${enc(req.id)}",
+          fullDocName = "$baseDocPath/${enc(SarimFirestoreSchema.COL_PENDING)}/${enc(req.id)}",
           data = mapOf(
             "status" to "discarded",
             "decidedBy" to decider,
@@ -1368,7 +1368,7 @@ class DesktopFirebaseCloudBackend(
   override suspend fun deleteOwnPendingDoc(pendingId: String) {
     val rootUid = runCatching { resolveWorkspaceRootUid() }.getOrNull() ?: return
     runCatching {
-      val fullName = "${docRoot()}/users/${enc(rootUid)}/${enc(SarimWebSchema.COL_PENDING)}/${enc(pendingId)}"
+      val fullName = "${docRoot()}/users/${enc(rootUid)}/${enc(SarimFirestoreSchema.COL_PENDING)}/${enc(pendingId)}"
       commitWrites(listOf(FirestoreValueCodec.buildCommitDelete(fullName)))
     }
   }
@@ -1455,7 +1455,7 @@ class DesktopFirebaseCloudBackend(
         for (i in 0 until arr.length()) {
           val (id, data) = FirestoreValueCodec.decodeDocument(arr.getJSONObject(i))
           rawCount++
-          if (!SarimWebSchema.bool(data["_placeholder"])) {
+          if (!SarimFirestoreSchema.bool(data["_placeholder"])) {
             items += id to data
           }
         }
@@ -1480,7 +1480,7 @@ class DesktopFirebaseCloudBackend(
     val rootUid = resolveWorkspaceRootUid()
     val docs = runSingleFieldEqualityQuery(
       parentRelPath = "users/$rootUid",
-      collectionId = SarimWebSchema.COL_PENDING,
+      collectionId = SarimFirestoreSchema.COL_PENDING,
       fieldPath = "submittedBy.uid",
       equalValue = selfUid,
     )
@@ -1497,16 +1497,16 @@ class DesktopFirebaseCloudBackend(
     return try {
       val rootUid = resolveWorkspaceRootUid()
       val singletonCollections = setOf(
-        SarimWebSchema.COL_FORMULAS,
-        SarimWebSchema.COL_DAILY_LEDGER,
-        SarimWebSchema.COL_STORES,
+        SarimFirestoreSchema.COL_FORMULAS,
+        SarimFirestoreSchema.COL_DAILY_LEDGER,
+        SarimFirestoreSchema.COL_STORES,
       )
       val baseDocPath = "${docRoot()}/users/${enc(rootUid)}"
       var count = 0
       tombstones.chunked(200).forEach { chunk ->
         val writes = ArrayList<JSONObject>(chunk.size * 2)
         chunk.forEach { d ->
-          val expiresMs = if (d.expiresAt > 0L) d.expiresAt else (d.deletedAt + SarimWebSchema.TOMBSTONE_EXPIRY_MS)
+          val expiresMs = if (d.expiresAt > 0L) d.expiresAt else (d.deletedAt + SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS)
           val payload = linkedMapOf<String, Any?>(
             "id" to d.id,
             "recordId" to d.recordId,
@@ -1524,11 +1524,11 @@ class DesktopFirebaseCloudBackend(
           d.groupId?.let { payload["_groupId"] = it }
           if (!d.snapshotJson.isNullOrBlank()) {
             runCatching {
-              SarimWebSchema.jsonObjectToMap(JSONObject(d.snapshotJson)).filterValues { it != null }
+              SarimFirestoreSchema.jsonObjectToMap(JSONObject(d.snapshotJson)).filterValues { it != null }
             }.getOrNull()?.let { snapMap -> payload["snapshot"] = snapMap }
           }
           writes += FirestoreValueCodec.buildCommitWrite(
-            fullDocName = "$baseDocPath/${enc(SarimWebSchema.COL_DELETIONS)}/${enc(d.id)}",
+            fullDocName = "$baseDocPath/${enc(SarimFirestoreSchema.COL_DELETIONS)}/${enc(d.id)}",
             data = payload,
             merge = true,
           )
@@ -1564,13 +1564,13 @@ class DesktopFirebaseCloudBackend(
     if (op.collection.isBlank() || op.docId.isBlank()) return Result.success(Unit)
     val selfUser = synchronized(sessionLock) { authSession }
     if (isGated) {
-      if (!SarimWebSchema.isGatedCollection(op.collection)) {
+      if (!SarimFirestoreSchema.isGatedCollection(op.collection)) {
         return Result.success(Unit)
       }
       val dataMap = if (op.action == "delete" || op.payload.isNullOrBlank()) {
         null
       } else {
-        SarimWebSchema.jsonObjectToMap(JSONObject(op.payload))
+        SarimFirestoreSchema.jsonObjectToMap(JSONObject(op.payload))
       }
       return submitPendingBatch(
         items = listOf(
@@ -1594,7 +1594,7 @@ class DesktopFirebaseCloudBackend(
         "delete" -> FirestoreValueCodec.buildCommitDelete(fullName)
         else -> {
           val rawMap = if (!op.payload.isNullOrBlank()) {
-            SarimWebSchema.jsonObjectToMap(JSONObject(op.payload)).toMutableMap()
+            SarimFirestoreSchema.jsonObjectToMap(JSONObject(op.payload)).toMutableMap()
           } else {
             mutableMapOf()
           }
@@ -1620,7 +1620,7 @@ class DesktopFirebaseCloudBackend(
     }
     return try {
       val colCounts = linkedMapOf<String, Int>()
-      val cols = SarimWebSchema.RECORD_COLLECTIONS + listOf(SarimWebSchema.COL_DELETIONS, SarimWebSchema.COL_PHOTOS)
+      val cols = SarimFirestoreSchema.RECORD_COLLECTIONS + listOf(SarimFirestoreSchema.COL_DELETIONS, SarimFirestoreSchema.COL_PHOTOS)
       val totalReads = AtomicInteger(0)
       cols.forEach { colName ->
         val rawResult = runCatching { listCollectionRawDocs(wsUid, colName) }.getOrNull()
@@ -1707,7 +1707,7 @@ class DesktopFirebaseCloudBackend(
 
     fun handlePing(data: Map<String, Any?>) {
       val lw = data["lastWrite"] as? Map<*, *> ?: return
-      val pingTs = SarimWebSchema.parseEpoch(lw["ts"])
+      val pingTs = SarimFirestoreSchema.parseEpoch(lw["ts"])
       if (pingTs > lastSeenPingTs + 1000L) {
         lastSeenPingTs = pingTs
         if (lastEmitPingAt == 0L || kotlin.math.abs(pingTs - lastEmitPingAt) > 3000L) {
@@ -1731,7 +1731,7 @@ class DesktopFirebaseCloudBackend(
             if (status in 200..299) {
               val data = FirestoreValueCodec.decodeFields(JSONObject(body).optJSONObject("fields"))
               val fl = data["forceLogout"] as? Map<*, *>
-              val forceAt = fl?.get("at")?.let { SarimWebSchema.parseEpoch(it) } ?: 0L
+              val forceAt = fl?.get("at")?.let { SarimFirestoreSchema.parseEpoch(it) } ?: 0L
               val sessionStart = callbacks.getSessionStartMillis()
               if (forceAt > 0L && sessionStart > 0L && forceAt > sessionStart) {
                 callbacks.onForceSignOut("Your account access has been revoked. Signing out…")
@@ -1766,12 +1766,12 @@ class DesktopFirebaseCloudBackend(
               runCatching {
                 val ownDocs = runSingleFieldEqualityQuery(
                   parentRelPath = "users/$wsUid",
-                  collectionId = SarimWebSchema.COL_PENDING,
+                  collectionId = SarimFirestoreSchema.COL_PENDING,
                   fieldPath = "submittedBy.uid",
                   equalValue = selfUid,
                 )
                 ownDocs.forEach { (id, data) ->
-                  SarimWebPullMappers.mapToApproval(id, data)?.let { mapped ->
+                  SarimFirestorePullMappers.mapToApproval(id, data)?.let { mapped ->
                     if ((mapped.status == "APPROVED" || mapped.status == "DISCARDED") && seenResolvedPending.add("$id:${mapped.status}")) {
                       callbacks.onOwnPendingResolved(mapped)
                     }
@@ -1782,12 +1782,12 @@ class DesktopFirebaseCloudBackend(
               runCatching {
                 val pendingDocs = runSingleFieldEqualityQuery(
                   parentRelPath = "users/$wsUid",
-                  collectionId = SarimWebSchema.COL_PENDING,
+                  collectionId = SarimFirestoreSchema.COL_PENDING,
                   fieldPath = "status",
                   equalValue = "pending",
                 )
                 val list = pendingDocs.mapNotNull { (id, data) ->
-                  SarimWebPullMappers.mapToApproval(id, data)
+                  SarimFirestorePullMappers.mapToApproval(id, data)
                 }.sortedBy { it.createdAt }
                 val sig = list.joinToString(";") { "${it.id}:${it.updatedAt}:${it.status}" }
                 if (sig != lastAdminPendingSig) {
@@ -1801,15 +1801,15 @@ class DesktopFirebaseCloudBackend(
           // 4. Settings, Team, Stores, Formulas, Daily Ledger, Categories, YearCloseSignal every 3rd tick (~12s)
           if (tickCount % 3 == 0) {
             val singletonSpecs: List<Pair<String, (Map<String, Any>) -> Unit>> = listOf(
-              "${SarimWebSchema.COL_SETTINGS}/config" to callbacks::onSettingsConfigDoc,
-              "${SarimWebSchema.COL_SETTINGS}/team" to callbacks::onTeamDoc,
-              "${SarimWebSchema.COL_SETTINGS}/yearCloseSignal" to callbacks::onYearCloseSignal,
-              "${SarimWebSchema.COL_STORES}/list" to callbacks::onStoresDoc,
-              "${SarimWebSchema.COL_FORMULAS}/config" to callbacks::onFormulasDoc,
-              "${SarimWebSchema.COL_DAILY_LEDGER}/entries" to callbacks::onDailyLedgerDoc,
-              "${SarimWebSchema.COL_CATEGORIES}/list" to { d -> callbacks.onCategoryDoc(SarimWebSchema.COL_CATEGORIES, d) },
-              "${SarimWebSchema.COL_FIELD_EXP_CATS}/list" to { d -> callbacks.onCategoryDoc(SarimWebSchema.COL_FIELD_EXP_CATS, d) },
-              "${SarimWebSchema.COL_COMM_CATS}/list" to { d -> callbacks.onCategoryDoc(SarimWebSchema.COL_COMM_CATS, d) },
+              "${SarimFirestoreSchema.COL_SETTINGS}/config" to callbacks::onSettingsConfigDoc,
+              "${SarimFirestoreSchema.COL_SETTINGS}/team" to callbacks::onTeamDoc,
+              "${SarimFirestoreSchema.COL_SETTINGS}/yearCloseSignal" to callbacks::onYearCloseSignal,
+              "${SarimFirestoreSchema.COL_STORES}/list" to callbacks::onStoresDoc,
+              "${SarimFirestoreSchema.COL_FORMULAS}/config" to callbacks::onFormulasDoc,
+              "${SarimFirestoreSchema.COL_DAILY_LEDGER}/entries" to callbacks::onDailyLedgerDoc,
+              "${SarimFirestoreSchema.COL_CATEGORIES}/list" to { d -> callbacks.onCategoryDoc(SarimFirestoreSchema.COL_CATEGORIES, d) },
+              "${SarimFirestoreSchema.COL_FIELD_EXP_CATS}/list" to { d -> callbacks.onCategoryDoc(SarimFirestoreSchema.COL_FIELD_EXP_CATS, d) },
+              "${SarimFirestoreSchema.COL_COMM_CATS}/list" to { d -> callbacks.onCategoryDoc(SarimFirestoreSchema.COL_COMM_CATS, d) },
             )
             singletonSpecs.forEach { (relPath, deliver) ->
               if (!callbacks.isCurrentlyOnline() || authSession == null) return@forEach
@@ -1828,7 +1828,7 @@ class DesktopFirebaseCloudBackend(
           // 5. Deletions, Photos, and Record Collections diff check every 6th tick (~24s)
           if (tickCount % 6 == 0) {
             runCatching {
-              val (_, docs) = listCollectionRawDocs(wsUid, SarimWebSchema.COL_DELETIONS)
+              val (_, docs) = listCollectionRawDocs(wsUid, SarimFirestoreSchema.COL_DELETIONS)
               val cur = mapSignatures(docs)
               val prev = prevDeletionSigs
               val upserts = if (prev == null) docs else docs.filter { (id, _) -> prev[id] != cur[id] }
@@ -1839,7 +1839,7 @@ class DesktopFirebaseCloudBackend(
               }
             }
             runCatching {
-              val (_, docs) = listCollectionRawDocs(wsUid, SarimWebSchema.COL_PHOTOS)
+              val (_, docs) = listCollectionRawDocs(wsUid, SarimFirestoreSchema.COL_PHOTOS)
               val cur = mapSignatures(docs)
               val prev = prevPhotoSigs
               val upserts = if (prev == null) docs else docs.filter { (id, _) -> prev[id] != cur[id] }
@@ -1848,7 +1848,7 @@ class DesktopFirebaseCloudBackend(
                 callbacks.onPhotosSnapshot(upserts)
               }
             }
-            SarimWebSchema.RECORD_COLLECTIONS.forEach { col ->
+            SarimFirestoreSchema.RECORD_COLLECTIONS.forEach { col ->
               if (!callbacks.isCurrentlyOnline() || authSession == null) return@forEach
               runCatching {
                 val (_, docs) = listCollectionRawDocs(wsUid, col)

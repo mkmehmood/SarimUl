@@ -14,8 +14,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 /**
- * Vibration and sound for taps, toggles and dialogs: the web app's cues (modules/feedback.js) with the person's
- * Haptic and Sound strength settings applied. Sounds are drawn from the same notes as the web and played at
+ * Vibration and sound for taps, toggles and dialogs: haptic and sound cues with the person's
+ * Haptic and Sound strength settings applied. Sounds are played at
  * the phone's touch-sound volume; they never block the screen.
  */
 class FeedbackManager(private val context: Context) {
@@ -43,10 +43,10 @@ class FeedbackManager(private val context: Context) {
     pcmCache.clear()
   }
 
-  /** Web `tapFeedback()`: a light buzz only. */
+  /** A light buzz only. */
   fun performTapFeedback() = perform(FeedbackKind.TAP, FeedbackTone.PRIMARY)
 
-  /** Web `dialogFeedback(kind, tone)`: the vibration and sound of one cue. Safe to call from the UI thread. */
+  /** The vibration and sound of one cue. Safe to call from the UI thread. */
   fun perform(kind: FeedbackKind, tone: FeedbackTone = FeedbackTone.PRIMARY) {
     try {
       val now = System.currentTimeMillis()
@@ -114,7 +114,7 @@ class FeedbackManager(private val context: Context) {
     }
   }
 
-  /** The Settings "test" button for haptics: plays the web's "dialog opened, success" pulse at [intensity]. */
+  /** The Settings "test" button for haptics: plays the "dialog opened, success" pulse at [intensity]. */
   fun triggerHaptic(intensity: HapticIntensity = hapticIntensity): String {
     if (intensity == HapticIntensity.DISABLED) return "Haptic feedback is disabled."
     val v = vibrator
@@ -129,7 +129,7 @@ class FeedbackManager(private val context: Context) {
     }
   }
 
-  /** The Settings "test" button for sound: plays the web's "dialog opened, success" note at [intensity]. */
+  /** The Settings "test" button for sound: plays the "dialog opened, success" note at [intensity]. */
   fun triggerSound(intensity: SoundIntensity = soundIntensity): String {
     val profile = SarimFeedbackSpecs.profile(intensity) ?: return "Sound is muted."
     val notes = SarimFeedbackSpecs.sound(FeedbackKind.OPEN, FeedbackTone.SUCCESS) ?: return "Sound is muted."

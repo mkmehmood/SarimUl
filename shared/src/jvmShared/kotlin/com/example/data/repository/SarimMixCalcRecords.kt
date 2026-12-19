@@ -4,9 +4,9 @@ import com.example.data.local.JsonCodecs
 import com.example.data.local.SavedMixCalcEntity
 
 /**
- * Saved batching / correction calculations, kept in the same shape the web stores them in
+ * Saved batching / correction calculations, kept in the same shape the raw stores them in
  * `formulas[i].savedCalcs[]` so a calculation saved on either side opens and edits on the other.
- * The full web record lives in [SavedMixCalcEntity.detailsJson].
+ * The full raw record lives in [SavedMixCalcEntity.detailsJson].
  */
 object SarimMixCalcRecords {
   const val KIND_BATCH = "BATCHING"
@@ -32,15 +32,15 @@ object SarimMixCalcRecords {
 
   fun round6(v: Double): Double = Math.round((if (v.isFinite()) v else 0.0) * 1e6) / 1e6
 
-  /** Re-expresses a typed amount in another unit (g <-> kg), like web `convertValue`. */
+  /** Re-expresses a typed amount in another unit (g <-> kg), like raw `convertValue`. */
   fun convertText(raw: String, from: String, to: String): String {
     val n = raw.trim().toDoubleOrNull() ?: return raw
     if (!n.isFinite() || from == to) return raw
     return plain(if (to == "g") n * 1000.0 else n / 1000.0)
   }
 
-  /** Web-shaped record to push to Firestore. */
-  fun toWebRecord(e: SavedMixCalcEntity): Map<String, Any?> {
+  /** Cloud document to push to Firestore. */
+  fun toRemoteRecord(e: SavedMixCalcEntity): Map<String, Any?> {
     val isFix = e.kind == KIND_FIX
     val out = LinkedHashMap<String, Any?>(details(e))
     out["id"] = e.id
@@ -60,11 +60,11 @@ object SarimMixCalcRecords {
     return out
   }
 
-  /** Entity fields derived from a web record (`savedCalcs[i]`). */
-  fun inputValueOf(web: Map<String, Any?>): Double =
-    if (web["kind"]?.toString() == "fix") num(web["remaining"]) else num(web["totalWeight"])
+  /** Entity fields derived from a raw record (`savedCalcs[i]`). */
+  fun inputValueOf(raw: Map<String, Any?>): Double =
+    if (raw["kind"]?.toString() == "fix") num(raw["remaining"]) else num(raw["totalWeight"])
 
-  fun detailsJsonOf(web: Map<String, Any?>): String = JsonCodecs.encodeLedgerLink(web).ifBlank { "{}" }
+  fun detailsJsonOf(raw: Map<String, Any?>): String = JsonCodecs.encodeLedgerLink(raw).ifBlank { "{}" }
 
   fun summaryOf(isFix: Boolean, unit: String, total: Double, add: Double, units: Double, fmt: (Double) -> String): String =
     if (isFix) "Add ${fmt(add)} $unit to Total ${fmt(total)} $unit" else "${fmt(units)} units · ${fmt(total)} $unit"

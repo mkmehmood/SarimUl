@@ -12,8 +12,8 @@ import com.example.data.model.SarimUuid
 import com.example.data.model.UserRole
 import com.example.data.remote.DbQuotaStats
 import com.example.data.remote.InMemoryKvStorePersistence
-import com.example.data.remote.SarimWebPullMappers
-import com.example.data.remote.SarimWebSchema
+import com.example.data.remote.SarimFirestorePullMappers
+import com.example.data.remote.SarimFirestoreSchema
 import com.example.data.remote.UuidSyncRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -68,7 +68,7 @@ class SarimSyncAndAccountsUnitTest {
   }
 
   @Test
-  fun rolesHelper_workspaceOwnershipAdoptionAndLegacyRulesMatchWeb() {
+  fun rolesHelper_workspaceOwnershipAdoptionAndLegacyRules() {
     val ownerDoc = mapOf<String, Any?>("roles" to listOf("admin"))
     assertNull(RolesHelper.resolveOwnerUid(ownerDoc, "owner_1"))
     assertFalse(RolesHelper.isLegacyAccount(ownerDoc, "owner_1"))
@@ -162,13 +162,13 @@ class SarimSyncAndAccountsUnitTest {
   }
 
   @Test
-  fun sarimWebSchema_buildsValidPendingDocsAndMapsBackToApprovalAndAccount() {
-    assertEquals("rep__doc_1", SarimWebSchema.pendingId("rep", "doc/1"))
-    assertTrue(SarimWebSchema.isGatedCollection(SarimWebSchema.COL_SALES))
-    assertFalse(SarimWebSchema.isGatedCollection(SarimWebSchema.COL_STORES))
+  fun sarimFirestoreSchema_buildsValidPendingDocsAndMapsBackToApprovalAndAccount() {
+    assertEquals("rep__doc_1", SarimFirestoreSchema.pendingId("rep", "doc/1"))
+    assertTrue(SarimFirestoreSchema.isGatedCollection(SarimFirestoreSchema.COL_SALES))
+    assertFalse(SarimFirestoreSchema.isGatedCollection(SarimFirestoreSchema.COL_STORES))
 
-    val pendingMap = SarimWebSchema.buildPendingDocMap(
-      collection = SarimWebSchema.COL_SALES,
+    val pendingMap = SarimFirestoreSchema.buildPendingDocMap(
+      collection = SarimFirestoreSchema.COL_SALES,
       docId = "sale_99",
       action = "set",
       data = mapOf("customerName" to "Noor Azam", "totalValue" to 12500.0),
@@ -181,7 +181,7 @@ class SarimSyncAndAccountsUnitTest {
     assertEquals("sales__sale_99", pendingMap["id"])
     assertEquals("pending", pendingMap["status"])
 
-    val approval = SarimWebPullMappers.mapToApproval("sales__sale_99", pendingMap)
+    val approval = SarimFirestorePullMappers.mapToApproval("sales__sale_99", pendingMap)
     assertNotNull(approval)
     approval!!
     assertEquals("Staff User", approval.submittedBy)
@@ -194,7 +194,7 @@ class SarimSyncAndAccountsUnitTest {
     assertEquals("sale_99", approval.docId)
     assertEquals(12500.0, approval.amount, 0.01)
 
-    val account = SarimWebPullMappers.mapToAppAccount(
+    val account = SarimFirestorePullMappers.mapToAppAccount(
       uid = "u_staff",
       m = mapOf(
         "email" to "Staff@Example.com",
@@ -321,32 +321,32 @@ class SarimSyncAndAccountsUnitTest {
 
     val localId = SarimUuid.generateUUID(SarimUuid.PREFIX_PROD, tsMs = t0)
     assertTrue(registry.isLocalOrigin(localId))
-    assertTrue(registry.skipDownload(SarimWebSchema.COL_PRODUCTION, localId))
+    assertTrue(registry.skipDownload(SarimFirestoreSchema.COL_PRODUCTION, localId))
 
     // Dirty local-origin doc should NOT skip download or upload
-    registry.markLocalModified(SarimWebSchema.COL_PRODUCTION, localId, nowMs = t0)
-    assertFalse(registry.skipUpload(SarimWebSchema.COL_PRODUCTION, localId))
-    assertFalse(registry.skipDownload(SarimWebSchema.COL_PRODUCTION, localId))
+    registry.markLocalModified(SarimFirestoreSchema.COL_PRODUCTION, localId, nowMs = t0)
+    assertFalse(registry.skipUpload(SarimFirestoreSchema.COL_PRODUCTION, localId))
+    assertFalse(registry.skipDownload(SarimFirestoreSchema.COL_PRODUCTION, localId))
 
     // Marking uploaded clears dirty and causes skipUpload
-    registry.markUploaded(SarimWebSchema.COL_PRODUCTION, localId, nowMs = t0 + 10L)
-    assertFalse(registry.isDirtyId(SarimWebSchema.COL_PRODUCTION, localId))
-    assertTrue(registry.skipUpload(SarimWebSchema.COL_PRODUCTION, localId))
+    registry.markUploaded(SarimFirestoreSchema.COL_PRODUCTION, localId, nowMs = t0 + 10L)
+    assertFalse(registry.isDirtyId(SarimFirestoreSchema.COL_PRODUCTION, localId))
+    assertTrue(registry.skipUpload(SarimFirestoreSchema.COL_PRODUCTION, localId))
 
     // Downloaded remote ID skips future download when absent locally unless newDeviceRestore is enabled,
     // but allows updates to existing local records to proceed to conflict resolution.
     val remoteId = "sale-01900000-0000-4120-8000-deadbeefcafe"
-    assertTrue(registry.shouldApplyCloud(SarimWebSchema.COL_SALES, remoteId))
-    assertTrue(registry.shouldApplyCloudForRecord(SarimWebSchema.COL_SALES, remoteId, hasLocal = false))
-    registry.markDownloaded(SarimWebSchema.COL_SALES, remoteId, nowMs = t0 + 20L)
-    assertTrue(registry.skipDownload(SarimWebSchema.COL_SALES, remoteId))
-    assertFalse(registry.shouldApplyCloud(SarimWebSchema.COL_SALES, remoteId))
-    assertFalse(registry.shouldApplyCloudForRecord(SarimWebSchema.COL_SALES, remoteId, hasLocal = false))
-    assertTrue(registry.shouldApplyCloudForRecord(SarimWebSchema.COL_SALES, remoteId, hasLocal = true))
+    assertTrue(registry.shouldApplyCloud(SarimFirestoreSchema.COL_SALES, remoteId))
+    assertTrue(registry.shouldApplyCloudForRecord(SarimFirestoreSchema.COL_SALES, remoteId, hasLocal = false))
+    registry.markDownloaded(SarimFirestoreSchema.COL_SALES, remoteId, nowMs = t0 + 20L)
+    assertTrue(registry.skipDownload(SarimFirestoreSchema.COL_SALES, remoteId))
+    assertFalse(registry.shouldApplyCloud(SarimFirestoreSchema.COL_SALES, remoteId))
+    assertFalse(registry.shouldApplyCloudForRecord(SarimFirestoreSchema.COL_SALES, remoteId, hasLocal = false))
+    assertTrue(registry.shouldApplyCloudForRecord(SarimFirestoreSchema.COL_SALES, remoteId, hasLocal = true))
 
     registry.setNewDeviceRestore(true)
-    assertTrue(registry.shouldApplyCloud(SarimWebSchema.COL_SALES, remoteId))
-    assertTrue(registry.shouldApplyCloudForRecord(SarimWebSchema.COL_SALES, remoteId, hasLocal = false))
+    assertTrue(registry.shouldApplyCloud(SarimFirestoreSchema.COL_SALES, remoteId))
+    assertTrue(registry.shouldApplyCloudForRecord(SarimFirestoreSchema.COL_SALES, remoteId, hasLocal = false))
     registry.setNewDeviceRestore(false)
 
     // Quota tracking and 24h auto-reset
@@ -360,15 +360,15 @@ class SarimSyncAndAccountsUnitTest {
     assertEquals(0, qReset.writes)
 
     // Reloading fresh instance from same persistence retains uploaded/downloaded/deltastats
-    registry.updateSyncStats(SarimWebSchema.COL_SALES, reads = 4, writes = 2, nowMs = t0 + 200L)
+    registry.updateSyncStats(SarimFirestoreSchema.COL_SALES, reads = 4, writes = 2, nowMs = t0 + 200L)
     val reloaded = UuidSyncRegistry(kv)
     reloaded.loadAll()
-    assertTrue(reloaded.wasUploaded(SarimWebSchema.COL_PRODUCTION, localId))
-    assertTrue(reloaded.wasDownloaded(SarimWebSchema.COL_SALES, remoteId))
-    assertEquals(1, reloaded.getCollectionDeltaStats(SarimWebSchema.COL_SALES).syncCount)
+    assertTrue(reloaded.wasUploaded(SarimFirestoreSchema.COL_PRODUCTION, localId))
+    assertTrue(reloaded.wasDownloaded(SarimFirestoreSchema.COL_SALES, remoteId))
+    assertEquals(1, reloaded.getCollectionDeltaStats(SarimFirestoreSchema.COL_SALES).syncCount)
 
     reloaded.clearAll()
-    assertFalse(reloaded.wasUploaded(SarimWebSchema.COL_PRODUCTION, localId))
+    assertFalse(reloaded.wasUploaded(SarimFirestoreSchema.COL_PRODUCTION, localId))
     SarimUuid.clearDeviceState()
   }
 
@@ -404,17 +404,17 @@ class SarimSyncAndAccountsUnitTest {
   }
 
   @Test
-  fun sarimWebSchema_gatedCollectionsMatchFirestoreRulesAndSyncRegistryQuotaAnchors() = runBlocking {
+  fun sarimFirestoreSchema_gatedCollectionsMatchFirestoreRulesAndSyncRegistryQuotaAnchors() = runBlocking {
     val expectedGated = setOf(
       "production", "sales", "rep", "clients", "customers", "calculator",
       "inventory", "factory", "entities", "transactions", "expenses", "returns",
       "vendor_distributions",
     )
-    assertEquals(expectedGated, SarimWebSchema.GATED_COLLECTIONS)
-    assertFalse(SarimWebSchema.isGatedCollection(SarimWebSchema.COL_PHOTOS))
-    assertFalse(SarimWebSchema.isGatedCollection(SarimWebSchema.COL_SETTINGS))
-    assertFalse(SarimWebSchema.isGatedCollection(SarimWebSchema.COL_PENDING))
-    assertFalse(SarimWebSchema.isGatedCollection(SarimWebSchema.COL_DELETIONS))
+    assertEquals(expectedGated, SarimFirestoreSchema.GATED_COLLECTIONS)
+    assertFalse(SarimFirestoreSchema.isGatedCollection(SarimFirestoreSchema.COL_PHOTOS))
+    assertFalse(SarimFirestoreSchema.isGatedCollection(SarimFirestoreSchema.COL_SETTINGS))
+    assertFalse(SarimFirestoreSchema.isGatedCollection(SarimFirestoreSchema.COL_PENDING))
+    assertFalse(SarimFirestoreSchema.isGatedCollection(SarimFirestoreSchema.COL_DELETIONS))
 
     val kv = InMemoryKvStorePersistence()
     val reg = UuidSyncRegistry(kv)
@@ -430,7 +430,7 @@ class SarimSyncAndAccountsUnitTest {
   }
 
   @Test
-  fun transactionsUuidConsumedCreditsAndDailyLedgerPrefixMatchWeb() {
+  fun transactionsUuidConsumedCreditsAndDailyLedgerPrefixAreStable() {
     SarimUuid.clearDeviceState()
     val now = 1_760_100_000_000L
     val devId = SarimUuid.newDeviceId(now)
@@ -453,7 +453,7 @@ class SarimSyncAndAccountsUnitTest {
       assertNotNull("Expected extractable v3 meta: $id", SarimUuid.extractUUIDMeta(id))
     }
 
-    // Round-trip transactions document with web consumedCredits [{id, amount}] format
+    // Round-trip transactions document with consumedCredits [{id, amount}] format
     val remoteDoc = mapOf<String, Any?>(
       "id" to payId,
       "entityId" to entId,
@@ -475,7 +475,7 @@ class SarimSyncAndAccountsUnitTest {
       "updatedAt" to now + 50L,
       "timestamp" to now,
     )
-    val entity: PaymentTransactionEntity? = SarimWebSchema.mapToTransaction(payId, remoteDoc)
+    val entity: PaymentTransactionEntity? = SarimFirestoreSchema.mapToTransaction(payId, remoteDoc)
     assertNotNull(entity)
     entity!!
     val decodedCredits = JsonCodecs.decodeConsumedCredits(entity.consumedCreditsJson)
@@ -483,7 +483,7 @@ class SarimSyncAndAccountsUnitTest {
     assertEquals(JsonCodecs.ConsumedCreditItem("pay-credit-1", 1500.0), decodedCredits[0])
     assertEquals(JsonCodecs.ConsumedCreditItem("pay-credit-2", 500.0), decodedCredits[1])
 
-    val serialized = SarimWebSchema.transactionToMap(entity)
+    val serialized = SarimFirestoreSchema.transactionToMap(entity)
     @Suppress("UNCHECKED_CAST")
     val outCredits = serialized["consumedCredits"] as List<Map<String, Any?>>
     assertEquals(2, outCredits.size)

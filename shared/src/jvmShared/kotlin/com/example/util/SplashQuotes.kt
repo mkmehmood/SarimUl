@@ -8,7 +8,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Where the saved quotes live (web: localStorage `splashQuotePool` / `splashQuoteSeen`). */
+/** Where the saved quotes live. */
 interface SplashQuoteStore {
   fun get(key: String): String?
   fun set(key: String, value: String)
@@ -21,7 +21,7 @@ class InMemorySplashQuoteStore : SplashQuoteStore {
 }
 
 /**
- * The web splash's quote pool (index.html): each start shows the next saved quote, the pool is topped up
+ * The splash quote pool: each start shows the next saved quote, the pool is topped up
  * from the internet in the background when it runs low, and a quote is never saved twice. With no saved
  * quote (first start, or no connection yet) a built-in one is shown.
  */
@@ -61,7 +61,7 @@ object SplashQuotes {
     return chosen?.let { it.text to it.author } ?: fallback[random.nextInt(fallback.size)]
   }
 
-  /** Web `add`: keeps quotes of a sensible length that were never saved before; returns the new pool and seen list. */
+  /** Keeps quotes of a sensible length that were never saved before; returns the new pool and seen list. */
   fun accept(items: List<Quote>, pool: List<Quote>, seen: List<String>): Pair<List<Quote>, List<String>> {
     val newPool = pool.toMutableList()
     val newSeen = seen.toMutableList()
@@ -100,7 +100,7 @@ object SplashQuotes {
     } finally { c.disconnect() }
   }
 
-  /** Web `refillQuotes`: when fewer than 15 are saved, fetch more. Never throws; offline simply does nothing. */
+  /** When fewer than 15 are saved, fetch more. Never throws; offline simply does nothing. */
   suspend fun refillIfLow(
     store: SplashQuoteStore,
     random: Random = Random,

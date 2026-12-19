@@ -8,7 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 
-/** One upload that exhausted its retries (web `OfflineQueue.deadLetterQueue` entry). */
+/** One upload that exhausted its retries. */
 data class FailedOp(
   val id: String,
   val uid: String,
@@ -21,17 +21,17 @@ data class FailedOp(
   val failedAt: Long,
   val finalError: String,
 ) {
-  /** "set · customers · 1a2b3c4d…" like the web list label. */
+  /** "set · customers · 1a2b3c4d…" list label. */
   val label: String
     get() = listOf(action, collection, if (docId.isNotBlank()) docId.take(8) + "…" else "")
       .filter { it.isNotBlank() }.joinToString(" · ")
 }
 
 /**
- * Port of the web failed-uploads queue (`OfflineQueue` dead letters in `modules/utilities-core.js`):
+ * Failed-uploads queue (dead letters):
  * an upload that failed [MAX_RETRIES] times is parked here instead of retrying forever, with exponential
  * backoff between attempts, Retry / Dismiss / Dismiss all / Export JSON, and an automatic re-queue every
- * [AUTO_RETRY_MS]. Stored in `kv_store` like the web's `sqliteStore`, so no schema change is needed.
+ * [AUTO_RETRY_MS]. Stored in `kv_store`, so no schema change is needed.
  */
 class FailedOpsQueue(
   private val dao: SarimDao,
@@ -44,7 +44,7 @@ class FailedOpsQueue(
     const val AUTO_RETRY_MS = 30L * 60L * 1000L
     const val KEY = "offline_dead_letter_queue"
 
-    /** Wait before attempt number [attempts]+1: 2s, 4s, 8s … capped at 30s (web `processQueue`). */
+    /** Wait before attempt number [attempts]+1: 2s, 4s, 8s … capped at 30s. */
     fun backoffMs(attempts: Int): Long {
       if (attempts <= 0) return 0L
       val shift = (attempts - 1).coerceAtMost(20)
@@ -52,7 +52,7 @@ class FailedOpsQueue(
     }
 
     /**
-     * A connectivity failure is not the upload's fault: the web only retries while `navigator.onLine`,
+     * A connectivity failure is not the upload's fault: uploads are only retried while the device is online,
      * so these never count toward the retry limit.
      */
     fun isTransientNetworkError(t: Throwable?): Boolean {
@@ -173,7 +173,7 @@ class FailedOpsQueue(
     if (filtered.size != all.size) write(filtered)
   }
 
-  /** Web `_scheduleDlqAutoRetry`: anything parked for 30 minutes goes back into the outbox. */
+  /** Anything parked for 30 minutes goes back into the outbox. */
   suspend fun requeueDue(now: Long = System.currentTimeMillis()): Int {
     val all = read()
     val due = all.filter { now - it.failedAt >= AUTO_RETRY_MS }

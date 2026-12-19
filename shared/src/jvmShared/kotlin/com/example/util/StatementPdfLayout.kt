@@ -1,6 +1,6 @@
 package com.example.util
 
-/** Everything the web-style statement/report PDF needs (shared across Android & Desktop). */
+/** Everything the statement/report PDF needs (shared across Android & Desktop). */
 data class StatementPdfSpec(
   val fileBaseName: String,
   val title: String,
@@ -15,7 +15,7 @@ data class StatementPdfSpec(
   val sectionLabel: String? = null,
   val columns: List<PdfColumn>,
   val rows: List<List<String>>,
-  /** First row is the "Prior / Opening Balance" row: blue fill, and the head row takes the same blue (as on the web). */
+  /** First row is the "Prior / Opening Balance" row: blue fill, and the head row takes the same blue. */
   val openingRow: Boolean = false,
   val totals: StatementTotals? = null,
   val emptyText: String = "No transactions recorded for this period.",

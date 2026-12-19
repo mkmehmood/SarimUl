@@ -22,7 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Port of web `modules/prod-photos.js`: renders a statement-green metadata caption footer onto each
+ * Renders a statement-green metadata caption footer onto each
  * production photo (Date, Gross/Container/Net weight, and Value unless redacted; never store, cost or profit),
  * saves JPEG files into cache, copies summary text to the clipboard, and shares multi-file intents.
  */
@@ -33,7 +33,7 @@ object ProductionPhotoSharer {
   fun buildCaptionRows(entry: ProductionEntryEntity, privacyHidden: Boolean): List<SarimProductionCaptions.CaptionRow> =
     SarimProductionCaptions.buildCaptionRows(entry, privacyHidden)
 
-  /** Details shared with the photos (web `shareProdPhotos` text): one block per store per day, no store name. */
+  /** Details shared with the photos: one block per store per day, no store name. */
   fun formatSummaryText(entries: List<ProductionEntryEntity>, privacyHidden: Boolean): String =
     SarimProductionCaptions.buildSummaryText(entries, privacyHidden)
 
@@ -52,7 +52,7 @@ object ProductionPhotoSharer {
       for (entry in group.entries) {
         val uris = JsonCodecs.decodeStrings(entry.photoUrisJson)
         for ((idx, uriStr) in uris.withIndex()) {
-          // Direct data / URI first; then the photo store (web-synced entries hold photo keys, and
+          // Direct data / URI first; then the photo store (cloud-synced entries hold photo keys, and
           // Android mirrors every attached photo under "prod:<id>:<index>").
           var src = decodeSourceBitmap(context, uriStr)
           if (src == null && resolve != null) {

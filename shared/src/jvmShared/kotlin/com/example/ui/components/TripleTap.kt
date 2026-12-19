@@ -10,7 +10,7 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.runtime.remember
 
 /**
- * Web `handleTripleTap`: three taps within 600 ms on a calculator field jump to another tab.
+ * Triple tap: three taps within 600 ms on a calculator field jump to another tab.
  * Observes on the initial pass without consuming, so the field still behaves normally.
  */
 fun Modifier.tripleTapTo(onTriple: () -> Unit): Modifier = composed {

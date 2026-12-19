@@ -11,8 +11,7 @@ import androidx.core.content.FileProvider
 import java.io.File
 
 /**
- * Port of the web app's `native.js` + `DirectSharePlugin`: send files or text straight to a
- * WhatsApp chat (WhatsApp / WhatsApp Business), open a chat, or open the SMS composer, falling
+ * Send files or text straight to a WhatsApp chat (WhatsApp / WhatsApp Business), open a chat, or open the SMS composer, falling
  * back to the system share sheet when the target app is missing.
  */
 object DirectShare {
@@ -43,13 +42,13 @@ object DirectShare {
       direct.setPackage(pkg)
       if (runCatching { context.startActivity(direct) }.isSuccess) return true
     }
-    val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    return runCatching { context.startActivity(web) }.isSuccess
+    val whatsAppIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    return runCatching { context.startActivity(whatsAppIntent) }.isSuccess
   }
 
   /**
-   * Share image / PDF files to WhatsApp, straight into [phone]'s chat when given
-   * (web `shareToWhatsApp`). Falls back to the system chooser if WhatsApp is not installed.
+   * Share image / PDF files to WhatsApp, straight into [phone]'s chat when given.
+   * Falls back to the system chooser if WhatsApp is not installed.
    */
   fun shareFiles(
     context: Context,
@@ -100,7 +99,7 @@ object DirectShare {
     }
   }
 
-  /** Open the default messages app with [text] prefilled (web `sendText`). */
+  /** Open the default messages app with [text] prefilled. */
   fun sendSms(context: Context, text: String, phone: String? = null): ShareOutcome {
     return try {
       AppLockGuard.suppressFor()

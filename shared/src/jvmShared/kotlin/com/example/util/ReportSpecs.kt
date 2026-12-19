@@ -2,7 +2,7 @@ package com.example.util
 
 /** Report specs for the unified entity / expense exports and expense category history (no Android types). */
 object ReportSpecs {
-  /** Web `exportUnifiedData` file-name period key: today / week / month / all. */
+  /** File-name period key: today / week / month / all. */
   fun unifiedPeriodKey(periodLabel: String): String = when (periodLabel) {
     "Today" -> "today"
     "This Week" -> "week"

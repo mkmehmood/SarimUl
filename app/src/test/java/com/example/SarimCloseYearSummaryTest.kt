@@ -7,11 +7,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Web `generateCloseYearSummary` parity: the preview shown before a financial year is closed. */
+/** Close-year summary: the preview shown before a financial year is closed. */
 class SarimCloseYearSummaryTest {
   private fun module(s: com.example.data.backup.CloseYearSummary, id: String) = s.modules.first { it.id == id }
 
-  @Test fun listsTheEightWebModulesInOrder() {
+  @Test fun listsTheEightModulesInOrder() {
     val s = YearCloseMerge.summarize(emptyMap(), emptyList())
     assertEquals(listOf("prod", "sales", "calc", "pay", "factory", "repsales", "exp", "ret"), s.modules.map { it.id })
     assertEquals(YearCloseMerge.COLLECTIONS, s.modules.map { it.collection })
@@ -29,7 +29,7 @@ class SarimCloseYearSummaryTest {
     val m = module(YearCloseMerge.summarize(mapOf("sales" to sales), emptyList()), "sales")
     assertEquals(3, m.recordCount)
     assertEquals("2/1", m.details.first { it.first == "Settled/Credit" }.second)
-    assertEquals("3 balances", m.mergeNote) // customers: Ali, Bob, Cat (merged rows still name a customer, as on the web)
+    assertEquals("3 balances", m.mergeNote) // customers: Ali, Bob, Cat (merged rows still name a customer)
     assertTrue(m.hasData)
   }
 

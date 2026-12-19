@@ -47,8 +47,7 @@ data class FactoryPerformanceSummary(
 )
 
 /**
- * Pure Kotlin port of the web app's `#tab-factory` calculations (`modules/utilities-sales.js`,
- * `modules/factory-core.js`, `modules/factory.js`, and `modules/link-graph.js`).
+ * Pure Kotlin factory-tab calculations: production, returns, stock value and cost summaries.
  */
 object SarimFactorySummary {
 
@@ -328,7 +327,7 @@ object SarimFactorySummary {
       }
   }
 
-  /** Case-insensitive natural numeric comparison matching web `localeCompare(..., { sensitivity: 'base', numeric: true })`. */
+  /** Case-insensitive natural numeric comparison (base sensitivity, numeric collation). */
   fun naturalNameCompare(a: String, b: String): Int {
     val la = a.lowercase()
     val lb = b.lowercase()

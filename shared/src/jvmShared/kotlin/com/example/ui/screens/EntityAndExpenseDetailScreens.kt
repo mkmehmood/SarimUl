@@ -39,7 +39,7 @@ import com.example.viewmodel.SarimMetricsEngine
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
 
-/** One row of the web entity ledger (`renderEntityOverlayContent` entries). */
+/** One row of the entity ledger. */
 private data class EntityLedgerRow(
   val tx: PaymentTransactionEntity,
   val label: String,
@@ -87,7 +87,7 @@ fun EntityDetailsScreen(
     }
   }
 
-  // Transfers between entities are stored as a pair of payment documents (web "Transfers" filter).
+  // Transfers between entities are stored as a pair of payment documents ("Transfers" filter).
   val transferByDocId = remember(state.paymentTransfers) {
     buildMap {
       state.paymentTransfers.filter { !it.isDeleted }.forEach { t ->
@@ -106,7 +106,7 @@ fun EntityDetailsScreen(
     )
   }
 
-  // Web: running "balance after" per entry, walked oldest → newest and anchored on the live balance.
+  // Running "balance after" per entry, walked oldest → newest and anchored on the live balance.
   val ledgerRows = remember(txs, transferByDocId, entity.currentBalance) {
     val balAfter = StatementData.entityLiveBalances(entity, txs)
     txs.map { t ->
@@ -246,7 +246,7 @@ fun EntityDetailsScreen(
     )
 
     if (txs.isEmpty()) {
-      // Web empty ledger: "No payments yet" + "Record first payment".
+      // Empty ledger: "No payments yet" + "Record first payment".
       SarimCard {
         Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
           SarimEmptyState(
@@ -291,7 +291,6 @@ fun EntityDetailsScreen(
                 tx.isPayable -> palette.purple
                 else -> null
               },
-              // Web entity overlay `balanceAfterHtml(_balText(_bal), _bal > 0.005 ? 'debt' : 'clear')`.
               balanceAfterText = balanceText(r.balanceAfter),
               balanceAfterTone = balanceAfterTone(r.balanceAfter),
               detailMetrics = buildList {
@@ -317,7 +316,7 @@ fun EntityDetailsScreen(
           focusRecordKey = focusEntityTxId,
           onFocusConsumed = { viewModel.consumePendingRecordFocus() },
           actions = HistoryRecordActions<PaymentTransactionEntity>(
-            // Web entity overlay "Edit": payments open in the Payments tab form, transfers in Payment Transfer.
+            // "Edit": payments open in the Payments tab form, transfers in Payment Transfer.
             onEdit = { tx ->
               val transfer = transferByDocId[tx.id]
               if (transfer != null) {
@@ -515,7 +514,7 @@ fun ExpenseDetailsScreen(
     }.sortedByDescending { it.dateEpoch }
   }
   val total = remember(txs) { txs.sumOf { it.amount } }
-  // Web `#expenseOverlayStats`: filtered total, record count badge and all-time total badge.
+  // Filtered total, record count badge and all-time total badge.
   val allTimeTotal = remember(allNameExpenses) { allNameExpenses.sumOf { it.amount } }
 
 

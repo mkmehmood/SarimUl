@@ -56,10 +56,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalSarimPalette
 
-/** The four kinds of in-app toast, same as the web app's showToast(message, type). */
+/** The four kinds of in-app toast. */
 enum class SarimToastType { Success, Warning, Error, Info }
 
-/** Decisions kept apart from the UI so they can be tested. Mirrors the web app (customers.js showToast). */
+/** Decisions kept apart from the UI so they can be tested. */
 object SarimToastLogic {
   private val errorWords = listOf("failed", "error", "invalid", "wrong", "denied", "unable", "could not", "couldn't")
   private val warningWords = listOf(
@@ -80,10 +80,10 @@ object SarimToastLogic {
     }
   }
 
-  /** Web: messages over 48 characters wrap (text capped at 260) instead of being cut to one line. */
+  /** Messages over 48 characters wrap (text capped at 260) instead of being cut to one line. */
   fun isLong(message: String): Boolean = message.length > 48
 
-  /** Web shows toasts for 3 s. Errors stay a little longer and long text gets time to be read, up to 7 s. */
+  /** Toasts show for 3 s. Errors stay a little longer and long text gets time to be read, up to 7 s. */
   fun durationMs(message: String, type: SarimToastType): Long {
     val base = if (type == SarimToastType.Error) 4_500L else 3_000L
     val extra = (message.length - 48).coerceAtLeast(0) * 40L
@@ -91,14 +91,14 @@ object SarimToastLogic {
   }
 }
 
-/** One frame of the web toast keyframes: opacity, vertical offset (dp) and scale. */
+/** One frame of the toast keyframes: opacity, vertical offset (dp) and scale. */
 data class SarimToastFrame(val alpha: Float, val translateDp: Float, val scale: Float)
 
-/** Web `toastSlideDown` (0.38 s) / `toastSlideUp` (0.24 s) keyframes, as pure functions so they can be tested. */
+/** Toast slide-down (0.38 s) / slide-up (0.24 s) keyframes, as pure functions so they can be tested. */
 object SarimToastMotion {
   const val ENTER_MS = 380
   const val EXIT_MS = 240
-  /** The web removes the toast 350 ms after dismissing it; the next queued toast starts after that. */
+  /** The toast is removed 350 ms after dismissing it; the next queued toast starts after that. */
   const val REMOVE_MS = 350L
   val enterEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
   val exitEasing = CubicBezierEasing(0.4f, 0f, 1f, 1f)
@@ -131,7 +131,7 @@ private class SarimToastRun(val message: String, val type: SarimToastType, val d
 }
 
 /**
- * Top-centre toast, same behaviour as the web app (customers.js `_playNextToast`):
+ * Top-centre toast:
  * - one toast at a time; messages that arrive meanwhile wait their turn in order (a queue),
  * - slides down with a small overshoot, then fades up and out,
  * - a thin line under the text shrinks across the display time,
@@ -249,7 +249,7 @@ private fun SarimToast(run: SarimToastRun) {
           modifier = Modifier.weight(1f, fill = false).let { if (long) it.widthIn(max = 260.dp) else it },
         )
       }
-      // Web `.toast-progress-bar`: 2 px line along the bottom, accent colour at 50 %, shrinking left to right.
+      // Progress bar: 2 px line along the bottom, accent colour at 50 %, shrinking left to right.
       Box(
         modifier = Modifier
           .align(Alignment.BottomStart)

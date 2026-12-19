@@ -6,7 +6,7 @@ import com.example.data.local.SaleTransactionEntity
 import com.example.data.local.StockTransferEntity
 import com.example.util.SarimFormat
 
-/** How the stock tile / validation should read: matches web `inventoryNoteState`. */
+/** How the stock tile / validation should read. */
 enum class StockTone { OK, LOW, SHORT }
 
 data class DayStockSnapshot(
@@ -21,9 +21,7 @@ data class DayStockSnapshot(
 }
 
 /**
- * Per-store, per-day stock check for sales. Ported from the web app
- * (modules/utilities-sales.js `saveCustomerSale` + `computeStoreStockSnapshot`,
- *  modules/inventory-note.js): a sale can only use what the chosen store produced
+ * Per-store, per-day stock check for sales. A sale can only use what the chosen store produced
  * or received back on that same day, minus what that store already sold that day.
  */
 object SarimStockCheck {
@@ -72,7 +70,7 @@ object SarimStockCheck {
     }
   }
 
-  /** Tile note, same wording as web `inventoryTileModel`. */
+  /** Tile note. */
   fun note(availableKg: Double, requestedKg: Double): String {
     val have = availableKg
     val left = (have - requestedKg).coerceAtLeast(0.0)
@@ -83,7 +81,7 @@ object SarimStockCheck {
     }
   }
 
-  /** 0..1 share of the day's stock this sale would use (web `used` rail). */
+  /** 0..1 share of the day's stock this sale would use. */
   fun usedFraction(availableKg: Double, requestedKg: Double): Float {
     if (requestedKg <= 0.0) return 0f
     return if (availableKg > 0.0) (requestedKg / availableKg).coerceIn(0.0, 1.0).toFloat() else 1f

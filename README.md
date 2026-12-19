@@ -16,7 +16,7 @@ Naswar dealer ledger app: customers, sales, production, payments, factory/store 
 - Material 3 Expressive theme and typography (fonts supplied per platform through `SarimFonts`, system fallback on desktop).
 - Shell & Navigation: `AppShell` (adaptive `ModalNavigationDrawer` + wide-screen `NavigationRail`), `AuthScreen`, `SplashScreen` (with solar/lunar dial & lock overlay), `NavigationDrawer`, `SarimSharedShell`, `SarimRoute`, and pure Compose Multiplatform `SarimNavController` / `SarimNavHost`.
 - Components: `GlassAlertDialog`, `AccordionHistory`, `RecordBadges`, `EditHistoryCard`, `DatePickerOverlay`, `SarimComponents`, `SarimCharts`, `SarimRecordTable`, `SkeletonLoaders`, `FailedOpsDialog`, `PasswordResetDialog`, `InvoiceShareHost`, `StatementShareFlow`, `FullScreenPhotoViewer`, `PhotoAttachmentBar` and others.
-- Data layer & Pure Logic: `SarimRepository`, `SarimSyncAndBackupRepository`, `SarimBackupService`, web-schema mappers, sync planning, recycle-restore engine, `SarimNotificationTargets`, `SarimActionClassifier`, and `SarimProductionCaptions`.
+- Data layer & Pure Logic: `SarimRepository`, `SarimSyncAndBackupRepository`, `SarimBackupService`, Firestore-schema mappers, sync planning, recycle-restore engine, `SarimNotificationTargets`, `SarimActionClassifier`, and `SarimProductionCaptions`.
 - `SarimViewModel`, built from `SarimDependencies(dao, prefs: AppPrefs, cloud: CloudBackend, platform: SarimPlatform)`.
 - All tabs (`Overview`, `Sales`, `Production`, `Payments`, `Factory`, `Calculator`, `RepSales`) and all screen groups under `ui/screens`.
 - Working Desktop app sharing the same ViewModel, schema, `AuthScreen`, `AppShell`, and navigation host, with its own dedicated CI job.
@@ -131,9 +131,8 @@ The desktop packaging jobs bundle `app/google-services.json` (restored from the 
 - **Android-only code** (Firebase, camera, location, PDF/share intents, notifications, workers, `AndroidManifest`) stays in `app` or `shared/src/androidMain`. Desktop-only code goes in `desktopApp` or `shared/src/desktopMain`.
 - **Reach platform features through an interface** (see the seam table) and install the implementation from the host, rather than importing Android classes into shared code.
 - **Do not add Android imports** (`android.*`, `androidx.activity/core/navigation`, `coil`, `com.example.R`) to `shared/commonMain` or `shared/jvmShared`. Shared helpers that `app` calls must be `public`, not `internal`.
-- **Match the web app** (https://github.com/mkmehmood/sarim) for rules, wording and sync shapes. Firestore documents must stay compatible with it.
+- **Keep Firestore documents and backup files compatible** with what is already stored: do not rename fields, collections or change sync shapes without a migration.
 - **Verify before pushing.** Run both `gradle :app:testDebugUnitTest` and `gradle :shared:desktopTest :desktopApp:compileKotlin :desktopApp:jar` before pushing changes.
-- Keep the `sarimul` repository aligned with this one (same `main`).
 
 
 ## Private repository, signing and weak-network updates

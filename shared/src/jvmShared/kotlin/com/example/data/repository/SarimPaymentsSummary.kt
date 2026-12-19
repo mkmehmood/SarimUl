@@ -41,8 +41,7 @@ data class EconomicHealthSummary(
 )
 
 /**
- * Pure Kotlin port of the web app's `#tab-payments` Economic Health Dashboard & Cash In Hand Tracker
- * calculations (`modules/utilities-sales.js::calculateNetCash` and `calculateCashTracker`).
+ * Economic Health Dashboard & Cash In Hand Tracker calculations (net cash and cash tracker).
  */
 object SarimPaymentsSummary {
 

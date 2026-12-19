@@ -77,10 +77,10 @@ fun CustomerDetailsScreen(
         (it.customerId == customer.id || it.customerName.equals(customer.name, ignoreCase = true))
     }.sortedWith(com.example.util.TxOrder.sales.reversed())
   }
-  // Web `pinOpeningDays`: old debt / year-end rows always group on the customer's earliest day.
+  // Old debt / year-end rows always group on the customer's earliest day.
   val earliestDay = remember(custSales) { custSales.minOfOrNull { it.dateEpoch } ?: 0L }
 
-  // Web customers.js `_runBal`: live running balance after each row (oldest -> newest).
+  // Live running balance after each row (oldest -> newest).
   val runBal = remember(custSales, customer.name, state.settlements) {
     SarimLinkEngine.runningBalances(custSales.map { it.copy(customerName = customer.name) }, state.settlements)
   }
@@ -109,7 +109,7 @@ fun CustomerDetailsScreen(
         "Credit" -> tx.mode == "SALE" && tx.paymentType == "CREDIT"
         "Cash" -> tx.mode == "SALE" && tx.paymentType == "CASH"
         "Payments" -> tx.mode == "COLLECTION" || tx.mode == "MONEY_OUT"
-        // Web customers.js `unpaid`: an open credit sale that is not a merged opening row.
+        // An open credit sale that is not a merged opening row.
         "Unpaid" -> tx.mode == "SALE" && tx.paymentType == "CREDIT" && !tx.creditReceived && !tx.isMerged
         else -> true
       }
@@ -229,7 +229,7 @@ fun CustomerDetailsScreen(
       }
     }
 
-    // Filter toggle (web .cm-filters)
+    // Filter toggle
     SarimToggleGroup(
       options = listOf("All", "Credit", "Cash", "Payments", "Unpaid"),
       selected = filterChip,

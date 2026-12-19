@@ -10,13 +10,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.ui.theme.LocalSarimPalette
 import androidx.compose.ui.unit.dp
 
-/** The flags / tags the web app shows as `.badge` chips on history rows (edited, MERGED, created-by, ...). */
+/** The flags / tags shown as badge chips on history rows (edited, MERGED, created-by, ...). */
 enum class RecordBadgeKind { EDITED, MERGED, CREATOR, MANAGER, REP, TRANSFER, OLD_DEBT, SETTLED }
 
 data class RecordBadge(val text: String, val kind: RecordBadgeKind, val icon: ImageVector? = null)
 
 /**
- * Builds the badge list in the same order as the web history rows:
+ * Builds the badge list in the same order as the history rows:
  * OLD DEBT, MERGED, managed-by, created-by, sales rep (+ stock transfer), edited.
  */
 fun recordBadges(
@@ -37,7 +37,7 @@ fun recordBadges(
   createdBy?.trim()?.takeIf { it.isNotBlank() }?.let {
     add(RecordBadge(it, RecordBadgeKind.CREATOR, SolarIcons.PersonOutline))
   }
-  // Web: first word of the rep name; "Direct" / admin sales carry no rep badge.
+  // First word of the rep name; "Direct" / admin sales carry no rep badge.
   salesRep?.trim()?.takeIf { it.isNotBlank() && !it.equals("Direct", true) && !it.equals("NONE", true) && !it.equals("ADMIN", true) }
     ?.let { add(RecordBadge(it.substringBefore(' '), RecordBadgeKind.REP, SolarIcons.LocalShipping)) }
   transferFrom?.trim()?.takeIf { it.isNotBlank() }?.let {

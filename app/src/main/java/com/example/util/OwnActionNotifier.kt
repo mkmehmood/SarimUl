@@ -13,7 +13,7 @@ import com.example.R
 import com.example.data.remote.SarimPush
 
 /**
- * Port of the web `notify.js`: expressive system notifications for the user's own actions
+ * Expressive system notifications for the user's own actions
  * (saved / updated / repaired / deleted / failed).
  * Messages are de-duplicated, batched into InboxStyle when multiple actions occur together,
  * rate limited (burst of 4 per 30s), muted during initial startup, and deep-linked to the
@@ -72,7 +72,7 @@ class OwnActionNotifier(context: Context) {
     if (SarimPush.canPostNotifications(app)) batcher.notifyEvent(event)
   }
 
-  /** Web action toast as one device notification; false = show it in-app instead (see SarimPlatform). */
+  /** Action toast as one device notification; false = show it in-app instead (see SarimPlatform). */
   fun tryNotifyStatus(message: String, target: com.example.data.remote.NotificationTarget? = null): Boolean =
     SarimPush.canPostNotifications(app) && batcher.tryNotifyStatus(message, target)
 

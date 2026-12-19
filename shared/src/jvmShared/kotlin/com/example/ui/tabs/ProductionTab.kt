@@ -113,7 +113,7 @@ fun ProductionTab(
   val contNum = SarimFormat.parseSafeDouble(containerWeight) ?: 0.0
   val netKg = (grossNum - contNum).coerceAtLeast(0.0)
   val unitsNum = SarimFormat.parseSafeDouble(formulaUnits) ?: 0.0
-  // Web parity: editing an entry of the same formula keeps its original (frozen) unit cost and gets its own units back as credit.
+  // Editing an entry of the same formula keeps its original (frozen) unit cost and gets its own units back as credit.
   val editingOriginal = editingEntryId?.let { id -> state.productionEntries.firstOrNull { it.id == id } }
   val sameFormulaEdit = editingOriginal != null && editingOriginal.formulaId == linkedFormula?.id
   // Standard costing: units carry what they actually cost to make (moving average of the pool), not today's material price.
@@ -211,7 +211,7 @@ fun ProductionTab(
             icon = SolarIcons.PrecisionManufacturing,
             accent = palette.green,
             subtitle = if (selectedStore != null && linkedFormula == null) "Assign a formula in Store Manager first." else null,
-            // The units-available warning now shares the title line (web colours: good >= 10, warning < 10, danger <= 0).
+            // The units-available warning now shares the title line (colours: good >= 10, warning < 10, danger <= 0).
             trailing = {
               if (selectedStore != null && linkedFormula == null) {
                 SarimChip("No formula linked", palette.red)
@@ -324,7 +324,7 @@ fun ProductionTab(
           }
           Text("Units of factory mixture consumed", color = palette.textMuted, fontSize = 11.sp)
 
-          // Formula cost panel (web: prod-formula-cost-block)
+          // Formula cost panel
           val scheme = MaterialTheme.colorScheme
           Row(
             modifier = Modifier
@@ -359,7 +359,7 @@ fun ProductionTab(
             }
           }
 
-          // Result box (web: prod-profit-block)
+          // Result box
           Row(
             modifier = Modifier
               .fillMaxWidth()
@@ -594,7 +594,7 @@ fun ProductionTab(
         }
       }
       SarimSectionHeader("Production History", icon = SolarIcons.History, accent = palette.purple)
-      // Web share bar: appears once entries are marked; Clear / Share.
+      // Share bar: appears once entries are marked; Clear / Share.
       if (selectedPhotoIds.isNotEmpty()) {
         Spacer(Modifier.height(6.dp))
         Row(
@@ -965,7 +965,7 @@ fun ProductionTab(
 }
 
 
-/** Web `sxBreakdown`: collapsible "Sold by customer" list; rows open the customer. */
+/** Collapsible "Sold by customer" list; rows open the customer. */
 @Composable
 private fun SoldByCustomerBreakdown(
   entries: List<SarimStoreSummary.CustomerSold>,
@@ -1124,7 +1124,7 @@ private data class ProdDayGroup(val id: String, val entries: List<ProductionEntr
 }
 
 /**
- * Port of web `prodPhotoStripHtml`: a "Photo ×N" badge (opens the viewer) and a mark box — tap to mark the
+ * A "Photo ×N" badge (opens the viewer) and a mark box — tap to mark the
  * entry for sharing, hold 3 seconds to share it straight away.
  */
 @Composable

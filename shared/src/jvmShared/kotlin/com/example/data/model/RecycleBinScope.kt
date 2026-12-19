@@ -1,7 +1,7 @@
 package com.example.data.model
 
 /**
- * Mirrors web `modules/money-privacy.js` (`recycleCollections`, `recycleFilters`,
+ * Recycle Bin visibility rules (`recycleCollections`, `recycleFilters`,
  * `isRecycleRecordAllowed`, `recycleAmountText`):
  * - Non-admin sessions only see Recycle Bin items for the tabs granted by their roles.
  * - Money-restricted roles (`userrole` without `REP`/`ADMIN`) only see non-monetary quantities (`kg`, `units`);

@@ -138,7 +138,7 @@ class SarimSyncAndBackupRepository(
   private suspend fun recordHardDeletedGuards(pairs: List<Pair<String, String>>, now: Long) {
     if (pairs.isEmpty()) return
     val map = readHardDeletedGuards(now)
-    val expiresAt = now + SarimWebSchema.TOMBSTONE_EXPIRY_MS
+    val expiresAt = now + SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS
     var changed = false
     pairs.forEach { (col, docId) ->
       if (col.isNotBlank() && docId.isNotBlank()) {
@@ -240,33 +240,33 @@ class SarimSyncAndBackupRepository(
       val matchedPrefix = !prefix.isNullOrBlank() && meta.photoKey.startsWith(prefix)
       if (matchedKey || matchedPrefix) {
         dao.hardDeletePhoto(meta.photoKey)
-        guardPairs += SarimWebSchema.COL_PHOTOS to meta.docId
-        outboxDeletes += SarimWebSchema.COL_PHOTOS to meta.docId
-        uuidRemovals += SarimWebSchema.COL_PHOTOS to meta.docId
+        guardPairs += SarimFirestoreSchema.COL_PHOTOS to meta.docId
+        outboxDeletes += SarimFirestoreSchema.COL_PHOTOS to meta.docId
+        uuidRemovals += SarimFirestoreSchema.COL_PHOTOS to meta.docId
         allDocIds += meta.docId
       }
     }
   }
 
   private fun guardCollectionsForPurge(entityType: String, tabCategoryHint: String = ""): List<String> = when (entityType) {
-    "STORE" -> listOf(SarimWebSchema.COL_STORES)
-    "CUSTOMER" -> listOf(SarimWebSchema.COL_CUSTOMERS, SarimWebSchema.COL_CLIENTS)
-    "ENTITY" -> listOf(SarimWebSchema.COL_ENTITIES)
-    "MATERIAL", "PURCHASE_LOT" -> listOf(SarimWebSchema.COL_INVENTORY)
-    "FORMULA", "MIX_CALC" -> listOf(SarimWebSchema.COL_FORMULAS)
-    "BATCH" -> listOf(SarimWebSchema.COL_FACTORY)
-    "PRODUCTION", "STOCK_TRANSFER" -> listOf(SarimWebSchema.COL_PRODUCTION)
-    "RETURN" -> listOf(SarimWebSchema.COL_RETURNS)
-    "DISTRIBUTION" -> listOf(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS)
-    "EXPENSE" -> listOf(SarimWebSchema.COL_EXPENSES)
+    "STORE" -> listOf(SarimFirestoreSchema.COL_STORES)
+    "CUSTOMER" -> listOf(SarimFirestoreSchema.COL_CUSTOMERS, SarimFirestoreSchema.COL_CLIENTS)
+    "ENTITY" -> listOf(SarimFirestoreSchema.COL_ENTITIES)
+    "MATERIAL", "PURCHASE_LOT" -> listOf(SarimFirestoreSchema.COL_INVENTORY)
+    "FORMULA", "MIX_CALC" -> listOf(SarimFirestoreSchema.COL_FORMULAS)
+    "BATCH" -> listOf(SarimFirestoreSchema.COL_FACTORY)
+    "PRODUCTION", "STOCK_TRANSFER" -> listOf(SarimFirestoreSchema.COL_PRODUCTION)
+    "RETURN" -> listOf(SarimFirestoreSchema.COL_RETURNS)
+    "DISTRIBUTION" -> listOf(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS)
+    "EXPENSE" -> listOf(SarimFirestoreSchema.COL_EXPENSES)
     "SALE" -> when (tabCategoryHint) {
-      "Rep Tab" -> listOf(SarimWebSchema.COL_REP)
-      "Sales Tab" -> listOf(SarimWebSchema.COL_SALES)
-      else -> listOf(SarimWebSchema.COL_SALES, SarimWebSchema.COL_REP)
+      "Rep Tab" -> listOf(SarimFirestoreSchema.COL_REP)
+      "Sales Tab" -> listOf(SarimFirestoreSchema.COL_SALES)
+      else -> listOf(SarimFirestoreSchema.COL_SALES, SarimFirestoreSchema.COL_REP)
     }
-    "PAYMENT", "PAYMENT_TRANSFER" -> listOf(SarimWebSchema.COL_TRANSACTIONS)
-    "LEDGER" -> listOf(SarimWebSchema.COL_DAILY_LEDGER)
-    "SETTLEMENT" -> listOf(SarimWebSchema.COL_CALCULATOR)
+    "PAYMENT", "PAYMENT_TRANSFER" -> listOf(SarimFirestoreSchema.COL_TRANSACTIONS)
+    "LEDGER" -> listOf(SarimFirestoreSchema.COL_DAILY_LEDGER)
+    "SETTLEMENT" -> listOf(SarimFirestoreSchema.COL_CALCULATOR)
     else -> emptyList()
   }
 
@@ -379,7 +379,7 @@ class SarimSyncAndBackupRepository(
     when (entityType) {
       "SALE" -> {
         val isRep = dao.getAllSales().firstOrNull { it.id == id }?.isRepSale ?: (tabCategoryHint == "Rep Tab")
-        val col = if (isRep) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES
+        val col = if (isRep) SarimFirestoreSchema.COL_REP else SarimFirestoreSchema.COL_SALES
         guardPairs += col to id
         outboxDeletes += col to id
         uuidRemovals += col to id
@@ -387,9 +387,9 @@ class SarimSyncAndBackupRepository(
       }
       "PRODUCTION" -> {
         purgePhotoAssets(prefix = "prod:$id:", photoMetas = photoMetas, guardPairs = guardPairs, outboxDeletes = outboxDeletes, uuidRemovals = uuidRemovals, allDocIds = allDocIds)
-        guardPairs += SarimWebSchema.COL_PRODUCTION to id
-        outboxDeletes += SarimWebSchema.COL_PRODUCTION to id
-        uuidRemovals += SarimWebSchema.COL_PRODUCTION to id
+        guardPairs += SarimFirestoreSchema.COL_PRODUCTION to id
+        outboxDeletes += SarimFirestoreSchema.COL_PRODUCTION to id
+        uuidRemovals += SarimFirestoreSchema.COL_PRODUCTION to id
         dao.hardDeleteProductionEntry(id)
       }
       "SETTLEMENT" -> {
@@ -400,9 +400,9 @@ class SarimSyncAndBackupRepository(
         val removedCommLower = doomed?.let { s ->
           OperatingCategoriesHelper.settlementCategoryNames(s, isFieldExpense = false).mapTo(hashSetOf()) { it.lowercase() }
         }.orEmpty()
-        guardPairs += SarimWebSchema.COL_CALCULATOR to id
-        outboxDeletes += SarimWebSchema.COL_CALCULATOR to id
-        uuidRemovals += SarimWebSchema.COL_CALCULATOR to id
+        guardPairs += SarimFirestoreSchema.COL_CALCULATOR to id
+        outboxDeletes += SarimFirestoreSchema.COL_CALCULATOR to id
+        uuidRemovals += SarimFirestoreSchema.COL_CALCULATOR to id
         dao.hardDeleteSettlement(id)
         if (pruneCategories) {
           OperatingCategoriesHelper.pruneSettlementCategories(
@@ -417,15 +417,15 @@ class SarimSyncAndBackupRepository(
         }
       }
       "BATCH" -> {
-        guardPairs += SarimWebSchema.COL_FACTORY to id
-        outboxDeletes += SarimWebSchema.COL_FACTORY to id
-        uuidRemovals += SarimWebSchema.COL_FACTORY to id
+        guardPairs += SarimFirestoreSchema.COL_FACTORY to id
+        outboxDeletes += SarimFirestoreSchema.COL_FACTORY to id
+        uuidRemovals += SarimFirestoreSchema.COL_FACTORY to id
         dao.hardDeleteFactoryBatch(id)
       }
       "PAYMENT" -> {
-        guardPairs += SarimWebSchema.COL_TRANSACTIONS to id
-        outboxDeletes += SarimWebSchema.COL_TRANSACTIONS to id
-        uuidRemovals += SarimWebSchema.COL_TRANSACTIONS to id
+        guardPairs += SarimFirestoreSchema.COL_TRANSACTIONS to id
+        outboxDeletes += SarimFirestoreSchema.COL_TRANSACTIONS to id
+        uuidRemovals += SarimFirestoreSchema.COL_TRANSACTIONS to id
         val tx = dao.getAllPaymentTransactions().firstOrNull { it.id == id }
         val otherActiveTxIds = dao.getAllPaymentTransactions().filter { !it.isDeleted && it.id != id }
         val activeExpIds = otherActiveTxIds.mapNotNullTo(hashSetOf()) { it.expenseId?.takeIf { e -> e.isNotBlank() } }
@@ -438,9 +438,9 @@ class SarimSyncAndBackupRepository(
         }.forEach { exp ->
           allDocIds += exp.id
           purgePhotoAssets(keys = listOf("expense:${exp.id}"), photoMetas = photoMetas, guardPairs = guardPairs, outboxDeletes = outboxDeletes, uuidRemovals = uuidRemovals, allDocIds = allDocIds)
-          guardPairs += SarimWebSchema.COL_EXPENSES to exp.id
-          outboxDeletes += SarimWebSchema.COL_EXPENSES to exp.id
-          uuidRemovals += SarimWebSchema.COL_EXPENSES to exp.id
+          guardPairs += SarimFirestoreSchema.COL_EXPENSES to exp.id
+          outboxDeletes += SarimFirestoreSchema.COL_EXPENSES to exp.id
+          uuidRemovals += SarimFirestoreSchema.COL_EXPENSES to exp.id
           dao.hardDeleteExpense(exp.id)
           removeTombstoneAndEnqueueCloudDelete(exp.id, now)
         }
@@ -448,70 +448,70 @@ class SarimSyncAndBackupRepository(
       }
       "EXPENSE" -> {
         purgePhotoAssets(keys = listOf("expense:$id"), photoMetas = photoMetas, guardPairs = guardPairs, outboxDeletes = outboxDeletes, uuidRemovals = uuidRemovals, allDocIds = allDocIds)
-        guardPairs += SarimWebSchema.COL_EXPENSES to id
-        outboxDeletes += SarimWebSchema.COL_EXPENSES to id
-        uuidRemovals += SarimWebSchema.COL_EXPENSES to id
+        guardPairs += SarimFirestoreSchema.COL_EXPENSES to id
+        outboxDeletes += SarimFirestoreSchema.COL_EXPENSES to id
+        uuidRemovals += SarimFirestoreSchema.COL_EXPENSES to id
         dao.hardDeleteExpense(id)
       }
       "RETURN" -> {
-        guardPairs += SarimWebSchema.COL_RETURNS to id
-        outboxDeletes += SarimWebSchema.COL_RETURNS to id
-        uuidRemovals += SarimWebSchema.COL_RETURNS to id
+        guardPairs += SarimFirestoreSchema.COL_RETURNS to id
+        outboxDeletes += SarimFirestoreSchema.COL_RETURNS to id
+        uuidRemovals += SarimFirestoreSchema.COL_RETURNS to id
         dao.hardDeleteReturnLog(id)
       }
       "DISTRIBUTION" -> {
-        guardPairs += SarimWebSchema.COL_VENDOR_DISTRIBUTIONS to id
-        outboxDeletes += SarimWebSchema.COL_VENDOR_DISTRIBUTIONS to id
-        uuidRemovals += SarimWebSchema.COL_VENDOR_DISTRIBUTIONS to id
+        guardPairs += SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS to id
+        outboxDeletes += SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS to id
+        uuidRemovals += SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS to id
         dao.hardDeleteDistribution(id)
       }
       "LEDGER" -> {
-        guardPairs += SarimWebSchema.COL_DAILY_LEDGER to id
-        uuidRemovals += SarimWebSchema.COL_DAILY_LEDGER to id
+        guardPairs += SarimFirestoreSchema.COL_DAILY_LEDGER to id
+        uuidRemovals += SarimFirestoreSchema.COL_DAILY_LEDGER to id
         dao.hardDeleteLedgerEntry(id)
-        markSingletonDirty(SarimWebSchema.COL_DAILY_LEDGER, "daily_ledger_timestamp", now)
+        markSingletonDirty(SarimFirestoreSchema.COL_DAILY_LEDGER, "daily_ledger_timestamp", now)
       }
       "FORMULA" -> {
-        guardPairs += SarimWebSchema.COL_FORMULAS to id
-        uuidRemovals += SarimWebSchema.COL_FORMULAS to id
+        guardPairs += SarimFirestoreSchema.COL_FORMULAS to id
+        uuidRemovals += SarimFirestoreSchema.COL_FORMULAS to id
         dao.getAllMixCalcs().filter { it.formulaId == id }.forEach { mc ->
           allDocIds += mc.id
-          guardPairs += SarimWebSchema.COL_FORMULAS to mc.id
-          uuidRemovals += SarimWebSchema.COL_FORMULAS to mc.id
+          guardPairs += SarimFirestoreSchema.COL_FORMULAS to mc.id
+          uuidRemovals += SarimFirestoreSchema.COL_FORMULAS to mc.id
           dao.hardDeleteMixCalc(mc.id)
           removeTombstoneAndEnqueueCloudDelete(mc.id, now)
         }
         dao.hardDeleteFormula(id)
-        markSingletonDirty(SarimWebSchema.COL_FORMULAS, "formulas_timestamp", now)
+        markSingletonDirty(SarimFirestoreSchema.COL_FORMULAS, "formulas_timestamp", now)
       }
       "MIX_CALC" -> {
-        guardPairs += SarimWebSchema.COL_FORMULAS to id
-        uuidRemovals += SarimWebSchema.COL_FORMULAS to id
+        guardPairs += SarimFirestoreSchema.COL_FORMULAS to id
+        uuidRemovals += SarimFirestoreSchema.COL_FORMULAS to id
         dao.hardDeleteMixCalc(id)
-        markSingletonDirty(SarimWebSchema.COL_FORMULAS, "formulas_timestamp", now)
+        markSingletonDirty(SarimFirestoreSchema.COL_FORMULAS, "formulas_timestamp", now)
       }
       "STORE" -> {
-        guardPairs += SarimWebSchema.COL_STORES to id
-        uuidRemovals += SarimWebSchema.COL_STORES to id
+        guardPairs += SarimFirestoreSchema.COL_STORES to id
+        uuidRemovals += SarimFirestoreSchema.COL_STORES to id
         dao.hardDeleteStore(id)
-        markSingletonDirty(SarimWebSchema.COL_STORES, "stores_timestamp", now)
+        markSingletonDirty(SarimFirestoreSchema.COL_STORES, "stores_timestamp", now)
       }
       "MATERIAL" -> {
-        guardPairs += SarimWebSchema.COL_INVENTORY to id
-        outboxDeletes += SarimWebSchema.COL_INVENTORY to id
-        uuidRemovals += SarimWebSchema.COL_INVENTORY to id
+        guardPairs += SarimFirestoreSchema.COL_INVENTORY to id
+        outboxDeletes += SarimFirestoreSchema.COL_INVENTORY to id
+        uuidRemovals += SarimFirestoreSchema.COL_INVENTORY to id
         dao.hardDeleteRawMaterial(id)
       }
       "PURCHASE_LOT" -> {
-        guardPairs += SarimWebSchema.COL_INVENTORY to id
-        outboxDeletes += SarimWebSchema.COL_INVENTORY to id
-        uuidRemovals += SarimWebSchema.COL_INVENTORY to id
+        guardPairs += SarimFirestoreSchema.COL_INVENTORY to id
+        outboxDeletes += SarimFirestoreSchema.COL_INVENTORY to id
+        uuidRemovals += SarimFirestoreSchema.COL_INVENTORY to id
         dao.hardDeletePurchase(id)
       }
       "CUSTOMER" -> {
         val cust = dao.getAllCustomers().firstOrNull { it.id == id }
         val isRep = cust?.isRepCustomer ?: (tabCategoryHint == "Rep Tab")
-        val col = if (isRep) SarimWebSchema.COL_CLIENTS else SarimWebSchema.COL_CUSTOMERS
+        val col = if (isRep) SarimFirestoreSchema.COL_CLIENTS else SarimFirestoreSchema.COL_CUSTOMERS
         cust?.let { c ->
           val clean = c.name.trim().lowercase()
           val pKey = if (c.isRepCustomer) "rep-cust:${c.repName}:$clean" else "cust:$clean"
@@ -524,41 +524,41 @@ class SarimSyncAndBackupRepository(
       }
       "ENTITY" -> {
         purgePhotoAssets(keys = listOf("entity:$id"), photoMetas = photoMetas, guardPairs = guardPairs, outboxDeletes = outboxDeletes, uuidRemovals = uuidRemovals, allDocIds = allDocIds)
-        guardPairs += SarimWebSchema.COL_ENTITIES to id
-        outboxDeletes += SarimWebSchema.COL_ENTITIES to id
-        uuidRemovals += SarimWebSchema.COL_ENTITIES to id
+        guardPairs += SarimFirestoreSchema.COL_ENTITIES to id
+        outboxDeletes += SarimFirestoreSchema.COL_ENTITIES to id
+        uuidRemovals += SarimFirestoreSchema.COL_ENTITIES to id
         dao.hardDeletePaymentEntity(id)
       }
       "STOCK_TRANSFER" -> {
-        guardPairs += SarimWebSchema.COL_PRODUCTION to id
-        uuidRemovals += SarimWebSchema.COL_PRODUCTION to id
+        guardPairs += SarimFirestoreSchema.COL_PRODUCTION to id
+        uuidRemovals += SarimFirestoreSchema.COL_PRODUCTION to id
         dao.getAllStockTransfers().firstOrNull { it.id == id }?.let { tr ->
           allDocIds += tr.outDocId
           allDocIds += tr.inDocId
-          guardPairs += SarimWebSchema.COL_PRODUCTION to tr.outDocId
-          guardPairs += SarimWebSchema.COL_PRODUCTION to tr.inDocId
-          outboxDeletes += SarimWebSchema.COL_PRODUCTION to tr.outDocId
-          outboxDeletes += SarimWebSchema.COL_PRODUCTION to tr.inDocId
-          uuidRemovals += SarimWebSchema.COL_PRODUCTION to tr.outDocId
-          uuidRemovals += SarimWebSchema.COL_PRODUCTION to tr.inDocId
+          guardPairs += SarimFirestoreSchema.COL_PRODUCTION to tr.outDocId
+          guardPairs += SarimFirestoreSchema.COL_PRODUCTION to tr.inDocId
+          outboxDeletes += SarimFirestoreSchema.COL_PRODUCTION to tr.outDocId
+          outboxDeletes += SarimFirestoreSchema.COL_PRODUCTION to tr.inDocId
+          uuidRemovals += SarimFirestoreSchema.COL_PRODUCTION to tr.outDocId
+          uuidRemovals += SarimFirestoreSchema.COL_PRODUCTION to tr.inDocId
           removeTombstoneAndEnqueueCloudDelete(tr.outDocId, now)
           removeTombstoneAndEnqueueCloudDelete(tr.inDocId, now)
         }
         dao.hardDeleteStockTransfer(id)
       }
       "PAYMENT_TRANSFER" -> {
-        guardPairs += SarimWebSchema.COL_TRANSACTIONS to id
-        uuidRemovals += SarimWebSchema.COL_TRANSACTIONS to id
+        guardPairs += SarimFirestoreSchema.COL_TRANSACTIONS to id
+        uuidRemovals += SarimFirestoreSchema.COL_TRANSACTIONS to id
         dao.getAllPaymentTransfers().firstOrNull { it.id == id }?.let { tr ->
           allDocIds += tr.outDocId
           allDocIds += tr.inDocId
           purgePhotoAssets(keys = listOf("expense:${tr.outDocId}", "expense:${tr.inDocId}"), photoMetas = photoMetas, guardPairs = guardPairs, outboxDeletes = outboxDeletes, uuidRemovals = uuidRemovals, allDocIds = allDocIds)
-          guardPairs += SarimWebSchema.COL_TRANSACTIONS to tr.outDocId
-          guardPairs += SarimWebSchema.COL_TRANSACTIONS to tr.inDocId
-          outboxDeletes += SarimWebSchema.COL_TRANSACTIONS to tr.outDocId
-          outboxDeletes += SarimWebSchema.COL_TRANSACTIONS to tr.inDocId
-          uuidRemovals += SarimWebSchema.COL_TRANSACTIONS to tr.outDocId
-          uuidRemovals += SarimWebSchema.COL_TRANSACTIONS to tr.inDocId
+          guardPairs += SarimFirestoreSchema.COL_TRANSACTIONS to tr.outDocId
+          guardPairs += SarimFirestoreSchema.COL_TRANSACTIONS to tr.inDocId
+          outboxDeletes += SarimFirestoreSchema.COL_TRANSACTIONS to tr.outDocId
+          outboxDeletes += SarimFirestoreSchema.COL_TRANSACTIONS to tr.inDocId
+          uuidRemovals += SarimFirestoreSchema.COL_TRANSACTIONS to tr.outDocId
+          uuidRemovals += SarimFirestoreSchema.COL_TRANSACTIONS to tr.inDocId
           removeTombstoneAndEnqueueCloudDelete(tr.outDocId, now)
           removeTombstoneAndEnqueueCloudDelete(tr.inDocId, now)
         }
@@ -588,7 +588,7 @@ class SarimSyncAndBackupRepository(
   }
 
   private suspend fun purgeExpiredSoftDeletedRows(now: Long) {
-    val cutoff = now - SarimWebSchema.TOMBSTONE_EXPIRY_MS
+    val cutoff = now - SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS
     fun expired(isDeleted: Boolean, deletedAt: Long?, updatedAt: Long): Boolean {
       if (!isDeleted) return false
       val ts = deletedAt ?: updatedAt
@@ -660,13 +660,13 @@ class SarimSyncAndBackupRepository(
     // Expired deleted-photo tombstones drop local image bytes and tombstone state permanently.
     val expiredPhotos = dao.getPhotoMetaAll().filter { expired(it.deleted, null, it.updatedAt) }
     if (expiredPhotos.isNotEmpty()) {
-      val pGuards = expiredPhotos.map { SarimWebSchema.COL_PHOTOS to it.docId }
+      val pGuards = expiredPhotos.map { SarimFirestoreSchema.COL_PHOTOS to it.docId }
       expiredPhotos.forEach { meta ->
         dao.hardDeletePhoto(meta.photoKey)
-        enqueueRecordOutboxDelete(SarimWebSchema.COL_PHOTOS, meta.docId, now)
+        enqueueRecordOutboxDelete(SarimFirestoreSchema.COL_PHOTOS, meta.docId, now)
       }
       recordHardDeletedGuards(pGuards, now)
-      uuidRegistry.removeIds(SarimWebSchema.COL_PHOTOS, expiredPhotos.map { it.docId }, now)
+      uuidRegistry.removeIds(SarimFirestoreSchema.COL_PHOTOS, expiredPhotos.map { it.docId }, now)
       failedOps.removeForDocs(pGuards)
     }
     // Any remaining expired tombstone records also remove their cloud /deletions entry and auxiliary state.
@@ -821,27 +821,27 @@ class SarimSyncAndBackupRepository(
     }
 
     return listOf(
-      stat(SarimWebSchema.COL_PRODUCTION, prod.activeCount, prod.deletedCount, prod.pendingCount, true, true, "productionEntries", "production", "Manufacturing & return entries per store"),
-      stat(SarimWebSchema.COL_SALES, regularSales.activeCount, regularSales.deletedCount, regularSales.pendingCount, true, true, "salesTransactions", "sales", "Wholesale sales, collections & payouts"),
-      stat(SarimWebSchema.COL_REP, repSales.activeCount, repSales.deletedCount, repSales.pendingCount, true, true, "repSales", "repSales", "Representative field sales & collections"),
-      stat(SarimWebSchema.COL_CUSTOMERS, regularCusts.activeCount, regularCusts.deletedCount, regularCusts.pendingCount, true, false, "salesCustomers", "customers", "Direct customer ledger & balances"),
-      stat(SarimWebSchema.COL_CLIENTS, repClients.activeCount, repClients.deletedCount, repClients.pendingCount, true, false, "repCustomers", "repCustomers", "Rep client accounts & old debt"),
-      stat(SarimWebSchema.COL_TRANSACTIONS, payTx.activeCount, payTx.deletedCount, payTx.pendingCount, true, true, "paymentTransactions", "transactions", "Payment IN/OUT & entity transfers"),
-      stat(SarimWebSchema.COL_ENTITIES, entities.activeCount, entities.deletedCount, entities.pendingCount, true, false, "paymentEntities", "entities", "Suppliers, banks, & payees/payors"),
-      stat(SarimWebSchema.COL_EXPENSES, exps.activeCount, exps.deletedCount, exps.pendingCount, true, true, "expenses", "expenses", "Operating & supplier expenses"),
-      stat(SarimWebSchema.COL_INVENTORY, mats.activeCount + purchases.activeCount, mats.deletedCount + purchases.deletedCount, mats.pendingCount + purchases.pendingCount, true, false, "rawMaterials + lots", "inventory", "Raw materials & FIFO purchase lots"),
-      stat(SarimWebSchema.COL_FACTORY, batches.activeCount, batches.deletedCount, batches.pendingCount, true, true, "factoryBatches", "factoryBatches", "Factory mixing batches produced"),
-      stat(SarimWebSchema.COL_RETURNS, returnsList.activeCount, returnsList.deletedCount, returnsList.pendingCount, true, true, "returnLogs", "returns", "Rep settlement stock returns"),
-      stat(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, distCounts.activeCount, distCounts.deletedCount, distCounts.pendingCount, true, true, "rawMaterialDistributions", "vendorDistributions", "Raw material distributions (stock out + receivable)"),
-      stat(SarimWebSchema.COL_CALCULATOR, calcs.activeCount, calcs.deletedCount, calcs.pendingCount, true, true, "settlements", "calculatorHistory", "Rep settlement reconciliations"),
-      stat(SarimWebSchema.COL_DAILY_LEDGER, ledger.activeCount, ledger.deletedCount, ledger.pendingCount, true, true, "daily_ledger/entries", "dailyLedger", "Singleton daily cashbook entries"),
-      stat(SarimWebSchema.COL_FORMULAS, formulas.activeCount + mixCalcs.activeCount, formulas.deletedCount + mixCalcs.deletedCount, formulas.pendingCount + mixCalcs.pendingCount, true, false, "formulas/config", "formulas", "Singleton formulas & mix calcs"),
-      stat(SarimWebSchema.COL_STORES, stores.activeCount, stores.deletedCount, stores.pendingCount, true, false, "stores/list", "stores", "Singleton store registry & pricing"),
+      stat(SarimFirestoreSchema.COL_PRODUCTION, prod.activeCount, prod.deletedCount, prod.pendingCount, true, true, "productionEntries", "production", "Manufacturing & return entries per store"),
+      stat(SarimFirestoreSchema.COL_SALES, regularSales.activeCount, regularSales.deletedCount, regularSales.pendingCount, true, true, "salesTransactions", "sales", "Wholesale sales, collections & payouts"),
+      stat(SarimFirestoreSchema.COL_REP, repSales.activeCount, repSales.deletedCount, repSales.pendingCount, true, true, "repSales", "repSales", "Representative field sales & collections"),
+      stat(SarimFirestoreSchema.COL_CUSTOMERS, regularCusts.activeCount, regularCusts.deletedCount, regularCusts.pendingCount, true, false, "salesCustomers", "customers", "Direct customer ledger & balances"),
+      stat(SarimFirestoreSchema.COL_CLIENTS, repClients.activeCount, repClients.deletedCount, repClients.pendingCount, true, false, "repCustomers", "repCustomers", "Rep client accounts & old debt"),
+      stat(SarimFirestoreSchema.COL_TRANSACTIONS, payTx.activeCount, payTx.deletedCount, payTx.pendingCount, true, true, "paymentTransactions", "transactions", "Payment IN/OUT & entity transfers"),
+      stat(SarimFirestoreSchema.COL_ENTITIES, entities.activeCount, entities.deletedCount, entities.pendingCount, true, false, "paymentEntities", "entities", "Suppliers, banks, & payees/payors"),
+      stat(SarimFirestoreSchema.COL_EXPENSES, exps.activeCount, exps.deletedCount, exps.pendingCount, true, true, "expenses", "expenses", "Operating & supplier expenses"),
+      stat(SarimFirestoreSchema.COL_INVENTORY, mats.activeCount + purchases.activeCount, mats.deletedCount + purchases.deletedCount, mats.pendingCount + purchases.pendingCount, true, false, "rawMaterials + lots", "inventory", "Raw materials & FIFO purchase lots"),
+      stat(SarimFirestoreSchema.COL_FACTORY, batches.activeCount, batches.deletedCount, batches.pendingCount, true, true, "factoryBatches", "factoryBatches", "Factory mixing batches produced"),
+      stat(SarimFirestoreSchema.COL_RETURNS, returnsList.activeCount, returnsList.deletedCount, returnsList.pendingCount, true, true, "returnLogs", "returns", "Rep settlement stock returns"),
+      stat(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, distCounts.activeCount, distCounts.deletedCount, distCounts.pendingCount, true, true, "rawMaterialDistributions", "vendorDistributions", "Raw material distributions (stock out + receivable)"),
+      stat(SarimFirestoreSchema.COL_CALCULATOR, calcs.activeCount, calcs.deletedCount, calcs.pendingCount, true, true, "settlements", "calculatorHistory", "Rep settlement reconciliations"),
+      stat(SarimFirestoreSchema.COL_DAILY_LEDGER, ledger.activeCount, ledger.deletedCount, ledger.pendingCount, true, true, "daily_ledger/entries", "dailyLedger", "Singleton daily cashbook entries"),
+      stat(SarimFirestoreSchema.COL_FORMULAS, formulas.activeCount + mixCalcs.activeCount, formulas.deletedCount + mixCalcs.deletedCount, formulas.pendingCount + mixCalcs.pendingCount, true, false, "formulas/config", "formulas", "Singleton formulas & mix calcs"),
+      stat(SarimFirestoreSchema.COL_STORES, stores.activeCount, stores.deletedCount, stores.pendingCount, true, false, "stores/list", "stores", "Singleton store registry & pricing"),
       stat("stock_transfers", stockTx.activeCount, stockTx.deletedCount, stockTx.pendingCount, false, true, "stockTransfers", "stockTransfers", "Paired in/out store stock transfers"),
       stat("payment_transfers", payTrans.activeCount, payTrans.deletedCount, payTrans.pendingCount, false, true, "paymentTransfers", "paymentTransfers", "Paired entity balance transfers"),
-      stat(SarimWebSchema.COL_PENDING, pendingApprovals.totalCount, 0, pendingApprovals.pendingCount, true, false, "approvals", "pendingQueue", "Staff edits awaiting admin review"),
-      stat(SarimWebSchema.COL_DELETIONS, deletions.totalCount, 0, deletions.pendingCount, true, false, "deletions", "deletedIds", "90-day tombstone records"),
-      stat(SarimWebSchema.COL_PHOTOS, photos.activeCount, photos.deletedCount, photos.pendingCount, false, false, "photos", "photos{}", "Snapshot-synced attachment receipts"),
+      stat(SarimFirestoreSchema.COL_PENDING, pendingApprovals.totalCount, 0, pendingApprovals.pendingCount, true, false, "approvals", "pendingQueue", "Staff edits awaiting admin review"),
+      stat(SarimFirestoreSchema.COL_DELETIONS, deletions.totalCount, 0, deletions.pendingCount, true, false, "deletions", "deletedIds", "90-day tombstone records"),
+      stat(SarimFirestoreSchema.COL_PHOTOS, photos.activeCount, photos.deletedCount, photos.pendingCount, false, false, "photos", "photos{}", "Snapshot-synced attachment receipts"),
       stat("kv_store", kvCount, 0, 0, false, false, "kv_store", "kvMeta", "Sync cursors, UUID registry & quota"),
       stat("ndapp_outbox", outboxCount, 0, outboxCount, false, false, "ndapp_outbox", "outbox", "Durable write queue for cloud sync"),
       stat("app_accounts", accounts.totalCount, 0, accounts.pendingCount, false, false, "appAccounts", "accounts", "Workspace member role assignments"),
@@ -943,7 +943,7 @@ class SarimSyncAndBackupRepository(
       ListenerDiagnostic("deletions", "COLLECTION", "onDeletionsSnapshot", "Propagate soft deletes across devices", "Add / modify / remove on deletions", true),
       ListenerDiagnostic("photos", "COLLECTION", "onPhotosSnapshot", "Receipt & profile photos sync", "Photo doc snapshot updates", true),
     )
-    SarimWebSchema.RECORD_COLLECTIONS.forEach { c ->
+    SarimFirestoreSchema.RECORD_COLLECTIONS.forEach { c ->
       listeners += ListenerDiagnostic(c, "COLLECTION", "onRecordCollectionSnapshot($c)", "Live delta merge into Room ($c)", "Doc changes + semantic conflict guards", true)
     }
 
@@ -994,10 +994,10 @@ class SarimSyncAndBackupRepository(
 
       // 1. Drain local ndapp_outbox queue first (gated members route into /pending)
       val outboxWritesByCol = linkedMapOf<String, Int>()
-      // Anything parked for 30 minutes gets a fresh retry budget (web `_scheduleDlqAutoRetry`).
+      // Anything parked for 30 minutes gets a fresh retry budget.
       runCatching { failedOps.requeueDue(now) }
       safeReader.getOutboxAllOnce().forEach { op ->
-        // Exponential backoff between attempts: 2s, 4s, 8s … capped at 30s (web `processQueue`).
+        // Exponential backoff between attempts: 2s, 4s, 8s … capped at 30s.
         if (op.attempts > 0 && op.lastAttempt > 0L && now - op.lastAttempt < FailedOpsQueue.backoffMs(op.attempts)) {
           return@forEach
         }
@@ -1016,9 +1016,9 @@ class SarimSyncAndBackupRepository(
           if (pushedUpdatedAt != null && op.action != "delete") {
             recordLocalPush(op.collection, op.docId, pushedUpdatedAt)
           }
-          if (isGated && SarimWebSchema.isGatedCollection(op.collection)) {
-            touchedCols += SarimWebSchema.COL_PENDING
-            outboxWritesByCol[SarimWebSchema.COL_PENDING] = (outboxWritesByCol[SarimWebSchema.COL_PENDING] ?: 0) + 1
+          if (isGated && SarimFirestoreSchema.isGatedCollection(op.collection)) {
+            touchedCols += SarimFirestoreSchema.COL_PENDING
+            outboxWritesByCol[SarimFirestoreSchema.COL_PENDING] = (outboxWritesByCol[SarimFirestoreSchema.COL_PENDING] ?: 0) + 1
             if (op.action == "delete") {
               dao.getAllDeletions().firstOrNull { it.id == op.docId || it.recordId == op.docId }?.let { del ->
                 dao.upsertDeletion(del.copy(syncedToCloud = true))
@@ -1058,26 +1058,26 @@ class SarimSyncAndBackupRepository(
         val extraPending = submitRemainingPendingGatedRows(whoUid, whoName, whoEmail, now)
         if (extraPending > 0) {
           synced += extraPending
-          touchedCols += SarimWebSchema.COL_PENDING
+          touchedCols += SarimFirestoreSchema.COL_PENDING
         }
         // Photos are writable by any workspace member per Firestore rules
         val pCount = pushPhotos()
         if (pCount > 0) {
           synced += pCount
-          touchedCols += SarimWebSchema.COL_PHOTOS
+          touchedCols += SarimFirestoreSchema.COL_PHOTOS
         }
       } else {
-        // 2. Push singleton config/ledger/settings documents matching web schema
+        // 2. Push singleton config/ledger/settings documents matching the Firestore schema
         val allStores = dao.getAllStores()
-        if (allStores.any { it.syncPending } || dao.getKvMetaByUserKey("${SarimWebSchema.COL_STORES}_dirty") != null) {
+        if (allStores.any { it.syncPending } || dao.getKvMetaByUserKey("${SarimFirestoreSchema.COL_STORES}_dirty") != null) {
           val pendingMax = allStores.filter { it.syncPending }.maxOfOrNull { it.updatedAt } ?: 0L
           val ts = maxOf(dao.getKvMetaByUserKey("stores_timestamp")?.ts ?: 0L, pendingMax).takeIf { it > 0L } ?: now
-          val res = syncManager.pushSingletonDoc(SarimWebSchema.COL_STORES, "list", SarimWebSchema.storesListDocPayload(allStores, ts))
+          val res = syncManager.pushSingletonDoc(SarimFirestoreSchema.COL_STORES, "list", SarimFirestoreSchema.storesListDocPayload(allStores, ts))
           if (res.isSuccess) {
             allStores.filter { it.syncPending }.forEach { dao.upsertStore(it.copy(syncPending = false)) }
-            dao.deleteKv("${SarimWebSchema.COL_STORES}_dirty")
+            dao.deleteKv("${SarimFirestoreSchema.COL_STORES}_dirty")
             synced++
-            touchedCols += SarimWebSchema.COL_STORES
+            touchedCols += SarimFirestoreSchema.COL_STORES
           } else {
             return Result.failure(res.exceptionOrNull() ?: Exception("Store list sync failed"))
           }
@@ -1086,33 +1086,33 @@ class SarimSyncAndBackupRepository(
         runCatching { FormulaUnitsReconciler.reconcile(dao, now) }
         val allFormulas = dao.getAllFormulas()
         val allMixCalcs = dao.getAllMixCalcs()
-        if (allFormulas.any { it.syncPending } || allMixCalcs.any { it.syncPending } || dao.getKvMetaByUserKey("${SarimWebSchema.COL_FORMULAS}_dirty") != null) {
+        if (allFormulas.any { it.syncPending } || allMixCalcs.any { it.syncPending } || dao.getKvMetaByUserKey("${SarimFirestoreSchema.COL_FORMULAS}_dirty") != null) {
           val pendingMax = maxOf(
             allFormulas.filter { it.syncPending }.maxOfOrNull { it.updatedAt } ?: 0L,
             allMixCalcs.filter { it.syncPending }.maxOfOrNull { it.updatedAt } ?: 0L,
           )
           val ts = maxOf(dao.getKvMetaByUserKey("formulas_timestamp")?.ts ?: 0L, pendingMax).takeIf { it > 0L } ?: now
           val matMap = dao.getAllRawMaterials().associateBy { it.id }
-          val payload = SarimWebSchema.formulasConfigDocPayload(allFormulas, allMixCalcs, matMap, ts, dao.getAllFactoryBatches(), dao.getAllProductionEntries())
-          val res = syncManager.pushSingletonDoc(SarimWebSchema.COL_FORMULAS, "config", payload)
+          val payload = SarimFirestoreSchema.formulasConfigDocPayload(allFormulas, allMixCalcs, matMap, ts, dao.getAllFactoryBatches(), dao.getAllProductionEntries())
+          val res = syncManager.pushSingletonDoc(SarimFirestoreSchema.COL_FORMULAS, "config", payload)
           if (res.isSuccess) {
             allFormulas.filter { it.syncPending }.forEach { dao.upsertFormula(it.copy(syncPending = false)) }
             allMixCalcs.filter { it.syncPending }.forEach { dao.upsertMixCalc(it.copy(syncPending = false)) }
-            dao.deleteKv("${SarimWebSchema.COL_FORMULAS}_dirty")
+            dao.deleteKv("${SarimFirestoreSchema.COL_FORMULAS}_dirty")
             synced++
-            touchedCols += SarimWebSchema.COL_FORMULAS
+            touchedCols += SarimFirestoreSchema.COL_FORMULAS
           }
         }
 
         val allLedger = dao.getAllDailyLedger()
-        if (allLedger.any { it.syncPending } || dao.getKvMetaByUserKey("${SarimWebSchema.COL_DAILY_LEDGER}_dirty") != null) {
+        if (allLedger.any { it.syncPending } || dao.getKvMetaByUserKey("${SarimFirestoreSchema.COL_DAILY_LEDGER}_dirty") != null) {
           val ts = dao.getKvMetaByUserKey("daily_ledger_timestamp")?.ts ?: now
-          val res = syncManager.pushSingletonDoc(SarimWebSchema.COL_DAILY_LEDGER, "entries", SarimWebSchema.dailyLedgerDocPayload(allLedger, ts))
+          val res = syncManager.pushSingletonDoc(SarimFirestoreSchema.COL_DAILY_LEDGER, "entries", SarimFirestoreSchema.dailyLedgerDocPayload(allLedger, ts))
           if (res.isSuccess) {
             allLedger.filter { it.syncPending }.forEach { dao.upsertLedgerEntry(it.copy(syncPending = false)) }
-            dao.deleteKv("${SarimWebSchema.COL_DAILY_LEDGER}_dirty")
+            dao.deleteKv("${SarimFirestoreSchema.COL_DAILY_LEDGER}_dirty")
             synced++
-            touchedCols += SarimWebSchema.COL_DAILY_LEDGER
+            touchedCols += SarimFirestoreSchema.COL_DAILY_LEDGER
           }
         }
 
@@ -1128,7 +1128,7 @@ class SarimSyncAndBackupRepository(
           val repsTs = dao.getKvMetaByUserKey("reps_timestamp")?.ts ?: repsKv?.ts ?: now
           val defaultStoreKv = safeReader.getKvByUserKeyOnce("default_store_key")
           val defaultStoreTs = dao.getKvMetaByUserKey("default_store_key_timestamp")?.ts ?: defaultStoreKv?.ts ?: 0L
-          val configPayload = SarimWebSchema.settingsConfigDocPayload(
+          val configPayload = SarimFirestoreSchema.settingsConfigDocPayload(
             fyCloseCount = fyCloseCount,
             lastYearClosedAt = lastClosedAt,
             lastYearClosedDate = lastClosedDate,
@@ -1139,29 +1139,29 @@ class SarimSyncAndBackupRepository(
             defaultStoreTs = defaultStoreTs,
             now = now,
           )
-          val cfgRes = syncManager.pushSingletonDoc(SarimWebSchema.COL_SETTINGS, "config", configPayload)
-          val teamRes = syncManager.pushSingletonDoc(SarimWebSchema.COL_SETTINGS, "team", SarimWebSchema.teamDocPayload(repsList, now))
+          val cfgRes = syncManager.pushSingletonDoc(SarimFirestoreSchema.COL_SETTINGS, "config", configPayload)
+          val teamRes = syncManager.pushSingletonDoc(SarimFirestoreSchema.COL_SETTINGS, "team", SarimFirestoreSchema.teamDocPayload(repsList, now))
           if (cfgRes.isSuccess && teamRes.isSuccess) {
             dao.deleteKv("settings_dirty")
             dao.deleteKv("reps_dirty")
             dao.deleteKv("default_store_dirty")
             synced++
-            touchedCols += SarimWebSchema.COL_SETTINGS
+            touchedCols += SarimFirestoreSchema.COL_SETTINGS
           }
         }
 
         listOf(
-          SarimWebSchema.COL_CATEGORIES,
-          SarimWebSchema.COL_FIELD_EXP_CATS,
-          SarimWebSchema.COL_COMM_CATS,
+          SarimFirestoreSchema.COL_CATEGORIES,
+          SarimFirestoreSchema.COL_FIELD_EXP_CATS,
+          SarimFirestoreSchema.COL_COMM_CATS,
         ).forEach { catCol ->
           if (dao.getKvMetaByUserKey("${catCol}_dirty") != null) {
             val list = JsonCodecs.decodeNamedStrings(
               safeReader.getKvByUserKeyOnce(catCol)?.value ?: "[]",
-              excludeCashFlowTypes = (catCol == SarimWebSchema.COL_CATEGORIES),
+              excludeCashFlowTypes = (catCol == SarimFirestoreSchema.COL_CATEGORIES),
             )
             val ts = dao.getKvMetaByUserKey("${catCol}_timestamp")?.ts ?: now
-            val res = syncManager.pushSingletonDoc(catCol, "list", SarimWebSchema.categoriesDocPayload(catCol, list, ts))
+            val res = syncManager.pushSingletonDoc(catCol, "list", SarimFirestoreSchema.categoriesDocPayload(catCol, list, ts))
             if (res.isSuccess) {
               dao.deleteKv("${catCol}_dirty")
               synced++
@@ -1172,25 +1172,25 @@ class SarimSyncAndBackupRepository(
 
         // 3. Push any remaining pending rows across Firestore RECORD_COLLECTIONS
         val invC = pushInventoryAndPurchases()
-        if (invC > 0) { synced += invC; touchedCols += SarimWebSchema.COL_INVENTORY }
+        if (invC > 0) { synced += invC; touchedCols += SarimFirestoreSchema.COL_INVENTORY }
         val facC = pushFactoryBatches()
-        if (facC > 0) { synced += facC; touchedCols += SarimWebSchema.COL_FACTORY }
+        if (facC > 0) { synced += facC; touchedCols += SarimFirestoreSchema.COL_FACTORY }
         val prodC = pushProductionAndTransfers()
-        if (prodC > 0) { synced += prodC; touchedCols += SarimWebSchema.COL_PRODUCTION }
+        if (prodC > 0) { synced += prodC; touchedCols += SarimFirestoreSchema.COL_PRODUCTION }
         val custC = pushCustomersAndClients()
-        if (custC > 0) { synced += custC; touchedCols += SarimWebSchema.COL_CUSTOMERS; touchedCols += SarimWebSchema.COL_CLIENTS }
+        if (custC > 0) { synced += custC; touchedCols += SarimFirestoreSchema.COL_CUSTOMERS; touchedCols += SarimFirestoreSchema.COL_CLIENTS }
         val saleC = pushSalesAndRep()
-        if (saleC > 0) { synced += saleC; touchedCols += SarimWebSchema.COL_SALES; touchedCols += SarimWebSchema.COL_REP }
+        if (saleC > 0) { synced += saleC; touchedCols += SarimFirestoreSchema.COL_SALES; touchedCols += SarimFirestoreSchema.COL_REP }
         val payC = pushEntitiesTransactionsExpenses()
-        if (payC > 0) { synced += payC; touchedCols += SarimWebSchema.COL_ENTITIES; touchedCols += SarimWebSchema.COL_TRANSACTIONS; touchedCols += SarimWebSchema.COL_EXPENSES }
+        if (payC > 0) { synced += payC; touchedCols += SarimFirestoreSchema.COL_ENTITIES; touchedCols += SarimFirestoreSchema.COL_TRANSACTIONS; touchedCols += SarimFirestoreSchema.COL_EXPENSES }
         val retC = pushReturns()
-        if (retC > 0) { synced += retC; touchedCols += SarimWebSchema.COL_RETURNS }
+        if (retC > 0) { synced += retC; touchedCols += SarimFirestoreSchema.COL_RETURNS }
         val distC = pushDistributions()
-        if (distC > 0) { synced += distC; touchedCols += SarimWebSchema.COL_VENDOR_DISTRIBUTIONS }
+        if (distC > 0) { synced += distC; touchedCols += SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS }
         val calcC = pushSettlements()
-        if (calcC > 0) { synced += calcC; touchedCols += SarimWebSchema.COL_CALCULATOR }
+        if (calcC > 0) { synced += calcC; touchedCols += SarimFirestoreSchema.COL_CALCULATOR }
         val photoC = pushPhotos()
-        if (photoC > 0) { synced += photoC; touchedCols += SarimWebSchema.COL_PHOTOS }
+        if (photoC > 0) { synced += photoC; touchedCols += SarimFirestoreSchema.COL_PHOTOS }
 
         // 4. Push deletion tombstones
         val unsyncedDels = safeReader.getUnsyncedDeletionsOnce()
@@ -1199,7 +1199,7 @@ class SarimSyncAndBackupRepository(
           if (delRes.isSuccess) {
             synced += delRes.getOrDefault(0)
             unsyncedDels.forEach { dao.upsertDeletion(it.copy(syncedToCloud = true)) }
-            touchedCols += SarimWebSchema.COL_DELETIONS
+            touchedCols += SarimFirestoreSchema.COL_DELETIONS
           }
         }
       }
@@ -1218,7 +1218,7 @@ class SarimSyncAndBackupRepository(
           userKey = "lastSync_all",
           collection = "sync",
           rowType = "meta",
-          value = SarimWebSchema.isoUtc(now),
+          value = SarimFirestoreSchema.isoUtc(now),
           ts = now,
           createdAt = now,
         )
@@ -1253,150 +1253,150 @@ class SarimSyncAndBackupRepository(
     val items = mutableListOf<PendingSubmitItem>()
     val markCallbacks = mutableListOf<suspend () -> Unit>()
 
-    dao.getAllRawMaterials().filter { it.syncPending && (SarimWebSchema.COL_INVENTORY to it.id) !in queuedKeys }.forEach { m ->
+    dao.getAllRawMaterials().filter { it.syncPending && (SarimFirestoreSchema.COL_INVENTORY to it.id) !in queuedKeys }.forEach { m ->
       items += PendingSubmitItem(
-        collection = SarimWebSchema.COL_INVENTORY,
+        collection = SarimFirestoreSchema.COL_INVENTORY,
         docId = m.id,
         action = if (m.isDeleted) "delete" else "set",
-        data = if (m.isDeleted) null else SarimWebSchema.materialToMap(m),
-        isEdit = uuidRegistry.wasDownloaded(SarimWebSchema.COL_INVENTORY, m.id),
+        data = if (m.isDeleted) null else SarimFirestoreSchema.materialToMap(m),
+        isEdit = uuidRegistry.wasDownloaded(SarimFirestoreSchema.COL_INVENTORY, m.id),
       )
       markCallbacks += {
         dao.upsertRawMaterial(m.copy(syncPending = false))
-        uuidRegistry.clearDirty(SarimWebSchema.COL_INVENTORY, m.id)
+        uuidRegistry.clearDirty(SarimFirestoreSchema.COL_INVENTORY, m.id)
       }
     }
-    dao.getAllPurchases().filter { it.syncPending && (SarimWebSchema.COL_INVENTORY to it.id) !in queuedKeys }.forEach { p ->
+    dao.getAllPurchases().filter { it.syncPending && (SarimFirestoreSchema.COL_INVENTORY to it.id) !in queuedKeys }.forEach { p ->
       items += PendingSubmitItem(
-        collection = SarimWebSchema.COL_INVENTORY,
+        collection = SarimFirestoreSchema.COL_INVENTORY,
         docId = p.id,
         action = if (p.isDeleted) "delete" else "set",
-        data = if (p.isDeleted) null else SarimWebSchema.purchaseLotToMap(p),
-        isEdit = uuidRegistry.wasDownloaded(SarimWebSchema.COL_INVENTORY, p.id),
+        data = if (p.isDeleted) null else SarimFirestoreSchema.purchaseLotToMap(p),
+        isEdit = uuidRegistry.wasDownloaded(SarimFirestoreSchema.COL_INVENTORY, p.id),
       )
       markCallbacks += {
         dao.upsertPurchase(p.copy(syncPending = false))
-        uuidRegistry.clearDirty(SarimWebSchema.COL_INVENTORY, p.id)
+        uuidRegistry.clearDirty(SarimFirestoreSchema.COL_INVENTORY, p.id)
       }
     }
-    dao.getAllFactoryBatches().filter { it.syncPending && (SarimWebSchema.COL_FACTORY to it.id) !in queuedKeys }.forEach { b ->
+    dao.getAllFactoryBatches().filter { it.syncPending && (SarimFirestoreSchema.COL_FACTORY to it.id) !in queuedKeys }.forEach { b ->
       items += PendingSubmitItem(
-        collection = SarimWebSchema.COL_FACTORY,
+        collection = SarimFirestoreSchema.COL_FACTORY,
         docId = b.id,
         action = if (b.isDeleted) "delete" else "set",
-        data = if (b.isDeleted) null else SarimWebSchema.factoryBatchToMap(b),
-        isEdit = uuidRegistry.wasDownloaded(SarimWebSchema.COL_FACTORY, b.id),
+        data = if (b.isDeleted) null else SarimFirestoreSchema.factoryBatchToMap(b),
+        isEdit = uuidRegistry.wasDownloaded(SarimFirestoreSchema.COL_FACTORY, b.id),
       )
       markCallbacks += {
         dao.upsertFactoryBatch(b.copy(syncPending = false))
-        uuidRegistry.clearDirty(SarimWebSchema.COL_FACTORY, b.id)
+        uuidRegistry.clearDirty(SarimFirestoreSchema.COL_FACTORY, b.id)
       }
     }
-    dao.getAllProductionEntries().filter { it.syncPending && (SarimWebSchema.COL_PRODUCTION to it.id) !in queuedKeys }.forEach { p ->
+    dao.getAllProductionEntries().filter { it.syncPending && (SarimFirestoreSchema.COL_PRODUCTION to it.id) !in queuedKeys }.forEach { p ->
       items += PendingSubmitItem(
-        collection = SarimWebSchema.COL_PRODUCTION,
+        collection = SarimFirestoreSchema.COL_PRODUCTION,
         docId = p.id,
         action = if (p.isDeleted) "delete" else "set",
-        data = if (p.isDeleted) null else SarimWebSchema.productionToMap(p),
-        isEdit = uuidRegistry.wasDownloaded(SarimWebSchema.COL_PRODUCTION, p.id),
+        data = if (p.isDeleted) null else SarimFirestoreSchema.productionToMap(p),
+        isEdit = uuidRegistry.wasDownloaded(SarimFirestoreSchema.COL_PRODUCTION, p.id),
       )
       markCallbacks += {
         dao.upsertProductionEntry(p.copy(syncPending = false))
-        uuidRegistry.clearDirty(SarimWebSchema.COL_PRODUCTION, p.id)
+        uuidRegistry.clearDirty(SarimFirestoreSchema.COL_PRODUCTION, p.id)
       }
     }
     dao.getAllStockTransfers().filter {
       it.syncPending &&
-        (SarimWebSchema.COL_PRODUCTION to it.outDocId) !in queuedKeys &&
-        (SarimWebSchema.COL_PRODUCTION to it.inDocId) !in queuedKeys
+        (SarimFirestoreSchema.COL_PRODUCTION to it.outDocId) !in queuedKeys &&
+        (SarimFirestoreSchema.COL_PRODUCTION to it.inDocId) !in queuedKeys
     }.forEach { t ->
-      val (outPair, inPair) = SarimWebSchema.stockTransferToOutInMaps(t)
+      val (outPair, inPair) = SarimFirestoreSchema.stockTransferToOutInMaps(t)
       val act = if (t.isDeleted) "delete" else "set"
-      items += PendingSubmitItem(SarimWebSchema.COL_PRODUCTION, outPair.first, act, if (t.isDeleted) null else outPair.second, uuidRegistry.wasDownloaded(SarimWebSchema.COL_PRODUCTION, outPair.first))
-      items += PendingSubmitItem(SarimWebSchema.COL_PRODUCTION, inPair.first, act, if (t.isDeleted) null else inPair.second, uuidRegistry.wasDownloaded(SarimWebSchema.COL_PRODUCTION, inPair.first))
+      items += PendingSubmitItem(SarimFirestoreSchema.COL_PRODUCTION, outPair.first, act, if (t.isDeleted) null else outPair.second, uuidRegistry.wasDownloaded(SarimFirestoreSchema.COL_PRODUCTION, outPair.first))
+      items += PendingSubmitItem(SarimFirestoreSchema.COL_PRODUCTION, inPair.first, act, if (t.isDeleted) null else inPair.second, uuidRegistry.wasDownloaded(SarimFirestoreSchema.COL_PRODUCTION, inPair.first))
       markCallbacks += {
         dao.upsertStockTransfer(t.copy(syncPending = false))
-        uuidRegistry.clearDirty(SarimWebSchema.COL_PRODUCTION, outPair.first)
-        uuidRegistry.clearDirty(SarimWebSchema.COL_PRODUCTION, inPair.first)
+        uuidRegistry.clearDirty(SarimFirestoreSchema.COL_PRODUCTION, outPair.first)
+        uuidRegistry.clearDirty(SarimFirestoreSchema.COL_PRODUCTION, inPair.first)
       }
     }
     dao.getAllCustomers().filter {
-      val col = if (it.isRepCustomer) SarimWebSchema.COL_CLIENTS else SarimWebSchema.COL_CUSTOMERS
+      val col = if (it.isRepCustomer) SarimFirestoreSchema.COL_CLIENTS else SarimFirestoreSchema.COL_CUSTOMERS
       it.syncPending && (col to it.id) !in queuedKeys
     }.forEach { c ->
-      val col = if (c.isRepCustomer) SarimWebSchema.COL_CLIENTS else SarimWebSchema.COL_CUSTOMERS
-      items += PendingSubmitItem(col, c.id, if (c.isDeleted) "delete" else "set", if (c.isDeleted) null else SarimWebSchema.customerToMap(c), uuidRegistry.wasDownloaded(col, c.id))
+      val col = if (c.isRepCustomer) SarimFirestoreSchema.COL_CLIENTS else SarimFirestoreSchema.COL_CUSTOMERS
+      items += PendingSubmitItem(col, c.id, if (c.isDeleted) "delete" else "set", if (c.isDeleted) null else SarimFirestoreSchema.customerToMap(c), uuidRegistry.wasDownloaded(col, c.id))
       markCallbacks += {
         dao.upsertCustomer(c.copy(syncPending = false))
         uuidRegistry.clearDirty(col, c.id)
       }
     }
     dao.getAllSales().filter {
-      val col = if (it.isRepSale) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES
+      val col = if (it.isRepSale) SarimFirestoreSchema.COL_REP else SarimFirestoreSchema.COL_SALES
       it.syncPending && (col to it.id) !in queuedKeys
     }.forEach { s ->
-      val col = if (s.isRepSale) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES
-      items += PendingSubmitItem(col, s.id, if (s.isDeleted) "delete" else "set", if (s.isDeleted) null else SarimWebSchema.saleToMap(s), uuidRegistry.wasDownloaded(col, s.id))
+      val col = if (s.isRepSale) SarimFirestoreSchema.COL_REP else SarimFirestoreSchema.COL_SALES
+      items += PendingSubmitItem(col, s.id, if (s.isDeleted) "delete" else "set", if (s.isDeleted) null else SarimFirestoreSchema.saleToMap(s), uuidRegistry.wasDownloaded(col, s.id))
       markCallbacks += {
         dao.upsertSale(s.copy(syncPending = false))
         uuidRegistry.clearDirty(col, s.id)
       }
     }
-    dao.getAllPaymentEntities().filter { it.syncPending && (SarimWebSchema.COL_ENTITIES to it.id) !in queuedKeys }.forEach { e ->
-      items += PendingSubmitItem(SarimWebSchema.COL_ENTITIES, e.id, if (e.isDeleted) "delete" else "set", if (e.isDeleted) null else SarimWebSchema.entityToMap(e), uuidRegistry.wasDownloaded(SarimWebSchema.COL_ENTITIES, e.id))
+    dao.getAllPaymentEntities().filter { it.syncPending && (SarimFirestoreSchema.COL_ENTITIES to it.id) !in queuedKeys }.forEach { e ->
+      items += PendingSubmitItem(SarimFirestoreSchema.COL_ENTITIES, e.id, if (e.isDeleted) "delete" else "set", if (e.isDeleted) null else SarimFirestoreSchema.entityToMap(e), uuidRegistry.wasDownloaded(SarimFirestoreSchema.COL_ENTITIES, e.id))
       markCallbacks += {
         dao.upsertPaymentEntity(e.copy(syncPending = false))
-        uuidRegistry.clearDirty(SarimWebSchema.COL_ENTITIES, e.id)
+        uuidRegistry.clearDirty(SarimFirestoreSchema.COL_ENTITIES, e.id)
       }
     }
-    dao.getAllPaymentTransactions().filter { it.syncPending && (SarimWebSchema.COL_TRANSACTIONS to it.id) !in queuedKeys }.forEach { t ->
-      items += PendingSubmitItem(SarimWebSchema.COL_TRANSACTIONS, t.id, if (t.isDeleted) "delete" else "set", if (t.isDeleted) null else SarimWebSchema.transactionToMap(t), uuidRegistry.wasDownloaded(SarimWebSchema.COL_TRANSACTIONS, t.id))
+    dao.getAllPaymentTransactions().filter { it.syncPending && (SarimFirestoreSchema.COL_TRANSACTIONS to it.id) !in queuedKeys }.forEach { t ->
+      items += PendingSubmitItem(SarimFirestoreSchema.COL_TRANSACTIONS, t.id, if (t.isDeleted) "delete" else "set", if (t.isDeleted) null else SarimFirestoreSchema.transactionToMap(t), uuidRegistry.wasDownloaded(SarimFirestoreSchema.COL_TRANSACTIONS, t.id))
       markCallbacks += {
         dao.upsertPaymentTransaction(t.copy(syncPending = false))
-        uuidRegistry.clearDirty(SarimWebSchema.COL_TRANSACTIONS, t.id)
+        uuidRegistry.clearDirty(SarimFirestoreSchema.COL_TRANSACTIONS, t.id)
       }
     }
     dao.getAllPaymentTransfers().filter {
       it.syncPending &&
-        (SarimWebSchema.COL_TRANSACTIONS to it.outDocId) !in queuedKeys &&
-        (SarimWebSchema.COL_TRANSACTIONS to it.inDocId) !in queuedKeys
+        (SarimFirestoreSchema.COL_TRANSACTIONS to it.outDocId) !in queuedKeys &&
+        (SarimFirestoreSchema.COL_TRANSACTIONS to it.inDocId) !in queuedKeys
     }.forEach { tr ->
-      val (outPair, inPair) = SarimWebSchema.paymentTransferToOutInMaps(tr)
+      val (outPair, inPair) = SarimFirestoreSchema.paymentTransferToOutInMaps(tr)
       val act = if (tr.isDeleted) "delete" else "set"
-      items += PendingSubmitItem(SarimWebSchema.COL_TRANSACTIONS, outPair.first, act, if (tr.isDeleted) null else outPair.second, uuidRegistry.wasDownloaded(SarimWebSchema.COL_TRANSACTIONS, outPair.first))
-      items += PendingSubmitItem(SarimWebSchema.COL_TRANSACTIONS, inPair.first, act, if (tr.isDeleted) null else inPair.second, uuidRegistry.wasDownloaded(SarimWebSchema.COL_TRANSACTIONS, inPair.first))
+      items += PendingSubmitItem(SarimFirestoreSchema.COL_TRANSACTIONS, outPair.first, act, if (tr.isDeleted) null else outPair.second, uuidRegistry.wasDownloaded(SarimFirestoreSchema.COL_TRANSACTIONS, outPair.first))
+      items += PendingSubmitItem(SarimFirestoreSchema.COL_TRANSACTIONS, inPair.first, act, if (tr.isDeleted) null else inPair.second, uuidRegistry.wasDownloaded(SarimFirestoreSchema.COL_TRANSACTIONS, inPair.first))
       markCallbacks += {
         dao.upsertPaymentTransfer(tr.copy(syncPending = false))
-        uuidRegistry.clearDirty(SarimWebSchema.COL_TRANSACTIONS, outPair.first)
-        uuidRegistry.clearDirty(SarimWebSchema.COL_TRANSACTIONS, inPair.first)
+        uuidRegistry.clearDirty(SarimFirestoreSchema.COL_TRANSACTIONS, outPair.first)
+        uuidRegistry.clearDirty(SarimFirestoreSchema.COL_TRANSACTIONS, inPair.first)
       }
     }
-    dao.getAllExpenses().filter { it.syncPending && (SarimWebSchema.COL_EXPENSES to it.id) !in queuedKeys }.forEach { e ->
-      items += PendingSubmitItem(SarimWebSchema.COL_EXPENSES, e.id, if (e.isDeleted) "delete" else "set", if (e.isDeleted) null else SarimWebSchema.expenseToMap(e), uuidRegistry.wasDownloaded(SarimWebSchema.COL_EXPENSES, e.id))
+    dao.getAllExpenses().filter { it.syncPending && (SarimFirestoreSchema.COL_EXPENSES to it.id) !in queuedKeys }.forEach { e ->
+      items += PendingSubmitItem(SarimFirestoreSchema.COL_EXPENSES, e.id, if (e.isDeleted) "delete" else "set", if (e.isDeleted) null else SarimFirestoreSchema.expenseToMap(e), uuidRegistry.wasDownloaded(SarimFirestoreSchema.COL_EXPENSES, e.id))
       markCallbacks += {
         dao.upsertExpense(e.copy(syncPending = false))
-        uuidRegistry.clearDirty(SarimWebSchema.COL_EXPENSES, e.id)
+        uuidRegistry.clearDirty(SarimFirestoreSchema.COL_EXPENSES, e.id)
       }
     }
-    dao.getAllReturns().filter { it.syncPending && (SarimWebSchema.COL_RETURNS to it.id) !in queuedKeys }.forEach { r ->
-      items += PendingSubmitItem(SarimWebSchema.COL_RETURNS, r.id, if (r.isDeleted) "delete" else "set", if (r.isDeleted) null else SarimWebSchema.returnLogToMap(r), uuidRegistry.wasDownloaded(SarimWebSchema.COL_RETURNS, r.id))
+    dao.getAllReturns().filter { it.syncPending && (SarimFirestoreSchema.COL_RETURNS to it.id) !in queuedKeys }.forEach { r ->
+      items += PendingSubmitItem(SarimFirestoreSchema.COL_RETURNS, r.id, if (r.isDeleted) "delete" else "set", if (r.isDeleted) null else SarimFirestoreSchema.returnLogToMap(r), uuidRegistry.wasDownloaded(SarimFirestoreSchema.COL_RETURNS, r.id))
       markCallbacks += {
         dao.upsertReturnLog(r.copy(syncPending = false))
-        uuidRegistry.clearDirty(SarimWebSchema.COL_RETURNS, r.id)
+        uuidRegistry.clearDirty(SarimFirestoreSchema.COL_RETURNS, r.id)
       }
     }
-    dao.getAllDistributions().filter { it.syncPending && (SarimWebSchema.COL_VENDOR_DISTRIBUTIONS to it.id) !in queuedKeys }.forEach { d ->
-      items += PendingSubmitItem(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, d.id, if (d.isDeleted) "delete" else "set", if (d.isDeleted) null else SarimWebSchema.distributionToMap(d), uuidRegistry.wasDownloaded(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, d.id))
+    dao.getAllDistributions().filter { it.syncPending && (SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS to it.id) !in queuedKeys }.forEach { d ->
+      items += PendingSubmitItem(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, d.id, if (d.isDeleted) "delete" else "set", if (d.isDeleted) null else SarimFirestoreSchema.distributionToMap(d), uuidRegistry.wasDownloaded(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, d.id))
       markCallbacks += {
         dao.upsertDistribution(d.copy(syncPending = false))
-        uuidRegistry.clearDirty(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, d.id)
+        uuidRegistry.clearDirty(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, d.id)
       }
     }
-    dao.getAllSettlements().filter { it.syncPending && (SarimWebSchema.COL_CALCULATOR to it.id) !in queuedKeys }.forEach { c ->
-      items += PendingSubmitItem(SarimWebSchema.COL_CALCULATOR, c.id, if (c.isDeleted) "delete" else "set", if (c.isDeleted) null else SarimWebSchema.settlementToMap(c), uuidRegistry.wasDownloaded(SarimWebSchema.COL_CALCULATOR, c.id))
+    dao.getAllSettlements().filter { it.syncPending && (SarimFirestoreSchema.COL_CALCULATOR to it.id) !in queuedKeys }.forEach { c ->
+      items += PendingSubmitItem(SarimFirestoreSchema.COL_CALCULATOR, c.id, if (c.isDeleted) "delete" else "set", if (c.isDeleted) null else SarimFirestoreSchema.settlementToMap(c), uuidRegistry.wasDownloaded(SarimFirestoreSchema.COL_CALCULATOR, c.id))
       markCallbacks += {
         dao.upsertSettlement(c.copy(syncPending = false))
-        uuidRegistry.clearDirty(SarimWebSchema.COL_CALCULATOR, c.id)
+        uuidRegistry.clearDirty(SarimFirestoreSchema.COL_CALCULATOR, c.id)
       }
     }
 
@@ -1411,7 +1411,7 @@ class SarimSyncAndBackupRepository(
             if (!del.syncedToCloud) dao.upsertDeletion(del.copy(syncedToCloud = true))
           }
         }
-        val pendingDoc = SarimWebSchema.buildPendingDocMap(
+        val pendingDoc = SarimFirestoreSchema.buildPendingDocMap(
           collection = item.collection,
           docId = item.docId,
           action = item.action,
@@ -1422,11 +1422,11 @@ class SarimSyncAndBackupRepository(
           nowMs = now,
           isEdit = item.isEdit,
         )
-        SarimWebPullMappers.mapToApproval(SarimWebSchema.pendingId(item.collection, item.docId), pendingDoc)?.let {
+        SarimFirestorePullMappers.mapToApproval(SarimFirestoreSchema.pendingId(item.collection, item.docId), pendingDoc)?.let {
           dao.upsertApproval(it)
         }
       }
-      uuidRegistry.updateSyncStats(SarimWebSchema.COL_PENDING, 0, items.size, now)
+      uuidRegistry.updateSyncStats(SarimFirestoreSchema.COL_PENDING, 0, items.size, now)
       return res.getOrDefault(0)
     }
     return 0
@@ -1435,7 +1435,7 @@ class SarimSyncAndBackupRepository(
   private suspend fun markLocalDocNotPending(collection: String, docId: String): Long? {
     var updatedAt: Long? = null
     when (collection) {
-      SarimWebSchema.COL_PRODUCTION -> {
+      SarimFirestoreSchema.COL_PRODUCTION -> {
         dao.getAllProductionEntries().firstOrNull { it.id == docId }?.let {
           dao.upsertProductionEntry(it.copy(syncPending = false))
           updatedAt = it.updatedAt
@@ -1445,19 +1445,19 @@ class SarimSyncAndBackupRepository(
           if (updatedAt == null) updatedAt = it.updatedAt
         }
       }
-      SarimWebSchema.COL_SALES, SarimWebSchema.COL_REP -> {
+      SarimFirestoreSchema.COL_SALES, SarimFirestoreSchema.COL_REP -> {
         dao.getAllSales().firstOrNull { it.id == docId }?.let {
           dao.upsertSale(it.copy(syncPending = false))
           updatedAt = it.updatedAt
         }
       }
-      SarimWebSchema.COL_CUSTOMERS, SarimWebSchema.COL_CLIENTS -> {
+      SarimFirestoreSchema.COL_CUSTOMERS, SarimFirestoreSchema.COL_CLIENTS -> {
         dao.getAllCustomers().firstOrNull { it.id == docId }?.let {
           dao.upsertCustomer(it.copy(syncPending = false))
           updatedAt = it.updatedAt
         }
       }
-      SarimWebSchema.COL_INVENTORY -> {
+      SarimFirestoreSchema.COL_INVENTORY -> {
         dao.getAllRawMaterials().firstOrNull { it.id == docId }?.let {
           dao.upsertRawMaterial(it.copy(syncPending = false))
           updatedAt = it.updatedAt
@@ -1467,19 +1467,19 @@ class SarimSyncAndBackupRepository(
           if (updatedAt == null) updatedAt = it.updatedAt
         }
       }
-      SarimWebSchema.COL_FACTORY -> {
+      SarimFirestoreSchema.COL_FACTORY -> {
         dao.getAllFactoryBatches().firstOrNull { it.id == docId }?.let {
           dao.upsertFactoryBatch(it.copy(syncPending = false))
           updatedAt = it.updatedAt
         }
       }
-      SarimWebSchema.COL_ENTITIES -> {
+      SarimFirestoreSchema.COL_ENTITIES -> {
         dao.getAllPaymentEntities().firstOrNull { it.id == docId }?.let {
           dao.upsertPaymentEntity(it.copy(syncPending = false))
           updatedAt = it.updatedAt
         }
       }
-      SarimWebSchema.COL_TRANSACTIONS -> {
+      SarimFirestoreSchema.COL_TRANSACTIONS -> {
         dao.getAllPaymentTransactions().firstOrNull { it.id == docId }?.let {
           dao.upsertPaymentTransaction(it.copy(syncPending = false))
           updatedAt = it.updatedAt
@@ -1489,25 +1489,25 @@ class SarimSyncAndBackupRepository(
           if (updatedAt == null) updatedAt = it.updatedAt
         }
       }
-      SarimWebSchema.COL_EXPENSES -> {
+      SarimFirestoreSchema.COL_EXPENSES -> {
         dao.getAllExpenses().firstOrNull { it.id == docId }?.let {
           dao.upsertExpense(it.copy(syncPending = false))
           updatedAt = it.updatedAt
         }
       }
-      SarimWebSchema.COL_RETURNS -> {
+      SarimFirestoreSchema.COL_RETURNS -> {
         dao.getAllReturns().firstOrNull { it.id == docId }?.let {
           dao.upsertReturnLog(it.copy(syncPending = false))
           updatedAt = it.updatedAt
         }
       }
-      SarimWebSchema.COL_VENDOR_DISTRIBUTIONS -> {
+      SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS -> {
         dao.getAllDistributions().firstOrNull { it.id == docId }?.let {
           dao.upsertDistribution(it.copy(syncPending = false))
           updatedAt = it.updatedAt
         }
       }
-      SarimWebSchema.COL_CALCULATOR -> {
+      SarimFirestoreSchema.COL_CALCULATOR -> {
         dao.getAllSettlements().firstOrNull { it.id == docId }?.let {
           dao.upsertSettlement(it.copy(syncPending = false))
           updatedAt = it.updatedAt
@@ -1520,18 +1520,18 @@ class SarimSyncAndBackupRepository(
   private suspend fun pushInventoryAndPurchases(): Int {
     val queuedKeys = queuedDocKeys()
     var count = 0
-    val mats = dao.getAllRawMaterials().filter { it.syncPending && !it.isDeleted && (SarimWebSchema.COL_INVENTORY to it.id) !in queuedKeys }
-    val purchases = dao.getAllPurchases().filter { it.syncPending && !it.isDeleted && (SarimWebSchema.COL_INVENTORY to it.id) !in queuedKeys }
-    val batch = mats.map { it.id to SarimWebSchema.materialToMap(it) } +
-      purchases.map { it.id to SarimWebSchema.purchaseLotToMap(it) }
+    val mats = dao.getAllRawMaterials().filter { it.syncPending && !it.isDeleted && (SarimFirestoreSchema.COL_INVENTORY to it.id) !in queuedKeys }
+    val purchases = dao.getAllPurchases().filter { it.syncPending && !it.isDeleted && (SarimFirestoreSchema.COL_INVENTORY to it.id) !in queuedKeys }
+    val batch = mats.map { it.id to SarimFirestoreSchema.materialToMap(it) } +
+      purchases.map { it.id to SarimFirestoreSchema.purchaseLotToMap(it) }
     if (batch.isNotEmpty()) {
-      val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_INVENTORY, batch)
+      val res = syncManager.pushCollectionBatch(SarimFirestoreSchema.COL_INVENTORY, batch)
       if (res.isSuccess) {
         count += res.getOrDefault(0)
-        mats.forEach { dao.upsertRawMaterial(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_INVENTORY, it.id, it.updatedAt) }
-        purchases.forEach { dao.upsertPurchase(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_INVENTORY, it.id, it.updatedAt) }
-        uuidRegistry.markUploadedBatch(SarimWebSchema.COL_INVENTORY, batch.map { it.first })
-        uuidRegistry.updateSyncStats(SarimWebSchema.COL_INVENTORY, 0, batch.size)
+        mats.forEach { dao.upsertRawMaterial(it.copy(syncPending = false)); recordLocalPush(SarimFirestoreSchema.COL_INVENTORY, it.id, it.updatedAt) }
+        purchases.forEach { dao.upsertPurchase(it.copy(syncPending = false)); recordLocalPush(SarimFirestoreSchema.COL_INVENTORY, it.id, it.updatedAt) }
+        uuidRegistry.markUploadedBatch(SarimFirestoreSchema.COL_INVENTORY, batch.map { it.first })
+        uuidRegistry.updateSyncStats(SarimFirestoreSchema.COL_INVENTORY, 0, batch.size)
       }
     }
     return count
@@ -1539,14 +1539,14 @@ class SarimSyncAndBackupRepository(
 
   private suspend fun pushFactoryBatches(): Int {
     val queuedKeys = queuedDocKeys()
-    val batches = dao.getAllFactoryBatches().filter { it.syncPending && !it.isDeleted && (SarimWebSchema.COL_FACTORY to it.id) !in queuedKeys }
+    val batches = dao.getAllFactoryBatches().filter { it.syncPending && !it.isDeleted && (SarimFirestoreSchema.COL_FACTORY to it.id) !in queuedKeys }
     if (batches.isEmpty()) return 0
-    val docs = batches.map { it.id to SarimWebSchema.factoryBatchToMap(it) }
-    val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_FACTORY, docs)
+    val docs = batches.map { it.id to SarimFirestoreSchema.factoryBatchToMap(it) }
+    val res = syncManager.pushCollectionBatch(SarimFirestoreSchema.COL_FACTORY, docs)
     if (res.isSuccess) {
-      batches.forEach { dao.upsertFactoryBatch(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_FACTORY, it.id, it.updatedAt) }
-      uuidRegistry.markUploadedBatch(SarimWebSchema.COL_FACTORY, docs.map { it.first })
-      uuidRegistry.updateSyncStats(SarimWebSchema.COL_FACTORY, 0, docs.size)
+      batches.forEach { dao.upsertFactoryBatch(it.copy(syncPending = false)); recordLocalPush(SarimFirestoreSchema.COL_FACTORY, it.id, it.updatedAt) }
+      uuidRegistry.markUploadedBatch(SarimFirestoreSchema.COL_FACTORY, docs.map { it.first })
+      uuidRegistry.updateSyncStats(SarimFirestoreSchema.COL_FACTORY, 0, docs.size)
       return res.getOrDefault(0)
     }
     return 0
@@ -1554,26 +1554,26 @@ class SarimSyncAndBackupRepository(
 
   private suspend fun pushProductionAndTransfers(): Int {
     val queuedKeys = queuedDocKeys()
-    val prod = dao.getAllProductionEntries().filter { it.syncPending && !it.isDeleted && (SarimWebSchema.COL_PRODUCTION to it.id) !in queuedKeys }
+    val prod = dao.getAllProductionEntries().filter { it.syncPending && !it.isDeleted && (SarimFirestoreSchema.COL_PRODUCTION to it.id) !in queuedKeys }
     val transfers = dao.getAllStockTransfers().filter {
       it.syncPending && !it.isDeleted &&
-        (SarimWebSchema.COL_PRODUCTION to it.outDocId) !in queuedKeys &&
-        (SarimWebSchema.COL_PRODUCTION to it.inDocId) !in queuedKeys
+        (SarimFirestoreSchema.COL_PRODUCTION to it.outDocId) !in queuedKeys &&
+        (SarimFirestoreSchema.COL_PRODUCTION to it.inDocId) !in queuedKeys
     }
     val docs = mutableListOf<Pair<String, Map<String, Any?>>>()
-    prod.forEach { docs += it.id to SarimWebSchema.productionToMap(it) }
+    prod.forEach { docs += it.id to SarimFirestoreSchema.productionToMap(it) }
     transfers.forEach { t ->
-      val (outPair, inPair) = SarimWebSchema.stockTransferToOutInMaps(t)
+      val (outPair, inPair) = SarimFirestoreSchema.stockTransferToOutInMaps(t)
       docs += outPair
       docs += inPair
     }
     if (docs.isEmpty()) return 0
-    val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_PRODUCTION, docs)
+    val res = syncManager.pushCollectionBatch(SarimFirestoreSchema.COL_PRODUCTION, docs)
     if (res.isSuccess) {
-      prod.forEach { dao.upsertProductionEntry(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_PRODUCTION, it.id, it.updatedAt) }
+      prod.forEach { dao.upsertProductionEntry(it.copy(syncPending = false)); recordLocalPush(SarimFirestoreSchema.COL_PRODUCTION, it.id, it.updatedAt) }
       transfers.forEach { dao.upsertStockTransfer(it.copy(syncPending = false)) }
-      uuidRegistry.markUploadedBatch(SarimWebSchema.COL_PRODUCTION, docs.map { it.first })
-      uuidRegistry.updateSyncStats(SarimWebSchema.COL_PRODUCTION, 0, docs.size)
+      uuidRegistry.markUploadedBatch(SarimFirestoreSchema.COL_PRODUCTION, docs.map { it.first })
+      uuidRegistry.updateSyncStats(SarimFirestoreSchema.COL_PRODUCTION, 0, docs.size)
       return res.getOrDefault(0)
     }
     return 0
@@ -1583,29 +1583,29 @@ class SarimSyncAndBackupRepository(
     val queuedKeys = queuedDocKeys()
     var count = 0
     val all = dao.getAllCustomers().filter {
-      val col = if (it.isRepCustomer) SarimWebSchema.COL_CLIENTS else SarimWebSchema.COL_CUSTOMERS
+      val col = if (it.isRepCustomer) SarimFirestoreSchema.COL_CLIENTS else SarimFirestoreSchema.COL_CUSTOMERS
       it.syncPending && !it.isDeleted && (col to it.id) !in queuedKeys
     }
     val customers = all.filter { !it.isRepCustomer }
     if (customers.isNotEmpty()) {
-      val docs = customers.map { it.id to SarimWebSchema.customerToMap(it) }
-      val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_CUSTOMERS, docs)
+      val docs = customers.map { it.id to SarimFirestoreSchema.customerToMap(it) }
+      val res = syncManager.pushCollectionBatch(SarimFirestoreSchema.COL_CUSTOMERS, docs)
       if (res.isSuccess) {
         count += res.getOrDefault(0)
-        customers.forEach { dao.upsertCustomer(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_CUSTOMERS, it.id, it.updatedAt) }
-        uuidRegistry.markUploadedBatch(SarimWebSchema.COL_CUSTOMERS, docs.map { it.first })
-        uuidRegistry.updateSyncStats(SarimWebSchema.COL_CUSTOMERS, 0, docs.size)
+        customers.forEach { dao.upsertCustomer(it.copy(syncPending = false)); recordLocalPush(SarimFirestoreSchema.COL_CUSTOMERS, it.id, it.updatedAt) }
+        uuidRegistry.markUploadedBatch(SarimFirestoreSchema.COL_CUSTOMERS, docs.map { it.first })
+        uuidRegistry.updateSyncStats(SarimFirestoreSchema.COL_CUSTOMERS, 0, docs.size)
       }
     }
     val clients = all.filter { it.isRepCustomer }
     if (clients.isNotEmpty()) {
-      val docs = clients.map { it.id to SarimWebSchema.customerToMap(it) }
-      val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_CLIENTS, docs)
+      val docs = clients.map { it.id to SarimFirestoreSchema.customerToMap(it) }
+      val res = syncManager.pushCollectionBatch(SarimFirestoreSchema.COL_CLIENTS, docs)
       if (res.isSuccess) {
         count += res.getOrDefault(0)
-        clients.forEach { dao.upsertCustomer(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_CLIENTS, it.id, it.updatedAt) }
-        uuidRegistry.markUploadedBatch(SarimWebSchema.COL_CLIENTS, docs.map { it.first })
-        uuidRegistry.updateSyncStats(SarimWebSchema.COL_CLIENTS, 0, docs.size)
+        clients.forEach { dao.upsertCustomer(it.copy(syncPending = false)); recordLocalPush(SarimFirestoreSchema.COL_CLIENTS, it.id, it.updatedAt) }
+        uuidRegistry.markUploadedBatch(SarimFirestoreSchema.COL_CLIENTS, docs.map { it.first })
+        uuidRegistry.updateSyncStats(SarimFirestoreSchema.COL_CLIENTS, 0, docs.size)
       }
     }
     return count
@@ -1615,29 +1615,29 @@ class SarimSyncAndBackupRepository(
     val queuedKeys = queuedDocKeys()
     var count = 0
     val all = dao.getAllSales().filter {
-      val col = if (it.isRepSale) SarimWebSchema.COL_REP else SarimWebSchema.COL_SALES
+      val col = if (it.isRepSale) SarimFirestoreSchema.COL_REP else SarimFirestoreSchema.COL_SALES
       it.syncPending && !it.isDeleted && (col to it.id) !in queuedKeys
     }
     val sales = all.filter { !it.isRepSale }
     if (sales.isNotEmpty()) {
-      val docs = sales.map { it.id to SarimWebSchema.saleToMap(it) }
-      val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_SALES, docs)
+      val docs = sales.map { it.id to SarimFirestoreSchema.saleToMap(it) }
+      val res = syncManager.pushCollectionBatch(SarimFirestoreSchema.COL_SALES, docs)
       if (res.isSuccess) {
         count += res.getOrDefault(0)
-        sales.forEach { dao.upsertSale(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_SALES, it.id, it.updatedAt) }
-        uuidRegistry.markUploadedBatch(SarimWebSchema.COL_SALES, docs.map { it.first })
-        uuidRegistry.updateSyncStats(SarimWebSchema.COL_SALES, 0, docs.size)
+        sales.forEach { dao.upsertSale(it.copy(syncPending = false)); recordLocalPush(SarimFirestoreSchema.COL_SALES, it.id, it.updatedAt) }
+        uuidRegistry.markUploadedBatch(SarimFirestoreSchema.COL_SALES, docs.map { it.first })
+        uuidRegistry.updateSyncStats(SarimFirestoreSchema.COL_SALES, 0, docs.size)
       }
     }
     val rep = all.filter { it.isRepSale }
     if (rep.isNotEmpty()) {
-      val docs = rep.map { it.id to SarimWebSchema.saleToMap(it) }
-      val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_REP, docs)
+      val docs = rep.map { it.id to SarimFirestoreSchema.saleToMap(it) }
+      val res = syncManager.pushCollectionBatch(SarimFirestoreSchema.COL_REP, docs)
       if (res.isSuccess) {
         count += res.getOrDefault(0)
-        rep.forEach { dao.upsertSale(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_REP, it.id, it.updatedAt) }
-        uuidRegistry.markUploadedBatch(SarimWebSchema.COL_REP, docs.map { it.first })
-        uuidRegistry.updateSyncStats(SarimWebSchema.COL_REP, 0, docs.size)
+        rep.forEach { dao.upsertSale(it.copy(syncPending = false)); recordLocalPush(SarimFirestoreSchema.COL_REP, it.id, it.updatedAt) }
+        uuidRegistry.markUploadedBatch(SarimFirestoreSchema.COL_REP, docs.map { it.first })
+        uuidRegistry.updateSyncStats(SarimFirestoreSchema.COL_REP, 0, docs.size)
       }
     }
     return count
@@ -1646,49 +1646,49 @@ class SarimSyncAndBackupRepository(
   private suspend fun pushEntitiesTransactionsExpenses(): Int {
     val queuedKeys = queuedDocKeys()
     var count = 0
-    val entities = dao.getAllPaymentEntities().filter { it.syncPending && !it.isDeleted && (SarimWebSchema.COL_ENTITIES to it.id) !in queuedKeys }
+    val entities = dao.getAllPaymentEntities().filter { it.syncPending && !it.isDeleted && (SarimFirestoreSchema.COL_ENTITIES to it.id) !in queuedKeys }
     if (entities.isNotEmpty()) {
-      val docs = entities.map { it.id to SarimWebSchema.entityToMap(it) }
-      val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_ENTITIES, docs)
+      val docs = entities.map { it.id to SarimFirestoreSchema.entityToMap(it) }
+      val res = syncManager.pushCollectionBatch(SarimFirestoreSchema.COL_ENTITIES, docs)
       if (res.isSuccess) {
         count += res.getOrDefault(0)
-        entities.forEach { dao.upsertPaymentEntity(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_ENTITIES, it.id, it.updatedAt) }
-        uuidRegistry.markUploadedBatch(SarimWebSchema.COL_ENTITIES, docs.map { it.first })
-        uuidRegistry.updateSyncStats(SarimWebSchema.COL_ENTITIES, 0, docs.size)
+        entities.forEach { dao.upsertPaymentEntity(it.copy(syncPending = false)); recordLocalPush(SarimFirestoreSchema.COL_ENTITIES, it.id, it.updatedAt) }
+        uuidRegistry.markUploadedBatch(SarimFirestoreSchema.COL_ENTITIES, docs.map { it.first })
+        uuidRegistry.updateSyncStats(SarimFirestoreSchema.COL_ENTITIES, 0, docs.size)
       }
     }
-    val txs = dao.getAllPaymentTransactions().filter { it.syncPending && !it.isDeleted && (SarimWebSchema.COL_TRANSACTIONS to it.id) !in queuedKeys }
+    val txs = dao.getAllPaymentTransactions().filter { it.syncPending && !it.isDeleted && (SarimFirestoreSchema.COL_TRANSACTIONS to it.id) !in queuedKeys }
     val transfers = dao.getAllPaymentTransfers().filter {
       it.syncPending && !it.isDeleted &&
-        (SarimWebSchema.COL_TRANSACTIONS to it.outDocId) !in queuedKeys &&
-        (SarimWebSchema.COL_TRANSACTIONS to it.inDocId) !in queuedKeys
+        (SarimFirestoreSchema.COL_TRANSACTIONS to it.outDocId) !in queuedKeys &&
+        (SarimFirestoreSchema.COL_TRANSACTIONS to it.inDocId) !in queuedKeys
     }
     val txDocs = mutableListOf<Pair<String, Map<String, Any?>>>()
-    txs.forEach { txDocs += it.id to SarimWebSchema.transactionToMap(it) }
+    txs.forEach { txDocs += it.id to SarimFirestoreSchema.transactionToMap(it) }
     transfers.forEach { tr ->
-      val (outPair, inPair) = SarimWebSchema.paymentTransferToOutInMaps(tr)
+      val (outPair, inPair) = SarimFirestoreSchema.paymentTransferToOutInMaps(tr)
       txDocs += outPair
       txDocs += inPair
     }
     if (txDocs.isNotEmpty()) {
-      val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_TRANSACTIONS, txDocs)
+      val res = syncManager.pushCollectionBatch(SarimFirestoreSchema.COL_TRANSACTIONS, txDocs)
       if (res.isSuccess) {
         count += res.getOrDefault(0)
-        txs.forEach { dao.upsertPaymentTransaction(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_TRANSACTIONS, it.id, it.updatedAt) }
+        txs.forEach { dao.upsertPaymentTransaction(it.copy(syncPending = false)); recordLocalPush(SarimFirestoreSchema.COL_TRANSACTIONS, it.id, it.updatedAt) }
         transfers.forEach { dao.upsertPaymentTransfer(it.copy(syncPending = false)) }
-        uuidRegistry.markUploadedBatch(SarimWebSchema.COL_TRANSACTIONS, txDocs.map { it.first })
-        uuidRegistry.updateSyncStats(SarimWebSchema.COL_TRANSACTIONS, 0, txDocs.size)
+        uuidRegistry.markUploadedBatch(SarimFirestoreSchema.COL_TRANSACTIONS, txDocs.map { it.first })
+        uuidRegistry.updateSyncStats(SarimFirestoreSchema.COL_TRANSACTIONS, 0, txDocs.size)
       }
     }
-    val exps = dao.getAllExpenses().filter { it.syncPending && !it.isDeleted && (SarimWebSchema.COL_EXPENSES to it.id) !in queuedKeys }
+    val exps = dao.getAllExpenses().filter { it.syncPending && !it.isDeleted && (SarimFirestoreSchema.COL_EXPENSES to it.id) !in queuedKeys }
     if (exps.isNotEmpty()) {
-      val docs = exps.map { it.id to SarimWebSchema.expenseToMap(it) }
-      val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_EXPENSES, docs)
+      val docs = exps.map { it.id to SarimFirestoreSchema.expenseToMap(it) }
+      val res = syncManager.pushCollectionBatch(SarimFirestoreSchema.COL_EXPENSES, docs)
       if (res.isSuccess) {
         count += res.getOrDefault(0)
-        exps.forEach { dao.upsertExpense(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_EXPENSES, it.id, it.updatedAt) }
-        uuidRegistry.markUploadedBatch(SarimWebSchema.COL_EXPENSES, docs.map { it.first })
-        uuidRegistry.updateSyncStats(SarimWebSchema.COL_EXPENSES, 0, docs.size)
+        exps.forEach { dao.upsertExpense(it.copy(syncPending = false)); recordLocalPush(SarimFirestoreSchema.COL_EXPENSES, it.id, it.updatedAt) }
+        uuidRegistry.markUploadedBatch(SarimFirestoreSchema.COL_EXPENSES, docs.map { it.first })
+        uuidRegistry.updateSyncStats(SarimFirestoreSchema.COL_EXPENSES, 0, docs.size)
       }
     }
     return count
@@ -1697,12 +1697,12 @@ class SarimSyncAndBackupRepository(
   private suspend fun pushReturns(): Int {
     val rows = dao.getAllReturns().filter { it.syncPending && !it.isDeleted }
     if (rows.isEmpty()) return 0
-    val docs = rows.map { it.id to SarimWebSchema.returnLogToMap(it) }
-    val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_RETURNS, docs)
+    val docs = rows.map { it.id to SarimFirestoreSchema.returnLogToMap(it) }
+    val res = syncManager.pushCollectionBatch(SarimFirestoreSchema.COL_RETURNS, docs)
     if (res.isSuccess) {
-      rows.forEach { dao.upsertReturnLog(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_RETURNS, it.id, it.updatedAt) }
-      uuidRegistry.markUploadedBatch(SarimWebSchema.COL_RETURNS, docs.map { it.first })
-      uuidRegistry.updateSyncStats(SarimWebSchema.COL_RETURNS, 0, docs.size)
+      rows.forEach { dao.upsertReturnLog(it.copy(syncPending = false)); recordLocalPush(SarimFirestoreSchema.COL_RETURNS, it.id, it.updatedAt) }
+      uuidRegistry.markUploadedBatch(SarimFirestoreSchema.COL_RETURNS, docs.map { it.first })
+      uuidRegistry.updateSyncStats(SarimFirestoreSchema.COL_RETURNS, 0, docs.size)
       return res.getOrDefault(0)
     }
     return 0
@@ -1711,12 +1711,12 @@ class SarimSyncAndBackupRepository(
   private suspend fun pushDistributions(): Int {
     val rows = dao.getAllDistributions().filter { it.syncPending && !it.isDeleted }
     if (rows.isEmpty()) return 0
-    val docs = rows.map { it.id to SarimWebSchema.distributionToMap(it) }
-    val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, docs)
+    val docs = rows.map { it.id to SarimFirestoreSchema.distributionToMap(it) }
+    val res = syncManager.pushCollectionBatch(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, docs)
     if (res.isSuccess) {
-      rows.forEach { dao.upsertDistribution(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, it.id, it.updatedAt) }
-      uuidRegistry.markUploadedBatch(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, docs.map { it.first })
-      uuidRegistry.updateSyncStats(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, 0, docs.size)
+      rows.forEach { dao.upsertDistribution(it.copy(syncPending = false)); recordLocalPush(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, it.id, it.updatedAt) }
+      uuidRegistry.markUploadedBatch(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, docs.map { it.first })
+      uuidRegistry.updateSyncStats(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, 0, docs.size)
       return res.getOrDefault(0)
     }
     return 0
@@ -1725,12 +1725,12 @@ class SarimSyncAndBackupRepository(
   private suspend fun pushSettlements(): Int {
     val rows = dao.getAllSettlements().filter { it.syncPending && !it.isDeleted }
     if (rows.isEmpty()) return 0
-    val docs = rows.map { it.id to SarimWebSchema.settlementToMap(it) }
-    val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_CALCULATOR, docs)
+    val docs = rows.map { it.id to SarimFirestoreSchema.settlementToMap(it) }
+    val res = syncManager.pushCollectionBatch(SarimFirestoreSchema.COL_CALCULATOR, docs)
     if (res.isSuccess) {
-      rows.forEach { dao.upsertSettlement(it.copy(syncPending = false)); recordLocalPush(SarimWebSchema.COL_CALCULATOR, it.id, it.updatedAt) }
-      uuidRegistry.markUploadedBatch(SarimWebSchema.COL_CALCULATOR, docs.map { it.first })
-      uuidRegistry.updateSyncStats(SarimWebSchema.COL_CALCULATOR, 0, docs.size)
+      rows.forEach { dao.upsertSettlement(it.copy(syncPending = false)); recordLocalPush(SarimFirestoreSchema.COL_CALCULATOR, it.id, it.updatedAt) }
+      uuidRegistry.markUploadedBatch(SarimFirestoreSchema.COL_CALCULATOR, docs.map { it.first })
+      uuidRegistry.updateSyncStats(SarimFirestoreSchema.COL_CALCULATOR, 0, docs.size)
       return res.getOrDefault(0)
     }
     return 0
@@ -1747,7 +1747,7 @@ class SarimSyncAndBackupRepository(
         "updatedAt" to p.updatedAt,
       )
     }
-    val res = syncManager.pushCollectionBatch(SarimWebSchema.COL_PHOTOS, docs)
+    val res = syncManager.pushCollectionBatch(SarimFirestoreSchema.COL_PHOTOS, docs)
     if (res.isSuccess) {
       photos.forEach { dao.upsertPhoto(it.copy(syncPending = false)) }
       return res.getOrDefault(0)
@@ -1795,7 +1795,7 @@ class SarimSyncAndBackupRepository(
     // 1. Deletions first
     purgeExpiredSoftDeletedRows(now)
     pruneExpiredHardDeletedGuards(now)
-    syncManager.fetchCollectionDocs(SarimWebSchema.COL_DELETIONS).getOrNull()?.let { remoteDeletions ->
+    syncManager.fetchCollectionDocs(SarimFirestoreSchema.COL_DELETIONS).getOrNull()?.let { remoteDeletions ->
       val remoteIds = remoteDeletions.map { it.first }.toSet()
       val localSyncedIds = dao.getAllDeletionRefs().map { it.id }.filter { id ->
         safeReader.getUnsyncedDeletionsOnce().none { it.id == id }
@@ -1805,29 +1805,29 @@ class SarimSyncAndBackupRepository(
     }
 
     // 2. Singleton documents
-    syncManager.fetchSingletonDoc(SarimWebSchema.COL_STORES, "list").getOrNull()?.let { doc ->
+    syncManager.fetchSingletonDoc(SarimFirestoreSchema.COL_STORES, "list").getOrNull()?.let { doc ->
       applyRemoteStoresDoc(doc)
     }
-    syncManager.fetchSingletonDoc(SarimWebSchema.COL_FORMULAS, "config").getOrNull()?.let { doc ->
+    syncManager.fetchSingletonDoc(SarimFirestoreSchema.COL_FORMULAS, "config").getOrNull()?.let { doc ->
       applyRemoteFormulasDoc(doc)
     }
-    syncManager.fetchSingletonDoc(SarimWebSchema.COL_DAILY_LEDGER, "entries").getOrNull()?.let { doc ->
+    syncManager.fetchSingletonDoc(SarimFirestoreSchema.COL_DAILY_LEDGER, "entries").getOrNull()?.let { doc ->
       if (activityBaseline.isNotEmpty()) {
         pulledActivityRecords["daily_ledger"] = RemoteActivityPlanner.mapLedgerDocEntries(doc)
       }
       applyRemoteDailyLedgerDoc(doc)
     }
-    syncManager.fetchSingletonDoc(SarimWebSchema.COL_SETTINGS, "config").getOrNull()?.let { doc ->
+    syncManager.fetchSingletonDoc(SarimFirestoreSchema.COL_SETTINGS, "config").getOrNull()?.let { doc ->
       applyRemoteSettingsConfigDoc(doc)
     }
-    syncManager.fetchSingletonDoc(SarimWebSchema.COL_SETTINGS, "team").getOrNull()?.let { doc ->
+    syncManager.fetchSingletonDoc(SarimFirestoreSchema.COL_SETTINGS, "team").getOrNull()?.let { doc ->
       applyRemoteTeamDoc(doc)
     }
 
     listOf(
-      SarimWebSchema.COL_CATEGORIES,
-      SarimWebSchema.COL_FIELD_EXP_CATS,
-      SarimWebSchema.COL_COMM_CATS,
+      SarimFirestoreSchema.COL_CATEGORIES,
+      SarimFirestoreSchema.COL_FIELD_EXP_CATS,
+      SarimFirestoreSchema.COL_COMM_CATS,
     ).forEach { catCol ->
       syncManager.fetchSingletonDoc(catCol, "list").getOrNull()?.let { doc ->
         applyRemoteCategoryDoc(catCol, doc, now)
@@ -1835,12 +1835,12 @@ class SarimSyncAndBackupRepository(
     }
 
     // 3. Photos
-    syncManager.fetchCollectionDocs(SarimWebSchema.COL_PHOTOS).getOrNull()?.let { docs ->
+    syncManager.fetchCollectionDocs(SarimFirestoreSchema.COL_PHOTOS).getOrNull()?.let { docs ->
       applyRemotePhotosSnapshot(docs)
     }
 
     // 4. Record collections
-    SarimWebSchema.RECORD_COLLECTIONS.forEach { col ->
+    SarimFirestoreSchema.RECORD_COLLECTIONS.forEach { col ->
       syncManager.fetchCollectionDocs(col).getOrNull()?.let { docs ->
         if (activityBaseline.isNotEmpty() && col in RemoteActivityPlanner.REMOTE_KEYS) {
           pulledActivityRecords[col] = docs.map { (id, m) -> RemoteActivityPlanner.mapRawDoc(col, id, m) }
@@ -1858,8 +1858,8 @@ class SarimSyncAndBackupRepository(
 
     // 5. Pending approvals
     if (!isGated) {
-      syncManager.fetchCollectionDocs(SarimWebSchema.COL_PENDING).getOrNull()?.let { docs ->
-        val items = docs.mapNotNull { (id, m) -> SarimWebPullMappers.mapToApproval(id, m) }
+      syncManager.fetchCollectionDocs(SarimFirestoreSchema.COL_PENDING).getOrNull()?.let { docs ->
+        val items = docs.mapNotNull { (id, m) -> SarimFirestorePullMappers.mapToApproval(id, m) }
           .filter { it.status == "PENDING" }
         replaceAdminPendingFromSnapshot(items)
       }
@@ -1871,7 +1871,7 @@ class SarimSyncAndBackupRepository(
       }
     } else if (selfUid.isNotBlank()) {
       syncManager.fetchOwnPendingDocs(selfUid).getOrNull()?.let { docs ->
-        val pendingItems = docs.mapNotNull { (id, m) -> SarimWebPullMappers.mapToApproval(id, m) }
+        val pendingItems = docs.mapNotNull { (id, m) -> SarimFirestorePullMappers.mapToApproval(id, m) }
         dao.clearApprovals()
         pendingItems.filter { it.status == "PENDING" }.forEach { dao.upsertApproval(it) }
       }
@@ -1896,10 +1896,10 @@ class SarimSyncAndBackupRepository(
     }
     if (res.isFailure) return res
 
-    val touchedCols = linkedSetOf(SarimWebSchema.COL_PENDING)
+    val touchedCols = linkedSetOf(SarimFirestoreSchema.COL_PENDING)
     items.forEach { req ->
       dao.deleteApproval(req.id)
-      dao.removeOutboxForDoc(SarimWebSchema.COL_PENDING, req.id)
+      dao.removeOutboxForDoc(SarimFirestoreSchema.COL_PENDING, req.id)
       if (approved && req.targetCollection.isNotBlank() && req.docId.isNotBlank()) {
         touchedCols += req.targetCollection
         if (req.action == "delete") {
@@ -1947,12 +1947,12 @@ class SarimSyncAndBackupRepository(
 
   private suspend fun applyApprovedDocToLocalRoom(req: ApprovalRequestEntity) {
     val rawMap = runCatching {
-      SarimWebSchema.jsonObjectToMap(JSONObject(req.payloadJson))
+      SarimFirestoreSchema.jsonObjectToMap(JSONObject(req.payloadJson))
     }.getOrDefault(emptyMap())
     val needFullFallback = req.isEdit && when (req.targetCollection) {
-      SarimWebSchema.COL_CUSTOMERS, SarimWebSchema.COL_CLIENTS ->
+      SarimFirestoreSchema.COL_CUSTOMERS, SarimFirestoreSchema.COL_CLIENTS ->
         dao.getAllCustomers().none { it.id == req.docId }
-      SarimWebSchema.COL_ENTITIES ->
+      SarimFirestoreSchema.COL_ENTITIES ->
         dao.getAllPaymentEntities().none { it.id == req.docId }
       else -> false
     }
@@ -1976,38 +1976,38 @@ class SarimSyncAndBackupRepository(
     var recordType = req.targetCollection
 
     when (req.targetCollection) {
-      SarimWebSchema.COL_INVENTORY -> {
+      SarimFirestoreSchema.COL_INVENTORY -> {
         dao.getAllRawMaterials().firstOrNull { it.id == req.docId }?.let { mat ->
           title = "Material: ${mat.name}"
           detail = "${mat.stockKg} kg"
           amountText = "${mat.avgCostPerKg}/kg"
-          snapshotMap = SarimWebSchema.materialToMap(mat)
+          snapshotMap = SarimFirestoreSchema.materialToMap(mat)
           dao.upsertRawMaterial(mat.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
         dao.getAllPurchases().firstOrNull { it.id == req.docId }?.let { lot ->
           title = "Purchase: ${lot.materialName}"
           detail = "${lot.unitsBought} ${lot.unitName} · ${lot.totalKg} kg"
           amountText = "${lot.totalAmount}"
-          snapshotMap = SarimWebSchema.purchaseLotToMap(lot)
+          snapshotMap = SarimFirestoreSchema.purchaseLotToMap(lot)
           recordType = "purchase_lot"
           dao.upsertPurchase(lot.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
       }
-      SarimWebSchema.COL_FACTORY -> {
+      SarimFirestoreSchema.COL_FACTORY -> {
         dao.getAllFactoryBatches().firstOrNull { it.id == req.docId }?.let { batch ->
           title = "Factory Batch: ${batch.formulaName}"
           detail = "${batch.unitsProduced} units"
           amountText = "${batch.totalCost}"
-          snapshotMap = SarimWebSchema.factoryBatchToMap(batch)
+          snapshotMap = SarimFirestoreSchema.factoryBatchToMap(batch)
           dao.upsertFactoryBatch(batch.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
       }
-      SarimWebSchema.COL_PRODUCTION -> {
+      SarimFirestoreSchema.COL_PRODUCTION -> {
         dao.getAllProductionEntries().firstOrNull { it.id == req.docId }?.let { prod ->
           title = "Production: ${prod.storeName}"
           detail = "${prod.netWeightKg} kg · ${prod.formulaName}"
           amountText = "${prod.totalValue}"
-          snapshotMap = SarimWebSchema.productionToMap(prod)
+          snapshotMap = SarimFirestoreSchema.productionToMap(prod)
           dao.upsertProductionEntry(prod.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
         dao.getAllStockTransfers().firstOrNull { it.outDocId == req.docId || it.inDocId == req.docId || it.id == req.docId }?.let { tr ->
@@ -2018,39 +2018,39 @@ class SarimSyncAndBackupRepository(
           dao.upsertStockTransfer(tr.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
       }
-      SarimWebSchema.COL_CUSTOMERS, SarimWebSchema.COL_CLIENTS -> {
+      SarimFirestoreSchema.COL_CUSTOMERS, SarimFirestoreSchema.COL_CLIENTS -> {
         dao.getAllCustomers().firstOrNull { it.id == req.docId }?.let { cust ->
           title = "Customer: ${cust.name}"
           detail = cust.phone.ifBlank { "Credit: ${cust.currentCredit}" }
           amountText = "${cust.currentCredit}"
-          snapshotMap = SarimWebSchema.customerToMap(cust)
+          snapshotMap = SarimFirestoreSchema.customerToMap(cust)
           dao.upsertCustomer(cust.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
       }
-      SarimWebSchema.COL_SALES, SarimWebSchema.COL_REP -> {
+      SarimFirestoreSchema.COL_SALES, SarimFirestoreSchema.COL_REP -> {
         dao.getAllSales().firstOrNull { it.id == req.docId }?.let { sale ->
           title = "${sale.mode}: ${sale.customerName}"
           detail = "${sale.quantityKg} kg · ${sale.paymentType}"
           amountText = "${sale.totalValue}"
-          snapshotMap = SarimWebSchema.saleToMap(sale)
+          snapshotMap = SarimFirestoreSchema.saleToMap(sale)
           dao.upsertSale(sale.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
       }
-      SarimWebSchema.COL_ENTITIES -> {
+      SarimFirestoreSchema.COL_ENTITIES -> {
         dao.getAllPaymentEntities().firstOrNull { it.id == req.docId }?.let { ent ->
           title = "Entity: ${ent.name}"
           detail = ent.phone.ifBlank { ent.type }
           amountText = "${ent.currentBalance}"
-          snapshotMap = SarimWebSchema.entityToMap(ent)
+          snapshotMap = SarimFirestoreSchema.entityToMap(ent)
           dao.upsertPaymentEntity(ent.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
       }
-      SarimWebSchema.COL_TRANSACTIONS -> {
+      SarimFirestoreSchema.COL_TRANSACTIONS -> {
         dao.getAllPaymentTransactions().firstOrNull { it.id == req.docId }?.let { tx ->
           title = "${tx.type}: ${tx.entityOrExpenseName}"
           detail = tx.description.ifBlank { "Payment entry" }
           amountText = "${tx.amount}"
-          snapshotMap = SarimWebSchema.transactionToMap(tx)
+          snapshotMap = SarimFirestoreSchema.transactionToMap(tx)
           dao.upsertPaymentTransaction(tx.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
           dao.getAllExpenses().filter { exp ->
             !exp.isDeleted && (
@@ -2070,43 +2070,43 @@ class SarimSyncAndBackupRepository(
           dao.upsertPaymentTransfer(tr.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
       }
-      SarimWebSchema.COL_EXPENSES -> {
+      SarimFirestoreSchema.COL_EXPENSES -> {
         dao.getAllExpenses().firstOrNull { it.id == req.docId }?.let { exp ->
           title = "Expense: ${exp.name}"
           detail = exp.description.ifBlank { exp.category }
           amountText = "${exp.amount}"
-          snapshotMap = SarimWebSchema.expenseToMap(exp)
+          snapshotMap = SarimFirestoreSchema.expenseToMap(exp)
           dao.upsertExpense(exp.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
       }
-      SarimWebSchema.COL_RETURNS -> {
+      SarimFirestoreSchema.COL_RETURNS -> {
         dao.getAllReturns().firstOrNull { it.id == req.docId }?.let { ret ->
           title = "Return: ${ret.seller}"
           detail = "${ret.quantity} kg -> ${ret.store.uppercase()}"
           amountText = "${ret.quantity} kg"
-          snapshotMap = SarimWebSchema.returnLogToMap(ret)
+          snapshotMap = SarimFirestoreSchema.returnLogToMap(ret)
           dao.upsertReturnLog(ret.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
       }
-      SarimWebSchema.COL_VENDOR_DISTRIBUTIONS -> {
+      SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS -> {
         dao.getAllDistributions().firstOrNull { it.id == req.docId }?.let { dist ->
           title = "Distribution: ${dist.materialName}"
           detail = "${dist.unitsSold} ${dist.unitName} · ${dist.totalKg} kg"
           amountText = "${dist.totalAmount}"
-          snapshotMap = SarimWebSchema.distributionToMap(dist)
+          snapshotMap = SarimFirestoreSchema.distributionToMap(dist)
           dao.upsertDistribution(dist.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
       }
-      SarimWebSchema.COL_CALCULATOR -> {
+      SarimFirestoreSchema.COL_CALCULATOR -> {
         dao.getAllSettlements().firstOrNull { it.id == req.docId }?.let { s ->
           title = "Settlement: ${s.repName}"
           detail = "${s.status} · ${s.netSoldKg} kg"
           amountText = "${s.receivedCash}"
-          snapshotMap = SarimWebSchema.settlementToMap(s)
+          snapshotMap = SarimFirestoreSchema.settlementToMap(s)
           dao.upsertSettlement(s.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
       }
-      SarimWebSchema.COL_STORES -> {
+      SarimFirestoreSchema.COL_STORES -> {
         dao.getAllStores().firstOrNull { it.storeKey == req.docId }?.let { st ->
           title = "Store: ${st.name}"
           detail = st.storeKey
@@ -2114,7 +2114,7 @@ class SarimSyncAndBackupRepository(
           dao.softDeleteStore(st.storeKey, now)
         }
       }
-      SarimWebSchema.COL_FORMULAS -> {
+      SarimFirestoreSchema.COL_FORMULAS -> {
         dao.getAllFormulas().firstOrNull { it.id == req.docId }?.let { f ->
           title = "Formula: ${f.name}"
           detail = "${f.unitsAvailable} units"
@@ -2129,16 +2129,16 @@ class SarimSyncAndBackupRepository(
           dao.upsertMixCalc(mc.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
       }
-      SarimWebSchema.COL_DAILY_LEDGER -> {
+      SarimFirestoreSchema.COL_DAILY_LEDGER -> {
         dao.getAllDailyLedger().firstOrNull { it.id == req.docId }?.let { l ->
           title = "Ledger ${l.type}: ${l.mode}"
           detail = l.party.ifBlank { l.note }
           amountText = "${l.amount}"
-          snapshotMap = SarimWebSchema.dailyLedgerEntryToMap(l)
+          snapshotMap = SarimFirestoreSchema.dailyLedgerEntryToMap(l)
           dao.upsertLedgerEntry(l.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
       }
-      SarimWebSchema.COL_PHOTOS -> {
+      SarimFirestoreSchema.COL_PHOTOS -> {
         safeReader.getAllPhotosOnce().firstOrNull { it.docId == req.docId || it.photoKey == req.docId }?.let { p ->
           dao.upsertPhoto(p.copy(deleted = true, updatedAt = now, syncPending = false))
         }
@@ -2152,7 +2152,7 @@ class SarimSyncAndBackupRepository(
         collection = req.targetCollection,
         recordType = recordType,
         deletedAt = now,
-        expiresAt = now + SarimWebSchema.TOMBSTONE_EXPIRY_MS,
+        expiresAt = now + SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS,
         syncedToCloud = true,
         displayName = title,
         displayDetail = detail,
@@ -2165,58 +2165,58 @@ class SarimSyncAndBackupRepository(
 
   private suspend fun upsertSingleRemoteDocToRoom(col: String, docId: String, m: Map<String, Any?>) {
     when (col) {
-      SarimWebSchema.COL_INVENTORY -> {
-        if (SarimWebSchema.bool(m["isPurchaseLot"])) {
-          SarimWebPullMappers.mapToPurchaseLot(docId, m)?.let { dao.upsertPurchase(it.copy(syncPending = false)) }
+      SarimFirestoreSchema.COL_INVENTORY -> {
+        if (SarimFirestoreSchema.bool(m["isPurchaseLot"])) {
+          SarimFirestorePullMappers.mapToPurchaseLot(docId, m)?.let { dao.upsertPurchase(it.copy(syncPending = false)) }
         } else {
-          SarimWebPullMappers.mapToMaterial(docId, m)?.let { dao.upsertRawMaterial(it.copy(syncPending = false)) }
+          SarimFirestorePullMappers.mapToMaterial(docId, m)?.let { dao.upsertRawMaterial(it.copy(syncPending = false)) }
         }
       }
-      SarimWebSchema.COL_FACTORY -> {
-        SarimWebPullMappers.mapToFactoryBatch(docId, m)?.let { dao.upsertFactoryBatch(it.copy(syncPending = false)) }
+      SarimFirestoreSchema.COL_FACTORY -> {
+        SarimFirestorePullMappers.mapToFactoryBatch(docId, m)?.let { dao.upsertFactoryBatch(it.copy(syncPending = false)) }
       }
-      SarimWebSchema.COL_PRODUCTION -> {
-        if (!SarimWebSchema.bool(m["isTransfer"])) {
-          SarimWebSchema.mapToProduction(docId, m)?.let { dao.upsertProductionEntry(it.copy(syncPending = false)) }
+      SarimFirestoreSchema.COL_PRODUCTION -> {
+        if (!SarimFirestoreSchema.bool(m["isTransfer"])) {
+          SarimFirestoreSchema.mapToProduction(docId, m)?.let { dao.upsertProductionEntry(it.copy(syncPending = false)) }
         }
       }
-      SarimWebSchema.COL_CUSTOMERS -> {
+      SarimFirestoreSchema.COL_CUSTOMERS -> {
         val existing = dao.getAllCustomers().firstOrNull { it.id == docId }
-        SarimWebSchema.mergeCustomerPatch(existing, docId, m, isRepCustomer = false, preservedPhotoUri = existing?.photoUri.orEmpty())
+        SarimFirestoreSchema.mergeCustomerPatch(existing, docId, m, isRepCustomer = false, preservedPhotoUri = existing?.photoUri.orEmpty())
           ?.let { dao.upsertCustomer(it.copy(syncPending = false)) }
       }
-      SarimWebSchema.COL_CLIENTS -> {
+      SarimFirestoreSchema.COL_CLIENTS -> {
         val existing = dao.getAllCustomers().firstOrNull { it.id == docId }
-        SarimWebSchema.mergeCustomerPatch(existing, docId, m, isRepCustomer = true, preservedPhotoUri = existing?.photoUri.orEmpty())
+        SarimFirestoreSchema.mergeCustomerPatch(existing, docId, m, isRepCustomer = true, preservedPhotoUri = existing?.photoUri.orEmpty())
           ?.let { dao.upsertCustomer(it.copy(syncPending = false)) }
       }
-      SarimWebSchema.COL_SALES -> {
-        SarimWebSchema.mapToSale(docId, m, isRep = false)?.let { dao.upsertSale(it.copy(syncPending = false)) }
+      SarimFirestoreSchema.COL_SALES -> {
+        SarimFirestoreSchema.mapToSale(docId, m, isRep = false)?.let { dao.upsertSale(it.copy(syncPending = false)) }
       }
-      SarimWebSchema.COL_REP -> {
-        SarimWebSchema.mapToSale(docId, m, isRep = true)?.let { dao.upsertSale(it.copy(syncPending = false)) }
+      SarimFirestoreSchema.COL_REP -> {
+        SarimFirestoreSchema.mapToSale(docId, m, isRep = true)?.let { dao.upsertSale(it.copy(syncPending = false)) }
       }
-      SarimWebSchema.COL_ENTITIES -> {
+      SarimFirestoreSchema.COL_ENTITIES -> {
         val existing = dao.getAllPaymentEntities().firstOrNull { it.id == docId }
-        SarimWebSchema.mergeEntityPatch(existing, docId, m, preservedPhotoUri = existing?.photoUri.orEmpty())
+        SarimFirestoreSchema.mergeEntityPatch(existing, docId, m, preservedPhotoUri = existing?.photoUri.orEmpty())
           ?.let { dao.upsertPaymentEntity(it.copy(syncPending = false)) }
       }
-      SarimWebSchema.COL_TRANSACTIONS -> {
-        if (!SarimWebSchema.bool(m["isTransfer"])) {
-          SarimWebSchema.mapToTransaction(docId, m)?.let { dao.upsertPaymentTransaction(it.copy(syncPending = false)) }
+      SarimFirestoreSchema.COL_TRANSACTIONS -> {
+        if (!SarimFirestoreSchema.bool(m["isTransfer"])) {
+          SarimFirestoreSchema.mapToTransaction(docId, m)?.let { dao.upsertPaymentTransaction(it.copy(syncPending = false)) }
         }
       }
-      SarimWebSchema.COL_EXPENSES -> {
-        SarimWebSchema.mapToExpense(docId, m)?.let { dao.upsertExpense(it.copy(syncPending = false)) }
+      SarimFirestoreSchema.COL_EXPENSES -> {
+        SarimFirestoreSchema.mapToExpense(docId, m)?.let { dao.upsertExpense(it.copy(syncPending = false)) }
       }
-      SarimWebSchema.COL_RETURNS -> {
-        SarimWebPullMappers.mapToReturnLog(docId, m)?.let { dao.upsertReturnLog(it.copy(syncPending = false)) }
+      SarimFirestoreSchema.COL_RETURNS -> {
+        SarimFirestorePullMappers.mapToReturnLog(docId, m)?.let { dao.upsertReturnLog(it.copy(syncPending = false)) }
       }
-      SarimWebSchema.COL_VENDOR_DISTRIBUTIONS -> {
-        SarimWebPullMappers.mapToDistribution(docId, m)?.let { dao.upsertDistribution(it.copy(syncPending = false)) }
+      SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS -> {
+        SarimFirestorePullMappers.mapToDistribution(docId, m)?.let { dao.upsertDistribution(it.copy(syncPending = false)) }
       }
-      SarimWebSchema.COL_CALCULATOR -> {
-        SarimWebPullMappers.mapToSettlement(docId, m)?.let { dao.upsertSettlement(it.copy(syncPending = false)) }
+      SarimFirestoreSchema.COL_CALCULATOR -> {
+        SarimFirestorePullMappers.mapToSettlement(docId, m)?.let { dao.upsertSettlement(it.copy(syncPending = false)) }
       }
     }
     RecycleBinStateHelper.clearRecycleStateForUpsert(
@@ -2229,59 +2229,59 @@ class SarimSyncAndBackupRepository(
 
   private suspend fun restoreLocalRecordByCollection(col: String, docId: String) {
     when (col) {
-      SarimWebSchema.COL_INVENTORY -> {
+      SarimFirestoreSchema.COL_INVENTORY -> {
         dao.restoreRawMaterial(docId)
         dao.restorePurchase(docId)
       }
-      SarimWebSchema.COL_FACTORY -> dao.restoreFactoryBatch(docId)
-      SarimWebSchema.COL_PRODUCTION -> {
+      SarimFirestoreSchema.COL_FACTORY -> dao.restoreFactoryBatch(docId)
+      SarimFirestoreSchema.COL_PRODUCTION -> {
         dao.restoreProductionEntry(docId)
         dao.getAllStockTransfers().firstOrNull { it.outDocId == docId || it.inDocId == docId || it.id == docId }?.let {
           dao.restoreStockTransfer(it.id)
         }
       }
-      SarimWebSchema.COL_CUSTOMERS, SarimWebSchema.COL_CLIENTS -> dao.restoreCustomer(docId)
-      SarimWebSchema.COL_SALES, SarimWebSchema.COL_REP -> dao.restoreSale(docId)
-      SarimWebSchema.COL_ENTITIES -> dao.restorePaymentEntity(docId)
-      SarimWebSchema.COL_TRANSACTIONS -> {
+      SarimFirestoreSchema.COL_CUSTOMERS, SarimFirestoreSchema.COL_CLIENTS -> dao.restoreCustomer(docId)
+      SarimFirestoreSchema.COL_SALES, SarimFirestoreSchema.COL_REP -> dao.restoreSale(docId)
+      SarimFirestoreSchema.COL_ENTITIES -> dao.restorePaymentEntity(docId)
+      SarimFirestoreSchema.COL_TRANSACTIONS -> {
         dao.restorePaymentTransaction(docId)
         dao.getAllPaymentTransfers().firstOrNull { it.outDocId == docId || it.inDocId == docId || it.id == docId }?.let {
           dao.restorePaymentTransfer(it.id)
         }
       }
-      SarimWebSchema.COL_EXPENSES -> dao.restoreExpense(docId)
-      SarimWebSchema.COL_RETURNS -> dao.restoreReturnLog(docId)
-      SarimWebSchema.COL_VENDOR_DISTRIBUTIONS -> dao.restoreDistribution(docId)
-      SarimWebSchema.COL_CALCULATOR -> dao.restoreSettlement(docId)
+      SarimFirestoreSchema.COL_EXPENSES -> dao.restoreExpense(docId)
+      SarimFirestoreSchema.COL_RETURNS -> dao.restoreReturnLog(docId)
+      SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS -> dao.restoreDistribution(docId)
+      SarimFirestoreSchema.COL_CALCULATOR -> dao.restoreSettlement(docId)
     }
   }
 
   private suspend fun hardDeleteLocalRecordByCollection(col: String, docId: String) {
     when (col) {
-      SarimWebSchema.COL_INVENTORY -> {
+      SarimFirestoreSchema.COL_INVENTORY -> {
         dao.hardDeleteRawMaterial(docId)
         dao.hardDeletePurchase(docId)
       }
-      SarimWebSchema.COL_FACTORY -> dao.hardDeleteFactoryBatch(docId)
-      SarimWebSchema.COL_PRODUCTION -> {
+      SarimFirestoreSchema.COL_FACTORY -> dao.hardDeleteFactoryBatch(docId)
+      SarimFirestoreSchema.COL_PRODUCTION -> {
         dao.hardDeleteProductionEntry(docId)
         dao.getAllStockTransfers().firstOrNull { it.outDocId == docId || it.inDocId == docId || it.id == docId }?.let {
           dao.hardDeleteStockTransfer(it.id)
         }
       }
-      SarimWebSchema.COL_CUSTOMERS, SarimWebSchema.COL_CLIENTS -> dao.hardDeleteCustomer(docId)
-      SarimWebSchema.COL_SALES, SarimWebSchema.COL_REP -> dao.hardDeleteSale(docId)
-      SarimWebSchema.COL_ENTITIES -> dao.hardDeletePaymentEntity(docId)
-      SarimWebSchema.COL_TRANSACTIONS -> {
+      SarimFirestoreSchema.COL_CUSTOMERS, SarimFirestoreSchema.COL_CLIENTS -> dao.hardDeleteCustomer(docId)
+      SarimFirestoreSchema.COL_SALES, SarimFirestoreSchema.COL_REP -> dao.hardDeleteSale(docId)
+      SarimFirestoreSchema.COL_ENTITIES -> dao.hardDeletePaymentEntity(docId)
+      SarimFirestoreSchema.COL_TRANSACTIONS -> {
         dao.hardDeletePaymentTransaction(docId)
         dao.getAllPaymentTransfers().firstOrNull { it.outDocId == docId || it.inDocId == docId || it.id == docId }?.let {
           dao.hardDeletePaymentTransfer(it.id)
         }
       }
-      SarimWebSchema.COL_EXPENSES -> dao.hardDeleteExpense(docId)
-      SarimWebSchema.COL_RETURNS -> dao.hardDeleteReturnLog(docId)
-      SarimWebSchema.COL_VENDOR_DISTRIBUTIONS -> dao.hardDeleteDistribution(docId)
-      SarimWebSchema.COL_CALCULATOR -> dao.hardDeleteSettlement(docId)
+      SarimFirestoreSchema.COL_EXPENSES -> dao.hardDeleteExpense(docId)
+      SarimFirestoreSchema.COL_RETURNS -> dao.hardDeleteReturnLog(docId)
+      SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS -> dao.hardDeleteDistribution(docId)
+      SarimFirestoreSchema.COL_CALCULATOR -> dao.hardDeleteSettlement(docId)
     }
   }
 
@@ -2301,7 +2301,7 @@ class SarimSyncAndBackupRepository(
 
   suspend fun applyRemoteSettingsConfigDoc(doc: Map<String, Any>, now: Long = System.currentTimeMillis()) {
     val remoteSettings = doc["settings"] as? Map<*, *>
-    val remoteSettingsTs = SarimWebSchema.parseEpoch(doc["settings_timestamp"], null).let {
+    val remoteSettingsTs = SarimFirestoreSchema.parseEpoch(doc["settings_timestamp"], null).let {
       if (doc["settings_timestamp"] != null) it else 0L
     }
     if (remoteSettings != null) {
@@ -2309,14 +2309,14 @@ class SarimSyncAndBackupRepository(
       if (dao.getKvMetaByUserKey("settings_dirty") == null || remoteSettingsTs >= localMeta) {
         val obj = JSONObject().apply {
           put("fyCloseCount", (remoteSettings["fyCloseCount"] as? Number)?.toInt() ?: 0)
-          remoteSettings["lastYearClosedAt"]?.let { put("lastYearClosedAt", SarimWebSchema.parseEpoch(it)) }
+          remoteSettings["lastYearClosedAt"]?.let { put("lastYearClosedAt", SarimFirestoreSchema.parseEpoch(it)) }
           remoteSettings["lastYearClosedDate"]?.let { put("lastYearClosedDate", it.toString()) }
         }
         dao.upsertKv(
           KvStoreEntity(
             fullKey = "settings",
             userKey = "settings",
-            collection = SarimWebSchema.COL_SETTINGS,
+            collection = SarimFirestoreSchema.COL_SETTINGS,
             rowType = "settings",
             value = obj.toString(),
             ts = maxOf(remoteSettingsTs, now),
@@ -2327,7 +2327,7 @@ class SarimSyncAndBackupRepository(
           KvStoreEntity(
             fullKey = "settings_timestamp",
             userKey = "settings_timestamp",
-            collection = SarimWebSchema.COL_SETTINGS,
+            collection = SarimFirestoreSchema.COL_SETTINGS,
             rowType = "meta",
             value = maxOf(remoteSettingsTs, localMeta).toString(),
             ts = maxOf(remoteSettingsTs, localMeta),
@@ -2339,14 +2339,14 @@ class SarimSyncAndBackupRepository(
     }
 
     (doc["defaultStoreKey"] as? String)?.let { remoteDefaultStore ->
-      val remoteDefaultTs = if (doc["defaultStoreKey_timestamp"] != null) SarimWebSchema.parseEpoch(doc["defaultStoreKey_timestamp"]) else now
+      val remoteDefaultTs = if (doc["defaultStoreKey_timestamp"] != null) SarimFirestoreSchema.parseEpoch(doc["defaultStoreKey_timestamp"]) else now
       val localDefaultTs = dao.getKvMetaByUserKey("default_store_key_timestamp")?.ts ?: 0L
       if (dao.getKvMetaByUserKey("default_store_dirty") == null && remoteDefaultTs >= localDefaultTs) {
         dao.upsertKv(
           KvStoreEntity(
             fullKey = "default_store_key",
             userKey = "default_store_key",
-            collection = SarimWebSchema.COL_SETTINGS,
+            collection = SarimFirestoreSchema.COL_SETTINGS,
             rowType = "settings",
             value = remoteDefaultStore,
             ts = remoteDefaultTs,
@@ -2357,7 +2357,7 @@ class SarimSyncAndBackupRepository(
           KvStoreEntity(
             fullKey = "default_store_key_timestamp",
             userKey = "default_store_key_timestamp",
-            collection = SarimWebSchema.COL_SETTINGS,
+            collection = SarimFirestoreSchema.COL_SETTINGS,
             rowType = "meta",
             value = remoteDefaultTs.toString(),
             ts = remoteDefaultTs,
@@ -2369,7 +2369,7 @@ class SarimSyncAndBackupRepository(
 
     val remoteReps = (doc["reps"] as? List<*>)?.let { JsonCodecs.extractNamedStrings(it) }
     if (remoteReps != null) {
-      val remoteRepsTs = if (doc["reps_timestamp"] != null) SarimWebSchema.parseEpoch(doc["reps_timestamp"]) else now
+      val remoteRepsTs = if (doc["reps_timestamp"] != null) SarimFirestoreSchema.parseEpoch(doc["reps_timestamp"]) else now
       val localRepsTs = dao.getKvMetaByUserKey("reps_timestamp")?.ts ?: 0L
       if (dao.getKvMetaByUserKey("reps_dirty") == null && remoteRepsTs >= localRepsTs) {
         val clean = remoteReps.distinctBy { it.uppercase() }
@@ -2377,7 +2377,7 @@ class SarimSyncAndBackupRepository(
           KvStoreEntity(
             fullKey = "reps",
             userKey = "reps",
-            collection = SarimWebSchema.COL_SETTINGS,
+            collection = SarimFirestoreSchema.COL_SETTINGS,
             rowType = "settings",
             value = JsonCodecs.encodeStrings(clean),
             ts = remoteRepsTs,
@@ -2388,7 +2388,7 @@ class SarimSyncAndBackupRepository(
           KvStoreEntity(
             fullKey = "reps_timestamp",
             userKey = "reps_timestamp",
-            collection = SarimWebSchema.COL_SETTINGS,
+            collection = SarimFirestoreSchema.COL_SETTINGS,
             rowType = "meta",
             value = remoteRepsTs.toString(),
             ts = remoteRepsTs,
@@ -2401,7 +2401,7 @@ class SarimSyncAndBackupRepository(
 
   suspend fun applyRemoteTeamDoc(doc: Map<String, Any>, now: Long = System.currentTimeMillis()) {
     val remoteReps = (doc["reps"] as? List<*>)?.let { JsonCodecs.extractNamedStrings(it) } ?: return
-    val remoteTs = if (doc["updated"] != null) SarimWebSchema.parseEpoch(doc["updated"]) else now
+    val remoteTs = if (doc["updated"] != null) SarimFirestoreSchema.parseEpoch(doc["updated"]) else now
     val localRepsTs = dao.getKvMetaByUserKey("reps_timestamp")?.ts ?: 0L
     if (dao.getKvMetaByUserKey("reps_dirty") == null && remoteTs >= localRepsTs) {
       val clean = remoteReps.distinctBy { it.uppercase() }
@@ -2409,7 +2409,7 @@ class SarimSyncAndBackupRepository(
         KvStoreEntity(
           fullKey = "reps",
           userKey = "reps",
-          collection = SarimWebSchema.COL_SETTINGS,
+          collection = SarimFirestoreSchema.COL_SETTINGS,
           rowType = "settings",
           value = JsonCodecs.encodeStrings(clean),
           ts = remoteTs,
@@ -2420,7 +2420,7 @@ class SarimSyncAndBackupRepository(
         KvStoreEntity(
           fullKey = "reps_timestamp",
           userKey = "reps_timestamp",
-          collection = SarimWebSchema.COL_SETTINGS,
+          collection = SarimFirestoreSchema.COL_SETTINGS,
           rowType = "meta",
           value = remoteTs.toString(),
           ts = remoteTs,
@@ -2532,7 +2532,7 @@ class SarimSyncAndBackupRepository(
   }
 
   suspend fun applyRemoteStoresDoc(doc: Map<String, Any>) {
-    val remoteTs = SarimWebSchema.parseEpoch(doc["stores_timestamp"], defaultEpoch = 0L)
+    val remoteTs = SarimFirestoreSchema.parseEpoch(doc["stores_timestamp"], defaultEpoch = 0L)
     val localStores = dao.getAllStores().associateBy { it.storeKey }
     val tombstones = getTombstoneKeySet()
     val storesList = doc["stores"] as? List<*> ?: emptyList<Any>()
@@ -2541,14 +2541,14 @@ class SarimSyncAndBackupRepository(
     val upsertedStorePairs = mutableListOf<Pair<String, String>>()
     storesList.forEach { raw ->
       val map = raw as? Map<*, *> ?: return@forEach
-      val remote = SarimWebPullMappers.mapToStore(map)?.copy(updatedAt = remoteTs) ?: return@forEach
+      val remote = SarimFirestorePullMappers.mapToStore(map)?.copy(updatedAt = remoteTs) ?: return@forEach
       remoteKeys += remote.storeKey
-      if (!isTombstoned(tombstones, SarimWebSchema.COL_STORES, remote.storeKey)) {
+      if (!isTombstoned(tombstones, SarimFirestoreSchema.COL_STORES, remote.storeKey)) {
         val local = localStores[remote.storeKey]
         val localIsSeed = local != null && !local.syncPending && local.updatedAt == 0L
         if (local == null || (!local.syncPending && (remote.updatedAt >= local.updatedAt || localIsSeed))) {
           dao.upsertStore(remote)
-          upsertedStorePairs += SarimWebSchema.COL_STORES to remote.storeKey
+          upsertedStorePairs += SarimFirestoreSchema.COL_STORES to remote.storeKey
         }
       }
     }
@@ -2562,10 +2562,10 @@ class SarimSyncAndBackupRepository(
           DeletionTombstoneEntity(
             id = gone.storeKey,
             recordId = gone.storeKey,
-            collection = SarimWebSchema.COL_STORES,
-            recordType = SarimWebSchema.COL_STORES,
+            collection = SarimFirestoreSchema.COL_STORES,
+            recordType = SarimFirestoreSchema.COL_STORES,
             deletedAt = nowStores,
-            expiresAt = nowStores + SarimWebSchema.TOMBSTONE_EXPIRY_MS,
+            expiresAt = nowStores + SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS,
             syncedToCloud = true,
             displayName = "Store: ${gone.name}",
             displayDetail = gone.storeKey,
@@ -2574,11 +2574,11 @@ class SarimSyncAndBackupRepository(
         )
       }
       localStores.values
-        .filter { !it.syncPending && it.isDeleted && it.storeKey !in remoteKeys && !isTombstoned(tombstones, SarimWebSchema.COL_STORES, it.storeKey) }
+        .filter { !it.syncPending && it.isDeleted && it.storeKey !in remoteKeys && !isTombstoned(tombstones, SarimFirestoreSchema.COL_STORES, it.storeKey) }
         .forEach { goneDeleted ->
           dao.hardDeleteStore(goneDeleted.storeKey)
-          uuidRegistry.removeIds(SarimWebSchema.COL_STORES, listOf(goneDeleted.storeKey))
-          failedOps.removeForDocs(listOf(SarimWebSchema.COL_STORES to goneDeleted.storeKey))
+          uuidRegistry.removeIds(SarimFirestoreSchema.COL_STORES, listOf(goneDeleted.storeKey))
+          failedOps.removeForDocs(listOf(SarimFirestoreSchema.COL_STORES to goneDeleted.storeKey))
         }
     }
     healOrphanStoreFormulaLinks()
@@ -2590,12 +2590,12 @@ class SarimSyncAndBackupRepository(
     val localFormulasList = dao.getAllFormulas()
     val localFormulas = localFormulasList.associateBy { it.id }
     val localCalcs = dao.getAllMixCalcs().associateBy { it.id }
-    val (remoteFormulas, remoteCalcs) = SarimWebPullMappers.mapFormulasConfigDoc(doc, localFormulas)
+    val (remoteFormulas, remoteCalcs) = SarimFirestorePullMappers.mapFormulasConfigDoc(doc, localFormulas)
     val remoteIds = remoteFormulas.map { it.id }.toSet()
     val upsertedFormulaPairs = mutableListOf<Pair<String, String>>()
 
     remoteFormulas.forEach { rf ->
-      if (!isTombstoned(tombstones, SarimWebSchema.COL_FORMULAS, rf.id)) {
+      if (!isTombstoned(tombstones, SarimFirestoreSchema.COL_FORMULAS, rf.id)) {
         val local = localFormulas[rf.id]
         val localEmptyWithRemoteIngredients = local != null &&
           !local.syncPending &&
@@ -2603,7 +2603,7 @@ class SarimSyncAndBackupRepository(
           JsonCodecs.decodeIngredients(rf.ingredientsJson).isNotEmpty()
         if (local == null || (!local.syncPending && (rf.updatedAt >= local.updatedAt || localEmptyWithRemoteIngredients))) {
           dao.upsertFormula(rf)
-          upsertedFormulaPairs += SarimWebSchema.COL_FORMULAS to rf.id
+          upsertedFormulaPairs += SarimFirestoreSchema.COL_FORMULAS to rf.id
         }
 
         // Collapse unedited local placeholder/empty formulas with the same name so restart seeding never duplicates them.
@@ -2639,10 +2639,10 @@ class SarimSyncAndBackupRepository(
             DeletionTombstoneEntity(
               id = gone.id,
               recordId = gone.id,
-              collection = SarimWebSchema.COL_FORMULAS,
-              recordType = SarimWebSchema.COL_FORMULAS,
+              collection = SarimFirestoreSchema.COL_FORMULAS,
+              recordType = SarimFirestoreSchema.COL_FORMULAS,
               deletedAt = now,
-              expiresAt = now + SarimWebSchema.TOMBSTONE_EXPIRY_MS,
+              expiresAt = now + SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS,
               syncedToCloud = true,
               displayName = "Formula: ${gone.name}",
               displayDetail = "${gone.unitsAvailable} units",
@@ -2651,21 +2651,21 @@ class SarimSyncAndBackupRepository(
           )
         }
       allFormulasNow
-        .filter { it.isDeleted && !it.syncPending && it.id !in remoteIds && !isTombstoned(tombstones, SarimWebSchema.COL_FORMULAS, it.id) }
+        .filter { it.isDeleted && !it.syncPending && it.id !in remoteIds && !isTombstoned(tombstones, SarimFirestoreSchema.COL_FORMULAS, it.id) }
         .forEach { goneDeleted ->
           dao.hardDeleteFormula(goneDeleted.id)
-          uuidRegistry.removeIds(SarimWebSchema.COL_FORMULAS, listOf(goneDeleted.id))
-          failedOps.removeForDocs(listOf(SarimWebSchema.COL_FORMULAS to goneDeleted.id))
+          uuidRegistry.removeIds(SarimFirestoreSchema.COL_FORMULAS, listOf(goneDeleted.id))
+          failedOps.removeForDocs(listOf(SarimFirestoreSchema.COL_FORMULAS to goneDeleted.id))
         }
     }
 
     val remoteCalcIds = remoteCalcs.map { it.id }.toSet()
     remoteCalcs.forEach { rc ->
-      if (!isTombstoned(tombstones, SarimWebSchema.COL_FORMULAS, rc.id)) {
+      if (!isTombstoned(tombstones, SarimFirestoreSchema.COL_FORMULAS, rc.id)) {
         val local = localCalcs[rc.id]
         if (local == null || (!local.syncPending && rc.updatedAt >= local.updatedAt)) {
           dao.upsertMixCalc(rc)
-          upsertedFormulaPairs += SarimWebSchema.COL_FORMULAS to rc.id
+          upsertedFormulaPairs += SarimFirestoreSchema.COL_FORMULAS to rc.id
         }
       }
     }
@@ -2682,10 +2682,10 @@ class SarimSyncAndBackupRepository(
             DeletionTombstoneEntity(
               id = goneCalc.id,
               recordId = goneCalc.id,
-              collection = SarimWebSchema.COL_FORMULAS,
+              collection = SarimFirestoreSchema.COL_FORMULAS,
               recordType = "saved_mix_calcs",
               deletedAt = now,
-              expiresAt = now + SarimWebSchema.TOMBSTONE_EXPIRY_MS,
+              expiresAt = now + SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS,
               syncedToCloud = true,
               displayName = "Mix Calc: ${goneCalc.name}",
               displayDetail = "${goneCalc.formulaName} · ${goneCalc.mode}",
@@ -2694,11 +2694,11 @@ class SarimSyncAndBackupRepository(
           )
         }
       allCalcsNow
-        .filter { it.isDeleted && !it.syncPending && it.id !in remoteCalcIds && !isTombstoned(tombstones, SarimWebSchema.COL_FORMULAS, it.id) }
+        .filter { it.isDeleted && !it.syncPending && it.id !in remoteCalcIds && !isTombstoned(tombstones, SarimFirestoreSchema.COL_FORMULAS, it.id) }
         .forEach { goneDeletedCalc ->
           dao.hardDeleteMixCalc(goneDeletedCalc.id)
-          uuidRegistry.removeIds(SarimWebSchema.COL_FORMULAS, listOf(goneDeletedCalc.id))
-          failedOps.removeForDocs(listOf(SarimWebSchema.COL_FORMULAS to goneDeletedCalc.id))
+          uuidRegistry.removeIds(SarimFirestoreSchema.COL_FORMULAS, listOf(goneDeletedCalc.id))
+          failedOps.removeForDocs(listOf(SarimFirestoreSchema.COL_FORMULAS to goneDeletedCalc.id))
         }
     }
 
@@ -2712,12 +2712,12 @@ class SarimSyncAndBackupRepository(
     val upsertedLedgerPairs = mutableListOf<Pair<String, String>>()
     rows.forEach { raw ->
       val map = raw as? Map<*, *> ?: return@forEach
-      val rl = SarimWebPullMappers.mapToDailyLedger(map) ?: return@forEach
-      if (!isTombstoned(tombstones, SarimWebSchema.COL_DAILY_LEDGER, rl.id)) {
+      val rl = SarimFirestorePullMappers.mapToDailyLedger(map) ?: return@forEach
+      if (!isTombstoned(tombstones, SarimFirestoreSchema.COL_DAILY_LEDGER, rl.id)) {
         val local = localLedger[rl.id]
         if (local == null || (!local.syncPending && rl.updatedAt >= local.updatedAt)) {
           dao.upsertLedgerEntry(rl)
-          upsertedLedgerPairs += SarimWebSchema.COL_DAILY_LEDGER to rl.id
+          upsertedLedgerPairs += SarimFirestoreSchema.COL_DAILY_LEDGER to rl.id
         }
       }
     }
@@ -2727,10 +2727,10 @@ class SarimSyncAndBackupRepository(
   }
 
   suspend fun applyRemoteCategoryDoc(catCol: String, doc: Map<String, Any>, now: Long = System.currentTimeMillis()) {
-    val excludeCashFlow = catCol == SarimWebSchema.COL_CATEGORIES
+    val excludeCashFlow = catCol == SarimFirestoreSchema.COL_CATEGORIES
     val remoteList = JsonCodecs.extractNamedStrings(doc[catCol] as? List<*>, excludeCashFlowTypes = excludeCashFlow)
     val remoteTs = if (doc["${catCol}_timestamp"] != null) {
-      SarimWebSchema.parseEpoch(doc["${catCol}_timestamp"], defaultEpoch = 0L)
+      SarimFirestoreSchema.parseEpoch(doc["${catCol}_timestamp"], defaultEpoch = 0L)
     } else {
       0L
     }
@@ -2743,7 +2743,7 @@ class SarimSyncAndBackupRepository(
     val merged = when {
       isDirty -> (localList + remoteList).distinctBy { it.lowercase() }
       remoteTs > localTs || (remoteTs == 0L && (localList.isEmpty() || localList == listOf(OperatingCategoriesHelper.DEFAULT_CATEGORY))) -> {
-        if (catCol == SarimWebSchema.COL_CATEGORIES) {
+        if (catCol == SarimFirestoreSchema.COL_CATEGORIES) {
           val localActiveDisplayNames = buildList {
             add(OperatingCategoriesHelper.DEFAULT_CATEGORY)
             fun addCleanDisplay(raw: Any?) {
@@ -2771,7 +2771,7 @@ class SarimSyncAndBackupRepository(
       else -> localList
     }
 
-    val filtered = if (catCol == SarimWebSchema.COL_CATEGORIES) {
+    val filtered = if (catCol == SarimFirestoreSchema.COL_CATEGORIES) {
       val activeLower = OperatingCategoriesHelper.activeNamesLower(dao)
       val deletedOnlyLower = hashSetOf<String>()
       fun addDeletedOnly(raw: Any?) {
@@ -2806,10 +2806,10 @@ class SarimSyncAndBackupRepository(
       merged
         .filter { !JsonCodecs.isCashFlowCategoryEntry(null, it) && it.trim().lowercase() !in deletedOnlyLower }
         .ifEmpty { listOf(OperatingCategoriesHelper.DEFAULT_CATEGORY) }
-    } else if (catCol == SarimWebSchema.COL_FIELD_EXP_CATS || catCol == SarimWebSchema.COL_COMM_CATS) {
+    } else if (catCol == SarimFirestoreSchema.COL_FIELD_EXP_CATS || catCol == SarimFirestoreSchema.COL_COMM_CATS) {
       val deletedOnlyLower = OperatingCategoriesHelper.deletedOnlySettlementCategoryNamesLower(
         dao = dao,
-        isFieldExpense = (catCol == SarimWebSchema.COL_FIELD_EXP_CATS),
+        isFieldExpense = (catCol == SarimFirestoreSchema.COL_FIELD_EXP_CATS),
       )
       merged.filter { it.trim().lowercase() !in deletedOnlyLower }
     } else {
@@ -2841,14 +2841,14 @@ class SarimSyncAndBackupRepository(
     var touchedPaymentCategories = false
     var touchedSettlementCategories = false
     upserts.forEach { (id, raw) ->
-      SarimWebPullMappers.mapToDeletionTombstone(id, raw)?.let { d ->
+      SarimFirestorePullMappers.mapToDeletionTombstone(id, raw)?.let { d ->
         if (d.expiresAt > now) {
           dao.upsertDeletion(d)
           hardDeleteNonPendingIfNeeded(d.collection, d.recordId, now)
-          if (d.collection in setOf(SarimWebSchema.COL_TRANSACTIONS, SarimWebSchema.COL_EXPENSES, SarimWebSchema.COL_ENTITIES)) {
+          if (d.collection in setOf(SarimFirestoreSchema.COL_TRANSACTIONS, SarimFirestoreSchema.COL_EXPENSES, SarimFirestoreSchema.COL_ENTITIES)) {
             touchedPaymentCategories = true
           }
-          if (d.collection == SarimWebSchema.COL_CALCULATOR) {
+          if (d.collection == SarimFirestoreSchema.COL_CALCULATOR) {
             touchedSettlementCategories = true
           }
         } else if (d.expiresAt in 1L..now) {
@@ -2879,11 +2879,11 @@ class SarimSyncAndBackupRepository(
 
   private suspend fun hardDeleteNonPendingIfNeeded(col: String, recordId: String, now: Long = System.currentTimeMillis()) {
     when (col) {
-      SarimWebSchema.COL_STORES ->
+      SarimFirestoreSchema.COL_STORES ->
         dao.getAllStores().firstOrNull { it.storeKey == recordId && !it.syncPending && !it.isDeleted }?.let {
           dao.softDeleteStore(it.storeKey, now)
         }
-      SarimWebSchema.COL_FORMULAS -> {
+      SarimFirestoreSchema.COL_FORMULAS -> {
         dao.getAllFormulas().firstOrNull { it.id == recordId && !it.syncPending && !it.isDeleted }?.let {
           dao.upsertFormula(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
@@ -2891,19 +2891,19 @@ class SarimSyncAndBackupRepository(
           dao.upsertMixCalc(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
       }
-      SarimWebSchema.COL_DAILY_LEDGER ->
+      SarimFirestoreSchema.COL_DAILY_LEDGER ->
         dao.getAllDailyLedger().firstOrNull { it.id == recordId && !it.syncPending && !it.isDeleted }?.let {
           dao.upsertLedgerEntry(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
-      SarimWebSchema.COL_PHOTOS ->
+      SarimFirestoreSchema.COL_PHOTOS ->
         safeReader.getAllPhotosOnce().firstOrNull { (it.docId == recordId || it.photoKey == recordId) && !it.syncPending && !it.deleted }?.let {
           dao.upsertPhoto(it.copy(deleted = true, updatedAt = now, syncPending = false))
         }
-      SarimWebSchema.COL_SALES, SarimWebSchema.COL_REP ->
+      SarimFirestoreSchema.COL_SALES, SarimFirestoreSchema.COL_REP ->
         dao.getAllSales().firstOrNull { it.id == recordId && !it.syncPending && !it.isDeleted }?.let {
           dao.upsertSale(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
-      SarimWebSchema.COL_PRODUCTION -> {
+      SarimFirestoreSchema.COL_PRODUCTION -> {
         dao.getAllProductionEntries().firstOrNull { it.id == recordId && !it.syncPending && !it.isDeleted }?.let {
           dao.upsertProductionEntry(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
@@ -2913,11 +2913,11 @@ class SarimSyncAndBackupRepository(
           dao.upsertStockTransfer(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
       }
-      SarimWebSchema.COL_CUSTOMERS, SarimWebSchema.COL_CLIENTS ->
+      SarimFirestoreSchema.COL_CUSTOMERS, SarimFirestoreSchema.COL_CLIENTS ->
         dao.getAllCustomers().firstOrNull { it.id == recordId && !it.syncPending && !it.isDeleted }?.let {
           dao.upsertCustomer(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
-      SarimWebSchema.COL_INVENTORY -> {
+      SarimFirestoreSchema.COL_INVENTORY -> {
         dao.getAllRawMaterials().firstOrNull { it.id == recordId && !it.syncPending && !it.isDeleted }?.let {
           dao.upsertRawMaterial(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
@@ -2925,15 +2925,15 @@ class SarimSyncAndBackupRepository(
           dao.upsertPurchase(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
       }
-      SarimWebSchema.COL_FACTORY ->
+      SarimFirestoreSchema.COL_FACTORY ->
         dao.getAllFactoryBatches().firstOrNull { it.id == recordId && !it.syncPending && !it.isDeleted }?.let {
           dao.upsertFactoryBatch(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
-      SarimWebSchema.COL_ENTITIES ->
+      SarimFirestoreSchema.COL_ENTITIES ->
         dao.getAllPaymentEntities().firstOrNull { it.id == recordId && !it.syncPending && !it.isDeleted }?.let {
           dao.upsertPaymentEntity(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
-      SarimWebSchema.COL_TRANSACTIONS -> {
+      SarimFirestoreSchema.COL_TRANSACTIONS -> {
         dao.getAllPaymentTransactions().firstOrNull { it.id == recordId && !it.syncPending && !it.isDeleted }?.let { tx ->
           dao.upsertPaymentTransaction(tx.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
           dao.getAllExpenses().filter { exp ->
@@ -2952,19 +2952,19 @@ class SarimSyncAndBackupRepository(
           dao.upsertPaymentTransfer(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
       }
-      SarimWebSchema.COL_EXPENSES ->
+      SarimFirestoreSchema.COL_EXPENSES ->
         dao.getAllExpenses().firstOrNull { it.id == recordId && !it.syncPending && !it.isDeleted }?.let {
           dao.upsertExpense(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
-      SarimWebSchema.COL_RETURNS ->
+      SarimFirestoreSchema.COL_RETURNS ->
         dao.getAllReturns().firstOrNull { it.id == recordId && !it.syncPending && !it.isDeleted }?.let {
           dao.upsertReturnLog(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
-      SarimWebSchema.COL_VENDOR_DISTRIBUTIONS ->
+      SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS ->
         dao.getAllDistributions().firstOrNull { it.id == recordId && !it.syncPending && !it.isDeleted }?.let {
           dao.upsertDistribution(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
-      SarimWebSchema.COL_CALCULATOR ->
+      SarimFirestoreSchema.COL_CALCULATOR ->
         dao.getAllSettlements().firstOrNull { it.id == recordId && !it.syncPending && !it.isDeleted }?.let {
           dao.upsertSettlement(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
@@ -2980,11 +2980,11 @@ class SarimSyncAndBackupRepository(
     val localByDocId = safeReader.getAllPhotosOnce().associateBy { it.docId }
     val restoredRemotePhotoPairs = mutableListOf<Pair<String, String>>()
     upserts.forEach { (docId, m) ->
-      if (SarimWebSchema.bool(m["_placeholder"])) return@forEach
-      if (isTombstoned(tombstones, SarimWebSchema.COL_PHOTOS, docId)) return@forEach
-      val pKey = SarimWebSchema.str(m["key"]).ifBlank { docId }
-      val deleted = SarimWebSchema.bool(m["deleted"])
-      val updatedAt = SarimWebSchema.parseEpoch(m["updatedAt"])
+      if (SarimFirestoreSchema.bool(m["_placeholder"])) return@forEach
+      if (isTombstoned(tombstones, SarimFirestoreSchema.COL_PHOTOS, docId)) return@forEach
+      val pKey = SarimFirestoreSchema.str(m["key"]).ifBlank { docId }
+      val deleted = SarimFirestoreSchema.bool(m["deleted"])
+      val updatedAt = SarimFirestoreSchema.parseEpoch(m["updatedAt"])
       val local = localByDocId[docId]
       if (local == null || (!local.syncPending && updatedAt >= local.updatedAt)) {
         val resolvedData = if (deleted) {
@@ -3002,7 +3002,7 @@ class SarimSyncAndBackupRepository(
             syncPending = false,
           )
         )
-        if (!deleted) restoredRemotePhotoPairs += SarimWebSchema.COL_PHOTOS to docId
+        if (!deleted) restoredRemotePhotoPairs += SarimFirestoreSchema.COL_PHOTOS to docId
         if (pKey.startsWith("entity:")) {
           val entId = pKey.removePrefix("entity:")
           dao.getAllPaymentEntities().firstOrNull { !it.isDeleted && it.id == entId }?.let { ent ->
@@ -3044,8 +3044,8 @@ class SarimSyncAndBackupRepository(
         }
       }
       if (cleanRemoved.isNotEmpty()) {
-        uuidRegistry.removeIds(SarimWebSchema.COL_PHOTOS, cleanRemoved)
-        failedOps.removeForDocs(cleanRemoved.map { SarimWebSchema.COL_PHOTOS to it })
+        uuidRegistry.removeIds(SarimFirestoreSchema.COL_PHOTOS, cleanRemoved)
+        failedOps.removeForDocs(cleanRemoved.map { SarimFirestoreSchema.COL_PHOTOS to it })
       }
     }
     if (restoredRemotePhotoPairs.isNotEmpty()) {
@@ -3079,7 +3079,7 @@ class SarimSyncAndBackupRepository(
     val downloadedIds = mutableListOf<String>()
     val cleanRemovedIds = mutableListOf<String>()
     val cleanRemovedPhotoIds = mutableListOf<String>()
-    val allPhotoMetasForRemove = if (collection in setOf(SarimWebSchema.COL_PRODUCTION, SarimWebSchema.COL_CUSTOMERS, SarimWebSchema.COL_CLIENTS, SarimWebSchema.COL_ENTITIES, SarimWebSchema.COL_EXPENSES)) {
+    val allPhotoMetasForRemove = if (collection in setOf(SarimFirestoreSchema.COL_PRODUCTION, SarimFirestoreSchema.COL_CUSTOMERS, SarimFirestoreSchema.COL_CLIENTS, SarimFirestoreSchema.COL_ENTITIES, SarimFirestoreSchema.COL_EXPENSES)) {
       dao.getPhotoMetaAll()
     } else emptyList()
 
@@ -3094,13 +3094,13 @@ class SarimSyncAndBackupRepository(
     }
 
     when (collection) {
-      SarimWebSchema.COL_INVENTORY -> {
+      SarimFirestoreSchema.COL_INVENTORY -> {
         val localMats = dao.getAllRawMaterials().associateBy { it.id }
         val localLots = dao.getAllPurchases().associateBy { it.id }
         docs.forEach { (id, m) ->
           if (!isTombstoned(tombstones, collection, id)) {
-            if (SarimWebSchema.bool(m["isPurchaseLot"])) {
-              SarimWebPullMappers.mapToPurchaseLot(id, m)?.let { remote ->
+            if (SarimFirestoreSchema.bool(m["isPurchaseLot"])) {
+              SarimFirestorePullMappers.mapToPurchaseLot(id, m)?.let { remote ->
                 val local = localLots[id]
                 if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
                   val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
@@ -3115,7 +3115,7 @@ class SarimSyncAndBackupRepository(
                 }
               }
             } else {
-              SarimWebPullMappers.mapToMaterial(id, m)?.let { remote ->
+              SarimFirestorePullMappers.mapToMaterial(id, m)?.let { remote ->
                 val local = localMats[id]
                 if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
                   val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
@@ -3156,11 +3156,11 @@ class SarimSyncAndBackupRepository(
         }
       }
 
-      SarimWebSchema.COL_FACTORY -> {
+      SarimFirestoreSchema.COL_FACTORY -> {
         val localMap = dao.getAllFactoryBatches().associateBy { it.id }
         docs.forEach { (id, m) ->
           if (!isTombstoned(tombstones, collection, id)) {
-            SarimWebPullMappers.mapToFactoryBatch(id, m)?.let { remote ->
+            SarimFirestorePullMappers.mapToFactoryBatch(id, m)?.let { remote ->
               val local = localMap[id]
               if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
                 val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
@@ -3187,12 +3187,12 @@ class SarimSyncAndBackupRepository(
         }
       }
 
-      SarimWebSchema.COL_PRODUCTION -> {
+      SarimFirestoreSchema.COL_PRODUCTION -> {
         val localProd = dao.getAllProductionEntries().associateBy { it.id }
         val localTransfers = dao.getAllStockTransfers().associateBy { it.id }
         docs.forEach { (id, m) ->
           if (!isTombstoned(tombstones, collection, id)) {
-            SarimWebSchema.mapToProduction(id, m)?.let { remote ->
+            SarimFirestoreSchema.mapToProduction(id, m)?.let { remote ->
               val local = localProd[id]
               if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
                 val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
@@ -3215,7 +3215,7 @@ class SarimSyncAndBackupRepository(
             }
           }
         }
-        SarimWebPullMappers.reconstructStockTransfers(docs).forEach { rt ->
+        SarimFirestorePullMappers.reconstructStockTransfers(docs).forEach { rt ->
           val local = localTransfers[rt.id]
           if (!isTombstoned(tombstones, collection, rt.id) &&
             !isTombstoned(tombstones, collection, rt.outDocId) &&
@@ -3268,14 +3268,14 @@ class SarimSyncAndBackupRepository(
         }
       }
 
-      SarimWebSchema.COL_CUSTOMERS, SarimWebSchema.COL_CLIENTS -> {
-        val isRep = collection == SarimWebSchema.COL_CLIENTS
+      SarimFirestoreSchema.COL_CUSTOMERS, SarimFirestoreSchema.COL_CLIENTS -> {
+        val isRep = collection == SarimFirestoreSchema.COL_CLIENTS
         val activePhotoKeys = allPhotoMetasForRemove.filter { !it.deleted }.mapTo(hashSetOf()) { it.photoKey.lowercase() }
         val deletedPhotoKeys = allPhotoMetasForRemove.filter { it.deleted }.mapTo(hashSetOf()) { it.photoKey.lowercase() }
         val localMap = dao.getAllCustomers().filter { it.isRepCustomer == isRep }.associateBy { it.id }
         docs.forEach { (id, m) ->
           if (!isTombstoned(tombstones, collection, id)) {
-            SarimWebSchema.mapToCustomer(id, m, isRepCustomer = isRep)?.let { remote ->
+            SarimFirestoreSchema.mapToCustomer(id, m, isRepCustomer = isRep)?.let { remote ->
               val local = localMap[id]
               if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
                 val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
@@ -3316,12 +3316,12 @@ class SarimSyncAndBackupRepository(
         }
       }
 
-      SarimWebSchema.COL_SALES, SarimWebSchema.COL_REP -> {
-        val isRep = collection == SarimWebSchema.COL_REP
+      SarimFirestoreSchema.COL_SALES, SarimFirestoreSchema.COL_REP -> {
+        val isRep = collection == SarimFirestoreSchema.COL_REP
         val localMap = dao.getAllSales().filter { it.isRepSale == isRep }.associateBy { it.id }
         docs.forEach { (id, m) ->
           if (!isTombstoned(tombstones, collection, id)) {
-            SarimWebSchema.mapToSale(id, m, isRep = isRep)?.let { remote ->
+            SarimFirestoreSchema.mapToSale(id, m, isRep = isRep)?.let { remote ->
               val local = localMap[id]
               if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
                 val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
@@ -3396,13 +3396,13 @@ class SarimSyncAndBackupRepository(
         }
       }
 
-      SarimWebSchema.COL_ENTITIES -> {
+      SarimFirestoreSchema.COL_ENTITIES -> {
         val activePhotoKeys = allPhotoMetasForRemove.filter { !it.deleted }.mapTo(hashSetOf()) { it.photoKey.lowercase() }
         val deletedPhotoKeys = allPhotoMetasForRemove.filter { it.deleted }.mapTo(hashSetOf()) { it.photoKey.lowercase() }
         val localMap = dao.getAllPaymentEntities().associateBy { it.id }
         docs.forEach { (id, m) ->
           if (!isTombstoned(tombstones, collection, id)) {
-            SarimWebSchema.mapToEntity(id, m)?.let { remote ->
+            SarimFirestoreSchema.mapToEntity(id, m)?.let { remote ->
               val local = localMap[id]
               if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
                 val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
@@ -3442,12 +3442,12 @@ class SarimSyncAndBackupRepository(
         }
       }
 
-      SarimWebSchema.COL_TRANSACTIONS -> {
+      SarimFirestoreSchema.COL_TRANSACTIONS -> {
         val localTx = dao.getAllPaymentTransactions().associateBy { it.id }
         val localTransfers = dao.getAllPaymentTransfers().associateBy { it.id }
         docs.forEach { (id, m) ->
           if (!isTombstoned(tombstones, collection, id)) {
-            SarimWebSchema.mapToTransaction(id, m)?.let { remote ->
+            SarimFirestoreSchema.mapToTransaction(id, m)?.let { remote ->
               val local = localTx[id]
               if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
                 val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
@@ -3461,7 +3461,7 @@ class SarimSyncAndBackupRepository(
             }
           }
         }
-        SarimWebPullMappers.reconstructPaymentTransfers(docs).forEach { rt ->
+        SarimFirestorePullMappers.reconstructPaymentTransfers(docs).forEach { rt ->
           val local = localTransfers[rt.id]
           if (!isTombstoned(tombstones, collection, rt.id) &&
             !isTombstoned(tombstones, collection, rt.outDocId) &&
@@ -3505,7 +3505,7 @@ class SarimSyncAndBackupRepository(
             if (!tx.syncPending && (!tx.isDeleted || !isTombstoned(tombstones, collection, id))) {
               allExpenses.filter { exp ->
                 !exp.syncPending && exp.id !in activeRemainingExpIds &&
-                  (!exp.isDeleted || !isTombstoned(tombstones, SarimWebSchema.COL_EXPENSES, exp.id)) && (
+                  (!exp.isDeleted || !isTombstoned(tombstones, SarimFirestoreSchema.COL_EXPENSES, exp.id)) && (
                   (tx.expenseId?.isNotBlank() == true && exp.id == tx.expenseId) ||
                     exp.id == tx.id ||
                     (!tx.ledgerId.isNullOrBlank() && exp.ledgerId == tx.ledgerId)
@@ -3535,11 +3535,11 @@ class SarimSyncAndBackupRepository(
         }
       }
 
-      SarimWebSchema.COL_EXPENSES -> {
+      SarimFirestoreSchema.COL_EXPENSES -> {
         val localMap = dao.getAllExpenses().associateBy { it.id }
         docs.forEach { (id, m) ->
           if (!isTombstoned(tombstones, collection, id)) {
-            SarimWebSchema.mapToExpense(id, m)?.let { remote ->
+            SarimFirestoreSchema.mapToExpense(id, m)?.let { remote ->
               val local = localMap[id]
               if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
                 val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
@@ -3572,11 +3572,11 @@ class SarimSyncAndBackupRepository(
         }
       }
 
-      SarimWebSchema.COL_RETURNS -> {
+      SarimFirestoreSchema.COL_RETURNS -> {
         val localMap = dao.getAllReturns().associateBy { it.id }
         docs.forEach { (id, m) ->
           if (!isTombstoned(tombstones, collection, id)) {
-            SarimWebPullMappers.mapToReturnLog(id, m)?.let { remote ->
+            SarimFirestorePullMappers.mapToReturnLog(id, m)?.let { remote ->
               val local = localMap[id]
               if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
                 val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
@@ -3603,11 +3603,11 @@ class SarimSyncAndBackupRepository(
         }
       }
 
-      SarimWebSchema.COL_VENDOR_DISTRIBUTIONS -> {
+      SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS -> {
         val localMap = dao.getAllDistributions().associateBy { it.id }
         docs.forEach { (id, m) ->
           if (!isTombstoned(tombstones, collection, id)) {
-            SarimWebPullMappers.mapToDistribution(id, m)?.let { remote ->
+            SarimFirestorePullMappers.mapToDistribution(id, m)?.let { remote ->
               val local = localMap[id]
               if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
                 val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
@@ -3634,11 +3634,11 @@ class SarimSyncAndBackupRepository(
         }
       }
 
-      SarimWebSchema.COL_CALCULATOR -> {
+      SarimFirestoreSchema.COL_CALCULATOR -> {
         val localMap = dao.getAllSettlements().associateBy { it.id }
         docs.forEach { (id, m) ->
           if (!isTombstoned(tombstones, collection, id)) {
-            SarimWebPullMappers.mapToSettlement(id, m)?.let { remote ->
+            SarimFirestorePullMappers.mapToSettlement(id, m)?.let { remote ->
               val local = localMap[id]
               if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
                 val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
@@ -3698,8 +3698,8 @@ class SarimSyncAndBackupRepository(
     }
     if (cleanRemovedPhotoIds.isNotEmpty()) {
       val distinctPhotoRem = cleanRemovedPhotoIds.distinct()
-      uuidRegistry.removeIds(SarimWebSchema.COL_PHOTOS, distinctPhotoRem)
-      failedOps.removeForDocs(distinctPhotoRem.map { SarimWebSchema.COL_PHOTOS to it })
+      uuidRegistry.removeIds(SarimFirestoreSchema.COL_PHOTOS, distinctPhotoRem)
+      failedOps.removeForDocs(distinctPhotoRem.map { SarimFirestoreSchema.COL_PHOTOS to it })
     }
     if (downloadedIds.isNotEmpty()) {
       val distinctDownloaded = downloadedIds.distinct()
@@ -3748,7 +3748,7 @@ class SarimSyncAndBackupRepository(
   // =====================================================================
 
   suspend fun getRecycleBinItems(): List<RecycleBinRecord> {
-    val cutoff = System.currentTimeMillis() - SarimWebSchema.TOMBSTONE_EXPIRY_MS
+    val cutoff = System.currentTimeMillis() - SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS
     val list = mutableListOf<RecycleBinRecord>()
     dao.getDeletedSalesSince(cutoff).forEach {
       list += RecycleBinRecord(
@@ -4031,7 +4031,7 @@ class SarimSyncAndBackupRepository(
         collection = collection,
         recordType = recordType,
         deletedAt = now,
-        expiresAt = now + SarimWebSchema.TOMBSTONE_EXPIRY_MS,
+        expiresAt = now + SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS,
         syncedToCloud = false,
         displayName = title,
         displayDetail = subtitle,
@@ -4083,7 +4083,7 @@ class SarimSyncAndBackupRepository(
   }
 
   /**
-   * Read-only counterpart of the web "verify timestamp consistency" tool. Flags records with no timestamp,
+   * Read-only timestamp-consistency check. Flags records with no timestamp,
    * an update time earlier than the creation time, or a time more than a day in the future.
    */
   suspend fun verifyTimestamps(now: Long = System.currentTimeMillis()): List<TimestampCheck> {
@@ -4116,7 +4116,7 @@ class SarimSyncAndBackupRepository(
     dupCusts.values.filter { it.size > 1 }.forEach { group ->
       val sorted = group.sortedByDescending { it.updatedAt }
       sorted.drop(1).forEach { dup ->
-        val col = if (dup.isRepCustomer) SarimWebSchema.COL_CLIENTS else SarimWebSchema.COL_CUSTOMERS
+        val col = if (dup.isRepCustomer) SarimFirestoreSchema.COL_CLIENTS else SarimFirestoreSchema.COL_CUSTOMERS
         dao.softDeleteCustomer(dup.id, now)
         recordDedupDeletion(col, dup.id, now)
         enqueueRecordOutboxDelete(col, dup.id, now)
@@ -4132,8 +4132,8 @@ class SarimSyncAndBackupRepository(
       val sorted = group.sortedByDescending { it.updatedAt }
       sorted.drop(1).forEach { dup ->
         dao.softDeletePaymentEntity(dup.id, now)
-        recordDedupDeletion(SarimWebSchema.COL_ENTITIES, dup.id, now)
-        enqueueRecordOutboxDelete(SarimWebSchema.COL_ENTITIES, dup.id, now)
+        recordDedupDeletion(SarimFirestoreSchema.COL_ENTITIES, dup.id, now)
+        enqueueRecordOutboxDelete(SarimFirestoreSchema.COL_ENTITIES, dup.id, now)
         if (dup.isExpenseEntity) dedupedExpenseEntity = true
         removed++
       }
@@ -4149,8 +4149,8 @@ class SarimSyncAndBackupRepository(
       val sorted = group.sortedByDescending { it.updatedAt }
       sorted.drop(1).forEach { dup ->
         dao.softDeleteRawMaterial(dup.id, now)
-        recordDedupDeletion(SarimWebSchema.COL_INVENTORY, dup.id, now)
-        enqueueRecordOutboxDelete(SarimWebSchema.COL_INVENTORY, dup.id, now)
+        recordDedupDeletion(SarimFirestoreSchema.COL_INVENTORY, dup.id, now)
+        enqueueRecordOutboxDelete(SarimFirestoreSchema.COL_INVENTORY, dup.id, now)
         removed++
       }
     }
@@ -4178,7 +4178,7 @@ class SarimSyncAndBackupRepository(
         }
         dao.softDeleteFormula(dup.id, now)
         recordDedupDeletion(
-          collection = SarimWebSchema.COL_FORMULAS,
+          collection = SarimFirestoreSchema.COL_FORMULAS,
           docId = dup.id,
           now = now,
           title = "Formula: ${dup.name}",
@@ -4190,17 +4190,17 @@ class SarimSyncAndBackupRepository(
       }
     }
     if (dedupedFormulas) {
-      markSingletonDirty(SarimWebSchema.COL_FORMULAS, "formulas_timestamp", now)
+      markSingletonDirty(SarimFirestoreSchema.COL_FORMULAS, "formulas_timestamp", now)
     }
     if (migratedStores) {
-      markSingletonDirty(SarimWebSchema.COL_STORES, "stores_timestamp", now)
+      markSingletonDirty(SarimFirestoreSchema.COL_STORES, "stores_timestamp", now)
     }
 
     return removed
   }
 
   // =====================================================================
-  // JSON Backup Export & Restore (Web + Android compatible schema)
+  // JSON Backup Export & Restore (cross-platform compatible schema)
   // =====================================================================
 
   suspend fun exportBackupJson(): String {
@@ -4212,7 +4212,7 @@ class SarimSyncAndBackupRepository(
     root.put("version", 2)
     root.put("exportedAt", System.currentTimeMillis())
 
-    root.put(SarimWebSchema.COL_STORES, JSONArray().apply {
+    root.put(SarimFirestoreSchema.COL_STORES, JSONArray().apply {
       dao.getAllStores().filter { !it.isDeleted }.forEach { s ->
         put(JSONObject().apply {
           put("key", s.storeKey); put("storeKey", s.storeKey)
@@ -4222,9 +4222,9 @@ class SarimSyncAndBackupRepository(
       }
     })
 
-    root.put(SarimWebSchema.COL_INVENTORY, JSONArray().apply {
-      mats.filter { !it.isDeleted }.forEach { m -> put(JSONObject(SarimWebSchema.materialToMap(m))) }
-      purchases.filter { !it.isDeleted }.forEach { p -> put(JSONObject(SarimWebSchema.purchaseLotToMap(p))) }
+    root.put(SarimFirestoreSchema.COL_INVENTORY, JSONArray().apply {
+      mats.filter { !it.isDeleted }.forEach { m -> put(JSONObject(SarimFirestoreSchema.materialToMap(m))) }
+      purchases.filter { !it.isDeleted }.forEach { p -> put(JSONObject(SarimFirestoreSchema.purchaseLotToMap(p))) }
     })
 
     // Legacy v1 compatibility key
@@ -4239,8 +4239,8 @@ class SarimSyncAndBackupRepository(
       }
     })
 
-    // Same shape the web writes: formulas[] with ingredients/savedCalcs plus the defaults/costs/adjustment/tracking maps.
-    val formulaCfg = SarimWebSchema.formulasConfigDocPayload(
+    // Shape: formulas[] with ingredients/savedCalcs plus the defaults/costs/adjustment/tracking maps.
+    val formulaCfg = SarimFirestoreSchema.formulasConfigDocPayload(
       formulas = dao.getAllFormulas().filter { !it.isDeleted },
       savedCalcs = mixCalcs,
       materials = mats.associateBy { it.id },
@@ -4248,63 +4248,63 @@ class SarimSyncAndBackupRepository(
       factoryBatches = dao.getAllFactoryBatches(),
       production = dao.getAllProductionEntries(),
     )
-    root.put(SarimWebSchema.COL_FORMULAS, JSONArray().apply {
+    root.put(SarimFirestoreSchema.COL_FORMULAS, JSONArray().apply {
       (formulaCfg["formulas"] as? List<*>).orEmpty().forEach { f -> (f as? Map<*, *>)?.let { put(JSONObject(it)) } }
     })
     listOf("defaults", "costs", "adjustment", "tracking").forEach { k ->
       root.put(k, JSONObject((formulaCfg[k] as? Map<*, *>) ?: emptyMap<String, Any?>()))
     }
 
-    root.put(SarimWebSchema.COL_FACTORY, JSONArray().apply {
-      dao.getAllFactoryBatches().filter { !it.isDeleted }.forEach { put(JSONObject(SarimWebSchema.factoryBatchToMap(it))) }
+    root.put(SarimFirestoreSchema.COL_FACTORY, JSONArray().apply {
+      dao.getAllFactoryBatches().filter { !it.isDeleted }.forEach { put(JSONObject(SarimFirestoreSchema.factoryBatchToMap(it))) }
     })
 
-    root.put(SarimWebSchema.COL_PRODUCTION, JSONArray().apply {
-      dao.getAllProductionEntries().filter { !it.isDeleted }.forEach { put(JSONObject(SarimWebSchema.productionToMap(it))) }
+    root.put(SarimFirestoreSchema.COL_PRODUCTION, JSONArray().apply {
+      dao.getAllProductionEntries().filter { !it.isDeleted }.forEach { put(JSONObject(SarimFirestoreSchema.productionToMap(it))) }
       dao.getAllStockTransfers().filter { !it.isDeleted }.forEach { tr ->
-        val (o, i) = SarimWebSchema.stockTransferToOutInMaps(tr)
+        val (o, i) = SarimFirestoreSchema.stockTransferToOutInMaps(tr)
         put(JSONObject(o.second)); put(JSONObject(i.second))
       }
     })
 
     val allCust = dao.getAllCustomers().filter { !it.isDeleted }
-    root.put(SarimWebSchema.COL_CUSTOMERS, JSONArray().apply {
-      allCust.filter { !it.isRepCustomer }.forEach { put(JSONObject(SarimWebSchema.customerToMap(it))) }
+    root.put(SarimFirestoreSchema.COL_CUSTOMERS, JSONArray().apply {
+      allCust.filter { !it.isRepCustomer }.forEach { put(JSONObject(SarimFirestoreSchema.customerToMap(it))) }
     })
-    root.put(SarimWebSchema.COL_CLIENTS, JSONArray().apply {
-      allCust.filter { it.isRepCustomer }.forEach { put(JSONObject(SarimWebSchema.customerToMap(it))) }
+    root.put(SarimFirestoreSchema.COL_CLIENTS, JSONArray().apply {
+      allCust.filter { it.isRepCustomer }.forEach { put(JSONObject(SarimFirestoreSchema.customerToMap(it))) }
     })
 
     val allSales = dao.getAllSales().filter { !it.isDeleted }
-    root.put(SarimWebSchema.COL_SALES, JSONArray().apply {
-      allSales.filter { !it.isRepSale }.forEach { put(JSONObject(SarimWebSchema.saleToMap(it))) }
+    root.put(SarimFirestoreSchema.COL_SALES, JSONArray().apply {
+      allSales.filter { !it.isRepSale }.forEach { put(JSONObject(SarimFirestoreSchema.saleToMap(it))) }
     })
-    root.put(SarimWebSchema.COL_REP, JSONArray().apply {
-      allSales.filter { it.isRepSale }.forEach { put(JSONObject(SarimWebSchema.saleToMap(it))) }
+    root.put(SarimFirestoreSchema.COL_REP, JSONArray().apply {
+      allSales.filter { it.isRepSale }.forEach { put(JSONObject(SarimFirestoreSchema.saleToMap(it))) }
     })
 
-    root.put(SarimWebSchema.COL_ENTITIES, JSONArray().apply {
-      dao.getAllPaymentEntities().filter { !it.isDeleted }.forEach { put(JSONObject(SarimWebSchema.entityToMap(it))) }
+    root.put(SarimFirestoreSchema.COL_ENTITIES, JSONArray().apply {
+      dao.getAllPaymentEntities().filter { !it.isDeleted }.forEach { put(JSONObject(SarimFirestoreSchema.entityToMap(it))) }
     })
-    root.put(SarimWebSchema.COL_TRANSACTIONS, JSONArray().apply {
-      dao.getAllPaymentTransactions().filter { !it.isDeleted }.forEach { put(JSONObject(SarimWebSchema.transactionToMap(it))) }
+    root.put(SarimFirestoreSchema.COL_TRANSACTIONS, JSONArray().apply {
+      dao.getAllPaymentTransactions().filter { !it.isDeleted }.forEach { put(JSONObject(SarimFirestoreSchema.transactionToMap(it))) }
       dao.getAllPaymentTransfers().filter { !it.isDeleted }.forEach { tr ->
-        val (o, i) = SarimWebSchema.paymentTransferToOutInMaps(tr)
+        val (o, i) = SarimFirestoreSchema.paymentTransferToOutInMaps(tr)
         put(JSONObject(o.second)); put(JSONObject(i.second))
       }
     })
-    root.put(SarimWebSchema.COL_EXPENSES, JSONArray().apply {
-      dao.getAllExpenses().filter { !it.isDeleted }.forEach { put(JSONObject(SarimWebSchema.expenseToMap(it))) }
+    root.put(SarimFirestoreSchema.COL_EXPENSES, JSONArray().apply {
+      dao.getAllExpenses().filter { !it.isDeleted }.forEach { put(JSONObject(SarimFirestoreSchema.expenseToMap(it))) }
     })
-    root.put(SarimWebSchema.COL_RETURNS, JSONArray().apply {
-      dao.getAllReturns().filter { !it.isDeleted }.forEach { put(JSONObject(SarimWebSchema.returnLogToMap(it))) }
+    root.put(SarimFirestoreSchema.COL_RETURNS, JSONArray().apply {
+      dao.getAllReturns().filter { !it.isDeleted }.forEach { put(JSONObject(SarimFirestoreSchema.returnLogToMap(it))) }
     })
-    root.put(SarimWebSchema.COL_CALCULATOR, JSONArray().apply {
-      dao.getAllSettlements().filter { !it.isDeleted }.forEach { put(JSONObject(SarimWebSchema.settlementToMap(it))) }
+    root.put(SarimFirestoreSchema.COL_CALCULATOR, JSONArray().apply {
+      dao.getAllSettlements().filter { !it.isDeleted }.forEach { put(JSONObject(SarimFirestoreSchema.settlementToMap(it))) }
     })
 
     val ledgerRows = dao.getAllDailyLedger().filter { !it.isDeleted }
-    root.put(SarimWebSchema.COL_DAILY_LEDGER, JSONArray().apply {
+    root.put(SarimFirestoreSchema.COL_DAILY_LEDGER, JSONArray().apply {
       ledgerRows.forEach { l ->
         put(JSONObject().apply {
           put("id", l.id); put("date", l.dateStr); put("dateEpoch", l.dateEpoch)
@@ -4318,16 +4318,16 @@ class SarimSyncAndBackupRepository(
       }
     })
     // Legacy v1 compatibility key
-    root.put("ledger", root.getJSONArray(SarimWebSchema.COL_DAILY_LEDGER))
+    root.put("ledger", root.getJSONArray(SarimFirestoreSchema.COL_DAILY_LEDGER))
 
-    // Web `collectAuxBackupFields`: category lists, rep names and the (device-local) photo maps.
+    // Aux backup fields: category lists, rep names and the (device-local) photo maps.
     for (k in BACKUP_STRING_LISTS) {
       root.put(
         k,
         JSONArray(
           JsonCodecs.decodeNamedStrings(
             dao.getKvByUserKey(k)?.value ?: "[]",
-            excludeCashFlowTypes = (k == SarimWebSchema.COL_CATEGORIES),
+            excludeCashFlowTypes = (k == SarimFirestoreSchema.COL_CATEGORIES),
           )
         ),
       )
@@ -4343,8 +4343,8 @@ class SarimSyncAndBackupRepository(
     root.put("photos", photosObj)
     root.put("photostamps", photoStampsObj)
 
-    root.put(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, JSONArray().apply {
-      dao.getAllDistributions().filter { !it.isDeleted }.forEach { put(JSONObject(SarimWebSchema.distributionToMap(it))) }
+    root.put(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, JSONArray().apply {
+      dao.getAllDistributions().filter { !it.isDeleted }.forEach { put(JSONObject(SarimFirestoreSchema.distributionToMap(it))) }
     })
 
     return root.toString(2)
@@ -4356,7 +4356,7 @@ class SarimSyncAndBackupRepository(
   private fun jsonStrings(arr: JSONArray, excludeCashFlowTypes: Boolean = false): List<String> {
     val rawItems = (0 until arr.length()).map { idx ->
       when (val v = arr.opt(idx)) {
-        is JSONObject -> SarimWebSchema.jsonObjectToMap(v)
+        is JSONObject -> SarimFirestoreSchema.jsonObjectToMap(v)
         else -> v
       }
     }
@@ -4365,7 +4365,7 @@ class SarimSyncAndBackupRepository(
 
   /** Union of the stored list and [incoming] (case-insensitive), flagged for sync like any local edit. */
   private suspend fun mergeKvStrings(userKey: String, incoming: List<String>) {
-    val excludeCashFlow = userKey == SarimWebSchema.COL_CATEGORIES
+    val excludeCashFlow = userKey == SarimFirestoreSchema.COL_CATEGORIES
     val existing = dao.getKvByUserKey(userKey)
     val localRaw = JsonCodecs.decodeStrings(existing?.value ?: "[]")
     val local = JsonCodecs.decodeNamedStrings(existing?.value ?: "[]", excludeCashFlowTypes = excludeCashFlow)
@@ -4374,7 +4374,7 @@ class SarimSyncAndBackupRepository(
     val now = System.currentTimeMillis()
     dao.upsertKv(
       KvStoreEntity(
-        fullKey = userKey, userKey = userKey, collection = SarimWebSchema.COL_SETTINGS.takeIf { userKey == "reps" } ?: userKey,
+        fullKey = userKey, userKey = userKey, collection = SarimFirestoreSchema.COL_SETTINGS.takeIf { userKey == "reps" } ?: userKey,
         rowType = "settings", value = JsonCodecs.encodeStrings(merged), ts = now, createdAt = existing?.createdAt ?: now,
       )
     )
@@ -4384,7 +4384,7 @@ class SarimSyncAndBackupRepository(
 
   /** Replace stored list (case-insensitive dedup) for year-close restore parity. */
   suspend fun replaceKvStringList(userKey: String, incoming: List<String>) {
-    val excludeCashFlow = userKey == SarimWebSchema.COL_CATEGORIES
+    val excludeCashFlow = userKey == SarimFirestoreSchema.COL_CATEGORIES
     val existing = dao.getKvByUserKey(userKey)
     val next = JsonCodecs.extractNamedStrings(incoming, excludeCashFlowTypes = excludeCashFlow)
     val now = System.currentTimeMillis()
@@ -4392,7 +4392,7 @@ class SarimSyncAndBackupRepository(
       KvStoreEntity(
         fullKey = userKey,
         userKey = userKey,
-        collection = if (userKey == "reps") SarimWebSchema.COL_SETTINGS else userKey,
+        collection = if (userKey == "reps") SarimFirestoreSchema.COL_SETTINGS else userKey,
         rowType = "settings",
         value = JsonCodecs.encodeStrings(next),
         ts = now,
@@ -4421,8 +4421,8 @@ class SarimSyncAndBackupRepository(
       val k = keys.next()
       val data = photosObj.optString(k, "")
       if (k.isBlank() || data.isBlank()) continue
-      val docId = SarimWebSchema.photoDocId(k)
-      if (respectTombstones && isTombstoned(tombstones, SarimWebSchema.COL_PHOTOS, docId)) continue
+      val docId = SarimFirestoreSchema.photoDocId(k)
+      if (respectTombstones && isTombstoned(tombstones, SarimFirestoreSchema.COL_PHOTOS, docId)) continue
       val stamp = stampsObj?.optLong(k, now)?.takeIf { it > 0L } ?: now
       val cur = existing[k]
       if (respectTombstones && cur != null && cur.deleted) continue
@@ -4437,7 +4437,7 @@ class SarimSyncAndBackupRepository(
             syncPending = markPending,
           )
         )
-        restoredPhotoPairs += SarimWebSchema.COL_PHOTOS to docId
+        restoredPhotoPairs += SarimFirestoreSchema.COL_PHOTOS to docId
         count++
       }
     }
@@ -4454,10 +4454,10 @@ class SarimSyncAndBackupRepository(
   }
 
   /**
-   * One web `savedCalcs[]` record -> [SavedMixCalcEntity]. With [onlyIfNewer] an existing local calc is
-   * kept unless the backup copy is newer (web `mergeNewestById`).
+   * One `savedCalcs[]` record -> [SavedMixCalcEntity]. With [onlyIfNewer] an existing local calc is
+   * kept unless the backup copy is newer.
    */
-  private suspend fun upsertWebSavedCalc(
+  private suspend fun upsertSavedCalc(
     sc: Map<*, *>,
     formulaId: String,
     formulaName: String,
@@ -4466,25 +4466,25 @@ class SarimSyncAndBackupRepository(
     tombstones: Set<String> = emptySet(),
     markPending: Boolean = true,
   ): Boolean {
-    val web = LinkedHashMap<String, Any?>(sc.entries.associate { it.key.toString() to it.value })
-    val scId = SarimWebSchema.str(web["id"]).trim()
-    val scName = SarimWebSchema.str(web["name"]).trim()
+    val remote = LinkedHashMap<String, Any?>(sc.entries.associate { it.key.toString() to it.value })
+    val scId = SarimFirestoreSchema.str(remote["id"]).trim()
+    val scName = SarimFirestoreSchema.str(remote["name"]).trim()
     if (scId.isBlank() || scName.isBlank()) return false
-    if (SarimWebSchema.bool(web["isDeleted"])) return false
-    if (respectTombstones && isTombstoned(tombstones, SarimWebSchema.COL_FORMULAS, scId)) return false
+    if (SarimFirestoreSchema.bool(remote["isDeleted"])) return false
+    if (respectTombstones && isTombstoned(tombstones, SarimFirestoreSchema.COL_FORMULAS, scId)) return false
     if (onlyIfNewer || respectTombstones) {
       val existing = dao.getAllMixCalcs().firstOrNull { it.id == scId }
       if (existing != null && existing.isDeleted && respectTombstones) return false
       if (onlyIfNewer) {
-        val incomingTs = SarimWebSchema.parseEpoch(web["updatedAt"] ?: web["createdAt"] ?: 0L)
+        val incomingTs = SarimFirestoreSchema.parseEpoch(remote["updatedAt"] ?: remote["createdAt"] ?: 0L)
         if (existing != null && !existing.isDeleted && incomingTs <= existing.updatedAt) return false
       }
     }
-    val kindRaw = SarimWebSchema.str(web["kind"])
+    val kindRaw = SarimFirestoreSchema.str(remote["kind"])
     val isFix = kindRaw == "fix" || kindRaw == SarimMixCalcRecords.KIND_FIX
-    web["kind"] = if (isFix) "fix" else "batch"
-    if (isFix && web["remaining"] == null) web["remaining"] = web["inputValue"]
-    if (!isFix && web["totalWeight"] == null) web["totalWeight"] = web["inputValue"]
+    remote["kind"] = if (isFix) "fix" else "batch"
+    if (isFix && remote["remaining"] == null) remote["remaining"] = remote["inputValue"]
+    if (!isFix && remote["totalWeight"] == null) remote["totalWeight"] = remote["inputValue"]
     dao.upsertMixCalc(
       SavedMixCalcEntity(
         id = scId,
@@ -4492,20 +4492,20 @@ class SarimSyncAndBackupRepository(
         name = scName,
         formulaId = formulaId,
         formulaName = formulaName,
-        unit = SarimWebSchema.str(web["unit"]).ifBlank { if (isFix) "g" else "kg" },
-        mode = if (isFix) "CORRECTION" else SarimFormulaEngine.normalizeMode(SarimWebSchema.str(web["mode"])),
-        inputValue = SarimMixCalcRecords.inputValueOf(web),
-        summaryText = SarimWebSchema.str(web["summaryText"]),
-        detailsJson = SarimMixCalcRecords.detailsJsonOf(web),
+        unit = SarimFirestoreSchema.str(remote["unit"]).ifBlank { if (isFix) "g" else "kg" },
+        mode = if (isFix) "CORRECTION" else SarimFormulaEngine.normalizeMode(SarimFirestoreSchema.str(remote["mode"])),
+        inputValue = SarimMixCalcRecords.inputValueOf(remote),
+        summaryText = SarimFirestoreSchema.str(remote["summaryText"]),
+        detailsJson = SarimMixCalcRecords.detailsJsonOf(remote),
         syncPending = markPending,
-        createdAt = SarimWebSchema.parseEpoch(web["createdAt"] ?: System.currentTimeMillis()),
-        updatedAt = SarimWebSchema.parseEpoch(web["updatedAt"] ?: System.currentTimeMillis()),
+        createdAt = SarimFirestoreSchema.parseEpoch(remote["createdAt"] ?: System.currentTimeMillis()),
+        updatedAt = SarimFirestoreSchema.parseEpoch(remote["updatedAt"] ?: System.currentTimeMillis()),
       )
     )
     RecycleBinStateHelper.clearRecycleStateForUpsert(
       dao = dao,
       safeReader = safeReader,
-      collectionAndDocIds = listOf(SarimWebSchema.COL_FORMULAS to scId),
+      collectionAndDocIds = listOf(SarimFirestoreSchema.COL_FORMULAS to scId),
       enqueueCloudDeletionDelete = markPending,
     )
     return true
@@ -4521,13 +4521,13 @@ class SarimSyncAndBackupRepository(
     val tombstones = if (respectTombstones) getTombstoneKeySet() else emptySet()
     return calcs.count {
       (it as? Map<*, *>)?.let { m ->
-        upsertWebSavedCalc(m, formulaId, formulaName, onlyIfNewer = true, respectTombstones = respectTombstones, tombstones = tombstones)
+        upsertSavedCalc(m, formulaId, formulaName, onlyIfNewer = true, respectTombstones = respectTombstones, tombstones = tombstones)
       } == true
     }
   }
 
   /**
-   * Web restores `costs` / `adjustment` / `tracking` from the backup. Android keeps those values on the
+   * The backup restores `costs` / `adjustment` / `tracking` from the backup. Android keeps those values on the
    * formula itself, so apply them to formulas that already exist here.
    */
   suspend fun applyFactoryFeeds(root: JSONObject): Int {
@@ -4545,7 +4545,7 @@ class SarimSyncAndBackupRepository(
       }
       if (next != f) {
         dao.upsertFormula(next.copy(syncPending = true, updatedAt = now))
-        reconciledIds += SarimWebSchema.COL_FORMULAS to f.id
+        reconciledIds += SarimFirestoreSchema.COL_FORMULAS to f.id
         changed++
       }
     }
@@ -4574,55 +4574,55 @@ class SarimSyncAndBackupRepository(
       var restoredCount = 0
       val restoredRecyclePairs = mutableListOf<Pair<String, String>>()
 
-      // Stores (v1 storeKey/salePricePerKg OR web key/salePrice)
-      SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_STORES)).forEach { m ->
-        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
-        SarimWebPullMappers.mapToStore(m)?.let { s ->
-          if (!s.isDeleted && !isBlockedByTombstone(SarimWebSchema.COL_STORES, s.storeKey)) {
+      // Stores (v1 storeKey/salePricePerKg OR key/salePrice)
+      SarimFirestorePullMappers.jsonObjectToMapList(root.optJSONArray(SarimFirestoreSchema.COL_STORES)).forEach { m ->
+        if (SarimFirestoreSchema.bool(m["isDeleted"])) return@forEach
+        SarimFirestorePullMappers.mapToStore(m)?.let { s ->
+          if (!s.isDeleted && !isBlockedByTombstone(SarimFirestoreSchema.COL_STORES, s.storeKey)) {
             dao.upsertStore(s.copy(syncPending = markPending))
-            restoredRecyclePairs += SarimWebSchema.COL_STORES to s.storeKey
+            restoredRecyclePairs += SarimFirestoreSchema.COL_STORES to s.storeKey
             restoredCount++
           }
         }
       }
 
       // Raw material distributions (stock/receivable effects are already in the restored materials/entities).
-      SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS)).forEach { m ->
-        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
-        val id = SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID("dst") }
-        if (isBlockedByTombstone(SarimWebSchema.COL_VENDOR_DISTRIBUTIONS, id)) return@forEach
-        SarimWebPullMappers.mapToDistribution(id, m)?.let {
+      SarimFirestorePullMappers.jsonObjectToMapList(root.optJSONArray(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS)).forEach { m ->
+        if (SarimFirestoreSchema.bool(m["isDeleted"])) return@forEach
+        val id = SarimFirestoreSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID("dst") }
+        if (isBlockedByTombstone(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, id)) return@forEach
+        SarimFirestorePullMappers.mapToDistribution(id, m)?.let {
           if (!it.isDeleted) {
             dao.upsertDistribution(it.copy(syncPending = markPending))
-            restoredRecyclePairs += SarimWebSchema.COL_VENDOR_DISTRIBUTIONS to it.id
+            restoredRecyclePairs += SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS to it.id
             restoredCount++
           }
         }
       }
 
-      // Inventory (web) + fallback legacy materials (v1)
-      val invArr = root.optJSONArray(SarimWebSchema.COL_INVENTORY)
+      // Inventory (remote) + fallback legacy materials (v1)
+      val invArr = root.optJSONArray(SarimFirestoreSchema.COL_INVENTORY)
       if (invArr != null) {
-        SarimWebPullMappers.jsonObjectToMapList(invArr).forEach { m ->
-          if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
-          val isLot = SarimWebSchema.bool(m["isPurchaseLot"])
-          val id = SarimWebSchema.str(m["id"]).ifBlank {
+        SarimFirestorePullMappers.jsonObjectToMapList(invArr).forEach { m ->
+          if (SarimFirestoreSchema.bool(m["isDeleted"])) return@forEach
+          val isLot = SarimFirestoreSchema.bool(m["isPurchaseLot"])
+          val id = SarimFirestoreSchema.str(m["id"]).ifBlank {
             SarimUuid.generateUUID(if (isLot) SarimUuid.PREFIX_LOT else SarimUuid.PREFIX_MAT)
           }
-          if (isBlockedByTombstone(SarimWebSchema.COL_INVENTORY, id)) return@forEach
+          if (isBlockedByTombstone(SarimFirestoreSchema.COL_INVENTORY, id)) return@forEach
           if (isLot) {
-            SarimWebPullMappers.mapToPurchaseLot(id, m)?.let {
+            SarimFirestorePullMappers.mapToPurchaseLot(id, m)?.let {
               if (!it.isDeleted) {
                 dao.upsertPurchase(it.copy(syncPending = markPending))
-                restoredRecyclePairs += SarimWebSchema.COL_INVENTORY to it.id
+                restoredRecyclePairs += SarimFirestoreSchema.COL_INVENTORY to it.id
                 restoredCount++
               }
             }
           } else {
-            SarimWebPullMappers.mapToMaterial(id, m)?.let {
+            SarimFirestorePullMappers.mapToMaterial(id, m)?.let {
               if (!it.isDeleted) {
                 dao.upsertRawMaterial(it.copy(syncPending = markPending))
-                restoredRecyclePairs += SarimWebSchema.COL_INVENTORY to it.id
+                restoredRecyclePairs += SarimFirestoreSchema.COL_INVENTORY to it.id
                 restoredCount++
               }
             }
@@ -4634,7 +4634,7 @@ class SarimSyncAndBackupRepository(
             val o = matsArr.getJSONObject(i)
             if (o.optBoolean("isDeleted", false)) continue
             val id = o.optString("id").ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_MAT) }
-            if (isBlockedByTombstone(SarimWebSchema.COL_INVENTORY, id)) continue
+            if (isBlockedByTombstone(SarimFirestoreSchema.COL_INVENTORY, id)) continue
             dao.upsertRawMaterial(
               RawMaterialEntity(
                 id = id,
@@ -4648,14 +4648,14 @@ class SarimSyncAndBackupRepository(
                 syncPending = markPending,
               )
             )
-            restoredRecyclePairs += SarimWebSchema.COL_INVENTORY to id
+            restoredRecyclePairs += SarimFirestoreSchema.COL_INVENTORY to id
             restoredCount++
           }
         }
       }
 
       // Formulas
-      root.optJSONArray(SarimWebSchema.COL_FORMULAS)?.let { formArr ->
+      root.optJSONArray(SarimFirestoreSchema.COL_FORMULAS)?.let { formArr ->
         val nowRestore = System.currentTimeMillis()
         val defaultsObj = root.optJSONObject("defaults")
         val trackingObj = root.optJSONObject("tracking")
@@ -4665,21 +4665,21 @@ class SarimSyncAndBackupRepository(
           val o = formArr.getJSONObject(i)
           if (o.optBoolean("isDeleted", false)) continue
           val id = o.optString("id").ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_FORMULA) }
-          if (isBlockedByTombstone(SarimWebSchema.COL_FORMULAS, id)) continue
+          if (isBlockedByTombstone(SarimFirestoreSchema.COL_FORMULAS, id)) continue
           val name = o.getString("name")
-          val objMap = SarimWebSchema.jsonObjectToMap(o)
+          val objMap = SarimFirestoreSchema.jsonObjectToMap(o)
           val ingJson = when {
             o.has("ingredientsJson") -> o.optString("ingredientsJson", "[]")
             o.has("ingredients") -> JsonCodecs.encodeIngredients(
-              SarimWebSchema.mapIngredientsFromWeb(objMap["ingredients"])
+              SarimFirestoreSchema.mapIngredientsFromRemote(objMap["ingredients"])
             )
             else -> "[]"
           }.let { primary ->
             if (JsonCodecs.decodeIngredients(primary).isNotEmpty()) {
               primary
             } else {
-              val defList = defaultsObj?.let { SarimWebSchema.jsonObjectToMap(it)[id] }
-              val fallback = SarimWebSchema.mapIngredientsFromWeb(defList)
+              val defList = defaultsObj?.let { SarimFirestoreSchema.jsonObjectToMap(it)[id] }
+              val fallback = SarimFirestoreSchema.mapIngredientsFromRemote(defList)
               if (fallback.isNotEmpty()) JsonCodecs.encodeIngredients(fallback) else primary
             }
           }
@@ -4690,13 +4690,13 @@ class SarimSyncAndBackupRepository(
             additionalCostPerUnit = o.optDouble("additionalCostPerUnit", o.optDouble("additionalCost", costsObj?.optDouble(id, 0.0) ?: 0.0)),
             costAdjustmentFactor = o.optDouble("costAdjustmentFactor", o.optDouble("factor", adjObj?.optDouble(id, 1.0) ?: 1.0)),
             ingredientsJson = ingJson,
-            // Web keeps units available / used in the separate `tracking` map.
+            // Units available / used in the separate `tracking` map.
             unitsAvailable = if (o.has("unitsAvailable")) o.optDouble("unitsAvailable", 0.0) else tr?.optDouble("available", 0.0) ?: 0.0,
             unitsUsed = if (o.has("unitsUsed")) o.optDouble("unitsUsed", 0.0) else tr?.optDouble("consumed", tr.optDouble("used", 0.0)) ?: 0.0,
             syncPending = markPending,
           )
           dao.upsertFormula(restoredFormula)
-          restoredRecyclePairs += SarimWebSchema.COL_FORMULAS to restoredFormula.id
+          restoredRecyclePairs += SarimFirestoreSchema.COL_FORMULAS to restoredFormula.id
           val normName = SarimSeedHelper.normalizeFormulaName(restoredFormula.name)
           dao.getAllFormulas()
             .filter {
@@ -4712,8 +4712,8 @@ class SarimSyncAndBackupRepository(
             }
           (objMap["savedCalcs"] as? List<*>).orEmpty().forEach { rawCal ->
             (rawCal as? Map<*, *>)?.let { sc ->
-              if (!SarimWebSchema.bool(sc["isDeleted"])) {
-                upsertWebSavedCalc(
+              if (!SarimFirestoreSchema.bool(sc["isDeleted"])) {
+                upsertSavedCalc(
                   sc,
                   id,
                   restoredFormula.name,
@@ -4730,56 +4730,56 @@ class SarimSyncAndBackupRepository(
       }
 
       // Factory batches
-      SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_FACTORY)).forEach { m ->
-        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
-        val id = SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_FPROD) }
-        if (isBlockedByTombstone(SarimWebSchema.COL_FACTORY, id)) return@forEach
-        SarimWebPullMappers.mapToFactoryBatch(id, m)?.let {
+      SarimFirestorePullMappers.jsonObjectToMapList(root.optJSONArray(SarimFirestoreSchema.COL_FACTORY)).forEach { m ->
+        if (SarimFirestoreSchema.bool(m["isDeleted"])) return@forEach
+        val id = SarimFirestoreSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_FPROD) }
+        if (isBlockedByTombstone(SarimFirestoreSchema.COL_FACTORY, id)) return@forEach
+        SarimFirestorePullMappers.mapToFactoryBatch(id, m)?.let {
           if (!it.isDeleted) {
             dao.upsertFactoryBatch(it.copy(syncPending = markPending))
-            restoredRecyclePairs += SarimWebSchema.COL_FACTORY to it.id
+            restoredRecyclePairs += SarimFirestoreSchema.COL_FACTORY to it.id
             restoredCount++
           }
         }
       }
 
       // Production & stock transfers
-      val prodDocs = SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_PRODUCTION))
-        .filter { !SarimWebSchema.bool(it["isDeleted"]) }
-        .map { m -> (SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_PROD) }) to m }
-        .filter { (id, _) -> !isBlockedByTombstone(SarimWebSchema.COL_PRODUCTION, id) }
+      val prodDocs = SarimFirestorePullMappers.jsonObjectToMapList(root.optJSONArray(SarimFirestoreSchema.COL_PRODUCTION))
+        .filter { !SarimFirestoreSchema.bool(it["isDeleted"]) }
+        .map { m -> (SarimFirestoreSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_PROD) }) to m }
+        .filter { (id, _) -> !isBlockedByTombstone(SarimFirestoreSchema.COL_PRODUCTION, id) }
       prodDocs.forEach { (id, m) ->
-        SarimWebSchema.mapToProduction(id, m)?.let {
+        SarimFirestoreSchema.mapToProduction(id, m)?.let {
           if (!it.isDeleted) {
             dao.upsertProductionEntry(it.copy(syncPending = markPending))
-            restoredRecyclePairs += SarimWebSchema.COL_PRODUCTION to it.id
+            restoredRecyclePairs += SarimFirestoreSchema.COL_PRODUCTION to it.id
             restoredCount++
           }
         }
       }
       @Suppress("UNCHECKED_CAST")
-      SarimWebPullMappers.reconstructStockTransfers(prodDocs as List<Pair<String, Map<String, Any>>>).forEach {
+      SarimFirestorePullMappers.reconstructStockTransfers(prodDocs as List<Pair<String, Map<String, Any>>>).forEach {
         if (!it.isDeleted &&
-          !isBlockedByTombstone(SarimWebSchema.COL_PRODUCTION, it.id) &&
-          !isBlockedByTombstone(SarimWebSchema.COL_PRODUCTION, it.outDocId) &&
-          !isBlockedByTombstone(SarimWebSchema.COL_PRODUCTION, it.inDocId)
+          !isBlockedByTombstone(SarimFirestoreSchema.COL_PRODUCTION, it.id) &&
+          !isBlockedByTombstone(SarimFirestoreSchema.COL_PRODUCTION, it.outDocId) &&
+          !isBlockedByTombstone(SarimFirestoreSchema.COL_PRODUCTION, it.inDocId)
         ) {
           dao.upsertStockTransfer(it.copy(syncPending = markPending))
-          restoredRecyclePairs += SarimWebSchema.COL_PRODUCTION to it.id
-          restoredRecyclePairs += SarimWebSchema.COL_PRODUCTION to it.outDocId
-          restoredRecyclePairs += SarimWebSchema.COL_PRODUCTION to it.inDocId
+          restoredRecyclePairs += SarimFirestoreSchema.COL_PRODUCTION to it.id
+          restoredRecyclePairs += SarimFirestoreSchema.COL_PRODUCTION to it.outDocId
+          restoredRecyclePairs += SarimFirestoreSchema.COL_PRODUCTION to it.inDocId
           restoredCount++
         }
       }
 
       // Customers & Clients
-      SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_CUSTOMERS)).forEach { m ->
-        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
-        val id = SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_CUST) }
-        val isRep = SarimWebSchema.bool(m["isRepCustomer"])
-        val custCol = if (isRep) SarimWebSchema.COL_CLIENTS else SarimWebSchema.COL_CUSTOMERS
+      SarimFirestorePullMappers.jsonObjectToMapList(root.optJSONArray(SarimFirestoreSchema.COL_CUSTOMERS)).forEach { m ->
+        if (SarimFirestoreSchema.bool(m["isDeleted"])) return@forEach
+        val id = SarimFirestoreSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_CUST) }
+        val isRep = SarimFirestoreSchema.bool(m["isRepCustomer"])
+        val custCol = if (isRep) SarimFirestoreSchema.COL_CLIENTS else SarimFirestoreSchema.COL_CUSTOMERS
         if (isBlockedByTombstone(custCol, id)) return@forEach
-        SarimWebSchema.mapToCustomer(id, m, isRepCustomer = isRep)?.let {
+        SarimFirestoreSchema.mapToCustomer(id, m, isRepCustomer = isRep)?.let {
           if (!it.isDeleted) {
             dao.upsertCustomer(it.copy(syncPending = markPending))
             restoredRecyclePairs += custCol to it.id
@@ -4787,130 +4787,130 @@ class SarimSyncAndBackupRepository(
           }
         }
       }
-      SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_CLIENTS)).forEach { m ->
-        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
-        val id = SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_REP_CUST) }
-        if (isBlockedByTombstone(SarimWebSchema.COL_CLIENTS, id)) return@forEach
-        SarimWebSchema.mapToCustomer(id, m, isRepCustomer = true)?.let {
+      SarimFirestorePullMappers.jsonObjectToMapList(root.optJSONArray(SarimFirestoreSchema.COL_CLIENTS)).forEach { m ->
+        if (SarimFirestoreSchema.bool(m["isDeleted"])) return@forEach
+        val id = SarimFirestoreSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_REP_CUST) }
+        if (isBlockedByTombstone(SarimFirestoreSchema.COL_CLIENTS, id)) return@forEach
+        SarimFirestoreSchema.mapToCustomer(id, m, isRepCustomer = true)?.let {
           if (!it.isDeleted) {
             dao.upsertCustomer(it.copy(syncPending = markPending))
-            restoredRecyclePairs += SarimWebSchema.COL_CLIENTS to it.id
+            restoredRecyclePairs += SarimFirestoreSchema.COL_CLIENTS to it.id
             restoredCount++
           }
         }
       }
 
       // Sales & Rep
-      SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_SALES)).forEach { m ->
-        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
-        val id = SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_SALE) }
-        if (isBlockedByTombstone(SarimWebSchema.COL_SALES, id)) return@forEach
-        SarimWebSchema.mapToSale(id, m, isRep = false)?.let {
+      SarimFirestorePullMappers.jsonObjectToMapList(root.optJSONArray(SarimFirestoreSchema.COL_SALES)).forEach { m ->
+        if (SarimFirestoreSchema.bool(m["isDeleted"])) return@forEach
+        val id = SarimFirestoreSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_SALE) }
+        if (isBlockedByTombstone(SarimFirestoreSchema.COL_SALES, id)) return@forEach
+        SarimFirestoreSchema.mapToSale(id, m, isRep = false)?.let {
           if (!it.isDeleted) {
             dao.upsertSale(it.copy(syncPending = markPending))
-            restoredRecyclePairs += SarimWebSchema.COL_SALES to it.id
+            restoredRecyclePairs += SarimFirestoreSchema.COL_SALES to it.id
             restoredCount++
           }
         }
       }
-      SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_REP)).forEach { m ->
-        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
-        val id = SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_SALE) }
-        if (isBlockedByTombstone(SarimWebSchema.COL_REP, id)) return@forEach
-        SarimWebSchema.mapToSale(id, m, isRep = true)?.let {
+      SarimFirestorePullMappers.jsonObjectToMapList(root.optJSONArray(SarimFirestoreSchema.COL_REP)).forEach { m ->
+        if (SarimFirestoreSchema.bool(m["isDeleted"])) return@forEach
+        val id = SarimFirestoreSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_SALE) }
+        if (isBlockedByTombstone(SarimFirestoreSchema.COL_REP, id)) return@forEach
+        SarimFirestoreSchema.mapToSale(id, m, isRep = true)?.let {
           if (!it.isDeleted) {
             dao.upsertSale(it.copy(syncPending = markPending))
-            restoredRecyclePairs += SarimWebSchema.COL_REP to it.id
+            restoredRecyclePairs += SarimFirestoreSchema.COL_REP to it.id
             restoredCount++
           }
         }
       }
 
       // Entities, Transactions, Expenses, Returns, Calculator
-      SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_ENTITIES)).forEach { m ->
-        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
-        val id = SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_ENT) }
-        if (isBlockedByTombstone(SarimWebSchema.COL_ENTITIES, id)) return@forEach
-        SarimWebSchema.mapToEntity(id, m)?.let {
+      SarimFirestorePullMappers.jsonObjectToMapList(root.optJSONArray(SarimFirestoreSchema.COL_ENTITIES)).forEach { m ->
+        if (SarimFirestoreSchema.bool(m["isDeleted"])) return@forEach
+        val id = SarimFirestoreSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_ENT) }
+        if (isBlockedByTombstone(SarimFirestoreSchema.COL_ENTITIES, id)) return@forEach
+        SarimFirestoreSchema.mapToEntity(id, m)?.let {
           if (!it.isDeleted) {
             dao.upsertPaymentEntity(it.copy(syncPending = markPending))
-            restoredRecyclePairs += SarimWebSchema.COL_ENTITIES to it.id
+            restoredRecyclePairs += SarimFirestoreSchema.COL_ENTITIES to it.id
             restoredCount++
           }
         }
       }
-      val txDocs = SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_TRANSACTIONS))
-        .filter { !SarimWebSchema.bool(it["isDeleted"]) }
-        .map { m -> (SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_PAY) }) to m }
-        .filter { (id, _) -> !isBlockedByTombstone(SarimWebSchema.COL_TRANSACTIONS, id) }
+      val txDocs = SarimFirestorePullMappers.jsonObjectToMapList(root.optJSONArray(SarimFirestoreSchema.COL_TRANSACTIONS))
+        .filter { !SarimFirestoreSchema.bool(it["isDeleted"]) }
+        .map { m -> (SarimFirestoreSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_PAY) }) to m }
+        .filter { (id, _) -> !isBlockedByTombstone(SarimFirestoreSchema.COL_TRANSACTIONS, id) }
       txDocs.forEach { (id, m) ->
-        SarimWebSchema.mapToTransaction(id, m)?.let {
+        SarimFirestoreSchema.mapToTransaction(id, m)?.let {
           if (!it.isDeleted) {
             dao.upsertPaymentTransaction(it.copy(syncPending = markPending))
-            restoredRecyclePairs += SarimWebSchema.COL_TRANSACTIONS to it.id
+            restoredRecyclePairs += SarimFirestoreSchema.COL_TRANSACTIONS to it.id
             restoredCount++
           }
         }
       }
       @Suppress("UNCHECKED_CAST")
-      SarimWebPullMappers.reconstructPaymentTransfers(txDocs as List<Pair<String, Map<String, Any>>>).forEach {
+      SarimFirestorePullMappers.reconstructPaymentTransfers(txDocs as List<Pair<String, Map<String, Any>>>).forEach {
         if (!it.isDeleted &&
-          !isBlockedByTombstone(SarimWebSchema.COL_TRANSACTIONS, it.id) &&
-          !isBlockedByTombstone(SarimWebSchema.COL_TRANSACTIONS, it.outDocId) &&
-          !isBlockedByTombstone(SarimWebSchema.COL_TRANSACTIONS, it.inDocId)
+          !isBlockedByTombstone(SarimFirestoreSchema.COL_TRANSACTIONS, it.id) &&
+          !isBlockedByTombstone(SarimFirestoreSchema.COL_TRANSACTIONS, it.outDocId) &&
+          !isBlockedByTombstone(SarimFirestoreSchema.COL_TRANSACTIONS, it.inDocId)
         ) {
           dao.upsertPaymentTransfer(it.copy(syncPending = markPending))
-          restoredRecyclePairs += SarimWebSchema.COL_TRANSACTIONS to it.id
-          restoredRecyclePairs += SarimWebSchema.COL_TRANSACTIONS to it.outDocId
-          restoredRecyclePairs += SarimWebSchema.COL_TRANSACTIONS to it.inDocId
+          restoredRecyclePairs += SarimFirestoreSchema.COL_TRANSACTIONS to it.id
+          restoredRecyclePairs += SarimFirestoreSchema.COL_TRANSACTIONS to it.outDocId
+          restoredRecyclePairs += SarimFirestoreSchema.COL_TRANSACTIONS to it.inDocId
           restoredCount++
         }
       }
-      SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_EXPENSES)).forEach { m ->
-        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
-        val id = SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_EXP) }
-        if (isBlockedByTombstone(SarimWebSchema.COL_EXPENSES, id)) return@forEach
-        SarimWebSchema.mapToExpense(id, m)?.let {
+      SarimFirestorePullMappers.jsonObjectToMapList(root.optJSONArray(SarimFirestoreSchema.COL_EXPENSES)).forEach { m ->
+        if (SarimFirestoreSchema.bool(m["isDeleted"])) return@forEach
+        val id = SarimFirestoreSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_EXP) }
+        if (isBlockedByTombstone(SarimFirestoreSchema.COL_EXPENSES, id)) return@forEach
+        SarimFirestoreSchema.mapToExpense(id, m)?.let {
           if (!it.isDeleted) {
             dao.upsertExpense(it.copy(syncPending = markPending))
-            restoredRecyclePairs += SarimWebSchema.COL_EXPENSES to it.id
+            restoredRecyclePairs += SarimFirestoreSchema.COL_EXPENSES to it.id
             restoredCount++
           }
         }
       }
-      SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_RETURNS)).forEach { m ->
-        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
-        val id = SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_RETLOG) }
-        if (isBlockedByTombstone(SarimWebSchema.COL_RETURNS, id)) return@forEach
-        SarimWebPullMappers.mapToReturnLog(id, m)?.let {
+      SarimFirestorePullMappers.jsonObjectToMapList(root.optJSONArray(SarimFirestoreSchema.COL_RETURNS)).forEach { m ->
+        if (SarimFirestoreSchema.bool(m["isDeleted"])) return@forEach
+        val id = SarimFirestoreSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_RETLOG) }
+        if (isBlockedByTombstone(SarimFirestoreSchema.COL_RETURNS, id)) return@forEach
+        SarimFirestorePullMappers.mapToReturnLog(id, m)?.let {
           if (!it.isDeleted) {
             dao.upsertReturnLog(it.copy(syncPending = markPending))
-            restoredRecyclePairs += SarimWebSchema.COL_RETURNS to it.id
+            restoredRecyclePairs += SarimFirestoreSchema.COL_RETURNS to it.id
             restoredCount++
           }
         }
       }
-      SarimWebPullMappers.jsonObjectToMapList(root.optJSONArray(SarimWebSchema.COL_CALCULATOR)).forEach { m ->
-        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
-        val id = SarimWebSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_CALC) }
-        if (isBlockedByTombstone(SarimWebSchema.COL_CALCULATOR, id)) return@forEach
-        SarimWebPullMappers.mapToSettlement(id, m)?.let {
+      SarimFirestorePullMappers.jsonObjectToMapList(root.optJSONArray(SarimFirestoreSchema.COL_CALCULATOR)).forEach { m ->
+        if (SarimFirestoreSchema.bool(m["isDeleted"])) return@forEach
+        val id = SarimFirestoreSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID(SarimUuid.PREFIX_CALC) }
+        if (isBlockedByTombstone(SarimFirestoreSchema.COL_CALCULATOR, id)) return@forEach
+        SarimFirestorePullMappers.mapToSettlement(id, m)?.let {
           if (!it.isDeleted) {
             dao.upsertSettlement(it.copy(syncPending = markPending))
-            restoredRecyclePairs += SarimWebSchema.COL_CALCULATOR to it.id
+            restoredRecyclePairs += SarimFirestoreSchema.COL_CALCULATOR to it.id
             restoredCount++
           }
         }
       }
 
       // Daily Ledger (v2 `daily_ledger` or v1 `ledger`)
-      val ledgerArr = root.optJSONArray(SarimWebSchema.COL_DAILY_LEDGER) ?: root.optJSONArray("ledger")
-      SarimWebPullMappers.jsonObjectToMapList(ledgerArr).forEach { m ->
-        if (SarimWebSchema.bool(m["isDeleted"])) return@forEach
-        SarimWebPullMappers.mapToDailyLedger(m)?.let {
-          if (!it.isDeleted && !isBlockedByTombstone(SarimWebSchema.COL_DAILY_LEDGER, it.id)) {
+      val ledgerArr = root.optJSONArray(SarimFirestoreSchema.COL_DAILY_LEDGER) ?: root.optJSONArray("ledger")
+      SarimFirestorePullMappers.jsonObjectToMapList(ledgerArr).forEach { m ->
+        if (SarimFirestoreSchema.bool(m["isDeleted"])) return@forEach
+        SarimFirestorePullMappers.mapToDailyLedger(m)?.let {
+          if (!it.isDeleted && !isBlockedByTombstone(SarimFirestoreSchema.COL_DAILY_LEDGER, it.id)) {
             dao.upsertLedgerEntry(it.copy(syncPending = markPending))
-            restoredRecyclePairs += SarimWebSchema.COL_DAILY_LEDGER to it.id
+            restoredRecyclePairs += SarimFirestoreSchema.COL_DAILY_LEDGER to it.id
             restoredCount++
           }
         }
@@ -4925,11 +4925,11 @@ class SarimSyncAndBackupRepository(
         )
       }
 
-      // Category lists: union with what this device already has (web `mergeStringLists`).
+      // Category lists: union with what this device already has.
       for (k in BACKUP_CATEGORY_KEYS) {
-        root.optJSONArray(k)?.let { arr -> mergeKvStrings(k, jsonStrings(arr, excludeCashFlowTypes = (k == SarimWebSchema.COL_CATEGORIES))) }
+        root.optJSONArray(k)?.let { arr -> mergeKvStrings(k, jsonStrings(arr, excludeCashFlowTypes = (k == SarimFirestoreSchema.COL_CATEGORIES))) }
       }
-      // Rep names: only filled in when this device has none yet (web `fillEmptyRepList`).
+      // Rep names: only filled in when this device has none yet.
       root.optJSONArray("reps")?.let { arr ->
         val incoming = jsonStrings(arr)
         if (incoming.isNotEmpty() && JsonCodecs.decodeNamedStrings(dao.getKvByUserKey("reps")?.value ?: "[]").isEmpty()) {

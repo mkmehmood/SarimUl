@@ -51,7 +51,7 @@ class SarimStockCheckTest {
     assertEquals("Low inventory", over!!.first)
   }
 
-  @Test fun toneMatchesWeb() {
+  @Test fun toneMatchesProfile() {
     assertEquals(StockTone.SHORT, SarimStockCheck.tone(10.0, 11.0))
     assertEquals(StockTone.LOW, SarimStockCheck.tone(10.0, 8.0))
     assertEquals(StockTone.OK, SarimStockCheck.tone(100.0, 10.0))

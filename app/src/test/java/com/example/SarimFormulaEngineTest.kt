@@ -18,7 +18,7 @@ class SarimFormulaEngineTest {
   private val basic = mix("chem" to 1.68, "pow" to 0.7, "tam" to 0.3, "lime" to 0.32)
   private val shot = mix("chem" to 1.68, "bar" to 0.212, "pow" to 0.704, "tam" to 0.303, "lime" to 0.101)
 
-  // ---- planBatch (web batch-calc.test.js)
+  // ---- planBatch
 
   @Test fun unitWeightIsSumOfQuantities() = near(E.unitWeight(basic), 3.0)
 
@@ -146,7 +146,7 @@ class SarimFormulaEngineTest {
     near(d.perUnit, d.raw + 55.0)
   }
 
-  @Test fun perKgDividesByFactorLikeWeb() {
+  @Test fun perKgDividesByFactor() {
     val formulas = mapOf(f("x", 20.0, m("a", 2.0), factor = 4.0))
     val d = E.describe(formulas["x"]!!, formulas, mats)
     near(d.perUnit, 40.0)
@@ -177,7 +177,7 @@ class SarimFormulaEngineTest {
 
   // ---- form check
 
-  @Test fun formIssueMatchesWebMessages() {
+  @Test fun formIssueMatchesMessages() {
     fun row(l: String, q: String, linked: Boolean = true, formula: Boolean = false, id: String = l) = FormRow(l, q, linked, formula, id)
     assertEquals("", E.formIssue(listOf(row("", ""), row("A", "1"))))
     assertEquals("Pick \"Zed\" from the list, or clear that row.", E.formIssue(listOf(row("Zed", "1", linked = false))))

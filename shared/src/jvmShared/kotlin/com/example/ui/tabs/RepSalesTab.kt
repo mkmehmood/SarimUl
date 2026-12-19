@@ -76,7 +76,7 @@ fun RepSalesTab(
   var custFilter by remember { mutableStateOf("") }
   var editingRepTxId by remember { mutableStateOf<String?>(null) }
   var sheetRepSale by remember { mutableStateOf<SaleTransactionEntity?>(null) }
-  // Web rep-sales.js `_runBal`: live running balance per rep customer (oldest -> newest).
+  // Live running balance per rep customer (oldest -> newest).
   val repBalAfter = remember(state.sales, state.settlements) { SarimLinkEngine.runningBalances(state.sales.filter { it.isRepSale }, state.settlements) }
   var selectedMapPinId by remember { mutableStateOf<String?>(null) }
   var prevDayRef by remember { mutableLongStateOf(state.currentLocalDayEpoch) }
@@ -117,7 +117,7 @@ fun RepSalesTab(
   } else {
     matchedCust?.customSalePrice ?: (defaultStore?.salePricePerKg ?: 0.0)
   }
-  // Web parity (rep-sales.js + profit-cost.js + factory-core.js): production-day -> store-avg -> formula-estimate, locked on edit.
+  // Production-day -> store-avg -> formula-estimate, locked on edit.
   val repCostIndex = remember(state.productionEntries) { com.example.util.CostIndex.build(state.productionEntries) }
   val repCostDetail = defaultStore?.let {
     repCostIndex.detail(it.storeKey, SarimFormat.dateInput(dateEpoch), state.stores, state.productionEntries, state.formulas, state.rawMaterials)

@@ -50,11 +50,11 @@ data class RecordDetail(
   val onLongClick: (() -> Unit)? = null,
 )
 
-/** A row of [SarimRecordTable]; mirrors the web app's `rlRowHtml` options. */
+/** A row of [SarimRecordTable]. */
 data class RecordRow(
   val key: Any,
   val name: String,
-  /** Show the initials avatar (web `avatar` != 'none'). */
+  /** Show the initials avatar. */
   val showAvatar: Boolean = true,
   val avatarBadge: String = "",
   /** Profile photo from the Add/Edit screen; replaces the initials when present. */
@@ -69,15 +69,15 @@ data class RecordRow(
   val onClick: (() -> Unit)? = null,
 )
 
-/** A footer stat of [SarimRecordTable]; mirrors the web `.rl-stat`. */
+/** A footer stat of [SarimRecordTable]. */
 data class RecordStat(val label: String, val value: String, val color: Color? = null)
 
 /**
  * Table-style list used by Customer List, CUSTOMERS and Raw Material Inventory.
  *
- * Mirrors the web app's `.table > .rl-list.rl-scroll + .rl-totals` structure: one bordered container,
+ * One bordered container,
  * rows separated by hairline dividers (not individual cards), the row list scrolls by itself once it is
- * taller than [maxListHeight] (web: `max-height: 460px`), and a totals footer stays pinned below it.
+ * taller than [maxListHeight], and a totals footer stays pinned below it.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

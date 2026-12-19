@@ -27,10 +27,10 @@ class PasswordResetLinksTest {
 
   @Test
   fun parsesCustomSchemeAndResetPath() {
-    val web = PasswordResetLinks.parse("https://calculator-fabd3.web.app/reset-password?oobCode=WebAppCode456&email=user@example.com")
-    assertNotNull(web)
-    assertEquals("WebAppCode456", web!!.oobCode)
-    assertEquals("user@example.com", web.emailHint)
+    val calcLink = PasswordResetLinks.parse("https://calculator-fabd3.web.app/reset-password?oobCode=ResetCodeCalc456&email=user@example.com")
+    assertNotNull(calcLink)
+    assertEquals("ResetCodeCalc456", calcLink!!.oobCode)
+    assertEquals("user@example.com", calcLink.emailHint)
 
     val custom = PasswordResetLinks.parse("sarim://reset-password?oobCode=CustomScheme999")
     assertNotNull(custom)
@@ -40,9 +40,9 @@ class PasswordResetLinksTest {
     assertNotNull(projectFirebaseApp)
     assertEquals("GzOobCode123", projectFirebaseApp!!.oobCode)
 
-    val projectWebApp = PasswordResetLinks.parse("https://gull-and-zubair-3207d.web.app/reset-password?oobCode=GzWebCode456")
-    assertNotNull(projectWebApp)
-    assertEquals("GzWebCode456", projectWebApp!!.oobCode)
+    val projectLink = PasswordResetLinks.parse("https://gull-and-zubair-3207d.web.app/reset-password?oobCode=ResetCodeProject456")
+    assertNotNull(projectLink)
+    assertEquals("ResetCodeProject456", projectLink!!.oobCode)
   }
 
   @Test

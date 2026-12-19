@@ -22,7 +22,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class SarimFeatureParityUnitTest {
+class SarimFeatureUnitTest {
 
   @Test
   fun remoteActivityPlanner_diffsFiltersAndCapsAlerts() {
@@ -322,7 +322,7 @@ class SarimFeatureParityUnitTest {
   }
 
   @Test
-  fun productionPhotoShare_summaryMatchesWebDetailsAndNeverNamesTheStore() {
+  fun productionPhotoShare_summaryMatchesDetailsAndNeverNamesTheStore() {
     fun entry(id: String, net: Double, created: Long) = ProductionEntryEntity(
       id = id,
       dateEpoch = 1_750_000_000_000L,
@@ -451,7 +451,7 @@ class SarimFeatureParityUnitTest {
   }
 
   @Test
-  fun metricsEngine_alignsOverviewMetricsBreakdownsExpensesAndImpactSortingWithWeb() {
+  fun metricsEngine_alignsOverviewMetricsBreakdownsExpensesAndImpactSorting() {
     val now = System.currentTimeMillis()
     val today = SarimFormat.startOfDay(now)
     val todayStr = SarimFormat.dateInput(today)
@@ -569,7 +569,7 @@ class SarimFeatureParityUnitTest {
         dateStr = twoDaysAgoStr,
         createdAt = twoDaysAgo,
       ),
-      // Collection ledger row -> included in range sales totalValue/profit if webSaleRows, excluded from rangeSoldKg and Cash/Credit split
+      // Collection ledger row -> included in range sales totalValue/profit if rangeSaleRows, excluded from rangeSoldKg and Cash/Credit split
       SaleTransactionEntity(
         id = "col_1",
         dateEpoch = twoDaysAgo,
@@ -629,7 +629,7 @@ class SarimFeatureParityUnitTest {
         category = "Transport",
         createdAt = twoDaysAgo,
       ),
-      // Standalone web/merged expense -> MUST count
+      // Standalone/merged expense -> MUST count
       ExpenseRecordEntity(
         id = "exp_merged_1",
         name = "Electricity",

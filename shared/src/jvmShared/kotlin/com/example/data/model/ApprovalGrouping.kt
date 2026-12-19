@@ -1,7 +1,7 @@
 package com.example.data.model
 
 import com.example.data.local.ApprovalRequestEntity
-import com.example.data.remote.SarimWebSchema
+import com.example.data.remote.SarimFirestoreSchema
 import com.example.util.SarimFormat
 import org.json.JSONObject
 import kotlin.math.abs
@@ -59,7 +59,7 @@ data class BulkApprovalPrompt(
 
 /**
  * Pure presentation and grouping logic for ApprovalsScreen,
- * ported from web `modules/approvals-core.js` and `modules/approvals-ledger.js`.
+ * for the approvals list.
  */
 object ApprovalGrouping {
 
@@ -84,11 +84,11 @@ object ApprovalGrouping {
     val claimed = hashSetOf<String>()
     val groups = mutableListOf<ApprovalGroup>()
 
-    items.filter { it.targetCollection == SarimWebSchema.COL_FACTORY }.forEach { main ->
+    items.filter { it.targetCollection == SarimFirestoreSchema.COL_FACTORY }.forEach { main ->
       claimed += main.id
       val children = mutableListOf<ApprovalRequestEntity>()
       materialIdsOf(main).forEach { matId ->
-        val kid = byDocKey["${SarimWebSchema.COL_INVENTORY}:$matId"]
+        val kid = byDocKey["${SarimFirestoreSchema.COL_INVENTORY}:$matId"]
         if (kid != null && kid.id !in claimed) {
           claimed += kid.id
           children += kid
@@ -123,23 +123,23 @@ object ApprovalGrouping {
   }
 
   fun recordTitle(collection: String, d: JSONObject): String = when (collection) {
-    SarimWebSchema.COL_REP, SarimWebSchema.COL_SALES -> saleTitle(d)
-    SarimWebSchema.COL_TRANSACTIONS -> if (str(d, "type").equals("IN", true)) "Payment received" else "Payment made"
-    SarimWebSchema.COL_PRODUCTION -> when {
+    SarimFirestoreSchema.COL_REP, SarimFirestoreSchema.COL_SALES -> saleTitle(d)
+    SarimFirestoreSchema.COL_TRANSACTIONS -> if (str(d, "type").equals("IN", true)) "Payment received" else "Payment made"
+    SarimFirestoreSchema.COL_PRODUCTION -> when {
       d.optBoolean("isReturn", false) -> "Stock return"
       d.optBoolean("isTransfer", false) -> "Stock transfer"
       else -> "Production"
     }
-    SarimWebSchema.COL_FACTORY -> "Factory production"
-    else -> SarimWebSchema.labelForPending(collection)
+    SarimFirestoreSchema.COL_FACTORY -> "Factory production"
+    else -> SarimFirestoreSchema.labelForPending(collection)
   }
 
   private fun isMoneyIn(collection: String, d: JSONObject): Boolean = when (collection) {
-    SarimWebSchema.COL_REP, SarimWebSchema.COL_SALES -> {
+    SarimFirestoreSchema.COL_REP, SarimFirestoreSchema.COL_SALES -> {
       val pt = str(d, "paymentType")
       pt == "COLLECTION" || pt == "PARTIAL_PAYMENT"
     }
-    SarimWebSchema.COL_TRANSACTIONS -> str(d, "type").equals("IN", true)
+    SarimFirestoreSchema.COL_TRANSACTIONS -> str(d, "type").equals("IN", true)
     else -> false
   }
 
@@ -152,7 +152,7 @@ object ApprovalGrouping {
   private fun recordAmount(collection: String, d: JSONObject, fallbackAmount: Double, hideMoney: Boolean): String {
     val fmt: (Double) -> String = { SarimFormat.formatRs(it, privacyHidden = hideMoney) }
     return when (collection) {
-      SarimWebSchema.COL_REP, SarimWebSchema.COL_SALES -> {
+      SarimFirestoreSchema.COL_REP, SarimFirestoreSchema.COL_SALES -> {
         val pt = str(d, "paymentType")
         val v = if (pt == "COLLECTION" && d.has("collectedAmount") && !d.isNull("collectedAmount")) {
           num(d, "collectedAmount")
@@ -161,14 +161,14 @@ object ApprovalGrouping {
         }
         fmt(v)
       }
-      SarimWebSchema.COL_TRANSACTIONS, SarimWebSchema.COL_EXPENSES ->
+      SarimFirestoreSchema.COL_TRANSACTIONS, SarimFirestoreSchema.COL_EXPENSES ->
         fmt(num(d, "amount").takeIf { it > 0.0 } ?: fallbackAmount)
-      SarimWebSchema.COL_PRODUCTION -> "${SarimFormat.formatQty(abs(num(d, "net")))} kg"
-      SarimWebSchema.COL_FACTORY -> "${SarimFormat.formatQty(num(d, "units"))} units"
-      SarimWebSchema.COL_INVENTORY -> {
+      SarimFirestoreSchema.COL_PRODUCTION -> "${SarimFormat.formatQty(abs(num(d, "net")))} kg"
+      SarimFirestoreSchema.COL_FACTORY -> "${SarimFormat.formatQty(num(d, "units"))} units"
+      SarimFirestoreSchema.COL_INVENTORY -> {
         if (d.has("totalPayable") && !d.isNull("totalPayable")) fmt(num(d, "totalPayable")) else ""
       }
-      SarimWebSchema.COL_CALCULATOR -> fmt(num(d, "received").takeIf { it > 0.0 } ?: num(d, "revenue").takeIf { it > 0.0 } ?: fallbackAmount)
+      SarimFirestoreSchema.COL_CALCULATOR -> fmt(num(d, "received").takeIf { it > 0.0 } ?: num(d, "revenue").takeIf { it > 0.0 } ?: fallbackAmount)
       else -> if (fallbackAmount > 0.0) fmt(fallbackAmount) else ""
     }
   }
@@ -176,7 +176,7 @@ object ApprovalGrouping {
   private fun rowDetail(collection: String, d: JSONObject, storeNames: Map<String, String>, hideMoney: Boolean): String {
     val fmt: (Double) -> String = { SarimFormat.formatRs(it, privacyHidden = hideMoney) }
     return when (collection) {
-      SarimWebSchema.COL_REP, SarimWebSchema.COL_SALES -> {
+      SarimFirestoreSchema.COL_REP, SarimFirestoreSchema.COL_SALES -> {
         val pt = str(d, "paymentType")
         if (pt == "COLLECTION" || pt == "PARTIAL_PAYMENT" || pt == "MONEY_OUT") {
           listOfNotNull(
@@ -193,15 +193,15 @@ object ApprovalGrouping {
           }.joinToString(" · ")
         }
       }
-      SarimWebSchema.COL_TRANSACTIONS -> str(d, "description").ifBlank { str(d, "notes") }
-      SarimWebSchema.COL_EXPENSES -> str(d, "category")
-      SarimWebSchema.COL_PRODUCTION -> buildList {
+      SarimFirestoreSchema.COL_TRANSACTIONS -> str(d, "description").ifBlank { str(d, "notes") }
+      SarimFirestoreSchema.COL_EXPENSES -> str(d, "category")
+      SarimFirestoreSchema.COL_PRODUCTION -> buildList {
         add("${SarimFormat.formatQty(abs(num(d, "net")))} kg")
         str(d, "store").takeIf { it.isNotEmpty() }?.let { add(storeLabel(it, storeNames)) }
       }.joinToString(" · ")
-      SarimWebSchema.COL_FACTORY -> "${SarimFormat.formatQty(num(d, "units"))} units" +
+      SarimFirestoreSchema.COL_FACTORY -> "${SarimFormat.formatQty(num(d, "units"))} units" +
         str(d, "formulaName").let { if (it.isNotEmpty()) " · $it" else "" }
-      SarimWebSchema.COL_INVENTORY -> "${SarimFormat.formatQty(num(d, "quantity"))} kg in stock"
+      SarimFirestoreSchema.COL_INVENTORY -> "${SarimFormat.formatQty(num(d, "quantity"))} kg in stock"
       else -> str(d, "salesRep").takeIf { it.isNotEmpty() && !it.equals("NONE", true) } ?: ""
     }
   }
@@ -225,7 +225,7 @@ object ApprovalGrouping {
     val hasData = d.length() > 0
     val typeTitle = if (hasData) recordTitle(p.targetCollection, d) else p.category
     val who = if (hasData) whoOf(d) else ""
-    val extra = if (p.targetCollection == SarimWebSchema.COL_FACTORY && group.children.isNotEmpty()) {
+    val extra = if (p.targetCollection == SarimFirestoreSchema.COL_FACTORY && group.children.isNotEmpty()) {
       " · ${group.children.size} materials"
     } else ""
     val detail = if (hasData) rowDetail(p.targetCollection, d, storeNames, hideMoney) else p.targetSummary
@@ -242,7 +242,7 @@ object ApprovalGrouping {
       amountText = if (hasData) recordAmount(p.targetCollection, d, p.amount, hideMoney)
       else if (p.amount > 0.0) SarimFormat.formatRs(p.amount, privacyHidden = hideMoney) else "",
       isMoneyIn = hasData && isMoneyIn(p.targetCollection, d),
-      isCredit = hasData && (p.targetCollection == SarimWebSchema.COL_REP || p.targetCollection == SarimWebSchema.COL_SALES) &&
+      isCredit = hasData && (p.targetCollection == SarimFirestoreSchema.COL_REP || p.targetCollection == SarimFirestoreSchema.COL_SALES) &&
         str(d, "paymentType") == "CREDIT",
       actionBadge = when {
         p.action == "delete" -> "Delete"
@@ -296,7 +296,7 @@ object ApprovalGrouping {
         val whenStr = listOf(str(d, "date"), SarimFormat.formatDisplayTime(str(d, "time"))).filter { it.isNotEmpty() }.joinToString(" ")
         if (whenStr.isNotEmpty()) add(whenStr)
         when (p.targetCollection) {
-          SarimWebSchema.COL_REP, SarimWebSchema.COL_SALES -> {
+          SarimFirestoreSchema.COL_REP, SarimFirestoreSchema.COL_SALES -> {
             str(d, "customerName").takeIf { it.isNotEmpty() }?.let { add(it) }
             val pt = str(d, "paymentType")
             if (pt !in setOf("COLLECTION", "PARTIAL_PAYMENT", "MONEY_OUT")) {
@@ -308,25 +308,25 @@ object ApprovalGrouping {
             }
             str(d, "salesRep").takeIf { it.isNotEmpty() && !it.equals("NONE", true) }?.let { add("Sales rep: $it") }
           }
-          SarimWebSchema.COL_TRANSACTIONS -> {
+          SarimFirestoreSchema.COL_TRANSACTIONS -> {
             str(d, "entityName").takeIf { it.isNotEmpty() }?.let { add(it) }
             str(d, "description").ifBlank { str(d, "notes") }.takeIf { it.isNotEmpty() }?.let { add(it) }
           }
-          SarimWebSchema.COL_EXPENSES -> {
+          SarimFirestoreSchema.COL_EXPENSES -> {
             str(d, "name").ifBlank { str(d, "description") }.takeIf { it.isNotEmpty() }?.let { add(it) }
             str(d, "category").takeIf { it.isNotEmpty() }?.let { add("Category: $it") }
           }
-          SarimWebSchema.COL_PRODUCTION -> {
+          SarimFirestoreSchema.COL_PRODUCTION -> {
             add("Net ${SarimFormat.formatQty(abs(num(d, "net")))} kg")
             str(d, "store").takeIf { it.isNotEmpty() }?.let { add("Store: ${storeLabel(it, storeNames)}") }
           }
-          SarimWebSchema.COL_FACTORY -> {
+          SarimFirestoreSchema.COL_FACTORY -> {
             val fn = str(d, "formulaName")
             add("${SarimFormat.formatQty(num(d, "units"))} units${if (fn.isNotEmpty()) " · $fn" else ""}")
             str(d, "store").takeIf { it.isNotEmpty() }?.let { add("Store: ${storeLabel(it, storeNames)}") }
             num(d, "totalCost").takeIf { it > 0.0 }?.let { add("Total cost ${fmt(it)}") }
           }
-          SarimWebSchema.COL_INVENTORY -> {
+          SarimFirestoreSchema.COL_INVENTORY -> {
             str(d, "name").takeIf { it.isNotEmpty() }?.let { add(it) }
             val costPart = num(d, "cost").takeIf { it > 0.0 }?.let { " @ ${fmt(it)}" } ?: ""
             add("${SarimFormat.formatQty(num(d, "quantity"))} kg in stock$costPart")
@@ -337,14 +337,14 @@ object ApprovalGrouping {
             if (w.isNotEmpty()) add(w)
           }
         }
-        if (p.targetCollection != SarimWebSchema.COL_TRANSACTIONS) {
+        if (p.targetCollection != SarimFirestoreSchema.COL_TRANSACTIONS) {
           str(d, "notes").takeIf { it.isNotEmpty() }?.let { add(it) }
         }
       }
     }
 
     val lines = rawLines.filter { it != who }
-    val mats = if (p.targetCollection == SarimWebSchema.COL_FACTORY) {
+    val mats = if (p.targetCollection == SarimFirestoreSchema.COL_FACTORY) {
       val arr = d.optJSONArray("materialsUsed")
       if (arr != null && arr.length() > 0) {
         buildList {
@@ -367,7 +367,7 @@ object ApprovalGrouping {
     } else {
       "Approving adds it to the shared records for everyone."
     }
-    if (p.targetCollection == SarimWebSchema.COL_FACTORY && group.children.isNotEmpty()) {
+    if (p.targetCollection == SarimFirestoreSchema.COL_FACTORY && group.children.isNotEmpty()) {
       val n = group.children.size
       note += " The $n stock update${if (n == 1) "" else "s"} above ${if (n == 1) "is" else "are"} included."
     }

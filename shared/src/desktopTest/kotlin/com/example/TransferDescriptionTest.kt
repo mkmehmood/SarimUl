@@ -1,23 +1,23 @@
 package com.example
 
-import com.example.data.remote.SarimWebSchema
+import com.example.data.remote.SarimFirestoreSchema
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Payment transfer notes round-trip in the web app's "Transfer to X: note" description format. */
+/** Payment transfer notes round-trip in the "Transfer to X: note" description format. */
 class TransferDescriptionTest {
   @Test
-  fun writesWebFormat() {
-    assertEquals("Transfer to Bank", SarimWebSchema.transferDescription("Transfer to Bank", ""))
-    assertEquals("Transfer to Bank: rent", SarimWebSchema.transferDescription("Transfer to Bank", " rent "))
+  fun writesTransferFormat() {
+    assertEquals("Transfer to Bank", SarimFirestoreSchema.transferDescription("Transfer to Bank", ""))
+    assertEquals("Transfer to Bank: rent", SarimFirestoreSchema.transferDescription("Transfer to Bank", " rent "))
   }
 
   @Test
   fun readsBackOnlyExactPrefix() {
-    assertEquals("rent", SarimWebSchema.transferNoteFromDescription("Transfer to Bank: rent", "Transfer to Bank"))
-    assertEquals("", SarimWebSchema.transferNoteFromDescription("Transfer to Bank", "Transfer to Bank"))
+    assertEquals("rent", SarimFirestoreSchema.transferNoteFromDescription("Transfer to Bank: rent", "Transfer to Bank"))
+    assertEquals("", SarimFirestoreSchema.transferNoteFromDescription("Transfer to Bank", "Transfer to Bank"))
     // Older Android-written bare notes, or a note that merely starts with similar words, stay as typed.
-    assertEquals("Transfer to bank for rent", SarimWebSchema.transferNoteFromDescription("Transfer to bank for rent", "Transfer to Bank"))
-    assertEquals("rent money", SarimWebSchema.transferNoteFromDescription("rent money", "Transfer to Bank"))
+    assertEquals("Transfer to bank for rent", SarimFirestoreSchema.transferNoteFromDescription("Transfer to bank for rent", "Transfer to Bank"))
+    assertEquals("rent money", SarimFirestoreSchema.transferNoteFromDescription("rent money", "Transfer to Bank"))
   }
 }

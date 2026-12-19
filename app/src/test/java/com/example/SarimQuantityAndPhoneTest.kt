@@ -9,10 +9,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Web parity: `input-guards.js::phoneIssue` and `finance.js::periodQuantity` (the "kg sold" shown on customer and
+ * Phone validation and period quantity (the "kg sold" shown on customer and
  * rep ledger month headers, net of returned and expired goods).
  */
-class SarimWebParityQuantityAndPhoneTest {
+class SarimQuantityAndPhoneTest {
 
   private val base = 1_735_689_600_000L
 
@@ -29,7 +29,7 @@ class SarimWebParityQuantityAndPhoneTest {
     )
 
   @Test
-  fun phone_accepts_what_the_web_accepts() {
+  fun phone_accepts_valid_numbers() {
     assertTrue(SarimFormat.isValidPhone("0300-1234567"))
     assertTrue(SarimFormat.isValidPhone("0300 1234567"))
     assertTrue(SarimFormat.isValidPhone("(0300) 1234567"))
@@ -38,7 +38,7 @@ class SarimWebParityQuantityAndPhoneTest {
   }
 
   @Test
-  fun phone_rejects_what_the_web_rejects() {
+  fun phone_rejects_invalid_numbers() {
     assertFalse(SarimFormat.isValidPhone(""))
     assertFalse(SarimFormat.isValidPhone("+"))
     assertFalse(SarimFormat.isValidPhone("abc1234567"))

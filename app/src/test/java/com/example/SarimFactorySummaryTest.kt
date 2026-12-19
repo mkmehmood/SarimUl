@@ -378,7 +378,7 @@ class SarimFactorySummaryTest {
   }
 
   @Test
-  fun naturalNameCompare_stockDisplayText_and_resolveBatchMaterialLines_matchWeb() {
+  fun naturalNameCompare_stockDisplayText_and_resolveBatchMaterialLines_matchExpected() {
     val sorted = listOf("Grade 10", "grade 2", "Grade 1").sortedWith { a, b ->
       SarimFactorySummary.naturalNameCompare(a, b)
     }

@@ -16,7 +16,7 @@ import com.example.data.remote.CloudBackend
 import com.example.data.remote.LoginRateLimiter
 import com.example.data.remote.PendingSubmitItem
 import com.example.data.remote.RealtimeSyncCallbacks
-import com.example.data.remote.SarimWebSchema
+import com.example.data.remote.SarimFirestoreSchema
 import com.example.data.remote.SessionCheckResult
 import com.example.data.repository.SarimSyncAndBackupRepository
 import kotlinx.coroutines.CompletableDeferred
@@ -285,62 +285,62 @@ abstract class CloudBackendContractSuite {
     assertEquals(
       1,
       backend.pushCollectionBatch(
-        SarimWebSchema.COL_SALES,
+        SarimFirestoreSchema.COL_SALES,
         listOf(
           "s1" to mapOf("id" to "s1", "customerName" to "Ali", "obsoleteTag" to "old", "totalValue" to 500.0),
         ),
       ).getOrThrow(),
     )
-    val pushed1 = harness.readCloudDoc("users/u_ws/${SarimWebSchema.COL_SALES}/s1")!!
+    val pushed1 = harness.readCloudDoc("users/u_ws/${SarimFirestoreSchema.COL_SALES}/s1")!!
     assertEquals("old", pushed1["obsoleteTag"])
     assertNotNull("pushCollectionBatch must stamp updatedAt", pushed1["updatedAt"])
 
     backend.pushCollectionBatch(
-      SarimWebSchema.COL_SALES,
+      SarimFirestoreSchema.COL_SALES,
       listOf(
         "s1" to mapOf("id" to "s1", "customerName" to "Ali", "obsoleteTag" to null, "updatedAt" to 12345L),
       ),
     ).getOrThrow()
-    val pushed2 = harness.readCloudDoc("users/u_ws/${SarimWebSchema.COL_SALES}/s1")!!
+    val pushed2 = harness.readCloudDoc("users/u_ws/${SarimFirestoreSchema.COL_SALES}/s1")!!
     assertFalse("Merge write with null must delete obsoleteTag", pushed2.containsKey("obsoleteTag"))
     assertEquals("Ali", pushed2["customerName"])
 
     // 2. Pagination (>300 docs) + _placeholder filtering + single-counted reads
-    harness.seedCloudDoc("users/u_ws/${SarimWebSchema.COL_INVENTORY}/_placeholder", mapOf("_placeholder" to true))
+    harness.seedCloudDoc("users/u_ws/${SarimFirestoreSchema.COL_INVENTORY}/_placeholder", mapOf("_placeholder" to true))
     val bulkInv = (1..305).map { idx ->
       val id = "mat_%03d".format(idx)
       id to mapOf("id" to id, "name" to "Material $idx", "updatedAt" to 1_000L + idx)
     }
-    assertEquals(305, backend.pushCollectionBatch(SarimWebSchema.COL_INVENTORY, bulkInv).getOrThrow())
+    assertEquals(305, backend.pushCollectionBatch(SarimFirestoreSchema.COL_INVENTORY, bulkInv).getOrThrow())
 
     totalReads = 0
-    val fetchedInv = backend.fetchCollectionDocs(SarimWebSchema.COL_INVENTORY).getOrThrow()
+    val fetchedInv = backend.fetchCollectionDocs(SarimFirestoreSchema.COL_INVENTORY).getOrThrow()
     assertEquals(305, fetchedInv.size)
     assertFalse(fetchedInv.any { it.first == "_placeholder" })
     assertEquals(306, totalReads)
 
     // 3. Singletons + fetchSingleCloudDoc
-    backend.pushSingletonDoc(SarimWebSchema.COL_SETTINGS, "config", mapOf("repProfile" to "Bilal", "settings" to mapOf("fyCloseCount" to 2))).getOrThrow()
-    val cfg = backend.fetchSingletonDoc(SarimWebSchema.COL_SETTINGS, "config").getOrThrow()
+    backend.pushSingletonDoc(SarimFirestoreSchema.COL_SETTINGS, "config", mapOf("repProfile" to "Bilal", "settings" to mapOf("fyCloseCount" to 2))).getOrThrow()
+    val cfg = backend.fetchSingletonDoc(SarimFirestoreSchema.COL_SETTINGS, "config").getOrThrow()
     assertEquals("Bilal", cfg?.get("repProfile"))
-    assertNotNull(backend.fetchSingleCloudDoc(SarimWebSchema.COL_SALES, "s1").getOrThrow())
-    assertNull(backend.fetchSingleCloudDoc(SarimWebSchema.COL_SALES, "missing_id").getOrThrow())
+    assertNotNull(backend.fetchSingleCloudDoc(SarimFirestoreSchema.COL_SALES, "s1").getOrThrow())
+    assertNull(backend.fetchSingleCloudDoc(SarimFirestoreSchema.COL_SALES, "missing_id").getOrThrow())
 
     // 4. Outbox draining: ungated vs gated (collection vs singleton)
     val directOp = NdappOutboxEntity(
       id = "ob_direct",
       action = "set",
-      collection = SarimWebSchema.COL_CUSTOMERS,
+      collection = SarimFirestoreSchema.COL_CUSTOMERS,
       docId = "cust_1",
       payload = """{"id":"cust_1","name":"Khan"}""",
     )
     assertTrue(backend.drainOutboxOp(directOp, isGated = false).isSuccess)
-    assertEquals("Khan", harness.readCloudDoc("users/u_ws/${SarimWebSchema.COL_CUSTOMERS}/cust_1")?.get("name"))
+    assertEquals("Khan", harness.readCloudDoc("users/u_ws/${SarimFirestoreSchema.COL_CUSTOMERS}/cust_1")?.get("name"))
 
     val gatedOp = NdappOutboxEntity(
       id = "ob_gated",
       action = "set",
-      collection = SarimWebSchema.COL_CUSTOMERS,
+      collection = SarimFirestoreSchema.COL_CUSTOMERS,
       docId = "cust_2",
       payload = """{"id":"cust_2","name":"Afridi"}""",
     )
@@ -354,25 +354,25 @@ abstract class CloudBackendContractSuite {
         isEdit = false,
       ).isSuccess,
     )
-    val pid = SarimWebSchema.pendingId(SarimWebSchema.COL_CUSTOMERS, "cust_2")
-    assertNotNull(harness.readCloudDoc("users/u_ws/${SarimWebSchema.COL_PENDING}/$pid"))
-    assertNull(harness.readCloudDoc("users/u_ws/${SarimWebSchema.COL_CUSTOMERS}/cust_2"))
+    val pid = SarimFirestoreSchema.pendingId(SarimFirestoreSchema.COL_CUSTOMERS, "cust_2")
+    assertNotNull(harness.readCloudDoc("users/u_ws/${SarimFirestoreSchema.COL_PENDING}/$pid"))
+    assertNull(harness.readCloudDoc("users/u_ws/${SarimFirestoreSchema.COL_CUSTOMERS}/cust_2"))
 
     val gatedNonGatedSingleton = NdappOutboxEntity(
       id = "ob_skip",
       action = "set",
-      collection = SarimWebSchema.COL_STORES,
+      collection = SarimFirestoreSchema.COL_STORES,
       docId = "list",
       payload = """{"stores":[]}""",
     )
     assertTrue(backend.drainOutboxOp(gatedNonGatedSingleton, isGated = true).isSuccess)
-    assertNull(harness.readCloudDoc("users/u_ws/${SarimWebSchema.COL_PENDING}/${SarimWebSchema.pendingId(SarimWebSchema.COL_STORES, "list")}"))
+    assertNull(harness.readCloudDoc("users/u_ws/${SarimFirestoreSchema.COL_PENDING}/${SarimFirestoreSchema.pendingId(SarimFirestoreSchema.COL_STORES, "list")}"))
 
     // 5. Diagnostics & single read accounting
     totalReads = 0
     val diag = backend.fetchLiveDatabaseDiagnostics("u_ws").getOrThrow()
-    assertEquals(305, diag.collectionCounts[SarimWebSchema.COL_INVENTORY])
-    assertEquals(1, diag.collectionCounts[SarimWebSchema.COL_SALES])
+    assertEquals(305, diag.collectionCounts[SarimFirestoreSchema.COL_INVENTORY])
+    assertEquals(1, diag.collectionCounts[SarimFirestoreSchema.COL_SALES])
     assertTrue(diag.configDocs["settings/config"]?.exists == true)
     assertFalse(diag.configDocs["formulas/config"]?.exists == true)
     // 15 collections checked (13 record + deletions + photos; min 1 read each for empty cols) + 7 config docs = 1*1 + 306 + 1*1 + 12*1 + 7 = 327
@@ -412,7 +412,7 @@ abstract class CloudBackendContractSuite {
 
     // Device A pushes customer & sale to cloud
     assertTrue(repoA.syncWithFirestore(isGated = false, session = session).isSuccess)
-    assertNotNull(harness.readCloudDoc("users/u_sync/${SarimWebSchema.COL_SALES}/sale_1"))
+    assertNotNull(harness.readCloudDoc("users/u_sync/${SarimFirestoreSchema.COL_SALES}/sale_1"))
 
     // Device B pulls active customer & sale
     assertTrue(repoB.syncWithFirestore(isGated = false, session = session).isSuccess)
@@ -425,10 +425,10 @@ abstract class CloudBackendContractSuite {
       DeletionTombstoneEntity(
         id = "sale_1",
         recordId = "sale_1",
-        collection = SarimWebSchema.COL_SALES,
-        recordType = SarimWebSchema.COL_SALES,
+        collection = SarimFirestoreSchema.COL_SALES,
+        recordType = SarimFirestoreSchema.COL_SALES,
         deletedAt = tsDel,
-        expiresAt = tsDel + SarimWebSchema.TOMBSTONE_EXPIRY_MS,
+        expiresAt = tsDel + SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS,
         syncedToCloud = false,
         displayName = "SALE: Zain Traders",
         displayDetail = "10.0 kg · CASH",
@@ -437,8 +437,8 @@ abstract class CloudBackendContractSuite {
       ),
     )
     assertTrue(repoA.syncWithFirestore(isGated = false, session = session).isSuccess)
-    assertNull("Cloud sale doc must be deleted when tombstone synced", harness.readCloudDoc("users/u_sync/${SarimWebSchema.COL_SALES}/sale_1"))
-    assertNotNull("Cloud deletion tombstone must exist", harness.readCloudDoc("users/u_sync/${SarimWebSchema.COL_DELETIONS}/sale_1"))
+    assertNull("Cloud sale doc must be deleted when tombstone synced", harness.readCloudDoc("users/u_sync/${SarimFirestoreSchema.COL_SALES}/sale_1"))
+    assertNotNull("Cloud deletion tombstone must exist", harness.readCloudDoc("users/u_sync/${SarimFirestoreSchema.COL_DELETIONS}/sale_1"))
 
     // Device B pulls deletion tombstone -> sale_1 moves into Device B's Recycle Bin
     assertTrue(repoB.syncWithFirestore(isGated = false, session = session).isSuccess)
@@ -450,28 +450,28 @@ abstract class CloudBackendContractSuite {
     // Device B restores sale_1 -> syncWithFirestore restores cloud doc and removes cloud tombstone
     repoB.restoreRecycleItem(binSale!!)
     assertTrue(repoB.syncWithFirestore(isGated = false, session = session).isSuccess)
-    assertNotNull("Restored sale must exist in cloud again", harness.readCloudDoc("users/u_sync/${SarimWebSchema.COL_SALES}/sale_1"))
-    assertNull("Cloud tombstone must be removed on restore", harness.readCloudDoc("users/u_sync/${SarimWebSchema.COL_DELETIONS}/sale_1"))
+    assertNotNull("Restored sale must exist in cloud again", harness.readCloudDoc("users/u_sync/${SarimFirestoreSchema.COL_SALES}/sale_1"))
+    assertNull("Cloud tombstone must be removed on restore", harness.readCloudDoc("users/u_sync/${SarimFirestoreSchema.COL_DELETIONS}/sale_1"))
 
     // commitCollectionChanges + purgeDeletionTombstones (single-counted reads)
     assertEquals(
       2,
       backend.commitCollectionChanges(
-        collection = SarimWebSchema.COL_SALES,
+        collection = SarimFirestoreSchema.COL_SALES,
         deleteIds = listOf("sale_1"),
         writes = listOf(mapOf("id" to "merged_1", "isMerged" to true, "totalValue" to 900.0)),
       ).getOrThrow(),
     )
-    assertNull(harness.readCloudDoc("users/u_sync/${SarimWebSchema.COL_SALES}/sale_1"))
-    assertEquals(true, harness.readCloudDoc("users/u_sync/${SarimWebSchema.COL_SALES}/merged_1")?.get("isMerged"))
+    assertNull(harness.readCloudDoc("users/u_sync/${SarimFirestoreSchema.COL_SALES}/sale_1"))
+    assertEquals(true, harness.readCloudDoc("users/u_sync/${SarimFirestoreSchema.COL_SALES}/merged_1")?.get("isMerged"))
 
     val delT = DeletionTombstoneEntity(
       id = "del_extra",
       recordId = "del_extra",
-      collection = SarimWebSchema.COL_SALES,
-      recordType = SarimWebSchema.COL_SALES,
+      collection = SarimFirestoreSchema.COL_SALES,
+      recordType = SarimFirestoreSchema.COL_SALES,
       deletedAt = tsDel,
-      expiresAt = tsDel + SarimWebSchema.TOMBSTONE_EXPIRY_MS,
+      expiresAt = tsDel + SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS,
       syncedToCloud = false,
     )
     assertEquals(1, backend.pushDeletionTombstones(listOf(delT)).getOrThrow())
@@ -484,7 +484,7 @@ abstract class CloudBackendContractSuite {
     assertEquals(1, backend.purgeDeletionTombstones().getOrThrow())
     assertEquals(1, purgeReads)
     assertEquals(1, purgeWrites)
-    assertTrue(harness.listCloudDocs("users/u_sync/${SarimWebSchema.COL_DELETIONS}").isEmpty())
+    assertTrue(harness.listCloudDocs("users/u_sync/${SarimFirestoreSchema.COL_DELETIONS}").isEmpty())
   }
 
   @Test
@@ -496,14 +496,14 @@ abstract class CloudBackendContractSuite {
     val submitCount = backend.submitPendingBatch(
       items = listOf(
         PendingSubmitItem(
-          collection = SarimWebSchema.COL_EXPENSES,
+          collection = SarimFirestoreSchema.COL_EXPENSES,
           docId = "exp_1",
           action = "set",
           data = mapOf("id" to "exp_1", "name" to "Tea", "amount" to 250.0),
           isEdit = false,
         ),
         PendingSubmitItem(
-          collection = SarimWebSchema.COL_EXPENSES,
+          collection = SarimFirestoreSchema.COL_EXPENSES,
           docId = "exp_del",
           action = "delete",
           data = null,
@@ -519,7 +519,7 @@ abstract class CloudBackendContractSuite {
     backend.submitPendingBatch(
       items = listOf(
         PendingSubmitItem(
-          collection = SarimWebSchema.COL_EXPENSES,
+          collection = SarimFirestoreSchema.COL_EXPENSES,
           docId = "exp_other",
           action = "set",
           data = mapOf("id" to "exp_other", "name" to "Fuel", "amount" to 500.0),
@@ -532,20 +532,20 @@ abstract class CloudBackendContractSuite {
 
     val ownPending = backend.fetchOwnPendingDocs("u_staff_1").getOrThrow()
     assertEquals(2, ownPending.size)
-    assertTrue(ownPending.all { (id, _) -> id.startsWith("${SarimWebSchema.COL_EXPENSES}__") })
+    assertTrue(ownPending.all { (id, _) -> id.startsWith("${SarimFirestoreSchema.COL_EXPENSES}__") })
 
     // Seed pre-existing exp_del & tombstone for exp_1 so commitApprovalsBatch exercises delete & tombstone clear
-    harness.seedCloudDoc("users/u_owner/${SarimWebSchema.COL_EXPENSES}/exp_del", mapOf("id" to "exp_del", "name" to "Old"))
-    harness.seedCloudDoc("users/u_owner/${SarimWebSchema.COL_DELETIONS}/exp_1", mapOf("id" to "exp_1"))
+    harness.seedCloudDoc("users/u_owner/${SarimFirestoreSchema.COL_EXPENSES}/exp_del", mapOf("id" to "exp_del", "name" to "Old"))
+    harness.seedCloudDoc("users/u_owner/${SarimFirestoreSchema.COL_DELETIONS}/exp_1", mapOf("id" to "exp_1"))
 
     val approveSet = ApprovalRequestEntity(
-      id = SarimWebSchema.pendingId(SarimWebSchema.COL_EXPENSES, "exp_1"),
+      id = SarimFirestoreSchema.pendingId(SarimFirestoreSchema.COL_EXPENSES, "exp_1"),
       submittedBy = "Staff One",
       submittedRole = "STAFF",
       category = "Expenses",
       actionKind = "New",
       targetSummary = "New expense",
-      targetCollection = SarimWebSchema.COL_EXPENSES,
+      targetCollection = SarimFirestoreSchema.COL_EXPENSES,
       docId = "exp_1",
       action = "set",
       payloadJson = """{"id":"exp_1","name":"Tea","amount":250.0}""",
@@ -553,13 +553,13 @@ abstract class CloudBackendContractSuite {
       submittedByEmail = "s1@sarim.test",
     )
     val approveDelete = ApprovalRequestEntity(
-      id = SarimWebSchema.pendingId(SarimWebSchema.COL_EXPENSES, "exp_del"),
+      id = SarimFirestoreSchema.pendingId(SarimFirestoreSchema.COL_EXPENSES, "exp_del"),
       submittedBy = "Staff One",
       submittedRole = "STAFF",
       category = "Expenses",
       actionKind = "Delete",
       targetSummary = "Delete expense",
-      targetCollection = SarimWebSchema.COL_EXPENSES,
+      targetCollection = SarimFirestoreSchema.COL_EXPENSES,
       docId = "exp_del",
       action = "delete",
       payloadJson = "{}",
@@ -568,26 +568,26 @@ abstract class CloudBackendContractSuite {
     )
     assertEquals(2, backend.commitApprovalsBatch(listOf(approveSet, approveDelete), "u_owner", "Owner").getOrThrow())
 
-    val committedExp = harness.readCloudDoc("users/u_owner/${SarimWebSchema.COL_EXPENSES}/exp_1")!!
+    val committedExp = harness.readCloudDoc("users/u_owner/${SarimFirestoreSchema.COL_EXPENSES}/exp_1")!!
     assertEquals("Owner", committedExp["approvedBy"])
     assertNotNull(committedExp["updatedAt"])
-    assertNull("Approving set must delete prior tombstone", harness.readCloudDoc("users/u_owner/${SarimWebSchema.COL_DELETIONS}/exp_1"))
-    assertNull("Approving delete must delete target doc", harness.readCloudDoc("users/u_owner/${SarimWebSchema.COL_EXPENSES}/exp_del"))
-    assertNotNull("Approving delete must create tombstone", harness.readCloudDoc("users/u_owner/${SarimWebSchema.COL_DELETIONS}/exp_del"))
+    assertNull("Approving set must delete prior tombstone", harness.readCloudDoc("users/u_owner/${SarimFirestoreSchema.COL_DELETIONS}/exp_1"))
+    assertNull("Approving delete must delete target doc", harness.readCloudDoc("users/u_owner/${SarimFirestoreSchema.COL_EXPENSES}/exp_del"))
+    assertNotNull("Approving delete must create tombstone", harness.readCloudDoc("users/u_owner/${SarimFirestoreSchema.COL_DELETIONS}/exp_del"))
     assertEquals(
       "approved",
-      harness.readCloudDoc("users/u_owner/${SarimWebSchema.COL_PENDING}/${approveSet.id}")?.get("status"),
+      harness.readCloudDoc("users/u_owner/${SarimFirestoreSchema.COL_PENDING}/${approveSet.id}")?.get("status"),
     )
 
     // Discard exp_other
     val discardReq = ApprovalRequestEntity(
-      id = SarimWebSchema.pendingId(SarimWebSchema.COL_EXPENSES, "exp_other"),
+      id = SarimFirestoreSchema.pendingId(SarimFirestoreSchema.COL_EXPENSES, "exp_other"),
       submittedBy = "Staff Two",
       submittedRole = "STAFF",
       category = "Expenses",
       actionKind = "New",
       targetSummary = "New expense",
-      targetCollection = SarimWebSchema.COL_EXPENSES,
+      targetCollection = SarimFirestoreSchema.COL_EXPENSES,
       docId = "exp_other",
       action = "set",
       payloadJson = """{"id":"exp_other"}""",
@@ -597,13 +597,13 @@ abstract class CloudBackendContractSuite {
     assertEquals(1, backend.discardApprovalsBatch(listOf(discardReq), "u_owner", "Owner").getOrThrow())
     assertEquals(
       "discarded",
-      harness.readCloudDoc("users/u_owner/${SarimWebSchema.COL_PENDING}/${discardReq.id}")?.get("status"),
+      harness.readCloudDoc("users/u_owner/${SarimFirestoreSchema.COL_PENDING}/${discardReq.id}")?.get("status"),
     )
-    assertNull(harness.readCloudDoc("users/u_owner/${SarimWebSchema.COL_EXPENSES}/exp_other"))
+    assertNull(harness.readCloudDoc("users/u_owner/${SarimFirestoreSchema.COL_EXPENSES}/exp_other"))
 
     // Delete own pending doc
     backend.deleteOwnPendingDoc(discardReq.id)
-    assertNull(harness.readCloudDoc("users/u_owner/${SarimWebSchema.COL_PENDING}/${discardReq.id}"))
+    assertNull(harness.readCloudDoc("users/u_owner/${SarimFirestoreSchema.COL_PENDING}/${discardReq.id}"))
   }
 
   @Test
@@ -639,7 +639,7 @@ abstract class CloudBackendContractSuite {
       mapOf("uid" to newUid, "email" to "new@sarim.test", "name" to "New Member", "roles" to listOf("sales"), "approved" to true, "ownerUid" to "u_admin"),
       mapOf("uid" to "u_ghost", "email" to "ghost@sarim.test", "name" to "Ghost", "roles" to listOf("sales"), "approved" to true, "ownerUid" to "u_admin"),
     )
-    harness.seedCloudDoc("users/u_admin/${SarimWebSchema.COL_SETTINGS}/accounts", mapOf("accounts" to staleIdx))
+    harness.seedCloudDoc("users/u_admin/${SarimFirestoreSchema.COL_SETTINGS}/accounts", mapOf("accounts" to staleIdx))
     val loaded = backend.loadWorkspaceAccounts("u_admin").getOrThrow()
     assertTrue(loaded.any { it.uid == newUid })
     assertFalse("Deleted UID in accounts index must be filtered out", loaded.any { it.uid == "u_ghost" })
@@ -711,7 +711,7 @@ abstract class CloudBackendContractSuite {
       override fun onPhotosSnapshot(upserts: List<Pair<String, Map<String, Any>>>) = Unit
       override fun onRecordCollectionSnapshot(collection: String, docs: List<Pair<String, Map<String, Any>>>, removedIds: List<String>) {
         if (stopped.get()) { afterStopEvents.incrementAndGet(); return }
-        if (collection == SarimWebSchema.COL_SALES && docs.any { it.first == "s_rt_1" }) {
+        if (collection == SarimFirestoreSchema.COL_SALES && docs.any { it.first == "s_rt_1" }) {
           saleUpsertSeen.complete(docs)
         }
       }
@@ -728,11 +728,11 @@ abstract class CloudBackendContractSuite {
 
     // Mutate cloud state while listeners are active
     val now = System.currentTimeMillis()
-    harness.seedCloudDoc("users/u_rt/${SarimWebSchema.COL_SETTINGS}/config", mapOf("repProfile" to "Tariq"))
+    harness.seedCloudDoc("users/u_rt/${SarimFirestoreSchema.COL_SETTINGS}/config", mapOf("repProfile" to "Tariq"))
     harness.seedCloudDoc(
-      "users/u_rt/${SarimWebSchema.COL_PENDING}/${SarimWebSchema.pendingId(SarimWebSchema.COL_SALES, "p_sale_1")}",
-      SarimWebSchema.buildPendingDocMap(
-        collection = SarimWebSchema.COL_SALES,
+      "users/u_rt/${SarimFirestoreSchema.COL_PENDING}/${SarimFirestoreSchema.pendingId(SarimFirestoreSchema.COL_SALES, "p_sale_1")}",
+      SarimFirestoreSchema.buildPendingDocMap(
+        collection = SarimFirestoreSchema.COL_SALES,
         docId = "p_sale_1",
         action = "set",
         data = mapOf("id" to "p_sale_1", "totalValue" to 300.0),
@@ -742,8 +742,8 @@ abstract class CloudBackendContractSuite {
         nowMs = now,
       ),
     )
-    harness.seedCloudDoc("users/u_rt/${SarimWebSchema.COL_SALES}/s_rt_1", mapOf("id" to "s_rt_1", "totalValue" to 700.0, "updatedAt" to now))
-    harness.seedCloudDoc("users/u_rt/${SarimWebSchema.COL_DELETIONS}/del_rt_1", mapOf("id" to "del_rt_1", "recordId" to "del_rt_1", "collection" to "sales"))
+    harness.seedCloudDoc("users/u_rt/${SarimFirestoreSchema.COL_SALES}/s_rt_1", mapOf("id" to "s_rt_1", "totalValue" to 700.0, "updatedAt" to now))
+    harness.seedCloudDoc("users/u_rt/${SarimFirestoreSchema.COL_DELETIONS}/del_rt_1", mapOf("id" to "del_rt_1", "recordId" to "del_rt_1", "collection" to "sales"))
     harness.seedCloudDoc(
       "users/u_rt",
       (harness.readCloudDoc("users/u_rt") ?: emptyMap()) + (
@@ -772,7 +772,7 @@ abstract class CloudBackendContractSuite {
     backend.stopRealtimeListeners()
     stopped.set(true)
     val countBefore = afterStopEvents.get()
-    harness.seedCloudDoc("users/u_rt/${SarimWebSchema.COL_SETTINGS}/config", mapOf("repProfile" to "AfterStop"))
+    harness.seedCloudDoc("users/u_rt/${SarimFirestoreSchema.COL_SETTINGS}/config", mapOf("repProfile" to "AfterStop"))
     kotlinx.coroutines.delay(150L)
     assertEquals(countBefore, afterStopEvents.get())
 
@@ -791,9 +791,9 @@ abstract class CloudBackendContractSuite {
     }
     stopped.set(false)
     harness.seedCloudDoc("users/u_rt", mapOf("email" to "rt@sarim.test", "roles" to listOf("rep"), "approved" to true))
-    val ownPid = SarimWebSchema.pendingId(SarimWebSchema.COL_SALES, "p_own_1")
-    val resolvedDoc = SarimWebSchema.buildPendingDocMap(
-      collection = SarimWebSchema.COL_SALES,
+    val ownPid = SarimFirestoreSchema.pendingId(SarimFirestoreSchema.COL_SALES, "p_own_1")
+    val resolvedDoc = SarimFirestoreSchema.buildPendingDocMap(
+      collection = SarimFirestoreSchema.COL_SALES,
       docId = "p_own_1",
       action = "set",
       data = mapOf("id" to "p_own_1"),
@@ -805,7 +805,7 @@ abstract class CloudBackendContractSuite {
       this["status"] = "approved"
     }
     backend.startRealtimeListeners("u_rt", "u_rt", "rt@sarim.test", isAdmin = false, isGated = true, callbacks = gatedCallbacks)
-    harness.seedCloudDoc("users/u_rt/${SarimWebSchema.COL_PENDING}/$ownPid", resolvedDoc)
+    harness.seedCloudDoc("users/u_rt/${SarimFirestoreSchema.COL_PENDING}/$ownPid", resolvedDoc)
     withTimeout(5_000L) {
       val resolved = resolvedSeen.await()
       assertEquals("APPROVED", resolved.status)
