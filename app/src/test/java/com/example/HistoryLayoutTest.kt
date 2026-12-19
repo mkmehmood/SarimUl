@@ -75,4 +75,10 @@ class HistoryLayoutTest {
     assertTrue(field.contains("state.paymentEntities"))
     assertTrue(field.contains("SarimLinkEngine.resolveLedgerTarget("))
   }
+
+  @Test
+  fun customerRepAndEntityDetailLedgersStayOpen() {
+    assertTrue(source("$uiRoot/screens/CustomerDetailScreens.kt").contains("expandAll = true"))
+    assertTrue(source("$uiRoot/screens/EntityAndExpenseDetailScreens.kt").contains("expandAll = true"))
+  }
 }
