@@ -3,6 +3,7 @@ package com.example.util
 import com.example.data.local.CalculatorSettlementEntity
 import com.example.data.local.CustomerEntity
 import com.example.data.local.PaymentEntityRecord
+import com.example.data.local.PaymentTransactionEntity
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.remote.NotificationTarget
 import com.example.data.repository.SarimLinkEngine
@@ -14,6 +15,11 @@ enum class CallerKind(val label: String) {
   REP_CUSTOMER("Rep customer"),
   ENTITY("Entity"),
 }
+
+/** One dotted-leader line on the card; [tone] picks the palette colour in the UI. */
+data class CallerLine(val label: String, val value: String, val tone: CallerTone = CallerTone.NEUTRAL)
+
+enum class CallerTone { NEUTRAL, GOOD, BAD, WARN }
 
 /** Summary card content for an incoming call from a saved number. */
 data class CallerSummary(
@@ -27,6 +33,16 @@ data class CallerSummary(
   val balanceLabel: String,
   /** Formatted amount, empty when settled. */
   val balanceAmount: String,
+  val address: String = "",
+  val photoUri: String = "",
+  val badge: String? = null,
+  /** Lines shown above the big balance on the card (same figures as the account's detail screen). */
+  val lines: List<CallerLine> = emptyList(),
+  /** Card heading above the amount, e.g. "BALANCE DUE". */
+  val headLabel: String = "BALANCE",
+  val stamp: String = "",
+  val balanceTone: CallerTone = CallerTone.NEUTRAL,
+  val tallyPercent: Int? = null,
 ) {
   val title: String get() = name
   val headline: String
@@ -58,6 +74,7 @@ object CallerLookup {
     entities: List<PaymentEntityRecord>,
     sales: List<SaleTransactionEntity>,
     settlements: List<CalculatorSettlementEntity>,
+    payments: List<PaymentTransactionEntity> = emptyList(),
   ): List<CallerSummary> {
     if (PhoneNumbers.canonical(incoming).length < 7) return emptyList()
     val out = ArrayList<CallerSummary>()
@@ -68,10 +85,27 @@ object CallerLookup {
         bal < -EPS -> "Credit" to SarimFormat.formatRs(-bal)
         else -> "Settled" to ""
       }
+      val custSales = sales.filter {
+        !it.isDeleted && it.isRepSale == c.isRepCustomer &&
+          (it.customerId == c.id || it.customerName.equals(c.name, ignoreCase = true))
+      }
+      val (totalSale, received, moneyOut) = SarimLinkEngine.periodTotals(custSales)
+      val debt = bal.coerceAtLeast(0.0)
+      val pct = if (received + debt > 0.005) ((received / (received + debt)) * 100).toInt().coerceIn(0, 100) else 0
       out += CallerSummary(
         kind = if (c.isRepCustomer) CallerKind.REP_CUSTOMER else CallerKind.CUSTOMER,
         id = c.id, name = c.name, numbers = c.phone, ledgerPage = c.ledgerPage,
         balanceLabel = label, balanceAmount = amount,
+        address = c.address, photoUri = c.photoUri,
+        lines = buildList {
+          add(CallerLine("Total sale", SarimFormat.formatRs(totalSale)))
+          add(CallerLine("Received", SarimFormat.formatRs(received), CallerTone.GOOD))
+          if (moneyOut > 0.005) add(CallerLine("Paid out to customer", SarimFormat.formatRs(moneyOut), CallerTone.WARN))
+        },
+        headLabel = "BALANCE DUE",
+        stamp = if (debt <= EPS) "SETTLED" else "UNPAID",
+        balanceTone = if (debt > EPS) CallerTone.WARN else CallerTone.GOOD,
+        tallyPercent = if (custSales.isNotEmpty()) pct else null,
       )
     }
     entities.filter { !it.isDeleted && PhoneNumbers.matches(it.phone, incoming) }.forEach { e ->
@@ -81,9 +115,26 @@ object CallerLookup {
         bal < -EPS -> "They owe" to SarimFormat.formatRs(abs(bal))
         else -> "Settled" to ""
       }
+      val txs = payments.filter { !it.isDeleted && it.type != "EXPENSE" && (it.entityId == e.id || it.entityOrExpenseName.equals(e.name, ignoreCase = true)) }
+      val totalIn = txs.filter { it.type == "PAYMENT_IN" }.sumOf { it.amount }
+      val totalOut = txs.filter { it.type == "PAYMENT_OUT" }.sumOf { it.amount }
+      val settled = abs(bal) < EPS
+      val head = when {
+        bal > EPS -> "PAYABLE"
+        bal < -EPS -> "RECEIVABLE"
+        else -> "BALANCE"
+      }
       out += CallerSummary(
         kind = CallerKind.ENTITY, id = e.id, name = e.name, numbers = e.phone, ledgerPage = e.ledgerPage,
         balanceLabel = label, balanceAmount = amount,
+        address = e.address, photoUri = e.photoUri,
+        lines = listOf(
+          CallerLine("Total in", SarimFormat.formatRs(totalIn), CallerTone.GOOD),
+          CallerLine("Total out", SarimFormat.formatRs(totalOut), CallerTone.BAD),
+        ),
+        headLabel = head,
+        stamp = if (settled) "SETTLED" else head,
+        balanceTone = if (bal > EPS) CallerTone.BAD else CallerTone.GOOD,
       )
     }
     return out

@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import android.telephony.TelephonyManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -24,7 +25,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Caller summary: when the phone rings and the caller's number is saved on a customer, rep customer or entity
- * (any of their numbers), a heads-up card shows who it is, their ledger page and balance. Tapping it opens that
+ * (any of their numbers), the full summary card pops up over the call screen automatically ([CallSummaryActivity]; falls back to a heads-up notification card until "Display over other apps" is allowed). It shows who it is, their ledger page and balance. Tapping it opens that
  * account's detail screen (the ledger summary card). Everything is read from the local database; no network.
  *
  * Needs READ_PHONE_STATE (to hear the ring) and READ_CALL_LOG (Android 9+ hides the caller number without it).
@@ -50,18 +51,18 @@ class IncomingCallReceiver : BroadcastReceiver() {
     val pending = goAsync()
     CoroutineScope(Dispatchers.IO).launch {
       try {
-        val session = PreferencesManager(app).readCachedAccountSession()
-        val roles = session?.let { RolesHelper.toUserRoleSet(it.roles, it.legacy) } ?: setOf(UserRole.ADMIN)
-        if (UserRole.ADMIN !in roles) return@launch
-        val dao = SarimDatabaseProvider.getInstance(app).dao()
-        val matches = CallerLookup.findAll(
-          incoming = number,
-          customers = dao.getAllCustomers(),
-          entities = dao.getAllPaymentEntities(),
-          sales = dao.getAllSales(),
-          settlements = dao.getAllSettlements(),
-        )
-        if (matches.isNotEmpty()) show(app, matches)
+        val matches = lookup(app, number)
+        if (matches.isEmpty()) return@launch
+        if (Settings.canDrawOverlays(app)) {
+          // Popup straight over the call screen; no notification needed.
+          app.startActivity(
+            Intent(app, CallSummaryActivity::class.java)
+              .putExtra(CallSummaryActivity.EXTRA_NUMBER, number)
+              .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION),
+          )
+        } else {
+          show(app, matches) // fallback until "Display over other apps" is allowed
+        }
       } catch (_: Exception) {
         // Never let a lookup problem affect the call itself.
       } finally {
@@ -71,6 +72,23 @@ class IncomingCallReceiver : BroadcastReceiver() {
   }
 
   companion object {
+    /** Matches [number] against every saved customer, rep customer and entity. Empty for non-admin accounts. */
+    suspend fun lookup(app: Context, number: String): List<CallerSummary> {
+      if (number.isBlank()) return emptyList()
+      val session = PreferencesManager(app).readCachedAccountSession()
+      val roles = session?.let { RolesHelper.toUserRoleSet(it.roles, it.legacy) } ?: setOf(UserRole.ADMIN)
+      if (UserRole.ADMIN !in roles) return emptyList()
+      val dao = SarimDatabaseProvider.getInstance(app).dao()
+      return CallerLookup.findAll(
+        incoming = number,
+        customers = dao.getAllCustomers(),
+        entities = dao.getAllPaymentEntities(),
+        sales = dao.getAllSales(),
+        settlements = dao.getAllSettlements(),
+        payments = dao.getAllPaymentTransactions(),
+      )
+    }
+
     const val CHANNEL_ID = "caller_summary"
     private const val NOTIFICATION_ID = 7300
     private const val AUTO_DISMISS_MS = 3 * 60_000L

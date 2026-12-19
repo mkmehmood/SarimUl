@@ -222,16 +222,28 @@ class MainActivity : ComponentActivity() {
           }
         }
       }
-      // Caller summary: ask once (after sign-in, admins only) for the permissions that let us see who is calling.
-      val callPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+      // Caller summary popup: ask once (after sign-in, admins only) for the permissions that let us see who is calling
+      // and for "Display over other apps" so the card can pop up over the call screen.
+      fun askOverlayPermission() {
+        if (!android.provider.Settings.canDrawOverlays(context)) {
+          runCatching {
+            com.example.util.AppLockGuard.suppressFor()
+            context.startActivity(
+              Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${context.packageName}")),
+            )
+          }
+        }
+      }
+      val callPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        askOverlayPermission()
+      }
       LaunchedEffect(state.isAuthenticated, state.isAdmin, state.showSplash) {
-        if (state.isAuthenticated && state.isAdmin && !state.showSplash &&
-          !com.example.util.IncomingCallReceiver.hasPermissions(context)
-        ) {
+        if (state.isAuthenticated && state.isAdmin && !state.showSplash) {
           val prefs = context.getSharedPreferences("sarim_share", android.content.Context.MODE_PRIVATE)
           if (!prefs.getBoolean("callSummaryPermissionAsked", false)) {
             prefs.edit().putBoolean("callSummaryPermissionAsked", true).apply()
-            callPermissions.launch(com.example.util.IncomingCallReceiver.PERMISSIONS)
+            if (com.example.util.IncomingCallReceiver.hasPermissions(context)) askOverlayPermission()
+            else callPermissions.launch(com.example.util.IncomingCallReceiver.PERMISSIONS)
           }
         }
       }
