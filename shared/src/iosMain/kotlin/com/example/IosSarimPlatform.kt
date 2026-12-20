@@ -460,7 +460,9 @@ class IosSarimPlatform(
       setTitle(title)
       setBody(body)
       if (timeSensitive) {
-        setInterruptionLevel(platform.UserNotifications.UNNotificationInterruptionLevelTimeSensitive)
+        // UNNotificationInterruptionLevel.timeSensitive (0 passive, 1 active, 2 time-sensitive, 3 critical); the named
+        // constant is not exposed by this Kotlin/Native SDK binding, so use the raw value.
+        setInterruptionLevel(2uL)
       }
     }
     val req = UNNotificationRequest.requestWithIdentifier(id, content = content, trigger = null)
