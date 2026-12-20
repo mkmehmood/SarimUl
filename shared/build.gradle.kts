@@ -66,6 +66,7 @@ kotlin {
       api(libs.androidx.room.runtime)
       api(libs.kotlinx.coroutines.core)
       api(libs.kotlinx.serialization.json)
+      api(libs.kotlinx.datetime)
       api(libs.ktor.client.core)
       api(libs.androidx.lifecycle.viewmodel)
     }
