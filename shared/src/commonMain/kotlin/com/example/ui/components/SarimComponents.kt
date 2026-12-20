@@ -72,42 +72,14 @@ fun ShimmerHeading(
 ) {
   val palette = LocalSarimPalette.current
   val baseColor = tint ?: palette.green
-  val infiniteTransition = rememberInfiniteTransition(label = "shimmer")
-  val shift by infiniteTransition.animateFloat(
-    initialValue = -200f,
-    targetValue = 600f,
-    animationSpec = infiniteRepeatable(
-      animation = tween(durationMillis = 2800, easing = LinearEasing),
-      repeatMode = RepeatMode.Restart,
-    ),
-    label = "shimmer_shift",
-  )
-  val colors = remember(baseColor, palette.textPrimary, palette.cyan) {
-    listOf(baseColor, palette.textPrimary, palette.cyan, baseColor)
-  }
-  // The gradient is painted over the glyphs in the draw phase (SrcIn keeps it inside the letters). `shift` is only
-  // read there, so the always-running animation repaints the heading instead of recomposing and re-laying out the
-  // text on every frame, which used to compete with scrolling and screen transitions.
   Text(
     text = text,
-    modifier = modifier
-      .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-      .drawWithContent {
-        drawContent()
-        drawRect(
-          brush = Brush.linearGradient(
-            colors = colors,
-            start = Offset(shift, 0f),
-            end = Offset(shift + 220f, 40f),
-          ),
-          blendMode = BlendMode.SrcIn,
-        )
-      },
+    modifier = modifier,
     style = TextStyle(
       fontFamily = PlayfairDisplayFontFamily,
       fontWeight = FontWeight.Bold,
       fontSize = fontSizeSp.sp,
-      color = Color.White,
+      color = baseColor,
     ),
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,

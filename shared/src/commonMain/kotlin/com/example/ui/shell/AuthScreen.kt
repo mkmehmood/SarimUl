@@ -78,13 +78,8 @@ fun AuthScreen(
     }
   }
 
-  val infinite = rememberInfiniteTransition(label = "orbs")
-  val orbShift by infinite.animateFloat(
-    initialValue = 0f,
-    targetValue = 1f,
-    animationSpec = infiniteRepeatable(tween(7000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-    label = "orb_shift",
-  )
+  // Background orbs stay still: standard screens do not run a looping animation behind a form.
+  val orbShift = 0.5f
 
   fun validateEmailAndPassword(): Boolean {
     val cleanEmail = email.trim()

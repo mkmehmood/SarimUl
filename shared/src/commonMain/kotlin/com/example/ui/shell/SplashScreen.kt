@@ -217,12 +217,7 @@ fun SplashScreen(
     "$dayFmt · $monthFmt".upperAscii()
   }
 
-  val blink by rememberInfiniteTransition(label = "splashBlink").animateFloat(
-    initialValue = 1f,
-    targetValue = 0.35f,
-    animationSpec = infiniteRepeatable(tween(700, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-    label = "splashBlinkAlpha",
-  )
+  val blink = 1f
   val textMeasurer = rememberTextMeasurer()
 
   BoxWithConstraints(

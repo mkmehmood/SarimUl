@@ -19,6 +19,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -94,31 +96,25 @@ object SarimToastLogic {
 /** One frame of the toast keyframes: opacity, vertical offset (dp) and scale. */
 data class SarimToastFrame(val alpha: Float, val translateDp: Float, val scale: Float)
 
-/** Toast slide-down (0.38 s) / slide-up (0.24 s) keyframes, as pure functions so they can be tested. */
+/** Toast motion follows the Material snackbar spec: fade in with a small scale-up (150 ms), fade out (75 ms). */
 object SarimToastMotion {
-  const val ENTER_MS = 380
-  const val EXIT_MS = 240
-  /** The toast is removed 350 ms after dismissing it; the next queued toast starts after that. */
-  const val REMOVE_MS = 350L
-  val enterEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-  val exitEasing = CubicBezierEasing(0.4f, 0f, 1f, 1f)
+  const val ENTER_MS = 150
+  const val EXIT_MS = 75
+  /** The toast is removed shortly after dismissing it; the next queued toast starts after that. */
+  const val REMOVE_MS = 120L
+  val enterEasing = LinearOutSlowInEasing
+  val exitEasing = FastOutLinearInEasing
 
-  /** 0% opacity 0, y -22, scale .88 -> 55% opacity 1, y +4, scale 1.02 -> 100% y 0, scale 1. */
+  /** opacity 0 -> 1, scale .8 -> 1. */
   fun enter(t: Float): SarimToastFrame {
     val x = t.coerceIn(0f, 1f)
-    return if (x < 0.55f) {
-      val k = x / 0.55f
-      SarimToastFrame(k, lerpFloat(-22f, 4f, k), lerpFloat(0.88f, 1.02f, k))
-    } else {
-      val k = (x - 0.55f) / 0.45f
-      SarimToastFrame(1f, lerpFloat(4f, 0f, k), lerpFloat(1.02f, 1f, k))
-    }
+    return SarimToastFrame(x, 0f, lerpFloat(0.8f, 1f, x))
   }
 
-  /** opacity 1 -> 0, y 0 -> -14, scale 1 -> .90. */
+  /** opacity 1 -> 0, no movement. */
   fun exit(t: Float): SarimToastFrame {
     val x = t.coerceIn(0f, 1f)
-    return SarimToastFrame(1f - x, lerpFloat(0f, -14f, x), lerpFloat(1f, 0.90f, x))
+    return SarimToastFrame(1f - x, 0f, 1f)
   }
 }
 

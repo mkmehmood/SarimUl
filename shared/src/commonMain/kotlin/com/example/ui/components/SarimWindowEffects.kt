@@ -16,7 +16,7 @@ object SarimWindowEffects {
   var applier: @Composable (dim: Float?, blur: Boolean) -> Unit = { _, _ -> }
 
   @Composable
-  fun Apply(dim: Float?, blur: Boolean) = applier(dim, blur)
+  fun Apply(dim: Float?, blur: Boolean) = applier(dim, false) // standard scrim only: no blur-behind
 }
 
 /** Height of the host window in dp (replaces Android's LocalConfiguration.screenHeightDp). */

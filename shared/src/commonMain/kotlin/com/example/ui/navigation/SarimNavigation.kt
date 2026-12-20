@@ -1,10 +1,13 @@
 package com.example.ui.navigation
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -96,31 +99,23 @@ fun SarimNavHost(
     targetState = navController.currentRoute,
     modifier = modifier,
     transitionSpec = {
-      // Both screens animate at the same time (no gap where neither is visible), on a decelerating curve, with a short
-      // slide so the motion reads as direction rather than as a fade. Only alpha/translation change, so it stays on the GPU.
-      val enteringPrimary = SarimRoute.isTopBarPrimaryRoute(targetState)
-      val exitingPrimary = SarimRoute.isTopBarPrimaryRoute(initialState)
+      // Standard Material motion (the same on every platform):
+      //  - tab <-> tab: "fade through" (old fades out in 90 ms, new fades in and scales up from 92%),
+      //  - opening/closing a screen: "shared axis X" (a short 1/12-width slide plus fade, forward or back).
+      val fadeThroughIn = fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing)) +
+        scaleIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing), initialScale = 0.92f)
+      val fadeThroughOut = fadeOut(tween(90, easing = FastOutLinearInEasing))
+      val bothTabs = SarimRoute.isTopBarPrimaryRoute(targetState) && SarimRoute.isTopBarPrimaryRoute(initialState)
+      val dir = if (navController.lastWasPop) -1 else 1
       when {
-        navController.lastWasPop -> {
-          val exit = if (exitingPrimary) {
-            fadeOut(animationSpec = tween(160, easing = FastOutSlowInEasing))
-          } else {
-            slideOutHorizontally(animationSpec = tween(240, easing = FastOutSlowInEasing)) { it / 6 } +
-              fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing))
-          }
-          // The screen being closed stays on top while it slides away over the one coming back.
-          (fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) togetherWith exit).apply { targetContentZIndex = -1f }
-        }
-        enteringPrimary -> {
-          fadeIn(animationSpec = tween(170, easing = FastOutSlowInEasing)) togetherWith
-            fadeOut(animationSpec = tween(170, easing = FastOutSlowInEasing))
-        }
-        else -> {
-          (
-            slideInHorizontally(animationSpec = tween(260, easing = FastOutSlowInEasing)) { it / 6 } +
-              fadeIn(animationSpec = tween(200, easing = FastOutSlowInEasing))
-            ) togetherWith fadeOut(animationSpec = tween(200, easing = FastOutSlowInEasing))
-        }
+        bothTabs && !navController.lastWasPop -> fadeThroughIn togetherWith fadeThroughOut
+        else -> (
+          fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing)) +
+            slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { dir * it / 12 }
+          ) togetherWith (
+          fadeOut(tween(90, easing = FastOutLinearInEasing)) +
+            slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { -dir * it / 12 }
+          )
       }
     },
     label = "sarim_nav_host",
