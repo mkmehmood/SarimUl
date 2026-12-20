@@ -269,6 +269,12 @@ fun EntityDetailsScreen(
       run {
         val outLabel = "Out"
         val inLabel = "In"
+        // One Out / In line, used for each month and each day.
+        val entityPeriodSummary: (List<HistoryRecordDisplay<PaymentTransactionEntity>>) -> String = { items ->
+          val out = items.filter { it.item.type == "PAYMENT_OUT" }.sumOf { it.item.amount }
+          val got = items.filter { it.item.type == "PAYMENT_IN" }.sumOf { it.item.amount }
+          "$outLabel ${SarimFormat.formatSignedRs(out, false, hide)} · $inLabel ${SarimFormat.formatSignedRs(got, true, hide)}"
+        }
         AccordionHistoryList(
           expandAll = true,
           records = filtered.map { r ->
@@ -305,12 +311,8 @@ fun EntityDetailsScreen(
             )
           },
           yearSummary = { "" },
-          monthSummary = { items ->
-            val out = items.filter { it.item.type == "PAYMENT_OUT" }.sumOf { it.item.amount }
-            val got = items.filter { it.item.type == "PAYMENT_IN" }.sumOf { it.item.amount }
-            "$outLabel ${SarimFormat.formatSignedRs(out, false, hide)} · $inLabel ${SarimFormat.formatSignedRs(got, true, hide)}"
-          },
-          daySummary = { "" },
+          monthSummary = entityPeriodSummary,
+          daySummary = entityPeriodSummary,
           emptyTitle = "No matching history",
           emptySubtitle = "No matching history. Clear the search or pick All.",
           emptyIcon = SolarIcons.AccountBalanceWallet,

@@ -321,17 +321,19 @@ fun CustomerDetailsScreen(
         )
       }
     }
+    val periodSummary: (List<HistoryRecordDisplay<SaleTransactionEntity>>) -> String = { list ->
+      val raw = list.map { it.item }
+      val sold = SarimLinkEngine.periodQuantity(raw)
+      val (soldVal, recVal, _) = SarimLinkEngine.periodTotals(raw)
+      "${SarimFormat.formatKg(sold)} sold · Sold ${SarimFormat.formatRs(soldVal, privacyHidden = hide)} · Received ${SarimFormat.formatRs(recVal, privacyHidden = hide)}"
+    }
     AccordionHistoryList(
       expandAll = true,
       records = records,
       yearSummary = { "" },
-      monthSummary = { list ->
-        val raw = list.map { it.item }
-        val sold = SarimLinkEngine.periodQuantity(raw)
-        val (soldVal, recVal, _) = SarimLinkEngine.periodTotals(raw)
-        "${SarimFormat.formatKg(sold)} sold · Sold ${SarimFormat.formatRs(soldVal, privacyHidden = hide)} · Received ${SarimFormat.formatRs(recVal, privacyHidden = hide)}"
-      },
-      daySummary = { "" },
+      monthSummary = periodSummary,
+      // Same kg sold / Sold / Received line as the month header, for each day.
+      daySummary = periodSummary,
       emptyTitle = "No customer history",
       emptySubtitle = "Transactions with ${customer.name} appear here.",
       emptyIcon = SolarIcons.ReceiptLong,
