@@ -51,8 +51,14 @@ class CallSummaryHardeningTest {
   }
 
   @Test
-  fun salesSeesDirectCustomersOnly() {
-    assertEquals(listOf(direct), IncomingCallReceiver.scopeCustomers(setOf(UserRole.SALES), "Ali", all))
+  fun salesRoleGetsNoCards() {
+    assertTrue(IncomingCallReceiver.scopeCustomers(setOf(UserRole.SALES), "Ali", all).isEmpty())
+  }
+
+  @Test
+  fun repWithSalesRoleStillSeesOnlyOwnRepCustomers() {
+    val r = IncomingCallReceiver.scopeCustomers(setOf(UserRole.REP, UserRole.SALES), "Ali", all)
+    assertEquals(listOf(aliRep), r)
   }
 
   @Test
@@ -60,7 +66,7 @@ class CallSummaryHardeningTest {
     assertFalse(IncomingCallReceiver.canSeeCallerCard(setOf(UserRole.PRODUCTION)))
     assertFalse(IncomingCallReceiver.canSeeCallerCard(setOf(UserRole.PAYMENTS)))
     assertTrue(IncomingCallReceiver.canSeeCallerCard(setOf(UserRole.REP)))
-    assertTrue(IncomingCallReceiver.canSeeCallerCard(setOf(UserRole.SALES)))
+    assertFalse(IncomingCallReceiver.canSeeCallerCard(setOf(UserRole.SALES)))
   }
 
   @Test

@@ -400,10 +400,8 @@ class MainActivity : ComponentActivity() {
         }
       }
 
-      // Admin, Rep and Sales accounts get the call popup (Rep/Sales only for their own customers).
-      val canUseCallPopup = state.isAdmin ||
-        com.example.data.model.UserRole.REP in state.activeRoles ||
-        com.example.data.model.UserRole.SALES in state.activeRoles
+      // Admin and Rep accounts get the call popup (Rep only for the rep customers assigned to the logged-in account).
+      val canUseCallPopup = state.isAdmin || com.example.data.model.UserRole.REP in state.activeRoles
       LaunchedEffect(state.isAuthenticated, canUseCallPopup, state.showSplash) {
         if (state.isAuthenticated && canUseCallPopup && !state.showSplash) {
           val st = refreshCallStatus()

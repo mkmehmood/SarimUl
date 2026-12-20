@@ -263,16 +263,15 @@ class IncomingCallReceiver : BroadcastReceiver() {
       }
     }
 
-    /** Admin sees every card; Rep and Sales accounts see only their own customers (see [scopeCustomers]). */
+    /** Admin sees every card; Rep accounts see only their own rep customers (see [scopeCustomers]). */
     internal fun canSeeCallerCard(roles: Set<UserRole>): Boolean =
-      UserRole.ADMIN in roles || UserRole.REP in roles || UserRole.SALES in roles
+      UserRole.ADMIN in roles || UserRole.REP in roles
 
     /**
      * Which customers this account may get a call card for.
      * - Admin: all of them.
-     * - Rep: only rep customers assigned to this rep (the customer's rep name equals the account name).
-     * - Sales: direct customers (not rep customers).
-     * - Anyone else: none.
+     * - Rep: only rep customers assigned to this rep (the customer's rep name equals the logged-in account name).
+     * - Anyone else (including the Sales role): none.
      */
     internal fun scopeCustomers(
       roles: Set<UserRole>,
@@ -281,12 +280,8 @@ class IncomingCallReceiver : BroadcastReceiver() {
     ): List<CustomerEntity> {
       if (UserRole.ADMIN in roles) return customers
       val me = RolesHelper.repKey(accountName)
-      val asRep = UserRole.REP in roles && me.isNotEmpty()
-      val asSales = UserRole.SALES in roles
-      return customers.filter { c ->
-        (asRep && c.isRepCustomer && RolesHelper.repKey(c.repName) == me) ||
-          (asSales && !c.isRepCustomer)
-      }
+      if (UserRole.REP !in roles || me.isEmpty()) return emptyList()
+      return customers.filter { c -> c.isRepCustomer && RolesHelper.repKey(c.repName) == me }
     }
 
     /** Matches [number] against every saved customer, rep customer and entity, including live on-device buyer insights. Empty when the account's role may not see call cards. */
@@ -340,7 +335,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
       )
     }
 
-    /** Picks one real saved contact with a phone number for the Call Popup Setup live preview (Admin, Rep or Sales; scoped like the real card). */
+    /** Picks one real saved contact with a phone number for the Call Popup Setup live preview (Admin or Rep; scoped like the real card). */
     suspend fun loadPreviewSummaries(app: Context): List<CallerSummary> {
       val session = PreferencesManager(app).readCachedAccountSession()
       val roles = session?.let { RolesHelper.toUserRoleSet(it.roles, it.legacy) } ?: setOf(UserRole.ADMIN)
