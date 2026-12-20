@@ -1,6 +1,5 @@
 package com.example.ui.tabs
 
-import com.example.ui.components.sarimFadeIn
 import com.example.platform.epochMillis
 
 import androidx.compose.animation.AnimatedVisibility
@@ -884,7 +883,8 @@ fun CalculatorTab(
             s.expenseItemsJson.contains(q, ignoreCase = true) ||
             s.commissionItemsJson.contains(q, ignoreCase = true)
         }
-        val records = filteredSettlements.map { s ->
+        val records = remember(filteredSettlements, hideMoney, palette) {
+        filteredSettlements.map { s ->
           val sc = when (s.status) {
             "OK" -> palette.green
             "SHORT" -> palette.red
@@ -917,6 +917,7 @@ fun CalculatorTab(
               add("Comm Paid" to SarimFormat.formatRs(s.commissionPaid, false, hideMoney))
             },
           )
+        }
         }
         AccordionHistoryList(
           records = records,
@@ -1142,7 +1143,6 @@ private fun LineItemsPopupDialog(
   ) {
     Surface(
       modifier = Modifier
-        .sarimFadeIn()
         .fillMaxWidth(0.92f)
         .widthIn(max = 460.dp),
       shape = RoundedCornerShape(32.dp),

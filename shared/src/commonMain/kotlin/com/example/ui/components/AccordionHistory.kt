@@ -813,7 +813,6 @@ fun SarimRecordBottomSheet(
 
     Column(
       modifier = Modifier
-        .sarimFadeIn()
         .fillMaxWidth()
         .heightIn(max = maxSheetHeight)
         .clip(sheetShape)

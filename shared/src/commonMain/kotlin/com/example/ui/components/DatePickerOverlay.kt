@@ -118,7 +118,6 @@ fun CustomCalendarDialog(
     val line = palette.textPrimary.copy(alpha = 0.12f)
     Column(
       modifier = Modifier
-        .sarimFadeIn()
         .widthIn(max = 340.dp)
         .fillMaxWidth(0.92f)
         .shadow(24.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))

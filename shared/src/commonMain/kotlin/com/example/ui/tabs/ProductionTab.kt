@@ -636,7 +636,8 @@ fun ProductionTab(
           .map { (k, list) -> ProdDayGroup(id = "${k.first}|${k.second}|${k.third}", entries = list.sortedBy { it.createdAt }) }
           .sortedByDescending { it.dateEpoch }
       }
-      val records = groups.map { g ->
+      val records = remember(groups, selectedPhotoIds, hideMoney, palette) {
+      groups.map { g ->
         val pCostPerKg = if (g.netWeightKg > 0.0001) g.totalFormulaCost / g.netWeightKg else 0.0
         val pSalePerKg = if (g.netWeightKg > 0.0001) g.totalValue / g.netWeightKg else 0.0
         val photoCount = g.entries.sumOf { JsonCodecs.decodeStrings(it.photoUrisJson).size }
@@ -696,6 +697,7 @@ fun ProductionTab(
             "Total Profit" to SarimFormat.formatRs(g.totalProfit, false, hideMoney),
           ),
         )
+      }
       }
       AccordionHistoryList(
         records = records,

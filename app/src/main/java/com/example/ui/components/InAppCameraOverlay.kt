@@ -39,7 +39,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.example.ui.components.sarimFadeIn
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
@@ -154,7 +153,6 @@ fun InAppCameraOverlay(
   ) {
     Box(
       modifier = Modifier
-        .sarimFadeIn()
         .fillMaxSize()
         .background(Color.Black),
     ) {

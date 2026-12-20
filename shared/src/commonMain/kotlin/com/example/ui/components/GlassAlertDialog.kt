@@ -165,7 +165,7 @@ fun SarimGlassDialogShell(
   val density = LocalDensity.current
 
   val enter = remember { Animatable(0f) }
-  LaunchedEffect(Unit) { enter.animateTo(1f, tween(SarimFade.IN_MS)) }
+  LaunchedEffect(Unit) { enter.animateTo(1f, tween(180)) }
 
   Dialog(
     onDismissRequest = onDismiss,
@@ -185,7 +185,12 @@ fun SarimGlassDialogShell(
         .fillMaxWidth(0.94f)
         .heightIn(max = maxHeight)
         .then(if (!containerTestTag.isNullOrBlank()) Modifier.testTag(containerTestTag) else Modifier)
-        .graphicsLayer { alpha = enter.value },
+        .graphicsLayer {
+          alpha = enter.value
+          val s = 0.96f + 0.04f * enter.value
+          scaleX = s
+          scaleY = s
+        },
     ) {
       Column(
         modifier = Modifier
