@@ -7,7 +7,7 @@ import java.net.ConnectException
 import java.net.HttpURLConnection
 import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
-import java.net.URL
+import java.net.URI
 import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
@@ -163,14 +163,14 @@ object AppUpdateLogic {
   /** Only sends bearer tokens over HTTPS directly to api.github.com — never to redirect targets. */
   fun shouldSendToken(url: String): Boolean =
     runCatching {
-      val parsed = URL(url)
+      val parsed = URI.create(url).toURL()
       parsed.protocol.equals("https", ignoreCase = true) && parsed.host.equals("api.github.com", ignoreCase = true)
     }.getOrDefault(false)
 
   /** Rejects non-HTTPS download or redirect targets to block downgrade and local-file scheme attacks. */
   fun isSafeUpdateUrl(url: String): Boolean =
     runCatching {
-      val parsed = URL(url)
+      val parsed = URI.create(url).toURL()
       parsed.protocol.equals("https", ignoreCase = true) && !parsed.host.isNullOrBlank()
     }.getOrDefault(false)
 
@@ -247,7 +247,7 @@ object AppUpdater {
     var current = url
     repeat(6) {
       if (!AppUpdateLogic.isSafeUpdateUrl(current)) throw IOException("Blocked non-HTTPS update connection.")
-      val c = URL(current).openConnection() as HttpURLConnection
+      val c = URI.create(current).toURL().openConnection() as HttpURLConnection
       c.instanceFollowRedirects = false
       c.connectTimeout = CONNECT_MS
       c.readTimeout = READ_MS
@@ -264,7 +264,7 @@ object AppUpdater {
         val location = c.getHeaderField("Location")
         c.disconnect()
         if (location.isNullOrBlank()) throw IOException("The server sent a broken redirect.")
-        val next = URL(URL(current), location).toString()
+        val next = URI.create(current).resolve(location).toURL().toString()
         if (!AppUpdateLogic.isSafeUpdateUrl(next)) throw IOException("Blocked insecure redirect during update.")
         current = next
       } else {

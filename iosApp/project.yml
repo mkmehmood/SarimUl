@@ -48,6 +48,7 @@ targets:
         NSCameraUsageDescription: "Attach photos to production and payment records."
         NSPhotoLibraryUsageDescription: "Attach photos to production and payment records."
         NSFaceIDUsageDescription: "Unlock the app with Face ID."
+        NSLocationWhenInUseUsageDescription: "Attach customer GPS coordinates to sales and visit records."
         SARIM_FIREBASE_API_KEY: "$(SARIM_FIREBASE_API_KEY)"
         SARIM_FIREBASE_PROJECT_ID: "$(SARIM_FIREBASE_PROJECT_ID)"
     settings:

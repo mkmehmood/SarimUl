@@ -376,7 +376,7 @@ class SarimRecycleBinLifecycleTest {
     // Must be soft-deleted in Recycle Bin (not immediately hard-deleted)
     val stored = dao.getAllCustomers().firstOrNull { it.id == "c_app" }
     assertNotNull(stored, "Approved delete must keep record in Recycle Bin")
-    assertTrue(stored!!.isDeleted)
+    assertTrue(stored.isDeleted)
     val tombstone = dao.getAllDeletions().firstOrNull { it.id == "c_app" }
     assertNotNull(tombstone, "Approved delete must create Recycle Bin tombstone")
     assertTrue(syncRepo.getRecycleBinItems().any { it.id == "c_app" && it.entityType == "CUSTOMER" })
@@ -389,7 +389,7 @@ class SarimRecycleBinLifecycleTest {
   }
 
   @Test
-  fun formulaDedupAndCalculatorEdit_softDeletesCreateRecycleBinTombstones() = runBlocking {
+  fun formulaDedupAndCalculatorEdit_softDeletesCreateRecycleBinTombstones(): Unit = runBlocking {
     val now = epochMillis()
     // Duplicate formulas -> dedup soft-deletes losing duplicate with a Recycle Bin tombstone
     dao.upsertFormula(

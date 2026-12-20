@@ -83,9 +83,10 @@ private var iosAppGraph: IosAppGraph? = null
 private fun obtainIosAppGraph(firebaseApiKey: String, firebaseProjectId: String): IosAppGraph {
   iosAppGraph?.let { return it }
   val platform = IosSarimPlatform()
-  installIosPlatformUiHooks(platform)
   val db = IosDatabase.getInstance()
   val prefs = IosPrefs()
+  installIosPlatformUiHooks(platform, prefs)
+  com.example.security.IosIntegrityGuard.verify()
   val cloud = SarimFirestoreRestClient(
     config = SarimFirebaseRestConfig(
       apiKey = firebaseApiKey.trim(),
@@ -93,6 +94,10 @@ private fun obtainIosAppGraph(firebaseApiKey: String, firebaseProjectId: String)
     ),
     sessionStore = IosAuthSessionStore(),
     onNetworkObserved = { online -> platform.updateNetworkReachable(online) },
+    onSelfPasswordUpdated = prefs::saveLockSecret,
+    offlinePasswordVerifier = { uid, pw ->
+      if (prefs.hasLockSecret(uid)) prefs.verifyLockSecret(uid, pw) else null
+    },
   )
   val deps = SarimDependencies(
     dao = db.dao(),
@@ -117,6 +122,10 @@ fun runIosBackgroundRefresh(
   completion: () -> Unit,
 ) {
   val graph = obtainIosAppGraph(firebaseApiKey, firebaseProjectId)
+  if (!graph.platform.isBuyerInsightsBackgroundEnabled()) {
+    completion()
+    return
+  }
   graph.platform.ensureNotificationChannels()
   graph.viewModel.onFirebaseAuthChanged(graph.cloud.authStateFlow.value)
   graph.viewModel.runBackgroundRefresh(completion)

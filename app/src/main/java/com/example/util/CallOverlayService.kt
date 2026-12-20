@@ -42,6 +42,11 @@ class CallOverlayService : Service() {
     return START_NOT_STICKY
   }
 
+  override fun onDestroy() {
+    runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
+    super.onDestroy()
+  }
+
   companion object {
     private const val CHANNEL_ID = "caller_summary_active"
   }

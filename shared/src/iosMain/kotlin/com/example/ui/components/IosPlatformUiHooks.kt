@@ -52,11 +52,38 @@ fun dispatchIosBack(): Boolean {
  * Skia OSM tile decoder, UIDocumentPicker backup import/export, quotes, and password updates.
  */
 @OptIn(ExperimentalForeignApi::class)
-fun installIosPlatformUiHooks(platform: IosSarimPlatform) {
+fun installIosPlatformUiHooks(
+  platform: IosSarimPlatform,
+  prefs: com.example.data.local.IosPrefs? = null,
+) {
   SarimPlatformUiHooks.showHeaderBackButton = true
   SarimPlatformUiHooks.locationIsApproximate = false
   // brandLogo automatically falls back to shared Compose Multiplatform Res.drawable.brand_logo.
   SarimPlatformUiHooks.brandLogo = null
+
+  SarimPlatformUiHooks.rememberAuthController = { backend, onAuthSuccess ->
+    val currentOnAuthSuccess by rememberUpdatedState(onAuthSuccess)
+    remember(backend, prefs) {
+      SarimAuthController(
+        supportsGoogleSignIn = false,
+        attemptAutoSignIn = {},
+        signInWithEmailPassword = { email, password ->
+          backend.signInWithCredentials(email.trim(), password).fold(
+            onSuccess = { user ->
+              prefs?.saveLockSecret(user.uid, password)
+              currentOnAuthSuccess(user)
+              AuthSignInOutcome.Success
+            },
+            onFailure = { err ->
+              AuthSignInOutcome.Failure(err.message ?: "Sign-in failed.")
+            },
+          )
+        },
+        signInWithGoogle = null,
+        sendPasswordReset = { targetEmail -> backend.sendPasswordReset(targetEmail) },
+      )
+    }
+  }
 
   SarimPhotoAttachments.bar = { photoUris, onAddUris, onClearAll, onViewPhotos, modifier, onError, compact ->
     IosPhotoAttachmentBar(photoUris, onAddUris, onClearAll, onViewPhotos, modifier, onError, compact)

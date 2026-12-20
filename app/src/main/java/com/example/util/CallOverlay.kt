@@ -4,10 +4,14 @@ package com.example.util
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
+import android.view.WindowInsets
 import android.view.WindowManager
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -29,6 +34,7 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.example.data.local.PreferencesManager
 import com.example.data.model.AppThemeMode
 import com.example.data.remote.SarimPush
 import com.example.ui.components.CallerSummaryCardView
@@ -38,19 +44,29 @@ import com.example.ui.components.SarimMenuItem
 import com.example.ui.components.SolarIcons
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.SarimTheme
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlin.math.roundToInt
 
 /**
  * Caller summary popup drawn as a system overlay (TYPE_APPLICATION_OVERLAY) at the top of the screen, so it sits above
  * the dialer / in-call screen and every other app, for incoming and outgoing calls. It stays until the call ends
- * (see [IncomingCallReceiver]) or the user picks Dismiss / Open account from the card's three-dot menu. Touches outside the card go through to the app underneath.
+ * (see [IncomingCallReceiver]) or the user picks Dismiss / Open account from the card's three-dot menu. Touches outside
+ * the card go through to the app underneath, and dragging the card vertically slides it clear of dialer buttons.
  * Needs "Display over other apps". Android never draws overlays above the lock screen.
  */
 object CallOverlay {
   private const val MAX_VISIBLE_MS = 15 * 60_000L
+  private const val PREVIEW_VISIBLE_MS = 20_000L
+  private const val THEME_CACHE_PREFS = "sarim_share"
+  private const val THEME_CACHE_KEY = "callOverlayThemeMode"
   private val main = Handler(Looper.getMainLooper())
   private var view: ComposeView? = null
+  private var overlayLayoutParams: WindowManager.LayoutParams? = null
   private var owner: OverlayOwner? = null
+  private var pendingStop: Runnable? = null
   private val autoDismiss = Runnable { dismiss() }
+  @Volatile private var cachedTheme: AppThemeMode? = null
 
   private class OverlayOwner : LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
     private val registry = LifecycleRegistry(this)
@@ -69,27 +85,69 @@ object CallOverlay {
     }
   }
 
+  /** Caches the active user theme so background call overlays match the app without blocking on DataStore. */
+  fun cacheThemeMode(context: Context, mode: AppThemeMode) {
+    cachedTheme = mode
+    runCatching {
+      context.applicationContext
+        .getSharedPreferences(THEME_CACHE_PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .putString(THEME_CACHE_KEY, mode.name)
+        .apply()
+    }
+  }
+
+  internal fun resolveThemeMode(context: Context): AppThemeMode {
+    cachedTheme?.let { return it }
+    val raw = runCatching {
+      context.applicationContext
+        .getSharedPreferences(THEME_CACHE_PREFS, Context.MODE_PRIVATE)
+        .getString(THEME_CACHE_KEY, null)
+    }.getOrNull()
+    val fromPrefs = raw?.let { name -> AppThemeMode.entries.firstOrNull { it.name == name } }
+      ?: runCatching {
+        runBlocking { PreferencesManager(context.applicationContext).prefsFlow.first().themeMode }
+      }.getOrNull()
+      ?: AppThemeMode.AUTO
+    cachedTheme = fromPrefs
+    return fromPrefs
+  }
+
+  /** Computes a safe top offset below the status bar and any display cutout. */
+  internal fun topSafeOffsetPx(context: Context): Int {
+    val density = context.resources.displayMetrics.density
+    val pad = (6 * density).roundToInt()
+    val statusId = context.resources.getIdentifier("status_bar_height", "dimen", "android")
+    val fallbackStatus = if (statusId > 0) context.resources.getDimensionPixelSize(statusId) else (24 * density).roundToInt()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+      val insets = runCatching { wm?.currentWindowMetrics?.windowInsets }.getOrNull()
+      val top = insets?.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout())?.top ?: 0
+      if (top > 0) return top + pad
+    }
+    return fallbackStatus + pad
+  }
+
   /** [onShown] runs on the main thread once the window is on screen (or failed), so the caller can keep its broadcast alive until then. */
-  fun show(context: Context, summaries: List<CallerSummary>, onShown: (Boolean) -> Unit = {}) {
+  fun show(
+    context: Context,
+    summaries: List<CallerSummary>,
+    isPreview: Boolean = false,
+    onShown: (Boolean) -> Unit = {},
+  ) {
     val app = context.applicationContext
     appContext = app
     main.post {
       var ok = false
       runCatching {
-        removeNow(app)
+        removeNow(app, stopService = false)
         val wm = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val maxHeightDp = (app.resources.displayMetrics.run { heightPixels / density } * 0.62f).toInt()
-        val o = OverlayOwner().also { it.start() }
-        val cv = ComposeView(app).apply {
-          setViewTreeLifecycleOwner(o)
-          setViewTreeSavedStateRegistryOwner(o)
-          setViewTreeViewModelStoreOwner(o)
-          setContent {
-            SarimTheme(themeMode = AppThemeMode.AUTO, photoRenderer = CoilPhotoRenderer) {
-              CallSummaryCards(app, summaries, maxHeightDp)
-            }
-          }
-        }
+        val density = app.resources.displayMetrics.density
+        val screenHeightPx = app.resources.displayMetrics.heightPixels
+        val maxHeightDp = ((screenHeightPx / density) * 0.62f).toInt()
+        val themeMode = resolveThemeMode(app)
+        val minY = topSafeOffsetPx(app)
+        val maxY = (screenHeightPx * 0.65f).roundToInt().coerceAtLeast(minY)
         val lp = WindowManager.LayoutParams(
           WindowManager.LayoutParams.MATCH_PARENT,
           WindowManager.LayoutParams.WRAP_CONTENT,
@@ -100,25 +158,51 @@ object CallOverlay {
           PixelFormat.TRANSLUCENT,
         ).apply {
           gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-          // Sit directly under the status bar / notification icons rather than over or far below them.
-          y = statusBarHeightPx(app) + (4 * app.resources.displayMetrics.density).toInt()
+          y = minY
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+          }
+        }
+        val o = OverlayOwner().also { it.start() }
+        val cv = ComposeView(app).apply {
+          setViewTreeLifecycleOwner(o)
+          setViewTreeSavedStateRegistryOwner(o)
+          setViewTreeViewModelStoreOwner(o)
+          setContent {
+            SarimTheme(themeMode = themeMode, photoRenderer = CoilPhotoRenderer) {
+              CallSummaryCards(
+                app = app,
+                summaries = summaries,
+                maxHeightDp = maxHeightDp,
+                onVerticalDrag = { deltaY ->
+                  val curLp = overlayLayoutParams ?: return@CallSummaryCards
+                  val curView = view ?: return@CallSummaryCards
+                  val nextY = (curLp.y + deltaY.roundToInt()).coerceIn(minY, maxY)
+                  if (nextY != curLp.y) {
+                    curLp.y = nextY
+                    runCatching { wm.updateViewLayout(curView, curLp) }
+                  }
+                },
+              )
+            }
+          }
         }
         wm.addView(cv, lp)
         view = cv
+        overlayLayoutParams = lp
         owner = o
         main.removeCallbacks(autoDismiss)
-        main.postDelayed(autoDismiss, maxVisibleMs(app))
+        main.postDelayed(autoDismiss, if (isPreview) PREVIEW_VISIBLE_MS else maxVisibleMs(app))
         // Keep the process alive for the whole call (app in background or closed).
-        startService(app)
+        if (!isPreview) startService(app)
         ok = true
+      }
+      if (!ok) {
+        if (isPreview) stopServiceSafely()
+        else if (SarimPush.canPostNotifications(app)) IncomingCallReceiver.showNotification(app, summaries)
       }
       onShown(ok)
     }
-  }
-
-  private fun statusBarHeightPx(context: Context): Int {
-    val id = context.resources.getIdentifier("status_bar_height", "dimen", "android")
-    return if (id > 0) context.resources.getDimensionPixelSize(id) else (24 * context.resources.displayMetrics.density).toInt()
   }
 
   /** Summaries handed to [CallSummaryActivity] while the phone is locked. */
@@ -126,7 +210,10 @@ object CallOverlay {
   @Volatile internal var lockedActivity: android.app.Activity? = null
 
   /** True while a card (overlay or lock-screen host) is on screen or about to be. */
-  fun isShowing(): Boolean = view != null || lockedActivity != null || lockedSummaries.isNotEmpty()
+  fun isShowing(): Boolean =
+    view != null ||
+      lockedActivity?.let { !it.isFinishing && !it.isDestroyed } == true ||
+      lockedSummaries.isNotEmpty()
 
   fun isLocked(context: Context): Boolean =
     (context.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager)?.isKeyguardLocked == true
@@ -141,7 +228,7 @@ object CallOverlay {
     main.post {
       var ok = false
       runCatching {
-        removeNow(app)
+        removeNow(app, stopService = false)
         lockedSummaries = summaries
         app.startActivity(
           Intent(app, CallSummaryActivity::class.java)
@@ -161,14 +248,20 @@ object CallOverlay {
   }
 
   fun dismiss(context: Context? = null) {
-    main.post { removeNow(context) }
+    main.post { removeNow(context, stopService = true) }
   }
 
   private var appContext: Context? = null
   private var serviceStartedAt = 0L
 
+  private fun cancelPendingStop() {
+    pendingStop?.let { main.removeCallbacks(it) }
+    pendingStop = null
+  }
+
   private fun startService(app: Context) {
-    serviceStartedAt = android.os.SystemClock.elapsedRealtime()
+    cancelPendingStop()
+    serviceStartedAt = SystemClock.elapsedRealtime()
     runCatching { androidx.core.content.ContextCompat.startForegroundService(app, Intent(app, CallOverlayService::class.java)) }
   }
 
@@ -178,9 +271,18 @@ object CallOverlay {
    */
   private fun stopServiceSafely() {
     val ctx = appContext ?: return
-    val wait = 2_000L - (android.os.SystemClock.elapsedRealtime() - serviceStartedAt)
-    val stop = Runnable { runCatching { ctx.stopService(Intent(ctx, CallOverlayService::class.java)) } }
-    if (wait > 0) main.postDelayed(stop, wait) else stop.run()
+    cancelPendingStop()
+    val wait = 2_000L - (SystemClock.elapsedRealtime() - serviceStartedAt)
+    val stop = Runnable {
+      pendingStop = null
+      runCatching { ctx.stopService(Intent(ctx, CallOverlayService::class.java)) }
+    }
+    if (wait > 0) {
+      pendingStop = stop
+      main.postDelayed(stop, wait)
+    } else {
+      stop.run()
+    }
   }
 
   /** Without phone-state permission nothing tells us the call ended, so keep the safety timeout short. */
@@ -189,14 +291,14 @@ object CallOverlay {
       android.content.pm.PackageManager.PERMISSION_GRANTED
     ) MAX_VISIBLE_MS else 3 * 60_000L
 
-  private fun removeNow(context: Context?) {
+  private fun removeNow(context: Context?, stopService: Boolean) {
     if (context != null) appContext = context.applicationContext
     val hadLocked = lockedActivity != null || lockedSummaries.isNotEmpty()
-    lockedActivity?.let { runCatching { it.finish() } }
+    val oldLocked = lockedActivity
     lockedActivity = null
     lockedSummaries = emptyList()
+    oldLocked?.let { runCatching { it.finish() } }
     val v = view
-    if (v == null && !hadLocked) return
     if (v != null) {
       runCatching {
         val ctx = appContext ?: v.context
@@ -204,57 +306,77 @@ object CallOverlay {
       }
     }
     owner?.stop()
-    stopServiceSafely()
     view = null
+    overlayLayoutParams = null
     owner = null
     main.removeCallbacks(autoDismiss)
+    if (stopService && (v != null || hadLocked)) {
+      stopServiceSafely()
+    } else if (!stopService) {
+      cancelPendingStop()
+    }
   }
 }
 
 /** The summary cards (with the three-dot Open account / Dismiss menu), shared by the overlay window and the lock-screen activity. */
 @androidx.compose.runtime.Composable
-internal fun CallSummaryCards(app: Context, summaries: List<CallerSummary>, maxHeightDp: Int) {
-      Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 0.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        Column(
-          modifier = Modifier.heightIn(max = maxHeightDp.dp).verticalScroll(rememberScrollState()),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          summaries.forEach { summary ->
-            CallerSummaryCardView(
-              summary,
-              menuItems = { close ->
-                val palette = LocalSarimPalette.current
-                SarimMenuGroup {
-                  SarimMenuItem(
-                    title = "Open account",
-                    index = 0,
-                    count = 2,
-                    leadingIcon = SolarIcons.OpenInNew,
-                    iconTint = palette.cyan,
-                    onClick = {
-                      close()
-                      CallOverlay.dismiss()
-                      runCatching { app.startActivity(SarimPush.activityTapIntent(app, summary.target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    },
-                  )
-                  SarimMenuItem(
-                    title = "Dismiss",
-                    index = 1,
-                    count = 2,
-                    leadingIcon = SolarIcons.Close,
-                    iconTint = palette.red,
-                    onClick = {
-                      close()
-                      CallOverlay.dismiss()
-                    },
-                  )
-                }
-              },
-            )
-          }
-        }
+internal fun CallSummaryCards(
+  app: Context,
+  summaries: List<CallerSummary>,
+  maxHeightDp: Int,
+  onVerticalDrag: ((Float) -> Unit)? = null,
+) {
+  val dragMod = if (onVerticalDrag != null) {
+    Modifier.pointerInput(Unit) {
+      detectVerticalDragGestures { change, dragAmount ->
+        change.consume()
+        onVerticalDrag(dragAmount)
       }
+    }
+  } else {
+    Modifier
+  }
+  Column(
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 0.dp).then(dragMod),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Column(
+      modifier = Modifier.heightIn(max = maxHeightDp.dp).verticalScroll(rememberScrollState()),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      summaries.forEach { summary ->
+        CallerSummaryCardView(
+          summary,
+          menuItems = { close ->
+            val palette = LocalSarimPalette.current
+            SarimMenuGroup {
+              SarimMenuItem(
+                title = "Open account",
+                index = 0,
+                count = 2,
+                leadingIcon = SolarIcons.OpenInNew,
+                iconTint = palette.cyan,
+                onClick = {
+                  close()
+                  CallOverlay.dismiss()
+                  runCatching { app.startActivity(SarimPush.activityTapIntent(app, summary.target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                },
+              )
+              SarimMenuItem(
+                title = "Dismiss",
+                index = 1,
+                count = 2,
+                leadingIcon = SolarIcons.Close,
+                iconTint = palette.red,
+                onClick = {
+                  close()
+                  CallOverlay.dismiss()
+                },
+              )
+            }
+          },
+        )
+      }
+    }
+  }
 }

@@ -1,6 +1,7 @@
 package com.example.desktop
 
 import com.example.data.local.AppPrefs
+import com.example.data.local.AppPrefsRules
 import com.example.data.local.UserPrefs
 import com.example.data.model.AccountSessionInfo
 import com.example.data.model.AppThemeMode
@@ -26,19 +27,16 @@ class DesktopPrefs(home: File = File(System.getProperty("user.home"), ".sarim"))
   private val state = MutableStateFlow(load())
   override val prefsFlow: Flow<UserPrefs> = state.asStateFlow()
 
-  private inline fun <reified E : Enum<E>> enumOf(key: String, default: E): E =
-    props.getProperty(key)?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: default
-
   private fun load(): UserPrefs = UserPrefs(
-    themeMode = enumOf("themeMode", AppThemeMode.DARK),
-    hapticIntensity = enumOf("haptic", HapticIntensity.MEDIUM),
-    soundIntensity = enumOf("sound", SoundIntensity.STANDARD),
+    themeMode = AppPrefsRules.parseThemeMode(props.getProperty("themeMode")),
+    hapticIntensity = AppPrefsRules.parseHaptic(props.getProperty("haptic")),
+    soundIntensity = AppPrefsRules.parseSound(props.getProperty("sound")),
     fingerprintLockEnabled = props.getProperty("fingerprintLock")?.toBooleanStrictOrNull() ?: false,
     savedEmail = props.getProperty("savedEmail").orEmpty(),
-    activeOverviewPanel = enumOf("overviewPanel", OverviewPanel.ANALYTICS),
+    activeOverviewPanel = AppPrefsRules.parseOverviewPanel(props.getProperty("overviewPanel")),
     lastSyncMillis = props.getProperty("lastSync")?.toLongOrNull() ?: 0L,
     offlineModeActive = props.getProperty("offline")?.toBooleanStrictOrNull() ?: false,
-    snippets = props.getProperty("snippets").orEmpty().split('\u001F').filter { it.isNotBlank() },
+    snippets = AppPrefsRules.decodeSnippets(props.getProperty("snippets")),
     cachedSessionJson = props.getProperty("sessionJson").orEmpty(),
     sessionStartMillis = props.getProperty("sessionStart")?.toLongOrNull() ?: 0L,
     lastHandledYearCloseSignal = props.getProperty("yearClose")?.toLongOrNull() ?: 0L,
@@ -61,8 +59,7 @@ class DesktopPrefs(home: File = File(System.getProperty("user.home"), ".sarim"))
   override suspend fun setLastSync(millis: Long) = put("lastSync", millis.toString()) { it.copy(lastSyncMillis = millis) }
 
   override suspend fun cycleTheme(current: AppThemeMode) {
-    val all = AppThemeMode.entries
-    val next = all[(all.indexOf(current) + 1) % all.size]
+    val next = AppPrefsRules.nextThemeMode(current)
     put("themeMode", next.name) { it.copy(themeMode = next) }
   }
 
@@ -72,7 +69,10 @@ class DesktopPrefs(home: File = File(System.getProperty("user.home"), ".sarim"))
   override suspend fun setSavedEmail(email: String) = put("savedEmail", email) { it.copy(savedEmail = email) }
   override suspend fun setOverviewPanel(panel: OverviewPanel) = put("overviewPanel", panel.name) { it.copy(activeOverviewPanel = panel) }
   override suspend fun setOfflineMode(active: Boolean) = put("offline", active.toString()) { it.copy(offlineModeActive = active) }
-  override suspend fun saveSnippets(list: List<String>) = put("snippets", list.joinToString("\u001F")) { it.copy(snippets = list) }
+  override suspend fun saveSnippets(list: List<String>) {
+    val normalized = AppPrefsRules.normalizeSnippets(list)
+    put("snippets", AppPrefsRules.encodeSnippets(normalized)) { it.copy(snippets = normalized) }
+  }
 
   /** Stores a PBKDF2-HMAC-SHA512 hash of [password] bound to [uid] via shared [SarimLockSecretCodec]. */
   @OptIn(ExperimentalEncodingApi::class)

@@ -67,7 +67,15 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.set
 import platform.CoreGraphics.CGFloatVar
 import platform.CoreGraphics.CGColorSpaceRelease
+import platform.CoreGraphics.CGDataProviderCreateWithURL
+import platform.CoreGraphics.CGDataProviderRelease
+import platform.CoreGraphics.CGFontCreateWithDataProvider
+import platform.CoreGraphics.CGFontRelease
 import platform.CoreGraphics.CGGradientRelease
+import platform.CoreText.CTFontManagerRegisterGraphicsFont
+import platform.Foundation.NSBundle
+import platform.Foundation.NSURL
+import platform.UIKit.UIImage
 
 /**
  * Native iOS CoreGraphics / UIKit PDF renderer executing the exact same shared
@@ -75,6 +83,71 @@ import platform.CoreGraphics.CGGradientRelease
  */
 @OptIn(ExperimentalForeignApi::class)
 object IosPdfRenderer {
+
+  private const val COMPOSE_RES_SUBDIR = "compose-resources/composeResources/com.example.shared.resources"
+  private var fontsRegistered = false
+  private val registeredFontNames = mutableMapOf<String, String>()
+  private var cachedLogo: UIImage? = null
+  private var logoAttempted = false
+
+  private fun resourcePath(relPath: String): String? {
+    val bundle = NSBundle.mainBundle
+    val base = bundle.resourcePath ?: return null
+    val candidate = "$base/$COMPOSE_RES_SUBDIR/$relPath"
+    return candidate.takeIf { platform.Foundation.NSFileManager.defaultManager.fileExistsAtPath(it) }
+  }
+
+  private fun ensureFontsRegistered() {
+    if (fontsRegistered) return
+    fontsRegistered = true
+    val specs = listOf(
+      "playfair" to "font/playfair_display.ttf",
+      "cinzel" to "font/cinzel.ttf",
+      "urdu" to "font/noto_nastaliq_urdu.ttf",
+      "body" to "font/plus_jakarta_sans.ttf",
+    )
+    for ((key, rel) in specs) {
+      val path = resourcePath(rel) ?: continue
+      val url = NSURL.fileURLWithPath(path)
+      val urlRef = platform.Foundation.CFBridgingRetain(url) ?: continue
+      val provider = try {
+        @Suppress("UNCHECKED_CAST")
+        CGDataProviderCreateWithURL(urlRef as platform.CoreFoundation.CFURLRef)
+      } finally {
+        platform.CoreFoundation.CFRelease(urlRef)
+      } ?: continue
+      try {
+        val cgFont = CGFontCreateWithDataProvider(provider) ?: continue
+        try {
+          CTFontManagerRegisterGraphicsFont(cgFont, null)
+          val psName = platform.Foundation.CFBridgingRelease(platform.CoreGraphics.CGFontCopyPostScriptName(cgFont)) as? String
+          if (!psName.isNullOrBlank()) registeredFontNames[key] = psName
+        } finally {
+          CGFontRelease(cgFont)
+        }
+      } finally {
+        CGDataProviderRelease(provider)
+      }
+    }
+  }
+
+  internal fun loadBrandLogo(): UIImage? {
+    if (!logoAttempted) {
+      logoAttempted = true
+      val path = resourcePath("drawable/brand_logo.jpg")
+      if (path != null) {
+        cachedLogo = UIImage.imageWithContentsOfFile(path)
+      }
+    }
+    return cachedLogo
+  }
+
+  internal fun brandLogoAspectRatio(): Float? {
+    val img = loadBrandLogo() ?: return null
+    val w = img.size.useContents { width }
+    val h = img.size.useContents { height }
+    return if (w > 0.0 && h > 0.0) (h / w).toFloat() else null
+  }
 
   private fun uiColor(argb: Int): UIColor {
     val a = ((argb ushr 24) and 0xFF) / 255.0
@@ -91,7 +164,17 @@ object IosPdfRenderer {
     italic: Boolean,
     weight: Int,
   ): UIFont {
+    ensureFontsRegistered()
     val sz = size.toDouble().coerceAtLeast(1.0)
+    val customKey = when (family) {
+      DocFontFamily.PLAYFAIR -> "playfair"
+      DocFontFamily.CINZEL -> "cinzel"
+      DocFontFamily.URDU -> "urdu"
+      DocFontFamily.BODY -> "body"
+    }
+    registeredFontNames[customKey]?.let { psName ->
+      UIFont.fontWithName(psName, size = sz)?.let { return it }
+    }
     if (italic) {
       return UIFont.italicSystemFontOfSize(sz)
     }
@@ -101,10 +184,7 @@ object IosPdfRenderer {
       weight >= 500 -> UIFontWeightMedium
       else -> UIFontWeightRegular
     }
-    return when (family) {
-      DocFontFamily.PLAYFAIR, DocFontFamily.CINZEL -> UIFont.systemFontOfSize(sz, weight = w)
-      DocFontFamily.URDU, DocFontFamily.BODY -> UIFont.systemFontOfSize(sz, weight = w)
-    }
+    return UIFont.systemFontOfSize(sz, weight = w)
   }
 
   val uiKitMeasurer: DocTextMeasurer = DocTextMeasurer { text, family, size, bold, italic, weight, _ ->
@@ -269,13 +349,19 @@ object IosPdfRenderer {
       }
 
       is PdfDrawCommand.ImageCmd -> {
-        // Reserve framed badge placeholder when raster logo isn't loaded into CGImage.
         val rect = CGRectMake(cmd.x.toDouble(), cmd.y.toDouble(), cmd.width.toDouble(), cmd.height.toDouble())
+        val clipPath = UIBezierPath.bezierPathWithRoundedRect(rect, cornerRadius = cmd.cornerRadius.toDouble())
+        val logo = loadBrandLogo()
+        if (logo != null) {
+          CGContextSaveGState(ctx)
+          clipPath.addClip()
+          logo.drawInRect(rect)
+          CGContextRestoreGState(ctx)
+        }
         cmd.borderArgb?.let {
-          val path = UIBezierPath.bezierPathWithRoundedRect(rect, cornerRadius = cmd.cornerRadius.toDouble())
           uiColor(it).setStroke()
-          path.lineWidth = cmd.borderWidth.toDouble().coerceAtLeast(1.0)
-          path.stroke()
+          clipPath.lineWidth = cmd.borderWidth.toDouble().coerceAtLeast(1.0)
+          clipPath.stroke()
         }
       }
 

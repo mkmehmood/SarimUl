@@ -5,15 +5,16 @@ import com.example.data.model.AppThemeMode
 import com.example.data.model.HapticIntensity
 import com.example.data.model.OverviewPanel
 import com.example.data.model.SoundIntensity
-import com.example.platform.SarimJsonArray
+import com.example.platform.IosKeychain
+import com.example.security.SarimLockSecretCodec
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import platform.Foundation.NSUserDefaults
 
 /**
- * iOS [AppPrefs] backed by `NSUserDefaults.standardUserDefaults`, mirroring Android DataStore
- * and Desktop preferences.
+ * iOS [AppPrefs] backed by `NSUserDefaults.standardUserDefaults` (and Keychain for lock secrets),
+ * sharing all rules with Android and Desktop via [AppPrefsRules].
  */
 class IosPrefs(
   private val defaults: NSUserDefaults = NSUserDefaults.standardUserDefaults,
@@ -22,43 +23,27 @@ class IosPrefs(
   private val state = MutableStateFlow(loadSnapshot())
   override val prefsFlow: Flow<UserPrefs> = state.asStateFlow()
 
-  private fun loadSnapshot(): UserPrefs {
-    val themeRaw = defaults.stringForKey(KEY_THEME)
-    val hapticRaw = defaults.stringForKey(KEY_HAPTIC)
-    val soundRaw = defaults.stringForKey(KEY_SOUND)
-    val panelRaw = defaults.stringForKey(KEY_PANEL)
-    val snippetsJson = defaults.stringForKey(KEY_SNIPPETS).orEmpty()
-    val snippets = runCatching {
-      val arr = SarimJsonArray(snippetsJson)
-      (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }
-    }.getOrDefault(emptyList())
-
-    return UserPrefs(
-      themeMode = runCatching { AppThemeMode.valueOf(themeRaw ?: "") }.getOrDefault(AppThemeMode.DARK),
-      hapticIntensity = runCatching { HapticIntensity.valueOf(hapticRaw ?: "") }.getOrDefault(HapticIntensity.MEDIUM),
-      soundIntensity = runCatching { SoundIntensity.valueOf(soundRaw ?: "") }.getOrDefault(SoundIntensity.STANDARD),
-      fingerprintLockEnabled = defaults.boolForKey(KEY_LOCK),
-      savedEmail = defaults.stringForKey(KEY_EMAIL).orEmpty(),
-      activeOverviewPanel = runCatching { OverviewPanel.valueOf(panelRaw ?: "") }.getOrDefault(OverviewPanel.ANALYTICS),
-      lastSyncMillis = defaults.doubleForKey(KEY_LAST_SYNC).toLong(),
-      offlineModeActive = defaults.boolForKey(KEY_OFFLINE),
-      snippets = snippets,
-      cachedSessionJson = defaults.stringForKey(KEY_SESSION_JSON).orEmpty(),
-      sessionStartMillis = defaults.doubleForKey(KEY_SESSION_START).toLong(),
-      lastHandledYearCloseSignal = defaults.doubleForKey(KEY_YEAR_CLOSE_TS).toLong(),
-    )
-  }
+  private fun loadSnapshot(): UserPrefs = UserPrefs(
+    themeMode = AppPrefsRules.parseThemeMode(defaults.stringForKey(KEY_THEME)),
+    hapticIntensity = AppPrefsRules.parseHaptic(defaults.stringForKey(KEY_HAPTIC)),
+    soundIntensity = AppPrefsRules.parseSound(defaults.stringForKey(KEY_SOUND)),
+    fingerprintLockEnabled = defaults.boolForKey(KEY_LOCK),
+    savedEmail = defaults.stringForKey(KEY_EMAIL).orEmpty(),
+    activeOverviewPanel = AppPrefsRules.parseOverviewPanel(defaults.stringForKey(KEY_PANEL)),
+    lastSyncMillis = defaults.doubleForKey(KEY_LAST_SYNC).toLong(),
+    offlineModeActive = defaults.boolForKey(KEY_OFFLINE),
+    snippets = AppPrefsRules.decodeSnippets(defaults.stringForKey(KEY_SNIPPETS)),
+    cachedSessionJson = defaults.stringForKey(KEY_SESSION_JSON).orEmpty(),
+    sessionStartMillis = defaults.doubleForKey(KEY_SESSION_START).toLong(),
+    lastHandledYearCloseSignal = defaults.doubleForKey(KEY_YEAR_CLOSE_TS).toLong(),
+  )
 
   private fun refresh() {
     state.value = loadSnapshot()
   }
 
   override suspend fun cycleTheme(current: AppThemeMode) {
-    val next = when (current) {
-      AppThemeMode.DARK -> AppThemeMode.LIGHT
-      AppThemeMode.LIGHT -> AppThemeMode.AUTO
-      AppThemeMode.AUTO -> AppThemeMode.DARK
-    }
+    val next = AppPrefsRules.nextThemeMode(current)
     defaults.setObject(next.name, forKey = KEY_THEME)
     refresh()
   }
@@ -99,12 +84,43 @@ class IosPrefs(
   }
 
   override suspend fun saveSnippets(list: List<String>) {
-    defaults.setObject(SarimJsonArray(list).toString(), forKey = KEY_SNIPPETS)
+    defaults.setObject(AppPrefsRules.encodeSnippets(list), forKey = KEY_SNIPPETS)
     refresh()
+  }
+
+  /** Stores a PBKDF2-HMAC-SHA512 hash of [password] bound to [uid] in the iOS Keychain. */
+  fun saveLockSecret(uid: String, password: String) {
+    val encoded = SarimLockSecretCodec.create(uid, password) ?: return
+    val payload = listOf(encoded.uid, encoded.algo, encoded.saltBase64, encoded.hashBase64).joinToString("|")
+    IosKeychain.setString(KEY_LOCK_SECRET, payload)
+  }
+
+  fun hasLockSecret(uid: String): Boolean {
+    if (uid.isBlank()) return false
+    val parts = IosKeychain.getString(KEY_LOCK_SECRET)?.split('|') ?: return false
+    return parts.size == 4 && parts[0] == uid && parts[2].isNotBlank() && parts[3].isNotBlank()
+  }
+
+  fun verifyLockSecret(uid: String, entered: String): Boolean {
+    if (uid.isBlank() || entered.isEmpty()) return false
+    val parts = IosKeychain.getString(KEY_LOCK_SECRET)?.split('|') ?: return false
+    if (parts.size != 4 || parts[0] != uid) return false
+    val record = SarimLockSecretCodec.EncodedLockSecret(
+      uid = parts[0],
+      algo = parts[1],
+      saltBase64 = parts[2],
+      hashBase64 = parts[3],
+    )
+    return SarimLockSecretCodec.verify(record, uid, entered)
   }
 
   override suspend fun saveAccountSession(info: AccountSessionInfo) {
     defaults.setObject(info.toJson(), forKey = KEY_SESSION_JSON)
+    val resolvedEmail = AppPrefsRules.resolveSavedEmailOnSessionSave(
+      info,
+      defaults.stringForKey(KEY_EMAIL).orEmpty(),
+    )
+    if (resolvedEmail.isNotBlank()) defaults.setObject(resolvedEmail, forKey = KEY_EMAIL)
     refresh()
   }
 
@@ -115,6 +131,9 @@ class IosPrefs(
 
   override suspend fun clearAccountSession() {
     defaults.removeObjectForKey(KEY_SESSION_JSON)
+    defaults.removeObjectForKey(KEY_SESSION_START)
+    defaults.setBool(false, forKey = KEY_OFFLINE)
+    IosKeychain.delete(KEY_LOCK_SECRET)
     refresh()
   }
 
@@ -145,5 +164,6 @@ class IosPrefs(
     const val KEY_SESSION_JSON = "sarim.cached_session_json"
     const val KEY_SESSION_START = "sarim.session_start_ms"
     const val KEY_YEAR_CLOSE_TS = "sarim.year_close_ts"
+    const val KEY_LOCK_SECRET = "sarim.lock_secret_v3"
   }
 }

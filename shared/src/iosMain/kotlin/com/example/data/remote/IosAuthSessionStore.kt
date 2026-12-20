@@ -1,16 +1,32 @@
 package com.example.data.remote
 
+import com.example.platform.IosKeychain
 import com.example.platform.SarimJsonArray
 import com.example.platform.SarimJsonObject
 import platform.Foundation.NSUserDefaults
 
-/** Persists the shared [SarimFirestoreRestClient] auth session on iOS using `NSUserDefaults`. */
+/**
+ * Persists the shared [SarimFirestoreRestClient] auth session inside the iOS Keychain.
+ * Transparently migrates and deletes any legacy plaintext session from `NSUserDefaults`.
+ */
 class IosAuthSessionStore(
   private val defaults: NSUserDefaults = NSUserDefaults.standardUserDefaults,
 ) : SarimAuthSessionStore {
 
   override fun load(): SarimAuthSession? = runCatching {
-    val raw = defaults.stringForKey(KEY_SESSION) ?: return null
+    val keychainRaw = IosKeychain.getString(KEY_SESSION)
+    val raw = if (!keychainRaw.isNullOrBlank()) {
+      keychainRaw
+    } else {
+      val legacy = defaults.stringForKey(KEY_SESSION)
+      if (!legacy.isNullOrBlank()) {
+        if (IosKeychain.setString(KEY_SESSION, legacy)) {
+          defaults.removeObjectForKey(KEY_SESSION)
+        }
+      }
+      legacy
+    } ?: return null
+
     val json = SarimJsonObject(raw)
     val uid = json.optString("uid")
     val refresh = json.optString("refreshToken")
@@ -31,8 +47,9 @@ class IosAuthSessionStore(
   }.getOrNull()
 
   override fun save(session: SarimAuthSession?) {
+    defaults.removeObjectForKey(KEY_SESSION)
     if (session == null) {
-      defaults.removeObjectForKey(KEY_SESSION)
+      IosKeychain.delete(KEY_SESSION)
       return
     }
     val json = SarimJsonObject()
@@ -44,7 +61,7 @@ class IosAuthSessionStore(
       .put("expiresAtMs", session.expiresAtMs)
       .put("providers", SarimJsonArray(session.providers))
       .toString()
-    defaults.setObject(json, forKey = KEY_SESSION)
+    IosKeychain.setString(KEY_SESSION, json)
   }
 
   private companion object {

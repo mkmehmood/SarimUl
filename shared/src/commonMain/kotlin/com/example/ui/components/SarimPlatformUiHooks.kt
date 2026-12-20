@@ -70,6 +70,9 @@ object SarimPlatformUiHooks {
   /** Android: re-runs the caller-summary permission/battery setup. Null elsewhere. */
   var callPopupSetup: (() -> Unit)? = null
 
+  /** Android: optional live status label shown under "CALL POPUP SETUP" in Settings (e.g. "Ready" or "2 needed"). */
+  var callPopupStatus: (@Composable () -> String?)? = null
+
   /** Optional brand logo artwork rendered inside the shared [com.example.ui.shell.AuthScreen]. */
   var brandLogo: (@Composable (Modifier) -> Unit)? = null
 

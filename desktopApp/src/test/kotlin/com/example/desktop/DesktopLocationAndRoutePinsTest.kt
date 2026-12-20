@@ -224,7 +224,7 @@ class DesktopLocationAndRoutePinsTest {
       assertFalse(custAfterDesktop.locationConfirmed)
       assertEquals("Main Bazar Bannu", custAfterDesktop.address)
 
-      // Contrast: Android GPS visits (isApproximate = false) confirm customer GPS cluster after 3 visits
+      // 3 prior Android GPS visits (>2s old) plus a 4th current visit confirm the customer GPS cluster
       dao.upsertCustomer(
         CustomerEntity(
           id = "c_rep_gps",
@@ -233,18 +233,17 @@ class DesktopLocationAndRoutePinsTest {
           address = "",
           isRepCustomer = true,
           locationConfirmed = false,
-          createdAt = now,
-          updatedAt = now,
+          createdAt = now - 90_000L,
+          updatedAt = now - 90_000L,
         ),
       )
-      var confirmMsg: String? = null
       for (idx in 1..3) {
-        val saleId = "rep_mob_$idx"
+        val pastTs = now - (4 - idx) * 20_000L
         dao.upsertSale(
           SaleTransactionEntity(
-            id = saleId,
-            dateEpoch = now,
-            timeStr = "11:0$idx AM",
+            id = "rep_mob_past_$idx",
+            dateEpoch = pastTs,
+            timeStr = "10:0$idx AM",
             mode = "SALE",
             customerId = "c_rep_gps",
             customerName = "Kohat Dealer",
@@ -256,12 +255,35 @@ class DesktopLocationAndRoutePinsTest {
             paymentType = "CASH",
             amountReceived = 2500.0,
             isRepSale = true,
-            createdAt = now + idx * 2000L,
-            updatedAt = now + idx * 2000L,
+            latitude = 33.5869,
+            longitude = 71.4414,
+            createdAt = pastTs,
+            updatedAt = pastTs,
           ),
         )
-        confirmMsg = repo.patchSaleGpsAndConfirmCustomer(saleId, 33.5869, 71.4414, isApproximate = false)
       }
+      val currentSaleId = "rep_mob_current"
+      dao.upsertSale(
+        SaleTransactionEntity(
+          id = currentSaleId,
+          dateEpoch = now,
+          timeStr = "11:00 AM",
+          mode = "SALE",
+          customerId = "c_rep_gps",
+          customerName = "Kohat Dealer",
+          repName = "Ali",
+          storeKey = "Factory",
+          quantityKg = 5.0,
+          pricePerKg = 500.0,
+          totalValue = 2500.0,
+          paymentType = "CASH",
+          amountReceived = 2500.0,
+          isRepSale = true,
+          createdAt = now,
+          updatedAt = now,
+        ),
+      )
+      val confirmMsg = repo.patchSaleGpsAndConfirmCustomer(currentSaleId, 33.5869, 71.4414, isApproximate = false)
       assertNotNull(confirmMsg)
       val custAfterGps = dao.getAllCustomers().first { it.id == "c_rep_gps" }
       assertTrue(custAfterGps.locationConfirmed)
@@ -273,6 +295,14 @@ class DesktopLocationAndRoutePinsTest {
 
   @Test
   fun desktopRoutePinsMapAndApproximateLabelRenderInComposeScene() {
+    val isHeadlessLinux = System.getProperty("os.name").orEmpty().lowercase().contains("linux") &&
+      java.awt.GraphicsEnvironment.isHeadless() &&
+      System.getenv("DISPLAY").isNullOrBlank() &&
+      System.getenv("SARIM_FORCE_SKIKO_SCENE_TEST") != "1"
+    org.junit.Assume.assumeFalse(
+      "Skipping ImageComposeScene render test on headless Linux without DISPLAY (Skiko sksl_shared SIGABRT)",
+      isHeadlessLinux,
+    )
     DesktopFonts.install()
     SarimPlatformUiHooks.locationIsApproximate = true
     val now = System.currentTimeMillis()

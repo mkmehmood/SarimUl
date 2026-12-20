@@ -4,11 +4,13 @@ package com.example.util
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.role.RoleManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.PowerManager
 import android.provider.CallLog
 import android.provider.Settings
 import android.telephony.TelephonyManager
@@ -16,6 +18,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.R
+import com.example.data.ai.BuyerInsightEngine
+import com.example.data.ai.BuyerInsightsRunner
+import com.example.data.ai.BuyerModelState
 import com.example.data.local.PreferencesManager
 import com.example.data.local.SarimDatabaseProvider
 import com.example.data.model.RolesHelper
@@ -26,14 +31,49 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Live status snapshot for every permission and OS toggle used by Call Summary. */
+data class CallSummaryStatus(
+  val hasPhoneAndCallLog: Boolean,
+  val hasOverlay: Boolean,
+  val hasScreeningRole: Boolean,
+  val screeningRoleAvailable: Boolean,
+  val hasNotifications: Boolean,
+  val hasUnrestrictedBattery: Boolean,
+) {
+  /** Minimum permissions needed for the popup to appear over calls. */
+  val coreReady: Boolean get() = hasPhoneAndCallLog && hasOverlay
+
+  /** True when every applicable permission, role, and battery toggle is configured. */
+  val allReady: Boolean
+    get() = coreReady &&
+      (!screeningRoleAvailable || hasScreeningRole) &&
+      hasNotifications &&
+      hasUnrestrictedBattery
+
+  val missingCoreCount: Int
+    get() = (if (!hasPhoneAndCallLog) 1 else 0) + (if (!hasOverlay) 1 else 0)
+
+  val missingOptionalCount: Int
+    get() = (if (screeningRoleAvailable && !hasScreeningRole) 1 else 0) +
+      (if (!hasNotifications) 1 else 0) +
+      (if (!hasUnrestrictedBattery) 1 else 0)
+
+  fun summaryText(): String = when {
+    allReady -> "Ready · All checks enabled"
+    coreReady && missingOptionalCount == 1 -> "Working · 1 recommended item left"
+    coreReady -> "Working · $missingOptionalCount recommended items left"
+    missingCoreCount == 1 -> "1 required permission needed"
+    else -> "$missingCoreCount required permissions needed"
+  }
+}
+
 /**
  * Caller summary: when a call comes in or goes out and the other number is saved on a customer, rep customer or
  * entity (any of their numbers), the full ledger summary card pops up at the top of the screen, above the dialer and
  * every other app ([CallOverlay]), and goes away when the call ends. Without "Display over other apps" it falls back to a
  * heads-up notification card. Everything is read from the local database; no network.
  *
- * Needs READ_PHONE_STATE (ring / call state), READ_CALL_LOG (Android 9+ hides the caller number without it, and it
- * tells us the dialled number) and PROCESS_OUTGOING_CALLS (the dialled number as the call starts).
+ * Includes live on-device buyer insights ([BuyerInsightEngine]) for matching customers.
  * Admin accounts only, like the other balance alerts, because the card shows money figures.
  */
 class IncomingCallReceiver : BroadcastReceiver() {
@@ -45,13 +85,33 @@ class IncomingCallReceiver : BroadcastReceiver() {
       Intent.ACTION_NEW_OUTGOING_CALL -> {
         callActive = true
         val number = intent.getStringExtra(Intent.EXTRA_PHONE_NUMBER)?.takeIf { it.isNotBlank() } ?: return
-        process(app, number)
+        process(app, number, CallDirection.OUTGOING)
       }
       TelephonyManager.ACTION_PHONE_STATE_CHANGED -> when (intent.getStringExtra(TelephonyManager.EXTRA_STATE)) {
         TelephonyManager.EXTRA_STATE_RINGING -> {
           callActive = true
-          val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)?.takeIf { it.isNotBlank() } ?: return
-          process(app, number)
+          val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)?.takeIf { it.isNotBlank() }
+          if (number != null) {
+            process(app, number, CallDirection.INCOMING)
+          } else if (ContextCompat.checkSelfPermission(app, android.Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED) {
+            // Android 9+ often fires an initial RINGING broadcast without EXTRA_INCOMING_NUMBER.
+            val pending = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+              try {
+                repeat(4) {
+                  if (!callActive || CallOverlay.isShowing()) return@launch
+                  val recent = lastCallLogNumber(app, CallLog.Calls.INCOMING_TYPE, 15_000L)
+                  if (recent != null) {
+                    handleCall(app, recent, CallDirection.INCOMING)
+                    return@launch
+                  }
+                  delay(500L)
+                }
+              } finally {
+                pending.finish()
+              }
+            }
+          }
         }
         // Call connected / dialling. For outgoing calls on devices that skip NEW_OUTGOING_CALL, read the dialled number
         // from the call log a moment later (the entry is written as the call starts).
@@ -65,9 +125,9 @@ class IncomingCallReceiver : BroadcastReceiver() {
               // Retry for a few seconds: the dialled number may not be readable the instant the line goes off hook.
               repeat(8) {
                 if (!callActive || CallOverlay.isShowing()) return@launch
-                val number = lastOutgoingNumber(app)
+                val number = lastCallLogNumber(app, CallLog.Calls.OUTGOING_TYPE, 20_000L)
                 if (number != null) {
-                  handleCall(app, number)
+                  handleCall(app, number, CallDirection.OUTGOING)
                   return@launch
                 }
                 delay(1_000)
@@ -82,18 +142,25 @@ class IncomingCallReceiver : BroadcastReceiver() {
           lastIdleAt = System.currentTimeMillis()
           CallOverlay.dismiss(app)
           NotificationManagerCompat.from(app).cancel(CHANNEL_ID, NOTIFICATION_ID)
-          synchronized(lock) { lastNumber = null }
+          val toRun = synchronized(lock) {
+            lastNumber = null
+            inFlight = null
+            val pendingWaiters = waiters.toList()
+            waiters.clear()
+            pendingWaiters
+          }
+          toRun.forEach { it() }
         }
       }
     }
   }
 
-  private fun process(app: Context, number: String, finishAsync: Boolean = true) {
+  private fun process(app: Context, number: String, direction: CallDirection, finishAsync: Boolean = true) {
     val pending = if (finishAsync) goAsync() else null
-    handleCall(app, number) { pending?.finish() }
+    handleCall(app, number, direction) { pending?.finish() }
   }
 
-  private fun lastOutgoingNumber(app: Context): String? {
+  private fun lastCallLogNumber(app: Context, targetType: Int, maxAgeMs: Long): String? {
     if (ContextCompat.checkSelfPermission(app, android.Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) return null
     return runCatching {
       app.contentResolver.query(
@@ -104,7 +171,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
         if (!c.moveToFirst()) return@use null
         val type = c.getInt(1)
         val ageMs = System.currentTimeMillis() - c.getLong(2)
-        if (type == CallLog.Calls.OUTGOING_TYPE && ageMs in 0..20_000) c.getString(0)?.takeIf { it.isNotBlank() } else null
+        if (type == targetType && ageMs in 0..maxAgeMs) c.getString(0)?.takeIf { it.isNotBlank() } else null
       }
     }.getOrNull()
   }
@@ -114,7 +181,12 @@ class IncomingCallReceiver : BroadcastReceiver() {
      * Shared entry point for every call source (phone-state broadcast, outgoing-call broadcast, call screening service):
      * de-duplicates, looks the number up and shows the overlay (or the notification fallback).
      */
-    fun handleCall(app: Context, number: String, onDone: () -> Unit = {}) {
+    fun handleCall(
+      app: Context,
+      number: String,
+      direction: CallDirection = CallDirection.UNKNOWN,
+      onDone: () -> Unit = {},
+    ) {
       val now = System.currentTimeMillis()
       val key = PhoneNumbers.canonical(number).ifEmpty { number }
       // 0 = first sight of this call, 1 = duplicate of a finished one, 2 = duplicate of one still being handled.
@@ -143,7 +215,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
         // freeze or kill a background / stopped app before the card is added, which made the popup show only sometimes.
         var handedOff = false
         try {
-          val matches = lookup(app, number)
+          val matches = lookup(app, number, direction)
           if (matches.isEmpty()) { forgetKey(); return@launch }
           // The call already ended while we were looking it up: don't leave a card behind.
           if (lastIdleAt >= now) { forgetKey(); return@launch }
@@ -151,7 +223,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
             handedOff = true
             val done: (Boolean) -> Unit = { ok -> if (!ok) forgetKey(); finish() }
             // Locked: overlays can't draw above the lock screen, so use the lock-screen host; unlocked: the overlay.
-            if (CallOverlay.isLocked(app)) CallOverlay.showLocked(app, matches, done) else CallOverlay.show(app, matches, done)
+            if (CallOverlay.isLocked(app)) CallOverlay.showLocked(app, matches, done) else CallOverlay.show(app, matches, onShown = done)
           } else if (SarimPush.canPostNotifications(app)) {
             show(app, matches) // fallback until overlay is allowed
           }
@@ -163,21 +235,95 @@ class IncomingCallReceiver : BroadcastReceiver() {
       }
     }
 
-    /** Matches [number] against every saved customer, rep customer and entity. Empty for non-admin accounts. */
-    suspend fun lookup(app: Context, number: String): List<CallerSummary> {
+    /** Matches [number] against every saved customer, rep customer and entity, including live on-device buyer insights. Empty when signed out or non-admin. */
+    suspend fun lookup(
+      app: Context,
+      number: String,
+      direction: CallDirection = CallDirection.UNKNOWN,
+      nowMillis: Long = System.currentTimeMillis(),
+    ): List<CallerSummary> {
       if (number.isBlank()) return emptyList()
-      val session = PreferencesManager(app).readCachedAccountSession()
-      val roles = session?.let { RolesHelper.toUserRoleSet(it.roles, it.legacy) } ?: setOf(UserRole.ADMIN)
+      val session = PreferencesManager(app).readCachedAccountSession() ?: return emptyList()
+      val roles = RolesHelper.toUserRoleSet(session.roles, session.legacy)
       if (UserRole.ADMIN !in roles) return emptyList()
       val dao = SarimDatabaseProvider.getInstance(app).dao()
+      val customers = dao.getAllCustomers()
+      val entities = dao.getAllPaymentEntities()
+      val sales = dao.getAllSales()
+      val matchedCustomers = customers.filter { !it.isDeleted && PhoneNumbers.matches(it.phone, number) }
+      val (insights, forecasts) = if (matchedCustomers.isNotEmpty()) {
+        runCatching {
+          val modelState = BuyerModelState.decode(dao.getKvByUserKey(BuyerInsightsRunner.KEY)?.value)
+          val ids = matchedCustomers.mapTo(HashSet()) { it.id }
+          val names = matchedCustomers.mapTo(HashSet()) { it.name.lowercase() }
+          val scopedSales = sales.filter {
+            !it.isDeleted && (it.customerId in ids || it.customerName.lowercase() in names)
+          }
+          val analysis = BuyerInsightEngine.analyze(
+            customers = matchedCustomers,
+            sales = scopedSales,
+            nowMillis = nowMillis,
+            state = modelState,
+          )
+          analysis.insights to analysis.forecasts
+        }.getOrDefault(emptyList<com.example.data.ai.BuyerInsight>() to emptyList())
+      } else {
+        emptyList<com.example.data.ai.BuyerInsight>() to emptyList()
+      }
       return CallerLookup.findAll(
         incoming = number,
-        customers = dao.getAllCustomers(),
-        entities = dao.getAllPaymentEntities(),
-        sales = dao.getAllSales(),
+        customers = customers,
+        entities = entities,
+        sales = sales,
         settlements = dao.getAllSettlements(),
         payments = dao.getAllPaymentTransactions(),
+        buyerInsights = insights,
+        buyerForecasts = forecasts,
+        direction = direction,
       )
+    }
+
+    /** Picks one real saved contact with a phone number for the Call Popup Setup live preview (admin only). */
+    suspend fun loadPreviewSummaries(app: Context): List<CallerSummary> {
+      val session = PreferencesManager(app).readCachedAccountSession() ?: return emptyList()
+      val roles = RolesHelper.toUserRoleSet(session.roles, session.legacy)
+      if (UserRole.ADMIN !in roles) return emptyList()
+      val dao = SarimDatabaseProvider.getInstance(app).dao()
+      val customers = dao.getAllCustomers().filter { !it.isDeleted && PhoneNumbers.canonical(it.phone).length >= 7 }
+      val entities = dao.getAllPaymentEntities().filter { !it.isDeleted && PhoneNumbers.canonical(it.phone).length >= 7 }
+      val sales = dao.getAllSales()
+      if (customers.isNotEmpty()) {
+        val modelState = runCatching { BuyerModelState.decode(dao.getKvByUserKey(BuyerInsightsRunner.KEY)?.value) }.getOrNull() ?: BuyerModelState()
+        val analysis = runCatching {
+          BuyerInsightEngine.analyze(customers = customers, sales = sales, nowMillis = System.currentTimeMillis(), state = modelState)
+        }.getOrNull()
+        val preferred = analysis?.insights?.firstOrNull()?.let { ins -> customers.firstOrNull { it.id == ins.customerId } }
+          ?: customers.first()
+        val primary = PhoneNumbers.primary(preferred.phone).ifEmpty { preferred.phone }
+        val result = CallerLookup.findAll(
+          incoming = primary,
+          customers = customers,
+          entities = entities,
+          sales = sales,
+          settlements = dao.getAllSettlements(),
+          payments = dao.getAllPaymentTransactions(),
+          buyerInsights = analysis?.insights.orEmpty(),
+          buyerForecasts = analysis?.forecasts.orEmpty(),
+          direction = CallDirection.INCOMING,
+        )
+        if (result.isNotEmpty()) return result.take(1)
+      }
+      val entity = entities.firstOrNull() ?: return emptyList()
+      val primary = PhoneNumbers.primary(entity.phone).ifEmpty { entity.phone }
+      return CallerLookup.findAll(
+        incoming = primary,
+        customers = emptyList(),
+        entities = entities,
+        sales = emptyList(),
+        settlements = emptyList(),
+        payments = dao.getAllPaymentTransactions(),
+        direction = CallDirection.INCOMING,
+      ).take(1)
     }
 
     const val CHANNEL_ID = "caller_summary"
@@ -191,16 +337,50 @@ class IncomingCallReceiver : BroadcastReceiver() {
     @Volatile private var callActive = false
     @Volatile private var lastIdleAt = 0L
 
-    /** Runtime permissions the feature needs. */
-    val PERMISSIONS = arrayOf(
-      android.Manifest.permission.READ_PHONE_STATE,
-      android.Manifest.permission.READ_CALL_LOG,
-      android.Manifest.permission.PROCESS_OUTGOING_CALLS,
-    )
+    /** Runtime permissions required to detect calls and read numbers. PROCESS_OUTGOING_CALLS is only needed below API 29. */
+    val PERMISSIONS: Array<String> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      arrayOf(
+        android.Manifest.permission.READ_PHONE_STATE,
+        android.Manifest.permission.READ_CALL_LOG,
+      )
+    } else {
+      arrayOf(
+        android.Manifest.permission.READ_PHONE_STATE,
+        android.Manifest.permission.READ_CALL_LOG,
+        android.Manifest.permission.PROCESS_OUTGOING_CALLS,
+      )
+    }
 
     fun hasPermissions(context: Context): Boolean = PERMISSIONS.all {
       ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
     }
+
+    fun isScreeningRoleAvailable(context: Context): Boolean =
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+        runCatching {
+          context.getSystemService(RoleManager::class.java)?.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) == true
+        }.getOrDefault(false)
+
+    fun hasScreeningRole(context: Context): Boolean =
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+        runCatching {
+          val rm = context.getSystemService(RoleManager::class.java)
+          rm != null && rm.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) && rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
+        }.getOrDefault(false)
+
+    fun hasUnrestrictedBattery(context: Context): Boolean {
+      val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+      return runCatching { pm.isIgnoringBatteryOptimizations(context.packageName) }.getOrDefault(false)
+    }
+
+    fun checkStatus(context: Context): CallSummaryStatus = CallSummaryStatus(
+      hasPhoneAndCallLog = hasPermissions(context),
+      hasOverlay = Settings.canDrawOverlays(context),
+      hasScreeningRole = hasScreeningRole(context),
+      screeningRoleAvailable = isScreeningRoleAvailable(context),
+      hasNotifications = SarimPush.canPostNotifications(context),
+      hasUnrestrictedBattery = hasUnrestrictedBattery(context),
+    )
 
     private fun ensureChannel(context: Context) {
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -222,6 +402,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
       val more = matches.size - 1
       val title = if (more > 0) "${first.title} (+$more more)" else first.title
       val body = first.detail
+      val subText = first.direction.label
       val pi = PendingIntent.getActivity(
         app,
         NOTIFICATION_ID,
@@ -236,13 +417,13 @@ class IncomingCallReceiver : BroadcastReceiver() {
       }
       val publicVersion = NotificationCompat.Builder(app, CHANNEL_ID)
         .setSmallIcon(R.drawable.ic_launcher_monochrome)
-        .setContentTitle("Incoming call from a saved contact")
+        .setContentTitle("${first.direction.label} · saved contact")
         .build()
       val n = NotificationCompat.Builder(app, CHANNEL_ID)
         .setSmallIcon(R.drawable.ic_launcher_monochrome)
         .setContentTitle(title)
         .setContentText(body)
-        .setSubText("Incoming call")
+        .setSubText(subText)
         .setStyle(NotificationCompat.BigTextStyle().setBigContentTitle(title).bigText(big))
         .setCategory(NotificationCompat.CATEGORY_CALL)
         .setPriority(NotificationCompat.PRIORITY_HIGH)

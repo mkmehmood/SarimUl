@@ -95,8 +95,9 @@ fun SettingsScreen(
       SettingsRow("SOUND & HAPTICS", SolarIcons.Vibration, palette.cyan) { viewModel.openStandalone(StandaloneScreen.SoundHaptics) }
       val callSetup = com.example.ui.components.SarimPlatformUiHooks.callPopupSetup
       if (callSetup != null && state.isAdmin) {
+        val status = com.example.ui.components.SarimPlatformUiHooks.callPopupStatus?.invoke()
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-        SettingsRow("CALL POPUP SETUP", SolarIcons.ContactPhone, palette.green, testTag = "settings_call_popup_setup") { callSetup() }
+        SettingsRow("CALL POPUP SETUP", SolarIcons.ContactPhone, palette.green, subtitle = status, testTag = "settings_call_popup_setup") { callSetup() }
       }
     }
 
@@ -167,6 +168,7 @@ private fun SettingsRow(
   icon: ImageVector,
   iconColor: Color,
   textColor: Color? = null,
+  subtitle: String? = null,
   testTag: String? = null,
   onClick: () -> Unit,
 ) {
@@ -188,14 +190,23 @@ private fun SettingsRow(
       iconSize = 19.dp,
       cornerRadius = 11.dp,
     )
-    Text(
-      text = label,
-      color = textColor ?: palette.textPrimary,
-      fontSize = 13.5.sp,
-      fontWeight = FontWeight.SemiBold,
-      letterSpacing = 0.5.sp,
-      modifier = Modifier.weight(1f),
-    )
+    Column(modifier = Modifier.weight(1f)) {
+      Text(
+        text = label,
+        color = textColor ?: palette.textPrimary,
+        fontSize = 13.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.5.sp,
+      )
+      if (!subtitle.isNullOrBlank()) {
+        Text(
+          text = subtitle,
+          color = palette.textMuted,
+          fontSize = 11.5.sp,
+          maxLines = 1,
+        )
+      }
+    }
     Icon(SolarIcons.KeyboardArrowRight, contentDescription = null, tint = palette.textMuted)
   }
 }

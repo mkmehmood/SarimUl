@@ -1,6 +1,7 @@
 // ANDROID-ONLY: Android CallScreeningService has no iOS or Desktop OS equivalent.
 package com.example.util
 
+import android.os.Build
 import android.telecom.Call
 import android.telecom.CallScreeningService
 
@@ -12,8 +13,25 @@ import android.telecom.CallScreeningService
  */
 class CallerScreeningService : CallScreeningService() {
   override fun onScreenCall(callDetails: Call.Details) {
-    respondToCall(callDetails, CallResponse.Builder().build())
+    respondToCall(
+      callDetails,
+      CallResponse.Builder()
+        .setDisallowCall(false)
+        .setRejectCall(false)
+        .setSkipCallLog(false)
+        .setSkipNotification(false)
+        .build(),
+    )
     val number = callDetails.handle?.schemeSpecificPart?.takeIf { it.isNotBlank() } ?: return
-    IncomingCallReceiver.handleCall(applicationContext, number)
+    val direction = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      when (callDetails.callDirection) {
+        Call.Details.DIRECTION_INCOMING -> CallDirection.INCOMING
+        Call.Details.DIRECTION_OUTGOING -> CallDirection.OUTGOING
+        else -> CallDirection.UNKNOWN
+      }
+    } else {
+      CallDirection.UNKNOWN
+    }
+    IncomingCallReceiver.handleCall(applicationContext, number, direction)
   }
 }

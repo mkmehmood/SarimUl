@@ -3,6 +3,9 @@ package com.example.platform
 /**
  * Implemented in Swift (CryptoKit + CommonCrypto + Security.SecRandomCopyBytes) and registered
  * at app startup in `iOSApp.swift` so iOS uses native Apple crypto without extra cinterop setup.
+ *
+ * Encrypt/decrypt return `null` on failure (wrong password, corrupted tag, invalid nonce/key)
+ * so Kotlin throws a catchable exception instead of terminating the app via Swift `fatalError`.
  */
 interface IosCryptoBridge {
   fun randomBytes(size: Int): ByteArray
@@ -10,8 +13,8 @@ interface IosCryptoBridge {
   fun sha256(data: ByteArray): ByteArray
   fun hmacSha512(key: ByteArray, data: ByteArray): ByteArray
   fun pbkdf2HmacSha512(passwordUtf8: ByteArray, salt: ByteArray, iterations: Int, keyBytes: Int): ByteArray
-  fun aes256GcmEncrypt(key: ByteArray, iv: ByteArray, plaintext: ByteArray, tagBits: Int): ByteArray
-  fun aes256GcmDecrypt(key: ByteArray, iv: ByteArray, ciphertextWithTag: ByteArray, tagBits: Int): ByteArray
+  fun aes256GcmEncrypt(key: ByteArray, iv: ByteArray, plaintext: ByteArray, tagBits: Int): ByteArray?
+  fun aes256GcmDecrypt(key: ByteArray, iv: ByteArray, ciphertextWithTag: ByteArray, tagBits: Int): ByteArray?
 }
 
 object IosCryptoRegistry {
@@ -39,9 +42,11 @@ actual object PlatformCrypto {
 
   actual fun aes256GcmEncrypt(key: ByteArray, iv: ByteArray, plaintext: ByteArray, tagBits: Int): ByteArray =
     requireBridge().aes256GcmEncrypt(key, iv, plaintext, tagBits)
+      ?: throw IllegalStateException("AES-256-GCM encryption failed on iOS.")
 
   actual fun aes256GcmDecrypt(key: ByteArray, iv: ByteArray, ciphertextWithTag: ByteArray, tagBits: Int): ByteArray =
     requireBridge().aes256GcmDecrypt(key, iv, ciphertextWithTag, tagBits)
+      ?: throw IllegalStateException("AES-256-GCM decryption failed (wrong password or corrupted data).")
 
   actual fun constantTimeEquals(a: ByteArray, b: ByteArray): Boolean {
     if (a.size != b.size) return false

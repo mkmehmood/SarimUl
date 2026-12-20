@@ -70,15 +70,15 @@ final class AppleCryptoBridge: IosCryptoBridge {
     iv: KotlinByteArray,
     plaintext: KotlinByteArray,
     tagBits: Int32
-  ) -> KotlinByteArray {
-    precondition(tagBits == 128, "CryptoKit AES-GCM supports 128-bit tags only (got \(tagBits))")
+  ) -> KotlinByteArray? {
+    guard tagBits == 128 else { return nil }
     do {
       let symKey = SymmetricKey(data: toSwiftData(key))
       let nonce = try AES.GCM.Nonce(data: toSwiftData(iv))
       let sealed = try AES.GCM.seal(toSwiftData(plaintext), using: symKey, nonce: nonce)
       return toKotlinBytes(Array(sealed.ciphertext + sealed.tag))
     } catch {
-      fatalError("AES-GCM encrypt failed: \(error)")
+      return nil
     }
   }
 
@@ -87,13 +87,11 @@ final class AppleCryptoBridge: IosCryptoBridge {
     iv: KotlinByteArray,
     ciphertextWithTag: KotlinByteArray,
     tagBits: Int32
-  ) -> KotlinByteArray {
-    precondition(tagBits == 128, "CryptoKit AES-GCM supports 128-bit tags only (got \(tagBits))")
+  ) -> KotlinByteArray? {
+    guard tagBits == 128 else { return nil }
     let tagLen = Int(tagBits) / 8
     let combined = toSwiftData(ciphertextWithTag)
-    guard combined.count >= tagLen else {
-      fatalError("AES-GCM ciphertext too short for \(tagLen)-byte tag")
-    }
+    guard combined.count >= tagLen else { return nil }
     do {
       let ct = combined.prefix(combined.count - tagLen)
       let tag = combined.suffix(tagLen)
@@ -103,7 +101,7 @@ final class AppleCryptoBridge: IosCryptoBridge {
       let plain = try AES.GCM.open(box, using: symKey)
       return toKotlinBytes(Array(plain))
     } catch {
-      fatalError("AES-GCM decrypt failed: \(error)")
+      return nil
     }
   }
 }

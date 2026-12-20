@@ -46,15 +46,15 @@ class PreferencesManager(private val context: Context) : AppPrefs {
     }
     .map { prefs ->
       UserPrefs(
-        themeMode = enumValues<AppThemeMode>().firstOrNull { it.name == prefs[Keys.THEME] } ?: AppThemeMode.DARK,
-        hapticIntensity = enumValues<HapticIntensity>().firstOrNull { it.name == prefs[Keys.HAPTIC] } ?: HapticIntensity.MEDIUM,
-        soundIntensity = enumValues<SoundIntensity>().firstOrNull { it.name == prefs[Keys.SOUND] } ?: SoundIntensity.STANDARD,
+        themeMode = AppPrefsRules.parseThemeMode(prefs[Keys.THEME]),
+        hapticIntensity = AppPrefsRules.parseHaptic(prefs[Keys.HAPTIC]),
+        soundIntensity = AppPrefsRules.parseSound(prefs[Keys.SOUND]),
         fingerprintLockEnabled = prefs[Keys.FINGERPRINT] ?: false,
         savedEmail = prefs[Keys.SAVED_EMAIL] ?: "",
-        activeOverviewPanel = enumValues<OverviewPanel>().firstOrNull { it.name == prefs[Keys.OVERVIEW_PANEL] } ?: OverviewPanel.ANALYTICS,
+        activeOverviewPanel = AppPrefsRules.parseOverviewPanel(prefs[Keys.OVERVIEW_PANEL]),
         lastSyncMillis = prefs[Keys.LAST_SYNC] ?: 0L,
         offlineModeActive = prefs[Keys.OFFLINE_MODE] ?: false,
-        snippets = JsonCodecs.decodeStrings(prefs[Keys.SNIPPETS] ?: "[]"),
+        snippets = AppPrefsRules.decodeSnippets(prefs[Keys.SNIPPETS]),
         cachedSessionJson = prefs[Keys.ACCOUNT_SESSION_JSON] ?: "",
         sessionStartMillis = prefs[Keys.SESSION_START_MILLIS] ?: 0L,
         lastHandledYearCloseSignal = prefs[Keys.LAST_YEAR_CLOSE_SIGNAL] ?: 0L,
@@ -62,11 +62,7 @@ class PreferencesManager(private val context: Context) : AppPrefs {
     }
 
   override suspend fun cycleTheme(current: AppThemeMode) {
-    val next = when (current) {
-      AppThemeMode.DARK -> AppThemeMode.AUTO
-      AppThemeMode.AUTO -> AppThemeMode.LIGHT
-      AppThemeMode.LIGHT -> AppThemeMode.DARK
-    }
+    val next = AppPrefsRules.nextThemeMode(current)
     context.dataStore.edit { it[Keys.THEME] = next.name }
   }
 
@@ -99,8 +95,7 @@ class PreferencesManager(private val context: Context) : AppPrefs {
   }
 
   override suspend fun saveSnippets(list: List<String>) {
-    val bounded = list.take(30).map { it.take(500) }
-    context.dataStore.edit { it[Keys.SNIPPETS] = JsonCodecs.encodeStrings(bounded) }
+    context.dataStore.edit { it[Keys.SNIPPETS] = AppPrefsRules.encodeSnippets(list) }
   }
 
   override suspend fun saveAccountSession(info: AccountSessionInfo) {

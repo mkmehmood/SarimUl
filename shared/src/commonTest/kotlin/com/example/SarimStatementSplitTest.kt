@@ -63,7 +63,7 @@ class SarimStatementSplitTest {
     val spec = StatementData.salesStatement(StatementKind.CUSTOMER, cust, sales, 1_699_000_000_000L, 1_800_000_000_000L, false)
     spec.lines.forEach { l ->
       val text = l.type + " " + l.details
-      assertFalse(text, text.contains("PAID") || text.contains("PARTIAL") || text.contains("Settled by") || text.contains("Paid:"))
+      assertFalse(text.contains("PAID") || text.contains("PARTIAL") || text.contains("Settled by") || text.contains("Paid:"), text)
     }
     val live = SarimLinkEngine.partyBalance("Ali", sales)
     val closing = spec.lines.last().balance.replace(",", "").toDouble()

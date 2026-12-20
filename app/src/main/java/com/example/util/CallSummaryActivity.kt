@@ -12,7 +12,6 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.content.ContextCompat
-import com.example.data.model.AppThemeMode
 import com.example.ui.components.CoilPhotoRenderer
 import com.example.ui.theme.SarimTheme
 
@@ -23,10 +22,17 @@ import com.example.ui.theme.SarimTheme
  * normal [CallOverlay]; it also closes when the call ends or the card is dismissed.
  */
 class CallSummaryActivity : ComponentActivity() {
+  private var handedOff = false
   private val unlocked = object : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+      if (handedOff) return
       val summaries = CallOverlay.lockedSummaries
-      if (summaries.isNotEmpty()) CallOverlay.show(applicationContext, summaries) else finish()
+      if (summaries.isNotEmpty()) {
+        handedOff = true
+        CallOverlay.show(applicationContext, summaries)
+      } else {
+        finish()
+      }
     }
   }
 
@@ -48,16 +54,19 @@ class CallSummaryActivity : ComponentActivity() {
     window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
     window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
     val density = resources.displayMetrics.density
-    val statusId = resources.getIdentifier("status_bar_height", "dimen", "android")
-    val statusPx = if (statusId > 0) resources.getDimensionPixelSize(statusId) else (24 * density).toInt()
+    val topInsetPx = CallOverlay.topSafeOffsetPx(this)
     window.attributes = window.attributes.apply {
       gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-      y = statusPx + (4 * density).toInt()
+      y = topInsetPx
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+      }
     }
     ContextCompat.registerReceiver(this, unlocked, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED)
     val maxHeightDp = (resources.displayMetrics.run { heightPixels / density } * 0.62f).toInt()
+    val themeMode = CallOverlay.resolveThemeMode(applicationContext)
     setContent {
-      SarimTheme(themeMode = AppThemeMode.AUTO, photoRenderer = CoilPhotoRenderer) {
+      SarimTheme(themeMode = themeMode, photoRenderer = CoilPhotoRenderer) {
         CallSummaryCards(applicationContext, summaries, maxHeightDp)
       }
     }
@@ -65,7 +74,10 @@ class CallSummaryActivity : ComponentActivity() {
 
   override fun onDestroy() {
     runCatching { unregisterReceiver(unlocked) }
-    if (CallOverlay.lockedActivity === this) CallOverlay.lockedActivity = null
+    if (CallOverlay.lockedActivity === this) {
+      CallOverlay.lockedActivity = null
+      if (!handedOff) CallOverlay.lockedSummaries = emptyList()
+    }
     super.onDestroy()
   }
 }

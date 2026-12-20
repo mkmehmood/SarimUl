@@ -95,6 +95,7 @@ kotlin {
       }
     }
     val desktopTest by getting {
+      dependsOn(commonTest.get())
       dependencies {
         implementation(libs.junit)
       }
@@ -110,6 +111,11 @@ kotlin {
       }
       val iosArm64Main by getting { dependsOn(iosMain) }
       val iosSimulatorArm64Main by getting { dependsOn(iosMain) }
+      val iosTest by creating {
+        dependsOn(commonTest.get())
+      }
+      val iosArm64Test by getting { dependsOn(iosTest) }
+      val iosSimulatorArm64Test by getting { dependsOn(iosTest) }
     }
   }
 }

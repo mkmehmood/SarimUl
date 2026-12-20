@@ -89,6 +89,31 @@ class IosSarimPlatform(
   private var soundIntensity: SoundIntensity = SoundIntensity.STANDARD
   private var networkOnline: Boolean = IosNetworkBridge.isReachable
   private var networkCallback: (() -> Unit)? = null
+  private var isForeground: Boolean = true
+
+  private val actionBatcher = com.example.util.SarimOwnActionBatcher(
+    scheduleFlush = { delayMs, flushFn ->
+      var cancelled = false
+      val ns = delayMs.coerceAtLeast(0L) * 1_000_000L
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, ns), dispatch_get_main_queue()) {
+        if (!cancelled) flushFn()
+      }
+      AutoCloseable { cancelled = true }
+    },
+    onFlush = { batch ->
+      val body = if (batch.items.size == 1) {
+        batch.contentText
+      } else {
+        batch.items.take(5).joinToString("\n") { "${it.title} — ${it.body}" }
+      }
+      postLocalNotification(
+        id = if (batch.failedCount > 0) "sarim_action_fail" else "sarim_action_batch",
+        title = batch.title,
+        body = body,
+        timeSensitive = batch.failedCount > 0,
+      )
+    },
+  )
 
   init {
     IosNetworkBridge.attach { online -> updateNetworkReachable(online) }
@@ -112,8 +137,19 @@ class IosSarimPlatform(
   }
 
   override fun setBackgroundSyncEnabled(enabled: Boolean) {
-    // Periodic wake-ups are scheduled from Swift (BGAppRefreshTask, see iOSApp.swift).
+    setFlag(KEY_BG_SYNC_ENABLED, enabled)
   }
+
+  override fun onForegroundChanged(foreground: Boolean) {
+    isForeground = foreground
+  }
+
+  override fun setBuyerInsightsBackgroundEnabled(enabled: Boolean) {
+    setFlag(KEY_BUYER_INSIGHTS_BG_ENABLED, enabled)
+  }
+
+  fun isBuyerInsightsBackgroundEnabled(): Boolean =
+    getFlag(KEY_BUYER_INSIGHTS_BG_ENABLED, true)
 
   private var backgroundSyncHandler: (() -> Unit)? = null
 
@@ -150,18 +186,21 @@ class IosSarimPlatform(
 
   override fun notifyStatus(message: String) {
     if (message.isNotBlank()) {
-      postLocalNotification("sarim_status", "Sarim", message)
+      actionBatcher.notifyStatus(message)
     }
   }
 
   override fun notifyFailure(title: String, detail: String) {
-    postLocalNotification("sarim_failure", title.ifBlank { "Sync Error" }, detail)
+    actionBatcher.notifyFailure(title, detail)
+  }
+
+  override fun notifyLocalTransaction(event: com.example.util.SarimLocalTxEvent) {
+    actionBatcher.notifyEvent(event)
   }
 
   override fun deliverActionNotification(message: String): Boolean {
     if (message.isBlank()) return false
-    postLocalNotification("sarim_action", "Sarim", message)
-    return true
+    return actionBatcher.tryNotifyStatus(message)
   }
 
   override suspend fun currentLocationOrNull(): Pair<Double, Double>? =
@@ -222,6 +261,7 @@ class IosSarimPlatform(
   }
 
   override fun release() {
+    actionBatcher.release()
     networkCallback = null
   }
 
@@ -295,7 +335,11 @@ class IosSarimPlatform(
       progress = progress,
       showProgress = data.kind != StatementKind.ENTITY,
     )
-    val plan = InvoiceDrawLayoutBuilder.build(input, logoAspectRatioHeightOverWidth = null, measurer = IosPdfRenderer.uiKitMeasurer)
+    val plan = InvoiceDrawLayoutBuilder.build(
+      input = input,
+      logoAspectRatioHeightOverWidth = IosPdfRenderer.brandLogoAspectRatio(),
+      measurer = IosPdfRenderer.uiKitMeasurer,
+    )
     val pngPath = plan.pages.firstOrNull()?.let { firstPage ->
       IosPdfRenderer.renderPageToPngPath(firstPage, safeName, scale = InvoiceLayoutSpec.SCALE).getOrNull()
     }
@@ -364,13 +408,37 @@ class IosSarimPlatform(
 
   override fun showBuyerInsightNotifications(plan: BuyerNotificationPlan) {
     plan.individual.forEach { item ->
-      postLocalNotification("buyer_${item.key}", item.title, item.detail)
+      postLocalNotification("buyer_${item.key}", item.title, item.detail, timeSensitive = true)
+    }
+    if (plan.digest.isNotEmpty()) {
+      if (plan.digest.size == 1) {
+        val single = plan.digest.first()
+        postLocalNotification("buyer_digest_${single.key}", single.title, single.detail)
+      } else {
+        postLocalNotification(
+          id = "buyer_digest",
+          title = "${plan.digest.size} buyer insights to review",
+          body = plan.digest.take(5).joinToString("\n") { "${it.customerName}: ${it.kind.label}" },
+        )
+      }
     }
   }
 
   override fun showAppAlertNotifications(plan: AlertPlan<AppAlert>) {
     plan.individual.forEach { item ->
-      postLocalNotification("alert_${item.key}", item.title, item.detail)
+      postLocalNotification("alert_${item.key}", item.title, item.detail, timeSensitive = true)
+    }
+    if (plan.digest.isNotEmpty()) {
+      if (plan.digest.size == 1) {
+        val single = plan.digest.first()
+        postLocalNotification("alert_digest_${single.key}", single.title, single.detail)
+      } else {
+        postLocalNotification(
+          id = "alert_digest",
+          title = "${plan.digest.size} business and data alerts",
+          body = plan.digest.take(5).joinToString("\n") { it.title },
+        )
+      }
     }
   }
 
@@ -382,10 +450,18 @@ class IosSarimPlatform(
     return true
   }
 
-  private fun postLocalNotification(id: String, title: String, body: String) {
+  private fun postLocalNotification(
+    id: String,
+    title: String,
+    body: String,
+    timeSensitive: Boolean = false,
+  ) {
     val content = UNMutableNotificationContent().apply {
       setTitle(title)
       setBody(body)
+      if (timeSensitive) {
+        setInterruptionLevel(platform.UserNotifications.UNNotificationInterruptionLevelTimeSensitive)
+      }
     }
     val req = UNNotificationRequest.requestWithIdentifier(id, content = content, trigger = null)
     UNUserNotificationCenter.currentNotificationCenter().addNotificationRequest(req, withCompletionHandler = null)
@@ -397,5 +473,10 @@ class IosSarimPlatform(
       val vc = UIActivityViewController(activityItems = items, applicationActivities = null)
       root.presentViewController(vc, animated = true, completion = null)
     }
+  }
+
+  private companion object {
+    const val KEY_BG_SYNC_ENABLED = "bg_sync_enabled"
+    const val KEY_BUYER_INSIGHTS_BG_ENABLED = "buyer_insights_bg_enabled"
   }
 }

@@ -210,7 +210,9 @@ class MainActivity : ComponentActivity() {
         viewModel.onFirebaseAuthChanged(firebaseUser?.let { com.example.data.remote.FirebaseSyncUser(it) })
       }
 
+      var callStatusTick by remember { mutableIntStateOf(0) }
       val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        callStatusTick += 1
         if (granted) viewModel.registerPush()
       }
       LaunchedEffect(state.isAuthenticated, state.isAdmin, state.isOfflineSession) {
@@ -222,114 +224,243 @@ class MainActivity : ComponentActivity() {
           }
         }
       }
-      // Caller summary popup: ask once (after sign-in, admins only) for the permissions that let us see who is calling
-      // and for "Display over other apps" so the card can pop up over the call screen.
-      // Last step: let the app run in the background so the popup also works when the app is closed.
-      val batteryGuide = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-      fun askBatteryExemption() { batteryGuide.value = true }
-      if (batteryGuide.value) {
-        androidx.compose.material3.AlertDialog(
-          onDismissRequest = { batteryGuide.value = false },
-          title = { androidx.compose.material3.Text("Keep the call popup working") },
-          text = {
-            androidx.compose.material3.Text(
-              "So the caller summary appears even when Sarim is closed, set this app to \"No restrictions\" " +
-                "(Battery) and turn on \"Auto-start\" if your phone has it (Xiaomi, Oppo, Vivo, Huawei, Samsung).\n\n" +
-                "Tap \"Allow\" for the quick battery prompt, or \"App settings\" to open this app's settings and choose " +
-                "Battery > No restrictions / Unrestricted.",
+      // Keep call-overlay theme in sync with the user's selected theme.
+      LaunchedEffect(state.prefs.themeMode) {
+        com.example.util.CallOverlay.cacheThemeMode(context, state.prefs.themeMode)
+      }
+
+      // Live Call Summary setup state: refreshed whenever the app resumes from Android Settings.
+      var showCallSetup by remember { mutableStateOf(false) }
+      var callStatus by remember { mutableStateOf(com.example.util.IncomingCallReceiver.checkStatus(context)) }
+      var callPreviewMessage by remember { mutableStateOf<String?>(null) }
+      var callPreviewBusy by remember { mutableStateOf(false) }
+      var guidingSequence by remember { mutableStateOf(false) }
+      val setupPrefs = remember(context) { context.getSharedPreferences("sarim_share", android.content.Context.MODE_PRIVATE) }
+
+      fun refreshCallStatus(): com.example.util.CallSummaryStatus {
+        val next = com.example.util.IncomingCallReceiver.checkStatus(context)
+        callStatus = next
+        return next
+      }
+
+      LaunchedEffect(callStatusTick) {
+        if (callStatusTick > 0) refreshCallStatus()
+      }
+
+      fun launchAppSettings() {
+        com.example.util.AppLockGuard.suppressFor()
+        runCatching {
+          context.startActivity(
+            Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}")),
+          )
+        }
+      }
+
+      fun launchBatterySettings() {
+        val pm = context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+        if (pm != null && !pm.isIgnoringBatteryOptimizations(context.packageName)) {
+          com.example.util.AppLockGuard.suppressFor()
+          runCatching {
+            context.startActivity(
+              Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:${context.packageName}")),
             )
-          },
-          confirmButton = {
-            androidx.compose.material3.TextButton(onClick = {
-              batteryGuide.value = false
-              val pm = context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
-              if (pm != null && !pm.isIgnoringBatteryOptimizations(context.packageName)) {
-                runCatching {
-                  com.example.util.AppLockGuard.suppressFor()
-                  context.startActivity(
-                    Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:${context.packageName}")),
-                  )
-                }
-              }
-            }) { androidx.compose.material3.Text("Allow") }
-          },
-          dismissButton = {
-            androidx.compose.material3.TextButton(onClick = {
-              batteryGuide.value = false
-              runCatching {
-                com.example.util.AppLockGuard.suppressFor()
-                context.startActivity(
-                  Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}")),
-                )
-              }
-            }) { androidx.compose.material3.Text("App settings") }
-          },
-        )
+          }.onFailure { launchAppSettings() }
+        } else {
+          launchAppSettings()
+        }
       }
-      // Call-screening role ("Caller ID & spam app"): Android then tells the app about every call as it rings, even when closed.
+
       val screeningRole = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        askBatteryExemption()
+        val next = refreshCallStatus()
+        if (guidingSequence) {
+          when {
+            !next.hasNotifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
+              guidingSequence = false
+              notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            !next.hasUnrestrictedBattery -> {
+              guidingSequence = false
+              launchBatterySettings()
+            }
+            else -> guidingSequence = false
+          }
+        }
       }
-      fun askScreeningRole() {
-        // Holding this role lets Android tell Sarim about every call (even when the app is closed) so the caller summary
-        // popup is reliable. It makes Sarim the phone's \"Caller ID & spam app\"; it does no spam detection itself.
+      fun askScreeningRole(chain: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
           val rm = context.getSystemService(android.app.role.RoleManager::class.java)
           if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_SCREENING) &&
             !rm.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_SCREENING)
           ) {
+            guidingSequence = chain
             runCatching {
               com.example.util.AppLockGuard.suppressFor()
               screeningRole.launch(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_CALL_SCREENING))
-            }.onFailure { askBatteryExemption() }
+            }.onFailure {
+              guidingSequence = false
+              if (chain && !refreshCallStatus().hasUnrestrictedBattery) launchBatterySettings()
+            }
             return
           }
         }
-        askBatteryExemption()
+        if (chain) {
+          val next = refreshCallStatus()
+          guidingSequence = false
+          if (!next.hasNotifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+          } else if (!next.hasUnrestrictedBattery) {
+            launchBatterySettings()
+          }
+        }
       }
+
       val overlaySettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        askScreeningRole()
+        val next = refreshCallStatus()
+        if (guidingSequence) {
+          if (next.screeningRoleAvailable && !next.hasScreeningRole) {
+            askScreeningRole(chain = true)
+          } else if (!next.hasNotifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            guidingSequence = false
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+          } else if (!next.hasUnrestrictedBattery) {
+            guidingSequence = false
+            launchBatterySettings()
+          } else {
+            guidingSequence = false
+          }
+        }
       }
-      fun askOverlayPermission() {
+      fun askOverlayPermission(chain: Boolean) {
         if (!android.provider.Settings.canDrawOverlays(context)) {
+          guidingSequence = chain
           runCatching {
             com.example.util.AppLockGuard.suppressFor()
             overlaySettings.launch(
               Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${context.packageName}")),
             )
-          }.onFailure { askScreeningRole() }
-        } else {
-          askScreeningRole()
+          }.onFailure {
+            guidingSequence = false
+            if (chain) askScreeningRole(chain = true)
+          }
+        } else if (chain) {
+          askScreeningRole(chain = true)
         }
       }
+
       val callPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        askOverlayPermission()
+        val next = refreshCallStatus()
+        if (guidingSequence) {
+          if (!next.hasOverlay) askOverlayPermission(chain = true)
+          else askScreeningRole(chain = true)
+        }
       }
-      fun startCallSetup() {
-        if (com.example.util.IncomingCallReceiver.hasPermissions(context)) askOverlayPermission()
-        else callPermissions.launch(com.example.util.IncomingCallReceiver.PERMISSIONS)
+      fun askPhonePermissions(chain: Boolean) {
+        guidingSequence = chain
+        callPermissions.launch(com.example.util.IncomingCallReceiver.PERMISSIONS)
       }
-      // Manual entry point (Settings > Call popup setup) so the setup can always be re-run.
-      androidx.compose.runtime.DisposableEffect(Unit) {
-        com.example.ui.components.SarimPlatformUiHooks.callPopupSetup = { startCallSetup() }
-        onDispose { com.example.ui.components.SarimPlatformUiHooks.callPopupSetup = null }
-      }
-      LaunchedEffect(state.isAuthenticated, state.isAdmin, state.showSplash) {
-        if (state.isAuthenticated && state.isAdmin && !state.showSplash) {
-          // Ask again on each app start until everything is granted (max 4 times), instead of once ever,
-          // so an update or reinstall that reset the permissions does not leave the popup silently dead.
-          val prefs = context.getSharedPreferences("sarim_share", android.content.Context.MODE_PRIVATE)
-          val asked = prefs.getInt("callSummarySetupAsks", 0)
-          val missing = !com.example.util.IncomingCallReceiver.hasPermissions(context) ||
-            !android.provider.Settings.canDrawOverlays(context)
-          if (missing && asked < 4) {
-            prefs.edit().putInt("callSummarySetupAsks", asked + 1).apply()
-            startCallSetup()
-          } else if (!prefs.getBoolean("callSummaryPermissionAsked7", false)) {
-            prefs.edit().putBoolean("callSummaryPermissionAsked7", true).apply()
-            startCallSetup()
+      fun runNextSetupStep() {
+        val st = refreshCallStatus()
+        when {
+          !st.hasPhoneAndCallLog -> askPhonePermissions(chain = true)
+          !st.hasOverlay -> askOverlayPermission(chain = true)
+          st.screeningRoleAvailable && !st.hasScreeningRole -> askScreeningRole(chain = true)
+          !st.hasNotifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
+            guidingSequence = false
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+          }
+          !st.hasUnrestrictedBattery -> {
+            guidingSequence = false
+            launchBatterySettings()
           }
         }
+      }
+
+      val setupLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+      DisposableEffect(setupLifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
+          if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) refreshCallStatus()
+        }
+        setupLifecycle.lifecycle.addObserver(obs)
+        onDispose { setupLifecycle.lifecycle.removeObserver(obs) }
+      }
+
+      // Manual entry point & live subtitle hook for Settings > CALL POPUP SETUP.
+      DisposableEffect(Unit) {
+        com.example.ui.components.SarimPlatformUiHooks.callPopupSetup = {
+          refreshCallStatus()
+          callPreviewMessage = null
+          showCallSetup = true
+        }
+        com.example.ui.components.SarimPlatformUiHooks.callPopupStatus = {
+          callStatus.summaryText()
+        }
+        onDispose {
+          com.example.ui.components.SarimPlatformUiHooks.callPopupSetup = null
+          com.example.ui.components.SarimPlatformUiHooks.callPopupStatus = null
+        }
+      }
+
+      LaunchedEffect(state.isAuthenticated, state.isAdmin, state.showSplash) {
+        if (state.isAuthenticated && state.isAdmin && !state.showSplash) {
+          val st = refreshCallStatus()
+          val dismissed = setupPrefs.getBoolean("callSummaryDismissed", false)
+          if (!st.coreReady && !dismissed) {
+            showCallSetup = true
+          }
+        }
+      }
+
+      if (showCallSetup && state.isAuthenticated && state.isAdmin) {
+        com.example.ui.components.CallSummarySetupDialog(
+          status = callStatus,
+          previewMessage = callPreviewMessage,
+          isPreviewBusy = callPreviewBusy,
+          onFixPhonePermissions = { askPhonePermissions(chain = false) },
+          onFixOverlay = { askOverlayPermission(chain = false) },
+          onFixScreeningRole = { askScreeningRole(chain = false) },
+          onFixNotifications = {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+              notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+              launchAppSettings()
+            }
+          },
+          onFixBattery = { launchBatterySettings() },
+          onOpenAppSettings = { launchAppSettings() },
+          onSetUpAll = { runNextSetupStep() },
+          onPreview = {
+            callPreviewBusy = true
+            callPreviewMessage = null
+            scope.launch {
+              val preview = withContext(Dispatchers.IO) {
+                com.example.util.IncomingCallReceiver.loadPreviewSummaries(context)
+              }
+              callPreviewBusy = false
+              if (preview.isEmpty()) {
+                callPreviewMessage = "Add a phone number to a customer or entity first, then tap Test popup."
+              } else if (android.provider.Settings.canDrawOverlays(context)) {
+                com.example.util.CallOverlay.show(context, preview, isPreview = true) { ok ->
+                  callPreviewMessage = if (ok) {
+                    "Showing preview card for ${preview.first().name}. Drag vertically to move it, or tap Dismiss in the menu."
+                  } else {
+                    "Overlay was blocked by this device. Check Display over other apps and try again."
+                  }
+                }
+              } else if (SarimPush.canPostNotifications(context)) {
+                com.example.util.IncomingCallReceiver.showNotification(context, preview)
+                callPreviewMessage = "Sent a fallback notification preview for ${preview.first().name}. Allow Display over other apps for the floating card."
+              } else {
+                callPreviewMessage = "Allow Display over other apps (or Notifications) first to preview the popup."
+              }
+            }
+          },
+          onDismiss = { dontAskAgain ->
+            if (dontAskAgain && !callStatus.allReady) {
+              setupPrefs.edit().putBoolean("callSummaryDismissed", true).apply()
+            }
+            showCallSetup = false
+          },
+        )
       }
       LaunchedEffect(pendingPushTarget, state.isAuthenticated, state.isAdmin, state.isLockedByFingerprint, state.showSplash) {
         val target = pendingPushTarget
