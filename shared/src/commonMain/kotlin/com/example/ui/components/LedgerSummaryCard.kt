@@ -260,13 +260,16 @@ private fun LedgerFigureLine(line: LedgerLine, leaderColor: Color) {
     Spacer(
       Modifier
         .weight(1f)
+        .align(Alignment.CenterVertically)
         .padding(horizontal = 8.dp)
         .height(10.dp)
         .drawBehind {
+          // Leader dots run through the middle of the label and the figure, not under them.
+          val midY = size.height / 2f
           drawLine(
             leaderColor.copy(alpha = 0.6f),
-            Offset(0f, size.height - 2f),
-            Offset(size.width, size.height - 2f),
+            Offset(0f, midY),
+            Offset(size.width, midY),
             strokeWidth = 2.dp.toPx(),
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 4.dp.toPx())),
           )
