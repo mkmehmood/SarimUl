@@ -317,6 +317,9 @@ object CallOverlay {
   }
 }
 
+/** Reference card height taken from the device screenshot (643 px at 2.625 density). */
+internal const val CALL_CARD_MIN_HEIGHT_DP = 245
+
 /** The summary cards (with the three-dot Open account / Dismiss menu), shared by the overlay window and the lock-screen activity. */
 @androidx.compose.runtime.Composable
 internal fun CallSummaryCards(
@@ -346,6 +349,10 @@ internal fun CallSummaryCards(
       summaries.forEach { summary ->
         CallerSummaryCardView(
           summary,
+          // Same size on the overlay and the lock-screen host: full width minus the 10 dp side margins (set on the
+          // parent Column) and at least the reference height measured from the device screenshot (~245 dp at 420 dpi).
+          // Longer cards (address, badge, photo) still grow instead of clipping.
+          modifier = Modifier.heightIn(min = CALL_CARD_MIN_HEIGHT_DP.dp),
           menuItems = { close ->
             val palette = LocalSarimPalette.current
             SarimMenuGroup {
