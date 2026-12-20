@@ -211,6 +211,22 @@ fun CustomerDetailsScreen(
       extraContent = if (isRep) repAwaitingRow else null,
     )
 
+    // Reference only: kg sold, amount sold and amount received for each year, month and day.
+    val breakdownEntries = remember(custSales) {
+      custSales.map { t ->
+        val (sold, received, _) = periodTotalsOf(listOf(t))
+        val isSale = t.mode == "SALE" && !t.isMerged && !t.isMoneyOut && !t.isRepReturn && !t.isCollection
+        com.example.ui.components.PeriodEntry(t.dateEpoch, if (isSale) t.quantityKg else 0.0, sold, received)
+      }
+    }
+    com.example.ui.components.PeriodBreakdownCard(
+      entries = breakdownEntries,
+      firstLabel = "Sold",
+      secondLabel = "Received",
+      hide = state.hideMoneyFigures,
+      testTag = "cust_period_breakdown",
+    )
+
     // Search & Money Out button (Sales only)
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
       Box(modifier = Modifier.weight(1f)) {
