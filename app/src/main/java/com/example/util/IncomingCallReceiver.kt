@@ -21,6 +21,7 @@ import com.example.R
 import com.example.data.ai.BuyerInsightEngine
 import com.example.data.ai.BuyerInsightsRunner
 import com.example.data.ai.BuyerModelState
+import com.example.data.local.CustomerEntity
 import com.example.data.local.PreferencesManager
 import com.example.data.local.SarimDatabaseProvider
 import com.example.data.model.RolesHelper
@@ -262,7 +263,33 @@ class IncomingCallReceiver : BroadcastReceiver() {
       }
     }
 
-    /** Matches [number] against every saved customer, rep customer and entity, including live on-device buyer insights. Empty when signed out or non-admin. */
+    /** Admin sees every card; Rep and Sales accounts see only their own customers (see [scopeCustomers]). */
+    internal fun canSeeCallerCard(roles: Set<UserRole>): Boolean =
+      UserRole.ADMIN in roles || UserRole.REP in roles || UserRole.SALES in roles
+
+    /**
+     * Which customers this account may get a call card for.
+     * - Admin: all of them.
+     * - Rep: only rep customers assigned to this rep (the customer's rep name equals the account name).
+     * - Sales: direct customers (not rep customers).
+     * - Anyone else: none.
+     */
+    internal fun scopeCustomers(
+      roles: Set<UserRole>,
+      accountName: String,
+      customers: List<CustomerEntity>,
+    ): List<CustomerEntity> {
+      if (UserRole.ADMIN in roles) return customers
+      val me = RolesHelper.repKey(accountName)
+      val asRep = UserRole.REP in roles && me.isNotEmpty()
+      val asSales = UserRole.SALES in roles
+      return customers.filter { c ->
+        (asRep && c.isRepCustomer && RolesHelper.repKey(c.repName) == me) ||
+          (asSales && !c.isRepCustomer)
+      }
+    }
+
+    /** Matches [number] against every saved customer, rep customer and entity, including live on-device buyer insights. Empty when the account's role may not see call cards. */
     suspend fun lookup(
       app: Context,
       number: String,
@@ -271,12 +298,14 @@ class IncomingCallReceiver : BroadcastReceiver() {
     ): List<CallerSummary> {
       if (number.isBlank()) return emptyList()
       val session = PreferencesManager(app).readCachedAccountSession()
-      if (session == null) { callLog("lookup: no cached account session (signed out?)"); return emptyList() }
-      val roles = RolesHelper.toUserRoleSet(session.roles, session.legacy)
-      if (UserRole.ADMIN !in roles) { callLog("lookup: account is not Admin"); return emptyList() }
+      // No cached session counts as Admin, as it did before the 20 Dec refactor.
+      if (session == null) callLog("lookup: no cached account session, treating as Admin")
+      val roles = session?.let { RolesHelper.toUserRoleSet(it.roles, it.legacy) } ?: setOf(UserRole.ADMIN)
+      if (!canSeeCallerCard(roles)) { callLog("lookup: roles ${roles.map { it.name }} may not see caller cards"); return emptyList() }
       val dao = SarimDatabaseProvider.getInstance(app).dao()
-      val customers = dao.getAllCustomers()
-      val entities = dao.getAllPaymentEntities()
+      val customers = scopeCustomers(roles, session?.name.orEmpty(), dao.getAllCustomers())
+      // Payment entities are Admin-only.
+      val entities = if (UserRole.ADMIN in roles) dao.getAllPaymentEntities() else emptyList()
       val sales = dao.getAllSales()
       val matchedCustomers = customers.filter { !it.isDeleted && PhoneNumbers.matches(it.phone, number) }
       val (insights, forecasts) = if (matchedCustomers.isNotEmpty()) {
@@ -311,14 +340,17 @@ class IncomingCallReceiver : BroadcastReceiver() {
       )
     }
 
-    /** Picks one real saved contact with a phone number for the Call Popup Setup live preview (admin only). */
+    /** Picks one real saved contact with a phone number for the Call Popup Setup live preview (Admin, Rep or Sales; scoped like the real card). */
     suspend fun loadPreviewSummaries(app: Context): List<CallerSummary> {
-      val session = PreferencesManager(app).readCachedAccountSession() ?: return emptyList()
-      val roles = RolesHelper.toUserRoleSet(session.roles, session.legacy)
-      if (UserRole.ADMIN !in roles) return emptyList()
+      val session = PreferencesManager(app).readCachedAccountSession()
+      val roles = session?.let { RolesHelper.toUserRoleSet(it.roles, it.legacy) } ?: setOf(UserRole.ADMIN)
+      if (!canSeeCallerCard(roles)) return emptyList()
       val dao = SarimDatabaseProvider.getInstance(app).dao()
-      val customers = dao.getAllCustomers().filter { !it.isDeleted && PhoneNumbers.canonical(it.phone).length >= 7 }
-      val entities = dao.getAllPaymentEntities().filter { !it.isDeleted && PhoneNumbers.canonical(it.phone).length >= 7 }
+      val customers = scopeCustomers(roles, session?.name.orEmpty(), dao.getAllCustomers())
+        .filter { !it.isDeleted && PhoneNumbers.canonical(it.phone).length >= 7 }
+      val entities = if (UserRole.ADMIN in roles) {
+        dao.getAllPaymentEntities().filter { !it.isDeleted && PhoneNumbers.canonical(it.phone).length >= 7 }
+      } else emptyList()
       val sales = dao.getAllSales()
       if (customers.isNotEmpty()) {
         val modelState = runCatching { BuyerModelState.decode(dao.getKvByUserKey(BuyerInsightsRunner.KEY)?.value) }.getOrNull() ?: BuyerModelState()

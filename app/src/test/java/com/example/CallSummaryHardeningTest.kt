@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Context
 import android.os.Build
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.local.CustomerEntity
+import com.example.data.model.UserRole
 import com.example.util.CallDirection
 import com.example.util.CallSummaryStatus
 import com.example.util.IncomingCallReceiver
@@ -21,10 +23,44 @@ import org.robolectric.annotation.Config
 class CallSummaryHardeningTest {
 
   @Test
-  fun lookupFailsClosedWhenSignedOut() = runBlocking {
+  fun lookupWithNoSessionAndNoSavedContactsReturnsNothing() = runBlocking {
     val ctx = ApplicationProvider.getApplicationContext<Context>()
     val result = IncomingCallReceiver.lookup(ctx, "03001234567", CallDirection.INCOMING)
-    assertTrue("Signed-out lookup must return empty list instead of defaulting to admin", result.isEmpty())
+    assertTrue("No saved contacts means no card (no session is treated as Admin)", result.isEmpty())
+  }
+
+  private val direct = CustomerEntity(name = "Direct One", phone = "03001111111")
+  private val aliRep = CustomerEntity(name = "Ali Shop", phone = "03002222222", isRepCustomer = true, repName = "Ali")
+  private val bilalRep = CustomerEntity(name = "Bilal Shop", phone = "03003333333", isRepCustomer = true, repName = "Bilal")
+  private val all = listOf(direct, aliRep, bilalRep)
+
+  @Test
+  fun adminSeesEveryCustomer() {
+    assertEquals(all, IncomingCallReceiver.scopeCustomers(setOf(UserRole.ADMIN), "", all))
+  }
+
+  @Test
+  fun repSeesOnlyOwnRepCustomers() {
+    val r = IncomingCallReceiver.scopeCustomers(setOf(UserRole.REP), " ali ", all)
+    assertEquals(listOf(aliRep), r)
+  }
+
+  @Test
+  fun repWithoutAccountNameSeesNothing() {
+    assertTrue(IncomingCallReceiver.scopeCustomers(setOf(UserRole.REP), "", all).isEmpty())
+  }
+
+  @Test
+  fun salesSeesDirectCustomersOnly() {
+    assertEquals(listOf(direct), IncomingCallReceiver.scopeCustomers(setOf(UserRole.SALES), "Ali", all))
+  }
+
+  @Test
+  fun otherRolesGetNoCallCard() {
+    assertFalse(IncomingCallReceiver.canSeeCallerCard(setOf(UserRole.PRODUCTION)))
+    assertFalse(IncomingCallReceiver.canSeeCallerCard(setOf(UserRole.PAYMENTS)))
+    assertTrue(IncomingCallReceiver.canSeeCallerCard(setOf(UserRole.REP)))
+    assertTrue(IncomingCallReceiver.canSeeCallerCard(setOf(UserRole.SALES)))
   }
 
   @Test

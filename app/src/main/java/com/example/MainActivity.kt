@@ -400,8 +400,12 @@ class MainActivity : ComponentActivity() {
         }
       }
 
-      LaunchedEffect(state.isAuthenticated, state.isAdmin, state.showSplash) {
-        if (state.isAuthenticated && state.isAdmin && !state.showSplash) {
+      // Admin, Rep and Sales accounts get the call popup (Rep/Sales only for their own customers).
+      val canUseCallPopup = state.isAdmin ||
+        com.example.data.model.UserRole.REP in state.activeRoles ||
+        com.example.data.model.UserRole.SALES in state.activeRoles
+      LaunchedEffect(state.isAuthenticated, canUseCallPopup, state.showSplash) {
+        if (state.isAuthenticated && canUseCallPopup && !state.showSplash) {
           val st = refreshCallStatus()
           val dismissed = setupPrefs.getBoolean("callSummaryDismissed", false)
           if (!st.coreReady && !dismissed) {
@@ -410,7 +414,7 @@ class MainActivity : ComponentActivity() {
         }
       }
 
-      if (showCallSetup && state.isAuthenticated && state.isAdmin) {
+      if (showCallSetup && state.isAuthenticated && canUseCallPopup) {
         com.example.ui.components.CallSummarySetupDialog(
           status = callStatus,
           previewMessage = callPreviewMessage,
