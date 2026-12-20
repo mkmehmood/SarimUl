@@ -1,5 +1,6 @@
 package com.example.ui.tabs
 
+import com.example.ui.components.sarimFadeIn
 import com.example.platform.epochMillis
 
 import androidx.compose.animation.AnimatedVisibility
@@ -1141,6 +1142,7 @@ private fun LineItemsPopupDialog(
   ) {
     Surface(
       modifier = Modifier
+        .sarimFadeIn()
         .fillMaxWidth(0.92f)
         .widthIn(max = 460.dp),
       shape = RoundedCornerShape(32.dp),

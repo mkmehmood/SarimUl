@@ -59,4 +59,84 @@ object PhoneNumbers {
 
   /** Every number must be individually valid ([SarimFormat.isValidPhone]); an empty list is valid. */
   fun allValid(raw: String?): Boolean = split(raw).all { SarimFormat.isValidPhone(it) }
+
+  // A run of digits that may be spaced or dashed ("+92 300 1234567", "(042) 111-222-333"). Line breaks and commas
+  // end a run, so numbers on separate lines or in a comma list never run into each other.
+  private val phoneRun = Regex("\\+?\\d(?:[ \\t\u00A0\\-().]*\\d)+")
+
+  /** Fewer digits than this is treated as a date, amount or house number rather than a phone number. */
+  private const val MIN_EXTRACT_DIGITS = 10
+  private const val MAX_DIGITS = 15
+
+  /**
+   * Finds the phone numbers in free [text] (a pasted message, a contact card, an address block...), in the order
+   * they appear and without duplicates. Pakistani mobiles come back as "0300-1234567" whatever way they were written
+   * ("+92 300 1234567", "0092-300-1234567", "03001234567"); other numbers keep their digits (and a leading "+").
+   */
+  fun extract(text: String?): List<String> {
+    if (text.isNullOrBlank()) return emptyList()
+    val seen = HashSet<String>()
+    val out = ArrayList<String>()
+    for (run in phoneRun.findAll(text)) {
+      val raw = run.value
+      val international = raw.startsWith("+")
+      val groups = raw.split(' ', '\t', '\u00A0').map { g -> g.filter { it.isDigit() } }.filter { it.isNotEmpty() }
+      val digitsOfRun = groups.joinToString("")
+      // A "+" number that is not Pakistani (+1 415 555 2671) is one number, whatever its spacing.
+      val numbers = if (international && !digitsOfRun.startsWith("92")) listOf(digitsOfRun) else assemble(groups)
+      for (digits in numbers) {
+        if (digits.length < MIN_EXTRACT_DIGITS || digits.length > MAX_DIGITS) continue
+        val formatted = formatExtracted(digits, international)
+        if (seen.add(canonical(formatted).ifEmpty { formatted })) out += formatted
+      }
+    }
+    return out
+  }
+
+  /** How many digits a number that starts like [d] normally has, or null when that cannot be told from the start. */
+  private fun expectedLength(d: String): Int? = when {
+    d.startsWith("0092") -> 14
+    d.startsWith("92") -> 12
+    d.startsWith("03") -> 11
+    d.startsWith("0") -> 11
+    d.startsWith("3") -> 10
+    else -> null
+  }
+
+  /** Joins the space-separated digit groups of one run back into whole numbers ("0300 1234567 0321 7654321" is two). */
+  private fun assemble(groups: List<String>): List<String> {
+    val numbers = ArrayList<String>()
+    var cur = ""
+    for (g in groups) {
+      if (cur.isEmpty()) {
+        cur = g
+        continue
+      }
+      val want = expectedLength(cur)
+      // Landlines with an area code ("042 35761234", "042 111 222 333") are 10 to 12 digits, so a "0" number that is not
+      // a mobile or a "0092" number is complete from 10 digits and never grows past 12.
+      val landline = cur.startsWith("0") && !cur.startsWith("03") && !cur.startsWith("0092")
+      val complete = want == null || cur.length >= want || (landline && cur.length >= 10)
+      val limit = if (landline) 12 else (want ?: MAX_DIGITS)
+      if (!complete && cur.length + g.length <= limit) {
+        cur += g
+      } else {
+        numbers += cur
+        cur = g
+      }
+    }
+    if (cur.isNotEmpty()) numbers += cur
+    return numbers
+  }
+
+  private fun formatExtracted(digits: String, international: Boolean): String {
+    val local = when {
+      digits.startsWith("0092") -> digits.drop(4)
+      digits.startsWith("92") && digits.length == 12 -> digits.drop(2)
+      digits.startsWith("0") -> digits.drop(1)
+      else -> digits
+    }
+    if (local.length == 10 && local.startsWith("3")) return "0${local.take(3)}-${local.drop(3)}"
+    return if (international) "+$digits" else digits
+  }
 }

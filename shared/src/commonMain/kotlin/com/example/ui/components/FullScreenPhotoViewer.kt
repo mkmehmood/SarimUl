@@ -47,6 +47,7 @@ fun FullScreenPhotoViewer(
   ) {
     Box(
       modifier = Modifier
+        .sarimFadeIn()
         .fillMaxSize()
         .background(Color.Black),
     ) {

@@ -1179,7 +1179,25 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     _uiState.update { it.copy(pendingPreselectedEntityId = null) }
   }
 
+  /**
+   * Runs [onFound] as soon as [found] is true for the UI state. Right after a cold start (for example from the call
+   * summary's "Open account") the ledger lists may still be loading, so wait a few seconds for the record instead of
+   * giving up at once and dropping the person on the wrong screen.
+   */
+  private fun openWhenLoaded(found: (SarimUiState) -> Boolean, onFound: () -> Unit, onMissing: () -> Unit) {
+    if (found(_uiState.value)) {
+      onFound()
+      return
+    }
+    viewModelScope.launch {
+      val ready = withTimeoutOrNull(6_000L) { _uiState.first { found(it) } }
+      if (ready != null) onFound() else onMissing()
+    }
+  }
+
   fun openNotificationTarget(target: com.example.data.remote.NotificationTarget) {
+    // The person asked for this exact screen, so a queued "restore where I was" must not replace it afterwards.
+    _pendingRestore.value = null
     val st = _uiState.value
     when (target.k) {
       "view" -> when (target.id) {
@@ -1209,22 +1227,21 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           if (sale == null) postStatus("That transaction is not available locally yet.")
         }
       }
-      "entity" -> {
-        if (st.paymentEntities.any { !it.isDeleted && it.id == target.id }) openStandalone(StandaloneScreen.EntityDetails(target.id))
-        else postStatus("That entity is not available locally yet.")
-      }
-      "customer" -> {
-        if (st.customers.any { !it.isDeleted && it.id == target.id }) openBuyerInsightCustomer(target.id)
-        else postStatus("That customer is not available locally yet.")
-      }
-      "clients" -> {
-        val client = st.customers.firstOrNull { !it.isDeleted && it.isRepCustomer && it.id == target.id }
-        if (client != null) {
-          openStandalone(StandaloneScreen.RepCustomerDetails(client.id))
-        } else {
-          selectTab(MainTab.REP_SALES)
-        }
-      }
+      "entity" -> openWhenLoaded(
+        found = { s -> s.paymentEntities.any { !it.isDeleted && it.id == target.id } },
+        onFound = { openStandalone(StandaloneScreen.EntityDetails(target.id)) },
+        onMissing = { postStatus("That entity is not available locally yet.") },
+      )
+      "customer" -> openWhenLoaded(
+        found = { s -> s.customers.any { !it.isDeleted && it.id == target.id } },
+        onFound = { openBuyerInsightCustomer(target.id) },
+        onMissing = { postStatus("That customer is not available locally yet.") },
+      )
+      "clients" -> openWhenLoaded(
+        found = { s -> s.customers.any { !it.isDeleted && it.isRepCustomer && it.id == target.id } },
+        onFound = { openStandalone(StandaloneScreen.RepCustomerDetails(target.id)) },
+        onMissing = { selectTab(MainTab.REP_SALES) },
+      )
       "transactions" -> {
         val transfer = st.paymentTransfers.firstOrNull {
           !it.isDeleted && (it.id == target.id || it.outDocId == target.id || it.inDocId == target.id)

@@ -4,8 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -16,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.example.ui.components.SarimFade
 import com.example.ui.shell.SarimRouteContent
 import com.example.viewmodel.BaseLedgerViewModel
 import com.example.viewmodel.SarimUiState
@@ -95,25 +94,9 @@ fun SarimNavHost(
     targetState = navController.currentRoute,
     modifier = modifier,
     transitionSpec = {
-      val enteringPrimary = SarimRoute.isTopBarPrimaryRoute(targetState)
-      val exitingPrimary = SarimRoute.isTopBarPrimaryRoute(initialState)
-      when {
-        navController.lastWasPop -> {
-          val exit = if (exitingPrimary) {
-            fadeOut(animationSpec = tween(140))
-          } else {
-            slideOutHorizontally(animationSpec = tween(200)) { it / 5 } + fadeOut(animationSpec = tween(140))
-          }
-          fadeIn(animationSpec = tween(180)) togetherWith exit
-        }
-        enteringPrimary -> {
-          fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(140))
-        }
-        else -> {
-          (slideInHorizontally(animationSpec = tween(220)) { it / 5 } + fadeIn(animationSpec = tween(180))) togetherWith
-            fadeOut(animationSpec = tween(140))
-        }
-      }
+      // Every screen opens and closes with the same fade-through: the old screen fades out while the new one fades in.
+      fadeIn(animationSpec = tween(durationMillis = SarimFade.IN_MS, delayMillis = SarimFade.IN_DELAY_MS)) togetherWith
+        fadeOut(animationSpec = tween(durationMillis = SarimFade.OUT_MS))
     },
     label = "sarim_nav_host",
   ) { route ->

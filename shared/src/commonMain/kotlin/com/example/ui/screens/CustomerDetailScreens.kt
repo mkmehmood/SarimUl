@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.sarimFadeIn
 import com.example.platform.epochMillis
 
 import com.example.ui.components.LocalSarimFeedback
@@ -432,7 +433,7 @@ fun CustomerDetailsScreen(
       properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
       Surface(
-        modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 460.dp),
+        modifier = Modifier.sarimFadeIn().fillMaxWidth(0.92f).widthIn(max = 460.dp),
         shape = RoundedCornerShape(32.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 6.dp,

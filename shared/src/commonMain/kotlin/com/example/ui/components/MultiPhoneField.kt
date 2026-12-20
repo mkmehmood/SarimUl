@@ -34,6 +34,9 @@ fun MultiPhoneField(
 ) {
   val palette = LocalSarimPalette.current
   var slots by remember { mutableStateOf(PhoneNumbers.split(value).ifEmpty { listOf("") }) }
+  // Text the person pastes or types so the numbers in it can be found and placed into the rows above.
+  var sourceText by remember { mutableStateOf("") }
+  var extractNote by remember { mutableStateOf<String?>(null) }
 
   // Re-seed when the record is loaded / replaced from outside (hydration after the screen opens).
   LaunchedEffect(value) {
@@ -87,6 +90,50 @@ fun MultiPhoneField(
         modifier = Modifier.fillMaxWidth(),
         testTag = "${testTagPrefix}_add",
       )
+    }
+    SarimTextField(
+      value = sourceText,
+      onValueChange = {
+        sourceText = it
+        extractNote = null
+      },
+      label = "Find numbers in text",
+      placeholder = "Paste a message or contact text",
+      leadingIcon = SolarIcons.Search,
+      maxLength = 2000,
+      testTag = "${testTagPrefix}_extract_text",
+    )
+    if (sourceText.isNotBlank()) {
+      SarimSecondaryButton(
+        text = "Extract numbers",
+        onClick = {
+          val found = PhoneNumbers.extract(sourceText)
+          val kept = slots.filter { it.isNotBlank() }
+          val have = kept.map { PhoneNumbers.canonical(it).ifEmpty { it } }.toHashSet()
+          val fresh = found.filter { have.add(PhoneNumbers.canonical(it).ifEmpty { it }) }
+          val room = (PhoneNumbers.MAX_NUMBERS - kept.size).coerceAtLeast(0)
+          val added = fresh.take(room)
+          if (added.isNotEmpty()) {
+            // Placed straight into the number rows (the first blank row is used before a new one is added).
+            commit(kept + added)
+            sourceText = ""
+          }
+          extractNote = when {
+            found.isEmpty() -> "No phone numbers found in that text."
+            added.isEmpty() && fresh.isEmpty() -> "Those numbers are already added."
+            added.isEmpty() -> "All ${PhoneNumbers.MAX_NUMBERS} number rows are full."
+            added.size < fresh.size -> "Added ${added.size} of ${fresh.size} numbers (limit is ${PhoneNumbers.MAX_NUMBERS})."
+            added.size == 1 -> "Added 1 number."
+            else -> "Added ${added.size} numbers."
+          }
+        },
+        modifier = Modifier.fillMaxWidth(),
+        icon = SolarIcons.ContactPhone,
+        testTag = "${testTagPrefix}_extract",
+      )
+    }
+    extractNote?.let { note ->
+      Text(note, color = palette.textMuted, fontSize = 11.5.sp)
     }
     if (slots.size > 1) {
       Text(
