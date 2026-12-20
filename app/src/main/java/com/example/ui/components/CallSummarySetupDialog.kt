@@ -57,6 +57,8 @@ fun CallSummarySetupDialog(
   onFixPhonePermissions: () -> Unit,
   onFixOverlay: () -> Unit,
   onFixScreeningRole: () -> Unit,
+  onFixRedirectionRole: () -> Unit = {},
+  onShareLog: () -> Unit = {},
   onFixNotifications: () -> Unit,
   onFixBattery: () -> Unit,
   onOpenAppSettings: () -> Unit,
@@ -180,6 +182,18 @@ fun CallSummarySetupDialog(
               onClick = onFixScreeningRole,
             )
           }
+          if (status.redirectionRoleAvailable) {
+            PermissionCheckRow(
+              title = "Outgoing call role",
+              detail = "Reports outgoing calls directly, even when the phone blocks background broadcasts",
+              badge = if (status.hasRedirectionRole) "Ready" else "Recommended",
+              granted = status.hasRedirectionRole,
+              icon = SolarIcons.Security,
+              accent = palette.purple,
+              testTag = "call_setup_redirection",
+              onClick = onFixRedirectionRole,
+            )
+          }
           PermissionCheckRow(
             title = "Outgoing calls",
             detail = "Needed to show the card while you are dialling a saved number",
@@ -287,6 +301,14 @@ fun CallSummarySetupDialog(
               .testTag("call_setup_app_settings"),
           ) {
             Text("App settings", fontSize = 12.5.sp)
+          }
+          TextButton(
+            onClick = onShareLog,
+            modifier = Modifier
+              .defaultMinSize(minHeight = 48.dp)
+              .testTag("call_setup_share_log"),
+          ) {
+            Text("Share call log", fontSize = 12.5.sp)
           }
           TextButton(
             onClick = { onDismiss(true) },

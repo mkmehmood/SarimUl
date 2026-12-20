@@ -13,6 +13,8 @@ import android.telecom.CallScreeningService
  */
 class CallerScreeningService : CallScreeningService() {
   override fun onScreenCall(callDetails: Call.Details) {
+    CallDiagnostics.attach(applicationContext)
+    IncomingCallReceiver.callLog("screening onScreenCall direction=${if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) callDetails.callDirection else -1} hasNumber=${callDetails.handle?.schemeSpecificPart?.isNotBlank() == true}")
     respondToCall(
       callDetails,
       CallResponse.Builder()

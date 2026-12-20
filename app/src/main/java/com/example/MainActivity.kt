@@ -314,6 +314,23 @@ class MainActivity : ComponentActivity() {
         }
       }
 
+      val redirectionRole = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        refreshCallStatus()
+      }
+      fun askRedirectionRole() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+          val rm = context.getSystemService(android.app.role.RoleManager::class.java)
+          if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_REDIRECTION) &&
+            !rm.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_REDIRECTION)
+          ) {
+            runCatching {
+              com.example.util.AppLockGuard.suppressFor()
+              redirectionRole.launch(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_CALL_REDIRECTION))
+            }
+          }
+        }
+      }
+
       val overlaySettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         val next = refreshCallStatus()
         if (guidingSequence) {
@@ -365,6 +382,7 @@ class MainActivity : ComponentActivity() {
           !st.hasOverlay -> askOverlayPermission(chain = true)
           st.screeningRoleAvailable && !st.hasScreeningRole -> askScreeningRole(chain = true)
           !st.hasOutgoingCalls -> askPhonePermissions(chain = false)
+          st.redirectionRoleAvailable && !st.hasRedirectionRole -> askRedirectionRole()
           !st.hasNotifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
             guidingSequence = false
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -421,6 +439,23 @@ class MainActivity : ComponentActivity() {
           onFixPhonePermissions = { askPhonePermissions(chain = false) },
           onFixOverlay = { askOverlayPermission(chain = false) },
           onFixScreeningRole = { askScreeningRole(chain = false) },
+          onFixRedirectionRole = { askRedirectionRole() },
+          onShareLog = {
+            val log = com.example.util.CallDiagnostics.read(context).ifBlank { "No call events recorded yet." }
+            runCatching {
+              com.example.util.AppLockGuard.suppressFor()
+              context.startActivity(
+                Intent.createChooser(
+                  Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "Sarim call log")
+                    putExtra(Intent.EXTRA_TEXT, log.takeLast(40_000))
+                  },
+                  "Share call log",
+                ),
+              )
+            }
+          },
           onFixNotifications = {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
               notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)

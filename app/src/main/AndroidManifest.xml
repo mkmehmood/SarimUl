@@ -149,6 +149,15 @@
             </intent-filter>
         </service>
 
+        <service
+            android:name=".util.CallRedirectionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_CALL_REDIRECTION_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallRedirectionService" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".util.IncomingCallReceiver"
             android:exported="true">

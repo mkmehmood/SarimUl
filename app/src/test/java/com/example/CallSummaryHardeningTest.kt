@@ -97,6 +97,19 @@ class CallSummaryHardeningTest {
   }
 
   @Test
+  fun redirectionRoleCountsOnlyWhenTheDeviceOffersIt() {
+    val base = CallSummaryStatus(
+      hasPhoneAndCallLog = true, hasOverlay = true, hasScreeningRole = true, screeningRoleAvailable = true,
+      hasNotifications = true, hasUnrestrictedBattery = true, hasOutgoingCalls = true,
+    )
+    assertTrue(base.allReady)
+    val offered = base.copy(redirectionRoleAvailable = true, hasRedirectionRole = false)
+    assertFalse(offered.allReady)
+    assertEquals(1, offered.missingOptionalCount)
+    assertTrue(offered.copy(hasRedirectionRole = true).allReady)
+  }
+
+  @Test
   fun callSummaryStatusReportsAccurateSummaryText() {
     val ready = CallSummaryStatus(
       hasPhoneAndCallLog = true,

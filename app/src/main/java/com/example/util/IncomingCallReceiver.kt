@@ -45,6 +45,9 @@ data class CallSummaryStatus(
   val hasUnrestrictedBattery: Boolean,
   /** PROCESS_OUTGOING_CALLS: the only way to learn the dialled number while the call is still ringing. */
   val hasOutgoingCalls: Boolean = true,
+  /** Call redirection role: lets Telecom hand over the dialled number directly, without a broadcast. */
+  val redirectionRoleAvailable: Boolean = false,
+  val hasRedirectionRole: Boolean = false,
 ) {
   /** Minimum permissions needed for the popup to appear over calls. */
   val coreReady: Boolean get() = hasPhoneAndCallLog && hasOverlay
@@ -55,7 +58,8 @@ data class CallSummaryStatus(
       (!screeningRoleAvailable || hasScreeningRole) &&
       hasNotifications &&
       hasUnrestrictedBattery &&
-      hasOutgoingCalls
+      hasOutgoingCalls &&
+      (!redirectionRoleAvailable || hasRedirectionRole)
 
   val missingCoreCount: Int
     get() = (if (!hasPhoneAndCallLog) 1 else 0) + (if (!hasOverlay) 1 else 0)
@@ -64,7 +68,8 @@ data class CallSummaryStatus(
     get() = (if (screeningRoleAvailable && !hasScreeningRole) 1 else 0) +
       (if (!hasNotifications) 1 else 0) +
       (if (!hasUnrestrictedBattery) 1 else 0) +
-      (if (!hasOutgoingCalls) 1 else 0)
+      (if (!hasOutgoingCalls) 1 else 0) +
+      (if (redirectionRoleAvailable && !hasRedirectionRole) 1 else 0)
 
   fun summaryText(): String = when {
     allReady -> "Ready · All checks enabled"
@@ -89,6 +94,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
   @Suppress("DEPRECATION")
   override fun onReceive(context: Context, intent: Intent) {
     val app = context.applicationContext
+    CallDiagnostics.attach(app)
     callLog("onReceive action=${intent.action} state=${intent.getStringExtra(TelephonyManager.EXTRA_STATE)} hasNumber=${!intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER).isNullOrBlank()}")
     when (intent.action) {
       Intent.ACTION_NEW_OUTGOING_CALL -> {
@@ -230,6 +236,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
       direction: CallDirection = CallDirection.UNKNOWN,
       onDone: () -> Unit = {},
     ) {
+      CallDiagnostics.attach(app)
       val now = System.currentTimeMillis()
       val key = PhoneNumbers.canonical(number).ifEmpty { number }
       callLog("handleCall direction=$direction digits=${key.length}")
@@ -409,6 +416,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
     /** Release builds strip Log.i/d/w (see proguard-rules.pro), so call diagnostics use Log.e, which is kept. */
     internal fun callLog(message: String) {
       runCatching { android.util.Log.e(LOG_TAG, message) }
+      CallDiagnostics.append(message)
     }
     private const val NOTIFICATION_ID = 7300
     private const val AUTO_DISMISS_MS = 3 * 60_000L
@@ -462,6 +470,19 @@ class IncomingCallReceiver : BroadcastReceiver() {
           rm != null && rm.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) && rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
         }.getOrDefault(false)
 
+    fun isRedirectionRoleAvailable(context: Context): Boolean =
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+        runCatching {
+          context.getSystemService(RoleManager::class.java)?.isRoleAvailable(RoleManager.ROLE_CALL_REDIRECTION) == true
+        }.getOrDefault(false)
+
+    fun hasRedirectionRole(context: Context): Boolean =
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+        runCatching {
+          val rm = context.getSystemService(RoleManager::class.java)
+          rm != null && rm.isRoleAvailable(RoleManager.ROLE_CALL_REDIRECTION) && rm.isRoleHeld(RoleManager.ROLE_CALL_REDIRECTION)
+        }.getOrDefault(false)
+
     fun hasUnrestrictedBattery(context: Context): Boolean {
       val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
       return runCatching { pm.isIgnoringBatteryOptimizations(context.packageName) }.getOrDefault(false)
@@ -475,6 +496,8 @@ class IncomingCallReceiver : BroadcastReceiver() {
       hasNotifications = SarimPush.canPostNotifications(context),
       hasUnrestrictedBattery = hasUnrestrictedBattery(context),
       hasOutgoingCalls = hasOutgoingCallPermission(context),
+      redirectionRoleAvailable = isRedirectionRoleAvailable(context),
+      hasRedirectionRole = hasRedirectionRole(context),
     )
 
     private fun ensureChannel(context: Context) {
