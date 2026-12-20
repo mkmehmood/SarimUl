@@ -5,10 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
-import android.location.LocationListener
 import android.location.LocationManager
-import android.os.Build
-import android.os.Bundle
 import android.os.Looper
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -72,36 +69,18 @@ object LocationHelper {
   @Suppress("DEPRECATION")
   private suspend fun requestSingleFix(lm: LocationManager, provider: String): Location? =
     suspendCancellableCoroutine { cont ->
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        val cancelSignal = android.os.CancellationSignal()
-        cont.invokeOnCancellation { cancelSignal.cancel() }
-        runCatching {
-          lm.getCurrentLocation(
-            provider,
-            cancelSignal,
-            { runnable -> Looper.getMainLooper().let { android.os.Handler(it).post(runnable) } },
-          ) { loc ->
-            if (cont.isActive) cont.resume(loc)
-          }
-        }.onFailure {
-          if (cont.isActive) cont.resume(null)
+      val cancelSignal = android.os.CancellationSignal()
+      cont.invokeOnCancellation { cancelSignal.cancel() }
+      runCatching {
+        lm.getCurrentLocation(
+          provider,
+          cancelSignal,
+          { runnable -> Looper.getMainLooper().let { android.os.Handler(it).post(runnable) } },
+        ) { loc ->
+          if (cont.isActive) cont.resume(loc)
         }
-      } else {
-        val listener = object : LocationListener {
-          override fun onLocationChanged(location: Location) {
-            runCatching { lm.removeUpdates(this) }
-            if (cont.isActive) cont.resume(location)
-          }
-          override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
-          override fun onProviderEnabled(provider: String) {}
-          override fun onProviderDisabled(provider: String) {}
-        }
-        cont.invokeOnCancellation { runCatching { lm.removeUpdates(listener) } }
-        runCatching {
-          lm.requestSingleUpdate(provider, listener, Looper.getMainLooper())
-        }.onFailure {
-          if (cont.isActive) cont.resume(null)
-        }
+      }.onFailure {
+        if (cont.isActive) cont.resume(null)
       }
     }
 }

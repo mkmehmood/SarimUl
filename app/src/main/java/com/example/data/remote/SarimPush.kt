@@ -78,7 +78,6 @@ object SarimPush {
   )
 
   fun ensureChannel(context: Context) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
     val approvalsChannel = NotificationChannel(CHANNEL_ID, "Pending Approvals", NotificationManager.IMPORTANCE_HIGH).apply {
       description = "Items submitted by teammates that need your review"

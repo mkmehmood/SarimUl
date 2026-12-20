@@ -4,7 +4,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.core.app.NotificationCompat
@@ -125,7 +124,6 @@ class OwnActionNotifier(context: Context) {
   }
 
   private fun ensureChannel() {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val mgr = app.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
     mgr.createNotificationChannel(
       NotificationChannel(CHANNEL_ID, "Workspace Actions", NotificationManager.IMPORTANCE_DEFAULT).apply {

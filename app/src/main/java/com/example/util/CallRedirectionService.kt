@@ -2,17 +2,14 @@
 package com.example.util
 
 import android.net.Uri
-import android.os.Build
 import android.telecom.PhoneAccount
 import android.telecom.PhoneAccountHandle
-import androidx.annotation.RequiresApi
 
 /**
  * Telecom binds this directly when an outgoing call is placed, so the dialled number reaches the app even when the
  * OEM power manager blocks or delays the NEW_OUTGOING_CALL broadcast (seen on Infinix/Transsion "Hiber"). Every call
  * is placed unmodified; we only read the number. Needs the user to choose Sarim for the call redirection role.
  */
-@RequiresApi(Build.VERSION_CODES.Q)
 class CallRedirectionService : android.telecom.CallRedirectionService() {
   override fun onPlaceCall(handle: Uri, initialPhoneAccount: PhoneAccountHandle, allowInteractiveResponse: Boolean) {
     try {

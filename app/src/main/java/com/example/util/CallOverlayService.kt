@@ -23,13 +23,11 @@ class CallOverlayService : Service() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     val mgr = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      mgr.createNotificationChannel(
-        NotificationChannel(CHANNEL_ID, "Caller summary (active)", NotificationManager.IMPORTANCE_MIN).apply {
-          description = "Shown only while a caller summary is on screen during a call"
-        },
-      )
-    }
+    mgr.createNotificationChannel(
+      NotificationChannel(CHANNEL_ID, "Caller summary (active)", NotificationManager.IMPORTANCE_MIN).apply {
+        description = "Shown only while a caller summary is on screen during a call"
+      },
+    )
     val n: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
       .setSmallIcon(R.drawable.ic_launcher_monochrome)
       .setContentTitle("Caller summary")

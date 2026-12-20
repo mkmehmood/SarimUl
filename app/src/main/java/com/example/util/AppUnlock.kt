@@ -3,7 +3,6 @@ package com.example.util
 import android.content.Context
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
-import android.os.Build
 import android.os.CancellationSignal
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
@@ -59,12 +58,7 @@ object AppUnlock {
       .setKeySize(256)
       .setUserAuthenticationRequired(true)
       .setInvalidatedByBiometricEnrollment(true)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      specBuilder.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
-    } else {
-      @Suppress("DEPRECATION")
-      specBuilder.setUserAuthenticationValidityDurationSeconds(-1)
-    }
+    specBuilder.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
     val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
     generator.init(specBuilder.build())
     return generator.generateKey()
@@ -83,42 +77,36 @@ object AppUnlock {
     onSuccess: () -> Unit,
     onFailure: (Failure, String?) -> Unit,
   ) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
-      onFailure(Failure.UNAVAILABLE, "Biometric unlock requires Android 9 or newer.")
-      return
-    }
     cancel()
     try {
       var useStrongCrypto = true
       var deviceCredentialRecovery = false
 
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        val bm = context.getSystemService(BiometricManager::class.java)
-        val strongStatus = bm?.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-          ?: BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE
-        when (strongStatus) {
-          BiometricManager.BIOMETRIC_SUCCESS -> useStrongCrypto = true
-          BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE,
-          BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED -> {
-            onFailure(Failure.ERROR, "Biometric sensor temporarily unavailable.")
-            return
-          }
-          else -> {
-            useStrongCrypto = false
-            val credStatus = bm?.canAuthenticate(
-              BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL,
-            ) ?: BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE
-            when (credStatus) {
-              BiometricManager.BIOMETRIC_SUCCESS -> Unit
-              BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE,
-              BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED -> {
-                onFailure(Failure.ERROR, "Security verification temporarily unavailable.")
-                return
-              }
-              else -> {
-                onFailure(Failure.UNAVAILABLE, "No strong biometric or device screen lock is configured.")
-                return
-              }
+      val bm = context.getSystemService(BiometricManager::class.java)
+      val strongStatus = bm?.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+        ?: BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE
+      when (strongStatus) {
+        BiometricManager.BIOMETRIC_SUCCESS -> useStrongCrypto = true
+        BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE,
+        BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED -> {
+          onFailure(Failure.ERROR, "Biometric sensor temporarily unavailable.")
+          return
+        }
+        else -> {
+          useStrongCrypto = false
+          val credStatus = bm?.canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL,
+          ) ?: BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE
+          when (credStatus) {
+            BiometricManager.BIOMETRIC_SUCCESS -> Unit
+            BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE,
+            BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED -> {
+              onFailure(Failure.ERROR, "Security verification temporarily unavailable.")
+              return
+            }
+            else -> {
+              onFailure(Failure.UNAVAILABLE, "No strong biometric or device screen lock is configured.")
+              return
             }
           }
         }
@@ -132,11 +120,6 @@ object AppUnlock {
           // Biometric enrollment changed on device: require device credential verification before re-binding key.
           useStrongCrypto = false
           deviceCredentialRecovery = true
-          if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            deleteBiometricKey()
-            onFailure(Failure.ERROR, "Biometrics changed on this device. Please verify again.")
-            return
-          }
         }
       }
 
@@ -146,41 +129,22 @@ object AppUnlock {
           if (deviceCredentialRecovery) "Biometrics changed · verify device lock to continue"
           else "Verify your identity to continue",
         )
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        builder.setConfirmationRequired(true)
-      }
+      builder.setConfirmationRequired(true)
 
       val negativeText = "Cancel"
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        if (cryptoCipher != null) {
-          builder.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-          builder.setNegativeButton(negativeText, context.mainExecutor) { _, _ ->
-            activeSignal = null
-            onFailure(Failure.CANCELLED, null)
-          }
-        } else {
-          val authenticators = if (deviceCredentialRecovery) {
-            BiometricManager.Authenticators.DEVICE_CREDENTIAL
-          } else {
-            BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
-          }
-          builder.setAllowedAuthenticators(authenticators)
+      if (cryptoCipher != null) {
+        builder.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+        builder.setNegativeButton(negativeText, context.mainExecutor) { _, _ ->
+          activeSignal = null
+          onFailure(Failure.CANCELLED, null)
         }
       } else {
-        if (cryptoCipher != null) {
-          builder.setNegativeButton(negativeText, context.mainExecutor) { _, _ ->
-            activeSignal = null
-            onFailure(Failure.CANCELLED, null)
-          }
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-          @Suppress("DEPRECATION")
-          builder.setDeviceCredentialAllowed(true)
+        val authenticators = if (deviceCredentialRecovery) {
+          BiometricManager.Authenticators.DEVICE_CREDENTIAL
         } else {
-          builder.setNegativeButton(negativeText, context.mainExecutor) { _, _ ->
-            activeSignal = null
-            onFailure(Failure.CANCELLED, null)
-          }
+          BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
         }
+        builder.setAllowedAuthenticators(authenticators)
       }
 
       val signal = CancellationSignal().also { activeSignal = it }
@@ -199,7 +163,7 @@ object AppUnlock {
               onFailure(Failure.ERROR, "Cryptographic verification failed.")
               return
             }
-          } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+          } else {
             val authType = result?.authenticationType ?: -1
             val verifiedType = authType == BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC ||
               authType == BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL
@@ -210,8 +174,6 @@ object AppUnlock {
             if (deviceCredentialRecovery) {
               runCatching { getOrCreateBiometricKey(recreate = true) }
             }
-          } else if (deviceCredentialRecovery) {
-            runCatching { getOrCreateBiometricKey(recreate = true) }
           }
           onSuccess()
         }

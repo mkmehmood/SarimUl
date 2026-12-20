@@ -10,7 +10,6 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.CallLog
@@ -196,21 +195,17 @@ class IncomingCallReceiver : BroadcastReceiver() {
 
   /**
    * Newest call-log row. The system CallLogProvider rejects a "LIMIT" inside the sort order (IllegalArgumentException
-   * "Invalid token LIMIT" on Android 11+), which made every lookup silently return nothing. Android 8+ takes the limit
-   * as a query argument instead; older versions still accept it in the sort order.
+   * "Invalid token LIMIT" on Android 11+), which made every lookup silently return nothing. The limit therefore goes
+   * in as a query argument.
    */
   private fun queryNewestCallLogRow(app: Context): android.database.Cursor? {
     val projection = arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DATE)
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      val args = Bundle().apply {
-        putStringArray(ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(CallLog.Calls.DATE))
-        putInt(ContentResolver.QUERY_ARG_SORT_DIRECTION, ContentResolver.QUERY_SORT_DIRECTION_DESCENDING)
-        putInt(ContentResolver.QUERY_ARG_LIMIT, 1)
-      }
-      app.contentResolver.query(CallLog.Calls.CONTENT_URI, projection, args, null)
-    } else {
-      app.contentResolver.query(CallLog.Calls.CONTENT_URI, projection, null, null, "${CallLog.Calls.DATE} DESC LIMIT 1")
+    val args = Bundle().apply {
+      putStringArray(ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(CallLog.Calls.DATE))
+      putInt(ContentResolver.QUERY_ARG_SORT_DIRECTION, ContentResolver.QUERY_SORT_DIRECTION_DESCENDING)
+      putInt(ContentResolver.QUERY_ARG_LIMIT, 1)
     }
+    return app.contentResolver.query(CallLog.Calls.CONTENT_URI, projection, args, null)
   }
 
   private fun lastCallLogNumber(app: Context, targetType: Int, maxAgeMs: Long): String? {
@@ -428,19 +423,11 @@ class IncomingCallReceiver : BroadcastReceiver() {
     @Volatile private var callActive = false
     @Volatile private var lastIdleAt = 0L
 
-    /** Runtime permissions required to detect calls and read numbers. PROCESS_OUTGOING_CALLS is only needed below API 29. */
-    val PERMISSIONS: Array<String> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      arrayOf(
-        android.Manifest.permission.READ_PHONE_STATE,
-        android.Manifest.permission.READ_CALL_LOG,
-      )
-    } else {
-      arrayOf(
-        android.Manifest.permission.READ_PHONE_STATE,
-        android.Manifest.permission.READ_CALL_LOG,
-        android.Manifest.permission.PROCESS_OUTGOING_CALLS,
-      )
-    }
+    /** Runtime permissions required to detect calls and read numbers (PROCESS_OUTGOING_CALLS is requested separately, see [PERMISSIONS_TO_REQUEST]). */
+    val PERMISSIONS: Array<String> = arrayOf(
+      android.Manifest.permission.READ_PHONE_STATE,
+      android.Manifest.permission.READ_CALL_LOG,
+    )
 
     /**
      * What the setup flow asks for. PROCESS_OUTGOING_CALLS is deprecated but still the only way to get the dialled number
@@ -458,26 +445,22 @@ class IncomingCallReceiver : BroadcastReceiver() {
     }
 
     fun isScreeningRoleAvailable(context: Context): Boolean =
-      Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
         runCatching {
           context.getSystemService(RoleManager::class.java)?.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) == true
         }.getOrDefault(false)
 
     fun hasScreeningRole(context: Context): Boolean =
-      Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
         runCatching {
           val rm = context.getSystemService(RoleManager::class.java)
           rm != null && rm.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) && rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
         }.getOrDefault(false)
 
     fun isRedirectionRoleAvailable(context: Context): Boolean =
-      Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
         runCatching {
           context.getSystemService(RoleManager::class.java)?.isRoleAvailable(RoleManager.ROLE_CALL_REDIRECTION) == true
         }.getOrDefault(false)
 
     fun hasRedirectionRole(context: Context): Boolean =
-      Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
         runCatching {
           val rm = context.getSystemService(RoleManager::class.java)
           rm != null && rm.isRoleAvailable(RoleManager.ROLE_CALL_REDIRECTION) && rm.isRoleHeld(RoleManager.ROLE_CALL_REDIRECTION)
@@ -501,8 +484,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
     )
 
     private fun ensureChannel(context: Context) {
-      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-      val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
       mgr.createNotificationChannel(
         NotificationChannel(CHANNEL_ID, "Caller summary", NotificationManager.IMPORTANCE_HIGH).apply {
           description = "Shows the customer, rep customer or entity summary when a saved number calls"

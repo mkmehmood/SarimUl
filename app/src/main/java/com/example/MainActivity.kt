@@ -287,21 +287,19 @@ class MainActivity : ComponentActivity() {
         }
       }
       fun askScreeningRole(chain: Boolean) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-          val rm = context.getSystemService(android.app.role.RoleManager::class.java)
-          if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_SCREENING) &&
-            !rm.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_SCREENING)
-          ) {
-            guidingSequence = chain
-            runCatching {
-              com.example.util.AppLockGuard.suppressFor()
-              screeningRole.launch(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_CALL_SCREENING))
-            }.onFailure {
-              guidingSequence = false
-              if (chain && !refreshCallStatus().hasUnrestrictedBattery) launchBatterySettings()
-            }
-            return
+        val rm = context.getSystemService(android.app.role.RoleManager::class.java)
+        if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_SCREENING) &&
+          !rm.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_SCREENING)
+        ) {
+          guidingSequence = chain
+          runCatching {
+            com.example.util.AppLockGuard.suppressFor()
+            screeningRole.launch(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_CALL_SCREENING))
+          }.onFailure {
+            guidingSequence = false
+            if (chain && !refreshCallStatus().hasUnrestrictedBattery) launchBatterySettings()
           }
+          return
         }
         if (chain) {
           val next = refreshCallStatus()
@@ -318,15 +316,13 @@ class MainActivity : ComponentActivity() {
         refreshCallStatus()
       }
       fun askRedirectionRole() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-          val rm = context.getSystemService(android.app.role.RoleManager::class.java)
-          if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_REDIRECTION) &&
-            !rm.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_REDIRECTION)
-          ) {
-            runCatching {
-              com.example.util.AppLockGuard.suppressFor()
-              redirectionRole.launch(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_CALL_REDIRECTION))
-            }
+        val rm = context.getSystemService(android.app.role.RoleManager::class.java)
+        if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_REDIRECTION) &&
+          !rm.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_REDIRECTION)
+        ) {
+          runCatching {
+            com.example.util.AppLockGuard.suppressFor()
+            redirectionRole.launch(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_CALL_REDIRECTION))
           }
         }
       }

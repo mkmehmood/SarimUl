@@ -4,7 +4,6 @@ package com.example.util
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -119,12 +118,10 @@ object CallOverlay {
     val pad = (6 * density).roundToInt()
     val statusId = context.resources.getIdentifier("status_bar_height", "dimen", "android")
     val fallbackStatus = if (statusId > 0) context.resources.getDimensionPixelSize(statusId) else (24 * density).roundToInt()
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
-      val insets = runCatching { wm?.currentWindowMetrics?.windowInsets }.getOrNull()
-      val top = insets?.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout())?.top ?: 0
-      if (top > 0) return top + pad
-    }
+    val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+    val insets = runCatching { wm?.currentWindowMetrics?.windowInsets }.getOrNull()
+    val top = insets?.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout())?.top ?: 0
+    if (top > 0) return top + pad
     return fallbackStatus + pad
   }
 
@@ -159,9 +156,7 @@ object CallOverlay {
         ).apply {
           gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
           y = minY
-          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-          }
+          layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         val o = OverlayOwner().also { it.start() }
         val cv = ComposeView(app).apply {

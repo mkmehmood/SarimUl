@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
@@ -29,7 +28,7 @@ class AndroidUpdatePlatform(private val context: Context) : UpdatePlatform {
     get() = AndroidIntegrityGuard.decodeUpdateToken(context)
 
   override fun needsInstallPermission(): Boolean =
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()
+    !context.packageManager.canRequestPackageInstalls()
 
   /**
    * Verifies archive integrity, matching applicationId, non-downgrade versionCode, and matching

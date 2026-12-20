@@ -30,7 +30,7 @@ kotlin {
   android {
     namespace = "com.example.shared"
     compileSdk { version = release(37) }
-    minSdk = 24
+    minSdk = 30
     compilerOptions { jvmTarget.set(JvmTarget.JVM_11) }
     // Required for Compose Multiplatform resources with the com.android.kotlin.multiplatform.library
     // plugin: without it composeResources/** (brand_logo.jpg, fonts) is not packaged into the APK and

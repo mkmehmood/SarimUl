@@ -1,7 +1,6 @@
 // ANDROID-ONLY: Android CallScreeningService has no iOS or Desktop OS equivalent.
 package com.example.util
 
-import android.os.Build
 import android.telecom.Call
 import android.telecom.CallScreeningService
 
@@ -14,7 +13,7 @@ import android.telecom.CallScreeningService
 class CallerScreeningService : CallScreeningService() {
   override fun onScreenCall(callDetails: Call.Details) {
     CallDiagnostics.attach(applicationContext)
-    IncomingCallReceiver.callLog("screening onScreenCall direction=${if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) callDetails.callDirection else -1} hasNumber=${callDetails.handle?.schemeSpecificPart?.isNotBlank() == true}")
+    IncomingCallReceiver.callLog("screening onScreenCall direction=${callDetails.callDirection} hasNumber=${callDetails.handle?.schemeSpecificPart?.isNotBlank() == true}")
     respondToCall(
       callDetails,
       CallResponse.Builder()
@@ -25,14 +24,10 @@ class CallerScreeningService : CallScreeningService() {
         .build(),
     )
     val number = callDetails.handle?.schemeSpecificPart?.takeIf { it.isNotBlank() } ?: return
-    val direction = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      when (callDetails.callDirection) {
-        Call.Details.DIRECTION_INCOMING -> CallDirection.INCOMING
-        Call.Details.DIRECTION_OUTGOING -> CallDirection.OUTGOING
-        else -> CallDirection.UNKNOWN
-      }
-    } else {
-      CallDirection.UNKNOWN
+    val direction = when (callDetails.callDirection) {
+      Call.Details.DIRECTION_INCOMING -> CallDirection.INCOMING
+      Call.Details.DIRECTION_OUTGOING -> CallDirection.OUTGOING
+      else -> CallDirection.UNKNOWN
     }
     IncomingCallReceiver.handleCall(applicationContext, number, direction)
   }

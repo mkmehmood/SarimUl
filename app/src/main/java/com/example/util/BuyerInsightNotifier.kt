@@ -4,7 +4,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.example.R
@@ -34,7 +33,6 @@ object BuyerInsightNotifier {
   private const val APP_DIGEST_ID = 7201
 
   fun ensureChannel(context: Context) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
     mgr.createNotificationChannel(
       NotificationChannel(CHANNEL_ID, "AI Insights & Audit", NotificationManager.IMPORTANCE_HIGH).apply {

@@ -16,7 +16,6 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
-import android.os.Build
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
 import java.io.File
@@ -127,7 +126,7 @@ object AndroidDocCommandRenderer {
       }
       if (letterSpacingEm != 0f) letterSpacing = letterSpacingEm
       if (tabularNums) fontFeatureSettings = "tnum"
-      if (Build.VERSION.SDK_INT >= 26 && weight > 0) {
+      if (weight > 0) {
         fontVariationSettings = "'wght' $weight"
       } else if (bold || weight >= 600) {
         isFakeBoldText = true

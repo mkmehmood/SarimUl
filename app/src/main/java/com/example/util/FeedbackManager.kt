@@ -70,14 +70,9 @@ class FeedbackManager(private val context: Context) {
       HapticImpact.MEDIUM -> 170
       HapticImpact.HEAVY -> 255
     }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      val effect = if (v.hasAmplitudeControl()) VibrationEffect.createOneShot(spec.vibeMs.toLong(), amplitude)
-      else VibrationEffect.createOneShot(spec.vibeMs.toLong(), VibrationEffect.DEFAULT_AMPLITUDE)
-      v.vibrate(effect)
-    } else {
-      @Suppress("DEPRECATION")
-      v.vibrate(spec.vibeMs.toLong())
-    }
+    val effect = if (v.hasAmplitudeControl()) VibrationEffect.createOneShot(spec.vibeMs.toLong(), amplitude)
+    else VibrationEffect.createOneShot(spec.vibeMs.toLong(), VibrationEffect.DEFAULT_AMPLITUDE)
+    v.vibrate(effect)
     return true
   }
 

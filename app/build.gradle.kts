@@ -13,7 +13,7 @@ android {
 
   defaultConfig {
     applicationId = "com.gullzubair.sarim"
-    minSdk = 24
+    minSdk = 30
     targetSdk = 36
     // CI numbers every release build so each one installs over the previous one.
     versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1

@@ -99,13 +99,9 @@ object BackupFiles {
    * to the system "save as" picker.
    */
   fun saveToDownloads(context: Context, fileName: String, bytes: ByteArray): Result<String> {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-      return Result.failure(IllegalStateException("Direct download needs Android 10+"))
-    }
     return runCatching { saveToDownloadsApi29(context, fileName, bytes) }
   }
 
-  @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
   private fun saveToDownloadsApi29(context: Context, fileName: String, bytes: ByteArray): String {
     val resolver = context.contentResolver
     val values = ContentValues().apply {

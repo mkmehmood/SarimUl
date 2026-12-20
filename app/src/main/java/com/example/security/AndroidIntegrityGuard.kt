@@ -86,12 +86,7 @@ object AndroidIntegrityGuard {
 
   fun archiveSignerSha256(context: Context, apkFile: File): List<String> {
     val pm = context.packageManager
-    val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-      PackageManager.GET_SIGNING_CERTIFICATES
-    } else {
-      @Suppress("DEPRECATION")
-      PackageManager.GET_SIGNATURES
-    }
+    val flags = PackageManager.GET_SIGNING_CERTIFICATES
     @Suppress("DEPRECATION")
     val info = runCatching { pm.getPackageArchiveInfo(apkFile.absolutePath, flags) }.getOrNull() ?: return emptyList()
     return extractSignerDigests(info)
@@ -199,26 +194,17 @@ object AndroidIntegrityGuard {
 
   private fun readPackageSignerDigests(context: Context, packageName: String): List<String> {
     val pm = context.packageManager
-    val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-      PackageManager.GET_SIGNING_CERTIFICATES
-    } else {
-      @Suppress("DEPRECATION")
-      PackageManager.GET_SIGNATURES
-    }
+    val flags = PackageManager.GET_SIGNING_CERTIFICATES
     @Suppress("DEPRECATION")
     val info = runCatching { pm.getPackageInfo(packageName, flags) }.getOrNull() ?: return emptyList()
     return extractSignerDigests(info)
   }
 
   private fun extractSignerDigests(info: PackageInfo): List<String> {
-    val sigs: Array<Signature> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-      val signingInfo = info.signingInfo ?: return emptyList()
+    val signingInfo = info.signingInfo ?: return emptyList()
+    val sigs: Array<Signature> =
       if (signingInfo.hasMultipleSigners()) signingInfo.apkContentsSigners
       else signingInfo.signingCertificateHistory ?: emptyArray()
-    } else {
-      @Suppress("DEPRECATION")
-      info.signatures ?: emptyArray()
-    }
     return sigs.mapNotNull { sig ->
       runCatching {
         val digest = MessageDigest.getInstance("SHA-256").digest(sig.toByteArray())

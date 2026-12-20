@@ -57,7 +57,7 @@ Located under `shared/src/commonMain/kotlin/com/example/platform/` (plus `ui/com
   - Replaced `PlatformFileOps` stubs in `PlatformNetIos.kt` with real `isFile`, `length`, parent directory creation on `writeText`, binary-safe `sha256FileHex`, and standardized path containment checks.
   - Replaced non-CSPRNG fallback in `PlatformClockIos.kt` with Apple OS `arc4random_buf`.
   - Hardened `IosBridges.swift` (AES-GCM tag/length checks, `followRedirects == false` delegate, `SecRandomCopyBytes` status check, password buffer zeroing).
-- **Android API 24 & Cross-Platform Parity**:
+- **Android 11 (API 30) minimum & Cross-Platform Parity** (minimum raised from API 24; the shared parser below is kept because the JVM code is also used by Desktop):
   - Replaced `java.time.Instant.parse` (API 26+) in `PlatformTimeJvm.kt` with an API-24-safe ISO-8601 instant parser and added `PlatformTimeIsoTest` in `commonTest`.
   - Embedded the 155-byte `legacy_v4_fixture.gznd` fixture inside `SarimBackupCryptoContractTest` (`commonTest`) so legacy decryption parity is verified on Android, Desktop, and iOS.
 - **Docs & Tooling**:
