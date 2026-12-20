@@ -196,7 +196,7 @@ object CallOverlay {
         // Keep the process alive for the whole call (app in background or closed).
         if (!isPreview) startService(app)
         ok = true
-      }
+      }.onFailure { IncomingCallReceiver.callLog("overlay show failed: $it") }
       if (!ok) {
         if (isPreview) stopServiceSafely()
         else if (SarimPush.canPostNotifications(app)) IncomingCallReceiver.showNotification(app, summaries)

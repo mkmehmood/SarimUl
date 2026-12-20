@@ -27,6 +27,7 @@ import com.example.data.model.RolesHelper
 import com.example.data.model.UserRole
 import com.example.data.remote.SarimPush
 import kotlinx.coroutines.CoroutineScope
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -81,6 +82,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
   @Suppress("DEPRECATION")
   override fun onReceive(context: Context, intent: Intent) {
     val app = context.applicationContext
+    callLog("onReceive action=${intent.action} state=${intent.getStringExtra(TelephonyManager.EXTRA_STATE)} hasNumber=${!intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER).isNullOrBlank()}")
     when (intent.action) {
       Intent.ACTION_NEW_OUTGOING_CALL -> {
         callActive = true
@@ -95,7 +97,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
             process(app, number, CallDirection.INCOMING)
           } else if (ContextCompat.checkSelfPermission(app, android.Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED) {
             // Android 9+ often fires an initial RINGING broadcast without EXTRA_INCOMING_NUMBER.
-            val pending = goAsync()
+            val release = holdBroadcast(BROADCAST_HOLD_MS)
             CoroutineScope(Dispatchers.IO).launch {
               try {
                 repeat(4) {
@@ -108,7 +110,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
                   delay(500L)
                 }
               } finally {
-                pending.finish()
+                release()
               }
             }
           }
@@ -119,7 +121,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
           callActive = true
           // Skip the lookup when a card is already up (e.g. an incoming call that was just answered).
           if (CallOverlay.isShowing()) return
-          val pending = goAsync()
+          val release = holdBroadcast(BROADCAST_HOLD_MS)
           CoroutineScope(Dispatchers.IO).launch {
             try {
               // Retry for a few seconds: the dialled number may not be readable the instant the line goes off hook.
@@ -133,7 +135,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
                 delay(1_000)
               }
             } finally {
-              pending.finish()
+              release()
             }
           }
         }
@@ -156,8 +158,27 @@ class IncomingCallReceiver : BroadcastReceiver() {
   }
 
   private fun process(app: Context, number: String, direction: CallDirection, finishAsync: Boolean = true) {
-    val pending = if (finishAsync) goAsync() else null
-    handleCall(app, number, direction) { pending?.finish() }
+    val release: () -> Unit = if (finishAsync) holdBroadcast(BROADCAST_HOLD_MS) else ({})
+    handleCall(app, number, direction) { release() }
+  }
+
+  /**
+   * Keeps this broadcast open for the work that follows, but never longer than [maxMs]. Manifest receivers of one app
+   * are delivered one at a time, so a broadcast held open for many seconds queues every later call event (ringing,
+   * connected, and the call-ended one that removes the card) behind it. Safe to call the returned function repeatedly.
+   */
+  private fun holdBroadcast(maxMs: Long): () -> Unit {
+    val pending = goAsync() ?: return {}
+    val done = AtomicBoolean(false)
+    val finish: () -> Unit = {
+      if (done.compareAndSet(false, true)) { runCatching { pending.finish() } }
+    }
+    CoroutineScope(Dispatchers.IO).launch {
+      delay(maxMs)
+      if (!done.get()) callLog("broadcast released by time cap after ${maxMs}ms")
+      finish()
+    }
+    return finish
   }
 
   private fun lastCallLogNumber(app: Context, targetType: Int, maxAgeMs: Long): String? {
@@ -189,6 +210,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
     ) {
       val now = System.currentTimeMillis()
       val key = PhoneNumbers.canonical(number).ifEmpty { number }
+      callLog("handleCall direction=$direction digits=${key.length}")
       // 0 = first sight of this call, 1 = duplicate of a finished one, 2 = duplicate of one still being handled.
       var state = 0
       synchronized(lock) {
@@ -198,10 +220,10 @@ class IncomingCallReceiver : BroadcastReceiver() {
           lastNumber = key; lastAt = now; inFlight = key; waiters.clear()
         }
       }
-      if (state == 1) { onDone(); return }
+      if (state == 1) { callLog("handleCall: duplicate of a finished call, ignored"); onDone(); return }
       // A duplicate keeps its broadcast open until the first one has put the card on screen, so the process is not
       // reclaimed in between (the call-screening service and the phone-state broadcast both report the same call).
-      if (state == 2) return
+      if (state == 2) { callLog("handleCall: duplicate of a call still being handled"); return }
       fun forgetKey() = synchronized(lock) { if (lastNumber == key) lastNumber = null }
       fun finish() {
         val toRun = synchronized(lock) {
@@ -216,18 +238,23 @@ class IncomingCallReceiver : BroadcastReceiver() {
         var handedOff = false
         try {
           val matches = lookup(app, number, direction)
+          callLog("lookup finished matches=${matches.size}")
           if (matches.isEmpty()) { forgetKey(); return@launch }
           // The call already ended while we were looking it up: don't leave a card behind.
-          if (lastIdleAt >= now) { forgetKey(); return@launch }
+          if (lastIdleAt >= now) { callLog("call already ended, card dropped"); forgetKey(); return@launch }
           if (Settings.canDrawOverlays(app)) {
             handedOff = true
-            val done: (Boolean) -> Unit = { ok -> if (!ok) forgetKey(); finish() }
+            val done: (Boolean) -> Unit = { ok -> callLog("overlay/lock-screen card shown ok=$ok"); if (!ok) forgetKey(); finish() }
             // Locked: overlays can't draw above the lock screen, so use the lock-screen host; unlocked: the overlay.
             if (CallOverlay.isLocked(app)) CallOverlay.showLocked(app, matches, done) else CallOverlay.show(app, matches, onShown = done)
           } else if (SarimPush.canPostNotifications(app)) {
+            callLog("no overlay permission, posting notification")
             show(app, matches) // fallback until overlay is allowed
+          } else {
+            callLog("no overlay permission and no notification permission: nothing shown")
           }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+          callLog("handleCall failed: $e")
           forgetKey() // Never let a lookup problem affect the call itself; allow the next broadcast to retry.
         } finally {
           if (!handedOff) finish()
@@ -243,9 +270,10 @@ class IncomingCallReceiver : BroadcastReceiver() {
       nowMillis: Long = System.currentTimeMillis(),
     ): List<CallerSummary> {
       if (number.isBlank()) return emptyList()
-      val session = PreferencesManager(app).readCachedAccountSession() ?: return emptyList()
+      val session = PreferencesManager(app).readCachedAccountSession()
+      if (session == null) { callLog("lookup: no cached account session (signed out?)"); return emptyList() }
       val roles = RolesHelper.toUserRoleSet(session.roles, session.legacy)
-      if (UserRole.ADMIN !in roles) return emptyList()
+      if (UserRole.ADMIN !in roles) { callLog("lookup: account is not Admin"); return emptyList() }
       val dao = SarimDatabaseProvider.getInstance(app).dao()
       val customers = dao.getAllCustomers()
       val entities = dao.getAllPaymentEntities()
@@ -327,6 +355,13 @@ class IncomingCallReceiver : BroadcastReceiver() {
     }
 
     const val CHANNEL_ID = "caller_summary"
+    private const val BROADCAST_HOLD_MS = 2_500L
+    private const val LOG_TAG = "SarimCall"
+
+    /** Release builds strip Log.i/d/w (see proguard-rules.pro), so call diagnostics use Log.e, which is kept. */
+    internal fun callLog(message: String) {
+      runCatching { android.util.Log.e(LOG_TAG, message) }
+    }
     private const val NOTIFICATION_ID = 7300
     private const val AUTO_DISMISS_MS = 3 * 60_000L
     private val lock = Any()
