@@ -119,6 +119,11 @@ internal interface AndroidFirebaseGateway {
     fieldPath: String,
     equalValue: String,
   ): List<Pair<String, Map<String, Any>>>
+  suspend fun queryCollectionSince(
+    collectionPath: String,
+    fieldPath: String,
+    minValue: Long,
+  ): List<Pair<String, Map<String, Any>>>
 
   suspend fun commitBatch(ops: List<GatewayBatchOp>)
   fun notifyAdminsInBackground(pendingId: String)
@@ -385,6 +390,19 @@ internal class RealAndroidFirebaseGateway(
   ): List<Pair<String, Map<String, Any>>> {
     return try {
       val snap = colRefForPath(collectionPath).whereEqualTo(fieldPath, equalValue).get(Source.SERVER).await()
+      snap.documents.mapNotNull { d -> d.data?.let { d.id to it } }
+    } catch (e: Exception) {
+      throw translateFirestoreError(e)
+    }
+  }
+
+  override suspend fun queryCollectionSince(
+    collectionPath: String,
+    fieldPath: String,
+    minValue: Long,
+  ): List<Pair<String, Map<String, Any>>> {
+    return try {
+      val snap = colRefForPath(collectionPath).whereGreaterThanOrEqualTo(fieldPath, minValue).get(Source.SERVER).await()
       snap.documents.mapNotNull { d -> d.data?.let { d.id to it } }
     } catch (e: Exception) {
       throw translateFirestoreError(e)

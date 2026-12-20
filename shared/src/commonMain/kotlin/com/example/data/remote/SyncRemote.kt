@@ -41,7 +41,18 @@ interface SyncRemote {
   suspend fun pushCollectionBatch(collectionName: String, docs: List<Pair<String, Map<String, Any?>>>): Result<Int>
   suspend fun pushSingletonDoc(collectionName: String, docId: String, data: Map<String, Any?>): Result<Unit>
   suspend fun fetchSingletonDoc(collectionName: String, docId: String): Result<Map<String, Any>?>
+  suspend fun fetchWorkspaceRootMeta(): Result<Map<String, Any>?> = Result.success(null)
   suspend fun fetchCollectionDocs(collectionName: String): Result<List<Pair<String, Map<String, Any>>>>
+  /**
+   * Incremental delta query returning documents whose numeric [updatedField] is >= [sinceEpochMs].
+   * Implementations may return `Result.failure(...)` on query/index errors; callers fall back to
+   * [fetchCollectionDocs]. Default falls back directly so legacy remotes/fakes stay compatible.
+   */
+  suspend fun fetchCollectionDocsSince(
+    collectionName: String,
+    sinceEpochMs: Long,
+    updatedField: String = "updatedAt",
+  ): Result<List<Pair<String, Map<String, Any>>>> = fetchCollectionDocs(collectionName)
   suspend fun fetchSingleCloudDoc(collection: String, docId: String): Result<Map<String, Any>?>
   suspend fun commitCollectionChanges(collection: String, deleteIds: List<String>, writes: List<Map<String, Any?>>): Result<Int>
   suspend fun pushDeletionTombstones(tombstones: List<DeletionTombstoneEntity>): Result<Int>

@@ -423,7 +423,10 @@ internal class FakeFirebaseHttpServer(
 
     val ff = sq.optJSONObject("where")?.optJSONObject("fieldFilter")
     val fieldPath = ff?.optJSONObject("field")?.optString("fieldPath")
-    val equalVal = ff?.optJSONObject("value")?.optString("stringValue")
+    val op = ff?.optString("op")?.takeIf { it.isNotBlank() } ?: "EQUAL"
+    val valueObj = ff?.optJSONObject("value")
+    val stringVal = if (valueObj?.has("stringValue") == true) valueObj.optString("stringValue") else null
+    val intVal = if (valueObj?.has("integerValue") == true) valueObj.optString("integerValue").toLongOrNull() else null
 
     val prefix = "$colPath/"
     val results = JSONArray()
@@ -431,7 +434,7 @@ internal class FakeFirebaseHttpServer(
       .filter { (p, _) -> p.startsWith(prefix) && !p.removePrefix(prefix).contains('/') }
       .sortedBy { it.key }
       .forEach { (p, fields) ->
-        val matches = if (fieldPath.isNullOrBlank() || equalVal == null) {
+        val matches = if (fieldPath.isNullOrBlank() || (stringVal == null && intVal == null)) {
           true
         } else {
           val decoded = com.example.data.remote.SarimFirestoreValueCodec.decodeFields(
@@ -441,7 +444,12 @@ internal class FakeFirebaseHttpServer(
           for (seg in fieldPath.split(".")) {
             cur = (cur as? Map<*, *>)?.get(seg)
           }
-          cur?.toString() == equalVal
+          when {
+            op == "GREATER_THAN_OR_EQUAL" && intVal != null -> (cur as? Number)?.toLong()?.let { it >= intVal } == true
+            stringVal != null -> cur?.toString() == stringVal
+            intVal != null -> (cur as? Number)?.toLong() == intVal
+            else -> false
+          }
         }
         if (matches) {
           results.put(

@@ -331,6 +331,23 @@ internal class FakeAndroidFirebaseGateway : AndroidFirebaseGateway {
       }
       .map { (id, d) -> id to d.mapValues { it.value!! } }
 
+  override suspend fun queryCollectionSince(
+    collectionPath: String,
+    fieldPath: String,
+    minValue: Long,
+  ): List<Pair<String, Map<String, Any>>> =
+    listDocsMap(collectionPath).entries
+      .filter { (_, d) ->
+        @Suppress("UNCHECKED_CAST")
+        val raw = deepField(d as Map<String, Any>, fieldPath)
+        val num = when (raw) {
+          is Number -> raw.toLong()
+          else -> null
+        }
+        num != null && num >= minValue
+      }
+      .map { (id, d) -> id to d.mapValues { it.value!! } }
+
   override suspend fun commitBatch(ops: List<GatewayBatchOp>) {
     val touched = linkedListOf<Triple<String, Map<String, Any>, Boolean>>()
     ops.forEach { op ->

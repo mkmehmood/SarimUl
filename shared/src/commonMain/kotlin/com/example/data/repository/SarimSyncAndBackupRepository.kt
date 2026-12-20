@@ -949,13 +949,22 @@ class SarimSyncAndBackupRepository(
   suspend fun syncWithFirestore(
     isGated: Boolean = false,
     session: AccountSessionInfo? = null,
+    forceFull: Boolean = false,
+    targetCollections: Set<String>? = null,
   ): Result<Int> = syncMutex.withLock {
-    syncWithFirestoreLocked(isGated = isGated, session = session)
+    syncWithFirestoreLocked(
+      isGated = isGated,
+      session = session,
+      forceFull = forceFull,
+      targetCollections = targetCollections,
+    )
   }
 
   private suspend fun syncWithFirestoreLocked(
     isGated: Boolean = false,
     session: AccountSessionInfo? = null,
+    forceFull: Boolean = false,
+    targetCollections: Set<String>? = null,
   ): Result<Int> {
     val user = syncManager.currentSyncUser()
       ?: return Result.failure(IllegalStateException("Sign in to sync with cloud."))
@@ -970,6 +979,13 @@ class SarimSyncAndBackupRepository(
       val now = epochMillis()
       var synced = 0
       val touchedCols = linkedSetOf<String>()
+
+      // Capture workspace lastWrite BEFORE emitting our own update so concurrent remote edits aren't masked.
+      val lastFullAt = uuidRegistry.getLastFullReconcileAt()
+      val isFullReconcile = forceFull || uuidRegistry.isNewDeviceRestoreActive() || lastFullAt == 0L || (now - lastFullAt >= UuidSyncRegistry.FULL_RECONCILE_INTERVAL_MS)
+      val prePushWsMeta = if (!isFullReconcile && targetCollections == null) {
+        syncManager.fetchWorkspaceRootMeta().getOrNull()
+      } else null
 
       // 0. Purge any expired (>90 day) soft-deleted items and stale guards first so their cloud deletes drain cleanly below.
       purgeExpiredSoftDeletedRows(now)
@@ -1191,8 +1207,16 @@ class SarimSyncAndBackupRepository(
         syncManager.emitSyncUpdate(touchedCols)
       }
 
-      // 5. Pull & merge remote state (deletions first, then singletons, then subcollections)
-      pullAndMergeRemoteState(now = now, isGated = isGated, selfUid = whoUid)
+      // 5. Pull & merge remote state using true delta cursors & lastWrite gating
+      pullAndMergeRemoteState(
+        now = now,
+        isGated = isGated,
+        selfUid = whoUid,
+        forceFull = isFullReconcile,
+        targetCollections = targetCollections,
+        localTouchedCollections = touchedCols,
+        prePushWsMeta = prePushWsMeta,
+      )
 
       // 6. Stamp kv_store sync timestamp
       dao.upsertKv(
@@ -1765,46 +1789,144 @@ class SarimSyncAndBackupRepository(
   private fun isTombstoned(keySet: Set<String>, col: String, id: String): Boolean =
     keySet.contains("$col:$id") || keySet.contains(id)
 
+  private data class DeltaFetchOutcome(
+    val docs: List<Pair<String, Map<String, Any>>>,
+    val usedFullPull: Boolean,
+    val nextCursorMs: Long,
+  )
+
+  private suspend fun fetchCollectionDeltaOrFull(
+    collection: String,
+    forceFull: Boolean,
+    now: Long,
+    updatedField: String = "updatedAt",
+  ): DeltaFetchOutcome? {
+    val prevCursor = uuidRegistry.getCollectionCursor(collection)
+    val shouldFull = forceFull || prevCursor <= 0L
+    if (shouldFull) {
+      val docs = syncManager.fetchCollectionDocs(collection).getOrNull() ?: return null
+      val maxTs = docs.maxOfOrNull { (_, m) -> SarimFirestoreSchema.parseEpoch(m[updatedField]) } ?: 0L
+      val nextCursor = maxOf(prevCursor, maxTs, 1L)
+      return DeltaFetchOutcome(docs = docs, usedFullPull = true, nextCursorMs = nextCursor)
+    }
+    val sinceMs = if (prevCursor <= 1L) 0L else (prevCursor - UuidSyncRegistry.DELTA_SKEW_OVERLAP_MS).coerceAtLeast(0L)
+    val deltaRes = syncManager.fetchCollectionDocsSince(collection, sinceMs, updatedField)
+    if (deltaRes.isSuccess) {
+      val docs = deltaRes.getOrDefault(emptyList())
+      val maxTs = docs.maxOfOrNull { (_, m) -> SarimFirestoreSchema.parseEpoch(m[updatedField]) } ?: 0L
+      val nextCursor = maxOf(prevCursor, maxTs)
+      return DeltaFetchOutcome(docs = docs, usedFullPull = false, nextCursorMs = nextCursor)
+    }
+    // Self-healing fallback: if range query fails (e.g., missing index or mixed legacy field types), pull full collection once.
+    val fullDocs = syncManager.fetchCollectionDocs(collection).getOrNull() ?: return null
+    val maxTs = fullDocs.maxOfOrNull { (_, m) -> SarimFirestoreSchema.parseEpoch(m[updatedField]) } ?: 0L
+    val nextCursor = maxOf(prevCursor, maxTs, 1L)
+    return DeltaFetchOutcome(docs = fullDocs, usedFullPull = true, nextCursorMs = nextCursor)
+  }
+
+  private fun parseWorkspaceLastWrite(wsMeta: Map<String, Any>?): Pair<Long, Set<String>> {
+    if (wsMeta == null) return 0L to emptySet()
+    val lw = wsMeta["lastWrite"] as? Map<*, *> ?: return 0L to emptySet()
+    val ts = SarimFirestoreSchema.parseEpoch(lw["ts"])
+    val cols = (lw["collections"] as? List<*>)
+      ?.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+      ?.toSet()
+      .orEmpty()
+    return ts to cols
+  }
+
   private suspend fun pullAndMergeRemoteState(
     now: Long,
     isGated: Boolean,
     selfUid: String,
+    forceFull: Boolean = false,
+    targetCollections: Set<String>? = null,
+    localTouchedCollections: Set<String> = emptySet(),
+    prePushWsMeta: Map<String, Any>? = null,
   ) {
+    val lastFullAt = uuidRegistry.getLastFullReconcileAt()
+    val isFullReconcile = forceFull || uuidRegistry.isNewDeviceRestoreActive() || lastFullAt == 0L || (now - lastFullAt >= UuidSyncRegistry.FULL_RECONCILE_INTERVAL_MS)
+    val lastSeenWsWriteTs = uuidRegistry.getLastSeenWorkspaceWriteTs()
+    val (wsWriteTs, wsWriteCols) = if (!isFullReconcile && targetCollections == null) {
+      parseWorkspaceLastWrite(prePushWsMeta)
+    } else 0L to emptySet()
+
+    // Determine exact collections to pull:
+    // - null => pull all collections (using delta cursors unless isFullReconcile)
+    // - empty => nothing changed remotely or locally (0 collection scans!)
+    // - non-empty => pull only touched collections (+ deletions delta)
+    val collectionsToPull: Set<String>? = when {
+      isFullReconcile -> null
+      targetCollections != null -> (targetCollections + localTouchedCollections + setOf(SarimFirestoreSchema.COL_DELETIONS)).filter { it.isNotBlank() }.toSet()
+      wsWriteTs > 0L && wsWriteTs <= lastSeenWsWriteTs -> {
+        if (localTouchedCollections.isEmpty()) emptySet()
+        else (localTouchedCollections + setOf(SarimFirestoreSchema.COL_DELETIONS)).filter { it.isNotBlank() }.toSet()
+      }
+      wsWriteTs > lastSeenWsWriteTs && wsWriteCols.isNotEmpty() ->
+        (wsWriteCols + localTouchedCollections + setOf(SarimFirestoreSchema.COL_DELETIONS)).filter { it.isNotBlank() }.toSet()
+      else -> null
+    }
+
+    if (collectionsToPull != null && collectionsToPull.isEmpty()) {
+      return
+    }
+
+    val pullAll = collectionsToPull == null
+    var allSucceeded = true
+
     val activityBaseline = if (onRemoteActivityAlerts != null) {
       runCatching { RemoteActivityPlanner.captureKnownIdsSnapshot(dao) }.getOrDefault(emptyMap())
     } else emptyMap()
     val pulledActivityRecords = linkedMapOf<String, List<RemoteActivityRecord>>()
 
-    // 1. Deletions first
+    // 1. Deletions first (delta via `tombstoned_at`, full reconcile on initial/24h/forced)
     purgeExpiredSoftDeletedRows(now)
     pruneExpiredHardDeletedGuards(now)
-    syncManager.fetchCollectionDocs(SarimFirestoreSchema.COL_DELETIONS).getOrNull()?.let { remoteDeletions ->
-      val remoteIds = remoteDeletions.map { it.first }.toSet()
-      val localSyncedIds = dao.getAllDeletionRefs().map { it.id }.filter { id ->
-        safeReader.getUnsyncedDeletionsOnce().none { it.id == id }
+    if (pullAll || SarimFirestoreSchema.COL_DELETIONS in collectionsToPull) {
+      val delOutcome = fetchCollectionDeltaOrFull(
+        collection = SarimFirestoreSchema.COL_DELETIONS,
+        forceFull = isFullReconcile,
+        now = now,
+        updatedField = "tombstoned_at",
+      )
+      if (delOutcome != null) {
+        val removedIds = if (delOutcome.usedFullPull) {
+          val remoteIds = delOutcome.docs.map { it.first }.toSet()
+          val unsyncedIds = safeReader.getUnsyncedDeletionsOnce().mapTo(hashSetOf()) { it.id }
+          dao.getAllDeletionRefs().map { it.id }.filter { it !in unsyncedIds && it !in remoteIds }
+        } else emptyList()
+        applyRemoteDeletionsSnapshot(delOutcome.docs, removedIds, now)
+        uuidRegistry.setCollectionCursor(SarimFirestoreSchema.COL_DELETIONS, delOutcome.nextCursorMs, now)
+      } else {
+        allSucceeded = false
       }
-      val removedIds = localSyncedIds.filter { it !in remoteIds }
-      applyRemoteDeletionsSnapshot(remoteDeletions, removedIds, now)
     }
 
-    // 2. Singleton documents
-    syncManager.fetchSingletonDoc(SarimFirestoreSchema.COL_STORES, "list").getOrNull()?.let { doc ->
-      applyRemoteStoresDoc(doc)
+    // 2. Singleton documents (only pull singletons whose collection changed or on full reconcile)
+    if (pullAll || SarimFirestoreSchema.COL_STORES in collectionsToPull) {
+      val res = syncManager.fetchSingletonDoc(SarimFirestoreSchema.COL_STORES, "list")
+      if (res.isSuccess) res.getOrNull()?.let { applyRemoteStoresDoc(it) } else allSucceeded = false
     }
-    syncManager.fetchSingletonDoc(SarimFirestoreSchema.COL_FORMULAS, "config").getOrNull()?.let { doc ->
-      applyRemoteFormulasDoc(doc)
+    if (pullAll || SarimFirestoreSchema.COL_FORMULAS in collectionsToPull) {
+      val res = syncManager.fetchSingletonDoc(SarimFirestoreSchema.COL_FORMULAS, "config")
+      if (res.isSuccess) res.getOrNull()?.let { applyRemoteFormulasDoc(it) } else allSucceeded = false
     }
-    syncManager.fetchSingletonDoc(SarimFirestoreSchema.COL_DAILY_LEDGER, "entries").getOrNull()?.let { doc ->
-      if (activityBaseline.isNotEmpty()) {
-        pulledActivityRecords["daily_ledger"] = RemoteActivityPlanner.mapLedgerDocEntries(doc)
-      }
-      applyRemoteDailyLedgerDoc(doc)
+    if (pullAll || SarimFirestoreSchema.COL_DAILY_LEDGER in collectionsToPull) {
+      val res = syncManager.fetchSingletonDoc(SarimFirestoreSchema.COL_DAILY_LEDGER, "entries")
+      if (res.isSuccess) {
+        res.getOrNull()?.let { doc ->
+          if (activityBaseline.isNotEmpty()) {
+            pulledActivityRecords["daily_ledger"] = RemoteActivityPlanner.mapLedgerDocEntries(doc)
+          }
+          applyRemoteDailyLedgerDoc(doc)
+        }
+      } else allSucceeded = false
     }
-    syncManager.fetchSingletonDoc(SarimFirestoreSchema.COL_SETTINGS, "config").getOrNull()?.let { doc ->
-      applyRemoteSettingsConfigDoc(doc)
-    }
-    syncManager.fetchSingletonDoc(SarimFirestoreSchema.COL_SETTINGS, "team").getOrNull()?.let { doc ->
-      applyRemoteTeamDoc(doc)
+    if (pullAll || SarimFirestoreSchema.COL_SETTINGS in collectionsToPull) {
+      val cfgRes = syncManager.fetchSingletonDoc(SarimFirestoreSchema.COL_SETTINGS, "config")
+      if (cfgRes.isSuccess) cfgRes.getOrNull()?.let { applyRemoteSettingsConfigDoc(it) } else allSucceeded = false
+      val teamRes = syncManager.fetchSingletonDoc(SarimFirestoreSchema.COL_SETTINGS, "team")
+      if (teamRes.isSuccess) teamRes.getOrNull()?.let { applyRemoteTeamDoc(it) } else allSucceeded = false
     }
 
     listOf(
@@ -1812,51 +1934,102 @@ class SarimSyncAndBackupRepository(
       SarimFirestoreSchema.COL_FIELD_EXP_CATS,
       SarimFirestoreSchema.COL_COMM_CATS,
     ).forEach { catCol ->
-      syncManager.fetchSingletonDoc(catCol, "list").getOrNull()?.let { doc ->
-        applyRemoteCategoryDoc(catCol, doc, now)
+      if (pullAll || catCol in collectionsToPull) {
+        val res = syncManager.fetchSingletonDoc(catCol, "list")
+        if (res.isSuccess) res.getOrNull()?.let { applyRemoteCategoryDoc(catCol, it, now) } else allSucceeded = false
       }
     }
 
-    // 3. Photos
-    syncManager.fetchCollectionDocs(SarimFirestoreSchema.COL_PHOTOS).getOrNull()?.let { docs ->
-      applyRemotePhotosSnapshot(docs)
+    // 3. Photos (delta via `updatedAt`)
+    if (pullAll || SarimFirestoreSchema.COL_PHOTOS in collectionsToPull) {
+      val photoOutcome = fetchCollectionDeltaOrFull(
+        collection = SarimFirestoreSchema.COL_PHOTOS,
+        forceFull = isFullReconcile,
+        now = now,
+        updatedField = "updatedAt",
+      )
+      if (photoOutcome != null) {
+        if (photoOutcome.docs.isNotEmpty()) applyRemotePhotosSnapshot(photoOutcome.docs)
+        uuidRegistry.setCollectionCursor(SarimFirestoreSchema.COL_PHOTOS, photoOutcome.nextCursorMs, now)
+      } else {
+        allSucceeded = false
+      }
     }
 
-    // 4. Record collections
+    // 4. Record collections (delta via `updatedAt`, automatic full fallback on error)
+    var pulledAnyCategoryBearing = false
     SarimFirestoreSchema.RECORD_COLLECTIONS.forEach { col ->
-      syncManager.fetchCollectionDocs(col).getOrNull()?.let { docs ->
-        if (activityBaseline.isNotEmpty() && col in RemoteActivityPlanner.REMOTE_KEYS) {
-          pulledActivityRecords[col] = docs.map { (id, m) -> RemoteActivityPlanner.mapRawDoc(col, id, m) }
+      if (!pullAll && col !in collectionsToPull) return@forEach
+      val outcome = fetchCollectionDeltaOrFull(
+        collection = col,
+        forceFull = isFullReconcile,
+        now = now,
+        updatedField = "updatedAt",
+      )
+      if (outcome != null) {
+        if (col in setOf(SarimFirestoreSchema.COL_TRANSACTIONS, SarimFirestoreSchema.COL_EXPENSES, SarimFirestoreSchema.COL_ENTITIES, SarimFirestoreSchema.COL_CALCULATOR)) {
+          pulledAnyCategoryBearing = true
         }
-        applyRemoteRecordSnapshotLocked(collection = col, docs = docs, removedIds = emptyList(), isFullPull = true)
+        if (activityBaseline.isNotEmpty() && col in RemoteActivityPlanner.REMOTE_KEYS && outcome.docs.isNotEmpty()) {
+          pulledActivityRecords[col] = outcome.docs.map { (id, m) -> RemoteActivityPlanner.mapRawDoc(col, id, m) }
+        }
+        if (outcome.docs.isNotEmpty() || outcome.usedFullPull) {
+          applyRemoteRecordSnapshotLocked(collection = col, docs = outcome.docs, removedIds = emptyList(), isFullPull = outcome.usedFullPull)
+        } else {
+          uuidRegistry.updateSyncStats(col, 0, 0, now)
+        }
+        uuidRegistry.setCollectionCursor(col, outcome.nextCursorMs, now)
+      } else {
+        allSucceeded = false
       }
     }
 
-    OperatingCategoriesHelper.prune(dao, safeReader, uuidRegistry, now = now, markDirty = !isGated)
-    OperatingCategoriesHelper.pruneSettlementCategories(dao, safeReader, uuidRegistry, now = now, markDirty = !isGated)
+    if (pulledAnyCategoryBearing || isFullReconcile) {
+      OperatingCategoriesHelper.prune(dao, safeReader, uuidRegistry, now = now, markDirty = !isGated)
+      OperatingCategoriesHelper.pruneSettlementCategories(dao, safeReader, uuidRegistry, now = now, markDirty = !isGated)
+    }
 
     if (activityBaseline.isNotEmpty() && pulledActivityRecords.isNotEmpty()) {
       dispatchRemoteAlerts(activityBaseline, pulledActivityRecords, now)
     }
 
-    // 5. Pending approvals
+    // 5. Pending approvals & accounts (pull on full reconcile or when pending/settings touched)
+    val shouldCheckPending = pullAll || SarimFirestoreSchema.COL_PENDING in collectionsToPull
+    val shouldCheckAccounts = pullAll || SarimFirestoreSchema.COL_SETTINGS in collectionsToPull
     if (!isGated) {
-      syncManager.fetchCollectionDocs(SarimFirestoreSchema.COL_PENDING).getOrNull()?.let { docs ->
-        val items = docs.mapNotNull { (id, m) -> SarimFirestorePullMappers.mapToApproval(id, m) }
-          .filter { it.status == "PENDING" }
-        replaceAdminPendingFromSnapshot(items)
+      if (shouldCheckPending) {
+        val pendingRes = syncManager.fetchCollectionDocs(SarimFirestoreSchema.COL_PENDING)
+        if (pendingRes.isSuccess) {
+          val items = pendingRes.getOrNull().orEmpty()
+            .mapNotNull { (id, m) -> SarimFirestorePullMappers.mapToApproval(id, m) }
+            .filter { it.status == "PENDING" }
+          replaceAdminPendingFromSnapshot(items)
+        } else allSucceeded = false
       }
-      val wsUid = runCatching { syncManager.resolveWorkspaceRootUid() }.getOrNull()
-      if (!wsUid.isNullOrBlank()) {
-        syncManager.loadWorkspaceAccounts(wsUid).getOrNull()?.let { accts ->
-          replaceAccountsFromCloud(accts)
+      if (shouldCheckAccounts) {
+        val wsUid = runCatching { syncManager.resolveWorkspaceRootUid() }.getOrNull()
+        if (!wsUid.isNullOrBlank()) {
+          val acctsRes = syncManager.loadWorkspaceAccounts(wsUid)
+          if (acctsRes.isSuccess) {
+            acctsRes.getOrNull()?.let { replaceAccountsFromCloud(it) }
+          } else allSucceeded = false
         }
       }
-    } else if (selfUid.isNotBlank()) {
-      syncManager.fetchOwnPendingDocs(selfUid).getOrNull()?.let { docs ->
-        val pendingItems = docs.mapNotNull { (id, m) -> SarimFirestorePullMappers.mapToApproval(id, m) }
+    } else if (selfUid.isNotBlank() && shouldCheckPending) {
+      val ownRes = syncManager.fetchOwnPendingDocs(selfUid)
+      if (ownRes.isSuccess) {
+        val pendingItems = ownRes.getOrNull().orEmpty().mapNotNull { (id, m) -> SarimFirestorePullMappers.mapToApproval(id, m) }
         dao.clearApprovals()
         pendingItems.filter { it.status == "PENDING" }.forEach { dao.upsertApproval(it) }
+      } else allSucceeded = false
+    }
+
+    if (allSucceeded) {
+      if (isFullReconcile && pullAll) {
+        uuidRegistry.setLastFullReconcileAt(now, now)
+      }
+      if (wsWriteTs > 0L) {
+        uuidRegistry.setLastSeenWorkspaceWriteTs(wsWriteTs, now)
       }
     }
   }
@@ -3092,8 +3265,10 @@ class SarimSyncAndBackupRepository(
                   }
                   val remoteSnap = ConflictRecordSnapshot(remote.id, remote.updatedAt, remote.dateEpoch, remote.createdAt, false, supplierId = remote.supplierId, paymentStatus = remote.paymentStatus)
                   if (!keepRecentPush && !SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
-                    dao.upsertPurchase(remote)
-                    downloadedIds += id
+                    if (local != remote) {
+                      dao.upsertPurchase(remote)
+                      downloadedIds += id
+                    }
                   }
                 }
               }
@@ -3107,8 +3282,10 @@ class SarimSyncAndBackupRepository(
                   }
                   val remoteSnap = ConflictRecordSnapshot(remote.id, remote.updatedAt, 0L, remote.createdAt, false, supplierId = remote.supplierId, paymentStatus = remote.paymentStatus)
                   if (!keepRecentPush && !SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
-                    dao.upsertRawMaterial(remote)
-                    downloadedIds += id
+                    if (local != remote) {
+                      dao.upsertRawMaterial(remote)
+                      downloadedIds += id
+                    }
                   }
                 }
               }
@@ -3150,8 +3327,10 @@ class SarimSyncAndBackupRepository(
                 val localSnap = local?.let { ConflictRecordSnapshot(it.id, it.updatedAt, it.dateEpoch, it.createdAt, it.syncPending, isDeleted = it.isDeleted, deletedAt = it.deletedAt ?: 0L) }
                 val remoteSnap = ConflictRecordSnapshot(remote.id, remote.updatedAt, remote.dateEpoch, remote.createdAt, false)
                 if (!keepRecentPush && !SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
-                  dao.upsertFactoryBatch(remote)
-                  downloadedIds += id
+                  if (local != remote) {
+                    dao.upsertFactoryBatch(remote)
+                    downloadedIds += id
+                  }
                 }
               }
             }
@@ -3191,8 +3370,10 @@ class SarimSyncAndBackupRepository(
                   isReturn = remote.isReturn, formulaUnitsUsed = remote.formulaUnitsUsed, totalFormulaCost = remote.totalFormulaCost,
                 )
                 if (!keepRecentPush && !SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
-                  dao.upsertProductionEntry(remote)
-                  downloadedIds += id
+                  if (local != remote) {
+                    dao.upsertProductionEntry(remote)
+                    downloadedIds += id
+                  }
                 }
               }
             }
@@ -3276,8 +3457,11 @@ class SarimSyncAndBackupRepository(
                     pKeyLower in activePhotoKeys -> if (isRep) "rep-cust:${remote.repName}:${remote.name.trim().lowercase()}" else "cust:${remote.name.trim().lowercase()}"
                     else -> ""
                   }
-                  dao.upsertCustomer(if (resolvedPhoto.isNotEmpty()) remote.copy(photoUri = resolvedPhoto) else remote)
-                  downloadedIds += id
+                  val candidate = if (resolvedPhoto.isNotEmpty()) remote.copy(photoUri = resolvedPhoto) else remote
+                  if (local != candidate) {
+                    dao.upsertCustomer(candidate)
+                    downloadedIds += id
+                  }
                 }
               }
             }
@@ -3311,8 +3495,10 @@ class SarimSyncAndBackupRepository(
                 val localSnap = local?.let { ConflictRecordSnapshot(it.id, it.updatedAt, it.dateEpoch, it.createdAt, it.syncPending, isDeleted = it.isDeleted, deletedAt = it.deletedAt ?: 0L) }
                 val remoteSnap = ConflictRecordSnapshot(remote.id, remote.updatedAt, remote.dateEpoch, remote.createdAt, false)
                 if (!keepRecentPush && !SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
-                  dao.upsertSale(remote)
-                  downloadedIds += id
+                  if (local != remote) {
+                    dao.upsertSale(remote)
+                    downloadedIds += id
+                  }
                 }
               }
             }
@@ -3399,8 +3585,11 @@ class SarimSyncAndBackupRepository(
                     pKey.lowercase() in activePhotoKeys -> pKey
                     else -> ""
                   }
-                  dao.upsertPaymentEntity(if (resolvedPhoto.isNotEmpty()) remote.copy(photoUri = resolvedPhoto) else remote)
-                  downloadedIds += id
+                  val candidate = if (resolvedPhoto.isNotEmpty()) remote.copy(photoUri = resolvedPhoto) else remote
+                  if (local != candidate) {
+                    dao.upsertPaymentEntity(candidate)
+                    downloadedIds += id
+                  }
                 }
               }
             }
@@ -3437,8 +3626,10 @@ class SarimSyncAndBackupRepository(
                 val localSnap = local?.let { ConflictRecordSnapshot(it.id, it.updatedAt, it.dateEpoch, it.createdAt, it.syncPending, isDeleted = it.isDeleted, deletedAt = it.deletedAt ?: 0L) }
                 val remoteSnap = ConflictRecordSnapshot(remote.id, remote.updatedAt, remote.dateEpoch, remote.createdAt, false)
                 if (!keepRecentPush && !SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
-                  dao.upsertPaymentTransaction(remote)
-                  downloadedIds += id
+                  if (local != remote) {
+                    dao.upsertPaymentTransaction(remote)
+                    downloadedIds += id
+                  }
                 }
               }
             }
@@ -3529,8 +3720,10 @@ class SarimSyncAndBackupRepository(
                 val localSnap = local?.let { ConflictRecordSnapshot(it.id, it.updatedAt, it.dateEpoch, it.createdAt, it.syncPending, isDeleted = it.isDeleted, deletedAt = it.deletedAt ?: 0L) }
                 val remoteSnap = ConflictRecordSnapshot(remote.id, remote.updatedAt, remote.dateEpoch, remote.createdAt, false)
                 if (!keepRecentPush && !SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
-                  dao.upsertExpense(remote)
-                  downloadedIds += id
+                  if (local != remote) {
+                    dao.upsertExpense(remote)
+                    downloadedIds += id
+                  }
                 }
               }
             }
@@ -3566,8 +3759,10 @@ class SarimSyncAndBackupRepository(
                 val localSnap = local?.let { ConflictRecordSnapshot(it.id, it.updatedAt, it.dateEpoch, it.createdAt, it.syncPending, isDeleted = it.isDeleted, deletedAt = it.deletedAt ?: 0L) }
                 val remoteSnap = ConflictRecordSnapshot(remote.id, remote.updatedAt, remote.dateEpoch, remote.createdAt, false)
                 if (!keepRecentPush && !SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
-                  dao.upsertReturnLog(remote)
-                  downloadedIds += id
+                  if (local != remote) {
+                    dao.upsertReturnLog(remote)
+                    downloadedIds += id
+                  }
                 }
               }
             }
@@ -3597,8 +3792,10 @@ class SarimSyncAndBackupRepository(
                 val localSnap = local?.let { ConflictRecordSnapshot(it.id, it.updatedAt, it.dateEpoch, it.createdAt, it.syncPending, isDeleted = it.isDeleted, deletedAt = it.deletedAt ?: 0L) }
                 val remoteSnap = ConflictRecordSnapshot(remote.id, remote.updatedAt, remote.dateEpoch, remote.createdAt, false)
                 if (!keepRecentPush && !SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
-                  dao.upsertDistribution(remote)
-                  downloadedIds += id
+                  if (local != remote) {
+                    dao.upsertDistribution(remote)
+                    downloadedIds += id
+                  }
                 }
               }
             }
@@ -3637,8 +3834,10 @@ class SarimSyncAndBackupRepository(
                   totalSoldKg = remote.totalSoldKg, grossRevenue = remote.grossRevenue,
                 )
                 if (!keepRecentPush && !SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
-                  dao.upsertSettlement(remote)
-                  downloadedIds += id
+                  if (local != remote) {
+                    dao.upsertSettlement(remote)
+                    downloadedIds += id
+                  }
                 }
               }
             }

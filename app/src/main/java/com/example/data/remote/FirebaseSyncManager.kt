@@ -204,6 +204,7 @@ class FirebaseSyncManager private constructor(
 
   @Volatile private var cachedWorkspaceUid: Pair<String, String>? = null
   @Volatile private var lastEmitPingAt: Long = 0L
+  @Volatile private var lastEmitPingCols: Set<String> = emptySet()
   @Volatile private var lastSeenPingTs: Long = 0L
   @Volatile private var isSigningOut: Boolean = false
   @Volatile override var onQuotaEvent: ((reads: Int, writes: Int) -> Unit)? = null
@@ -1536,9 +1537,12 @@ class FirebaseSyncManager private constructor(
 
   override suspend fun emitSyncUpdate(collections: Collection<String>) {
     if (!isFirebaseConfigured || currentSyncUser() == null || collections.isEmpty()) return
+    val distinctCols = collections.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    if (distinctCols.isEmpty()) return
     val now = System.currentTimeMillis()
-    if (now - lastEmitPingAt <= 2000L) return
+    if (now - lastEmitPingAt <= 200L && distinctCols == lastEmitPingCols) return
     lastEmitPingAt = now
+    lastEmitPingCols = distinctCols
     try {
       val rootUid = resolveWorkspaceRootUid()
       gateway.commitBatch(
@@ -1548,7 +1552,7 @@ class FirebaseSyncManager private constructor(
             data = mapOf(
               "lastWrite" to mapOf(
                 "ts" to GatewayServerTimestamp,
-                "collections" to collections.distinct(),
+                "collections" to distinctCols.toList(),
               )
             ),
             merge = true,
@@ -1861,7 +1865,7 @@ class FirebaseSyncManager private constructor(
       val ops = docs.map { (docId, rawMap) ->
         val payload = rawMap.toGatewayMergePayload()
         if (!payload.containsKey("updatedAt")) {
-          payload["updatedAt"] = GatewayServerTimestamp
+          payload["updatedAt"] = System.currentTimeMillis()
         }
         GatewayBatchOp.Set("users/$rootUid/$collectionName/$docId", payload, merge = true)
       }
@@ -1916,12 +1920,53 @@ class FirebaseSyncManager private constructor(
     }
   }
 
+  override suspend fun fetchWorkspaceRootMeta(): Result<Map<String, Any>?> {
+    var path = "users/${currentSyncUser()?.uid ?: "unauthenticated"}"
+    return try {
+      val rootUid = resolveWorkspaceRootUid()
+      path = "users/$rootUid"
+      val snap = gateway.getDocument(path)
+      recordQuota(reads = 1)
+      Result.success(if (snap.exists) snap.data else null)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.GET, path)
+      Result.failure(e)
+    }
+  }
+
   override suspend fun fetchCollectionDocs(collectionName: String): Result<List<Pair<String, Map<String, Any>>>> {
     var path = "users/${currentSyncUser()?.uid ?: "unauthenticated"}/$collectionName"
     return try {
       val rootUid = resolveWorkspaceRootUid()
       path = "users/$rootUid/$collectionName"
       val raw = gateway.listCollection(path)
+      val items = raw.filter { (_, data) -> !SarimFirestoreSchema.bool(data["_placeholder"]) }
+      recordQuota(reads = raw.size.coerceAtLeast(1))
+      Result.success(items)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.LIST, path)
+      Result.failure(e)
+    }
+  }
+
+  override suspend fun fetchCollectionDocsSince(
+    collectionName: String,
+    sinceEpochMs: Long,
+    updatedField: String,
+  ): Result<List<Pair<String, Map<String, Any>>>> {
+    var path = "users/${currentSyncUser()?.uid ?: "unauthenticated"}/$collectionName"
+    return try {
+      val rootUid = resolveWorkspaceRootUid()
+      path = "users/$rootUid/$collectionName"
+      val raw = gateway.queryCollectionSince(
+        collectionPath = path,
+        fieldPath = updatedField,
+        minValue = sinceEpochMs.coerceAtLeast(0L),
+      )
       val items = raw.filter { (_, data) -> !SarimFirestoreSchema.bool(data["_placeholder"]) }
       recordQuota(reads = raw.size.coerceAtLeast(1))
       Result.success(items)
@@ -2067,7 +2112,7 @@ class FirebaseSyncManager private constructor(
             mutableMapOf()
           }
           if (!rawMap.containsKey("updatedAt")) {
-            rawMap["updatedAt"] = GatewayServerTimestamp
+            rawMap["updatedAt"] = System.currentTimeMillis()
           }
           GatewayBatchOp.Set(docPath, rawMap, merge = true)
         }
@@ -2331,13 +2376,32 @@ class FirebaseSyncManager private constructor(
       }
     }
 
-    // 7. Record Collections incremental snapshots
+    // 7. Record Collections incremental snapshots (full doc list only on initial attach, then doc deltas only)
+    val initializedCols = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     SarimFirestoreSchema.RECORD_COLLECTIONS.forEach { col ->
       regs += gateway.listenCollection("users/$wsUid/$col") { snap, err ->
         if (err != null || snap == null || snap.hasPendingWrites || snap.isFromCache) return@listenCollection
-        val docs = snap.docs.filter { (_, data) -> !SarimFirestoreSchema.bool(data["_placeholder"]) }
-        val removed = snap.changes.filter { it.removed }.map { it.id }
-        callbacks.onRecordCollectionSnapshot(col, docs, removed)
+        val isInitial = initializedCols.add(col)
+        if (isInitial) {
+          val docs = snap.docs.filter { (_, data) -> !SarimFirestoreSchema.bool(data["_placeholder"]) }
+          val removed = snap.changes.filter { it.removed }.map { it.id }
+          if (docs.isNotEmpty() || removed.isNotEmpty()) {
+            callbacks.onRecordCollectionSnapshot(col, docs, removed)
+          }
+        } else {
+          val upserts = mutableListOf<Pair<String, Map<String, Any>>>()
+          val removed = mutableListOf<String>()
+          snap.changes.forEach { ch ->
+            if (ch.removed) {
+              removed += ch.id
+            } else if (!SarimFirestoreSchema.bool(ch.data["_placeholder"])) {
+              upserts += ch.id to ch.data
+            }
+          }
+          if (upserts.isNotEmpty() || removed.isNotEmpty()) {
+            callbacks.onRecordCollectionSnapshot(col, upserts, removed)
+          }
+        }
       }
     }
 

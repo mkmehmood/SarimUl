@@ -113,12 +113,15 @@ class UuidSyncRegistry(
   private val dirty = linkedMapOf<String, LinkedHashSet<String>>()
   private val lastSyncTs = linkedMapOf<String, Long>()
   private val lastLocalModTs = linkedMapOf<String, Long>()
+  private val collectionCursors = linkedMapOf<String, Long>()
   private val deltaStats = linkedMapOf<String, CollectionDeltaStats>()
 
   private var myDeviceShard: String = "0000"
   private var newDeviceRestore: Boolean = false
   private var loaded: Boolean = false
   private var cachedDbStats: DbQuotaStats = DbQuotaStats()
+  private var lastFullReconcileAt: Long = 0L
+  private var lastSeenWorkspaceWriteTs: Long = 0L
 
   suspend fun ensureLoaded() {
     if (!loaded) loadAll()
@@ -131,7 +134,10 @@ class UuidSyncRegistry(
       dirty[col] = decodeStringSet(kv.get("pendingSync_$col"), MAX_DIRTY_PER_COL)
       kv.get("lastSync_$col")?.toLongOrNull()?.let { lastSyncTs[col] = it }
       kv.get("lastLocalMod_$col")?.toLongOrNull()?.let { lastLocalModTs[col] = it }
+      kv.get("syncCursor_$col")?.toLongOrNull()?.let { collectionCursors[col] = it }
     }
+    lastFullReconcileAt = kv.get(KEY_LAST_FULL_RECONCILE_AT)?.toLongOrNull() ?: 0L
+    lastSeenWorkspaceWriteTs = kv.get(KEY_LAST_WS_WRITE_TS)?.toLongOrNull() ?: 0L
     decodeDeltaStats(kv.get("deltastats"), deltaStats)
     cachedDbStats = decodeDbStats(kv.get("dbstats"))
     loaded = true
@@ -143,7 +149,10 @@ class UuidSyncRegistry(
     dirty.clear()
     lastSyncTs.clear()
     lastLocalModTs.clear()
+    collectionCursors.clear()
     deltaStats.clear()
+    lastFullReconcileAt = 0L
+    lastSeenWorkspaceWriteTs = 0L
     newDeviceRestore = false
     ALL_TRACKED_COLS.forEach { col ->
       kv.delete("uploadedIds_$col")
@@ -151,7 +160,10 @@ class UuidSyncRegistry(
       kv.delete("pendingSync_$col")
       kv.delete("lastSync_$col")
       kv.delete("lastLocalMod_$col")
+      kv.delete("syncCursor_$col")
     }
+    kv.delete(KEY_LAST_FULL_RECONCILE_AT)
+    kv.delete(KEY_LAST_WS_WRITE_TS)
     kv.delete("deltastats")
     loaded = true
   }
@@ -364,6 +376,39 @@ class UuidSyncRegistry(
     deltaStats[col] ?: CollectionDeltaStats(lastSync = lastSyncTs[col] ?: 0L)
   }
 
+  suspend fun getCollectionCursor(col: String): Long = mutex.withLock {
+    collectionCursors[col] ?: 0L
+  }
+
+  suspend fun setCollectionCursor(col: String, cursorMs: Long, nowMs: Long = epochMillis()) = mutex.withLock {
+    if (col.isBlank() || cursorMs <= 0L) return@withLock
+    val prev = collectionCursors[col] ?: 0L
+    if (cursorMs > prev) {
+      collectionCursors[col] = cursorMs
+      kv.put("syncCursor_$col", cursorMs.toString(), collection = col, rowType = "meta", ts = nowMs)
+    }
+  }
+
+  suspend fun getLastFullReconcileAt(): Long = mutex.withLock { lastFullReconcileAt }
+
+  suspend fun setLastFullReconcileAt(ts: Long, nowMs: Long = epochMillis()) = mutex.withLock {
+    if (ts <= 0L) return@withLock
+    lastFullReconcileAt = ts
+    kv.put(KEY_LAST_FULL_RECONCILE_AT, ts.toString(), collection = "sync", rowType = "meta", ts = nowMs)
+  }
+
+  suspend fun getLastSeenWorkspaceWriteTs(): Long = mutex.withLock { lastSeenWorkspaceWriteTs }
+
+  suspend fun setLastSeenWorkspaceWriteTs(ts: Long, nowMs: Long = epochMillis()) = mutex.withLock {
+    if (ts <= 0L) return@withLock
+    if (ts > lastSeenWorkspaceWriteTs) {
+      lastSeenWorkspaceWriteTs = ts
+      kv.put(KEY_LAST_WS_WRITE_TS, ts.toString(), collection = "sync", rowType = "meta", ts = nowMs)
+    }
+  }
+
+  fun isNewDeviceRestoreActive(): Boolean = newDeviceRestore
+
   suspend fun getRegistryStats(): UuidRegistryStatsSnapshot = mutex.withLock {
     val perCol = linkedMapOf<String, UuidColStat>()
     var totUp = 0
@@ -465,6 +510,12 @@ class UuidSyncRegistry(
     const val MAX_UPLOADED_PER_COL = 5_000
     const val MAX_DOWNLOADED_PER_COL = 10_000
     const val MAX_DIRTY_PER_COL = 5_000
+    /** Overlap subtracted from delta cursors to tolerate cross-device clock skew. */
+    const val DELTA_SKEW_OVERLAP_MS = 120_000L
+    /** Periodic full reconciliation interval to heal legacy docs without numeric `updatedAt`. */
+    const val FULL_RECONCILE_INTERVAL_MS = 86_400_000L
+    private const val KEY_LAST_FULL_RECONCILE_AT = "syncLastFullAt"
+    private const val KEY_LAST_WS_WRITE_TS = "syncLastWsWriteTs"
 
     val ALL_TRACKED_COLS = listOf(
       SarimFirestoreSchema.COL_PRODUCTION,

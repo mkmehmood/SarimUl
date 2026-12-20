@@ -121,6 +121,7 @@ open class SarimFirestoreRestClient(
 
   @Volatile private var cachedWorkspaceUid: Pair<String, String>? = null
   @Volatile private var lastEmitPingAt: Long = 0L
+  @Volatile private var lastEmitPingCols: Set<String> = emptySet()
   @Volatile private var lastSeenPingTs: Long = 0L
   @Volatile private var listenerJob: Job? = null
   @Volatile override var onQuotaEvent: ((reads: Int, writes: Int) -> Unit)? = null
@@ -162,6 +163,7 @@ open class SarimFirestoreRestClient(
     cachedWorkspaceUid = null
     lastSeenPingTs = 0L
     lastEmitPingAt = 0L
+    lastEmitPingCols = emptySet()
     persistSession(null)
     LoginRateLimiter.recordSuccess()
   }
@@ -363,6 +365,48 @@ open class SarimFirestoreRestClient(
       val row = arr.optJSONObject(i) ?: continue
       val doc = row.optJSONObject("document") ?: continue
       results += SarimFirestoreValueCodec.decodeDocument(doc)
+    }
+    return results
+  }
+
+  private suspend fun runSingleFieldRangeQuery(
+    parentRelPath: String?,
+    collectionId: String,
+    fieldPath: String,
+    minValue: Long,
+  ): List<Pair<String, MutableMap<String, Any>>> {
+    val parentPrefix = if (parentRelPath.isNullOrBlank()) {
+      docRoot()
+    } else {
+      "${docRoot()}/${parentRelPath.split("/").joinToString("/") { enc(it) }}"
+    }
+    val url = "${firestoreOrigin()}/v1/$parentPrefix:runQuery"
+    val queryObj = SarimJsonObject().put(
+      "structuredQuery",
+      SarimJsonObject()
+        .put("from", SarimJsonArray().put(SarimJsonObject().put("collectionId", collectionId)))
+        .put(
+          "where",
+          SarimJsonObject().put(
+            "fieldFilter",
+            SarimJsonObject()
+              .put("field", SarimJsonObject().put("fieldPath", fieldPath))
+              .put("op", "GREATER_THAN_OR_EQUAL")
+              .put("value", SarimJsonObject().put("integerValue", minValue.toString())),
+          ),
+        ),
+    )
+    val (status, body) = authedRequest(HttpMethod.Post, url, queryObj.toString())
+    if (status !in 200..299) throw parseFirebaseError(status, body)
+    val arr = SarimJsonArray(body)
+    val results = mutableListOf<Pair<String, MutableMap<String, Any>>>()
+    for (i in 0 until arr.length()) {
+      val row = arr.optJSONObject(i) ?: continue
+      val doc = row.optJSONObject("document") ?: continue
+      val decoded = SarimFirestoreValueCodec.decodeDocument(doc)
+      if (decoded.first != "_placeholder" && decoded.second["_placeholder"] != true) {
+        results += decoded
+      }
     }
     return results
   }
@@ -1123,16 +1167,19 @@ open class SarimFirestoreRestClient(
 
   override suspend fun emitSyncUpdate(collections: Collection<String>) {
     if (!isFirebaseConfigured || authSession == null || collections.isEmpty()) return
+    val distinctCols = collections.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    if (distinctCols.isEmpty()) return
     val now = epochMillis()
-    if (now - lastEmitPingAt <= 2000L) return
+    if (now - lastEmitPingAt <= 200L && distinctCols == lastEmitPingCols) return
     lastEmitPingAt = now
+    lastEmitPingCols = distinctCols
     runCatching {
       val rootUid = resolveWorkspaceRootUid()
       val fullName = "${docRoot()}/users/${enc(rootUid)}"
       val payload = mapOf<String, Any?>(
         "lastWrite" to mapOf(
           "ts" to SarimServerTimestamp,
-          "collections" to collections.distinct(),
+          "collections" to distinctCols.toList(),
         ),
       )
       commitWrites(listOf(SarimFirestoreValueCodec.buildCommitWrite(fullName, payload, merge = true)))
@@ -1146,7 +1193,7 @@ open class SarimFirestoreRestClient(
     val rootUid = resolveWorkspaceRootUid()
     val colPath = "${docRoot()}/users/${enc(rootUid)}/${enc(collectionName)}"
     val writes = docs.map { (docId, data) ->
-      val payload = if (data.containsKey("updatedAt")) data else data + ("updatedAt" to SarimServerTimestamp)
+      val payload = if (data.containsKey("updatedAt")) data else data + ("updatedAt" to epochMillis())
       SarimFirestoreValueCodec.buildCommitWrite("$colPath/${enc(docId)}", payload, merge = true)
     }
     writes.chunked(400).forEach { commitWrites(it) }
@@ -1221,10 +1268,41 @@ open class SarimFirestoreRestClient(
   override suspend fun fetchSingleCloudDoc(collection: String, docId: String): Result<Map<String, Any>?> =
     fetchSingletonDoc(collection, docId)
 
+  override suspend fun fetchWorkspaceRootMeta(): Result<Map<String, Any>?> = try {
+    val rootUid = resolveWorkspaceRootUid()
+    val data = getDocumentOrNull("users/$rootUid")
+    recordQuota(reads = 1)
+    Result.success(data)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    Result.failure(e)
+  }
+
   override suspend fun fetchCollectionDocs(collectionName: String): Result<List<Pair<String, Map<String, Any>>>> = try {
     val rootUid = resolveWorkspaceRootUid()
     val (rawCount, docs) = listCollectionRawDocs(rootUid, collectionName)
     recordQuota(reads = rawCount.coerceAtLeast(1))
+    Result.success(docs)
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    Result.failure(e)
+  }
+
+  override suspend fun fetchCollectionDocsSince(
+    collectionName: String,
+    sinceEpochMs: Long,
+    updatedField: String,
+  ): Result<List<Pair<String, Map<String, Any>>>> = try {
+    val rootUid = resolveWorkspaceRootUid()
+    val docs = runSingleFieldRangeQuery(
+      parentRelPath = "users/$rootUid",
+      collectionId = collectionName,
+      fieldPath = updatedField,
+      minValue = sinceEpochMs.coerceAtLeast(0L),
+    )
+    recordQuota(reads = docs.size.coerceAtLeast(1))
     Result.success(docs)
   } catch (e: CancellationException) {
     throw e
@@ -1628,6 +1706,9 @@ open class SarimFirestoreRestClient(
     var prevDeletionSigs: Map<String, String>? = null
     var prevPhotoSigs: Map<String, String>? = null
     val prevRecordSigs = hashMapOf<String, Map<String, String>>()
+    var prevDeletionCursorMs = 0L
+    var prevPhotoCursorMs = 0L
+    val prevRecordCursors = hashMapOf<String, Long>()
     var tickCount = 0
     var lastFullScanAt = 0L
     var idleTicks = 0
@@ -1647,7 +1728,7 @@ open class SarimFirestoreRestClient(
     fun handlePing(data: Map<String, Any?>) {
       val lw = data["lastWrite"] as? Map<*, *> ?: return
       val pingTs = SarimFirestoreSchema.parseEpoch(lw["ts"])
-      if (pingTs > lastSeenPingTs + 1000L) {
+      if (pingTs > lastSeenPingTs) {
         lastSeenPingTs = pingTs
         if (lastEmitPingAt == 0L || abs(pingTs - lastEmitPingAt) > 3000L) {
           val cols = (lw["collections"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
@@ -1767,25 +1848,50 @@ open class SarimFirestoreRestClient(
             }
           }
 
-          // 5. Deletions, Photos, and Record Collections diff check every 6th tick
+          // 5. Deletions, Photos, and Record Collections: delta cursor queries on pings, full reconcile periodically
           if (fullScanDue || pingedCollections.isNotEmpty()) {
+            val skewMs = UuidSyncRegistry.DELTA_SKEW_OVERLAP_MS
             runCatching {
-              val (_, docs) = listCollectionRawDocs(wsUid, SarimFirestoreSchema.COL_DELETIONS)
+              val useDelta = !fullScanDue && prevDeletionCursorMs > 0L
+              val docs = if (useDelta) {
+                runSingleFieldRangeQuery(
+                  parentRelPath = "users/$wsUid",
+                  collectionId = SarimFirestoreSchema.COL_DELETIONS,
+                  fieldPath = "tombstoned_at",
+                  minValue = if (prevDeletionCursorMs <= 1L) 0L else (prevDeletionCursorMs - skewMs).coerceAtLeast(0L),
+                )
+              } else {
+                listCollectionRawDocs(wsUid, SarimFirestoreSchema.COL_DELETIONS).second
+              }
               val cur = mapSignatures(docs)
               val prev = prevDeletionSigs
               val upserts = if (prev == null) docs else docs.filter { (id, _) -> prev[id] != cur[id] }
-              val removed = if (prev == null) emptyList() else prev.keys.filter { it !in cur }
-              prevDeletionSigs = cur
+              val removed = if (useDelta || prev == null) emptyList() else prev.keys.filter { it !in cur }
+              prevDeletionSigs = if (useDelta && prev != null) prev + cur else cur
+              val maxTs = docs.maxOfOrNull { (_, m) -> SarimFirestoreSchema.parseEpoch(m["tombstoned_at"]) } ?: 0L
+              prevDeletionCursorMs = maxOf(prevDeletionCursorMs, maxTs, if (useDelta) 0L else 1L)
               if (upserts.isNotEmpty() || removed.isNotEmpty()) {
                 callbacks.onDeletionsSnapshot(upserts, removed)
               }
             }
             if (fullScanDue || SarimFirestoreSchema.COL_PHOTOS in pingedCollections) runCatching {
-              val (_, docs) = listCollectionRawDocs(wsUid, SarimFirestoreSchema.COL_PHOTOS)
+              val useDelta = !fullScanDue && prevPhotoCursorMs > 0L
+              val docs = if (useDelta) {
+                runSingleFieldRangeQuery(
+                  parentRelPath = "users/$wsUid",
+                  collectionId = SarimFirestoreSchema.COL_PHOTOS,
+                  fieldPath = "updatedAt",
+                  minValue = if (prevPhotoCursorMs <= 1L) 0L else (prevPhotoCursorMs - skewMs).coerceAtLeast(0L),
+                )
+              } else {
+                listCollectionRawDocs(wsUid, SarimFirestoreSchema.COL_PHOTOS).second
+              }
               val cur = mapSignatures(docs)
               val prev = prevPhotoSigs
               val upserts = if (prev == null) docs else docs.filter { (id, _) -> prev[id] != cur[id] }
-              prevPhotoSigs = cur
+              prevPhotoSigs = if (useDelta && prev != null) prev + cur else cur
+              val maxTs = docs.maxOfOrNull { (_, m) -> SarimFirestoreSchema.parseEpoch(m["updatedAt"]) } ?: 0L
+              prevPhotoCursorMs = maxOf(prevPhotoCursorMs, maxTs, if (useDelta) 0L else 1L)
               if (upserts.isNotEmpty()) {
                 callbacks.onPhotosSnapshot(upserts)
               }
@@ -1794,14 +1900,31 @@ open class SarimFirestoreRestClient(
               if (!callbacks.isCurrentlyOnline() || authSession == null) return@forEach
               if (!fullScanDue && col !in pingedCollections) return@forEach
               runCatching {
-                val (_, docs) = listCollectionRawDocs(wsUid, col)
+                val prevCursor = prevRecordCursors[col] ?: 0L
+                val useDelta = !fullScanDue && prevCursor > 0L
+                val docs = if (useDelta) {
+                  runCatching {
+                    runSingleFieldRangeQuery(
+                      parentRelPath = "users/$wsUid",
+                      collectionId = col,
+                      fieldPath = "updatedAt",
+                      minValue = if (prevCursor <= 1L) 0L else (prevCursor - skewMs).coerceAtLeast(0L),
+                    )
+                  }.getOrElse {
+                    listCollectionRawDocs(wsUid, col).second
+                  }
+                } else {
+                  listCollectionRawDocs(wsUid, col).second
+                }
                 val cur = mapSignatures(docs)
                 val prev = prevRecordSigs[col]
-                val removed = if (prev == null) emptyList() else prev.keys.filter { it !in cur }
-                val changed = prev == null || removed.isNotEmpty() || cur.size != prev.size || cur.any { (id, s) -> prev[id] != s }
-                prevRecordSigs[col] = cur
-                if (changed) {
-                  callbacks.onRecordCollectionSnapshot(col, docs, removed)
+                val upserts = if (prev == null) docs else docs.filter { (id, _) -> prev[id] != cur[id] }
+                val removed = if (useDelta || prev == null) emptyList() else prev.keys.filter { it !in cur }
+                prevRecordSigs[col] = if (useDelta && prev != null) prev + cur else cur
+                val maxTs = docs.maxOfOrNull { (_, m) -> SarimFirestoreSchema.parseEpoch(m["updatedAt"]) } ?: 0L
+                prevRecordCursors[col] = maxOf(prevCursor, maxTs, if (useDelta) 0L else 1L)
+                if (upserts.isNotEmpty() || removed.isNotEmpty() || prev == null) {
+                  callbacks.onRecordCollectionSnapshot(col, upserts, removed)
                 }
               }
             }

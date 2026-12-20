@@ -234,8 +234,24 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         if (!isNetworkConnected()) return@launch
         val st = _uiState.value
         if (!st.isAuthenticated || st.isOfflineSession) return@launch
-        syncRepo.syncWithFirestore(isGated = st.isGatedSession, session = currentSessionInfo())
-        runCatching { repository.syncLedgerFromTabs() }
+        val targets = collections.map { it.trim() }.filter { it.isNotEmpty() }.toSet().takeIf { it.isNotEmpty() }
+        syncRepo.syncWithFirestore(
+          isGated = st.isGatedSession,
+          session = currentSessionInfo(),
+          targetCollections = targets,
+        )
+        if (targets == null || targets.any {
+            it in setOf(
+              SarimFirestoreSchema.COL_SALES,
+              SarimFirestoreSchema.COL_REP,
+              SarimFirestoreSchema.COL_TRANSACTIONS,
+              SarimFirestoreSchema.COL_CALCULATOR,
+              SarimFirestoreSchema.COL_DAILY_LEDGER,
+            )
+          }
+        ) {
+          runCatching { repository.syncLedgerFromTabs() }
+        }
         refreshDiagnostics()
       }
     }
