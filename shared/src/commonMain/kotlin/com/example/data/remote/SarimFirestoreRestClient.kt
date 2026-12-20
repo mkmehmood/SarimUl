@@ -492,6 +492,55 @@ open class SarimFirestoreRestClient(
     }
   }
 
+  /**
+   * Signs in with a Google ID token (from Android Credential Manager or any other Google sign-in UI)
+   * through the Identity Toolkit `accounts:signInWithIdp` endpoint, so every platform can offer
+   * Google sign-in without the Firebase SDK.
+   */
+  suspend fun signInWithGoogleIdToken(idToken: String): Result<SyncUser> {
+    if (!isFirebaseConfigured) {
+      return Result.failure(IllegalStateException("Firebase is not configured. Provide apiKey and projectId."))
+    }
+    if (idToken.isBlank()) return Result.failure(IllegalArgumentException("Google sign-in returned no ID token."))
+    return try {
+      val payload = SarimJsonObject()
+        .put("postBody", "id_token=$idToken&providerId=google.com")
+        .put("requestUri", "http://localhost")
+        .put("returnSecureToken", true)
+        .put("returnIdpCredential", true)
+        .toString()
+      val (status, resp) = httpRequest(
+        method = HttpMethod.Post,
+        url = "${identityOrigin()}/v1/accounts:signInWithIdp?key=${config.apiKey}",
+        body = payload,
+      )
+      if (status !in 200..299) {
+        val err = parseFirebaseError(status, resp)
+        return Result.failure(IllegalStateException(mapAuthErrorMessage(err.firebaseErrorCode, err.message)))
+      }
+      val json = SarimJsonObject(resp)
+      val expiresSec = json.optString("expiresIn", "3600").toLongOrNull() ?: 3600L
+      val session = SarimAuthSession(
+        uid = json.getString("localId"),
+        email = json.optString("email", "").lowerAscii(),
+        displayName = json.optString("displayName", ""),
+        idToken = json.getString("idToken"),
+        refreshToken = json.getString("refreshToken"),
+        expiresAtMs = epochMillis() + (expiresSec * 1000L),
+        providers = listOf(json.optString("providerId", "google.com").ifBlank { "google.com" }),
+      )
+      cachedWorkspaceUid = null
+      persistSession(session)
+      LoginRateLimiter.recordSuccess()
+      Result.success(session.toSyncUser())
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      if (isIoError(e)) Result.failure(IllegalStateException("Internet connection is required to sign in."))
+      else Result.failure(IllegalStateException(e.message ?: "Google sign-in failed."))
+    }
+  }
+
   override suspend fun checkUserApprovedAndLoadSession(user: SyncUser, isOnline: Boolean): SessionCheckResult {
     if (!isOnline || !isFirebaseConfigured) {
       return SessionCheckResult.OfflineFallback
