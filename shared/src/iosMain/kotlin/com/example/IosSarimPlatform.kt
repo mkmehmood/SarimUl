@@ -46,6 +46,7 @@ import platform.UIKit.UINotificationFeedbackType
 import platform.UserNotifications.UNAuthorizationOptionAlert
 import platform.UserNotifications.UNAuthorizationOptionSound
 import platform.UserNotifications.UNMutableNotificationContent
+import platform.UserNotifications.UNNotificationInterruptionLevel
 import platform.UserNotifications.UNNotificationRequest
 import platform.UserNotifications.UNUserNotificationCenter
 import platform.darwin.dispatch_async
@@ -460,9 +461,7 @@ class IosSarimPlatform(
       setTitle(title)
       setBody(body)
       if (timeSensitive) {
-        // UNNotificationInterruptionLevel.timeSensitive (0 passive, 1 active, 2 time-sensitive, 3 critical); the named
-        // constant is not exposed by this Kotlin/Native SDK binding, so use the raw value.
-        setInterruptionLevel(2uL)
+        setInterruptionLevel(UNNotificationInterruptionLevel.UNNotificationInterruptionLevelTimeSensitive)
       }
     }
     val req = UNNotificationRequest.requestWithIdentifier(id, content = content, trigger = null)
