@@ -49,6 +49,7 @@ composeMultiplatformIcons = "1.7.3"
 sqliteBundled = "2.5.0"
 orgJson = "20250517"
 ktor = "3.2.4"
+kotlinxDatetime = "0.7.1"
 kotlinxSerializationJson = "1.8.1"
 
 
@@ -118,6 +119,7 @@ cmp-material-icons-extended = { group = "org.jetbrains.compose.material", name =
 cmp-resources = { group = "org.jetbrains.compose.components", name = "components-resources", version.ref = "composeMultiplatform" }
 androidx-sqlite-bundled = { group = "androidx.sqlite", name = "sqlite-bundled", version.ref = "sqliteBundled" }
 kotlinx-coroutines-swing = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-swing", version.ref = "kotlinxCoroutinesCore" }
+kotlinx-datetime = { group = "org.jetbrains.kotlinx", name = "kotlinx-datetime", version.ref = "kotlinxDatetime" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
 ktor-client-core = { group = "io.ktor", name = "ktor-client-core", version.ref = "ktor" }
 ktor-client-okhttp = { group = "io.ktor", name = "ktor-client-okhttp", version.ref = "ktor" }
