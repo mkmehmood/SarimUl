@@ -230,25 +230,6 @@ fun EntityDetailsScreen(
       },
     )
 
-    // Reference only: money in and out for each year, month and day (entities have no kilograms).
-    val breakdownEntries = remember(realTxs) {
-      realTxs.map { t ->
-        com.example.ui.components.PeriodEntry(
-          t.dateEpoch, 0.0,
-          if (t.type == "PAYMENT_IN") t.amount else 0.0,
-          if (t.type == "PAYMENT_OUT") t.amount else 0.0,
-        )
-      }
-    }
-    com.example.ui.components.PeriodBreakdownCard(
-      entries = breakdownEntries,
-      firstLabel = "In",
-      secondLabel = "Out",
-      hide = hide,
-      showKg = false,
-      testTag = "entity_period_breakdown",
-    )
-
     SarimTextField(
       value = searchQuery,
       onValueChange = { searchQuery = it },
