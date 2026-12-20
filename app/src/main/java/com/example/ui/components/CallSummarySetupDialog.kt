@@ -181,6 +181,16 @@ fun CallSummarySetupDialog(
             )
           }
           PermissionCheckRow(
+            title = "Outgoing calls",
+            detail = "Needed to show the card while you are dialling a saved number",
+            badge = if (status.hasOutgoingCalls) "Ready" else "Recommended",
+            granted = status.hasOutgoingCalls,
+            icon = SolarIcons.ContactPhone,
+            accent = palette.cyan,
+            testTag = "call_setup_outgoing",
+            onClick = onFixPhonePermissions,
+          )
+          PermissionCheckRow(
             title = "Notifications",
             detail = "Fallback heads-up card & active call indicator",
             badge = if (status.hasNotifications) "Ready" else "Recommended",

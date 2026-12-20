@@ -79,6 +79,24 @@ class CallSummaryHardeningTest {
   }
 
   @Test
+  fun setupRequestsOutgoingCallPermissionEvenOnApi29Plus() {
+    val requested = IncomingCallReceiver.PERMISSIONS_TO_REQUEST.toSet()
+    assertTrue(Manifest.permission.PROCESS_OUTGOING_CALLS in requested)
+    assertTrue(IncomingCallReceiver.PERMISSIONS.toSet().all { it in requested })
+  }
+
+  @Test
+  fun missingOutgoingPermissionIsOnlyARecommendedItem() {
+    val s = CallSummaryStatus(
+      hasPhoneAndCallLog = true, hasOverlay = true, hasScreeningRole = true, screeningRoleAvailable = true,
+      hasNotifications = true, hasUnrestrictedBattery = true, hasOutgoingCalls = false,
+    )
+    assertTrue(s.coreReady)
+    assertFalse(s.allReady)
+    assertEquals(1, s.missingOptionalCount)
+  }
+
+  @Test
   fun callSummaryStatusReportsAccurateSummaryText() {
     val ready = CallSummaryStatus(
       hasPhoneAndCallLog = true,

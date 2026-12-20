@@ -6,10 +6,12 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.role.RoleManager
 import android.content.BroadcastReceiver
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import android.os.PowerManager
 import android.provider.CallLog
 import android.provider.Settings
@@ -41,6 +43,8 @@ data class CallSummaryStatus(
   val screeningRoleAvailable: Boolean,
   val hasNotifications: Boolean,
   val hasUnrestrictedBattery: Boolean,
+  /** PROCESS_OUTGOING_CALLS: the only way to learn the dialled number while the call is still ringing. */
+  val hasOutgoingCalls: Boolean = true,
 ) {
   /** Minimum permissions needed for the popup to appear over calls. */
   val coreReady: Boolean get() = hasPhoneAndCallLog && hasOverlay
@@ -50,7 +54,8 @@ data class CallSummaryStatus(
     get() = coreReady &&
       (!screeningRoleAvailable || hasScreeningRole) &&
       hasNotifications &&
-      hasUnrestrictedBattery
+      hasUnrestrictedBattery &&
+      hasOutgoingCalls
 
   val missingCoreCount: Int
     get() = (if (!hasPhoneAndCallLog) 1 else 0) + (if (!hasOverlay) 1 else 0)
@@ -58,7 +63,8 @@ data class CallSummaryStatus(
   val missingOptionalCount: Int
     get() = (if (screeningRoleAvailable && !hasScreeningRole) 1 else 0) +
       (if (!hasNotifications) 1 else 0) +
-      (if (!hasUnrestrictedBattery) 1 else 0)
+      (if (!hasUnrestrictedBattery) 1 else 0) +
+      (if (!hasOutgoingCalls) 1 else 0)
 
   fun summaryText(): String = when {
     allReady -> "Ready · All checks enabled"
@@ -117,7 +123,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
           }
         }
         // Call connected / dialling. For outgoing calls on devices that skip NEW_OUTGOING_CALL, read the dialled number
-        // from the call log a moment later (the entry is written as the call starts).
+        // from the call log (many ROMs only write that entry when the call ends, so this is a best-effort fallback).
         TelephonyManager.EXTRA_STATE_OFFHOOK -> {
           callActive = true
           // Skip the lookup when a card is already up (e.g. an incoming call that was just answered).
@@ -182,20 +188,35 @@ class IncomingCallReceiver : BroadcastReceiver() {
     return finish
   }
 
+  /**
+   * Newest call-log row. The system CallLogProvider rejects a "LIMIT" inside the sort order (IllegalArgumentException
+   * "Invalid token LIMIT" on Android 11+), which made every lookup silently return nothing. Android 8+ takes the limit
+   * as a query argument instead; older versions still accept it in the sort order.
+   */
+  private fun queryNewestCallLogRow(app: Context): android.database.Cursor? {
+    val projection = arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DATE)
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      val args = Bundle().apply {
+        putStringArray(ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(CallLog.Calls.DATE))
+        putInt(ContentResolver.QUERY_ARG_SORT_DIRECTION, ContentResolver.QUERY_SORT_DIRECTION_DESCENDING)
+        putInt(ContentResolver.QUERY_ARG_LIMIT, 1)
+      }
+      app.contentResolver.query(CallLog.Calls.CONTENT_URI, projection, args, null)
+    } else {
+      app.contentResolver.query(CallLog.Calls.CONTENT_URI, projection, null, null, "${CallLog.Calls.DATE} DESC LIMIT 1")
+    }
+  }
+
   private fun lastCallLogNumber(app: Context, targetType: Int, maxAgeMs: Long): String? {
     if (ContextCompat.checkSelfPermission(app, android.Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) return null
     return runCatching {
-      app.contentResolver.query(
-        CallLog.Calls.CONTENT_URI,
-        arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DATE),
-        null, null, "${CallLog.Calls.DATE} DESC LIMIT 1",
-      )?.use { c ->
+      queryNewestCallLogRow(app)?.use { c ->
         if (!c.moveToFirst()) return@use null
         val type = c.getInt(1)
         val ageMs = System.currentTimeMillis() - c.getLong(2)
         if (type == targetType && ageMs in 0..maxAgeMs) c.getString(0)?.takeIf { it.isNotBlank() } else null
       }
-    }.getOrNull()
+    }.onFailure { callLog("call log query failed: $it") }.getOrNull()
   }
 
   companion object {
@@ -413,6 +434,17 @@ class IncomingCallReceiver : BroadcastReceiver() {
       )
     }
 
+    /**
+     * What the setup flow asks for. PROCESS_OUTGOING_CALLS is deprecated but still the only way to get the dialled number
+     * while an outgoing call is ringing: Telecom writes the call-log entry only when the call ends, and does not send
+     * outgoing calls to the screening service. Without it Android drops the NEW_OUTGOING_CALL broadcast for this app.
+     */
+    val PERMISSIONS_TO_REQUEST: Array<String> =
+      (PERMISSIONS.toList() + android.Manifest.permission.PROCESS_OUTGOING_CALLS).distinct().toTypedArray()
+
+    fun hasOutgoingCallPermission(context: Context): Boolean =
+      ContextCompat.checkSelfPermission(context, android.Manifest.permission.PROCESS_OUTGOING_CALLS) == PackageManager.PERMISSION_GRANTED
+
     fun hasPermissions(context: Context): Boolean = PERMISSIONS.all {
       ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
     }
@@ -442,6 +474,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
       screeningRoleAvailable = isScreeningRoleAvailable(context),
       hasNotifications = SarimPush.canPostNotifications(context),
       hasUnrestrictedBattery = hasUnrestrictedBattery(context),
+      hasOutgoingCalls = hasOutgoingCallPermission(context),
     )
 
     private fun ensureChannel(context: Context) {

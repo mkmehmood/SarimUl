@@ -356,7 +356,7 @@ class MainActivity : ComponentActivity() {
       }
       fun askPhonePermissions(chain: Boolean) {
         guidingSequence = chain
-        callPermissions.launch(com.example.util.IncomingCallReceiver.PERMISSIONS)
+        callPermissions.launch(com.example.util.IncomingCallReceiver.PERMISSIONS_TO_REQUEST)
       }
       fun runNextSetupStep() {
         val st = refreshCallStatus()
@@ -364,6 +364,7 @@ class MainActivity : ComponentActivity() {
           !st.hasPhoneAndCallLog -> askPhonePermissions(chain = true)
           !st.hasOverlay -> askOverlayPermission(chain = true)
           st.screeningRoleAvailable && !st.hasScreeningRole -> askScreeningRole(chain = true)
+          !st.hasOutgoingCalls -> askPhonePermissions(chain = false)
           !st.hasNotifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
             guidingSequence = false
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
