@@ -131,8 +131,10 @@ class IncomingCallReceiver : BroadcastReceiver() {
         // from the call log (many ROMs only write that entry when the call ends, so this is a best-effort fallback).
         TelephonyManager.EXTRA_STATE_OFFHOOK -> {
           callActive = true
-          // Skip the lookup when a card is already up (e.g. an incoming call that was just answered).
-          if (CallOverlay.isShowing()) return
+          // Skip the lookup when a card is already up (e.g. an incoming call that was just answered), or when this call
+          // already went through handleCall (even with no match): the call-log fallback would only repeat the lookup
+          // and hold the broadcast for the full time cap.
+          if (CallOverlay.isShowing() || (lastHandledAt != 0L && System.currentTimeMillis() - lastHandledAt < 30_000L)) return
           val release = holdBroadcast(BROADCAST_HOLD_MS)
           CoroutineScope(Dispatchers.IO).launch {
             try {
@@ -154,6 +156,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
         TelephonyManager.EXTRA_STATE_IDLE -> {
           callActive = false
           lastIdleAt = System.currentTimeMillis()
+          lastHandledAt = 0L
           CallOverlay.dismiss(app)
           NotificationManagerCompat.from(app).cancel(CHANNEL_ID, NOTIFICATION_ID)
           val toRun = synchronized(lock) {
@@ -235,6 +238,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
       val now = System.currentTimeMillis()
       val key = PhoneNumbers.canonical(number).ifEmpty { number }
       callLog("handleCall direction=$direction digits=${key.length}")
+      lastHandledAt = now
       // 0 = first sight of this call, 1 = duplicate of a finished one, 2 = duplicate of one still being handled.
       var state = 0
       synchronized(lock) {
@@ -325,6 +329,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
       // Payment entities are Admin-only.
       val entities = if (UserRole.ADMIN in roles) dao.getAllPaymentEntities() else emptyList()
       val sales = dao.getAllSales()
+      callLog("lookup: roles=${roles.map { it.name }} customersInScope=${customers.size} entities=${entities.size}")
       val matchedCustomers = customers.filter { !it.isDeleted && PhoneNumbers.matches(it.phone, number) }
       val (insights, forecasts) = if (matchedCustomers.isNotEmpty()) {
         runCatching {
@@ -422,6 +427,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
     private val waiters = mutableListOf<() -> Unit>()
     @Volatile private var callActive = false
     @Volatile private var lastIdleAt = 0L
+    @Volatile private var lastHandledAt = 0L
 
     /** Runtime permissions required to detect calls and read numbers (PROCESS_OUTGOING_CALLS is requested separately, see [PERMISSIONS_TO_REQUEST]). */
     val PERMISSIONS: Array<String> = arrayOf(
@@ -494,9 +500,9 @@ class IncomingCallReceiver : BroadcastReceiver() {
       )
     }
 
-    internal fun showNotification(app: Context, matches: List<CallerSummary>) = show(app, matches)
+    internal fun showNotification(app: Context, matches: List<CallerSummary>, fullScreen: Boolean = false) = show(app, matches, fullScreen)
 
-    private fun show(app: Context, matches: List<CallerSummary>) {
+    private fun show(app: Context, matches: List<CallerSummary>, fullScreen: Boolean = false) {
       ensureChannel(app)
       val first = matches.first()
       val more = matches.size - 1
@@ -533,6 +539,20 @@ class IncomingCallReceiver : BroadcastReceiver() {
         .setAutoCancel(true)
         .setTimeoutAfter(AUTO_DISMISS_MS)
         .setContentIntent(pi)
+        .apply {
+          // Android 15+ blocks a plain background startActivity over the lock screen. A full-screen intent on a call-category
+          // notification is the allowed way to put the card on the locked screen.
+          if (fullScreen) {
+            val host = PendingIntent.getActivity(
+              app,
+              NOTIFICATION_ID + 1,
+              Intent(app, CallSummaryActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS),
+              PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            setFullScreenIntent(host, true)
+          }
+        }
         .build()
       runCatching { NotificationManagerCompat.from(app).notify(CHANNEL_ID, NOTIFICATION_ID, n) }
     }

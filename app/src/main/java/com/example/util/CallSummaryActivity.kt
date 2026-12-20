@@ -13,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.core.content.ContextCompat
 import com.example.ui.components.CoilPhotoRenderer
 import com.example.ui.theme.SarimTheme
+import kotlin.math.roundToInt
 
 /**
  * Lock-screen host for the caller summary card. Overlay windows can't draw above the keyguard, so while the phone is
@@ -45,7 +46,14 @@ class CallSummaryActivity : ComponentActivity() {
     CallOverlay.lockedActivity = this
     setShowWhenLocked(true)
     setTurnScreenOn(true)
-    window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
+    androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+    // FLAG_LAYOUT_IN_SCREEN makes y count from the very top of the screen, exactly like the overlay window; without it
+    // the status-bar height was added twice and the card sat lower than on the unlocked screen.
+    window.addFlags(
+      WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+    )
     window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
     val density = resources.displayMetrics.density
     val topInsetPx = CallOverlay.topSafeOffsetPx(this)
@@ -57,9 +65,23 @@ class CallSummaryActivity : ComponentActivity() {
     ContextCompat.registerReceiver(this, unlocked, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED)
     val maxHeightDp = (resources.displayMetrics.run { heightPixels / density } * 0.62f).toInt()
     val themeMode = CallOverlay.resolveThemeMode(applicationContext)
+    val screenHeightPx = resources.displayMetrics.heightPixels
+    val maxY = (screenHeightPx * 0.65f).roundToInt().coerceAtLeast(topInsetPx)
     setContent {
       SarimTheme(themeMode = themeMode, photoRenderer = CoilPhotoRenderer) {
-        CallSummaryCards(applicationContext, summaries, maxHeightDp)
+        CallSummaryCards(
+          applicationContext,
+          summaries,
+          maxHeightDp,
+          onVerticalDrag = { deltaY ->
+            val attrs = window.attributes
+            val nextY = (attrs.y + deltaY.roundToInt()).coerceIn(topInsetPx, maxY)
+            if (nextY != attrs.y) {
+              attrs.y = nextY
+              window.attributes = attrs
+            }
+          },
+        )
       }
     }
   }

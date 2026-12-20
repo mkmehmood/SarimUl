@@ -235,10 +235,14 @@ object CallOverlay {
         ok = true
       }
       onShown(ok)
-      // If the lock-screen activity could not start (background start blocked), fall back to the heads-up notification.
+      // If the lock-screen activity could not start (background start blocked), fall back to a full-screen-intent call
+      // notification that opens the same lock-screen card (or shows as a heads-up card if that is not allowed either).
       if (ok) main.postDelayed({
-        if (lockedActivity == null && lockedSummaries.isNotEmpty()) IncomingCallReceiver.showNotification(app, summaries)
-      }, 2_000)
+        if (lockedActivity == null && lockedSummaries.isNotEmpty()) {
+          IncomingCallReceiver.callLog("lock-screen activity did not start, using full-screen notification")
+          IncomingCallReceiver.showNotification(app, summaries, fullScreen = true)
+        }
+      }, 1_200)
     }
   }
 
