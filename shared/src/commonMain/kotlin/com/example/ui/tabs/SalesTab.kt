@@ -804,6 +804,7 @@ fun SalesTab(
                   ) {
                     viewModel.launchSafely(
                       errorTitle = "Save Sale Failed",
+                      onceKey = "save:sale",
                       successMessage = if (editingSaleId == null) "Sale saved" else "Sale updated",
                       onSuccess = { resetAllEntryForms() },
                     ) {
@@ -883,6 +884,7 @@ fun SalesTab(
                   ) {
                     viewModel.launchSafely(
                       errorTitle = "Save Collection Failed",
+                      onceKey = "save:collection",
                       successMessage = if (editingSaleId == null) "Collection saved" else "Collection updated",
                       onSuccess = { resetAllEntryForms() },
                     ) {

@@ -739,6 +739,7 @@ fun ExpenseDetailsScreen(
           ) {
             viewModel.launchSafely(
               errorTitle = "Save Expense Failed",
+              onceKey = "save:quick_expense",
               successMessage = "Saved $expenseName expense",
               onSuccess = {
                 quickAmount = ""
