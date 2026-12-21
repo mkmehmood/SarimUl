@@ -568,6 +568,7 @@ fun RecycleBinScreen(
                   val deletedStamp = "${SarimFormat.formatDate(rec.deletedAt)} ${SarimFormat.formatTime(rec.deletedAt)}"
                   val recMeta = buildList {
                     if (rec.subtitle.isNotBlank()) add(rec.subtitle)
+                    if (rec.occurredOn.isNotBlank()) add("Dated ${rec.occurredOn}")
                     if (createdTime.isNotBlank()) add("Created $createdTime")
                     add("Deleted $deletedStamp")
                   }.joinToString(" · ")
@@ -575,6 +576,47 @@ fun RecycleBinScreen(
                 }
                 val displayAmount = RecycleBinScope.redactRecycleAmount(rec.amountText, state.hideMoneyFigures)
                 Text(displayAmount, color = palette.red, style = TabularNumberStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold))
+              }
+              if (rec.details.isNotEmpty()) {
+                var expanded by remember(rec.id) { mutableStateOf(false) }
+                Row(
+                  modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 2.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  Text(
+                    if (expanded) "Hide original record" else "Show original record",
+                    color = palette.cyan,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                  )
+                  Icon(
+                    imageVector = if (expanded) SolarIcons.ExpandLess else SolarIcons.ExpandMore,
+                    contentDescription = null,
+                    tint = palette.cyan,
+                    modifier = Modifier.size(18.dp),
+                  )
+                }
+                if (expanded) {
+                  Surface(shape = RoundedCornerShape(12.dp), color = palette.surfaceElevated, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                      rec.details.forEach { line ->
+                        val shown = if (line.isMoney && state.hideMoneyFigures) "••••" else line.value
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                          Text(line.label, color = palette.textMuted, fontSize = 12.sp, modifier = Modifier.weight(0.42f))
+                          Text(
+                            shown,
+                            color = palette.textPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                            modifier = Modifier.weight(0.58f),
+                          )
+                        }
+                      }
+                    }
+                  }
+                }
               }
               Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SarimSecondaryButton(

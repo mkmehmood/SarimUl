@@ -24,6 +24,10 @@ data class RecycleBinRecord(
   val entityType: String,
   val createdAt: Long = 0L,
   val createdTimeStr: String = "",
+  /** Date of the original transaction (not the day it was created or deleted). */
+  val occurredOn: String = "",
+  /** Every saved field of the original record, for review before restoring. */
+  val details: List<RecycleDetail> = emptyList(),
 )
 
 data class CollectionStats(
@@ -3932,130 +3936,51 @@ class SarimSyncAndBackupRepository(
   suspend fun getRecycleBinItems(): List<RecycleBinRecord> {
     val cutoff = epochMillis() - SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS
     val list = mutableListOf<RecycleBinRecord>()
-    dao.getDeletedSalesSince(cutoff).forEach {
+    fun add(id: String, tab: String, type: String, info: RecycleInfo, deletedAt: Long, createdAt: Long, createdTimeStr: String = "") {
       list += RecycleBinRecord(
-        id = it.id,
-        tabCategory = if (it.isRepSale) "Rep Tab" else "Sales Tab",
-        title = "${it.mode}: ${it.customerName}",
-        subtitle = "${it.quantityKg} kg · ${it.paymentType}",
-        amountText = "${it.totalValue}",
-        deletedAt = it.deletedAt ?: it.updatedAt,
-        entityType = "SALE",
-        createdAt = it.createdAt,
-        createdTimeStr = it.timeStr,
+        id = id, tabCategory = tab, title = info.title, subtitle = info.subtitle, amountText = info.amountText,
+        deletedAt = deletedAt, entityType = type, createdAt = createdAt, createdTimeStr = createdTimeStr,
+        occurredOn = info.occurredOn, details = info.details,
       )
+    }
+    dao.getDeletedSalesSince(cutoff).forEach {
+      add(it.id, if (it.isRepSale) "Rep Tab" else "Sales Tab", "SALE", RecycleBinDetails.sale(it), it.deletedAt ?: it.updatedAt, it.createdAt, it.timeStr)
     }
     dao.getDeletedProductionSince(cutoff).forEach {
-      list += RecycleBinRecord(
-        id = it.id,
-        tabCategory = "Manufacturing Tab",
-        title = "Production: ${it.storeName}",
-        subtitle = "${it.netWeightKg} kg · ${it.formulaName}",
-        amountText = "${it.totalValue}",
-        deletedAt = it.deletedAt ?: it.updatedAt,
-        entityType = "PRODUCTION",
-        createdAt = it.createdAt,
-        createdTimeStr = it.timeStr,
-      )
+      add(it.id, "Manufacturing Tab", "PRODUCTION", RecycleBinDetails.production(it), it.deletedAt ?: it.updatedAt, it.createdAt, it.timeStr)
     }
     dao.getDeletedSettlementsSince(cutoff).forEach {
-      list += RecycleBinRecord(
-        id = it.id,
-        tabCategory = "Calculator Tab",
-        title = "Settlement: ${it.repName}",
-        subtitle = "${it.status} · ${it.netSoldKg} kg",
-        amountText = "${it.receivedCash}",
-        deletedAt = it.deletedAt ?: it.updatedAt,
-        entityType = "SETTLEMENT",
-        createdAt = it.createdAt,
-      )
+      add(it.id, "Calculator Tab", "SETTLEMENT", RecycleBinDetails.settlement(it), it.deletedAt ?: it.updatedAt, it.createdAt)
     }
     dao.getDeletedFactoryBatchesSince(cutoff).forEach {
-      list += RecycleBinRecord(
-        id = it.id,
-        tabCategory = "Factory Tab",
-        title = "Factory Batch: ${it.formulaName}",
-        subtitle = "${it.unitsProduced} units",
-        amountText = "${it.totalCost}",
-        deletedAt = it.deletedAt ?: it.updatedAt,
-        entityType = "BATCH",
-        createdAt = it.createdAt,
-        createdTimeStr = it.timeStr,
-      )
+      add(it.id, "Factory Tab", "BATCH", RecycleBinDetails.factoryBatch(it), it.deletedAt ?: it.updatedAt, it.createdAt, it.timeStr)
     }
     val deletedPaymentTxs = dao.getDeletedPaymentTransactionsSince(cutoff)
     deletedPaymentTxs.forEach {
-      list += RecycleBinRecord(
-        id = it.id,
-        tabCategory = "Payments Tab",
-        title = "${it.type}: ${it.entityOrExpenseName}",
-        subtitle = it.description.ifBlank { "Payment entry" },
-        amountText = "${it.amount}",
-        deletedAt = it.deletedAt ?: it.updatedAt,
-        entityType = "PAYMENT",
-        createdAt = it.createdAt,
-        createdTimeStr = it.timeStr,
-      )
+      add(it.id, "Payments Tab", "PAYMENT", RecycleBinDetails.payment(it), it.deletedAt ?: it.updatedAt, it.createdAt, it.timeStr)
     }
     dao.getDeletedExpensesSince(cutoff).forEach { exp ->
       val alreadyShownAsPayment = deletedPaymentTxs.any { it.expenseId == exp.id || it.id == exp.id }
       if (!alreadyShownAsPayment) {
-        list += RecycleBinRecord(
-          id = exp.id,
-          tabCategory = "Payments Tab",
-          title = "Expense: ${exp.name}",
-          subtitle = exp.description.ifBlank { exp.category },
-          amountText = "${exp.amount}",
-          deletedAt = exp.deletedAt ?: exp.updatedAt,
-          entityType = "EXPENSE",
-          createdAt = exp.createdAt,
-        )
+        add(exp.id, "Payments Tab", "EXPENSE", RecycleBinDetails.expense(exp), exp.deletedAt ?: exp.updatedAt, exp.createdAt)
       }
     }
     dao.getDeletedReturnsSince(cutoff).forEach { ret ->
-      list += RecycleBinRecord(
-        id = ret.id,
-        tabCategory = "Calculator Tab",
-        title = "Return: ${ret.seller}",
-        subtitle = "${ret.quantity} kg -> ${ret.store.uppercase()}",
-        amountText = "${ret.quantity} kg",
-        deletedAt = ret.deletedAt ?: ret.updatedAt,
-        entityType = "RETURN",
-        createdAt = ret.createdAt,
-        createdTimeStr = ret.time,
-      )
+      add(ret.id, "Calculator Tab", "RETURN", RecycleBinDetails.returnLog(ret), ret.deletedAt ?: ret.updatedAt, ret.createdAt, ret.time)
     }
     dao.getDeletedDistributionsSince(cutoff).forEach { d ->
-      list += RecycleBinRecord(
-        id = d.id,
-        tabCategory = "Factory Tab",
-        title = "Distribution: ${d.materialName}",
-        subtitle = "${d.unitsSold} ${d.unitName} · ${d.totalKg} kg",
-        amountText = "${d.totalAmount}",
-        deletedAt = d.deletedAt ?: d.updatedAt,
-        entityType = "DISTRIBUTION",
-        createdAt = d.createdAt,
-      )
+      add(d.id, "Factory Tab", "DISTRIBUTION", RecycleBinDetails.distribution(d), d.deletedAt ?: d.updatedAt, d.createdAt)
     }
     dao.getDeletedDailyLedgerSince(cutoff).forEach {
-      list += RecycleBinRecord(
-        id = it.id,
-        tabCategory = "Daily Ledger",
-        title = "Ledger ${it.type}: ${it.mode}",
-        subtitle = it.party.ifBlank { it.note },
-        amountText = "${it.amount}",
-        deletedAt = it.deletedAt ?: it.updatedAt,
-        entityType = "LEDGER",
-        createdAt = it.createdAt,
-      )
+      add(it.id, "Daily Ledger", "LEDGER", RecycleBinDetails.ledger(it), it.deletedAt ?: it.updatedAt, it.createdAt)
     }
     dao.getDeletedFormulasSince(cutoff).forEach {
       list += RecycleBinRecord(
         id = it.id,
         tabCategory = "Formula Store",
         title = "Formula: ${it.name}",
-        subtitle = "${it.unitsAvailable} units",
-        amountText = "${it.additionalCostPerUnit}",
+        subtitle = "${SarimFormat.formatQty(it.unitsAvailable)} units",
+        amountText = SarimFormat.formatRs(it.additionalCostPerUnit),
         deletedAt = it.deletedAt ?: it.updatedAt,
         entityType = "FORMULA",
         createdAt = it.createdAt,
@@ -4067,7 +3992,7 @@ class SarimSyncAndBackupRepository(
         tabCategory = "Formula Store",
         title = "Mix Calc: ${it.name}",
         subtitle = "${it.formulaName} · ${it.mode}",
-        amountText = "${it.inputValue} ${it.unit}",
+        amountText = "${SarimFormat.formatQty(it.inputValue)} ${it.unit}",
         deletedAt = it.deletedAt ?: it.updatedAt,
         entityType = "MIX_CALC",
         createdAt = it.createdAt,
@@ -4079,7 +4004,7 @@ class SarimSyncAndBackupRepository(
         tabCategory = "Settings / Stores",
         title = "Store: ${it.name}",
         subtitle = it.storeKey,
-        amountText = "${it.salePricePerKg}/kg",
+        amountText = "${SarimFormat.formatRs(it.salePricePerKg)}/kg",
         deletedAt = it.deletedAt ?: it.updatedAt,
         entityType = "STORE",
         createdAt = it.updatedAt,
@@ -4090,8 +4015,8 @@ class SarimSyncAndBackupRepository(
         id = m.id,
         tabCategory = "Factory Tab",
         title = "Material: ${m.name}",
-        subtitle = "${m.stockKg} kg",
-        amountText = "${m.avgCostPerKg}/kg",
+        subtitle = SarimFormat.formatKg(m.stockKg),
+        amountText = "${SarimFormat.formatRs(m.avgCostPerKg)}/kg",
         deletedAt = m.deletedAt ?: m.updatedAt,
         entityType = "MATERIAL",
         createdAt = m.createdAt,
@@ -4102,60 +4027,24 @@ class SarimSyncAndBackupRepository(
         id = p.id,
         tabCategory = "Factory Tab",
         title = "Purchase: ${p.materialName}",
-        subtitle = "${p.unitsBought} ${p.unitName} · ${p.totalKg} kg",
-        amountText = "${p.totalAmount}",
+        subtitle = "${SarimFormat.formatQty(p.unitsBought)} ${p.unitName} · ${SarimFormat.formatKg(p.totalKg)}",
+        amountText = SarimFormat.formatRs(p.totalAmount),
         deletedAt = p.deletedAt ?: p.updatedAt,
         entityType = "PURCHASE_LOT",
         createdAt = p.createdAt,
       )
     }
     dao.getDeletedCustomersSince(cutoff).forEach { c ->
-      list += RecycleBinRecord(
-        id = c.id,
-        tabCategory = if (c.isRepCustomer) "Rep Tab" else "Sales Tab",
-        title = "Customer: ${c.name}",
-        subtitle = com.example.util.PhoneNumbers.primary(c.phone).ifBlank { "Credit: ${c.currentCredit}" },
-        amountText = "${c.currentCredit}",
-        deletedAt = c.deletedAt ?: c.updatedAt,
-        entityType = "CUSTOMER",
-        createdAt = c.createdAt,
-      )
+      add(c.id, if (c.isRepCustomer) "Rep Tab" else "Sales Tab", "CUSTOMER", RecycleBinDetails.customer(c), c.deletedAt ?: c.updatedAt, c.createdAt)
     }
     dao.getDeletedPaymentEntitiesSince(cutoff).forEach { e ->
-      list += RecycleBinRecord(
-        id = e.id,
-        tabCategory = "Payments Tab",
-        title = "Entity: ${e.name}",
-        subtitle = com.example.util.PhoneNumbers.primary(e.phone).ifBlank { e.type },
-        amountText = "${e.currentBalance}",
-        deletedAt = e.deletedAt ?: e.updatedAt,
-        entityType = "ENTITY",
-        createdAt = e.createdAt,
-      )
+      add(e.id, "Payments Tab", "ENTITY", RecycleBinDetails.paymentEntity(e), e.deletedAt ?: e.updatedAt, e.createdAt)
     }
     dao.getDeletedStockTransfersSince(cutoff).forEach { t ->
-      list += RecycleBinRecord(
-        id = t.id,
-        tabCategory = "Manufacturing Tab",
-        title = "Stock Transfer: ${t.fromStoreName} -> ${t.toStoreName}",
-        subtitle = t.note.ifBlank { "Inter-store transfer" },
-        amountText = "${t.quantityKg} kg",
-        deletedAt = t.deletedAt ?: t.updatedAt,
-        entityType = "STOCK_TRANSFER",
-        createdAt = t.createdAt,
-      )
+      add(t.id, "Manufacturing Tab", "STOCK_TRANSFER", RecycleBinDetails.stockTransfer(t), t.deletedAt ?: t.updatedAt, t.createdAt)
     }
     dao.getDeletedPaymentTransfersSince(cutoff).forEach { t ->
-      list += RecycleBinRecord(
-        id = t.id,
-        tabCategory = "Payments Tab",
-        title = "Payment Transfer: ${t.fromEntityName} -> ${t.toEntityName}",
-        subtitle = t.note.ifBlank { "Balance transfer" },
-        amountText = "${t.amount}",
-        deletedAt = t.deletedAt ?: t.updatedAt,
-        entityType = "PAYMENT_TRANSFER",
-        createdAt = t.createdAt,
-      )
+      add(t.id, "Payments Tab", "PAYMENT_TRANSFER", RecycleBinDetails.paymentTransfer(t), t.deletedAt ?: t.updatedAt, t.createdAt)
     }
     return list.sortedByDescending { it.deletedAt }
   }
