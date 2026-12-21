@@ -509,7 +509,6 @@ fun PaymentsTab(
                 val savedType = txType
                 viewModel.launchSafely(
                   errorTitle = "Save Payment Failed",
-                  onceKey = "save:payment",
                   successMessage = when {
                     currentEditId != null -> "Transaction updated"
                     savedType == PayTxType.EXPENSE -> "Operating expense recorded: $trimmedName"

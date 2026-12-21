@@ -364,7 +364,6 @@ fun RepSalesTab(
                   ) {
                     viewModel.launchSafely(
                       errorTitle = "Save Rep Transaction Failed",
-                      onceKey = "save:rep_sale",
                       successMessage = if (currentEditId == null) "Rep transaction saved" else "Rep transaction updated",
                       onSuccess = { editingRepTxId = null; selectedCustomerId = null; customerName = ""; newCustPhone = ""; quantityText = ""; amountReceivedText = ""; expiredQtyText = "" },
                     ) {

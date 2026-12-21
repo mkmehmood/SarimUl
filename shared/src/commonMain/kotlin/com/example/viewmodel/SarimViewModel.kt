@@ -2277,22 +2277,13 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     if (!delivered) toastChannel.trySend(msg)
   }
 
-  /** Save actions currently running; a second tap on the same action is ignored until the first one ends. */
-  private val activeOnceKeys = mutableSetOf<String>()
-
-  /**
-   * [onceKey] makes a save action single-flight: a double tap, a retry or a second button press while the first
-   * save is still running does nothing, so one save action writes exactly one original record (and one ledger copy).
-   */
   fun launchSafely(
     errorTitle: String = "Operation Failed",
     successMessage: String? = null,
     onSuccess: (() -> Unit)? = null,
     onError: (() -> Unit)? = null,
-    onceKey: String? = null,
     block: suspend () -> Unit,
   ) {
-    if (onceKey != null && !activeOnceKeys.add(onceKey)) return
     viewModelScope.launch {
       try {
         block()
@@ -2313,8 +2304,6 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
             cancelLabel = null,
           )
         )
-      } finally {
-        if (onceKey != null) activeOnceKeys.remove(onceKey)
       }
     }
   }
@@ -2845,7 +2834,6 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
       errorTitle = "Money Out Failed",
       successMessage = "Recorded Money Out for ${customer.name}",
       onSuccess = onDone,
-      onceKey = "save:money_out",
     ) {
       repository.saveSaleOrCollection(
         editingId = null,

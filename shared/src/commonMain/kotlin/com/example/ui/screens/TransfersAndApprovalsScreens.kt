@@ -185,7 +185,6 @@ listOf("From" to fromStore.name, "To" to toStore.name, "Quantity" to SarimFormat
 ) {
 viewModel.launchSafely(
             errorTitle = "Transfer Failed",
-            onceKey = "save:stock_transfer",
             successMessage = "Transferred ${SarimFormat.formatKg(qty)} from ${fromStore.name} to ${toStore.name}",
             onSuccess = {
               qtyText = ""
@@ -556,7 +555,6 @@ fun PaymentTransferScreen(
           ) {
             viewModel.launchSafely(
               errorTitle = "Transfer Failed",
-              onceKey = "save:payment_transfer",
               successMessage = if (currentEditId != null) {
                 "Updated transfer: ${fromEntity.name} to ${toEntity.name}"
               } else {
