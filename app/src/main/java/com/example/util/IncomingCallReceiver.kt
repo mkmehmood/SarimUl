@@ -44,6 +44,11 @@ data class CallSummaryStatus(
   val hasUnrestrictedBattery: Boolean,
   /** PROCESS_OUTGOING_CALLS: the only way to learn the dialled number while the call is still ringing. */
   val hasOutgoingCalls: Boolean = true,
+  /**
+   * READ_CONTACTS: Android does not hand calls from saved contacts to a screening app without it. The app never reads
+   * contacts; this only lets Telecom tell it about those calls.
+   */
+  val hasContacts: Boolean = true,
   /** Call redirection role: lets Telecom hand over the dialled number directly, without a broadcast. */
   val redirectionRoleAvailable: Boolean = false,
   val hasRedirectionRole: Boolean = false,
@@ -58,6 +63,7 @@ data class CallSummaryStatus(
       hasNotifications &&
       hasUnrestrictedBattery &&
       hasOutgoingCalls &&
+      hasContacts &&
       (!redirectionRoleAvailable || hasRedirectionRole)
 
   val missingCoreCount: Int
@@ -68,6 +74,7 @@ data class CallSummaryStatus(
       (if (!hasNotifications) 1 else 0) +
       (if (!hasUnrestrictedBattery) 1 else 0) +
       (if (!hasOutgoingCalls) 1 else 0) +
+      (if (!hasContacts) 1 else 0) +
       (if (redirectionRoleAvailable && !hasRedirectionRole) 1 else 0)
 
   fun summaryText(): String = when {
@@ -441,7 +448,11 @@ class IncomingCallReceiver : BroadcastReceiver() {
      * outgoing calls to the screening service. Without it Android drops the NEW_OUTGOING_CALL broadcast for this app.
      */
     val PERMISSIONS_TO_REQUEST: Array<String> =
-      (PERMISSIONS.toList() + android.Manifest.permission.PROCESS_OUTGOING_CALLS).distinct().toTypedArray()
+      (PERMISSIONS.toList() + android.Manifest.permission.PROCESS_OUTGOING_CALLS + android.Manifest.permission.READ_CONTACTS)
+        .distinct().toTypedArray()
+
+    fun hasContactsPermission(context: Context): Boolean =
+      ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
     fun hasOutgoingCallPermission(context: Context): Boolean =
       ContextCompat.checkSelfPermission(context, android.Manifest.permission.PROCESS_OUTGOING_CALLS) == PackageManager.PERMISSION_GRANTED
@@ -485,6 +496,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
       hasNotifications = SarimPush.canPostNotifications(context),
       hasUnrestrictedBattery = hasUnrestrictedBattery(context),
       hasOutgoingCalls = hasOutgoingCallPermission(context),
+      hasContacts = hasContactsPermission(context),
       redirectionRoleAvailable = isRedirectionRoleAvailable(context),
       hasRedirectionRole = hasRedirectionRole(context),
     )

@@ -377,7 +377,7 @@ class MainActivity : ComponentActivity() {
           !st.hasPhoneAndCallLog -> askPhonePermissions(chain = true)
           !st.hasOverlay -> askOverlayPermission(chain = true)
           st.screeningRoleAvailable && !st.hasScreeningRole -> askScreeningRole(chain = true)
-          !st.hasOutgoingCalls -> askPhonePermissions(chain = false)
+          !st.hasContacts || !st.hasOutgoingCalls -> askPhonePermissions(chain = false)
           st.redirectionRoleAvailable && !st.hasRedirectionRole -> askRedirectionRole()
           !st.hasNotifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
             guidingSequence = false

@@ -14,6 +14,8 @@
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <uses-permission android:name="android.permission.PROCESS_OUTGOING_CALLS" />
+    <!-- Never read by the app. Android only lets a call-screening app see calls from saved contacts when it holds this. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Lets the caller summary popup appear over the incoming-call screen. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />

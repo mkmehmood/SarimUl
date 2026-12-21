@@ -195,6 +195,16 @@ fun CallSummarySetupDialog(
             )
           }
           PermissionCheckRow(
+            title = "Saved contacts",
+            detail = "Lets Android tell Sarim about calls from numbers saved in your phone. Sarim never reads your contacts",
+            badge = if (status.hasContacts) "Ready" else "Recommended",
+            granted = status.hasContacts,
+            icon = SolarIcons.ContactPhone,
+            accent = palette.cyan,
+            testTag = "call_setup_contacts",
+            onClick = onFixPhonePermissions,
+          )
+          PermissionCheckRow(
             title = "Outgoing calls",
             detail = "Needed to show the card while you are dialling a saved number",
             badge = if (status.hasOutgoingCalls) "Ready" else "Recommended",

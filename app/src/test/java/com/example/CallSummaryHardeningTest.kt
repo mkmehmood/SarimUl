@@ -97,6 +97,18 @@ class CallSummaryHardeningTest {
   }
 
   @Test
+  fun contactsPermissionIsRequestedAndCountsAsRecommended() {
+    assertTrue(Manifest.permission.READ_CONTACTS in IncomingCallReceiver.PERMISSIONS_TO_REQUEST.toSet())
+    val s = CallSummaryStatus(
+      hasPhoneAndCallLog = true, hasOverlay = true, hasScreeningRole = true, screeningRoleAvailable = true,
+      hasNotifications = true, hasUnrestrictedBattery = true, hasContacts = false,
+    )
+    assertTrue(s.coreReady)
+    assertFalse(s.allReady)
+    assertEquals(1, s.missingOptionalCount)
+  }
+
+  @Test
   fun redirectionRoleCountsOnlyWhenTheDeviceOffersIt() {
     val base = CallSummaryStatus(
       hasPhoneAndCallLog = true, hasOverlay = true, hasScreeningRole = true, screeningRoleAvailable = true,
