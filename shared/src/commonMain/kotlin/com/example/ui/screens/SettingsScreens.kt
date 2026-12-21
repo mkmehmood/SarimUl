@@ -946,12 +946,6 @@ fun DatabaseStructureScreen(
             modifier = Modifier.fillMaxWidth(),
             onClick = { viewModel.runBalanceCheck() },
           )
-          SarimPrimaryButton(
-            text = "Scan Cloud (Read-Only)",
-            icon = SolarIcons.Verified,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = { viewModel.runCloudShapeScan() },
-          )
           SarimDangerButton(
             text = "Deduplicate All Data",
             icon = SolarIcons.DeleteSweep,
