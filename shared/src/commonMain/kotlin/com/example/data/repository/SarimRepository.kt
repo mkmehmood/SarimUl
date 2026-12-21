@@ -5971,8 +5971,37 @@ class SarimRepository(
       enqueueOutboxSet(if (s.isRepSale) SarimFirestoreSchema.COL_REP else SarimFirestoreSchema.COL_SALES, s.id, SarimFirestoreSchema.saleToMap(s))
       fixed++
     }
+    fixed += repairMirrorLinks(now)
     fixed += rebuildCustomerBalances()
     return fixed
+  }
+
+  /**
+   * Keeps one original record per save action: extra daily-ledger copies of the same sale / payment are removed
+   * (soft-deleted with a tombstone, so they stay recoverable) and each original is re-linked to the copy that stays.
+   * Idempotent. Returns the number of records changed.
+   */
+  suspend fun repairMirrorLinks(now: Long = epochMillis()): Int {
+    val plan = SarimLinkEngine.planMirrorRepairs(
+      sales = dao.getAllSales(),
+      payments = dao.getAllPaymentTransactions(),
+      ledger = dao.getAllDailyLedger(),
+      now = now,
+    )
+    if (plan.isEmpty) return 0
+    var changed = 0
+    plan.duplicateLedgerIds.forEach { id -> if (softDeleteLedgerByIdWithTombstone(id, now)) changed++ }
+    plan.relinkedSales.forEach { s ->
+      dao.upsertSale(s)
+      enqueueOutboxSet(if (s.isRepSale) SarimFirestoreSchema.COL_REP else SarimFirestoreSchema.COL_SALES, s.id, SarimFirestoreSchema.saleToMap(s))
+      changed++
+    }
+    plan.relinkedPayments.forEach { t ->
+      dao.upsertPaymentTransaction(t)
+      enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, t.id, SarimFirestoreSchema.transactionToMap(t))
+      changed++
+    }
+    return changed
   }
 
   data class OrphanTransaction(
