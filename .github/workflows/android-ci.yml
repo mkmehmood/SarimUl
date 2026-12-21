@@ -133,6 +133,26 @@ jobs:
             echo "::error::$(echo "$line" | sed 's#file:///home/runner/work/[^/]*/[^/]*/##' | cut -c1-400)"
           done
 
+      - name: Annotate failed unit tests (assertion messages)
+        if: failure()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          n = 0
+          for f in glob.glob("app/build/test-results/**/*.xml", recursive=True):
+              for tc in ET.parse(f).getroot().iter("testcase"):
+                  for bad in list(tc.findall("failure")) + list(tc.findall("error")):
+                      msg = (bad.get("message") or "").strip()
+                      trace = (bad.text or "").strip().splitlines()
+                      where = next((l.strip() for l in trace if "com.example" in l and "Test" in l), "")
+                      text = f"{tc.get('classname','').split('.')[-1]}.{tc.get('name')}: {msg} @ {where}"
+                      text = text.replace("%", "%25").replace("\r", "").replace("\n", " | ")[:900]
+                      print(f"::error title=Test failure::{text}")
+                      n += 1
+          print(f"{n} failed test case(s)")
+          PY
+
       - name: Upload PR Debug APK Artifact
         uses: actions/upload-artifact@v7
         with:
