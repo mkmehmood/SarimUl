@@ -3165,17 +3165,44 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
   }
 
+  private var legacyMigrationRunning = false
+  private val MIGRATION_TIMEOUT_MS = 180_000L
+
   /**
    * One-time migration converting legacy multi-doc cloud data into single canonical records.
    * Always runs a dry-run preview first and asks for confirmation before modifying cloud data.
    */
   fun runLegacyCloudMigration(force: Boolean = false) {
     if (!isNetworkConnected() || _uiState.value.isOfflineSession) {
-      postStatus("Connect to the internet to run cloud migration.")
+      showDialog(
+        AppDialogRequest(
+          title = "No Connection",
+          body = "Connect to the internet and sign in online to run the cloud migration.",
+          tone = DialogTone.WARNING,
+          confirmLabel = "OK",
+          cancelLabel = null,
+        )
+      )
       return
     }
-    launchSafely(errorTitle = "Migration Scan Failed") {
-      val preview = syncRepo.migrateLegacyCloudData(dryRun = true, force = force).getOrThrow()
+    if (legacyMigrationRunning) {
+      postStatus("Migration is already running…")
+      return
+    }
+    legacyMigrationRunning = true
+    postStatus("Scanning cloud data…")
+    launchSafely(errorTitle = "Migration Scan Failed", onError = { legacyMigrationRunning = false }) {
+      val preview = try {
+        kotlinx.coroutines.withTimeout(MIGRATION_TIMEOUT_MS) {
+          kotlinx.coroutines.withContext(com.example.platform.sarimIoDispatcher) {
+            syncRepo.migrateLegacyCloudData(dryRun = true, force = force).getOrThrow()
+          }
+        }
+      } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+        throw IllegalStateException("The cloud did not respond in time. Check your connection and try again.")
+      } finally {
+        legacyMigrationRunning = false
+      }
       if (preview.alreadyMigrated) {
         refreshDiagnostics()
         showDialog(
@@ -3199,8 +3226,17 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           tone = tone,
           confirmLabel = confirmLabel,
           onConfirm = {
+            postStatus("Migrating cloud data… please keep the app open.")
             launchSafely(errorTitle = "Cloud Migration Failed") {
-              val result = syncRepo.migrateLegacyCloudData(dryRun = false, force = force).getOrThrow()
+              val result = try {
+                kotlinx.coroutines.withTimeout(MIGRATION_TIMEOUT_MS) {
+                  kotlinx.coroutines.withContext(com.example.platform.sarimIoDispatcher) {
+                    syncRepo.migrateLegacyCloudData(dryRun = false, force = force).getOrThrow()
+                  }
+                }
+              } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                throw IllegalStateException("The cloud did not respond in time. Nothing was marked complete; try again.")
+              }
               refreshDiagnostics()
               showDialog(
                 AppDialogRequest(
