@@ -85,8 +85,6 @@ data class DatabaseStructureSnapshot(
   val lastYearClosedDate: String? = null,
   val lastCloudCheckAt: Long? = null,
   val isCloudLive: Boolean = false,
-  val legacyMigrationDone: Boolean = false,
-  val legacyMigrationAt: Long = 0L,
 )
 
 class SarimSyncAndBackupRepository(
@@ -97,7 +95,6 @@ class SarimSyncAndBackupRepository(
   val uuidRegistry: UuidSyncRegistry = UuidSyncRegistry(RoomKvStorePersistence(dao, safeReader)),
 ) {
   private val recycleRestoreEngine = SarimRecycleRestoreEngine(dao, uuidRegistry, safeReader)
-  private val legacyCloudMigration = SarimLegacyCloudMigration(dao, syncManager, safeReader, uuidRegistry)
   val failedOps = FailedOpsQueue(dao, safeReader)
   var onRemoteActivityAlerts: ((List<RemoteActivityAlert>) -> Unit)? = null
   private val notifiedActivityIds = com.example.platform.SarimSyncMap<String, Boolean>(maxEntries = 2000)
@@ -944,7 +941,6 @@ class SarimSyncAndBackupRepository(
       listeners += ListenerDiagnostic(c, "COLLECTION", "onRecordCollectionSnapshot($c)", "Live delta merge into Room ($c)", "Doc changes + semantic conflict guards", true)
     }
 
-    val migStatus = legacyCloudMigration.localStatus()
     return DatabaseStructureSnapshot(
       collections = cols,
       configDocs = cfgSpecs,
@@ -958,19 +954,8 @@ class SarimSyncAndBackupRepository(
       lastYearClosedDate = lastFyDate,
       lastCloudCheckAt = liveFs?.fetchedAt,
       isCloudLive = liveFs != null,
-      legacyMigrationDone = migStatus?.done == true,
-      legacyMigrationAt = migStatus?.completedAt ?: 0L,
     )
   }
-
-  suspend fun isLegacyCloudMigrationDone(): Boolean = legacyCloudMigration.isDone()
-
-  suspend fun legacyCloudMigrationStatus(): LegacyCloudMigrationStatus? = legacyCloudMigration.localStatus()
-
-  suspend fun migrateLegacyCloudData(
-    dryRun: Boolean,
-    force: Boolean = false,
-  ): Result<LegacyCloudMigrationReport> = legacyCloudMigration.run(dryRun = dryRun, force = force)
 
   suspend fun syncWithFirestore(
     isGated: Boolean = false,

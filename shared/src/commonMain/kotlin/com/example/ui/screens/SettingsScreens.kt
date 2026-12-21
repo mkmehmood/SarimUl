@@ -962,46 +962,6 @@ fun DatabaseStructureScreen(
               )
             },
           )
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-          val migrationDone = snap?.legacyMigrationDone == true
-          val migrationAt = snap?.legacyMigrationAt ?: 0L
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(
-              text = "Single-Record Cloud Migration",
-              color = palette.textPrimary,
-              fontSize = 13.sp,
-              fontWeight = FontWeight.SemiBold,
-            )
-            SarimChip(
-              text = if (migrationDone) "COMPLETED" else "ONE-TIME",
-              color = if (migrationDone) palette.green else palette.amber,
-            )
-          }
-          if (migrationDone && migrationAt > 0L) {
-            Text(
-              text = "Completed ${SarimFormat.formatDate(migrationAt)} ${SarimFormat.formatTime(migrationAt)}",
-              color = palette.textMuted,
-              fontSize = 11.5.sp,
-            )
-          } else {
-            Text(
-              text = "Converts legacy split transfers, derived invoices, mirror expenses, duplicate returns, and tab-owned ledger rows into the single-record setup.",
-              color = palette.textMuted,
-              fontSize = 11.5.sp,
-            )
-          }
-          SarimPrimaryButton(
-            text = if (migrationDone) "View Migration Status" else "Migrate Legacy Cloud Data",
-            icon = if (migrationDone) SolarIcons.Verified else SolarIcons.Sync,
-            modifier = Modifier
-              .fillMaxWidth()
-              .testTag("legacy_cloud_migration_button"),
-            onClick = { viewModel.runLegacyCloudMigration() },
-          )
         }
       }
 
