@@ -934,18 +934,6 @@ fun DatabaseStructureScreen(
             icon = SolarIcons.VerifiedUser,
             accent = palette.cyan,
           )
-          SarimPrimaryButton(
-            text = "Verify Timestamps",
-            icon = SolarIcons.Verified,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = { viewModel.runTimestampCheck() },
-          )
-          SarimPrimaryButton(
-            text = "Verify Balances",
-            icon = SolarIcons.Verified,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = { viewModel.runBalanceCheck() },
-          )
           SarimDangerButton(
             text = "Deduplicate All Data",
             icon = SolarIcons.DeleteSweep,
