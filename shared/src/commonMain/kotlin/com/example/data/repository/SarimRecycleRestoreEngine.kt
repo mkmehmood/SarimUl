@@ -908,7 +908,7 @@ class SarimRecycleRestoreEngine(
         val qtyDelta = if (finalSale.mode == "SALE") finalSale.quantityKg else 0.0
         val valDelta = if (finalSale.mode == "SALE") finalSale.totalValue else 0.0
         val recDelta = when {
-          finalSale.mode == "COLLECTION" -> cashCollected
+          finalSale.mode == "COLLECTION" -> cashCollected + finalSale.expiredValue
           finalSale.mode == "SALE" && finalSale.paymentType == "CASH" -> finalSale.totalValue
           else -> 0.0
         }

@@ -1151,7 +1151,11 @@ class SarimRepository(
     // Payments already made against this lot (totalAmount - totalPayable) stay paid when the same supplier's lot is
     // edited, so the new payable is the new total minus that. Changing supplier books the full purchase to the new one.
     val alreadyPaidOnLot = if (supplierUnchanged && existingLot != null) {
-      (existingLot.totalAmount - existingLot.totalPayable).coerceAtLeast(0.0)
+      val impliedPaid = (existingLot.totalAmount - existingLot.totalPayable).coerceAtLeast(0.0)
+      val recordedPaid = dao.getAllPaymentTransactions()
+        .filter { !it.isDeleted && it.type == "PAYMENT_OUT" && it.entityId == existingLot.supplierId }
+        .sumOf { it.amount }
+      minOf(impliedPaid, recordedPaid)
     } else 0.0
     val applyPayableToLot = if (existingLot == null || adjustSupplierPayable) {
       if (supplierMode != "NONE") (totalAmount - alreadyPaidOnLot).coerceAtLeast(0.0) else 0.0
@@ -2809,7 +2813,7 @@ class SarimRepository(
         val qtyDelta = if (sale.mode == "SALE") -sale.quantityKg else 0.0
         val valDelta = if (sale.mode == "SALE") -sale.totalValue else 0.0
         val recDelta = when {
-          sale.mode == "COLLECTION" -> -cashCollected
+          sale.mode == "COLLECTION" -> -(cashCollected + sale.expiredValue)
           sale.mode == "SALE" && sale.paymentType == "CASH" -> -sale.totalValue
           else -> 0.0
         }
@@ -3032,7 +3036,7 @@ class SarimRepository(
         currentCredit = updatedCredit,
         totalQuantityKg = cust.totalQuantityKg + if (mode == "SALE") quantityKg else 0.0,
         totalSaleValue = cust.totalSaleValue + if (mode == "SALE") totalValue else 0.0,
-        totalReceived = cust.totalReceived + if (mode == "COLLECTION") amountReceived else if (mode == "SALE" && effectivePaymentType == "CASH") totalValue else 0.0,
+        totalReceived = cust.totalReceived + if (mode == "COLLECTION") amountReceived + expVal else if (mode == "SALE" && effectivePaymentType == "CASH") totalValue else 0.0,
         syncPending = cust.syncPending,
         updatedAt = now,
       )
