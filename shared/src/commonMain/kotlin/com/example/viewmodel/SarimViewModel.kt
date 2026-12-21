@@ -3125,6 +3125,42 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
   }
 
+  /** Read-only: counts old-shape records in the cloud. Changes nothing. */
+  fun runCloudShapeScan() {
+    launchSafely(errorTitle = "Cloud Scan Failed") {
+      val r = syncRepo.scanCloudShape()
+      if (r == null) {
+        showDialog(
+          AppDialogRequest(
+            title = "Cloud Scan Unavailable",
+            body = "The cloud data could not be read. Check the internet connection and try again.",
+            tone = DialogTone.WARNING,
+            confirmLabel = "OK",
+            cancelLabel = null,
+          ),
+        )
+        return@launchSafely
+      }
+      val lines = listOf(
+        "Old transfer IN documents" to r.legacyTransferInDocs,
+        "Ledger rows made by Sales/Payments/Calculator" to r.tabLedgerRows,
+        "Return logs" to r.returnLogDocs,
+        "Material purchase payable invoices" to r.syntheticInvoices,
+        "Expense copies a payment already points to" to r.duplicateExpenseDocs,
+      ).joinToString("\n") { (label, n) -> "• $label: $n" }
+      showDialog(
+        AppDialogRequest(
+          title = if (r.isClean) "Cloud Looks Clean" else "${r.issueCount} Old-Shape Record(s) In Cloud",
+          body = "Read ${r.transactionDocs} payments, ${r.productionDocs} production, ${r.expenseDocs} expenses and ${r.ledgerRows} ledger rows.\n\n$lines" +
+            if (r.isClean) "\n\nNothing outside the single-record format was found." else "\n\nThese are harmless to the app (it ignores or rebuilds them) and nothing was changed.",
+          tone = if (r.isClean) DialogTone.SUCCESS else DialogTone.WARNING,
+          confirmLabel = "OK",
+          cancelLabel = null,
+        ),
+      )
+    }
+  }
+
   fun runTimestampCheck() {
     launchSafely(errorTitle = "Timestamp Check Failed") {
       val results = syncRepo.verifyTimestamps()

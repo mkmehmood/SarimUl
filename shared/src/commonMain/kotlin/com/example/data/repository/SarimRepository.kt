@@ -1341,38 +1341,6 @@ class SarimRepository(
     }
   }
 
-  private suspend fun createLotPayableInvoice(
-    lot: RawMaterialPurchaseEntity,
-    supplierId: String,
-    supplierName: String,
-    amount: Double,
-    dateEpoch: Long,
-    now: Long,
-  ) {
-    val invoiceTx = PaymentTransactionEntity(
-      id = SarimUuid.generateUUID(SarimUuid.PREFIX_PAY, tsMs = now),
-      dateEpoch = dateEpoch,
-      type = "PAYMENT_IN",
-      entityOrExpenseName = supplierName,
-      entityId = supplierId,
-      amount = amount,
-      description = "Material purchase: ${lot.materialName}",
-      addToLedger = false,
-      dateStr = SarimFormat.dateInput(dateEpoch),
-      timeStr = SarimFormat.formatTime(now),
-      isExpense = false,
-      isPayable = true,
-      entityType = "payee",
-      materialId = lot.id,
-      materialIdsJson = JsonCodecs.encodeStrings(listOf(lot.id)),
-      createdBy = creatorName(),
-      createdAt = now,
-      updatedAt = now,
-    )
-    dao.upsertPaymentTransaction(invoiceTx)
-    enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, invoiceTx.id, SarimFirestoreSchema.transactionToMap(invoiceTx))
-  }
-
   private suspend fun detachOrDeleteLotPayableInvoices(
     lotId: String,
     supplierId: String,

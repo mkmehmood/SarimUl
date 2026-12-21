@@ -1401,8 +1401,11 @@ class SarimSyncAndBackupRepository(
         uuidRegistry.clearDirty(SarimFirestoreSchema.COL_EXPENSES, e.id)
       }
     }
-    dao.getAllReturns().filter { it.syncPending && (SarimFirestoreSchema.COL_RETURNS to it.id) !in queuedKeys }.forEach { r ->
-      items += PendingSubmitItem(SarimFirestoreSchema.COL_RETURNS, r.id, if (r.isDeleted) "delete" else "set", if (r.isDeleted) null else SarimFirestoreSchema.returnLogToMap(r), uuidRegistry.wasDownloaded(SarimFirestoreSchema.COL_RETURNS, r.id))
+    // Return logs are a retired record type: nothing creates them and live ones are never uploaded again.
+    // Only pending DELETES go up, so old cloud copies can still be cleaned out.
+    settleLiveReturnLogs()
+    dao.getAllReturns().filter { it.syncPending && it.isDeleted && (SarimFirestoreSchema.COL_RETURNS to it.id) !in queuedKeys }.forEach { r ->
+      items += PendingSubmitItem(SarimFirestoreSchema.COL_RETURNS, r.id, "delete", null, uuidRegistry.wasDownloaded(SarimFirestoreSchema.COL_RETURNS, r.id))
       markCallbacks += {
         dao.upsertReturnLog(r.copy(syncPending = false))
         uuidRegistry.clearDirty(SarimFirestoreSchema.COL_RETURNS, r.id)
@@ -1717,17 +1720,13 @@ class SarimSyncAndBackupRepository(
     return count
   }
 
+  /** Return logs are retired (a settlement keeps returnLogId empty): never upload one, just clear its pending flag. */
+  private suspend fun settleLiveReturnLogs() {
+    dao.getAllReturns().filter { it.syncPending && !it.isDeleted }.forEach { dao.upsertReturnLog(it.copy(syncPending = false)) }
+  }
+
   private suspend fun pushReturns(): Int {
-    val rows = dao.getAllReturns().filter { it.syncPending && !it.isDeleted }
-    if (rows.isEmpty()) return 0
-    val docs = rows.map { it.id to SarimFirestoreSchema.returnLogToMap(it) }
-    val res = syncManager.pushCollectionBatch(SarimFirestoreSchema.COL_RETURNS, docs)
-    if (res.isSuccess) {
-      rows.forEach { dao.upsertReturnLog(it.copy(syncPending = false)); recordLocalPush(SarimFirestoreSchema.COL_RETURNS, it.id, it.updatedAt) }
-      uuidRegistry.markUploadedBatch(SarimFirestoreSchema.COL_RETURNS, docs.map { it.first })
-      uuidRegistry.updateSyncStats(SarimFirestoreSchema.COL_RETURNS, 0, docs.size)
-      return res.getOrDefault(0)
-    }
+    settleLiveReturnLogs()
     return 0
   }
 
@@ -4202,6 +4201,24 @@ class SarimSyncAndBackupRepository(
 
   /** Read-only comparison of stored balances against what the transactions add up to. */
   data class BalanceMismatch(val kind: String, val name: String, val stored: Double, val live: Double)
+
+  /**
+   * Read-only: downloads the cloud copies of transactions, stock transfers, expenses, return logs and the daily ledger
+   * and counts record shapes the app no longer writes. Changes nothing. Null when any download failed (offline).
+   */
+  suspend fun scanCloudShape(): com.example.data.remote.CloudShapeScan.Report? {
+    val tx = syncManager.fetchCollectionDocs(SarimFirestoreSchema.COL_TRANSACTIONS).getOrNull() ?: return null
+    val prod = syncManager.fetchCollectionDocs(SarimFirestoreSchema.COL_PRODUCTION).getOrNull() ?: return null
+    val exp = syncManager.fetchCollectionDocs(SarimFirestoreSchema.COL_EXPENSES).getOrNull() ?: return null
+    val ret = syncManager.fetchCollectionDocs(SarimFirestoreSchema.COL_RETURNS).getOrNull() ?: return null
+    val ledgerRes = syncManager.fetchSingletonDoc(SarimFirestoreSchema.COL_DAILY_LEDGER, "entries")
+    if (ledgerRes.isFailure) return null
+    val rows = (ledgerRes.getOrNull()?.get("daily_ledger") as? List<*>).orEmpty().mapNotNull { r ->
+      @Suppress("UNCHECKED_CAST")
+      (r as? Map<String, Any?>)
+    }
+    return com.example.data.remote.CloudShapeScan.analyze(tx, prod, exp, ret, rows)
+  }
 
   data class BalanceCheck(val customersChecked: Int, val entitiesChecked: Int, val entitiesSkipped: Int, val mismatches: List<BalanceMismatch>)
 
