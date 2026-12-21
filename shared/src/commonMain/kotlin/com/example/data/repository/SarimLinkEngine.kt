@@ -15,6 +15,7 @@ import com.example.data.local.PaymentEntityRecord
 import com.example.data.local.PaymentTransactionEntity
 import com.example.data.local.PaymentTransferEntity
 import com.example.data.local.ProductionEntryEntity
+import com.example.data.local.RawMaterialDistributionEntity
 import com.example.data.local.RawMaterialEntity
 import com.example.data.local.RawMaterialPurchaseEntity
 import com.example.data.local.ReturnLogEntity
@@ -272,9 +273,13 @@ object SarimLinkEngine {
     materials: List<RawMaterialEntity>,
     lots: List<RawMaterialPurchaseEntity>,
     payments: List<PaymentTransactionEntity>,
+    distributions: List<RawMaterialDistributionEntity> = emptyList(),
+    paymentTransfers: List<PaymentTransferEntity> = emptyList(),
   ): List<PaymentEntityRecord> {
     if (entities.isEmpty()) return entities
     val liveLots = lots.filter { !it.isDeleted }
+    val liveDistributions = distributions.filter { !it.isDeleted }
+    val distIds = liveDistributions.mapTo(hashSetOf()) { it.id }
     val matIdsWithLots = liveLots.mapTo(hashSetOf()) { it.materialId }
     val docs = inventoryDocs(materials, liveLots)
     val live = payments.filter { !it.isDeleted }
@@ -288,7 +293,8 @@ object SarimLinkEngine {
     docs.forEach { d ->
       if (!d.isLot && d.id in matIdsWithLots) return@forEach
       val sid = d.supplierId?.takeIf { it.isNotBlank() } ?: return@forEach
-      if ((d.paymentStatus == "pending" || d.paymentStatus.isBlank()) && d.totalPayable > 0.0 && hasLiveSupplierInvoice(d, live)) {
+      val counts = if (d.isLot) true else hasLiveSupplierInvoice(d, live)
+      if ((d.paymentStatus == "pending" || d.paymentStatus.isBlank()) && d.totalPayable > 0.0 && counts) {
         balances[sid]?.let { balances[sid] = it + d.totalPayable }
       }
     }
@@ -297,12 +303,22 @@ object SarimLinkEngine {
       val eid = t.entityId ?: return@forEach
       if (eid in supplierIds) return@forEach
       if (isOrphanSupplierTx(t, docs)) return@forEach
+      if (t.isMaterialSale && !t.materialId.isNullOrBlank() && t.materialId in distIds) return@forEach
       val cur = balances[eid] ?: return@forEach
       balances[eid] = when (t.type) {
         "PAYMENT_OUT" -> cur - t.amount
         "PAYMENT_IN" -> cur + t.amount
         else -> cur
       }
+    }
+    liveDistributions.forEach { d ->
+      val bid = d.buyerId?.takeIf { it.isNotBlank() } ?: return@forEach
+      if (bid in supplierIds) return@forEach
+      balances[bid]?.let { balances[bid] = it - d.totalAmount }
+    }
+    paymentTransfers.filter { !it.isDeleted }.forEach { tr ->
+      balances[tr.fromEntityId]?.let { balances[tr.fromEntityId] = it - tr.amount }
+      balances[tr.toEntityId]?.let { balances[tr.toEntityId] = it + tr.amount }
     }
     live.forEach { t ->
       if (!t.isPayable || t.supplierCreditAmount <= 0.0) return@forEach

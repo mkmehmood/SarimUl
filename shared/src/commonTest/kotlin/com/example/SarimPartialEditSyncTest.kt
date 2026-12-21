@@ -93,7 +93,8 @@ class SarimPartialEditSyncTest {
   fun renamePatch_laidOverALocalTransaction_keepsItsAmount() = runBlocking {
     val now = epochMillis()
     repo.saveRawMaterialPurchase("Lime", now, "bag", 10.0, 50.0, 1000.0, "NEW", null, "Supplier S", "")
-    val tx = dao.getAllPaymentTransactions().first { !it.isDeleted }
+    val sup = dao.getAllPaymentEntities().first { !it.isDeleted && it.name == "Supplier S" }
+    val tx = repo.savePaymentTransaction(null, now, "PAYMENT_IN", sup.name, 5000.0, "Invoice", "", false, entityId = sup.id)
     val patch = linkedMapOf<String, Any?>("id" to tx.id, "entityName" to "RENAMED", "updatedAt" to now)
     assertTrue(PatchOverlay.isPartial(SarimFirestoreSchema.COL_TRANSACTIONS, patch))
     val resolved = PatchOverlay.resolve(dao, SarimFirestoreSchema.COL_TRANSACTIONS, tx.id, patch)!!

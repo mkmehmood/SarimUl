@@ -950,12 +950,15 @@ class SarimRecycleRestoreEngine(
       val catName = tx.category?.takeIf { it.isNotBlank() } ?: tx.entityOrExpenseName
       OperatingCategoriesHelper.append(dao, safeReader, uuidRegistry, catName, now)
     }
+    restorePhotosMatching(
+      keys = listOfNotNull("expense:$id", tx.expenseId?.takeIf { it.isNotBlank() }?.let { "expense:$it" }),
+      now = now,
+    )
     tx.expenseId?.let { expId ->
       dao.restoreExpense(expId, now)
       dao.getAllExpenses().firstOrNull { it.id == expId }?.let { exp ->
         enqueueOutboxSet(SarimFirestoreSchema.COL_EXPENSES, exp.id, SarimFirestoreSchema.expenseToMap(exp.copy(updatedAt = now)), now)
       }
-      restorePhotosMatching(keys = listOf("expense:$expId"), now = now)
       removeTombstoneAndEnqueueCloudDelete(expId, now)
       clearHardDeletedGuards(listOf(SarimFirestoreSchema.COL_EXPENSES to expId), now)
     }
@@ -1110,6 +1113,7 @@ class SarimRecycleRestoreEngine(
   private suspend fun restoreStockTransferItem(id: String, now: Long) {
     dao.restoreStockTransfer(id, now)
     dao.getAllStockTransfers().firstOrNull { it.id == id }?.let { tr ->
+      removeTombstoneAndEnqueueCloudDelete(tr.id, now)
       removeTombstoneAndEnqueueCloudDelete(tr.outDocId, now)
       removeTombstoneAndEnqueueCloudDelete(tr.inDocId, now)
       clearHardDeletedGuards(
@@ -1120,32 +1124,36 @@ class SarimRecycleRestoreEngine(
         ),
         now,
       )
-      val (o, i) = SarimFirestoreSchema.stockTransferToOutInMaps(tr.copy(isDeleted = false, deletedAt = null, updatedAt = now))
-      enqueueOutboxSet(SarimFirestoreSchema.COL_PRODUCTION, o.first, o.second, now)
-      enqueueOutboxSet(SarimFirestoreSchema.COL_PRODUCTION, i.first, i.second, now)
+      val (singleId, singleMap) = SarimFirestoreSchema.stockTransferToSingleMap(tr.copy(isDeleted = false, deletedAt = null, updatedAt = now))
+      enqueueOutboxSet(SarimFirestoreSchema.COL_PRODUCTION, singleId, singleMap, now)
     }
   }
 
   private suspend fun restorePaymentTransferItem(id: String, now: Long) {
     dao.restorePaymentTransfer(id, now)
     dao.getAllPaymentTransfers().firstOrNull { it.id == id }?.let { tr ->
+      removeTombstoneAndEnqueueCloudDelete(tr.id, now)
       removeTombstoneAndEnqueueCloudDelete(tr.outDocId, now)
       removeTombstoneAndEnqueueCloudDelete(tr.inDocId, now)
       dao.getAllPaymentEntities().firstOrNull { !it.isDeleted && it.id == tr.fromEntityId }?.let { fromEnt ->
-        val upd = fromEnt.copy(currentBalance = fromEnt.currentBalance - tr.amount, syncPending = true, updatedAt = now)
+        val upd = fromEnt.copy(currentBalance = fromEnt.currentBalance - tr.amount, syncPending = fromEnt.syncPending, updatedAt = now)
         dao.upsertPaymentEntity(upd)
-        enqueueOutboxSet(SarimFirestoreSchema.COL_ENTITIES, upd.id, SarimFirestoreSchema.entityToMap(upd), now)
       }
       dao.getAllPaymentEntities().firstOrNull { !it.isDeleted && it.id == tr.toEntityId }?.let { toEnt ->
-        val upd = toEnt.copy(currentBalance = toEnt.currentBalance + tr.amount, syncPending = true, updatedAt = now)
+        val upd = toEnt.copy(currentBalance = toEnt.currentBalance + tr.amount, syncPending = toEnt.syncPending, updatedAt = now)
         dao.upsertPaymentEntity(upd)
-        enqueueOutboxSet(SarimFirestoreSchema.COL_ENTITIES, upd.id, SarimFirestoreSchema.entityToMap(upd), now)
       }
-      restorePhotosMatching(keys = listOf("expense:${tr.outDocId}", "expense:${tr.inDocId}"), now = now)
-      clearHardDeletedGuards(listOf(SarimFirestoreSchema.COL_TRANSACTIONS to tr.outDocId, SarimFirestoreSchema.COL_TRANSACTIONS to tr.inDocId), now)
-      val (o, i) = SarimFirestoreSchema.paymentTransferToOutInMaps(tr.copy(isDeleted = false, deletedAt = null, updatedAt = now))
-      enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, o.first, o.second, now)
-      enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, i.first, i.second, now)
+      restorePhotosMatching(keys = listOf("expense:${tr.id}", "expense:${tr.outDocId}", "expense:${tr.inDocId}"), now = now)
+      clearHardDeletedGuards(
+        listOf(
+          SarimFirestoreSchema.COL_TRANSACTIONS to tr.id,
+          SarimFirestoreSchema.COL_TRANSACTIONS to tr.outDocId,
+          SarimFirestoreSchema.COL_TRANSACTIONS to tr.inDocId,
+        ),
+        now,
+      )
+      val (singleId, singleMap) = SarimFirestoreSchema.paymentTransferToSingleMap(tr.copy(isDeleted = false, deletedAt = null, updatedAt = now))
+      enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, singleId, singleMap, now)
     }
   }
 

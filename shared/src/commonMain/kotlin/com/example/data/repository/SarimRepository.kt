@@ -460,6 +460,9 @@ class SarimRepository(
     touchRecycleOnUpsert(SarimFirestoreSchema.COL_PHOTOS, docId, now)
   }
 
+  private suspend fun hasActivePhoto(photoKey: String): Boolean =
+    dao.getPhotoMetaAll().any { !it.deleted && it.photoKey.equals(photoKey, ignoreCase = true) }
+
   private suspend fun markPhotoDeleted(photoKey: String, now: Long = epochMillis()) {
     val preservedData = runCatching { safeReader.getPhotoDataByKey(photoKey) }.getOrNull()
       ?: runCatching {
@@ -706,11 +709,10 @@ class SarimRepository(
         val updated = sale.copy(
           totalCost = newTotalCost,
           profit = newProfit,
-          syncPending = true,
+          syncPending = false,
           updatedAt = now,
         )
         dao.upsertSale(updated)
-        enqueueOutboxSet(SarimFirestoreSchema.COL_SALES, updated.id, SarimFirestoreSchema.saleToMap(updated))
       }
     }
   }
@@ -800,11 +802,9 @@ class SarimRepository(
           formula.copy(
             unitsAvailable = (formula.unitsAvailable - unitsUsed).coerceAtLeast(0.0),
             unitsUsed = formula.unitsUsed + unitsUsed,
-            syncPending = true,
-            updatedAt = now,
+            syncPending = false,
           )
         )
-        touchTimestampKey("formulas_timestamp", SarimFirestoreSchema.COL_FORMULAS, now)
       }
     } else {
       val prevUnits = existing.formulaUnitsUsed
@@ -815,11 +815,9 @@ class SarimRepository(
             formula.copy(
               unitsAvailable = (formula.unitsAvailable - deltaUnits).coerceAtLeast(0.0),
               unitsUsed = (formula.unitsUsed + deltaUnits).coerceAtLeast(0.0),
-              syncPending = true,
-              updatedAt = now,
+              syncPending = false,
             )
           )
-          touchTimestampKey("formulas_timestamp", SarimFirestoreSchema.COL_FORMULAS, now)
         }
       } else {
         dao.getAllFormulas().firstOrNull { it.id == existing.formulaId }?.let { prevF ->
@@ -827,8 +825,7 @@ class SarimRepository(
             prevF.copy(
               unitsAvailable = prevF.unitsAvailable + prevUnits,
               unitsUsed = (prevF.unitsUsed - prevUnits).coerceAtLeast(0.0),
-              syncPending = true,
-              updatedAt = now,
+              syncPending = false,
             )
           )
         }
@@ -836,11 +833,9 @@ class SarimRepository(
           formula.copy(
             unitsAvailable = (formula.unitsAvailable - unitsUsed).coerceAtLeast(0.0),
             unitsUsed = formula.unitsUsed + unitsUsed,
-            syncPending = true,
-            updatedAt = now,
+            syncPending = false,
           )
         )
-        touchTimestampKey("formulas_timestamp", SarimFirestoreSchema.COL_FORMULAS, now)
       }
     }
 
@@ -934,7 +929,10 @@ class SarimRepository(
 
     val oldPhotoCount = existing?.let { JsonCodecs.decodeStrings(it.photoUrisJson).size } ?: 0
     photoUris.forEachIndexed { idx, uri ->
-      upsertPhotoKey("prod:${entity.id}:$idx", uri, now)
+      val pKey = "prod:${entity.id}:$idx"
+      if (uri.isNotBlank() && uri != pKey && !uri.startsWith("prod:")) {
+        upsertPhotoKey(pKey, uri, now)
+      }
     }
     if (oldPhotoCount > photoUris.size) {
       for (idx in photoUris.size until oldPhotoCount) {
@@ -984,11 +982,9 @@ class SarimRepository(
             f.copy(
               unitsAvailable = f.unitsAvailable + item.formulaUnitsUsed,
               unitsUsed = (f.unitsUsed - item.formulaUnitsUsed).coerceAtLeast(0.0),
-              syncPending = true,
-              updatedAt = now,
+              syncPending = false,
             )
           )
-          touchTimestampKey("formulas_timestamp", SarimFirestoreSchema.COL_FORMULAS, now)
         }
       }
       if (item.isReturn && !item.returnLogId.isNullOrBlank()) {
@@ -1116,22 +1112,20 @@ class SarimRepository(
             paymentStatus = if (remPending > 0.001) "pending" else "paid",
             supplierId = nextOldSupId,
             supplierName = nextOldSupName,
-            syncPending = true,
+            syncPending = false,
             updatedAt = now,
           )
           dao.upsertRawMaterial(revertedMat)
-          enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, revertedMat.id, SarimFirestoreSchema.materialToMap(revertedMat))
         }
       }
       if (adjustSupplierPayable && !existingLot.supplierId.isNullOrBlank() && existingLot.totalPayable > 0.0) {
         dao.getAllPaymentEntities().firstOrNull { it.id == existingLot.supplierId && !it.isDeleted }?.let { sup ->
           val revSup = sup.copy(
             currentBalance = sup.currentBalance - existingLot.totalPayable,
-            syncPending = true,
+            syncPending = false,
             updatedAt = now,
           )
           dao.upsertPaymentEntity(revSup)
-          enqueueOutboxSet(SarimFirestoreSchema.COL_ENTITIES, revSup.id, SarimFirestoreSchema.entityToMap(revSup))
         }
       }
     }
@@ -1178,14 +1172,17 @@ class SarimRepository(
     } else if (supplierMode == "EXISTING" && existingSupplier != null) {
       val freshSup = dao.getAllPaymentEntities().firstOrNull { it.id == existingSupplier.id && !it.isDeleted } ?: existingSupplier
       val balanceDelta = if (existingLot == null || adjustSupplierPayable) applyPayableToLot else 0.0
+      val flippedSupplier = !freshSup.isSupplier
       val updatedSup = freshSup.copy(
         currentBalance = freshSup.currentBalance + balanceDelta,
         isSupplier = true,
-        syncPending = true,
-        updatedAt = now,
+        syncPending = flippedSupplier,
+        updatedAt = if (flippedSupplier) now else freshSup.updatedAt,
       )
       dao.upsertPaymentEntity(updatedSup)
-      enqueueOutboxSet(SarimFirestoreSchema.COL_ENTITIES, updatedSup.id, SarimFirestoreSchema.entityToMap(updatedSup))
+      if (flippedSupplier) {
+        enqueueOutboxSet(SarimFirestoreSchema.COL_ENTITIES, updatedSup.id, SarimFirestoreSchema.entityToMap(updatedSup))
+      }
     } else if (existingLot != null && !adjustSupplierPayable) {
       supplierId = existingLot.supplierId
       supplierNameFinal = existingLot.supplierName
@@ -1268,6 +1265,7 @@ class SarimRepository(
     val resolvedMatSupplierName = supplierNameFinal
       ?: otherActiveLotWithSup?.supplierName
       ?: if (resolvedMatSupplierId != null) existingMat?.supplierName else null
+    val isBrandNewMaterial = existingMat == null
     val matEntity = (existingMat ?: RawMaterialEntity(id = matIdResolved, name = cleanMat)).copy(
       name = cleanMat,
       unitName = unitName.trim().ifBlank { "kg" },
@@ -1280,17 +1278,20 @@ class SarimRepository(
       supplierId = resolvedMatSupplierId,
       supplierName = resolvedMatSupplierName,
       purchasesTracked = true,
-      syncPending = true,
+      syncPending = isBrandNewMaterial,
       updatedAt = now,
     )
     dao.upsertRawMaterial(matEntity)
-    enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, matEntity.id, SarimFirestoreSchema.materialToMap(matEntity))
+    // Only sync the material master doc on initial creation; stock, avg cost, and pending payables are derived from lots locally.
+    if (isBrandNewMaterial) {
+      enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, matEntity.id, SarimFirestoreSchema.materialToMap(matEntity))
+    }
 
     dao.upsertPurchase(purchaseLot)
     enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, purchaseLot.id, SarimFirestoreSchema.purchaseLotToMap(purchaseLot))
 
-    // Keep a live payable PAYMENT_IN
-    // invoice linked to this purchase lot so `hasLiveSupplierInvoice`, Economic Health, and Unified Records stay consistent.
+    // Single-record architecture: new purchases do NOT create synthetic PAYMENT_IN payable invoices in COL_TRANSACTIONS.
+    // Clean up legacy synthetic payable invoices only if an older edited lot still had one linked.
     if (existingLot != null && !supplierUnchanged && !existingLot.supplierId.isNullOrBlank()) {
       detachOrDeleteLotPayableInvoices(
         lotId = existingLot.id,
@@ -1299,57 +1300,33 @@ class SarimRepository(
         now = now,
       )
     }
-    if (!supplierId.isNullOrBlank()) {
+    if (existingLot != null && !supplierId.isNullOrBlank() && supplierUnchanged && adjustSupplierPayable) {
       val matchingInvoices = dao.getAllPaymentTransactions().filter { tx ->
         !tx.isDeleted && tx.isPayable && tx.type == "PAYMENT_IN" &&
           tx.entityId == supplierId && purchaseLot.id in SarimLinkEngine.txMaterialIds(tx)
       }
-      if (matchingInvoices.isEmpty()) {
-        val invoiceAmount = if (existingLot != null && !adjustSupplierPayable) applyPayableToLot else totalAmount
-        if (invoiceAmount > 0.001) {
-          createLotPayableInvoice(
-            lot = purchaseLot,
-            supplierId = supplierId,
-            supplierName = supplierNameFinal.orEmpty(),
-            amount = invoiceAmount,
-            dateEpoch = dateEpoch,
-            now = now,
-          )
-        }
-      } else if (existingLot != null && supplierUnchanged && adjustSupplierPayable) {
-        val delta = totalAmount - existingLot.totalAmount
-        matchingInvoices.forEach { tx ->
-          val ids = SarimLinkEngine.txMaterialIds(tx)
-          if (ids.size <= 1) {
-            if (totalAmount > 0.001) {
-              val upd = tx.copy(
-                amount = totalAmount,
-                entityOrExpenseName = supplierNameFinal ?: tx.entityOrExpenseName,
-                dateEpoch = dateEpoch,
-                dateStr = SarimFormat.dateInput(dateEpoch),
-                description = "Material purchase: ${matEntity.name}",
-                syncPending = true,
-                updatedAt = now,
-              )
-              dao.upsertPaymentTransaction(upd)
-              enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, upd.id, SarimFirestoreSchema.transactionToMap(upd))
-            } else {
-              dao.softDeletePaymentTransaction(tx.id, now)
-              enqueueOutboxDelete(
-                collection = SarimFirestoreSchema.COL_TRANSACTIONS,
-                docId = tx.id,
-                title = "${tx.type}: ${tx.entityOrExpenseName}",
-                subtitle = tx.description,
-                amountText = "${tx.amount}",
-                snapshotMap = SarimFirestoreSchema.transactionToMap(tx),
-              )
-            }
-          } else {
-            val nextAmt = (tx.amount + delta).coerceAtLeast(0.0)
-            val upd = tx.copy(amount = nextAmt, syncPending = true, updatedAt = now)
+      val delta = totalAmount - existingLot.totalAmount
+      matchingInvoices.forEach { tx ->
+        val ids = SarimLinkEngine.txMaterialIds(tx)
+        if (ids.size <= 1) {
+          if (totalAmount > 0.001) {
+            val upd = tx.copy(
+              amount = totalAmount,
+              entityOrExpenseName = supplierNameFinal ?: tx.entityOrExpenseName,
+              dateEpoch = dateEpoch,
+              dateStr = SarimFormat.dateInput(dateEpoch),
+              description = "Material purchase: ${matEntity.name}",
+              syncPending = false,
+              updatedAt = now,
+            )
             dao.upsertPaymentTransaction(upd)
-            enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, upd.id, SarimFirestoreSchema.transactionToMap(upd))
+          } else {
+            dao.softDeletePaymentTransaction(tx.id, now)
           }
+        } else {
+          val nextAmt = (tx.amount + delta).coerceAtLeast(0.0)
+          val upd = tx.copy(amount = nextAmt, syncPending = false, updatedAt = now)
+          dao.upsertPaymentTransaction(upd)
         }
       }
     }
@@ -1400,27 +1377,33 @@ class SarimRepository(
     }
     matching.forEach { tx ->
       val nextIds = SarimLinkEngine.txMaterialIds(tx).filter { it != lotId }
+      val txSynced = uuidRegistry?.wasUploaded(SarimFirestoreSchema.COL_TRANSACTIONS, tx.id) == true ||
+        uuidRegistry?.wasDownloaded(SarimFirestoreSchema.COL_TRANSACTIONS, tx.id) == true
       if (nextIds.isEmpty()) {
         dao.softDeletePaymentTransaction(tx.id, now)
-        enqueueOutboxDelete(
-          collection = SarimFirestoreSchema.COL_TRANSACTIONS,
-          docId = tx.id,
-          title = "${tx.type}: ${tx.entityOrExpenseName}",
-          subtitle = tx.description,
-          amountText = "${tx.amount}",
-          snapshotMap = SarimFirestoreSchema.transactionToMap(tx),
-          groupId = groupId,
-        )
+        if (txSynced) {
+          enqueueOutboxDelete(
+            collection = SarimFirestoreSchema.COL_TRANSACTIONS,
+            docId = tx.id,
+            title = "${tx.type}: ${tx.entityOrExpenseName}",
+            subtitle = tx.description,
+            amountText = "${tx.amount}",
+            snapshotMap = SarimFirestoreSchema.transactionToMap(tx),
+            groupId = groupId,
+          )
+        }
       } else {
         val upd = tx.copy(
           materialId = nextIds.firstOrNull(),
           materialIdsJson = JsonCodecs.encodeStrings(nextIds),
           amount = (tx.amount - lotTotalAmount).coerceAtLeast(0.0),
-          syncPending = true,
+          syncPending = txSynced,
           updatedAt = now,
         )
         dao.upsertPaymentTransaction(upd)
-        enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, upd.id, SarimFirestoreSchema.transactionToMap(upd))
+        if (txSynced) {
+          enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, upd.id, SarimFirestoreSchema.transactionToMap(upd))
+        }
       }
     }
   }
@@ -1515,11 +1498,10 @@ class SarimRepository(
         paymentStatus = if (newPending > 0.001) "pending" else "paid",
         supplierId = if (clearSup) null else (otherLotWithSup?.supplierId ?: mat.supplierId),
         supplierName = if (clearSup) null else (otherLotWithSup?.supplierName ?: mat.supplierName),
-        syncPending = true,
+        syncPending = false,
         updatedAt = now,
       )
       dao.upsertRawMaterial(updatedMat)
-      enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updatedMat.id, SarimFirestoreSchema.materialToMap(updatedMat))
     }
     if (!lot.supplierId.isNullOrBlank()) {
       detachOrDeleteLotPayableInvoices(
@@ -1533,11 +1515,10 @@ class SarimRepository(
         dao.getAllPaymentEntities().firstOrNull { it.id == lot.supplierId && !it.isDeleted }?.let { sup ->
           val updatedSup = sup.copy(
             currentBalance = sup.currentBalance - lot.totalPayable,
-            syncPending = true,
+            syncPending = false,
             updatedAt = now,
           )
           dao.upsertPaymentEntity(updatedSup)
-          enqueueOutboxSet(SarimFirestoreSchema.COL_ENTITIES, updatedSup.id, SarimFirestoreSchema.entityToMap(updatedSup))
         }
       }
     }
@@ -1708,27 +1689,33 @@ class SarimRepository(
       createdAt = existing?.createdAt ?: now,
       updatedAt = now,
       isEdited = existing != null,
+      syncPending = false,
     )
+    // Local-only buyer-ledger projection; never enqueued to cloud COL_TRANSACTIONS.
     dao.upsertPaymentTransaction(tx)
-    enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, tx.id, SarimFirestoreSchema.transactionToMap(tx))
   }
 
-  /** Removes the buyer-ledger row with no Recycle Bin entry of its own: it follows its distribution. */
+  /** Removes the local buyer-ledger display row with no Recycle Bin entry of its own: it follows its distribution. */
   private suspend fun removeDistributionLedgerEntry(distId: String, now: Long) {
     val tx = dao.getAllPaymentTransactions()
       .firstOrNull { !it.isDeleted && it.category == MATERIAL_SALE_CATEGORY && it.materialId == distId } ?: return
     dao.softDeletePaymentTransaction(tx.id, now)
-    dao.removeOutboxForDoc(SarimFirestoreSchema.COL_TRANSACTIONS, tx.id)
-    dao.insertOutbox(
-      NdappOutboxEntity(
-        id = SarimUuid.generateUUID(SarimUuid.PREFIX_OB, tsMs = now),
-        action = "delete",
-        collection = SarimFirestoreSchema.COL_TRANSACTIONS,
-        docId = tx.id,
-        payload = null,
-        createdAt = now,
+    // Only delete from cloud if a legacy record was previously uploaded
+    if (uuidRegistry?.wasUploaded(SarimFirestoreSchema.COL_TRANSACTIONS, tx.id) == true ||
+      uuidRegistry?.wasDownloaded(SarimFirestoreSchema.COL_TRANSACTIONS, tx.id) == true
+    ) {
+      dao.removeOutboxForDoc(SarimFirestoreSchema.COL_TRANSACTIONS, tx.id)
+      dao.insertOutbox(
+        NdappOutboxEntity(
+          id = SarimUuid.generateUUID(SarimUuid.PREFIX_OB, tsMs = now),
+          action = "delete",
+          collection = SarimFirestoreSchema.COL_TRANSACTIONS,
+          docId = tx.id,
+          payload = null,
+          createdAt = now,
+        )
       )
-    )
+    }
   }
 
   suspend fun deleteRawMaterialDistribution(id: String) {
@@ -1752,17 +1739,15 @@ class SarimRepository(
 
   private suspend fun applyDistributionStock(materialId: String, deltaKg: Double, now: Long) {
     val m = dao.getAllRawMaterials().firstOrNull { it.id == materialId && !it.isDeleted } ?: return
-    val updated = m.copy(stockKg = (m.stockKg + deltaKg).coerceAtLeast(0.0), syncPending = true, updatedAt = now)
+    val updated = m.copy(stockKg = (m.stockKg + deltaKg).coerceAtLeast(0.0), syncPending = false, updatedAt = now)
     dao.upsertRawMaterial(updated)
-    enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updated.id, SarimFirestoreSchema.materialToMap(updated))
   }
 
   private suspend fun applyBuyerBalance(entityId: String?, delta: Double, now: Long) {
     if (entityId.isNullOrBlank() || delta == 0.0) return
     val e = dao.getAllPaymentEntities().firstOrNull { it.id == entityId && !it.isDeleted } ?: return
-    val updated = e.copy(currentBalance = e.currentBalance + delta, syncPending = true, updatedAt = now)
+    val updated = e.copy(currentBalance = e.currentBalance + delta, syncPending = false, updatedAt = now)
     dao.upsertPaymentEntity(updated)
-    enqueueOutboxSet(SarimFirestoreSchema.COL_ENTITIES, updated.id, SarimFirestoreSchema.entityToMap(updated))
   }
 
   suspend fun deleteRawMaterial(id: String) {
@@ -2175,18 +2160,16 @@ class SarimRepository(
       if (oldMatsUsed.isNotEmpty()) {
         oldMatsUsed.forEach { used ->
           priorMats[used.id]?.let { mat ->
-            val restored = mat.copy(stockKg = mat.stockKg + used.quantity, syncPending = true, updatedAt = now)
+            val restored = mat.copy(stockKg = mat.stockKg + used.quantity, syncPending = mat.syncPending, updatedAt = now)
             dao.upsertRawMaterial(restored)
-            enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, restored.id, SarimFirestoreSchema.materialToMap(restored))
           }
         }
       } else if (oldFormula != null) {
         val flatOld = FormulaCalculator.flattenRawMaterials(oldFormula, existing.unitsProduced, priorFormulas, priorMats)
         flatOld.forEach { (matId, kgUsed) ->
           priorMats[matId]?.let { mat ->
-            val restored = mat.copy(stockKg = mat.stockKg + kgUsed, syncPending = true, updatedAt = now)
+            val restored = mat.copy(stockKg = mat.stockKg + kgUsed, syncPending = mat.syncPending, updatedAt = now)
             dao.upsertRawMaterial(restored)
-            enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, restored.id, SarimFirestoreSchema.materialToMap(restored))
           }
         }
       }
@@ -2194,7 +2177,7 @@ class SarimRepository(
         dao.upsertFormula(
           oldFormula.copy(
             unitsAvailable = (oldFormula.unitsAvailable - existing.unitsProduced).coerceAtLeast(0.0),
-            syncPending = true,
+            syncPending = oldFormula.syncPending,
             updatedAt = now,
           )
         )
@@ -2221,11 +2204,10 @@ class SarimRepository(
       if (mat != null) {
         val updated = mat.copy(
           stockKg = (mat.stockKg - kgUsed).coerceAtLeast(0.0),
-          syncPending = true,
+          syncPending = mat.syncPending,
           updatedAt = now,
         )
         dao.upsertRawMaterial(updated)
-        enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updated.id, SarimFirestoreSchema.materialToMap(updated))
       }
     }
 
@@ -2239,11 +2221,10 @@ class SarimRepository(
     dao.upsertFormula(
       targetFormula.copy(
         unitsAvailable = targetFormula.unitsAvailable + units,
-        syncPending = true,
+        syncPending = targetFormula.syncPending,
         updatedAt = now,
       )
     )
-    touchTimestampKey("formulas_timestamp", SarimFirestoreSchema.COL_FORMULAS, now)
 
     // The edit form shows the batch's date; left alone the batch keeps its date and time, changed on purpose it moves
     // to the picked day at the same time of day.
@@ -2295,9 +2276,8 @@ class SarimRepository(
     if (matsUsed.isNotEmpty()) {
       matsUsed.forEach { used ->
         allMats[used.id]?.let { mat ->
-          val updated = mat.copy(stockKg = mat.stockKg + used.quantity, syncPending = true, updatedAt = now)
+          val updated = mat.copy(stockKg = mat.stockKg + used.quantity, syncPending = mat.syncPending, updatedAt = now)
           dao.upsertRawMaterial(updated)
-          enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updated.id, SarimFirestoreSchema.materialToMap(updated))
         }
       }
     } else {
@@ -2305,9 +2285,8 @@ class SarimRepository(
         val flatRaw = FormulaCalculator.flattenRawMaterials(formula, batch.unitsProduced, allFormulas, allMats)
         flatRaw.forEach { (matId, kgUsed) ->
           allMats[matId]?.let { mat ->
-            val updated = mat.copy(stockKg = mat.stockKg + kgUsed, syncPending = true, updatedAt = now)
+            val updated = mat.copy(stockKg = mat.stockKg + kgUsed, syncPending = mat.syncPending, updatedAt = now)
             dao.upsertRawMaterial(updated)
-            enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updated.id, SarimFirestoreSchema.materialToMap(updated))
           }
         }
       }
@@ -2317,11 +2296,10 @@ class SarimRepository(
       dao.upsertFormula(
         formula.copy(
           unitsAvailable = (formula.unitsAvailable - batch.unitsProduced).coerceAtLeast(0.0),
-          syncPending = true,
+          syncPending = formula.syncPending,
           updatedAt = now,
         )
       )
-      touchTimestampKey("formulas_timestamp", SarimFirestoreSchema.COL_FORMULAS, now)
     }
 
     dao.softDeleteFactoryBatch(id, now)
@@ -2797,11 +2775,10 @@ class SarimRepository(
             partialPaymentReceived = newPartial,
             collectionAllocsJson = JsonCodecs.encodeCollectionAllocs(newCollAllocs),
             creditReceived = stillPaid,
-            syncPending = true,
+            syncPending = parent.syncPending,
             updatedAt = now,
           )
           dao.upsertSale(updatedParent)
-          enqueueOutboxSet(saleCol, updatedParent.id, SarimFirestoreSchema.saleToMap(updatedParent))
         }
       }
     }
@@ -2833,12 +2810,10 @@ class SarimRepository(
           totalQuantityKg = (cust.totalQuantityKg + qtyDelta).coerceAtLeast(0.0),
           totalSaleValue = (cust.totalSaleValue + valDelta).coerceAtLeast(0.0),
           totalReceived = (cust.totalReceived + recDelta).coerceAtLeast(0.0),
-          syncPending = true,
+          syncPending = cust.syncPending,
           updatedAt = now,
         )
         dao.upsertCustomer(updatedCust)
-        val custCol = if (updatedCust.isRepCustomer) SarimFirestoreSchema.COL_CLIENTS else SarimFirestoreSchema.COL_CUSTOMERS
-        enqueueOutboxSet(custCol, updatedCust.id, SarimFirestoreSchema.customerToMap(updatedCust))
       }
     }
 
@@ -2848,11 +2823,10 @@ class SarimRepository(
         val updatedChora = chora.copy(
           stockKg = (chora.stockKg - sale.expiredQtyKg).coerceAtLeast(0.0),
           collectedKg = (chora.collectedKg - sale.expiredQtyKg).coerceAtLeast(0.0),
-          syncPending = true,
+          syncPending = chora.syncPending,
           updatedAt = now,
         )
         dao.upsertRawMaterial(updatedChora)
-        enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updatedChora.id, SarimFirestoreSchema.materialToMap(updatedChora))
       }
     }
 
@@ -3051,12 +3025,10 @@ class SarimRepository(
         totalQuantityKg = cust.totalQuantityKg + if (mode == "SALE") quantityKg else 0.0,
         totalSaleValue = cust.totalSaleValue + if (mode == "SALE") totalValue else 0.0,
         totalReceived = cust.totalReceived + if (mode == "COLLECTION") amountReceived else if (mode == "SALE" && effectivePaymentType == "CASH") totalValue else 0.0,
-        syncPending = true,
+        syncPending = cust.syncPending,
         updatedAt = now,
       )
       dao.upsertCustomer(updatedCust)
-      val custCol = if (updatedCust.isRepCustomer) SarimFirestoreSchema.COL_CLIENTS else SarimFirestoreSchema.COL_CUSTOMERS
-      enqueueOutboxSet(custCol, updatedCust.id, SarimFirestoreSchema.customerToMap(updatedCust))
     }
 
     if (mode == "COLLECTION" && expiredQtyKg > 0.0) {
@@ -3065,11 +3037,10 @@ class SarimRepository(
         val updatedChora = chora.copy(
           stockKg = chora.stockKg + expiredQtyKg,
           collectedKg = chora.collectedKg + expiredQtyKg,
-          syncPending = true,
+          syncPending = chora.syncPending,
           updatedAt = now,
         )
         dao.upsertRawMaterial(updatedChora)
-        enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updatedChora.id, SarimFirestoreSchema.materialToMap(updatedChora))
       }
     }
 
@@ -3191,11 +3162,11 @@ class SarimRepository(
             sourceId = txId,
             dateStr = dateStr,
             linkJson = JsonCodecs.encodeLedgerLink(mapOf("saleId" to txId, "isRep" to isRepSale)),
+            syncPending = false,
             updatedAt = now,
           )
         )
         touchRecycleOnUpsert(SarimFirestoreSchema.COL_DAILY_LEDGER, ledgerId, now)
-        touchTimestampKey("daily_ledger_timestamp", SarimFirestoreSchema.COL_DAILY_LEDGER, now)
       }
     }
     return saleEntity
@@ -3600,28 +3571,23 @@ class SarimRepository(
           updatedAt = now,
         )
         dao.upsertPaymentTransfer(updatedTr)
-        val outPatch = linkedMapOf<String, Any?>(
-          "id" to updatedTr.outDocId,
+        val (singleDocId, singleMap) = SarimFirestoreSchema.paymentTransferToSingleMap(updatedTr)
+        val singlePatch = linkedMapOf<String, Any?>(
+          "id" to singleDocId,
+          "fromEntityName" to updatedTr.fromEntityName,
+          "entityName" to updatedTr.fromEntityName,
+          "toEntityName" to updatedTr.toEntityName,
+          "transferPeerEntityName" to updatedTr.toEntityName,
+          "description" to SarimFirestoreSchema.transferDescription("Transfer to ${updatedTr.toEntityName}", updatedTr.note),
           "updatedAt" to now,
           "syncedAt" to syncedIso,
         )
-        if (tr.fromEntityId == rec.id) outPatch["entityName"] = rec.name
-        if (tr.toEntityId == rec.id) {
-          outPatch["transferPeerEntityName"] = rec.name
-          outPatch["description"] = SarimFirestoreSchema.transferDescription("Transfer to ${rec.name}", updatedTr.note)
-        }
-        val inPatch = linkedMapOf<String, Any?>(
-          "id" to updatedTr.inDocId,
-          "updatedAt" to now,
-          "syncedAt" to syncedIso,
+        enqueueOutboxPatch(
+          SarimFirestoreSchema.COL_TRANSACTIONS,
+          singleDocId,
+          singlePatch,
+          if (tr.syncPending) ({ singleMap }) else null,
         )
-        if (tr.toEntityId == rec.id) inPatch["entityName"] = rec.name
-        if (tr.fromEntityId == rec.id) {
-          inPatch["transferPeerEntityName"] = rec.name
-          inPatch["description"] = SarimFirestoreSchema.transferDescription("Transfer from ${rec.name}", updatedTr.note)
-        }
-        enqueueOutboxPatch(SarimFirestoreSchema.COL_TRANSACTIONS, updatedTr.outDocId, outPatch)
-        enqueueOutboxPatch(SarimFirestoreSchema.COL_TRANSACTIONS, updatedTr.inDocId, inPatch)
       }
     }
 
@@ -3763,6 +3729,9 @@ class SarimRepository(
           groupId = groupId,
         )
       }
+      if (tx.photoUri.isNotBlank() || hasActivePhoto("expense:${tx.id}")) {
+        markPhotoDeleted("expense:${tx.id}", now)
+      }
       dao.softDeletePaymentTransaction(tx.id, now)
       enqueueOutboxDelete(
         collection = SarimFirestoreSchema.COL_TRANSACTIONS,
@@ -3806,9 +3775,8 @@ class SarimRepository(
     if (!tx.entityId.isNullOrBlank()) {
       dao.getAllPaymentEntities().firstOrNull { it.id == tx.entityId && !it.isDeleted }?.let { ent ->
         val reversedBal = if (tx.type == "PAYMENT_IN") ent.currentBalance - tx.amount else ent.currentBalance + tx.amount
-        val updatedEnt = ent.copy(currentBalance = reversedBal, syncPending = true, updatedAt = now)
+        val updatedEnt = ent.copy(currentBalance = reversedBal, syncPending = ent.syncPending, updatedAt = now)
         dao.upsertPaymentEntity(updatedEnt)
-        enqueueOutboxSet(SarimFirestoreSchema.COL_ENTITIES, updatedEnt.id, SarimFirestoreSchema.entityToMap(updatedEnt))
       }
     }
 
@@ -3822,11 +3790,10 @@ class SarimRepository(
           restoredCreditTotal += addAmt
           val updatedIn = inTx.copy(
             supplierCreditAmount = inTx.supplierCreditAmount + addAmt,
-            syncPending = true,
+            syncPending = inTx.syncPending,
             updatedAt = now,
           )
           dao.upsertPaymentTransaction(updatedIn)
-          enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, updatedIn.id, SarimFirestoreSchema.transactionToMap(updatedIn))
         }
       }
     }
@@ -3854,11 +3821,10 @@ class SarimRepository(
         val updatedLot = lot.copy(
           totalPayable = lot.totalPayable + addBack,
           paymentStatus = "pending",
-          syncPending = true,
+          syncPending = lot.syncPending,
           updatedAt = now,
         )
         dao.upsertPurchase(updatedLot)
-        enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updatedLot.id, SarimFirestoreSchema.purchaseLotToMap(updatedLot))
         matDeltaMap[lot.materialId] = (matDeltaMap[lot.materialId] ?: 0.0) + addBack
       }
       if (remRestore > 0.001 && matIds.isNotEmpty()) {
@@ -3872,11 +3838,10 @@ class SarimRepository(
           val updatedMat = mat.copy(
             pendingSupplierAmount = mat.pendingSupplierAmount + delta,
             paymentStatus = "pending",
-            syncPending = true,
+            syncPending = mat.syncPending,
             updatedAt = now,
           )
           dao.upsertRawMaterial(updatedMat)
-          enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updatedMat.id, SarimFirestoreSchema.materialToMap(updatedMat))
         }
       }
     }
@@ -3895,11 +3860,10 @@ class SarimRepository(
             supplierName = null,
             totalPayable = 0.0,
             paymentStatus = "pending",
-            syncPending = true,
+            syncPending = lot.syncPending,
             updatedAt = now,
           )
           dao.upsertPurchase(clearedLot)
-          enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, clearedLot.id, SarimFirestoreSchema.purchaseLotToMap(clearedLot))
         }
         dao.getAllRawMaterials().filter { !it.isDeleted && it.supplierId == tx.entityId && it.id in ids }.forEach { mat ->
           affectedParentMatIds.remove(mat.id)
@@ -3908,11 +3872,10 @@ class SarimRepository(
             supplierName = null,
             pendingSupplierAmount = 0.0,
             paymentStatus = "pending",
-            syncPending = true,
+            syncPending = mat.syncPending,
             updatedAt = now,
           )
           dao.upsertRawMaterial(clearedMat)
-          enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, clearedMat.id, SarimFirestoreSchema.materialToMap(clearedMat))
         }
         if (affectedParentMatIds.isNotEmpty()) {
           val liveLots = dao.getAllPurchases().filter { !it.isDeleted }
@@ -3927,11 +3890,10 @@ class SarimRepository(
                 paymentStatus = if (newPending > 0.001) "pending" else "paid",
                 supplierId = if (clearMatSup) fallbackSupLot?.supplierId else mat.supplierId,
                 supplierName = if (clearMatSup) fallbackSupLot?.supplierName else mat.supplierName,
-                syncPending = true,
+                syncPending = mat.syncPending,
                 updatedAt = now,
               )
               dao.upsertRawMaterial(updMat)
-              enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updMat.id, SarimFirestoreSchema.materialToMap(updMat))
             }
           }
         }
@@ -4015,12 +3977,11 @@ class SarimRepository(
     if (entity != null) {
       val nextImpact = if (type == "PAYMENT_IN") amount else -amount
       val newBal = entity.currentBalance + nextImpact
-      val updatedEnt = entity.copy(currentBalance = newBal, syncPending = true, updatedAt = now)
+      val updatedEnt = entity.copy(currentBalance = newBal, syncPending = entity.syncPending, updatedAt = now)
       dao.upsertPaymentEntity(updatedEnt)
-      enqueueOutboxSet(SarimFirestoreSchema.COL_ENTITIES, updatedEnt.id, SarimFirestoreSchema.entityToMap(updatedEnt))
     }
 
-    // FIFO supplier payable settlement + consumed supplier credit for PAYMENT_OUT
+    // FIFO supplier payable settlement + consumed supplier credit for PAYMENT_OUT (local-only; cloud holds only the single tx)
     val settledMatIds = if (preserveLotLinksOnInEdit) {
       SarimLinkEngine.txMaterialIds(existing!!).toMutableList()
     } else {
@@ -4042,22 +4003,20 @@ class SarimRepository(
         val updatedLot = lot.copy(
           totalPayable = lotLeft,
           paymentStatus = if (lotLeft <= 0.001) "paid" else "pending",
-          syncPending = true,
+          syncPending = lot.syncPending,
           updatedAt = now,
         )
         dao.upsertPurchase(updatedLot)
-        enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updatedLot.id, SarimFirestoreSchema.purchaseLotToMap(updatedLot))
 
         dao.getAllRawMaterials().firstOrNull { it.id == lot.materialId && !it.isDeleted }?.let { mat ->
           val matLeft = (mat.pendingSupplierAmount - take).coerceAtLeast(0.0)
           val updatedMat = mat.copy(
             pendingSupplierAmount = matLeft,
             paymentStatus = if (matLeft <= 0.001) "paid" else "pending",
-            syncPending = true,
+            syncPending = mat.syncPending,
             updatedAt = now,
           )
           dao.upsertRawMaterial(updatedMat)
-          enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updatedMat.id, SarimFirestoreSchema.materialToMap(updatedMat))
         }
         settledMatIds += lot.id
         isPayableOut = true
@@ -4073,11 +4032,10 @@ class SarimRepository(
           val updatedMat = mat.copy(
             pendingSupplierAmount = matLeft,
             paymentStatus = if (matLeft <= 0.001) "paid" else "pending",
-            syncPending = true,
+            syncPending = mat.syncPending,
             updatedAt = now,
           )
           dao.upsertRawMaterial(updatedMat)
-          enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updatedMat.id, SarimFirestoreSchema.materialToMap(updatedMat))
           settledMatIds += mat.id
           isPayableOut = true
         }
@@ -4090,11 +4048,10 @@ class SarimRepository(
           allEntityIn.firstOrNull { it.id == item.id }?.let { inTx ->
             val updatedIn = inTx.copy(
               supplierCreditAmount = (inTx.supplierCreditAmount - item.amount).coerceAtLeast(0.0),
-              syncPending = true,
+              syncPending = inTx.syncPending,
               updatedAt = now,
             )
             dao.upsertPaymentTransaction(updatedIn)
-            enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, updatedIn.id, SarimFirestoreSchema.transactionToMap(updatedIn))
             consumedCredits += item
             isPayableOut = true
           }
@@ -4129,33 +4086,9 @@ class SarimRepository(
     val txId = editingId ?: SarimUuid.generateUUID(SarimUuid.PREFIX_PAY, tsMs = now)
     val ledgerId = linkedLedgerId?.takeIf { it.isNotBlank() }
       ?: if (addToLedger && amount > 0.0) (existing?.ledgerId ?: SarimUuid.generateUUID(SarimUuid.PREFIX_DAILY_LEDGER, tsMs = now)) else null
-    val expId = existing?.expenseId ?: SarimUuid.generateUUID(SarimUuid.PREFIX_EXP, tsMs = now)
-
-    val expenseRec = ExpenseRecordEntity(
-      id = expId,
-      name = cleanName,
-      amount = amount,
-      date = dateStr,
-      dateEpoch = dateEpoch,
-      description = description.trim(),
-      category = when (type) {
-        "PAYMENT_IN" -> "IN"
-        "PAYMENT_OUT" -> "OUT"
-        else -> category?.takeIf { it.isNotBlank() } ?: "operating"
-      },
-      ledgerId = ledgerId,
-      isEdited = existing != null,
-      editedAt = if (existing != null) editedAtIso(now) else null,
-      createdBy = existing?.createdBy ?: creatorName(),
-      createdAt = existing?.createdAt ?: now,
-      updatedAt = now,
-    )
-    val prevExpense = if (type == "EXPENSE") dao.getAllExpenses().firstOrNull { it.id == expenseRec.id } else null
-    dao.upsertExpense(expenseRec)
-    enqueueOutboxSet(SarimFirestoreSchema.COL_EXPENSES, expenseRec.id, SarimFirestoreSchema.expenseToMap(expenseRec))
-    if (type == "EXPENSE") {
-      announceLocalTx(SarimFirestoreSchema.COL_EXPENSES, expenseRec.id, prevExpense?.let { SarimFirestoreSchema.expenseToMap(it) }, SarimFirestoreSchema.expenseToMap(expenseRec))
-    }
+    // Single canonical cloud doc: do NOT create or sync mirror rows in COL_EXPENSES.
+    // Keep existing expenseId only when editing a legacy record that already carried one.
+    val legacyExpId = existing?.expenseId?.takeIf { it.isNotBlank() }
 
     val history = existing?.let { JsonCodecs.decodeEditHistory(it.editHistoryJson) }?.toMutableList() ?: mutableListOf()
     if (existing != null) {
@@ -4186,7 +4119,7 @@ class SarimRepository(
       dateStr = dateStr,
       timeStr = existing?.timeStr?.takeIf { it.isNotBlank() } ?: SarimFormat.formatTime(now),
       isExpense = (type == "EXPENSE"),
-      expenseId = expenseRec.id,
+      expenseId = legacyExpId,
       isPayable = isPayableOut,
       ledgerId = ledgerId,
       entityType = entity?.type ?: if (type == "EXPENSE") "expense" else "",
@@ -4207,9 +4140,9 @@ class SarimRepository(
     enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, txEntity.id, SarimFirestoreSchema.transactionToMap(txEntity))
     announceLocalTx(SarimFirestoreSchema.COL_TRANSACTIONS, txEntity.id, existing?.let { SarimFirestoreSchema.transactionToMap(it) }, SarimFirestoreSchema.transactionToMap(txEntity))
 
-    val pKey = "expense:${expenseRec.id}"
+    val pKey = "expense:${legacyExpId ?: txId}"
     if (photoUri.isNotBlank()) {
-      upsertPhotoKey(pKey, photoUri, now)
+      if (photoUri != pKey) upsertPhotoKey(pKey, photoUri, now)
     } else if (existing?.photoUri?.isNotBlank() == true) {
       markPhotoDeleted(pKey, now)
     }
@@ -4229,12 +4162,12 @@ class SarimRepository(
             sourceType = "PAYMENT",
             sourceId = txId,
             dateStr = dateStr,
-            linkJson = JsonCodecs.encodeLedgerLink(mapOf("txId" to txId, "expenseId" to expenseRec.id)),
+            linkJson = JsonCodecs.encodeLedgerLink(mapOf("txId" to txId, "expenseId" to (legacyExpId ?: ""))),
+            syncPending = false,
             updatedAt = now,
           )
         )
         touchRecycleOnUpsert(SarimFirestoreSchema.COL_DAILY_LEDGER, ledgerId, now)
-        touchTimestampKey("daily_ledger_timestamp", SarimFirestoreSchema.COL_DAILY_LEDGER, now)
       } else if (existing?.ledgerId != null) {
         softDeleteLedgerByIdWithTombstone(existing.ledgerId!!, now)
       }
@@ -4313,6 +4246,9 @@ class SarimRepository(
           )
         }
       }
+      if (outTx.photoUri.isNotBlank() || hasActivePhoto("expense:${outTx.id}")) {
+        markPhotoDeleted("expense:${outTx.id}", now)
+      }
       dao.softDeletePaymentTransaction(outTx.id, now)
       enqueueOutboxDelete(
         collection = SarimFirestoreSchema.COL_TRANSACTIONS,
@@ -4339,6 +4275,9 @@ class SarimRepository(
       )
     }
 
+    if ((tx?.photoUri?.isNotBlank() == true) || hasActivePhoto("expense:$id")) {
+      markPhotoDeleted("expense:$id", now)
+    }
     dao.softDeletePaymentTransaction(id, now)
     enqueueOutboxDelete(
       collection = SarimFirestoreSchema.COL_TRANSACTIONS,
@@ -4733,6 +4672,7 @@ class SarimRepository(
             sourceId = s.id,
             dateStr = wantDateStr,
             linkJson = JsonCodecs.encodeLedgerLink(mapOf("saleId" to s.id, "isRep" to s.isRepSale)),
+            syncPending = false,
             createdAt = cur?.createdAt ?: s.createdAt,
             updatedAt = now,
           )
@@ -4774,6 +4714,7 @@ class SarimRepository(
             sourceId = tx.id,
             dateStr = tx.dateStr.ifBlank { SarimFormat.dateInput(tx.dateEpoch) },
             linkJson = JsonCodecs.encodeLedgerLink(mapOf("txId" to tx.id, "expenseId" to (tx.expenseId ?: ""))),
+            syncPending = false,
             createdAt = cur?.createdAt ?: tx.createdAt,
             updatedAt = now,
           )
@@ -4783,11 +4724,8 @@ class SarimRepository(
       }
     }
 
-    if (changed) {
-      touchTimestampKey("daily_ledger_timestamp", SarimFirestoreSchema.COL_DAILY_LEDGER, now)
-    }
-
-    // Every sync / remote change funnels through here, so also re-derive sale links and customer balances.
+    // Tab-owned ledger rows stay strictly local (never mark COL_DAILY_LEDGER_dirty).
+    // Every sync / remote change funnels through here, so also run full local reconciliation.
     reconcileLinkedData(now)
   }
 
@@ -4806,19 +4744,33 @@ class SarimRepository(
           throw IllegalStateException("The transfer to ${transferSale.customerName} is already paid or reconciled.")
         }
         dao.softDeleteSale(tId, now)
-        enqueueOutboxDelete(
-          collection = SarimFirestoreSchema.COL_SALES,
-          docId = tId,
-          title = "Rep Transfer: ${s.repName} to ${transferSale.customerName}",
-          subtitle = "${transferSale.quantityKg} kg",
-          amountText = "${transferSale.totalValue}",
-          snapshotMap = SarimFirestoreSchema.saleToMap(transferSale),
-          groupId = groupId,
-        )
+        val wasCloud = uuidRegistry?.wasUploaded(SarimFirestoreSchema.COL_SALES, tId) == true ||
+          uuidRegistry?.wasDownloaded(SarimFirestoreSchema.COL_SALES, tId) == true
+        if (wasCloud) {
+          enqueueOutboxDelete(
+            collection = SarimFirestoreSchema.COL_SALES,
+            docId = tId,
+            title = "Rep Transfer: ${s.repName} to ${transferSale.customerName}",
+            subtitle = "${transferSale.quantityKg} kg",
+            amountText = "${transferSale.totalValue}",
+            snapshotMap = SarimFirestoreSchema.saleToMap(transferSale),
+            groupId = groupId,
+          )
+        } else {
+          recordSingletonDeletion(
+            collection = SarimFirestoreSchema.COL_SALES,
+            docId = tId,
+            title = "Rep Transfer: ${s.repName} to ${transferSale.customerName}",
+            subtitle = "${transferSale.quantityKg} kg",
+            amountText = "${transferSale.totalValue}",
+            snapshotMap = SarimFirestoreSchema.saleToMap(transferSale),
+            groupId = groupId,
+          )
+        }
       }
     }
 
-    // Revert Admin sales reconciled by this settlement (restores CREDIT status, zeroes amountReceived, clears usedInCalcId)
+    // Revert Admin sales reconciled by this settlement (local-only; cloud holds only the single settlement doc)
     allSales.filter { !it.isDeleted && (!it.isRepSale && (it.id in linkedSalesIds || it.usedInCalcId == s.id)) }.forEach { sale ->
       val isDeliverySale = sale.mode == "SALE" && sale.transactionType != "OLD_DEBT"
       val reverted = sale.copy(
@@ -4829,14 +4781,13 @@ class SarimRepository(
         creditReceivedTime = null,
         creditReceivedManually = false,
         usedInCalcId = null,
-        syncPending = true,
+        syncPending = sale.syncPending,
         updatedAt = now,
       )
       dao.upsertSale(reverted)
-      enqueueOutboxSet(SarimFirestoreSchema.COL_SALES, reverted.id, SarimFirestoreSchema.saleToMap(reverted))
     }
 
-    // Revert Rep sub-sales (`rep`) linked by this settlement
+    // Revert Rep sub-sales (`rep`) linked by this settlement (local-only)
     allSales.filter { !it.isDeleted && it.isRepSale && (it.id in linkedRepSalesIds || it.usedInCalcId == s.id) }.forEach { repSale ->
       val revertedCredit = if (SarimLinkEngine.isRepCreditSale(repSale)) SarimLinkEngine.creditReceivedWithoutCalc(repSale) else repSale.creditReceived
       val reverted = repSale.copy(
@@ -4845,65 +4796,89 @@ class SarimRepository(
         creditReceivedDate = if (revertedCredit) repSale.creditReceivedDate else null,
         creditReceivedTime = if (revertedCredit) repSale.creditReceivedTime else null,
         creditReceivedManually = if (revertedCredit) repSale.creditReceivedManually else false,
-        syncPending = true,
+        syncPending = repSale.syncPending,
         updatedAt = now,
       )
       dao.upsertSale(reverted)
-      enqueueOutboxSet(SarimFirestoreSchema.COL_REP, reverted.id, SarimFirestoreSchema.saleToMap(reverted))
     }
 
-    // Reverse linked return log & return production record
+    // Reverse legacy linked return log (only touch cloud if it was previously synced)
     s.returnLogId?.takeIf { it.isNotBlank() }?.let { rLogId ->
       val log = dao.getAllReturns().firstOrNull { !it.isDeleted && it.id == rLogId }
       if (log != null) {
         dao.softDeleteReturnLog(rLogId, now)
-        enqueueOutboxDelete(
-          collection = SarimFirestoreSchema.COL_RETURNS,
-          docId = rLogId,
-          title = "Return: ${log.seller}",
-          subtitle = "${s.returnedKg} kg",
-          amountText = "${s.returnedKg} kg",
-          snapshotMap = SarimFirestoreSchema.returnLogToMap(log),
-          groupId = groupId,
-        )
+        val wasCloud = uuidRegistry?.wasUploaded(SarimFirestoreSchema.COL_RETURNS, rLogId) == true ||
+          uuidRegistry?.wasDownloaded(SarimFirestoreSchema.COL_RETURNS, rLogId) == true
+        if (wasCloud) {
+          enqueueOutboxDelete(
+            collection = SarimFirestoreSchema.COL_RETURNS,
+            docId = rLogId,
+            title = "Return: ${log.seller}",
+            subtitle = "${s.returnedKg} kg",
+            amountText = "${s.returnedKg} kg",
+            snapshotMap = SarimFirestoreSchema.returnLogToMap(log),
+            groupId = groupId,
+          )
+        } else {
+          recordSingletonDeletion(
+            collection = SarimFirestoreSchema.COL_RETURNS,
+            docId = rLogId,
+            title = "Return: ${log.seller}",
+            subtitle = "${s.returnedKg} kg",
+            amountText = "${s.returnedKg} kg",
+            snapshotMap = SarimFirestoreSchema.returnLogToMap(log),
+            groupId = groupId,
+          )
+        }
       }
     }
     s.returnEntryId?.takeIf { it.isNotBlank() }?.let { rEntryId ->
       val prodRet = dao.getAllProductionEntries().firstOrNull { !it.isDeleted && it.id == rEntryId }
       if (prodRet != null) {
         dao.softDeleteProductionEntry(rEntryId, now)
-        enqueueOutboxDelete(
-          collection = SarimFirestoreSchema.COL_PRODUCTION,
-          docId = rEntryId,
-          title = "Return: ${s.repName}",
-          subtitle = "${s.returnedKg} kg",
-          amountText = "${s.returnedKg} kg",
-          snapshotMap = SarimFirestoreSchema.productionToMap(prodRet),
-          groupId = groupId,
-        )
+        val wasCloud = uuidRegistry?.wasUploaded(SarimFirestoreSchema.COL_PRODUCTION, rEntryId) == true ||
+          uuidRegistry?.wasDownloaded(SarimFirestoreSchema.COL_PRODUCTION, rEntryId) == true
+        if (wasCloud) {
+          enqueueOutboxDelete(
+            collection = SarimFirestoreSchema.COL_PRODUCTION,
+            docId = rEntryId,
+            title = "Return: ${s.repName}",
+            subtitle = "${s.returnedKg} kg",
+            amountText = "${s.returnedKg} kg",
+            snapshotMap = SarimFirestoreSchema.productionToMap(prodRet),
+            groupId = groupId,
+          )
+        } else {
+          recordSingletonDeletion(
+            collection = SarimFirestoreSchema.COL_PRODUCTION,
+            docId = rEntryId,
+            title = "Return: ${s.repName}",
+            subtitle = "${s.returnedKg} kg",
+            amountText = "${s.returnedKg} kg",
+            snapshotMap = SarimFirestoreSchema.productionToMap(prodRet),
+            groupId = groupId,
+          )
+        }
       }
     }
 
-    // Reverse CHORA if expired was applied
+    // Reverse CHORA locally if expired was applied
     if (s.expiredKg > 0.0 && s.expiredApplied) {
       dao.getAllRawMaterials().firstOrNull { it.name.equals("CHORA", ignoreCase = true) && !it.isDeleted }?.let { chora ->
         val updatedChora = chora.copy(
           stockKg = (chora.stockKg - s.expiredKg).coerceAtLeast(0.0),
           collectedKg = (chora.collectedKg - s.expiredKg).coerceAtLeast(0.0),
-          syncPending = true,
+          syncPending = chora.syncPending,
           updatedAt = now,
         )
         dao.upsertRawMaterial(updatedChora)
-        enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updatedChora.id, SarimFirestoreSchema.materialToMap(updatedChora))
       }
     }
 
-    // Soft-delete prior ledger rows created by this settlement
-    var touchedLedger = false
+    // Soft-delete prior local tab-owned ledger rows created by this settlement
     dao.getAllDailyLedger().filter { !it.isDeleted && it.sourceType == "CALCULATOR" && it.sourceId == s.id }.forEach { l ->
-      if (softDeleteLedgerWithTombstone(l, now, groupId = groupId)) touchedLedger = true
+      softDeleteLedgerWithTombstone(l, now, groupId = groupId)
     }
-    if (touchedLedger) touchTimestampKey("daily_ledger_timestamp", SarimFirestoreSchema.COL_DAILY_LEDGER, now)
   }
 
   suspend fun saveCalculatorSettlement(settlement: CalculatorSettlementEntity) {
@@ -5089,30 +5064,16 @@ class SarimRepository(
         repTransferFrom = settlement.repName,
         notes = "Transferred from ${settlement.repName}",
         transactionType = "SALE",
-        syncPending = true,
+        syncPending = false,
         createdAt = now,
         updatedAt = now,
       )
       dao.upsertSale(transferSale)
-      enqueueOutboxSet(SarimFirestoreSchema.COL_SALES, transferSale.id, SarimFirestoreSchema.saleToMap(transferSale))
       transferSaleId = transferSale.id
       effectiveReturnType = "TRANSFER"
       effectiveReturnRep = targetRep
     } else if (settlement.returnedKg > 0.0 && settlement.returnStoreKey.isNotBlank()) {
-      val log = ReturnLogEntity(
-        id = SarimUuid.generateUUID(SarimUuid.PREFIX_RETLOG, tsMs = now),
-        date = dateStr,
-        time = SarimFormat.formatTime(now),
-        store = settlement.returnStoreKey,
-        quantity = settlement.returnedKg,
-        seller = settlement.repName,
-        dateEpoch = settlement.dateEpoch,
-        updatedAt = now,
-      )
-      returnLogId = log.id
-      dao.upsertReturnLog(log)
-      enqueueOutboxSet(SarimFirestoreSchema.COL_RETURNS, log.id, SarimFirestoreSchema.returnLogToMap(log))
-
+      // Single canonical cloud doc: do NOT create/sync duplicate COL_RETURNS log.
       val allStores = dao.getAllStores().filter { !it.isDeleted }
       val allProduction = dao.getAllProductionEntries().filter { !it.isDeleted }
       val allFormulas = dao.getAllFormulas().filter { !it.isDeleted }
@@ -5154,19 +5115,18 @@ class SarimRepository(
         isReturn = true,
         returnedBy = settlement.repName,
         returnNote = "Returned by ${settlement.repName}",
-        returnLogId = returnLogId,
+        returnLogId = null,
         createdBy = creatorName(),
-        syncPending = true,
+        syncPending = false,
         createdAt = now,
         updatedAt = now,
       )
       returnEntryId = prodReturn.id
       dao.upsertProductionEntry(prodReturn)
-      enqueueOutboxSet(SarimFirestoreSchema.COL_PRODUCTION, prodReturn.id, SarimFirestoreSchema.productionToMap(prodReturn))
       effectiveReturnType = "RETURN"
     }
 
-    // Reconcile pending Admin deliveries (customerName == repName, paymentType == CREDIT, !creditReceived) + Rep sub-sales + Rep returns
+    // Reconcile pending Admin deliveries (customerName == repName, paymentType == CREDIT, !creditReceived) + Rep sub-sales + Rep returns locally
     val allSales = dao.getAllSales()
     val allSettlements = dao.getAllSettlements()
     val cycle = SarimLinkEngine.getCalcCycleSelection(
@@ -5184,17 +5144,17 @@ class SarimRepository(
     val linkedSalesIds = mutableListOf<String>()
     cycle.selectedDeliveries.forEach { delivery ->
       val reconciled = SarimLinkEngine.markDeliveryReconciled(delivery, settlement.id, settleDate, settleTime, now)
+        .copy(syncPending = delivery.syncPending)
       dao.upsertSale(reconciled)
-      enqueueOutboxSet(SarimFirestoreSchema.COL_SALES, reconciled.id, SarimFirestoreSchema.saleToMap(reconciled))
       linkedSalesIds += reconciled.id
     }
 
     val linkedRepSalesIds = mutableListOf<String>()
     cycle.pendingRepSales.forEach { repSale ->
-      // Reconciled credit sales are settled by the Calculator, so mark them received (Collections stay as-is).
+      // Reconciled credit sales are settled by the Calculator, so mark them received locally (Collections stay as-is).
       val reconciled = SarimLinkEngine.markRepSaleReconciled(repSale, settlement.id, settleDate, settleTime, now)
+        .copy(syncPending = repSale.syncPending)
       dao.upsertSale(reconciled)
-      enqueueOutboxSet(SarimFirestoreSchema.COL_REP, reconciled.id, SarimFirestoreSchema.saleToMap(reconciled))
       linkedRepSalesIds += reconciled.id
     }
 
@@ -5204,13 +5164,12 @@ class SarimRepository(
       expTarget = settlement.expiredKg,
     ).map { it.id }
 
-    // Rep returns covered by this settlement carry the link on the row too (background only, nothing visible):
-    // the balance logic reads `linkedRepReturnIds`, and the row is locked / reverted together with the settlement.
+    // Rep returns covered by this settlement carry the link locally (zero secondary cloud writes).
     val coveredReturnSet = coveredReturnIds.toSet()
     cycle.pendingReturns.filter { it.id in coveredReturnSet }.forEach { ret ->
       val stamped = SarimLinkEngine.stampReturnReconciled(ret, settlement.id, now)
+        .copy(syncPending = ret.syncPending)
       dao.upsertSale(stamped)
-      enqueueOutboxSet(SarimFirestoreSchema.COL_SALES, stamped.id, SarimFirestoreSchema.saleToMap(stamped))
     }
 
     val updatedSettlement = settlement.copy(
@@ -5243,11 +5202,10 @@ class SarimRepository(
         val updatedChora = chora.copy(
           stockKg = chora.stockKg + settlement.expiredKg,
           collectedKg = chora.collectedKg + settlement.expiredKg,
-          syncPending = true,
+          syncPending = chora.syncPending,
           updatedAt = now,
         )
         dao.upsertRawMaterial(updatedChora)
-        enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updatedChora.id, SarimFirestoreSchema.materialToMap(updatedChora))
       }
     }
 
@@ -5290,6 +5248,7 @@ class SarimRepository(
           sourceId = settlement.id,
           dateStr = dateStr,
           linkJson = calcLink,
+          syncPending = false,
           updatedAt = now,
         )
         dao.upsertLedgerEntry(row)
@@ -5309,6 +5268,7 @@ class SarimRepository(
           sourceId = settlement.id,
           dateStr = dateStr,
           linkJson = calcLink,
+          syncPending = false,
           updatedAt = now,
         )
         dao.upsertLedgerEntry(row)
@@ -5328,6 +5288,7 @@ class SarimRepository(
           sourceId = settlement.id,
           dateStr = dateStr,
           linkJson = calcLink,
+          syncPending = false,
           updatedAt = now,
         )
         dao.upsertLedgerEntry(row)
@@ -5335,7 +5296,8 @@ class SarimRepository(
         touched = true
       }
     }
-    if (touched) touchTimestampKey("daily_ledger_timestamp", SarimFirestoreSchema.COL_DAILY_LEDGER, now)
+    // Tab-owned calculator ledger rows stay strictly local (never mark COL_DAILY_LEDGER_dirty).
+    @Suppress("UNUSED_VARIABLE") val _ignore = touched
   }
 
   suspend fun deleteSettlement(id: String) {
@@ -5412,10 +5374,9 @@ class SarimRepository(
     )
     dao.upsertStockTransfer(transfer)
     touchRecycleOnUpsert(SarimFirestoreSchema.COL_PRODUCTION, transfer.id, now)
-    val (outPair, inPair) = SarimFirestoreSchema.stockTransferToOutInMaps(transfer)
-    enqueueOutboxSet(SarimFirestoreSchema.COL_PRODUCTION, outPair.first, outPair.second)
-    enqueueOutboxSet(SarimFirestoreSchema.COL_PRODUCTION, inPair.first, inPair.second)
-    announceLocalTx(SarimFirestoreSchema.COL_PRODUCTION, outPair.first, null, outPair.second)
+    val (singleDocId, singleMap) = SarimFirestoreSchema.stockTransferToSingleMap(transfer)
+    enqueueOutboxSet(SarimFirestoreSchema.COL_PRODUCTION, singleDocId, singleMap)
+    announceLocalTx(SarimFirestoreSchema.COL_PRODUCTION, singleDocId, null, singleMap)
   }
 
   suspend fun deleteStockTransfer(id: String) {
@@ -5430,28 +5391,38 @@ class SarimRepository(
       settlements = dao.getAllSettlements(),
     )?.let { msg -> throw IllegalStateException(msg) }
     val groupId = SarimUuid.generateUUID("${SarimUuid.PREFIX_GRP}_st", tsMs = now)
-    val (outPair, inPair) = SarimFirestoreSchema.stockTransferToOutInMaps(tr)
+    val (singleDocId, singleMap) = SarimFirestoreSchema.stockTransferToSingleMap(tr)
     dao.softDeleteStockTransfer(id, now)
     enqueueOutboxDelete(
       collection = SarimFirestoreSchema.COL_PRODUCTION,
-      docId = outPair.first,
-      title = "Stock Out: ${tr.fromStoreName} -> ${tr.toStoreName}",
+      docId = singleDocId,
+      title = "Stock Transfer: ${tr.fromStoreName} -> ${tr.toStoreName}",
       subtitle = "${tr.quantityKg} kg",
       amountText = "${tr.quantityKg} kg",
-      snapshotMap = outPair.second,
+      snapshotMap = singleMap,
       groupId = groupId,
       recordType = "stock_transfer",
     )
-    enqueueOutboxDelete(
-      collection = SarimFirestoreSchema.COL_PRODUCTION,
-      docId = inPair.first,
-      title = "Stock In: ${tr.fromStoreName} -> ${tr.toStoreName}",
-      subtitle = "${tr.quantityKg} kg",
-      amountText = "${tr.quantityKg} kg",
-      snapshotMap = inPair.second,
-      groupId = groupId,
-      recordType = "stock_transfer",
-    )
+    // Clean up legacy split out/in docs only if they were previously synced to the cloud.
+    val (outPair, inPair) = SarimFirestoreSchema.stockTransferToOutInMaps(tr)
+    listOf(outPair, inPair).forEach { (legacyId, legacyMap) ->
+      if (legacyId != singleDocId && (
+          uuidRegistry?.wasUploaded(SarimFirestoreSchema.COL_PRODUCTION, legacyId) == true ||
+            uuidRegistry?.wasDownloaded(SarimFirestoreSchema.COL_PRODUCTION, legacyId) == true
+          )
+      ) {
+        enqueueOutboxDelete(
+          collection = SarimFirestoreSchema.COL_PRODUCTION,
+          docId = legacyId,
+          title = "Stock Transfer: ${tr.fromStoreName} -> ${tr.toStoreName}",
+          subtitle = "${tr.quantityKg} kg",
+          amountText = "${tr.quantityKg} kg",
+          snapshotMap = legacyMap,
+          groupId = groupId,
+          recordType = "stock_transfer",
+        )
+      }
+    }
   }
 
   suspend fun savePaymentTransfer(
@@ -5506,9 +5477,8 @@ class SarimRepository(
     balanceDeltas.forEach { (eid, delta) ->
       if (kotlin.math.abs(delta) <= 1e-6) return@forEach
       val ent = liveEntities.firstOrNull { it.id == eid } ?: return@forEach
-      val updatedEnt = ent.copy(currentBalance = ent.currentBalance + delta, syncPending = true, updatedAt = now)
+      val updatedEnt = ent.copy(currentBalance = ent.currentBalance + delta, syncPending = ent.syncPending, updatedAt = now)
       dao.upsertPaymentEntity(updatedEnt)
-      enqueueOutboxSet(SarimFirestoreSchema.COL_ENTITIES, updatedEnt.id, SarimFirestoreSchema.entityToMap(updatedEnt))
     }
 
     val cleanNote = note.trim()
@@ -5538,17 +5508,14 @@ class SarimRepository(
     )
     dao.upsertPaymentTransfer(transfer)
     touchRecycleOnUpsert(SarimFirestoreSchema.COL_TRANSACTIONS, transfer.id, now)
-    val (outPair, inPair) = SarimFirestoreSchema.paymentTransferToOutInMaps(transfer)
-    enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, outPair.first, outPair.second)
-    enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, inPair.first, inPair.second)
-    announceLocalTx(SarimFirestoreSchema.COL_TRANSACTIONS, outPair.first, null, outPair.second)
+    val (singleDocId, singleMap) = SarimFirestoreSchema.paymentTransferToSingleMap(transfer)
+    enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, singleDocId, singleMap)
+    announceLocalTx(SarimFirestoreSchema.COL_TRANSACTIONS, singleDocId, null, singleMap)
 
     if (photoUri.isNotBlank()) {
-      upsertPhotoKey("expense:${transfer.outDocId}", photoUri, now)
-      upsertPhotoKey("expense:${transfer.inDocId}", photoUri, now)
+      if (photoUri != "expense:${transfer.id}") upsertPhotoKey("expense:${transfer.id}", photoUri, now)
     } else if (existing?.photoUri?.isNotBlank() == true) {
-      markPhotoDeleted("expense:${transfer.outDocId}", now)
-      markPhotoDeleted("expense:${transfer.inDocId}", now)
+      markPhotoDeleted("expense:${transfer.id}", now)
     }
   }
 
@@ -5559,43 +5526,52 @@ class SarimRepository(
     val groupId = groupIdOverride ?: SarimUuid.generateUUID("${SarimUuid.PREFIX_GRP}_pt", tsMs = now)
 
     dao.getAllPaymentEntities().firstOrNull { it.id == tr.fromEntityId && !it.isDeleted }?.let { fromEnt ->
-      val restored = fromEnt.copy(currentBalance = fromEnt.currentBalance + tr.amount, syncPending = true, updatedAt = now)
+      val restored = fromEnt.copy(currentBalance = fromEnt.currentBalance + tr.amount, syncPending = fromEnt.syncPending, updatedAt = now)
       dao.upsertPaymentEntity(restored)
-      enqueueOutboxSet(SarimFirestoreSchema.COL_ENTITIES, restored.id, SarimFirestoreSchema.entityToMap(restored))
     }
     dao.getAllPaymentEntities().firstOrNull { it.id == tr.toEntityId && !it.isDeleted }?.let { toEnt ->
-      val restored = toEnt.copy(currentBalance = toEnt.currentBalance - tr.amount, syncPending = true, updatedAt = now)
+      val restored = toEnt.copy(currentBalance = toEnt.currentBalance - tr.amount, syncPending = toEnt.syncPending, updatedAt = now)
       dao.upsertPaymentEntity(restored)
-      enqueueOutboxSet(SarimFirestoreSchema.COL_ENTITIES, restored.id, SarimFirestoreSchema.entityToMap(restored))
     }
 
-    if (tr.photoUri.isNotBlank()) {
-      markPhotoDeleted("expense:${tr.outDocId}", now)
-      markPhotoDeleted("expense:${tr.inDocId}", now)
+    listOf("expense:${tr.id}", "expense:${tr.outDocId}", "expense:${tr.inDocId}").distinct().forEach { pKey ->
+      if (tr.photoUri.isNotBlank() || hasActivePhoto(pKey)) {
+        markPhotoDeleted(pKey, now)
+      }
     }
 
-    val (outPair, inPair) = SarimFirestoreSchema.paymentTransferToOutInMaps(tr)
+    val (singleDocId, singleMap) = SarimFirestoreSchema.paymentTransferToSingleMap(tr)
     dao.softDeletePaymentTransfer(id, now)
     enqueueOutboxDelete(
       collection = SarimFirestoreSchema.COL_TRANSACTIONS,
-      docId = outPair.first,
-      title = "Transfer OUT: ${tr.fromEntityName} -> ${tr.toEntityName}",
+      docId = singleDocId,
+      title = "Transfer: ${tr.fromEntityName} -> ${tr.toEntityName}",
       subtitle = tr.note,
       amountText = "${tr.amount}",
-      snapshotMap = outPair.second,
+      snapshotMap = singleMap,
       groupId = groupId,
       recordType = "payment_transfer",
     )
-    enqueueOutboxDelete(
-      collection = SarimFirestoreSchema.COL_TRANSACTIONS,
-      docId = inPair.first,
-      title = "Transfer IN: ${tr.fromEntityName} -> ${tr.toEntityName}",
-      subtitle = tr.note,
-      amountText = "${tr.amount}",
-      snapshotMap = inPair.second,
-      groupId = groupId,
-      recordType = "payment_transfer",
-    )
+    // Clean up legacy split OUT/IN docs only if they were previously synced to the cloud.
+    val (outPair, inPair) = SarimFirestoreSchema.paymentTransferToOutInMaps(tr)
+    listOf(outPair, inPair).forEach { (legacyId, legacyMap) ->
+      if (legacyId != singleDocId && (
+          uuidRegistry?.wasUploaded(SarimFirestoreSchema.COL_TRANSACTIONS, legacyId) == true ||
+            uuidRegistry?.wasDownloaded(SarimFirestoreSchema.COL_TRANSACTIONS, legacyId) == true
+          )
+      ) {
+        enqueueOutboxDelete(
+          collection = SarimFirestoreSchema.COL_TRANSACTIONS,
+          docId = legacyId,
+          title = "Transfer: ${tr.fromEntityName} -> ${tr.toEntityName}",
+          subtitle = tr.note,
+          amountText = "${tr.amount}",
+          snapshotMap = legacyMap,
+          groupId = groupId,
+          recordType = "payment_transfer",
+        )
+      }
+    }
   }
 
   suspend fun saveMixCalc(entity: SavedMixCalcEntity) {
@@ -5823,10 +5799,8 @@ class SarimRepository(
     val resolvedName = cust.name.ifBlank { name }
     val target = (live[SarimLinkEngine.liveKey(resolvedName, isRep)] ?: live[SarimLinkEngine.liveKey(name, isRep)] ?: return).coerceAtLeast(0.0)
     if (kotlin.math.abs(cust.currentCredit - target) > 0.01) {
-      val updated = cust.copy(currentCredit = target, syncPending = true, updatedAt = now)
+      val updated = cust.copy(currentCredit = target, syncPending = cust.syncPending, updatedAt = now)
       dao.upsertCustomer(updated)
-      val col = if (updated.isRepCustomer) SarimFirestoreSchema.COL_CLIENTS else SarimFirestoreSchema.COL_CUSTOMERS
-      enqueueOutboxSet(col, updated.id, SarimFirestoreSchema.customerToMap(updated))
     }
   }
 
@@ -5842,9 +5816,8 @@ class SarimRepository(
       .filter { !it.isDeleted && it.mode == "SALE" && it.paymentType == "CREDIT" && it.creditReceived && it.creditReceivedDate.isNullOrBlank() }
       .forEach { s ->
         val d = s.usedInCalcId?.let { dates[it] } ?: return@forEach
-        val u = s.copy(creditReceivedDate = d, syncPending = true, updatedAt = now)
+        val u = s.copy(creditReceivedDate = d, syncPending = s.syncPending, updatedAt = now)
         dao.upsertSale(u)
-        enqueueOutboxSet(if (u.isRepSale) SarimFirestoreSchema.COL_REP else SarimFirestoreSchema.COL_SALES, u.id, SarimFirestoreSchema.saleToMap(u))
         n++
       }
     return n
@@ -5864,10 +5837,8 @@ class SarimRepository(
       // only a negative leftover is cleared.
       val safeToRewrite = key in live || c.currentCredit < -0.01
       if (safeToRewrite && kotlin.math.abs(c.currentCredit - target) > 0.01) {
-        val updated = c.copy(currentCredit = target, syncPending = true, updatedAt = now)
+        val updated = c.copy(currentCredit = target, syncPending = c.syncPending, updatedAt = now)
         dao.upsertCustomer(updated)
-        val col = if (updated.isRepCustomer) SarimFirestoreSchema.COL_CLIENTS else SarimFirestoreSchema.COL_CUSTOMERS
-        enqueueOutboxSet(col, updated.id, SarimFirestoreSchema.customerToMap(updated))
         fixed++
       }
     }
@@ -5968,9 +5939,11 @@ class SarimRepository(
     val plan = SarimLinkEngine.planLinkRepairs(dao.getAllSales(), now)
     plan.updatedSales.forEach { s ->
       dao.upsertSale(s)
+      // Push link repairs so Firestore clears stale legacy collectionAllocs/allocations via SetOptions.merge().
       enqueueOutboxSet(if (s.isRepSale) SarimFirestoreSchema.COL_REP else SarimFirestoreSchema.COL_SALES, s.id, SarimFirestoreSchema.saleToMap(s))
       fixed++
     }
+    fixed += SarimLocalReconciler.reconcileAllLocal(dao, now)
     fixed += rebuildCustomerBalances()
     return fixed
   }

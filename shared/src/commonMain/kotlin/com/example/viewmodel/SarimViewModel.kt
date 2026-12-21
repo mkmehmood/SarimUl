@@ -632,9 +632,15 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
         // One source of truth: every screen/report/metric reads debt computed from live transactions.
         val liveCustomers = SarimLinkEngine.withLiveDebt(g2.b, g2.c, g3.b)
-        // Same for entities: every entity balance is derived from payments + supplier invoices on each render
-        // and never stored, so derive it here too (the stored `currentBalance` goes stale and disagreed with the derived one).
-        val liveEntities = SarimLinkEngine.withLiveEntityBalances(g2.d, g1.b, g1.c, g2.e)
+        // Same for entities: every entity balance is derived locally from payments, pending purchase lots,
+        // vendor distributions, and single-doc payment transfers on each render.
+        val liveEntities = SarimLinkEngine.withLiveEntityBalances(
+          entities = g2.d,
+          materials = g1.b,
+          lots = g1.c,
+          payments = g2.e,
+          paymentTransfers = g3.d,
+        )
         val snap = SarimMetricsEngine.compute(
           stores = g1.a,
           materials = g1.b,
@@ -2978,6 +2984,59 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           tone = DialogTone.SUCCESS,
           confirmLabel = "Done",
           cancelLabel = null,
+        )
+      )
+    }
+  }
+
+  /**
+   * One-time migration converting legacy multi-doc cloud data into single canonical records.
+   * Always runs a dry-run preview first and asks for confirmation before modifying cloud data.
+   */
+  fun runLegacyCloudMigration(force: Boolean = false) {
+    if (!isNetworkConnected() || _uiState.value.isOfflineSession) {
+      postStatus("Connect to the internet to run cloud migration.")
+      return
+    }
+    launchSafely(errorTitle = "Migration Scan Failed") {
+      val preview = syncRepo.migrateLegacyCloudData(dryRun = true, force = force).getOrThrow()
+      if (preview.alreadyMigrated) {
+        refreshDiagnostics()
+        showDialog(
+          AppDialogRequest(
+            title = "Migration Completed",
+            body = preview.formatSummary(),
+            tone = DialogTone.SUCCESS,
+            confirmLabel = "OK",
+            cancelLabel = null,
+          )
+        )
+        return@launchSafely
+      }
+      val title = if (preview.isClean) "Cloud Already Clean" else "Migrate Legacy Cloud Data"
+      val confirmLabel = if (preview.isClean) "Mark Complete" else "Run Migration"
+      val tone = if (preview.isClean) DialogTone.SUCCESS else DialogTone.WARNING
+      showDialog(
+        AppDialogRequest(
+          title = title,
+          body = preview.formatSummary(),
+          tone = tone,
+          confirmLabel = confirmLabel,
+          onConfirm = {
+            launchSafely(errorTitle = "Cloud Migration Failed") {
+              val result = syncRepo.migrateLegacyCloudData(dryRun = false, force = force).getOrThrow()
+              refreshDiagnostics()
+              showDialog(
+                AppDialogRequest(
+                  title = if (result.alreadyMigrated) "Migration Completed" else "Cloud Migration Complete",
+                  body = result.formatSummary(),
+                  tone = DialogTone.SUCCESS,
+                  confirmLabel = "Done",
+                  cancelLabel = null,
+                )
+              )
+            }
+          },
         )
       )
     }

@@ -376,7 +376,9 @@ object SarimFirestoreSchema {
       "grossWt" to e.grossWeightKg,
       "contWt" to e.containerWeightKg,
       "paymentStatus" to e.paymentStatus,
-      "photoKeys" to JsonCodecs.decodeStrings(e.photoUrisJson),
+      "photoKeys" to JsonCodecs.decodeStrings(e.photoUrisJson).mapIndexed { idx, raw ->
+        if (raw.startsWith("data:", ignoreCase = true) || raw.length > 512) "prod:${e.id}:$idx" else raw
+      },
       "editHistory" to editHistoryToMaps(e.editHistoryJson),
       "createdBy" to e.createdBy,
       "recordDate" to e.dateEpoch,
@@ -496,6 +498,35 @@ object SarimFirestoreSchema {
       "syncedAt" to isoUtc(e.updatedAt),
     )
     return (e.outDocId to outMap) to (e.inDocId to inMap)
+  }
+
+  /**
+   * Light single-document representation of a stock transfer (`COL_PRODUCTION/{transfer.id}`).
+   * Pull mappers reconstruct both this format and legacy split OUT/IN pairs transparently.
+   */
+  fun stockTransferToSingleMap(e: StockTransferEntity): Pair<String, Map<String, Any?>> {
+    val date = e.dateStr.ifBlank { SarimFormat.dateInput(e.dateEpoch) }
+    val map = linkedMapOf<String, Any?>(
+      "id" to e.id,
+      "date" to date,
+      "store" to e.fromStoreKey,
+      "fromStoreKey" to e.fromStoreKey,
+      "fromStoreName" to e.fromStoreName,
+      "toStoreKey" to e.toStoreKey,
+      "toStoreName" to e.toStoreName,
+      "transferPeerStore" to e.toStoreKey,
+      "net" to e.quantityKg,
+      "quantityKg" to e.quantityKg,
+      "isTransfer" to true,
+      "transferDirection" to "pair",
+      "transferPairId" to e.id,
+      "transferNote" to e.note,
+      "timestamp" to e.dateEpoch,
+      "createdAt" to e.createdAt,
+      "updatedAt" to e.updatedAt,
+      "syncedAt" to isoUtc(e.updatedAt),
+    )
+    return e.id to map
   }
 
   // ---------- SALES & REP (users/{uid}/sales/{id} & users/{uid}/rep/{id}) ----------
@@ -1426,7 +1457,9 @@ object SarimFirestoreSchema {
   )
 
   fun dailyLedgerDocPayload(rows: List<DailyLedgerEntity>, ts: Long): Map<String, Any?> = linkedMapOf(
-    "daily_ledger" to rows.filter { !it.isDeleted }.map { dailyLedgerEntryToMap(it) },
+    "daily_ledger" to rows
+      .filter { !it.isDeleted && !com.example.data.repository.SarimLinkEngine.isTabOwnedLedgerRow(it) }
+      .map { dailyLedgerEntryToMap(it) },
     "daily_ledger_timestamp" to ts,
     "synced" to isoUtc(ts),
   )
@@ -1520,6 +1553,40 @@ object SarimFirestoreSchema {
       "syncedAt" to isoUtc(e.updatedAt),
     )
     return (e.outDocId to outMap) to (e.inDocId to inMap)
+  }
+
+  /**
+   * Light single-document representation of a payment transfer (`COL_TRANSACTIONS/{transfer.id}`).
+   * Pull mappers reconstruct both this format and legacy split OUT/IN pairs transparently.
+   */
+  fun paymentTransferToSingleMap(e: PaymentTransferEntity): Pair<String, Map<String, Any?>> {
+    val date = e.dateStr.ifBlank { SarimFormat.dateInput(e.dateEpoch) }
+    val map = linkedMapOf<String, Any?>(
+      "id" to e.id,
+      "entityId" to e.fromEntityId,
+      "entityName" to e.fromEntityName,
+      "fromEntityId" to e.fromEntityId,
+      "fromEntityName" to e.fromEntityName,
+      "toEntityId" to e.toEntityId,
+      "toEntityName" to e.toEntityName,
+      "transferPeerEntityId" to e.toEntityId,
+      "transferPeerEntityName" to e.toEntityName,
+      "type" to "TRANSFER",
+      "amount" to e.amount,
+      "date" to date,
+      "description" to transferDescription("Transfer to ${e.toEntityName}", e.note),
+      "note" to e.note,
+      "isPayable" to false,
+      "isExpense" to false,
+      "isTransfer" to true,
+      "transferDirection" to "pair",
+      "transferPairId" to e.id,
+      "createdAt" to e.createdAt,
+      "updatedAt" to e.updatedAt,
+      "timestamp" to e.dateEpoch,
+      "syncedAt" to isoUtc(e.updatedAt),
+    )
+    return e.id to map
   }
 
   fun jsonObjectToMap(obj: SarimJsonObject): Map<String, Any?> {

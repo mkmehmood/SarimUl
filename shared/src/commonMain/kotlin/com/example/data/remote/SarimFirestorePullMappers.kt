@@ -471,9 +471,41 @@ object SarimFirestorePullMappers {
 
   fun reconstructStockTransfers(docs: List<Pair<String, Map<String, Any>>>): List<StockTransferEntity> {
     val grouped = docs.filter { bool(it.second["isTransfer"]) && !bool(it.second["_placeholder"]) }
-      .groupBy { (_, m) -> str(m["transferPairId"]) }
+      .groupBy { (docId, m) -> str(m["transferPairId"]).ifBlank { docId } }
     return grouped.mapNotNull { (pairId, items) ->
       if (pairId.isBlank()) return@mapNotNull null
+      val singleEntry = items.firstOrNull {
+        val dir = str(it.second["transferDirection"])
+        dir.equals("pair", true) || dir.equals("single", true) || it.second.containsKey("toStoreKey")
+      }
+      if (singleEntry != null) {
+        val m = singleEntry.second
+        val dateStr = str(m["date"], SarimFormat.dateInput(epochMillis()))
+        val epoch = parseEpoch(m["timestamp"] ?: m["createdAt"], dateStr)
+        val fromKey = str(m["fromStoreKey"], str(m["store"]))
+        val fromName = str(m["fromStoreName"], fromKey.uppercase())
+        val toKey = str(m["toStoreKey"], str(m["transferPeerStore"]))
+        val toName = str(m["toStoreName"], toKey.uppercase())
+        val isDel = bool(m["isDeleted"])
+        return@mapNotNull StockTransferEntity(
+          id = pairId,
+          dateEpoch = epoch,
+          fromStoreKey = fromKey,
+          fromStoreName = fromName,
+          toStoreKey = toKey,
+          toStoreName = toName,
+          quantityKg = num(m["quantityKg"], num(m["net"])),
+          note = str(m["transferNote"]),
+          dateStr = dateStr,
+          outDocId = str(m["outDocId"], singleEntry.first),
+          inDocId = str(m["inDocId"], singleEntry.first),
+          isDeleted = isDel,
+          deletedAt = if (isDel) parseEpoch(m["deletedAt"] ?: m["updatedAt"] ?: epoch) else null,
+          syncPending = false,
+          createdAt = parseEpoch(m["createdAt"] ?: epoch),
+          updatedAt = parseEpoch(m["updatedAt"] ?: epoch),
+        )
+      }
       val outEntry = items.firstOrNull { str(it.second["transferDirection"]) == "out" } ?: return@mapNotNull null
       val inEntry = items.firstOrNull { str(it.second["transferDirection"]) == "in" }
       val mOut = outEntry.second
@@ -505,9 +537,39 @@ object SarimFirestorePullMappers {
 
   fun reconstructPaymentTransfers(docs: List<Pair<String, Map<String, Any>>>): List<PaymentTransferEntity> {
     val grouped = docs.filter { bool(it.second["isTransfer"]) && !bool(it.second["_placeholder"]) }
-      .groupBy { (_, m) -> str(m["transferPairId"]) }
+      .groupBy { (docId, m) -> str(m["transferPairId"]).ifBlank { docId } }
     return grouped.mapNotNull { (pairId, items) ->
       if (pairId.isBlank()) return@mapNotNull null
+      val singleEntry = items.firstOrNull {
+        val dir = str(it.second["transferDirection"])
+        val typ = str(it.second["type"])
+        dir.equals("pair", true) || dir.equals("single", true) || typ.equals("TRANSFER", true) || it.second.containsKey("toEntityId")
+      }
+      if (singleEntry != null) {
+        val m = singleEntry.second
+        val dateStr = str(m["date"], SarimFormat.dateInput(epochMillis()))
+        val epoch = parseEpoch(m["timestamp"] ?: m["createdAt"], dateStr)
+        val toName = str(m["toEntityName"], str(m["transferPeerEntityName"]))
+        val isDel = bool(m["isDeleted"])
+        return@mapNotNull PaymentTransferEntity(
+          id = pairId,
+          dateEpoch = epoch,
+          fromEntityId = str(m["fromEntityId"], str(m["entityId"])),
+          fromEntityName = str(m["fromEntityName"], str(m["entityName"])),
+          toEntityId = str(m["toEntityId"], str(m["transferPeerEntityId"])),
+          toEntityName = toName,
+          amount = num(m["amount"]),
+          note = str(m["note"]).ifBlank { SarimFirestoreSchema.transferNoteFromDescription(str(m["description"]), "Transfer to $toName") },
+          dateStr = dateStr,
+          outDocId = str(m["outDocId"], singleEntry.first),
+          inDocId = str(m["inDocId"], singleEntry.first),
+          isDeleted = isDel,
+          deletedAt = if (isDel) parseEpoch(m["deletedAt"] ?: m["updatedAt"] ?: epoch) else null,
+          syncPending = false,
+          createdAt = parseEpoch(m["createdAt"] ?: epoch),
+          updatedAt = parseEpoch(m["updatedAt"] ?: epoch),
+        )
+      }
       val outEntry = items.firstOrNull { str(it.second["type"]).equals("OUT", true) } ?: return@mapNotNull null
       val inEntry = items.firstOrNull { str(it.second["type"]).equals("IN", true) }
       val mOut = outEntry.second

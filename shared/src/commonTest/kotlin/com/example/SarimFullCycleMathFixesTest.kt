@@ -87,19 +87,25 @@ class SarimFullCycleMathFixesTest {
     val matRestored = dao.getAllRawMaterials().first { it.id == mat.id }
     assertEquals(5_000.0, matRestored.pendingSupplierAmount, 0.01)
 
-    // Pay 2,000 toward lot invoice (consumedOnExistingIn == 2000 on lot-linked PAYMENT_IN)
-    repo.savePaymentTransaction(null, d0, "PAYMENT_OUT", sup.name, 2_000.0, "Part", "", false, entityId = sup.id)
-    val lotIn = dao.getAllPaymentTransactions().first { !it.isDeleted && it.type == "PAYMENT_IN" && it.isPayable }
-    // Editing that lot-linked PAYMENT_IN below what was already paid (1,000 < 2,000) must be rejected
+    // Pay 2,000 toward lot invoice; purchase itself does NOT create a synthetic PAYMENT_IN row
+    val lot = dao.getAllPurchases().first { !it.isDeleted && it.materialId == mat.id }
+    assertTrue(dao.getAllPaymentTransactions().none { !it.isDeleted && it.type == "PAYMENT_IN" && it.isPayable })
+    // Seed a legacy lot-linked PAYMENT_IN (with 2,000 already consumed) and verify edit guard still blocks shrinking below consumed
+    val legacyLotIn = PaymentTransactionEntity(
+      id = "pay_in_legacy", dateEpoch = d0, type = "PAYMENT_IN", entityOrExpenseName = sup.name,
+      entityId = sup.id, amount = 5_000.0, supplierCreditAmount = 3_000.0,
+      isPayable = true, materialId = lot.id, materialIdsJson = JsonCodecs.encodeStrings(listOf(lot.id)),
+      dateStr = "2026-01-01",
+    )
+    dao.upsertPaymentTransaction(legacyLotIn)
     assertFailsWith<IllegalStateException> {
       runBlocking {
-        repo.savePaymentTransaction(lotIn.id, d0, "PAYMENT_IN", sup.name, 1_000.0, "Shrink", "", false, entityId = sup.id)
+        repo.savePaymentTransaction(legacyLotIn.id, d0, "PAYMENT_IN", sup.name, 1_000.0, "Shrink", "", false, entityId = sup.id)
       }
     }
     // Increasing amount while preserving links succeeds
-    repo.savePaymentTransaction(lotIn.id, d0, "PAYMENT_IN", sup.name, 6_000.0, "Bump", "", false, entityId = sup.id)
-    val updatedIn = dao.getAllPaymentTransactions().first { it.id == lotIn.id }
-    val lot = dao.getAllPurchases().first { !it.isDeleted && it.materialId == mat.id }
+    repo.savePaymentTransaction(legacyLotIn.id, d0, "PAYMENT_IN", sup.name, 6_000.0, "Bump", "", false, entityId = sup.id)
+    val updatedIn = dao.getAllPaymentTransactions().first { it.id == legacyLotIn.id }
     assertTrue(updatedIn.materialId == lot.id || updatedIn.materialIdsJson.contains(lot.id))
   }
 
