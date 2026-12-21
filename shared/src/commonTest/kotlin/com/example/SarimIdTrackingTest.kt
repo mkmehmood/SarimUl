@@ -168,9 +168,8 @@ class SarimIdTrackingTest {
     assertEquals("New Sender", updatedTransfer.fromEntityName)
     assertEquals("Old Receiver", updatedTransfer.toEntityName)
     val outboxDocs = dao.getOutboxAll().filter { it.collection == SarimFirestoreSchema.COL_TRANSACTIONS }.map { it.docId }.toSet()
-    // A transfer syncs as ONE document; the legacy OUT/IN doc ids are no longer written.
-    val (singleDocId, _) = SarimFirestoreSchema.paymentTransferToSingleMap(updatedTransfer)
-    assertTrue(outboxDocs.contains(singleDocId))
+    assertTrue(outboxDocs.contains("ptx_out_1"))
+    assertTrue(outboxDocs.contains("ptx_in_1"))
   }
 
   @Test

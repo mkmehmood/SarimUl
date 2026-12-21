@@ -73,7 +73,7 @@ class FullCycleMathAuditTest {
       dao.getAllRawMaterials(),
       dao.getAllPurchases(),
       dao.getAllPaymentTransactions(),
-      paymentTransfers = dao.getAllPaymentTransfers(),
+      dao.getAllPaymentTransfers(),
     ),
     payments = dao.getAllPaymentTransactions(),
     ledger = dao.getAllDailyLedger(),
@@ -440,7 +440,7 @@ class FullCycleMathAuditTest {
 
     // F. Entity live balances MUST include PaymentTransferEntity (Broker = 2000+3000-1000 = +4000, Bank = -5000+1000 = -4000)
     val liveEnts = SarimLinkEngine.withLiveEntityBalances(
-      dao.getAllPaymentEntities(), dao.getAllRawMaterials(), dao.getAllPurchases(), dao.getAllPaymentTransactions(), paymentTransfers = dao.getAllPaymentTransfers(),
+      dao.getAllPaymentEntities(), dao.getAllRawMaterials(), dao.getAllPurchases(), dao.getAllPaymentTransactions(), dao.getAllPaymentTransfers(),
     )
     val liveSup = liveEnts.first { it.id == supLeaf.id }
     val liveBroker = liveEnts.first { it.id == brokerEnt.id }
@@ -724,7 +724,7 @@ class FullCycleMathAuditTest {
       dao.getAllRawMaterials(),
       dao.getAllPurchases(),
       dao.getAllPaymentTransactions(),
-      paymentTransfers = dao.getAllPaymentTransfers(),
+      dao.getAllPaymentTransfers(),
     ).first { it.id == entB.id }
     assertEquals("Deleting entity with PaymentTransfer double-reversed peer balance!", -3_000.0, entBAfter.currentBalance, 0.01)
   }
@@ -756,7 +756,7 @@ class FullCycleMathAuditTest {
     // Manual OUT linked to ENTITY -> must lower lender payable by 500 (2,000 -> 1,500)
     repo.saveDailyLedgerEntry(null, d2, "OUT", 500.0, "Cash", "", lender.name, "L2", "Repaid lender", null, "BUSINESS", linkedTargetChoice = "ENTITY")
     val lenderAfterOut = SarimLinkEngine.withLiveEntityBalances(
-      dao.getAllPaymentEntities(), dao.getAllRawMaterials(), dao.getAllPurchases(), dao.getAllPaymentTransactions(), paymentTransfers = dao.getAllPaymentTransfers(),
+      dao.getAllPaymentEntities(), dao.getAllRawMaterials(), dao.getAllPurchases(), dao.getAllPaymentTransactions(), dao.getAllPaymentTransfers(),
     ).first { it.id == lender.id }
     assertEquals(1_500.0, lenderAfterOut.currentBalance, 0.01)
 

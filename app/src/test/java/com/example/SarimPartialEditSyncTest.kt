@@ -99,9 +99,8 @@ class SarimPartialEditSyncTest {
   @Test
   fun renamePatch_laidOverALocalTransaction_keepsItsAmount() = runBlocking {
     val now = System.currentTimeMillis()
-    // Purchases no longer create a synthetic payable invoice, so seed a real payment row to patch.
-    val tx = PaymentTransactionEntity(id = "ptx_rename", dateEpoch = now, type = "PAYMENT_OUT", entityOrExpenseName = "Supplier S", amount = 1000.0)
-    dao.upsertPaymentTransaction(tx)
+    repo.saveRawMaterialPurchase("Lime", now, "bag", 10.0, 50.0, 1000.0, "NEW", null, "Supplier S", "")
+    val tx = dao.getAllPaymentTransactions().first { !it.isDeleted }
     val patch = linkedMapOf<String, Any?>("id" to tx.id, "entityName" to "RENAMED", "updatedAt" to now)
     assertTrue(PatchOverlay.isPartial(SarimFirestoreSchema.COL_TRANSACTIONS, patch))
     val resolved = PatchOverlay.resolve(dao, SarimFirestoreSchema.COL_TRANSACTIONS, tx.id, patch)!!

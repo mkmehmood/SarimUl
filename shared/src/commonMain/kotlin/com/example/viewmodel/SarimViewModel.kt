@@ -797,7 +797,6 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
             storedReps = cachedStoredReps,
             expenses = expenses,
             purchases = g1.c,
-            paymentTransfers = g3.d,
           ).also { cachedSnap = it }
         }
         val liveDiag = lastLiveDiagnostics

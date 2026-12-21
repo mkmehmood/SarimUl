@@ -364,8 +364,6 @@ object SarimMetricsEngine {
     storedReps: List<String> = emptyList(),
     expenses: List<ExpenseRecordEntity> = emptyList(),
     purchases: List<RawMaterialPurchaseEntity> = emptyList(),
-    /** Account-to-account transfers move entity balances, so the tile totals must see them like the rows do. */
-    paymentTransfers: List<PaymentTransferEntity> = emptyList(),
   ): BusinessSnapshot {
     val now = epochMillis()
     val nowParts = PlatformTime.calendarParts(now)
@@ -1693,7 +1691,7 @@ object SarimMetricsEngine {
     val inventoryDocs = SarimLinkEngine.inventoryDocs(liveMaterials, liveLots)
     // One source of truth with the Unified Records rows / PDF: the tiles are the sum of the very same live
     // per-entity balances (opening + invoices + payments), so rows always add up to the tiles.
-    val rowBalances = SarimLinkEngine.withLiveEntityBalances(liveEntities, liveMaterials, liveLots, livePayments, paymentTransfers = paymentTransfers)
+    val rowBalances = SarimLinkEngine.withLiveEntityBalances(liveEntities, liveMaterials, liveLots, livePayments)
     val rowSupplierIds = SarimLinkEngine.supplierIdSet(liveEntities, liveMaterials, liveLots, livePayments)
     val unlinkedSupplierPayables = supplierPayableParts(inventoryDocs, livePayments, matIdsWithLots).second
     val (supPay, entPay, entRec) = unifiedTileTotals(rowBalances, rowSupplierIds, unlinkedSupplierPayables)
