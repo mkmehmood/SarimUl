@@ -3944,7 +3944,7 @@ class SarimSyncAndBackupRepository(
     val groupIdOf = dao.getAllDeletions()
       .filter { !it.groupId.isNullOrBlank() }
       .associate { it.recordId.ifBlank { it.id } to it.groupId.orEmpty() }
-    return RecycleBinGrouping.merge(flat, groupIdOf, links)
+    return RecycleBinGrouping.groupEntries(flat, groupIdOf, links)
   }
 
   /** Every deleted record on its own (no merging); [links] receives pairs of ids where one record references the other. */

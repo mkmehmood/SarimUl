@@ -248,7 +248,7 @@ class SarimPaymentsDashboardTest {
   }
 
   @Test
-  fun paymentsSummary_computesEconomicHealthRatiosAndFormatsSignedNegatives() {
+  fun paymentsSummary_computesEconomicHealthRatiosAndFormatsNegativesAsMagnitudes() {
     val cash = SarimLinkEngine.CashInHandBreakdown(
       salesCash = 2_000.0,
       collectionsCash = 0.0,
@@ -287,8 +287,8 @@ class SarimPaymentsDashboardTest {
     assertEquals(-1.0, summary.cashRatio ?: 0.0, 0.001)
     assertEquals(-650.0, summary.trackerTotalCredits, 0.001)
 
-    assertEquals("-5,000", SarimPaymentsSummary.formatHealthAmount(summary.cashInHand))
-    assertEquals("-650", SarimPaymentsSummary.formatHealthAmount(summary.trackerTotalCredits))
+    assertEquals("5,000", SarimPaymentsSummary.formatHealthAmount(summary.cashInHand))
+    assertEquals("650", SarimPaymentsSummary.formatHealthAmount(summary.trackerTotalCredits))
     assertEquals("0", SarimPaymentsSummary.formatHealthAmount(-0.001))
     assertEquals("••••", SarimPaymentsSummary.formatHealthAmount(-5000.0, hideMoney = true))
     assertEquals("N/A", SarimPaymentsSummary.formatRatio(null))
@@ -369,14 +369,14 @@ class SarimPaymentsDashboardTest {
     // Scroll to unified Economic Health & Cash Tracker (starts in Daily mode)
     composeRule.onNodeWithTag("payments_list").performScrollToNode(hasTestTag("econ_health_card"))
     composeRule.onNodeWithText("ECONOMIC HEALTH & CASH TRACKER").assertIsDisplayed()
-    composeRule.onNodeWithTag("econ_health_operating_cash_flow").assertTextEquals("-200")
+    composeRule.onNodeWithTag("econ_health_operating_cash_flow").assertTextEquals("200")
     composeRule.onNodeWithTag("cash_tracker_net_cash").assertTextEquals("4,800")
 
     composeRule.onNodeWithTag("payments_list").performScrollToNode(hasTestTag("outstanding_credits_card"))
     composeRule.onNodeWithText("TOTAL OUTSTANDING CREDITS").assertIsDisplayed()
     composeRule.onNodeWithText("Credits awaiting collection").assertIsDisplayed()
     composeRule.onNodeWithTag("tracker_sales_credits").assertTextEquals("1,000")
-    composeRule.onNodeWithTag("tracker_calc_credits").assertTextEquals("-200")
+    composeRule.onNodeWithTag("tracker_calc_credits").assertTextEquals("200")
     composeRule.onNodeWithTag("tracker_total_credits").assertTextEquals("800")
 
     composeRule.onNodeWithTag("econ_health_direct_credits").assertTextEquals("1,000")
@@ -388,7 +388,7 @@ class SarimPaymentsDashboardTest {
     composeRule.onNodeWithTag("cash_tracker_all_times").performSemanticsAction(SemanticsActions.OnClick)
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithTag("econ_health_operating_cash_flow").assertTextEquals("-3,700")
+    composeRule.onNodeWithTag("econ_health_operating_cash_flow").assertTextEquals("3,700")
     composeRule.onNodeWithTag("payments_list").performScrollToNode(hasTestTag("outstanding_credits_card"))
     composeRule.onNodeWithTag("tracker_sales_credits").assertTextEquals("5,000")
     composeRule.onNodeWithTag("tracker_calc_credits").assertTextEquals("1,800")

@@ -24,7 +24,7 @@ object RecycleBinGrouping {
    * @param groupIdOf deletion group id by record id (only non-blank ids matter)
    * @param links pairs of record ids where one record references the other
    */
-  fun merge(
+  fun groupEntries(
     flat: List<RecycleBinRecord>,
     groupIdOf: Map<String, String>,
     links: Collection<Pair<String, String>>,
