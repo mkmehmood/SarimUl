@@ -1120,9 +1120,8 @@ class SarimRecycleRestoreEngine(
         ),
         now,
       )
-      val (o, i) = SarimFirestoreSchema.stockTransferToOutInMaps(tr.copy(isDeleted = false, deletedAt = null, updatedAt = now))
+      val (o, _) = SarimFirestoreSchema.stockTransferToOutInMaps(tr.copy(isDeleted = false, deletedAt = null, updatedAt = now))
       enqueueOutboxSet(SarimFirestoreSchema.COL_PRODUCTION, o.first, o.second, now)
-      enqueueOutboxSet(SarimFirestoreSchema.COL_PRODUCTION, i.first, i.second, now)
     }
   }
 
@@ -1143,9 +1142,8 @@ class SarimRecycleRestoreEngine(
       }
       restorePhotosMatching(keys = listOf("expense:${tr.outDocId}", "expense:${tr.inDocId}"), now = now)
       clearHardDeletedGuards(listOf(SarimFirestoreSchema.COL_TRANSACTIONS to tr.outDocId, SarimFirestoreSchema.COL_TRANSACTIONS to tr.inDocId), now)
-      val (o, i) = SarimFirestoreSchema.paymentTransferToOutInMaps(tr.copy(isDeleted = false, deletedAt = null, updatedAt = now))
+      val (o, _) = SarimFirestoreSchema.paymentTransferToOutInMaps(tr.copy(isDeleted = false, deletedAt = null, updatedAt = now))
       enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, o.first, o.second, now)
-      enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, i.first, i.second, now)
     }
   }
 

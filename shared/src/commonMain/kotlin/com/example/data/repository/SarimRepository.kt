@@ -3610,18 +3610,7 @@ class SarimRepository(
           outPatch["transferPeerEntityName"] = rec.name
           outPatch["description"] = SarimFirestoreSchema.transferDescription("Transfer to ${rec.name}", updatedTr.note)
         }
-        val inPatch = linkedMapOf<String, Any?>(
-          "id" to updatedTr.inDocId,
-          "updatedAt" to now,
-          "syncedAt" to syncedIso,
-        )
-        if (tr.toEntityId == rec.id) inPatch["entityName"] = rec.name
-        if (tr.fromEntityId == rec.id) {
-          inPatch["transferPeerEntityName"] = rec.name
-          inPatch["description"] = SarimFirestoreSchema.transferDescription("Transfer from ${rec.name}", updatedTr.note)
-        }
         enqueueOutboxPatch(SarimFirestoreSchema.COL_TRANSACTIONS, updatedTr.outDocId, outPatch)
-        enqueueOutboxPatch(SarimFirestoreSchema.COL_TRANSACTIONS, updatedTr.inDocId, inPatch)
       }
     }
 
@@ -5412,9 +5401,9 @@ class SarimRepository(
     )
     dao.upsertStockTransfer(transfer)
     touchRecycleOnUpsert(SarimFirestoreSchema.COL_PRODUCTION, transfer.id, now)
-    val (outPair, inPair) = SarimFirestoreSchema.stockTransferToOutInMaps(transfer)
+    // One synced document per transfer (the other half is derived in the app).
+    val (outPair, _) = SarimFirestoreSchema.stockTransferToOutInMaps(transfer)
     enqueueOutboxSet(SarimFirestoreSchema.COL_PRODUCTION, outPair.first, outPair.second)
-    enqueueOutboxSet(SarimFirestoreSchema.COL_PRODUCTION, inPair.first, inPair.second)
     announceLocalTx(SarimFirestoreSchema.COL_PRODUCTION, outPair.first, null, outPair.second)
   }
 
@@ -5538,9 +5527,9 @@ class SarimRepository(
     )
     dao.upsertPaymentTransfer(transfer)
     touchRecycleOnUpsert(SarimFirestoreSchema.COL_TRANSACTIONS, transfer.id, now)
-    val (outPair, inPair) = SarimFirestoreSchema.paymentTransferToOutInMaps(transfer)
+    // One synced document per transfer (the other half is derived in the app).
+    val (outPair, _) = SarimFirestoreSchema.paymentTransferToOutInMaps(transfer)
     enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, outPair.first, outPair.second)
-    enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, inPair.first, inPair.second)
     announceLocalTx(SarimFirestoreSchema.COL_TRANSACTIONS, outPair.first, null, outPair.second)
 
     if (photoUri.isNotBlank()) {
@@ -5987,10 +5976,26 @@ class SarimRepository(
       payments = dao.getAllPaymentTransactions(),
       ledger = dao.getAllDailyLedger(),
       now = now,
+      expenses = dao.getAllExpenses(),
     )
     if (plan.isEmpty) return 0
     var changed = 0
     plan.duplicateLedgerIds.forEach { id -> if (softDeleteLedgerByIdWithTombstone(id, now)) changed++ }
+    val allExpenses = dao.getAllExpenses()
+    plan.duplicateExpenseIds.forEach { id ->
+      val exp = allExpenses.firstOrNull { it.id == id && !it.isDeleted } ?: return@forEach
+      dao.softDeleteExpense(exp.id, now)
+      enqueueOutboxDelete(
+        collection = SarimFirestoreSchema.COL_EXPENSES,
+        docId = exp.id,
+        title = exp.name,
+        subtitle = "Duplicate expense copy",
+        amountText = "${exp.amount}",
+        snapshotMap = SarimFirestoreSchema.expenseToMap(exp),
+        groupId = null,
+      )
+      changed++
+    }
     plan.relinkedSales.forEach { s ->
       dao.upsertSale(s)
       enqueueOutboxSet(if (s.isRepSale) SarimFirestoreSchema.COL_REP else SarimFirestoreSchema.COL_SALES, s.id, SarimFirestoreSchema.saleToMap(s))

@@ -2447,8 +2447,10 @@ object SarimLinkEngine {
     val relinkedSales: List<SaleTransactionEntity>,
     val relinkedPayments: List<PaymentTransactionEntity>,
     val duplicateLedgerIds: List<String>,
+    val duplicateExpenseIds: List<String> = emptyList(),
   ) {
-    val isEmpty: Boolean get() = relinkedSales.isEmpty() && relinkedPayments.isEmpty() && duplicateLedgerIds.isEmpty()
+    val isEmpty: Boolean
+      get() = relinkedSales.isEmpty() && relinkedPayments.isEmpty() && duplicateLedgerIds.isEmpty() && duplicateExpenseIds.isEmpty()
   }
 
   /**
@@ -2466,6 +2468,7 @@ object SarimLinkEngine {
     payments: List<PaymentTransactionEntity>,
     ledger: List<DailyLedgerEntity>,
     now: Long = epochMillis(),
+    expenses: List<ExpenseRecordEntity> = emptyList(),
   ): MirrorRepairPlan {
     val liveSales = sales.filter { !it.isDeleted }.associateBy { it.id }
     val livePayments = payments.filter { !it.isDeleted }.associateBy { it.id }
@@ -2492,7 +2495,23 @@ object SarimLinkEngine {
           }
         }
       }
-    return MirrorRepairPlan(relinkedSales, relinkedPayments, duplicates.distinct())
+
+    // A payment also writes one expense copy (the one its expenseId names). Another live expense with the same
+    // ledger copy, amount and date is a second copy of the same save.
+    val finalLedgerIdOfPayment = livePayments.mapValues { (id, p) ->
+      relinkedPayments.firstOrNull { it.id == id }?.ledgerId ?: p.ledgerId
+    }
+    val liveExpenses = expenses.filter { !it.isDeleted }
+    val duplicateExpenses = linkedSetOf<String>()
+    livePayments.values.forEach { p ->
+      val keepId = p.expenseId?.takeIf { it.isNotBlank() } ?: return@forEach
+      val keep = liveExpenses.firstOrNull { it.id == keepId } ?: return@forEach
+      val ledgerId = finalLedgerIdOfPayment[p.id]?.takeIf { it.isNotBlank() } ?: return@forEach
+      liveExpenses
+        .filter { it.id != keep.id && it.ledgerId == ledgerId && it.dateEpoch == keep.dateEpoch && abs(it.amount - keep.amount) < 0.005 }
+        .forEach { duplicateExpenses += it.id }
+    }
+    return MirrorRepairPlan(relinkedSales, relinkedPayments, duplicates.distinct(), duplicateExpenses.toList())
   }
 
   /** Cleans stale links only (deleted records dropped, partial totals rebuilt). It never applies collection cash to sales. */

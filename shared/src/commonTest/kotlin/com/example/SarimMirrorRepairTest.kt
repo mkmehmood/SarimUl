@@ -89,6 +89,22 @@ class SarimMirrorRepairTest {
     assertTrue(plan.isEmpty)
   }
 
+  private fun exp(id: String, ledgerId: String?, amount: Double = 100.0) = ExpenseRecordEntity(
+    id = id, name = "Fuel", amount = amount, date = "2026-12-20", dateEpoch = t0, ledgerId = ledgerId,
+  )
+
+  @Test
+  fun secondExpenseCopyOfTheSameSave_isPlannedForRemoval() {
+    val payment = pay("p1", "l1").copy(expenseId = "e1")
+    val plan = SarimLinkEngine.planMirrorRepairs(
+      sales = emptyList(),
+      payments = listOf(payment),
+      ledger = listOf(led("l1", "PAYMENT", "p1")),
+      expenses = listOf(exp("e1", "l1"), exp("e2", "l1"), exp("e3", "l1", amount = 7.0), exp("e4", "other")),
+    )
+    assertEquals(listOf("e2"), plan.duplicateExpenseIds)
+  }
+
   @Test
   fun repairMirrorLinks_removesExtraCopyWithTombstone_andIsIdempotent() = runBlocking {
     val dao = InMemorySarimDao()
