@@ -4043,12 +4043,15 @@ class SarimSyncAndBackupRepository(
       add(it.id, "Factory Tab", "BATCH", RecycleBinDetails.factoryBatch(it), it.deletedAt ?: it.updatedAt, it.createdAt, it.timeStr)
     }
     val deletedPaymentTxs = dao.getDeletedPaymentTransactionsSince(cutoff)
+    val deletedPaymentKeys = HashSet<String>(deletedPaymentTxs.size * 2)
     deletedPaymentTxs.forEach {
+      deletedPaymentKeys += it.id
+      it.expenseId?.takeIf { eid -> eid.isNotBlank() }?.let { eid -> deletedPaymentKeys += eid }
       link(it.id, it.ledgerId); link(it.id, it.expenseId)
       add(it.id, "Payments Tab", "PAYMENT", RecycleBinDetails.payment(it), it.deletedAt ?: it.updatedAt, it.createdAt, it.timeStr)
     }
     dao.getDeletedExpensesSince(cutoff).forEach { exp ->
-      val alreadyShownAsPayment = deletedPaymentTxs.any { it.expenseId == exp.id || it.id == exp.id }
+      val alreadyShownAsPayment = exp.id in deletedPaymentKeys
       link(exp.id, exp.ledgerId)
       if (!alreadyShownAsPayment) {
         add(exp.id, "Payments Tab", "EXPENSE", RecycleBinDetails.expense(exp), exp.deletedAt ?: exp.updatedAt, exp.createdAt)

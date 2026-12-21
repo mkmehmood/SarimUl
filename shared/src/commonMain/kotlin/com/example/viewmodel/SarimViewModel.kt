@@ -209,6 +209,9 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   @Volatile private var lastFreshPullAt: Long = 0L
   private var pingPullJob: Job? = null
   private var logoutPrepJob: Job? = null
+  private var diagnosticsJob: Job? = null
+  @Volatile private var diagnosticsPending: Boolean = false
+  @Volatile private var diagnosticsPendingCloud: Boolean = false
   private var onSignOutCallback: (() -> Unit)? = null
 
   private val realtimeCallbacks = object : RealtimeSyncCallbacks {
@@ -600,6 +603,72 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
 
     viewModelScope.launch {
+      // Cache derived slices by input reference identity so unrelated emissions
+      // (e.g. toggling prefs, changing overviewRange, or updating approvals)
+      // never recompute customer debt, entity balances, metrics, or DB scans.
+      var prevHaptic: com.example.data.model.HapticIntensity? = null
+      var prevSound: com.example.data.model.SoundIntensity? = null
+
+      var prevCatKv: List<com.example.data.local.KvStoreEntity>? = null
+      var prevCatPay: List<PaymentTransactionEntity>? = null
+      var prevCatExp: List<ExpenseRecordEntity>? = null
+      var prevCatSettle: List<CalculatorSettlementEntity>? = null
+      var cachedOpCats: List<String> = emptyList()
+      var cachedFieldCats: List<String> = emptyList()
+      var cachedCommCats: List<String> = emptyList()
+      var cachedStoredReps: List<String> = emptyList()
+      var cachedKvMap: Map<String, com.example.data.local.KvStoreEntity> = emptyMap()
+
+      var prevCustIn: List<CustomerEntity>? = null
+      var prevCustSales: List<SaleTransactionEntity>? = null
+      var prevCustSettle: List<CalculatorSettlementEntity>? = null
+      var cachedLiveCustomers: List<CustomerEntity> = emptyList()
+
+      var prevEntIn: List<PaymentEntityRecord>? = null
+      var prevEntMats: List<RawMaterialEntity>? = null
+      var prevEntLots: List<RawMaterialPurchaseEntity>? = null
+      var prevEntPay: List<PaymentTransactionEntity>? = null
+      var prevEntTransfers: List<PaymentTransferEntity>? = null
+      var cachedLiveEntities: List<PaymentEntityRecord> = emptyList()
+
+      var prevSnapStores: List<StoreEntity>? = null
+      var prevSnapMats: List<RawMaterialEntity>? = null
+      var prevSnapFormulas: List<FormulaEntity>? = null
+      var prevSnapProd: List<ProductionEntryEntity>? = null
+      var prevSnapSales: List<SaleTransactionEntity>? = null
+      var prevSnapCusts: List<CustomerEntity>? = null
+      var prevSnapEnts: List<PaymentEntityRecord>? = null
+      var prevSnapPay: List<PaymentTransactionEntity>? = null
+      var prevSnapLedger: List<DailyLedgerEntity>? = null
+      var prevSnapSettle: List<CalculatorSettlementEntity>? = null
+      var prevSnapStockTx: List<StockTransferEntity>? = null
+      var prevSnapAccounts: List<AppAccountEntity>? = null
+      var prevSnapMonths: Int = Int.MIN_VALUE
+      var prevSnapBatches: List<FactoryBatchEntity>? = null
+      var prevSnapReps: List<String>? = null
+      var prevSnapExp: List<ExpenseRecordEntity>? = null
+      var prevSnapLots: List<RawMaterialPurchaseEntity>? = null
+      var cachedSnap: BusinessSnapshot? = null
+
+      var prevDiagG1: Any? = null
+      var prevDiagG2: Any? = null
+      var prevDiagG3: Any? = null
+      var prevDiagApprovals: List<ApprovalRequestEntity>? = null
+      var prevDiagAccounts: List<AppAccountEntity>? = null
+      var prevDiagExp: List<ExpenseRecordEntity>? = null
+      var prevDiagReturns: List<ReturnLogEntity>? = null
+      var prevDiagLive: LiveFirestoreDiagnostics? = null
+      var cachedPending = 0
+      var cachedFailed: List<FailedOp> = emptyList()
+      var cachedBin: List<RecycleBinRecord> = emptyList()
+      var cachedStructSnap: DatabaseStructureSnapshot? = null
+      var cachedStruct: List<CollectionStats> = emptyList()
+
+      var prevUnitsBatches: List<FactoryBatchEntity>? = null
+      var prevUnitsProd: List<ProductionEntryEntity>? = null
+      var prevUnitsFormulas: List<FormulaEntity>? = null
+      var cachedUnitsSig = Long.MIN_VALUE
+
       // Room emits once per table, so right after launch (and after every sync pull) the combine below fires many
       // times in a row. `conflate()` keeps only the newest set of rows while the heavy derivation is running, so the
       // derivation runs once per burst instead of once per table and the UI is not rebuilt for each intermediate state.
@@ -607,77 +676,167 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         .conflate()
         .map { (g1, g2, g3, g4) ->
         val prefs = g4.c
-        platform.updateFeedbackSettings(prefs.hapticIntensity, prefs.soundIntensity)
-        val storedReps = runCatching { repository.getSalesReps() }.getOrDefault(emptyList())
-        val kvMap = g4.e.first.associateBy { it.userKey }
+        if (prefs.hapticIntensity != prevHaptic || prefs.soundIntensity != prevSound) {
+          prevHaptic = prefs.hapticIntensity
+          prevSound = prefs.soundIntensity
+          platform.updateFeedbackSettings(prefs.hapticIntensity, prefs.soundIntensity)
+        }
+        val catKv = g4.e.first
         val returnLogs = g4.e.second
         val expenses = g4.e.third
-        val opCats = (DEFAULT_OPERATING_CATEGORIES + com.example.data.repository.OperatingCategoriesHelper.liveOnly(
-          categories = JsonCodecs.decodeNamedStrings(kvMap["categories"]?.value ?: "[]", excludeCashFlowTypes = true),
-          payments = g2.e,
-          expenses = expenses,
-        ))
-          .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
-        val fieldCats = (DEFAULT_FIELD_EXPENSE_CATEGORIES + OperatingCategoriesHelper.liveSettlementCategoriesOnly(
-          categories = JsonCodecs.decodeNamedStrings(kvMap["field_expense_categories"]?.value ?: "[]"),
-          settlements = g3.b,
-          isFieldExpense = true,
-        ))
-          .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
-        val commCats = (DEFAULT_COMMISSION_CATEGORIES + OperatingCategoriesHelper.liveSettlementCategoriesOnly(
-          categories = JsonCodecs.decodeNamedStrings(kvMap["commission_categories"]?.value ?: "[]"),
-          settlements = g3.b,
-          isFieldExpense = false,
-        ))
-          .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+        if (catKv !== prevCatKv) {
+          cachedKvMap = catKv.associateBy { it.userKey }
+          cachedStoredReps = JsonCodecs.decodeNamedStrings(cachedKvMap["reps"]?.value ?: "[]")
+            .distinctBy { it.uppercase() }
+        }
+        if (catKv !== prevCatKv || g2.e !== prevCatPay || expenses !== prevCatExp || g3.b !== prevCatSettle) {
+          prevCatKv = catKv
+          prevCatPay = g2.e
+          prevCatExp = expenses
+          prevCatSettle = g3.b
+          cachedOpCats = (DEFAULT_OPERATING_CATEGORIES + com.example.data.repository.OperatingCategoriesHelper.liveOnly(
+            categories = JsonCodecs.decodeNamedStrings(cachedKvMap["categories"]?.value ?: "[]", excludeCashFlowTypes = true),
+            payments = g2.e,
+            expenses = expenses,
+          ))
+            .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+          cachedFieldCats = (DEFAULT_FIELD_EXPENSE_CATEGORIES + OperatingCategoriesHelper.liveSettlementCategoriesOnly(
+            categories = JsonCodecs.decodeNamedStrings(cachedKvMap["field_expense_categories"]?.value ?: "[]"),
+            settlements = g3.b,
+            isFieldExpense = true,
+          ))
+            .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+          cachedCommCats = (DEFAULT_COMMISSION_CATEGORIES + OperatingCategoriesHelper.liveSettlementCategoriesOnly(
+            categories = JsonCodecs.decodeNamedStrings(cachedKvMap["commission_categories"]?.value ?: "[]"),
+            settlements = g3.b,
+            isFieldExpense = false,
+          ))
+            .map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
+        }
         // One source of truth: every screen/report/metric reads debt computed from live transactions.
-        val liveCustomers = SarimLinkEngine.withLiveDebt(g2.b, g2.c, g3.b)
+        if (g2.b !== prevCustIn || g2.c !== prevCustSales || g3.b !== prevCustSettle) {
+          prevCustIn = g2.b
+          prevCustSales = g2.c
+          prevCustSettle = g3.b
+          cachedLiveCustomers = SarimLinkEngine.withLiveDebt(g2.b, g2.c, g3.b)
+        }
+        val liveCustomers = cachedLiveCustomers
         // Same for entities: every entity balance is derived locally from payments, pending purchase lots,
         // vendor distributions, and single-doc payment transfers on each render.
-        val liveEntities = SarimLinkEngine.withLiveEntityBalances(
-          entities = g2.d,
-          materials = g1.b,
-          lots = g1.c,
-          payments = g2.e,
-          paymentTransfers = g3.d,
-        )
-        val snap = SarimMetricsEngine.compute(
-          stores = g1.a,
-          materials = g1.b,
-          formulas = g1.d,
-          production = g2.a,
-          sales = g2.c,
-          customers = liveCustomers,
-          entities = liveEntities,
-          payments = g2.e,
-          ledger = g3.a,
-          settlements = g3.b,
-          stockTransfers = g3.c,
-          accounts = g4.b,
-          overviewMonths = g4.d.months,
-          factoryBatches = g1.e,
-          storedReps = storedReps,
-          expenses = expenses,
-          purchases = g1.c,
-        )
-        val pending = runCatching { syncRepo.countPendingSync() }.getOrDefault(0)
-        val failedNow = runCatching { syncRepo.failedOps.list() }.getOrDefault(emptyList())
-        val bin = runCatching { syncRepo.getRecycleBinItems() }.getOrDefault(emptyList())
-        val structSnap = runCatching { syncRepo.getDatabaseStructureSnapshot(lastLiveDiagnostics) }.getOrNull()
-        val struct = structSnap?.collections ?: runCatching { syncRepo.getDatabaseStructure(lastLiveDiagnostics) }.getOrDefault(emptyList())
+        if (g2.d !== prevEntIn || g1.b !== prevEntMats || g1.c !== prevEntLots || g2.e !== prevEntPay || g3.d !== prevEntTransfers) {
+          prevEntIn = g2.d
+          prevEntMats = g1.b
+          prevEntLots = g1.c
+          prevEntPay = g2.e
+          prevEntTransfers = g3.d
+          cachedLiveEntities = SarimLinkEngine.withLiveEntityBalances(
+            entities = g2.d,
+            materials = g1.b,
+            lots = g1.c,
+            payments = g2.e,
+            paymentTransfers = g3.d,
+          )
+        }
+        val liveEntities = cachedLiveEntities
+        val overviewMonths = g4.d.months
+        val existingSnap = cachedSnap
+        val snap = if (
+          existingSnap != null &&
+          g1.a === prevSnapStores &&
+          g1.b === prevSnapMats &&
+          g1.d === prevSnapFormulas &&
+          g2.a === prevSnapProd &&
+          g2.c === prevSnapSales &&
+          liveCustomers === prevSnapCusts &&
+          liveEntities === prevSnapEnts &&
+          g2.e === prevSnapPay &&
+          g3.a === prevSnapLedger &&
+          g3.b === prevSnapSettle &&
+          g3.c === prevSnapStockTx &&
+          g4.b === prevSnapAccounts &&
+          overviewMonths == prevSnapMonths &&
+          g1.e === prevSnapBatches &&
+          cachedStoredReps === prevSnapReps &&
+          expenses === prevSnapExp &&
+          g1.c === prevSnapLots
+        ) {
+          existingSnap
+        } else {
+          prevSnapStores = g1.a
+          prevSnapMats = g1.b
+          prevSnapFormulas = g1.d
+          prevSnapProd = g2.a
+          prevSnapSales = g2.c
+          prevSnapCusts = liveCustomers
+          prevSnapEnts = liveEntities
+          prevSnapPay = g2.e
+          prevSnapLedger = g3.a
+          prevSnapSettle = g3.b
+          prevSnapStockTx = g3.c
+          prevSnapAccounts = g4.b
+          prevSnapMonths = overviewMonths
+          prevSnapBatches = g1.e
+          prevSnapReps = cachedStoredReps
+          prevSnapExp = expenses
+          prevSnapLots = g1.c
+          SarimMetricsEngine.compute(
+            stores = g1.a,
+            materials = g1.b,
+            formulas = g1.d,
+            production = g2.a,
+            sales = g2.c,
+            customers = liveCustomers,
+            entities = liveEntities,
+            payments = g2.e,
+            ledger = g3.a,
+            settlements = g3.b,
+            stockTransfers = g3.c,
+            accounts = g4.b,
+            overviewMonths = overviewMonths,
+            factoryBatches = g1.e,
+            storedReps = cachedStoredReps,
+            expenses = expenses,
+            purchases = g1.c,
+          ).also { cachedSnap = it }
+        }
+        val liveDiag = lastLiveDiagnostics
+        if (
+          prevDiagG1 !== g1 ||
+          prevDiagG2 !== g2 ||
+          prevDiagG3 !== g3 ||
+          prevDiagApprovals !== g4.a ||
+          prevDiagAccounts !== g4.b ||
+          prevDiagExp !== expenses ||
+          prevDiagReturns !== returnLogs ||
+          prevDiagLive !== liveDiag
+        ) {
+          prevDiagG1 = g1
+          prevDiagG2 = g2
+          prevDiagG3 = g3
+          prevDiagApprovals = g4.a
+          prevDiagAccounts = g4.b
+          prevDiagExp = expenses
+          prevDiagReturns = returnLogs
+          prevDiagLive = liveDiag
+          cachedPending = runCatching { syncRepo.countPendingSync() }.getOrDefault(0)
+          cachedFailed = runCatching { syncRepo.failedOps.list() }.getOrDefault(emptyList())
+          cachedBin = runCatching { syncRepo.getRecycleBinItems() }.getOrDefault(emptyList())
+          cachedStructSnap = runCatching { syncRepo.getDatabaseStructureSnapshot(liveDiag) }.getOrNull()
+          cachedStruct = cachedStructSnap?.collections ?: runCatching { syncRepo.getDatabaseStructure(liveDiag) }.getOrDefault(emptyList())
+        }
 
         ObservedDataBundle(
           prefs = prefs,
           isOnline = isNetworkConnected(),
-          pendingSyncCount = pending,
-          failedOps = failedNow,
+          pendingSyncCount = cachedPending,
+          failedOps = cachedFailed,
           salesReps = snap.repsList,
-          operatingCategories = opCats,
-          fieldExpenseCategories = fieldCats,
-          commissionCategories = commCats,
+          operatingCategories = cachedOpCats,
+          fieldExpenseCategories = cachedFieldCats,
+          commissionCategories = cachedCommCats,
           snapshot = snap,
           stores = g1.a,
-          defaultStoreKey = kvMap["default_store_key"]?.value.orEmpty(),
+          defaultStoreKey = cachedKvMap["default_store_key"]?.value.orEmpty(),
           rawMaterials = g1.b,
           purchases = g1.c,
           formulas = g1.d,
@@ -695,19 +854,27 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           mixCalcs = g3.e,
           approvals = g4.a,
           accounts = g4.b,
-          recycleBinItems = bin,
-          dbStructure = struct,
-          dbStructureSnapshot = structSnap,
+          recycleBinItems = cachedBin,
+          dbStructure = cachedStruct,
+          dbStructureSnapshot = cachedStructSnap,
           returnLogs = returnLogs,
           lastUpdatedMillis = epochMillis(),
         )
       }
         // Hash the row lists here, on the background dispatcher, instead of on the main thread in `collect`.
         .map { bundle ->
-          val unitsSig = bundle.factoryBatches.sumOf { (it.id.hashCode() + it.unitsProduced.hashCode() + (if (it.isDeleted) 7 else 0)).toLong() } +
-            bundle.productionEntries.sumOf { (it.id.hashCode() + it.formulaUnitsUsed.hashCode() + (if (it.isDeleted || it.isReturn) 11 else 0)).toLong() } +
-            bundle.formulas.sumOf { (it.id.hashCode() + it.unitsAvailable.hashCode() + it.unitsUsed.hashCode()).toLong() }
-          bundle to unitsSig
+          if (bundle.factoryBatches !== prevUnitsBatches ||
+            bundle.productionEntries !== prevUnitsProd ||
+            bundle.formulas !== prevUnitsFormulas
+          ) {
+            prevUnitsBatches = bundle.factoryBatches
+            prevUnitsProd = bundle.productionEntries
+            prevUnitsFormulas = bundle.formulas
+            cachedUnitsSig = bundle.factoryBatches.sumOf { (it.id.hashCode() + it.unitsProduced.hashCode() + (if (it.isDeleted) 7 else 0)).toLong() } +
+              bundle.productionEntries.sumOf { (it.id.hashCode() + it.formulaUnitsUsed.hashCode() + (if (it.isDeleted || it.isReturn) 11 else 0)).toLong() } +
+              bundle.formulas.sumOf { (it.id.hashCode() + it.unitsAvailable.hashCode() + it.unitsUsed.hashCode()).toLong() }
+          }
+          bundle to cachedUnitsSig
         }
         .flowOn(Dispatchers.Default)
         .catch { err ->
@@ -2607,34 +2774,43 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   }
 
   fun refreshDiagnostics(includeCloudDiagnostics: Boolean = false) {
-    viewModelScope.launch {
-      try {
-        if (includeCloudDiagnostics && isNetworkConnected() && !_uiState.value.isOfflineSession) {
-          val wsUid = workspaceRootUid()
-          if (wsUid.isNotBlank()) {
-            cloud.fetchLiveDatabaseDiagnostics(wsUid).getOrNull()?.let { live ->
-              lastLiveDiagnostics = live
+    diagnosticsPending = true
+    if (includeCloudDiagnostics) diagnosticsPendingCloud = true
+    if (diagnosticsJob?.isActive == true) return
+    diagnosticsJob = viewModelScope.launch(com.example.platform.sarimIoDispatcher) {
+      while (diagnosticsPending) {
+        val checkCloud = diagnosticsPendingCloud
+        diagnosticsPending = false
+        diagnosticsPendingCloud = false
+        try {
+          val online = isNetworkConnected()
+          if (checkCloud && online && !_uiState.value.isOfflineSession) {
+            val wsUid = workspaceRootUid()
+            if (wsUid.isNotBlank()) {
+              cloud.fetchLiveDatabaseDiagnostics(wsUid).getOrNull()?.let { live ->
+                lastLiveDiagnostics = live
+              }
             }
           }
+          val pending = syncRepo.countPendingSync()
+          val failed = runCatching { syncRepo.failedOps.list() }.getOrDefault(emptyList())
+          val bin = syncRepo.getRecycleBinItems()
+          val structSnap = syncRepo.getDatabaseStructureSnapshot(lastLiveDiagnostics)
+          _uiState.update {
+            it.copy(
+              isOnline = online,
+              pendingSyncCount = pending,
+              failedOps = failed,
+              showFailedOps = it.showFailedOps && failed.isNotEmpty(),
+              recycleBinItems = bin,
+              dbStructure = structSnap.collections,
+              dbStructureSnapshot = structSnap,
+            )
+          }
+        } catch (e: CancellationException) {
+          throw e
+        } catch (_: Exception) {
         }
-        val pending = syncRepo.countPendingSync()
-        val failed = runCatching { syncRepo.failedOps.list() }.getOrDefault(emptyList())
-        val bin = syncRepo.getRecycleBinItems()
-        val structSnap = syncRepo.getDatabaseStructureSnapshot(lastLiveDiagnostics)
-        _uiState.update {
-          it.copy(
-            isOnline = isNetworkConnected(),
-            pendingSyncCount = pending,
-            failedOps = failed,
-            showFailedOps = it.showFailedOps && failed.isNotEmpty(),
-            recycleBinItems = bin,
-            dbStructure = structSnap.collections,
-            dbStructureSnapshot = structSnap,
-          )
-        }
-      } catch (e: CancellationException) {
-        throw e
-      } catch (_: Exception) {
       }
     }
   }

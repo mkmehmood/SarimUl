@@ -284,16 +284,33 @@ object SarimLinkEngine {
     val docs = inventoryDocs(materials, liveLots)
     val live = payments.filter { !it.isDeleted }
     val supplierIds = hashSetOf<String>()
-    docs.forEach { d -> d.supplierId?.takeIf { it.isNotBlank() }?.let { supplierIds += it } }
+    val docSuppliersById = HashMap<String, HashSet<String>>(docs.size)
+    docs.forEach { d ->
+      val sid = d.supplierId?.takeIf { it.isNotBlank() } ?: return@forEach
+      supplierIds += sid
+      docSuppliersById.getOrPut(d.id) { hashSetOf() } += sid
+    }
+    val invoiceDocIdsBySupplier = HashMap<String, HashSet<String>>()
+    val txMatIdsCache = HashMap<String, Set<String>>(live.size)
     live.forEach { t ->
-      if (t.isPayable && (t.type == "PAYMENT_IN" || t.type == "PAYMENT_OUT") && t.supplierCreditAmount > 0.0) t.entityId?.let { supplierIds += it }
+      val eid = t.entityId
+      if (t.isPayable) {
+        val mIds = txMaterialIds(t)
+        if (mIds.isNotEmpty()) txMatIdsCache[t.id] = mIds
+        if (t.type == "PAYMENT_IN" && !eid.isNullOrBlank() && mIds.isNotEmpty()) {
+          invoiceDocIdsBySupplier.getOrPut(eid) { hashSetOf() }.addAll(mIds)
+        }
+        if ((t.type == "PAYMENT_IN" || t.type == "PAYMENT_OUT") && t.supplierCreditAmount > 0.0 && eid != null) {
+          supplierIds += eid
+        }
+      }
     }
     val balances = HashMap<String, Double>()
     entities.forEach { e -> if (!e.isDeleted && !e.isExpenseEntity) balances[e.id] = signedOpening(e) }
     docs.forEach { d ->
       if (!d.isLot && d.id in matIdsWithLots) return@forEach
       val sid = d.supplierId?.takeIf { it.isNotBlank() } ?: return@forEach
-      val counts = if (d.isLot) true else hasLiveSupplierInvoice(d, live)
+      val counts = if (d.isLot) true else (invoiceDocIdsBySupplier[sid]?.contains(d.id) == true)
       if ((d.paymentStatus == "pending" || d.paymentStatus.isBlank()) && d.totalPayable > 0.0 && counts) {
         balances[sid]?.let { balances[sid] = it + d.totalPayable }
       }
@@ -302,7 +319,10 @@ object SarimLinkEngine {
       if (t.isExpense || t.type == "EXPENSE") return@forEach
       val eid = t.entityId ?: return@forEach
       if (eid in supplierIds) return@forEach
-      if (isOrphanSupplierTx(t, docs)) return@forEach
+      if (t.isPayable) {
+        val mIds = txMatIdsCache[t.id]
+        if (!mIds.isNullOrEmpty() && mIds.none { id -> docSuppliersById[id]?.contains(eid) == true }) return@forEach
+      }
       if (t.isMaterialSale && !t.materialId.isNullOrBlank() && t.materialId in distIds) return@forEach
       val cur = balances[eid] ?: return@forEach
       balances[eid] = when (t.type) {
