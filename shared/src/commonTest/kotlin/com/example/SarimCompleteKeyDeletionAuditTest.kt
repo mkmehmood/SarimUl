@@ -219,7 +219,8 @@ class SarimCompleteKeyDeletionAuditTest {
     assertTrue(softDeletedPhotos.all { it.deleted && !it.data.isNullOrBlank() })
 
     // Verify deleted STORE & MIX_CALC rows appear in Recycle Bin & singleton dirty flags are set
-    val bin = syncRepo.getRecycleBinItems()
+    // One entry per delete action: records deleted together (e.g. a formula and its cascaded mix calcs) are nested under it.
+    val bin = syncRepo.getRecycleBinItems().flatMap { listOf(it) + it.linked }
     assertTrue(bin.any { it.entityType == "STORE" && it.id == "st_del" })
     assertTrue(bin.any { it.entityType == "FORMULA" && it.id == "f_del" })
     assertTrue(bin.any { it.entityType == "MIX_CALC" && it.id == "mc_single" })

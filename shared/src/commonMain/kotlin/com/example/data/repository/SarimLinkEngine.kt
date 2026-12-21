@@ -2105,6 +2105,11 @@ object SarimLinkEngine {
      * operating expenses are counted once without double-counting live transactions.
      */
     expenses: List<ExpenseRecordEntity> = emptyList(),
+    /**
+     * Internal account-to-account transfers move money between the business's own accounts, so they never change
+     * total cash in hand nor external Payment IN / OUT. Accepted so callers can pass the same data set to every engine call.
+     */
+    @Suppress("UNUSED_PARAMETER") paymentTransfers: List<PaymentTransferEntity> = emptyList(),
   ): CashInHandBreakdown {
     fun inRange(epoch: Long) = epoch >= cutoffEpoch && epoch <= endEpoch
     var productionValue = 0.0
