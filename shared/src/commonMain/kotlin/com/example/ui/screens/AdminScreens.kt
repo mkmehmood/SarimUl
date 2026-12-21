@@ -544,7 +544,6 @@ fun StoreManagerScreen(
         onValueChange = { salePriceText = it },
         label = "Sale Price (per kg)",
         placeholder = "0.00",
-        prefixText = "Rs",
         keyboardType = KeyboardType.Decimal,
         testTag = "store_sale_price_input",
       )

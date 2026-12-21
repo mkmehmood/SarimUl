@@ -128,13 +128,13 @@ object SarimPaymentsSummary {
 
   /**
    * Formats signed financial totals (`Cash in Hand`, `Operating Cash Flow`, `Outstanding Credits`,
-   * `Net Working Capital`) with a leading "-" when negative so deficits are never mistaken for gains.
+   * `Net Working Capital`) as plain magnitudes; deficit vs surplus is conveyed by colour and labels, never a sign.
    */
   fun formatHealthAmount(value: Double, hideMoney: Boolean = false): String {
     if (hideMoney) return "••••"
     if (value.isNaN() || value.isInfinite()) return "0"
     if (abs(value) < 0.005) return SarimFormat.formatRs(0.0)
-    return if (value < 0.0) "-${SarimFormat.formatRs(abs(value))}" else SarimFormat.formatRs(value)
+    return SarimFormat.formatRs(abs(value))
   }
 
   fun formatRatio(value: Double?): String =

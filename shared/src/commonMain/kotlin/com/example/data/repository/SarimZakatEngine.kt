@@ -527,7 +527,7 @@ object SarimZakatEngine {
     businessName: String,
     hideMoney: Boolean = false,
   ): String = buildString {
-    fun rs(v: Double) = "Rs ${SarimFormat.formatRs(v, false, hideMoney)}"
+    fun rs(v: Double) = SarimFormat.formatRs(v, false, hideMoney)
     val cfg = summary.config
     val app = summary.app
     appendLine("HANAFI SHARIA ZAKAT STATEMENT")
@@ -560,12 +560,11 @@ object SarimZakatEngine {
       appendLine()
       appendLine("CUSTOM ADDITIONS & DEDUCTIONS:")
       enabledCustom.forEach { item ->
-        val sign = if (item.category.isLiability) "-" else "+"
-        appendLine("  $sign ${item.title} (${item.category.label}): ${rs(item.amount)}")
+        appendLine("  ${item.title} (${item.category.label}): ${rs(item.amount)}")
       }
     }
     if (summary.doubtfulDebtDeducted > 0.0) {
-      appendLine("  - Doubtful/Bad Debt Excluded: ${rs(summary.doubtfulDebtDeducted)}")
+      appendLine("  Doubtful/Bad Debt Excluded: ${rs(summary.doubtfulDebtDeducted)}")
     }
     appendLine()
     appendLine("Gross Zakatable Assets: ${rs(summary.grossAssetsAfterShare)}")
@@ -585,7 +584,7 @@ object SarimZakatEngine {
         appendLine("REMAINING ZAKAT PAYABLE: ${rs(summary.remainingZakatPayable)}")
       }
       ZakatEligibilityStatus.BELOW_NISAB -> {
-        appendLine("Status: Below Nisab — Zakat Due: Rs 0")
+        appendLine("Status: Below Nisab — Zakat Due: 0")
       }
       ZakatEligibilityStatus.RATE_REQUIRED -> {
         appendLine("Status: Nisab rate required (Estimated @ ${com.example.platform.SarimNumberFormat.fixed(summary.ratePercent, 3).trimEnd('0').trimEnd('.')}% = ${rs(summary.estimatedZakatAtRate)})")
@@ -650,25 +649,25 @@ object SarimZakatEngine {
       } else {
         "کیش ${rps(app.cashChannelBalance)} اور بینک ${rps(app.bankChannelBalance)}"
       }
-      rows += listOf("+ ${rps(app.cashAndBankAsset)}", note, "نقد رقم")
+      rows += listOf("${rps(app.cashAndBankAsset)}", note, "نقد رقم")
     }
     if (cfg.includeInventory) {
       rows += listOf(
-        "+ ${rps(app.factoryInventoryTotal)}",
+        "${rps(app.factoryInventoryTotal)}",
         "خام مال ${rps(app.rawMaterialsTotal)} اور تیار شدہ مال ${rps(app.formulaUnitsTotal)}",
         "فیکٹری کا مال",
       )
     }
     if (cfg.includeReceivables) {
       rows += listOf(
-        "+ ${rps(app.totalReceivables)}",
+        "${rps(app.totalReceivables)}",
         "کسٹمرز ${rps(app.directReceivablesTotal)} · ریپس ${rps(app.repReceivablesTotal)} · دیگر ${rps(app.entityReceivablesTotal)}",
         "لینے والی رقم (ادھار)",
       )
     }
     if (cfg.includePayables) {
       rows += listOf(
-        "− ${rps(app.totalPayables)}",
+        "${rps(app.totalPayables)}",
         "سپلائرز ${rps(app.supplierPayablesTotal)} · دیگر ${rps(app.entityPayablesTotal)} · کمیشن ${rps(app.commissionPayablesTotal)}",
         "دینے والی رقم (منہا)",
       )
@@ -681,22 +680,21 @@ object SarimZakatEngine {
       )
     }
     cfg.customItems.filter { it.enabled && it.amount > 0.0 }.forEach { item ->
-      val sign = if (item.category.isLiability) "−" else "+"
       val note = item.note.ifBlank { urduCategoryLabel(item.category) }
-      rows += listOf("$sign ${rps(item.amount)}", note, "${item.title} (${urduCategoryLabel(item.category)})")
+      rows += listOf(rps(item.amount), note, "${item.title} (${urduCategoryLabel(item.category)})")
     }
     if (summary.doubtfulDebtDeducted > 0.0) {
-      rows += listOf("− ${rps(summary.doubtfulDebtDeducted)}", "دَینِ ضعیف / ناقابلِ وصول قرض کی کٹوتی", "مشکوک قرض (منہا)")
+      rows += listOf("${rps(summary.doubtfulDebtDeducted)}", "دَینِ ضعیف / ناقابلِ وصول قرض کی کٹوتی", "مشکوک قرض (منہا)")
     }
 
     val summaryKv = buildList {
       add("کل مال" to rps(summary.grossAssetsAfterShare))
-      add("کل منہا رقم" to "− ${rps(summary.totalDeductionsAfterShare)}")
+      add("کل منہا رقم" to "${rps(summary.totalDeductionsAfterShare)}")
       add("خالص مال (زکوٰۃ کے قابل)" to rps(summary.netZakatableWealth))
       add("نصاب (کم از کم حد)" to if (summary.nisabConfigured) rps(summary.nisabThreshold) else "ریٹ مقرر نہیں")
       if (summary.status == ZakatEligibilityStatus.ZAKAT_DUE && summary.advanceZakatPaid > 0.0) {
         add("کل زکوٰۃ ($rateStr%)" to rps(summary.grossZakatDue))
-        add("ادا شدہ زکوٰۃ" to "− ${rps(summary.advanceZakatPaid)}")
+        add("ادا شدہ زکوٰۃ" to "${rps(summary.advanceZakatPaid)}")
       }
     }
 

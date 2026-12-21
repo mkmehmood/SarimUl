@@ -681,7 +681,7 @@ fun ExpenseDetailsScreen(
         SarimTextField(
           value = quickAmount,
           onValueChange = { quickAmount = it },
-          label = "Amount (Rs)",
+          label = "Amount",
           placeholder = "0.00",
           keyboardType = KeyboardType.Decimal,
           modifier = Modifier.weight(1f),

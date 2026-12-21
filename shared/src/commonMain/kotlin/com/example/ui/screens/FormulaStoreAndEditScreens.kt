@@ -384,7 +384,6 @@ fun FormulaEditScreen(
           onValueChange = { additionalCostText = it },
           label = "Additional Cost (Per Unit)",
           placeholder = "0",
-          prefixText = "Rs",
           keyboardType = KeyboardType.Decimal,
           modifier = Modifier.weight(1f),
           testTag = "fs_additional_cost",

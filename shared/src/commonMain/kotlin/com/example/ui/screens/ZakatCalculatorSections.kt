@@ -55,14 +55,9 @@ import com.example.util.SarimFormat
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private fun formatRsSigned(amount: Double, hideMoney: Boolean, alwaysPlus: Boolean = false): String {
-  val sign = when {
-    amount < -0.005 -> "-"
-    alwaysPlus && amount > 0.005 -> "+"
-    else -> ""
-  }
-  return "${sign}Rs ${SarimFormat.formatRs(abs(amount), false, hideMoney)}"
-}
+@Suppress("UNUSED_PARAMETER")
+private fun formatRsSigned(amount: Double, hideMoney: Boolean, alwaysPlus: Boolean = false): String =
+  SarimFormat.formatRs(abs(amount), false, hideMoney)
 
 /**
  * Custom Canvas-backed hero verdict card with radial astrolabe glow, animated Nisab arc gauge,
@@ -227,7 +222,7 @@ internal fun ZakatAtelierHeroCard(
             } else {
               summary.remainingZakatPayable
             }
-            val displayZakatText = "Rs ${SarimFormat.formatRs(displayZakat, false, hideMoney)}"
+            val displayZakatText = "${SarimFormat.formatRs(displayZakat, false, hideMoney)}"
             val heroSize = when {
               displayZakatText.length > 14 -> 22.sp
               displayZakatText.length > 11 -> 26.sp
@@ -248,14 +243,14 @@ internal fun ZakatAtelierHeroCard(
               ZakatEligibilityStatus.ZAKAT_DUE -> {
                 val surplus = (summary.netZakatableWealth - summary.nisabThreshold).coerceAtLeast(0.0)
                 if (summary.advanceZakatPaid > 0.0) {
-                  "Gross Rs ${SarimFormat.formatRs(summary.grossZakatDue, false, hideMoney)} · Paid -Rs ${SarimFormat.formatRs(summary.advanceZakatPaid, false, hideMoney)}"
+                  "Gross ${SarimFormat.formatRs(summary.grossZakatDue, false, hideMoney)} · Paid ${SarimFormat.formatRs(summary.advanceZakatPaid, false, hideMoney)}"
                 } else {
-                  "Nisab Rs ${SarimFormat.formatRs(summary.nisabThreshold, false, hideMoney)} (+Rs ${SarimFormat.formatRs(surplus, false, hideMoney)} above)"
+                  "Nisab ${SarimFormat.formatRs(summary.nisabThreshold, false, hideMoney)} (${SarimFormat.formatRs(surplus, false, hideMoney)} above)"
                 }
               }
               ZakatEligibilityStatus.BELOW_NISAB -> {
                 val shortfall = (summary.nisabThreshold - summary.netZakatableWealth).coerceAtLeast(0.0)
-                "Short of Nisab (Rs ${SarimFormat.formatRs(summary.nisabThreshold, false, hideMoney)}) by Rs ${SarimFormat.formatRs(shortfall, false, hideMoney)}"
+                "Short of Nisab (${SarimFormat.formatRs(summary.nisabThreshold, false, hideMoney)}) by ${SarimFormat.formatRs(shortfall, false, hideMoney)}"
               }
               ZakatEligibilityStatus.RATE_REQUIRED -> {
                 val targetName = when (cfg.nisabStandard) {
@@ -290,7 +285,7 @@ internal fun ZakatAtelierHeroCard(
           ) {
             ZakatEquationCell(
               label = "Gross Assets",
-              value = "Rs ${SarimFormat.formatRs(summary.grossAssetsAfterShare, false, hideMoney)}",
+              value = "${SarimFormat.formatRs(summary.grossAssetsAfterShare, false, hideMoney)}",
               color = palette.green,
               modifier = Modifier.weight(1f),
             )
@@ -302,7 +297,7 @@ internal fun ZakatAtelierHeroCard(
             )
             ZakatEquationCell(
               label = "Deductions",
-              value = "Rs ${SarimFormat.formatRs(summary.totalDeductionsAfterShare, false, hideMoney)}",
+              value = "${SarimFormat.formatRs(summary.totalDeductionsAfterShare, false, hideMoney)}",
               color = palette.red,
               modifier = Modifier
                 .weight(1f)
@@ -316,7 +311,7 @@ internal fun ZakatAtelierHeroCard(
             )
             ZakatEquationCell(
               label = "Net Wealth",
-              value = "Rs ${SarimFormat.formatRs(summary.netZakatableWealth, false, hideMoney)}",
+              value = "${SarimFormat.formatRs(summary.netZakatableWealth, false, hideMoney)}",
               color = palette.textPrimary,
               modifier = Modifier
                 .weight(1f)
@@ -327,7 +322,7 @@ internal fun ZakatAtelierHeroCard(
 
         if (summary.rawNetZakatableWealth < 0.0) {
           Text(
-            text = "Liabilities exceed assets by Rs ${SarimFormat.formatRs(-summary.rawNetZakatableWealth, false, hideMoney)}.",
+            text = "Liabilities exceed assets by ${SarimFormat.formatRs(-summary.rawNetZakatableWealth, false, hideMoney)}.",
             color = palette.red,
             fontSize = 11.sp,
           )
@@ -470,8 +465,7 @@ internal fun ZakatWealthBentoTile(
     label = "bentoBorder",
   )
 
-  val prefix = if (isLiability) "-Rs " else "+Rs "
-  val amountText = "$prefix${SarimFormat.formatRs(amount, false, hideMoney)}"
+  val amountText = SarimFormat.formatRs(amount, false, hideMoney)
 
   Surface(
     modifier = modifier
@@ -808,7 +802,7 @@ internal fun ZakatCustomItemRow(
   val scheme = MaterialTheme.colorScheme
   val isDebt = item.category.isLiability
   val accent = if (isDebt) palette.red else palette.green
-  val amountText = "${if (isDebt) "-Rs " else "+Rs "}${SarimFormat.formatRs(item.amount, false, hideMoney)}"
+  val amountText = SarimFormat.formatRs(item.amount, false, hideMoney)
 
   Surface(
     modifier = Modifier.fillMaxWidth(),
@@ -1017,7 +1011,6 @@ internal fun ZakatCustomItemDialog(
             },
             label = "Amount",
             placeholder = "0",
-            prefixText = "Rs",
             keyboardType = KeyboardType.Decimal,
             groupDigits = true,
             modifier = Modifier.weight(1f),

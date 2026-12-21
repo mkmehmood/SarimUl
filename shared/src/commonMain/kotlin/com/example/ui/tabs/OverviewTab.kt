@@ -217,7 +217,7 @@ fun OverviewTab(
             title = "Net profit",
             value = SarimFormat.formatRs(snap.netProfit, privacyHidden = hideMoney),
             subLine = if (snap.prodValueTotal > 0.01) {
-              "${SarimNumberFormat.fixed(snap.netProfit / snap.prodValueTotal * 100.0, 1)}% margin on ${SarimFormat.formatRs(snap.prodValueTotal, false, hideMoney)}"
+              "${SarimNumberFormat.fixed(kotlin.math.abs(snap.netProfit / snap.prodValueTotal * 100.0), 1)}% margin on ${SarimFormat.formatRs(snap.prodValueTotal, false, hideMoney)}"
             } else "",
             wave = profitWave,
             accent = if (snap.netProfit < 0.0) palette.red else palette.green,
@@ -1030,7 +1030,7 @@ fun OverviewTab(
               }
               if (pa.prodValue > 0.01) {
                 Text(
-                  "Net profit follows production (value ${SarimFormat.formatRs(pa.prodValue, false, hideMoney)} minus cost ${SarimFormat.formatRs(pa.prodCost, false, hideMoney)}, ${SarimNumberFormat.fixed(pa.prodMarginPct, 1)}% margin) and covers sold and unsold stock; sales profit is measured separately on quantity sold.",
+                  "Net profit follows production (value ${SarimFormat.formatRs(pa.prodValue, false, hideMoney)} minus cost ${SarimFormat.formatRs(pa.prodCost, false, hideMoney)}, ${SarimNumberFormat.fixed(kotlin.math.abs(pa.prodMarginPct), 1)}% margin) and covers sold and unsold stock; sales profit is measured separately on quantity sold.",
                   color = palette.textMuted,
                   fontSize = 11.5.sp,
                 )
@@ -1092,7 +1092,7 @@ fun OverviewTab(
                             title = "Sale at negative profit · ${w.customerName}",
                             reasons = listOf("Avg cost ${SarimFormat.formatRs(w.costPerKg)}/kg vs sell ${SarimFormat.formatRs(w.pricePerKg)}/kg"),
                             note = "Update unit price or review production batch cost.",
-                            suggestedFieldLabel = "Price per kg (Rs)",
+                            suggestedFieldLabel = "Price per kg",
                             currentFieldValue = w.pricePerKg.toString(),
                             fixKind = AuditFixKind.NUMBER,
                             fieldKey = "pricePerKg",

@@ -60,7 +60,7 @@ data class CallerSummary(
 ) {
   val title: String get() = name
   val headline: String
-    get() = if (balanceAmount.isBlank()) balanceLabel else "$balanceLabel Rs $balanceAmount"
+    get() = if (balanceAmount.isBlank()) balanceLabel else "$balanceLabel $balanceAmount"
 
   val detail: String
     get() = buildList {

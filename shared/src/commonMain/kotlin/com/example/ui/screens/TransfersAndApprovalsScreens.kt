@@ -463,7 +463,6 @@ fun PaymentTransferScreen(
           onValueChange = { amountText = it },
           label = "Amount",
           placeholder = "0.00",
-          prefixText = "Rs",
           keyboardType = KeyboardType.Decimal,
           modifier = Modifier.weight(1f),
           testTag = "payment_transfer_amount",

@@ -21,8 +21,7 @@ import com.example.util.SarimFormat
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
 private fun rs(amount: Double, hideMoney: Boolean): String {
-  val sign = if (amount < -0.005) "-" else ""
-  return "${sign}Rs ${SarimFormat.formatRs(kotlin.math.abs(amount), false, hideMoney)}"
+  return SarimFormat.formatRs(kotlin.math.abs(amount), false, hideMoney)
 }
 
 internal fun zakatSummaryFor(state: SarimUiState, period: ZakatPeriod): ZakatSummary =
@@ -295,7 +294,6 @@ internal fun ZakatPaymentDialog(
             },
             label = "Amount",
             placeholder = "0",
-            prefixText = "Rs",
             keyboardType = KeyboardType.Decimal,
             groupDigits = true,
             modifier = Modifier.weight(1f),

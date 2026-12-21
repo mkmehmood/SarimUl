@@ -199,7 +199,6 @@ fun AddEntityScreen(
         onValueChange = { openingAmountText = it },
         label = "Old balance amount",
         placeholder = "0.00",
-        prefixText = "Rs",
         keyboardType = KeyboardType.Decimal,
         testTag = "entityOpeningAmount",
       )
@@ -982,7 +981,6 @@ fun AddRawMaterialScreen(
             onValueChange = { costPerUnitText = it },
             label = if (isDist) "Price per unit" else "Cost per unit",
             placeholder = "0.00",
-            prefixText = "Rs",
             keyboardType = KeyboardType.Decimal,
             modifier = Modifier.weight(1f),
             testTag = "factoryMaterialCost",

@@ -597,9 +597,8 @@ fun SalesTab(
               SarimTextField(
                 value = amountReceivedText,
                 onValueChange = { amountReceivedText = it },
-                label = "Amount Received (₨)",
+                label = "Amount Received",
                 placeholder = "0.00",
-                prefixText = "Rs",
                 keyboardType = KeyboardType.Decimal,
                 modifier = Modifier.weight(1f),
                 testTag = "cust_amount_collected",

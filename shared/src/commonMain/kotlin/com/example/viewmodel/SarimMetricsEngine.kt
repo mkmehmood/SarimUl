@@ -1228,7 +1228,7 @@ object SarimMetricsEngine {
           title = "Negative sale value · ${s.customerName}",
           reasons = listOf("Total value is ${SarimFormat.formatRs(s.totalValue)}"),
           note = "Update unit price to recalculate a positive sale total.",
-          suggestedFieldLabel = "Price per kg (Rs)",
+          suggestedFieldLabel = "Price per kg",
           currentFieldValue = s.pricePerKg.coerceAtLeast(0.0).toString(),
           fixKind = AuditFixKind.NUMBER,
           fieldKey = "pricePerKg",
@@ -1253,11 +1253,11 @@ object SarimMetricsEngine {
             dateEpoch = s.dateEpoch,
             title = if (missingUnitPrice) "Missing unit price · ${s.customerName}" else "Sale total mismatch · ${s.customerName}",
             reasons = listOf(
-              if (missingUnitPrice) "Total ${SarimFormat.formatRs(s.totalValue)} for ${SarimFormat.formatKg(s.quantityKg)} has Rs 0 unit price"
+              if (missingUnitPrice) "Total ${SarimFormat.formatRs(s.totalValue)} for ${SarimFormat.formatKg(s.quantityKg)} has 0 unit price"
               else "Recorded ${SarimFormat.formatRs(s.totalValue)}, expected ${SarimFormat.formatRs(expectedVal)}"
             ),
             note = "Confirm or update unit price to resync total and profit.",
-            suggestedFieldLabel = "Price per kg (Rs)",
+            suggestedFieldLabel = "Price per kg",
             currentFieldValue = suggestedPrice.toString(),
             fixKind = AuditFixKind.NUMBER,
             fieldKey = "pricePerKg",
@@ -1274,7 +1274,7 @@ object SarimMetricsEngine {
             title = "Profit mismatch · ${s.customerName}",
             reasons = listOf("Recorded profit ${SarimFormat.formatRs(s.profit)}, expected ${SarimFormat.formatRs(expectedProfit)}"),
             note = "Save profit = total value minus total cost.",
-            suggestedFieldLabel = "Profit (Rs)",
+            suggestedFieldLabel = "Profit",
             currentFieldValue = expectedProfit.toString(),
             fixKind = AuditFixKind.NUMBER,
             fieldKey = "profit",
@@ -1294,13 +1294,13 @@ object SarimMetricsEngine {
           recordId = s.id,
           dateEpoch = s.dateEpoch,
           title = "Sale with no cost · ${s.customerName}",
-          reasons = listOf("Sale value ${SarimFormat.formatRs(s.totalValue)} has Rs 0 cost recorded"),
+          reasons = listOf("Sale value ${SarimFormat.formatRs(s.totalValue)} has 0 cost recorded"),
           note = if (estTotal > 0.0) {
             "Suggested total cost from batch/formula (${SarimFormat.formatRs(estPerKg)}/kg). Enter a positive cost."
           } else {
             "Enter a positive total cost so profit figures stay accurate."
           },
-          suggestedFieldLabel = "Total Cost (Rs)",
+          suggestedFieldLabel = "Total Cost",
           currentFieldValue = if (estTotal > 0.0) estTotal.toString() else "",
           fixKind = AuditFixKind.NUMBER,
           fieldKey = "totalCost",
@@ -1323,7 +1323,7 @@ object SarimMetricsEngine {
           } else {
             "Update unit price or review production batch cost."
           },
-          suggestedFieldLabel = "Price per kg (Rs)",
+          suggestedFieldLabel = "Price per kg",
           currentFieldValue = s.pricePerKg.toString(),
           fixKind = AuditFixKind.NUMBER,
           fieldKey = "pricePerKg",
@@ -1399,7 +1399,7 @@ object SarimMetricsEngine {
           title = "Expense with zero or negative amount · ${tx.entityOrExpenseName}",
           reasons = listOf("Amount is ${SarimFormat.formatRs(tx.amount)}"),
           note = "Enter a positive expense amount or delete this record.",
-          suggestedFieldLabel = "Amount (Rs)",
+          suggestedFieldLabel = "Amount",
           currentFieldValue = tx.amount.coerceAtLeast(1.0).toString(),
           fixKind = AuditFixKind.NUMBER,
           fieldKey = "amount",
@@ -1417,7 +1417,7 @@ object SarimMetricsEngine {
           title = "Negative payment amount · ${tx.entityOrExpenseName}",
           reasons = listOf("Payment amount is ${SarimFormat.formatRs(tx.amount)}"),
           note = "Enter a non-negative amount.",
-          suggestedFieldLabel = "Amount (Rs)",
+          suggestedFieldLabel = "Amount",
           currentFieldValue = "0",
           fixKind = AuditFixKind.NUMBER,
           fieldKey = "amount",
@@ -1455,7 +1455,7 @@ object SarimMetricsEngine {
           title = "Expense with zero or negative amount · ${exp.name.ifBlank { exp.category }}",
           reasons = listOf("Amount is ${SarimFormat.formatRs(exp.amount)}"),
           note = "Enter a positive expense amount or delete this record.",
-          suggestedFieldLabel = "Amount (Rs)",
+          suggestedFieldLabel = "Amount",
           currentFieldValue = exp.amount.coerceAtLeast(1.0).toString(),
           fixKind = AuditFixKind.NUMBER,
           fieldKey = "amount",
@@ -1515,7 +1515,7 @@ object SarimMetricsEngine {
           title = "Production profit mismatch · ${p.storeName}",
           reasons = listOf("Saved profit ${SarimFormat.formatRs(p.totalProfit)}, expected ${SarimFormat.formatRs(expectedProdProfit)}"),
           note = "Update profit to sale value minus formula cost.",
-          suggestedFieldLabel = "Profit (Rs)",
+          suggestedFieldLabel = "Profit",
           currentFieldValue = expectedProdProfit.toString(),
           fixKind = AuditFixKind.NUMBER,
           fieldKey = "totalProfit",
@@ -1569,9 +1569,9 @@ object SarimMetricsEngine {
           recordId = m.id,
           dateEpoch = m.updatedAt,
           title = "Material with no cost · ${m.name}",
-          reasons = listOf("${SarimFormat.formatKg(m.stockKg)} on hand has Rs 0 avg cost/kg"),
+          reasons = listOf("${SarimFormat.formatKg(m.stockKg)} on hand has 0 avg cost/kg"),
           note = "Enter a positive cost per kg (> 0) so formula batch costing works.",
-          suggestedFieldLabel = "Avg Cost / kg (Rs)",
+          suggestedFieldLabel = "Avg Cost / kg",
           currentFieldValue = "",
           fixKind = AuditFixKind.NUMBER,
           fieldKey = "avgCostPerKg",
@@ -1783,7 +1783,7 @@ object SarimMetricsEngine {
     "sale_negative_value" -> "Sale with negative value"
     "sale_total_mismatch" -> "Sale total mismatches billed rate"
     "sale_profit_mismatch" -> "Sale profit mismatch"
-    "sale_no_cost" -> "Sale with Rs 0 cost"
+    "sale_no_cost" -> "Sale with 0 cost"
     "sale_loss" -> "Sale at a loss"
     "sale_cash_unreceived" -> "Cash sale not marked received"
     "col_unapplied" -> "Collection cash unapplied"
@@ -1797,7 +1797,7 @@ object SarimMetricsEngine {
     "prod_profit_mismatch" -> "Production profit mismatch"
     "inv_negative_qty" -> "Material negative stock"
     "oos_mat" -> "Out-of-stock material"
-    "inv_bad_cost" -> "Material with Rs 0 cost"
+    "inv_bad_cost" -> "Material with 0 cost"
     else -> code.replace('_', ' ')
   }
 }

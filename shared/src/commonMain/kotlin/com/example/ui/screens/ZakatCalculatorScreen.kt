@@ -186,7 +186,6 @@ fun ZakatCalculatorScreen(
               label = "Silver (${cfg.priceUnit.shortLabel})",
               keyboardType = KeyboardType.Decimal,
               placeholder = if (cfg.priceUnit == ZakatPriceUnit.PER_TOLA) "3400" else "291.50",
-              prefixText = "Rs",
               modifier = Modifier.weight(1f),
               testTag = "zakat_silver_rate",
             )
@@ -202,7 +201,6 @@ fun ZakatCalculatorScreen(
               label = "Gold (${cfg.priceUnit.shortLabel})",
               keyboardType = KeyboardType.Decimal,
               placeholder = if (cfg.priceUnit == ZakatPriceUnit.PER_TOLA) "280000" else "24005",
-              prefixText = "Rs",
               modifier = Modifier.weight(1f),
               testTag = "zakat_gold_rate",
             )
@@ -218,7 +216,6 @@ fun ZakatCalculatorScreen(
               label = "Custom Nisab",
               keyboardType = KeyboardType.Decimal,
               placeholder = "178500",
-              prefixText = "Rs",
               modifier = Modifier.weight(1f),
               testTag = "zakat_custom_nisab",
             )
@@ -278,11 +275,11 @@ fun ZakatCalculatorScreen(
                   if (cfg.doubtfulDebtDeduction > 0.0 || cfg.zakatAlreadyPaid > 0.0) {
                     append(" · ")
                     if (cfg.doubtfulDebtDeduction > 0.0) {
-                      append("Debt -Rs ${SarimFormat.formatRs(cfg.doubtfulDebtDeduction, false, hideMoney)}")
+                      append("Debt ${SarimFormat.formatRs(cfg.doubtfulDebtDeduction, false, hideMoney)}")
                     }
                     if (cfg.doubtfulDebtDeduction > 0.0 && cfg.zakatAlreadyPaid > 0.0) append(", ")
                     if (cfg.zakatAlreadyPaid > 0.0) {
-                      append("Paid -Rs ${SarimFormat.formatRs(cfg.zakatAlreadyPaid, false, hideMoney)}")
+                      append("Paid ${SarimFormat.formatRs(cfg.zakatAlreadyPaid, false, hideMoney)}")
                     }
                   }
                 }
@@ -326,7 +323,6 @@ fun ZakatCalculatorScreen(
                   label = "Bad Debt Excluded",
                   keyboardType = KeyboardType.Decimal,
                   placeholder = "0",
-                  prefixText = "Rs",
                   modifier = Modifier.weight(1f),
                   testTag = "zakat_doubtful_debt",
                 )
@@ -342,7 +338,6 @@ fun ZakatCalculatorScreen(
                   label = "Advance Paid",
                   keyboardType = KeyboardType.Decimal,
                   placeholder = "0",
-                  prefixText = "Rs",
                   modifier = Modifier.weight(1f),
                   testTag = "zakat_advance_paid",
                 )
@@ -373,9 +368,9 @@ fun ZakatCalculatorScreen(
             border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f)),
           ) {
             val shareStr = if (cfg.ownershipSharePercent < 99.95) {
-              "Your ${SarimFormat.formatQty(cfg.ownershipSharePercent, 1)}%: Rs ${SarimFormat.formatRs(app.shareAdjustedBusinessWealth, false, hideMoney)}"
+              "Your ${SarimFormat.formatQty(cfg.ownershipSharePercent, 1)}%: ${SarimFormat.formatRs(app.shareAdjustedBusinessWealth, false, hideMoney)}"
             } else {
-              "Net: Rs ${SarimFormat.formatRs(app.netBusinessWealthFull, false, hideMoney)}"
+              "Net: ${SarimFormat.formatRs(app.netBusinessWealthFull, false, hideMoney)}"
             }
             Text(
               text = shareStr,
@@ -481,7 +476,7 @@ fun ZakatCalculatorScreen(
               fontWeight = FontWeight.Bold,
             )
             Text(
-              text = "+Rs ${SarimFormat.formatRs(summary.customAssetsTotal, false, hideMoney)} assets · -Rs ${SarimFormat.formatRs(summary.customLiabilitiesTotal, false, hideMoney)} debts",
+              text = "${SarimFormat.formatRs(summary.customAssetsTotal, false, hideMoney)} assets · ${SarimFormat.formatRs(summary.customLiabilitiesTotal, false, hideMoney)} debts",
               color = palette.textMuted,
               fontFamily = IbmPlexMonoFontFamily,
               fontSize = 11.sp,
@@ -604,7 +599,7 @@ fun ZakatCalculatorScreen(
     SarimRecordBottomSheet(
       title = payment.name,
       subtitle = ZakatPeriod.fromId(payment.periodId)?.title.orEmpty(),
-      amountText = "Rs ${SarimFormat.formatRs(payment.amount, false, hideMoney)}",
+      amountText = "${SarimFormat.formatRs(payment.amount, false, hideMoney)}",
       amountColor = palette.green,
       metrics = listOfNotNull(
         "Phone" to payment.phone,

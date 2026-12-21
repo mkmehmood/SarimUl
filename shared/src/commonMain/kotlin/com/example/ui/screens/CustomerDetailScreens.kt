@@ -459,7 +459,6 @@ fun CustomerDetailsScreen(
               onValueChange = { moAmountText = it },
               label = "Amount",
               placeholder = "0.00",
-              prefixText = "Rs",
               keyboardType = KeyboardType.Decimal,
               modifier = Modifier.weight(1f),
               testTag = "mo_amount",
@@ -720,7 +719,6 @@ fun CustomerEditScreen(
         onValueChange = { oldDebitText = it },
         label = "Previous balance (old debt)",
         placeholder = "0.00",
-        prefixText = "Rs",
         keyboardType = KeyboardType.Decimal,
         testTag = "edit_cust_old_debit",
       )
@@ -730,7 +728,6 @@ fun CustomerEditScreen(
           onValueChange = { customPriceText = it },
           label = "Custom sale price",
           placeholder = "Factory default",
-          prefixText = "Rs",
           suffixText = "/kg",
           keyboardType = KeyboardType.Decimal,
           testTag = "edit_cust_custom_price",

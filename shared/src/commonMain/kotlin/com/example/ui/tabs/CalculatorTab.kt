@@ -503,7 +503,7 @@ fun CalculatorTab(
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
           SarimSectionHeader("Commission", icon = SolarIcons.Percent, accent = palette.purple)
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SarimTextField(commissionPerUnitText, { commissionPerUnitText = it }, "Commission / Unit", prefixText = "Rs", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+            SarimTextField(commissionPerUnitText, { commissionPerUnitText = it }, "Commission / Unit", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f))
             SarimTextField(
               value = if (commPaidTotal > 0) SarimFormat.formatRs(commPaidTotal, false) else "",
               onValueChange = {},
@@ -518,7 +518,7 @@ fun CalculatorTab(
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
           SarimSectionHeader("Collections & Handover Cash", icon = SolarIcons.Payments, accent = palette.cyan)
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SarimTextField(recoveredCreditText, { recoveredCreditText = it }, "Recovered Credit", prefixText = "Rs", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f).tripleTapTo { viewModel.selectTab(MainTab.REP_SALES) }, testTag = "calc_recovered_credit")
+            SarimTextField(recoveredCreditText, { recoveredCreditText = it }, "Recovered Credit", keyboardType = KeyboardType.Decimal, modifier = Modifier.weight(1f).tripleTapTo { viewModel.selectTab(MainTab.REP_SALES) }, testTag = "calc_recovered_credit")
             SarimTextField(
               value = if (fieldExpTotal > 0) SarimFormat.formatRs(fieldExpTotal, false) else "",
               onValueChange = {},
@@ -529,7 +529,7 @@ fun CalculatorTab(
               modifier = Modifier.weight(1f),
             )
           }
-          SarimTextField(receivedCashText, { receivedCashText = it }, "Physical Cash Received from Rep", prefixText = "Rs", keyboardType = KeyboardType.Decimal, testTag = "calc_received_cash")
+          SarimTextField(receivedCashText, { receivedCashText = it }, "Physical Cash Received from Rep", keyboardType = KeyboardType.Decimal, testTag = "calc_received_cash")
 
           // Result box flat left-accented inline summary.
           Row(
@@ -1184,7 +1184,6 @@ private fun LineItemsPopupDialog(
             value = amtText,
             onValueChange = { amtText = it },
             label = "Amount",
-            prefixText = "Rs",
             keyboardType = KeyboardType.Decimal,
             modifier = Modifier.weight(1f),
             testTag = "popup_amount_input",

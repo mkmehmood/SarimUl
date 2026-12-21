@@ -219,7 +219,7 @@ fun RepSalesTab(
           }
         } else {
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-            SarimTextField(amountReceivedText, { amountReceivedText = it }, "Amount Received (₨)", modifier = Modifier.weight(1f), placeholder = "0.00", prefixText = "Rs", keyboardType = KeyboardType.Decimal)
+            SarimTextField(amountReceivedText, { amountReceivedText = it }, "Amount Received", modifier = Modifier.weight(1f), placeholder = "0.00", keyboardType = KeyboardType.Decimal)
             SarimTextField(expiredQtyText, { expiredQtyText = it }, "Expired / Damage Qty (kg)", modifier = Modifier.weight(1f), placeholder = "0", suffixText = "kg", keyboardType = KeyboardType.Decimal)
           }
         }
