@@ -169,6 +169,7 @@ class SarimBackupService(
     }
     val arrays = root.keys().asSequence().filter { root.optJSONArray(it) != null }.toSet()
     if (!BackupRestoreLogic.isSupportedBackup(arrays)) throw IllegalArgumentException("This backup file is not supported.")
+    if (LegacyBackupGuard.findLegacyShapes(root).isNotEmpty()) throw IllegalArgumentException(LegacyBackupGuard.USER_MESSAGE)
     val meta = root.optJSONObject("_meta")
     val isYearClose = meta?.optBoolean("isYearCloseBackup", false) == true
     val total = BackupRestoreLogic.RECORD_KEYS.sumOf { root.optJSONArray(it)?.length() ?: 0 }
