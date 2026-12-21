@@ -256,7 +256,8 @@ object DataAuditEngine {
     val liveIds = customers.map { it.id }.toSet()
     val liveKeys = customers.map { SarimLinkEngine.liveKey(it.name, it.isRepCustomer) }.toSet()
     val orphans = sales.filter {
-      !it.isMerged && it.customerName.isNotBlank() && it.customerId !in liveIds &&
+      // Rep return and rep transfer rows are named after the rep, who is not a customer.
+      !it.isMerged && !it.isRepReturn && !it.isRepTransfer && it.customerName.isNotBlank() && it.customerId !in liveIds &&
         SarimLinkEngine.liveKey(it.customerName, it.isRepSale) !in liveKeys
     }
     if (orphans.isNotEmpty()) {
@@ -420,10 +421,16 @@ object DataAuditEngine {
     }
 
     val byId = payments.associateBy { it.id }
+    // A transfer is one PaymentTransferEntity (single-document sync); it no longer owns two payment rows. Only
+    // legacy transfers still have out/in rows, and those must agree. Without rows, both parties must still exist.
     val brokenTransfers = input.paymentTransfers.filter { !it.isDeleted }.filter { t ->
       val o = byId[t.outDocId]
       val i = byId[t.inDocId]
-      o == null || i == null || abs(o.amount - t.amount) > 0.01 || abs(i.amount - t.amount) > 0.01
+      val legacyPairBroken = (o != null || i != null) &&
+        (o == null || i == null || abs(o.amount - t.amount) > 0.01 || abs(i.amount - t.amount) > 0.01)
+      val invalid = !t.amount.isFinite() || t.amount <= 0.0 || t.fromEntityId == t.toEntityId
+      val missingParty = o == null && i == null && (t.fromEntityId !in entityIds || t.toEntityId !in entityIds)
+      legacyPairBroken || invalid || missingParty
     }
     if (brokenTransfers.isNotEmpty()) {
       out += finding(

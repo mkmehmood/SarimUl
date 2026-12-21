@@ -116,7 +116,7 @@ fun RepSalesTab(
   val unitPrice = if (isEditingRepSale && origEditRep!!.pricePerKg > 0.0) {
     origEditRep.pricePerKg
   } else {
-    matchedCust?.customSalePrice ?: (defaultStore?.salePricePerKg ?: 0.0)
+    matchedCust?.customSalePrice?.takeIf { it > 0.0 } ?: (defaultStore?.salePricePerKg ?: 0.0)
   }
   // Production-day -> store-avg -> formula-estimate, locked on edit.
   val repCostIndex = remember(state.productionEntries) { com.example.util.CostIndex.build(state.productionEntries) }

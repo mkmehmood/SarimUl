@@ -99,7 +99,16 @@ class SarimFullCycleMathFixesTest {
 
     // Pay 2,000 toward lot invoice (consumedOnExistingIn == 2000 on lot-linked PAYMENT_IN)
     repo.savePaymentTransaction(null, d0, "PAYMENT_OUT", sup.name, 2_000.0, "Part", "", false, entityId = sup.id)
-    val lotIn = dao.getAllPaymentTransactions().first { !it.isDeleted && it.type == "PAYMENT_IN" && it.isPayable }
+    // Purchases no longer create a lot-linked payable invoice, but one can still arrive from older data or sync, so
+    // seed that state: a 5,000 invoice on the lot with 2,000 already settled (3,000 left as credit).
+    val lotRow = dao.getAllPurchases().first { !it.isDeleted && it.materialId == mat.id }
+    val seeded = PaymentTransactionEntity(
+      id = "inv_lot_seed", dateEpoch = d0, type = "PAYMENT_IN", entityOrExpenseName = sup.name, entityId = sup.id,
+      amount = 5_000.0, description = "Material purchase: Sugar", isPayable = true, entityType = "payee",
+      materialId = lotRow.id, materialIdsJson = JsonCodecs.encodeStrings(listOf(lotRow.id)), supplierCreditAmount = 3_000.0,
+    )
+    dao.upsertPaymentTransaction(seeded)
+    val lotIn = dao.getAllPaymentTransactions().first { it.id == seeded.id }
     // Editing that lot-linked PAYMENT_IN below what was already paid (1,000 < 2,000) must be rejected
     assertThrows(IllegalStateException::class.java) {
       runBlocking {

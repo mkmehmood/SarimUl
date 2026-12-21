@@ -1148,8 +1148,13 @@ class SarimRepository(
       baseCollected + totalKg
     }
 
+    // Payments already made against this lot (totalAmount - totalPayable) stay paid when the same supplier's lot is
+    // edited, so the new payable is the new total minus that. Changing supplier books the full purchase to the new one.
+    val alreadyPaidOnLot = if (supplierUnchanged && existingLot != null) {
+      (existingLot.totalAmount - existingLot.totalPayable).coerceAtLeast(0.0)
+    } else 0.0
     val applyPayableToLot = if (existingLot == null || adjustSupplierPayable) {
-      if (supplierMode != "NONE") totalAmount else 0.0
+      if (supplierMode != "NONE") (totalAmount - alreadyPaidOnLot).coerceAtLeast(0.0) else 0.0
     } else existingLot.totalPayable
 
     // "No supplier" must not carry a supplier from a leftover selection.
@@ -2450,6 +2455,9 @@ class SarimRepository(
     locationConfirmed: Boolean? = null,
   ): CustomerEntity {
     val now = epochMillis()
+    // 0 means "no custom price" everywhere else (sync, transfers, backups); store it as null so it can't zero a sale.
+    @Suppress("NAME_SHADOWING")
+    val customSalePrice = customSalePrice?.takeIf { it > 0.0 }
     val existing = editingId?.let { id -> dao.getAllCustomers().firstOrNull { it.id == id } }
     val cleanName = name.trim()
     val cleanPhone = phone.trim()
@@ -2901,7 +2909,7 @@ class SarimRepository(
     val effectiveCostPerKg = if (isSameSaleBasis && existing!!.quantityKg > 0.0) existing.totalCost / existing.quantityKg else costPerKg
     val effectiveCostSource = if (isSameSaleBasis && !existing!!.costSource.isNullOrBlank()) existing.costSource else costSource
 
-    val anticipatedPricePerKg = lockedUnitPrice ?: existingCustMatch?.customSalePrice ?: repPriceContact?.customSalePrice ?: fallbackStorePrice
+    val anticipatedPricePerKg = lockedUnitPrice ?: existingCustMatch?.customSalePrice?.takeIf { it > 0.0 } ?: repPriceContact?.customSalePrice?.takeIf { it > 0.0 } ?: fallbackStorePrice
     val anticipatedTotal = if (mode == "SALE") SarimLinkEngine.round2(quantityKg * anticipatedPricePerKg) else amountReceived
     val txId = editingId ?: SarimUuid.generateUUID(SarimUuid.PREFIX_SALE, tsMs = now)
     // A customer sale is recorded on the device date (kept on edit) with the picked date as its supply
@@ -2991,7 +2999,7 @@ class SarimRepository(
         )
     }
 
-    val pricePerKg = lockedUnitPrice ?: cust?.customSalePrice ?: repPriceContact?.customSalePrice ?: fallbackStorePrice
+    val pricePerKg = lockedUnitPrice ?: cust?.customSalePrice?.takeIf { it > 0.0 } ?: repPriceContact?.customSalePrice?.takeIf { it > 0.0 } ?: fallbackStorePrice
 
     val saleCol = if (isRepSale) SarimFirestoreSchema.COL_REP else SarimFirestoreSchema.COL_SALES
 
@@ -4956,7 +4964,9 @@ class SarimRepository(
         if (softDeleteLedgerWithTombstone(l, now)) touchedLedger = true
       }
       val quickUpdated = settlement.copy(
-        fromDateEpoch = existing.fromDateEpoch,
+        // The form lets the user change the period start; the full-edit path honours it (manualFromEpoch), so the
+        // quick path must too instead of silently restoring the old value.
+        fromDateEpoch = settlement.fromDateEpoch,
         dateStr = dateStr,
         returnStoreKey = existing.returnStoreKey,
         returnLogId = existing.returnLogId,

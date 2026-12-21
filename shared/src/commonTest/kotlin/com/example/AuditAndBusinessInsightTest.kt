@@ -23,6 +23,7 @@ import com.example.data.local.DailyLedgerEntity
 import com.example.data.local.ExpenseRecordEntity
 import com.example.data.local.FactoryBatchEntity
 import com.example.data.local.JsonCodecs
+import com.example.data.local.PaymentEntityRecord
 import com.example.data.local.PaymentTransactionEntity
 import com.example.data.local.PaymentTransferEntity
 import com.example.data.local.ProductionEntryEntity
@@ -563,5 +564,31 @@ class AuditAndBusinessInsightTest {
     val f2 = linked.findings.single { it.code == AuditCode.CREDIT_WITHOUT_DATE }
     assertEquals(AuditAutoFix.FILL_PAYMENT_DATES, f2.autoFix)
     assertTrue(f2.detail.contains("1 can be dated"))
+  }
+
+  @Test
+  fun singleRecordPaymentTransfersAreCleanOnlyWhenBothPartiesExist() {
+    val a = PaymentEntityRecord(id = "a", name = "A")
+    val b = PaymentEntityRecord(id = "b", name = "B")
+    val transfer = PaymentTransferEntity(
+      dateEpoch = now - day, fromEntityId = "a", fromEntityName = "A", toEntityId = "b", toEntityName = "B", amount = 100.0,
+    )
+    // Current model: one transfer record, no out/in payment rows.
+    assertFalse(AuditCode.BROKEN_PAYMENT_TRANSFER in codes(AuditInput(paymentEntities = listOf(a, b), paymentTransfers = listOf(transfer))))
+    // A party that no longer exists is still a problem.
+    assertTrue(AuditCode.BROKEN_PAYMENT_TRANSFER in codes(AuditInput(paymentEntities = listOf(a), paymentTransfers = listOf(transfer))))
+    // A legacy transfer with only one of its two payment rows is broken.
+    val half = PaymentTransactionEntity(entityOrExpenseName = "", id = transfer.outDocId, dateEpoch = now - day, type = "PAYMENT_OUT", amount = 100.0)
+    assertTrue(
+      AuditCode.BROKEN_PAYMENT_TRANSFER in codes(
+        AuditInput(paymentEntities = listOf(a, b), paymentTransfers = listOf(transfer), paymentTransactions = listOf(half)),
+      ),
+    )
+  }
+
+  @Test
+  fun repReturnRowsAreNotOrphanSales() {
+    val ret = sale("s1", cust = "", name = "Rep A").copy(isRepReturn = true)
+    assertFalse(AuditCode.ORPHAN_SALE in codes(AuditInput(customers = listOf(customer()), sales = listOf(ret))))
   }
 }
