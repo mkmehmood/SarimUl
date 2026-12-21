@@ -463,6 +463,25 @@ fun BackupRestoreScreen(
 }
 
 @Composable
+private fun RecycleDetailLines(details: List<com.example.data.repository.RecycleDetail>, hideMoney: Boolean) {
+  val palette = LocalSarimPalette.current
+  details.forEach { line ->
+    val shown = if (line.isMoney && hideMoney) "••••" else line.value
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+      Text(line.label, color = palette.textMuted, fontSize = 12.sp, modifier = Modifier.weight(0.42f))
+      Text(
+        shown,
+        color = palette.textPrimary,
+        fontSize = 12.5.sp,
+        fontWeight = FontWeight.Medium,
+        textAlign = androidx.compose.ui.text.style.TextAlign.End,
+        modifier = Modifier.weight(0.58f),
+      )
+    }
+  }
+}
+
+@Composable
 fun RecycleBinScreen(
   state: SarimUiState,
   viewModel: SarimViewModel,
@@ -555,6 +574,7 @@ fun RecycleBinScreen(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
           }
           key(rec.id) {
+            val linkedVisible = rec.linked.filter { RecycleBinScope.isRecordAllowed(it.tabCategory, it.entityType, state.activeRoles) }
             Column(
               modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
               verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -573,11 +593,20 @@ fun RecycleBinScreen(
                     add("Deleted $deletedStamp")
                   }.joinToString(" · ")
                   Text(recMeta, color = palette.textMuted, fontSize = 11.5.sp)
+                  if (linkedVisible.isNotEmpty()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                      "Deleted together with ${linkedVisible.size} linked record${if (linkedVisible.size == 1) "" else "s"}",
+                      color = palette.amber,
+                      fontSize = 11.5.sp,
+                      fontWeight = FontWeight.SemiBold,
+                    )
+                  }
                 }
                 val displayAmount = RecycleBinScope.redactRecycleAmount(rec.amountText, state.hideMoneyFigures)
                 Text(displayAmount, color = palette.red, style = TabularNumberStyle.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold))
               }
-              if (rec.details.isNotEmpty()) {
+              if (rec.details.isNotEmpty() || linkedVisible.isNotEmpty()) {
                 var expanded by remember(rec.id) { mutableStateOf(false) }
                 Row(
                   modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 2.dp),
@@ -600,19 +629,20 @@ fun RecycleBinScreen(
                 if (expanded) {
                   Surface(shape = RoundedCornerShape(12.dp), color = palette.surfaceElevated, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                      rec.details.forEach { line ->
-                        val shown = if (line.isMoney && state.hideMoneyFigures) "••••" else line.value
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                          Text(line.label, color = palette.textMuted, fontSize = 12.sp, modifier = Modifier.weight(0.42f))
-                          Text(
-                            shown,
-                            color = palette.textPrimary,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                            modifier = Modifier.weight(0.58f),
-                          )
+                      RecycleDetailLines(rec.details, state.hideMoneyFigures)
+                      linkedVisible.forEach { l ->
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+                          Column(modifier = Modifier.weight(1f)) {
+                            Text("Deleted together", color = palette.amber, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text(l.title, color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                          }
+                          val linkedAmount = RecycleBinScope.redactRecycleAmount(l.amountText, state.hideMoneyFigures)
+                          if (linkedAmount.isNotBlank()) {
+                            Text(linkedAmount, color = palette.red, style = TabularNumberStyle.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold))
+                          }
                         }
+                        RecycleDetailLines(l.details, state.hideMoneyFigures)
                       }
                     }
                   }
@@ -645,6 +675,8 @@ fun RecycleBinScreen(
                           if (preview.notes.isNotEmpty()) {
                             append("\n\n")
                             append(preview.notes.joinToString("\n") { "• $it" })
+                          } else if (linkedVisible.isNotEmpty()) {
+                            append("\n\n• Also restores ${linkedVisible.size} linked record${if (linkedVisible.size == 1) "" else "s"} deleted together.")
                           }
                         }
                         viewModel.showDialog(
@@ -676,7 +708,7 @@ fun RecycleBinScreen(
                     viewModel.showDialog(
                       AppDialogRequest(
                         title = "Delete Forever",
-                        body = "Erase ${rec.title} permanently?",
+                        body = "Erase ${rec.title} permanently?" + if (linkedVisible.isNotEmpty()) "\n\nThis also erases the ${linkedVisible.size} linked record${if (linkedVisible.size == 1) "" else "s"} deleted with it." else "",
                         tone = DialogTone.PERMANENT,
                         confirmLabel = "Erase",
                         onConfirm = {

@@ -28,6 +28,10 @@ data class RecycleBinRecord(
   val occurredOn: String = "",
   /** Every saved field of the original record, for review before restoring. */
   val details: List<RecycleDetail> = emptyList(),
+  /** Deletion group shared by everything removed by the same delete action (blank when it stood alone). */
+  val groupId: String = "",
+  /** Other records removed by the same delete action; shown under this one instead of as separate bin entries. */
+  val linked: List<RecycleBinRecord> = emptyList(),
 )
 
 data class CollectionStats(
@@ -3933,7 +3937,19 @@ class SarimSyncAndBackupRepository(
   // Recycle Bin (soft-deleted records within 90 days)
   // =====================================================================
 
+  /** The Recycle Bin: one entry per delete action, with the records deleted together listed under it. */
   suspend fun getRecycleBinItems(): List<RecycleBinRecord> {
+    val links = mutableListOf<Pair<String, String>>()
+    val flat = loadRecycleBinFlat(links)
+    val groupIdOf = dao.getAllDeletions()
+      .filter { !it.groupId.isNullOrBlank() }
+      .associate { it.recordId.ifBlank { it.id } to it.groupId.orEmpty() }
+    return RecycleBinGrouping.merge(flat, groupIdOf, links)
+  }
+
+  /** Every deleted record on its own (no merging); [links] receives pairs of ids where one record references the other. */
+  private suspend fun loadRecycleBinFlat(links: MutableList<Pair<String, String>>): List<RecycleBinRecord> {
+    fun link(a: String, b: String?) { if (a.isNotBlank() && !b.isNullOrBlank()) links += a to b }
     val cutoff = epochMillis() - SarimFirestoreSchema.TOMBSTONE_EXPIRY_MS
     val list = mutableListOf<RecycleBinRecord>()
     fun add(id: String, tab: String, type: String, info: RecycleInfo, deletedAt: Long, createdAt: Long, createdTimeStr: String = "") {
@@ -3944,12 +3960,18 @@ class SarimSyncAndBackupRepository(
       )
     }
     dao.getDeletedSalesSince(cutoff).forEach {
+      link(it.id, it.ledgerId); link(it.id, it.relatedSaleId)
+      JsonCodecs.decodeAllocations(it.allocationsJson).forEach { a -> link(it.id, a.saleId) }
       add(it.id, if (it.isRepSale) "Rep Tab" else "Sales Tab", "SALE", RecycleBinDetails.sale(it), it.deletedAt ?: it.updatedAt, it.createdAt, it.timeStr)
     }
     dao.getDeletedProductionSince(cutoff).forEach {
+      link(it.id, it.returnLogId)
       add(it.id, "Manufacturing Tab", "PRODUCTION", RecycleBinDetails.production(it), it.deletedAt ?: it.updatedAt, it.createdAt, it.timeStr)
     }
     dao.getDeletedSettlementsSince(cutoff).forEach {
+      link(it.id, it.returnEntryId); link(it.id, it.returnLogId); link(it.id, it.transferSaleId)
+      (JsonCodecs.decodeStrings(it.linkedSalesIdsJson) + JsonCodecs.decodeStrings(it.linkedRepSalesIdsJson) +
+        JsonCodecs.decodeStrings(it.linkedRepReturnIdsJson)).forEach { sid -> link(it.id, sid) }
       add(it.id, "Calculator Tab", "SETTLEMENT", RecycleBinDetails.settlement(it), it.deletedAt ?: it.updatedAt, it.createdAt)
     }
     dao.getDeletedFactoryBatchesSince(cutoff).forEach {
@@ -3957,10 +3979,12 @@ class SarimSyncAndBackupRepository(
     }
     val deletedPaymentTxs = dao.getDeletedPaymentTransactionsSince(cutoff)
     deletedPaymentTxs.forEach {
+      link(it.id, it.ledgerId); link(it.id, it.expenseId)
       add(it.id, "Payments Tab", "PAYMENT", RecycleBinDetails.payment(it), it.deletedAt ?: it.updatedAt, it.createdAt, it.timeStr)
     }
     dao.getDeletedExpensesSince(cutoff).forEach { exp ->
       val alreadyShownAsPayment = deletedPaymentTxs.any { it.expenseId == exp.id || it.id == exp.id }
+      link(exp.id, exp.ledgerId)
       if (!alreadyShownAsPayment) {
         add(exp.id, "Payments Tab", "EXPENSE", RecycleBinDetails.expense(exp), exp.deletedAt ?: exp.updatedAt, exp.createdAt)
       }
@@ -3972,6 +3996,7 @@ class SarimSyncAndBackupRepository(
       add(d.id, "Factory Tab", "DISTRIBUTION", RecycleBinDetails.distribution(d), d.deletedAt ?: d.updatedAt, d.createdAt)
     }
     dao.getDeletedDailyLedgerSince(cutoff).forEach {
+      link(it.id, it.sourceId)
       add(it.id, "Daily Ledger", "LEDGER", RecycleBinDetails.ledger(it), it.deletedAt ?: it.updatedAt, it.createdAt)
     }
     dao.getDeletedFormulasSince(cutoff).forEach {
@@ -4055,8 +4080,13 @@ class SarimSyncAndBackupRepository(
   suspend fun previewRecycleRestore(item: RecycleBinRecord): RecycleRestorePreview =
     recycleRestoreEngine.previewRecycleRestore(item)
 
-  suspend fun restoreRecycleItem(item: RecycleBinRecord) =
+  suspend fun restoreRecycleItem(item: RecycleBinRecord) {
     recycleRestoreEngine.restoreRecycleItem(item)
+    // Records deleted by the same action that the restore did not bring back on its own (already restored ones are skipped).
+    item.linked.forEach { l ->
+      try { recycleRestoreEngine.restoreRecycleItem(l) } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+    }
+  }
 
   suspend fun deleteForeverRecycleItem(item: RecycleBinRecord) {
     val now = epochMillis()
@@ -4067,23 +4097,29 @@ class SarimSyncAndBackupRepository(
       tabCategoryHint = item.tabCategory,
       pruneCategories = true,
     )
+    item.linked.forEach { l ->
+      try {
+        purgeRecordForever(entityType = l.entityType, id = l.id, now = now, tabCategoryHint = l.tabCategory, pruneCategories = true)
+      } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+    }
   }
 
   suspend fun emptyRecycleBin() {
-    getRecycleBinItems().forEach { deleteForeverRecycleItem(it) }
+    loadRecycleBinFlat(mutableListOf()).forEach { deleteForeverRecycleItem(it) }
   }
 
   suspend fun emptyRecycleBinFiltered(items: List<RecycleBinRecord>) {
     if (items.isEmpty()) return
     val allDeletions = dao.getAllDeletions()
     val groupByRecId = allDeletions.associateBy({ it.recordId.ifBlank { it.id } }, { it.groupId })
-    val selectedIds = items.map { it.id }.toSet()
+    val selectedAll = items.flatMap { listOf(it) + it.linked }
+    val selectedIds = selectedAll.map { it.id }.toSet()
     val selectedGroups = selectedIds.mapNotNull { groupByRecId[it] }.filter { it.isNotBlank() }.toSet()
-    val allRecycle = getRecycleBinItems()
+    val allRecycle = loadRecycleBinFlat(mutableListOf())
     val targets = allRecycle.filter { rec ->
       rec.id in selectedIds || (groupByRecId[rec.id] in selectedGroups)
     }
-    (targets.ifEmpty { items }).forEach { deleteForeverRecycleItem(it) }
+    (targets.ifEmpty { selectedAll }).forEach { deleteForeverRecycleItem(it) }
   }
 
   private suspend fun recordDedupDeletion(
