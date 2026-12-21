@@ -2439,6 +2439,62 @@ object SarimLinkEngine {
     val parentsFixed: Int,
   )
 
+  /**
+   * Result of [planMirrorRepairs]: which original rows must point at a different ledger copy, and which extra ledger
+   * copies of the same original must be removed.
+   */
+  data class MirrorRepairPlan(
+    val relinkedSales: List<SaleTransactionEntity>,
+    val relinkedPayments: List<PaymentTransactionEntity>,
+    val duplicateLedgerIds: List<String>,
+  ) {
+    val isEmpty: Boolean get() = relinkedSales.isEmpty() && relinkedPayments.isEmpty() && duplicateLedgerIds.isEmpty()
+  }
+
+  /**
+   * One save action = one original record (a sale / collection / money-out, or a payment) plus at most ONE daily-ledger
+   * copy of it. This finds originals that ended up with several live ledger copies (same sourceType + sourceId) and
+   * originals whose `ledgerId` does not point at their live copy, and plans the fix:
+   * - the copy the original already points to is kept; otherwise the most recently updated copy is kept,
+   * - every other live copy of that original is planned for removal,
+   * - a live original is re-linked to the copy that is kept.
+   * It never touches manual ledger rows, calculator rows (they legitimately write several rows) or copies whose
+   * original is missing or deleted. Running it again on its own result plans nothing.
+   */
+  fun planMirrorRepairs(
+    sales: List<SaleTransactionEntity>,
+    payments: List<PaymentTransactionEntity>,
+    ledger: List<DailyLedgerEntity>,
+    now: Long = epochMillis(),
+  ): MirrorRepairPlan {
+    val liveSales = sales.filter { !it.isDeleted }.associateBy { it.id }
+    val livePayments = payments.filter { !it.isDeleted }.associateBy { it.id }
+    val relinkedSales = mutableListOf<SaleTransactionEntity>()
+    val relinkedPayments = mutableListOf<PaymentTransactionEntity>()
+    val duplicates = mutableListOf<String>()
+
+    ledger
+      .filter { !it.isDeleted && it.sourceId.isNotBlank() && (it.sourceType == "SALE" || it.sourceType == "PAYMENT") }
+      .groupBy { it.sourceType to it.sourceId }
+      .forEach { (key, copies) ->
+        val (sourceType, sourceId) = key
+        val currentLedgerId = if (sourceType == "SALE") liveSales[sourceId]?.ledgerId else livePayments[sourceId]?.ledgerId
+        val originalIsLive = if (sourceType == "SALE") sourceId in liveSales else sourceId in livePayments
+        if (!originalIsLive) return@forEach
+        val keep = copies.firstOrNull { it.id == currentLedgerId }
+          ?: copies.sortedWith(compareByDescending<DailyLedgerEntity> { it.updatedAt }.thenBy { it.id }).first()
+        copies.filter { it.id != keep.id }.forEach { duplicates += it.id }
+        if (currentLedgerId != keep.id) {
+          if (sourceType == "SALE") {
+            liveSales[sourceId]?.let { relinkedSales += it.copy(ledgerId = keep.id, syncPending = true, updatedAt = now) }
+          } else {
+            livePayments[sourceId]?.let { relinkedPayments += it.copy(ledgerId = keep.id, syncPending = true, updatedAt = now) }
+          }
+        }
+      }
+    return MirrorRepairPlan(relinkedSales, relinkedPayments, duplicates.distinct())
+  }
+
   /** Cleans stale links only (deleted records dropped, partial totals rebuilt). It never applies collection cash to sales. */
   fun planLinkRepairs(sales: List<SaleTransactionEntity>, now: Long = epochMillis()): LinkRepairResult {
     val active = sales.filter { !it.isDeleted }
