@@ -97,6 +97,20 @@ class CallSummaryHardeningTest {
   }
 
   @Test
+  fun lockScreenCardWaitsForTheAnswerOnlyForRingingIncomingCallsOnALockedPhone() {
+    fun defer(locked: Boolean, direction: CallDirection, answered: Boolean) =
+      IncomingCallReceiver.shouldDeferLockScreenCard(locked, direction, answered)
+    // Locked + ringing incoming call: never put an activity above the dialer's answer screen.
+    assertTrue(defer(true, CallDirection.INCOMING, false))
+    // Once answered the card may go on the lock screen.
+    assertFalse(defer(true, CallDirection.INCOMING, true))
+    // Unlocked uses the normal overlay; outgoing calls have nothing to answer.
+    assertFalse(defer(false, CallDirection.INCOMING, false))
+    assertFalse(defer(true, CallDirection.OUTGOING, false))
+    assertFalse(defer(true, CallDirection.UNKNOWN, false))
+  }
+
+  @Test
   fun contactsPermissionIsRequestedAndCountsAsRecommended() {
     assertTrue(Manifest.permission.READ_CONTACTS in IncomingCallReceiver.PERMISSIONS_TO_REQUEST.toSet())
     val s = CallSummaryStatus(

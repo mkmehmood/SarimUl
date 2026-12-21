@@ -138,6 +138,16 @@ class IncomingCallReceiver : BroadcastReceiver() {
         // from the call log (many ROMs only write that entry when the call ends, so this is a best-effort fallback).
         TelephonyManager.EXTRA_STATE_OFFHOOK -> {
           callActive = true
+          answeredSinceIdle = true
+          // An incoming call was answered while the phone is locked: now it is safe to put the card on the lock screen.
+          val waiting = CallOverlay.pendingLocked
+          if (waiting.isNotEmpty()) {
+            CallOverlay.pendingLocked = emptyList()
+            NotificationManagerCompat.from(app).cancel(CHANNEL_ID, NOTIFICATION_ID)
+            callLog("answered while locked: showing the waiting card")
+            if (CallOverlay.isLocked(app)) CallOverlay.showLocked(app, waiting) else CallOverlay.show(app, waiting)
+            return
+          }
           // Skip the lookup when a card is already up (e.g. an incoming call that was just answered), or when this call
           // already went through handleCall (even with no match): the call-log fallback would only repeat the lookup
           // and hold the broadcast for the full time cap.
@@ -162,6 +172,8 @@ class IncomingCallReceiver : BroadcastReceiver() {
         }
         TelephonyManager.EXTRA_STATE_IDLE -> {
           callActive = false
+          answeredSinceIdle = false
+          CallOverlay.pendingLocked = emptyList()
           lastIdleAt = System.currentTimeMillis()
           lastHandledAt = 0L
           CallOverlay.dismiss(app)
@@ -280,8 +292,19 @@ class IncomingCallReceiver : BroadcastReceiver() {
           if (Settings.canDrawOverlays(app)) {
             handedOff = true
             val done: (Boolean) -> Unit = { ok -> callLog("overlay/lock-screen card shown ok=$ok"); if (!ok) forgetKey(); finish() }
-            // Locked: overlays can't draw above the lock screen, so use the lock-screen host; unlocked: the overlay.
-            if (CallOverlay.isLocked(app)) CallOverlay.showLocked(app, matches, done) else CallOverlay.show(app, matches, onShown = done)
+            val locked = CallOverlay.isLocked(app)
+            if (shouldDeferLockScreenCard(locked, direction, answeredSinceIdle)) {
+              // Locked and still ringing: keep the dialer's answer screen untouched. Notify now, show the card once answered.
+              callLog("locked and ringing: notification only, card waits for the answer")
+              CallOverlay.pendingLocked = matches
+              show(app, matches)
+              finish()
+            } else if (locked) {
+              // Locked: overlays can't draw above the lock screen, so use the lock-screen host.
+              CallOverlay.showLocked(app, matches, done)
+            } else {
+              CallOverlay.show(app, matches, onShown = done)
+            }
           } else if (SarimPush.canPostNotifications(app)) {
             callLog("no overlay permission, posting notification")
             show(app, matches) // fallback until overlay is allowed
@@ -433,6 +456,16 @@ class IncomingCallReceiver : BroadcastReceiver() {
     private var inFlight: String? = null
     private val waiters = mutableListOf<() -> Unit>()
     @Volatile private var callActive = false
+    /** True from the moment any call goes off hook (answered / dialling) until the line is idle again. */
+    @Volatile private var answeredSinceIdle = false
+
+    /**
+     * While the phone is locked and an incoming call is still ringing, the lock-screen activity must NOT be started:
+     * it becomes the top activity above the dialer's answer screen, and picking up stopped working. The caller info goes
+     * out as a normal notification instead and the card is shown on the lock screen as soon as the call is answered.
+     */
+    internal fun shouldDeferLockScreenCard(locked: Boolean, direction: CallDirection, answered: Boolean): Boolean =
+      locked && direction == CallDirection.INCOMING && !answered
     @Volatile private var lastIdleAt = 0L
     @Volatile private var lastHandledAt = 0L
 

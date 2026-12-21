@@ -204,6 +204,9 @@ object CallOverlay {
   @Volatile internal var lockedSummaries: List<CallerSummary> = emptyList()
   @Volatile internal var lockedActivity: android.app.Activity? = null
 
+  /** Summaries of a call that rang while the phone was locked; shown on the lock screen once the call is answered. */
+  @Volatile internal var pendingLocked: List<CallerSummary> = emptyList()
+
   /** True while a card (overlay or lock-screen host) is on screen or about to be. */
   fun isShowing(): Boolean =
     view != null ||
@@ -293,6 +296,7 @@ object CallOverlay {
   private fun removeNow(context: Context?, stopService: Boolean) {
     if (context != null) appContext = context.applicationContext
     val hadLocked = lockedActivity != null || lockedSummaries.isNotEmpty()
+    pendingLocked = emptyList()
     val oldLocked = lockedActivity
     lockedActivity = null
     lockedSummaries = emptyList()

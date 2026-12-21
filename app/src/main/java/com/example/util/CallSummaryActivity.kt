@@ -44,6 +44,7 @@ class CallSummaryActivity : ComponentActivity() {
       return
     }
     CallOverlay.lockedActivity = this
+    IncomingCallReceiver.callLog("lock-screen card activity created")
     setShowWhenLocked(true)
     setTurnScreenOn(true)
     androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
