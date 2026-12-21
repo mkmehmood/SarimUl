@@ -89,6 +89,7 @@ data class SarimUiState(
   val settlements: List<CalculatorSettlementEntity> = emptyList(),
   val stockTransfers: List<StockTransferEntity> = emptyList(),
   val paymentTransfers: List<PaymentTransferEntity> = emptyList(),
+  val distributions: List<RawMaterialDistributionEntity> = emptyList(),
   val mixCalcs: List<SavedMixCalcEntity> = emptyList(),
   val approvals: List<ApprovalRequestEntity> = emptyList(),
   val accounts: List<AppAccountEntity> = emptyList(),
@@ -597,7 +598,12 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
       repository.accounts,
       appPrefs.prefsFlow,
       _uiState.map { it.overviewRange }.distinctUntilChanged(),
-      combine(repository.categoryAndRepKv, repository.returns, repository.expenses) { catKvs, rets, exps -> Triple(catKvs, rets, exps) },
+      combine(
+        repository.categoryAndRepKv,
+        repository.returns,
+        repository.expenses,
+        repository.distributions,
+      ) { catKvs, rets, exps, dists -> Tuple4(catKvs, rets, exps, dists) },
     ) { approvals, accounts, prefs, range, catReturnsExpenses ->
       Tuple5(approvals, accounts, prefs, range, catReturnsExpenses)
     }
@@ -628,6 +634,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
       var prevEntMats: List<RawMaterialEntity>? = null
       var prevEntLots: List<RawMaterialPurchaseEntity>? = null
       var prevEntPay: List<PaymentTransactionEntity>? = null
+      var prevEntDists: List<RawMaterialDistributionEntity>? = null
       var prevEntTransfers: List<PaymentTransferEntity>? = null
       var cachedLiveEntities: List<PaymentEntityRecord> = emptyList()
 
@@ -681,9 +688,10 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           prevSound = prefs.soundIntensity
           platform.updateFeedbackSettings(prefs.hapticIntensity, prefs.soundIntensity)
         }
-        val catKv = g4.e.first
-        val returnLogs = g4.e.second
-        val expenses = g4.e.third
+        val catKv = g4.e.a
+        val returnLogs = g4.e.b
+        val expenses = g4.e.c
+        val distributions = g4.e.d
         if (catKv !== prevCatKv) {
           cachedKvMap = catKv.associateBy { it.userKey }
           cachedStoredReps = JsonCodecs.decodeNamedStrings(cachedKvMap["reps"]?.value ?: "[]")
@@ -723,17 +731,19 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         val liveCustomers = cachedLiveCustomers
         // Same for entities: every entity balance is derived locally from payments, pending purchase lots,
         // vendor distributions, and single-doc payment transfers on each render.
-        if (g2.d !== prevEntIn || g1.b !== prevEntMats || g1.c !== prevEntLots || g2.e !== prevEntPay || g3.d !== prevEntTransfers) {
+        if (g2.d !== prevEntIn || g1.b !== prevEntMats || g1.c !== prevEntLots || g2.e !== prevEntPay || distributions !== prevEntDists || g3.d !== prevEntTransfers) {
           prevEntIn = g2.d
           prevEntMats = g1.b
           prevEntLots = g1.c
           prevEntPay = g2.e
+          prevEntDists = distributions
           prevEntTransfers = g3.d
           cachedLiveEntities = SarimLinkEngine.withLiveEntityBalances(
             entities = g2.d,
             materials = g1.b,
             lots = g1.c,
             payments = g2.e,
+            distributions = distributions,
             paymentTransfers = g3.d,
           )
         }
@@ -851,6 +861,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           settlements = g3.b,
           stockTransfers = g3.c,
           paymentTransfers = g3.d,
+          distributions = distributions,
           mixCalcs = g3.e,
           approvals = g4.a,
           accounts = g4.b,
@@ -918,6 +929,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
               settlements = bundle.settlements,
               stockTransfers = bundle.stockTransfers,
               paymentTransfers = bundle.paymentTransfers,
+              distributions = bundle.distributions,
               mixCalcs = bundle.mixCalcs,
               approvals = bundle.approvals,
               accounts = bundle.accounts,
@@ -3502,6 +3514,7 @@ private data class ObservedDataBundle(
   val settlements: List<CalculatorSettlementEntity>,
   val stockTransfers: List<StockTransferEntity>,
   val paymentTransfers: List<PaymentTransferEntity>,
+  val distributions: List<RawMaterialDistributionEntity>,
   val mixCalcs: List<SavedMixCalcEntity>,
   val approvals: List<ApprovalRequestEntity>,
   val accounts: List<AppAccountEntity>,

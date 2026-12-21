@@ -350,6 +350,155 @@ object SarimLinkEngine {
     return entities.map { e -> balances[e.id]?.let { e.copy(currentBalance = round2(it)) } ?: e }
   }
 
+  const val LOT_PROJ_PREFIX = "lot_proj_"
+  const val TRF_OUT_PROJ_PREFIX = "trf_out_"
+  const val TRF_IN_PROJ_PREFIX = "trf_in_"
+
+  /**
+   * Builds the full, non-deleted ledger list for display, statements, and day invoices by combining real
+   * [payments] with deterministic local-only display rows derived from canonical single-record:
+   *  - supplier credit purchases ([lots]) when no legacy `PAYMENT_IN` invoice already links the lot
+   *  - payment transfers ([paymentTransfers]) when no legacy `outDocId` / `inDocId` leg already exists
+   *  - vendor distributions ([distributions]) when no local `ms_` / legacy material-sale row already exists
+   *
+   * Zero DB or cloud writes: purely derived in memory so Entity Details, Payments History, PDF statements,
+   * and Day Invoice images always match pre-update output while the cloud stores only the single original record.
+   */
+  fun entityLedgerTransactions(
+    payments: List<PaymentTransactionEntity>,
+    lots: List<RawMaterialPurchaseEntity> = emptyList(),
+    paymentTransfers: List<PaymentTransferEntity> = emptyList(),
+    distributions: List<RawMaterialDistributionEntity> = emptyList(),
+    entity: PaymentEntityRecord? = null,
+  ): List<PaymentTransactionEntity> {
+    val livePayments = payments.filter { !it.isDeleted }
+    val legacyInvoiceLotIds = hashSetOf<String>()
+    val existingTxIds = hashSetOf<String>()
+    val existingDistIds = hashSetOf<String>()
+    livePayments.forEach { t ->
+      existingTxIds += t.id
+      if (t.isPayable && t.type == "PAYMENT_IN") {
+        legacyInvoiceLotIds.addAll(txMaterialIds(t))
+      }
+      if (t.isMaterialSale && !t.materialId.isNullOrBlank()) {
+        existingDistIds += t.materialId
+      }
+    }
+
+    fun matchesEntity(eid: String?, name: String?): Boolean {
+      if (entity == null) return true
+      return eid == entity.id || (!name.isNullOrBlank() && name.equals(entity.name, ignoreCase = true))
+    }
+
+    val out = ArrayList<PaymentTransactionEntity>(livePayments.size + lots.size + paymentTransfers.size * 2 + distributions.size)
+    livePayments.forEach { t ->
+      if (matchesEntity(t.entityId, t.entityOrExpenseName)) out += t
+    }
+
+    lots.forEach { lot ->
+      if (lot.isDeleted || lot.supplierId.isNullOrBlank() || lot.totalAmount <= 0.0) return@forEach
+      if (lot.id in legacyInvoiceLotIds) return@forEach
+      if (!matchesEntity(lot.supplierId, lot.supplierName)) return@forEach
+      val unitsText = com.example.util.SarimFormat.formatQty(lot.unitsBought, 2)
+      val kgText = com.example.util.SarimFormat.formatQty(lot.totalKg, 2)
+      out += PaymentTransactionEntity(
+        id = "$LOT_PROJ_PREFIX${lot.id}",
+        dateEpoch = lot.dateEpoch,
+        type = "PAYMENT_IN",
+        entityOrExpenseName = lot.supplierName.orEmpty(),
+        entityId = lot.supplierId,
+        amount = lot.totalAmount,
+        description = "Credit purchase: ${lot.materialName} ($unitsText ${lot.unitName} · $kgText kg)",
+        addToLedger = false,
+        dateStr = lot.purchaseDate.ifBlank { com.example.util.SarimFormat.dateInput(lot.dateEpoch) },
+        timeStr = com.example.util.SarimFormat.formatTime(lot.createdAt),
+        isExpense = false,
+        isPayable = true,
+        entityType = "payee",
+        materialId = lot.id,
+        materialIdsJson = com.example.data.local.JsonCodecs.encodeStrings(listOf(lot.id)),
+        syncPending = false,
+        createdAt = lot.createdAt,
+        updatedAt = lot.updatedAt,
+      )
+    }
+
+    paymentTransfers.forEach { tr ->
+      if (tr.isDeleted || tr.amount <= 0.0) return@forEach
+      val dateStr = tr.dateStr.ifBlank { com.example.util.SarimFormat.dateInput(tr.dateEpoch) }
+      val timeStr = com.example.util.SarimFormat.formatTime(tr.createdAt)
+      if (tr.outDocId !in existingTxIds && matchesEntity(tr.fromEntityId, tr.fromEntityName)) {
+        out += PaymentTransactionEntity(
+          id = "$TRF_OUT_PROJ_PREFIX${tr.id}",
+          dateEpoch = tr.dateEpoch,
+          type = "PAYMENT_OUT",
+          entityOrExpenseName = tr.fromEntityName,
+          entityId = tr.fromEntityId,
+          amount = tr.amount,
+          description = tr.note.ifBlank { "Transfer to ${tr.toEntityName}" },
+          photoUri = tr.photoUri,
+          addToLedger = false,
+          dateStr = dateStr,
+          timeStr = timeStr,
+          isExpense = false,
+          isPayable = false,
+          syncPending = false,
+          createdAt = tr.createdAt,
+          updatedAt = tr.updatedAt,
+        )
+      }
+      if (tr.inDocId !in existingTxIds && matchesEntity(tr.toEntityId, tr.toEntityName)) {
+        out += PaymentTransactionEntity(
+          id = "$TRF_IN_PROJ_PREFIX${tr.id}",
+          dateEpoch = tr.dateEpoch,
+          type = "PAYMENT_IN",
+          entityOrExpenseName = tr.toEntityName,
+          entityId = tr.toEntityId,
+          amount = tr.amount,
+          description = tr.note.ifBlank { "Transfer from ${tr.fromEntityName}" },
+          photoUri = tr.photoUri,
+          addToLedger = false,
+          dateStr = dateStr,
+          timeStr = timeStr,
+          isExpense = false,
+          isPayable = false,
+          syncPending = false,
+          createdAt = tr.createdAt,
+          updatedAt = tr.updatedAt,
+        )
+      }
+    }
+
+    distributions.forEach { d ->
+      if (d.isDeleted || d.buyerId.isNullOrBlank() || d.totalAmount <= 0.0) return@forEach
+      if (d.id in existingDistIds) return@forEach
+      if (!matchesEntity(d.buyerId, d.buyerName)) return@forEach
+      out += PaymentTransactionEntity(
+        id = "ms_${d.id}",
+        dateEpoch = d.dateEpoch,
+        type = "PAYMENT_OUT",
+        entityOrExpenseName = d.buyerName.orEmpty(),
+        entityId = d.buyerId,
+        amount = d.totalAmount,
+        description = "Material sale: ${d.materialName} · ${com.example.util.SarimFormat.dateInput(d.dateEpoch)}",
+        addToLedger = false,
+        dateStr = d.dateStr.ifBlank { com.example.util.SarimFormat.dateInput(d.dateEpoch) },
+        timeStr = com.example.util.SarimFormat.formatTime(d.createdAt),
+        isExpense = false,
+        isPayable = false,
+        entityType = "payor",
+        materialId = d.id,
+        materialIdsJson = com.example.data.local.JsonCodecs.encodeStrings(listOf(d.id)),
+        category = com.example.data.local.MATERIAL_SALE_CATEGORY,
+        syncPending = false,
+        createdAt = d.createdAt,
+        updatedAt = d.updatedAt,
+      )
+    }
+
+    return out
+  }
+
   /** Set of all entity IDs linked as raw-material or lot suppliers (or holding supplier credits). */
   fun supplierIdSet(
     entities: List<PaymentEntityRecord>,

@@ -313,6 +313,8 @@ object StatementData {
         val isIn = t.type == "PAYMENT_IN"
         if (isIn) totIn += t.amount else totOut += t.amount
         val txTypeLabel = when {
+          t.id.startsWith(SarimLinkEngine.TRF_OUT_PROJ_PREFIX) -> "TRANSFER OUT"
+          t.id.startsWith(SarimLinkEngine.TRF_IN_PROJ_PREFIX) -> "TRANSFER IN"
           t.isMaterialSale -> "CREDIT SALE"
           t.isPayable && t.type == "PAYMENT_IN" -> "CREDIT PURCHASE"
           t.isPayable && t.type == "PAYMENT_OUT" -> "SUPPLIER PMT"
@@ -465,6 +467,8 @@ object StatementData {
     val lines = day.map { (t, _) ->
       val isIn = t.type == "PAYMENT_IN"
       val lineTitle = when {
+        t.id.startsWith(SarimLinkEngine.TRF_OUT_PROJ_PREFIX) -> "Transfer out"
+        t.id.startsWith(SarimLinkEngine.TRF_IN_PROJ_PREFIX) -> "Transfer in"
         t.isMaterialSale -> "Credit sale"
         t.isPayable && isIn -> "Credit purchase"
         t.isPayable && !isIn -> "Supplier payment"

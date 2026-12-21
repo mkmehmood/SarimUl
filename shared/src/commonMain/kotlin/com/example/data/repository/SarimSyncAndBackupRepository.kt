@@ -2004,6 +2004,10 @@ class SarimSyncAndBackupRepository(
       OperatingCategoriesHelper.pruneSettlementCategories(dao, safeReader, uuidRegistry, now = now, markDirty = !isGated)
     }
 
+    if (pullAll || collectionsToPull.any { it in SarimFirestoreSchema.RECORD_COLLECTIONS } || isFullReconcile) {
+      runCatching { SarimLocalReconciler.reconcileAllLocal(dao, now) }
+    }
+
     if (activityBaseline.isNotEmpty() && pulledActivityRecords.isNotEmpty()) {
       dispatchRemoteAlerts(activityBaseline, pulledActivityRecords, now)
     }
@@ -3416,10 +3420,11 @@ class SarimSyncAndBackupRepository(
         }
         SarimFirestorePullMappers.reconstructStockTransfers(docs).forEach { rt ->
           val local = localTransfers[rt.id]
+          val canonicalKey = if (rt.id in remoteIds) rt.id else rt.outDocId
           if (!isTombstoned(tombstones, collection, rt.id) &&
             !isTombstoned(tombstones, collection, rt.outDocId) &&
             !isTombstoned(tombstones, collection, rt.inDocId) &&
-            uuidRegistry.shouldApplyCloudForRecord(collection, rt.outDocId, local != null, isFullPull)
+            uuidRegistry.shouldApplyCloudForRecord(collection, canonicalKey, local != null, isFullPull)
           ) {
             val resolved = if (local != null && remoteIds.none { it == rt.inDocId }) {
               rt.copy(inDocId = local.inDocId)
@@ -3436,17 +3441,24 @@ class SarimSyncAndBackupRepository(
             }
             if (apply) {
               dao.upsertStockTransfer(resolved)
-              downloadedIds += resolved.outDocId
+              if (resolved.id in remoteIds) downloadedIds += resolved.id
+              if (resolved.outDocId in remoteIds) downloadedIds += resolved.outDocId
               if (resolved.inDocId in remoteIds) downloadedIds += resolved.inDocId
             }
           }
         }
         val toRemove = if (isFullPull) {
-          (localProd.values.filter { !it.syncPending && it.id !in remoteIds && (!it.isDeleted || !isTombstoned(tombstones, collection, it.id)) }.map { it.id } +
+          val localReturnIds = dao.getAllSettlements()
+            .filter { !it.isDeleted && !it.returnType.equals("TRANSFER", true) }
+            .mapNotNullTo(hashSetOf()) { it.returnEntryId?.takeIf { rid -> rid.isNotBlank() } }
+          (localProd.values.filter {
+            !it.syncPending && it.id !in remoteIds && it.id !in localReturnIds &&
+              (!it.isDeleted || !isTombstoned(tombstones, collection, it.id))
+          }.map { it.id } +
             localTransfers.values.filter {
-              !it.syncPending && it.outDocId !in remoteIds && it.inDocId !in remoteIds &&
+              !it.syncPending && it.id !in remoteIds && it.outDocId !in remoteIds && it.inDocId !in remoteIds &&
                 (!it.isDeleted || (!isTombstoned(tombstones, collection, it.id) && !isTombstoned(tombstones, collection, it.outDocId) && !isTombstoned(tombstones, collection, it.inDocId)))
-            }.map { it.outDocId }).distinct()
+            }.map { it.id }).distinct()
         } else removedIds
         toRemove.forEach { id ->
           localProd[id]?.let {
@@ -3540,7 +3552,15 @@ class SarimSyncAndBackupRepository(
           }
         }
         val toRemove = if (isFullPull) {
-          localMap.values.filter { !it.syncPending && it.id !in remoteIds && (!it.isDeleted || !isTombstoned(tombstones, collection, it.id)) }.map { it.id }
+          val localTransferSaleIds = if (!isRep) {
+            dao.getAllSettlements()
+              .filter { !it.isDeleted && it.returnType.equals("TRANSFER", true) }
+              .mapNotNullTo(hashSetOf()) { it.transferSaleId?.takeIf { sid -> sid.isNotBlank() } }
+          } else emptySet()
+          localMap.values.filter {
+            !it.syncPending && it.id !in remoteIds && it.id !in localTransferSaleIds &&
+              (!it.isDeleted || !isTombstoned(tombstones, collection, it.id))
+          }.map { it.id }
         } else removedIds
         val affectedCustomers = hashSetOf<String>()
         toRemove.forEach { id ->
@@ -3568,7 +3588,10 @@ class SarimSyncAndBackupRepository(
             val addSale = if (t.mode == "SALE") t.totalValue else 0.0
             val addRec = when {
               t.mode == "SALE" && t.paymentType == "CASH" -> t.totalValue
-              t.mode == "COLLECTION" || t.isCollection -> if (t.collectedAmount > 0.0) t.collectedAmount else t.amountReceived
+              t.isRepReturn || t.paymentType == "REP_RETURN" -> t.returnValue.coerceAtLeast(0.0)
+              t.mode == "COLLECTION" || t.isCollection ->
+                (if (t.collectedAmount > 0.0) t.collectedAmount else t.amountReceived).coerceAtLeast(0.0) +
+                  t.expiredValue.coerceAtLeast(0.0)
               else -> 0.0
             }
             aggByCust[k] = Triple(cur.first + addQty, cur.second + addSale, cur.third + addRec)
@@ -3684,10 +3707,11 @@ class SarimSyncAndBackupRepository(
         }
         SarimFirestorePullMappers.reconstructPaymentTransfers(docs).forEach { rt ->
           val local = localTransfers[rt.id]
+          val canonicalKey = if (rt.id in remoteIds) rt.id else rt.outDocId
           if (!isTombstoned(tombstones, collection, rt.id) &&
             !isTombstoned(tombstones, collection, rt.outDocId) &&
             !isTombstoned(tombstones, collection, rt.inDocId) &&
-            uuidRegistry.shouldApplyCloudForRecord(collection, rt.outDocId, local != null, isFullPull)
+            uuidRegistry.shouldApplyCloudForRecord(collection, canonicalKey, local != null, isFullPull)
           ) {
             val transferKey = "expense:${rt.id}"
             val resolvedPhoto = when {
@@ -3714,17 +3738,21 @@ class SarimSyncAndBackupRepository(
             }
             if (apply) {
               dao.upsertPaymentTransfer(resolved)
-              downloadedIds += resolved.outDocId
+              if (resolved.id in remoteIds) downloadedIds += resolved.id
+              if (resolved.outDocId in remoteIds) downloadedIds += resolved.outDocId
               if (resolved.inDocId in remoteIds) downloadedIds += resolved.inDocId
             }
           }
         }
         val toRemove = if (isFullPull) {
-          (localTx.values.filter { !it.syncPending && it.id !in remoteIds && (!it.isDeleted || !isTombstoned(tombstones, collection, it.id)) }.map { it.id } +
+          (localTx.values.filter {
+            !it.syncPending && !it.isMaterialSale && it.id !in remoteIds &&
+              (!it.isDeleted || !isTombstoned(tombstones, collection, it.id))
+          }.map { it.id } +
             localTransfers.values.filter {
-              !it.syncPending && it.outDocId !in remoteIds && it.inDocId !in remoteIds &&
+              !it.syncPending && it.id !in remoteIds && it.outDocId !in remoteIds && it.inDocId !in remoteIds &&
                 (!it.isDeleted || (!isTombstoned(tombstones, collection, it.id) && !isTombstoned(tombstones, collection, it.outDocId) && !isTombstoned(tombstones, collection, it.inDocId)))
-            }.map { it.outDocId }).distinct()
+            }.map { it.id }).distinct()
         } else removedIds
         var prunedAny = false
         val allExpenses = if (toRemove.isNotEmpty()) dao.getAllExpenses() else emptyList()

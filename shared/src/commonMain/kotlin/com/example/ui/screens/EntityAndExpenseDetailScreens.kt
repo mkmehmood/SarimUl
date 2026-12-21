@@ -73,10 +73,14 @@ fun EntityDetailsScreen(
   }
 
   val hide = state.hideMoneyFigures
-  val txs = remember(state.paymentTransactions, entity) {
-    state.paymentTransactions.filter {
-      !it.isDeleted && (it.entityId == entity.id || it.entityOrExpenseName.equals(entity.name, ignoreCase = true))
-    }.sortedWith(compareByDescending<PaymentTransactionEntity> { SarimFormat.startOfDay(it.dateEpoch) }.thenByDescending { it.createdAt })
+  val txs = remember(state.paymentTransactions, state.purchases, state.paymentTransfers, state.distributions, entity) {
+    SarimLinkEngine.entityLedgerTransactions(
+      payments = state.paymentTransactions,
+      lots = state.purchases,
+      paymentTransfers = state.paymentTransfers,
+      distributions = state.distributions,
+      entity = entity,
+    ).sortedWith(compareByDescending<PaymentTransactionEntity> { SarimFormat.startOfDay(it.dateEpoch) }.thenByDescending { it.createdAt })
   }
 
   var searchQuery by remember { mutableStateOf("") }
@@ -89,12 +93,14 @@ fun EntityDetailsScreen(
     }
   }
 
-  // Transfers between entities are stored as a pair of payment documents ("Transfers" filter).
+  // Transfers between entities are synced as a single canonical doc; map both legacy out/in IDs and projected leg IDs.
   val transferByDocId = remember(state.paymentTransfers) {
     buildMap {
       state.paymentTransfers.filter { !it.isDeleted }.forEach { t ->
         put(t.outDocId, t)
         put(t.inDocId, t)
+        put("${SarimLinkEngine.TRF_OUT_PROJ_PREFIX}${t.id}", t)
+        put("${SarimLinkEngine.TRF_IN_PROJ_PREFIX}${t.id}", t)
       }
     }
   }
@@ -320,78 +326,137 @@ fun EntityDetailsScreen(
           focusRecordKey = focusEntityTxId,
           onFocusConsumed = { viewModel.consumePendingRecordFocus() },
           actions = HistoryRecordActions<PaymentTransactionEntity>(
-            // "Edit": payments open in the Payments tab form, transfers in Payment Transfer.
+            // "Edit": payments open in the Payments tab form, transfers in Payment Transfer, purchases in Raw Materials, distributions in Distribute.
             onEdit = { tx ->
               val transfer = transferByDocId[tx.id]
-              if (transfer != null) {
-                viewModel.openTransferForEdit(transfer.id)
-              } else {
-                viewModel.requestPaymentEdit(tx.id)
+              when {
+                transfer != null -> viewModel.openTransferForEdit(transfer.id)
+                tx.id.startsWith(SarimLinkEngine.LOT_PROJ_PREFIX) -> {
+                  val lotId = tx.id.removePrefix(SarimLinkEngine.LOT_PROJ_PREFIX)
+                  val lot = state.purchases.firstOrNull { !it.isDeleted && it.id == lotId }
+                  viewModel.openStandalone(StandaloneScreen.AddRawMaterial(lot?.materialId))
+                }
+                tx.isMaterialSale -> {
+                  val dist = state.distributions.firstOrNull { !it.isDeleted && it.id == tx.materialId }
+                  viewModel.openStandalone(StandaloneScreen.DistributeRawMaterial(dist?.materialId))
+                }
+                else -> viewModel.requestPaymentEdit(tx.id)
               }
             },
             editLabel = "Edit",
             deleteLabel = "Delete",
             onDelete = { tx ->
-              val blockMsg = SarimLinkEngine.getPaymentTxDeleteBlockReason(
-                tx = tx,
-                allTxs = state.paymentTransactions,
-                sales = state.sales,
-                settlements = state.settlements,
-                factoryBatches = state.factoryBatches,
-                productions = state.productionEntries,
-              )
-              if (blockMsg != null) {
+              val transfer = transferByDocId[tx.id]
+              val isProjectedLot = tx.id.startsWith(SarimLinkEngine.LOT_PROJ_PREFIX)
+              if (transfer != null) {
                 viewModel.showDialog(
                   AppDialogRequest(
-                    title = "Cannot Delete Payment",
-                    body = blockMsg,
-                    tone = DialogTone.ERROR,
-                    confirmLabel = "OK",
-                    cancelLabel = null,
-                  )
-                )
-              } else {
-                val typeLabel = when {
-                  tx.isMaterialSale -> "Raw Material Sale (Receivable)"
-                  tx.isPayable && tx.type == "PAYMENT_IN" -> "Supplier Credit Purchase (IN)"
-                  tx.isPayable && tx.type == "PAYMENT_OUT" -> "Supplier Payment (OUT)"
-                  tx.type == "PAYMENT_IN" -> "Payment Received (IN)"
-                  else -> "Payment Made (OUT)"
-                }
-                val (impactMats, impactOuts) = SarimLinkEngine.describeSupplierLinkImpact(
-                  tx = tx,
-                  materials = state.rawMaterials,
-                  lots = state.purchases,
-                  payments = state.paymentTransactions,
-                )
-                val ledgerNote = if (tx.addToLedger && !tx.ledgerId.isNullOrBlank()) "\nNote: Linked Daily Ledger entry will also be removed." else ""
-                val payableNote = when {
-                  tx.isMaterialSale -> "\n\nNote: The sold stock returns to inventory and the buyer's receivable is reversed."
-                  tx.isPayable && tx.type == "PAYMENT_OUT" -> "\n\nNote: Supplier payable status will be restored — material will revert to pending payment."
-                  tx.isPayable && tx.type == "PAYMENT_IN" -> buildString {
-                    val mNames = impactMats.joinToString(", ").ifBlank { "the material" }
-                    append("\n\nNote: Credit purchase record removed — supplier will be unlinked from $mNames.")
-                    if (impactOuts.isNotEmpty()) {
-                      val outSum = viewModel.redactMoney(SarimFormat.formatRs(impactOuts.sumOf { it.amount }))
-                      append("\nAlso removes ${impactOuts.size} linked supplier payment(s) totaling $outSum.")
-                    }
-                  }
-                  else -> ""
-                }
-                val noteLine = if (tx.description.isNotBlank()) "\nNote: ${tx.description}" else ""
-                viewModel.showDialog(
-                  AppDialogRequest(
-                    title = if (tx.type == "PAYMENT_IN") "Delete Payment IN" else "Delete Payment OUT",
-                    body = "Delete this $typeLabel?\n\nEntity: ${entity.name}\nAmount: ${viewModel.redactMoney(SarimFormat.formatRs(tx.amount))}\nDate: ${SarimFormat.dateInput(tx.dateEpoch)}$noteLine$payableNote$ledgerNote\n\nThis cannot be undone.",
+                    title = "Delete Payment Transfer",
+                    body = "Delete this transfer?\n\nFrom: ${transfer.fromEntityName}\nTo: ${transfer.toEntityName}\nAmount: ${viewModel.redactMoney(SarimFormat.formatRs(transfer.amount))}\nDate: ${SarimFormat.dateInput(transfer.dateEpoch)}\n\nThis cannot be undone.",
                     tone = DialogTone.PERMANENT,
                     confirmLabel = "Delete",
                     onConfirm = {
                       viewModel.launchSafely(errorTitle = "Delete Failed", successMessage = "Moved to Recycle Bin") {
-                        viewModel.repository.deletePaymentTransaction(tx.id)
+                        viewModel.repository.deletePaymentTransfer(transfer.id)
                       }
                     },
                   )
                 )
+              } else if (isProjectedLot) {
+                val lotId = tx.id.removePrefix(SarimLinkEngine.LOT_PROJ_PREFIX)
+                val lot = state.purchases.firstOrNull { !it.isDeleted && it.id == lotId }
+                if (lot != null) {
+                  viewModel.showDialog(
+                    AppDialogRequest(
+                      title = "Delete Credit Purchase",
+                      body = "Delete this raw material purchase?\n\nSupplier: ${entity.name}\nMaterial: ${lot.materialName}\nAmount: ${viewModel.redactMoney(SarimFormat.formatRs(lot.totalAmount))}\nDate: ${SarimFormat.dateInput(lot.dateEpoch)}\n\nStock and supplier balance will be adjusted. This cannot be undone.",
+                      tone = DialogTone.PERMANENT,
+                      confirmLabel = "Delete",
+                      onConfirm = {
+                        viewModel.launchSafely(errorTitle = "Delete Failed", successMessage = "Moved to Recycle Bin") {
+                          viewModel.repository.deletePurchaseLot(lot.id)
+                        }
+                      },
+                    )
+                  )
+                }
+              } else if (tx.isMaterialSale && !tx.materialId.isNullOrBlank()) {
+                val distId = tx.materialId
+                viewModel.showDialog(
+                  AppDialogRequest(
+                    title = "Delete Raw Material Sale",
+                    body = "Delete this Raw Material Sale (Receivable)?\n\nEntity: ${entity.name}\nAmount: ${viewModel.redactMoney(SarimFormat.formatRs(tx.amount))}\nDate: ${SarimFormat.dateInput(tx.dateEpoch)}\n\nNote: The sold stock returns to inventory and the buyer's receivable is reversed.\n\nThis cannot be undone.",
+                    tone = DialogTone.PERMANENT,
+                    confirmLabel = "Delete",
+                    onConfirm = {
+                      viewModel.launchSafely(errorTitle = "Delete Failed", successMessage = "Moved to Recycle Bin") {
+                        viewModel.repository.deleteRawMaterialDistribution(distId)
+                      }
+                    },
+                  )
+                )
+              } else {
+                val blockMsg = SarimLinkEngine.getPaymentTxDeleteBlockReason(
+                  tx = tx,
+                  allTxs = state.paymentTransactions,
+                  sales = state.sales,
+                  settlements = state.settlements,
+                  factoryBatches = state.factoryBatches,
+                  productions = state.productionEntries,
+                )
+                if (blockMsg != null) {
+                  viewModel.showDialog(
+                    AppDialogRequest(
+                      title = "Cannot Delete Payment",
+                      body = blockMsg,
+                      tone = DialogTone.ERROR,
+                      confirmLabel = "OK",
+                      cancelLabel = null,
+                    )
+                  )
+                } else {
+                  val typeLabel = when {
+                    tx.isMaterialSale -> "Raw Material Sale (Receivable)"
+                    tx.isPayable && tx.type == "PAYMENT_IN" -> "Supplier Credit Purchase (IN)"
+                    tx.isPayable && tx.type == "PAYMENT_OUT" -> "Supplier Payment (OUT)"
+                    tx.type == "PAYMENT_IN" -> "Payment Received (IN)"
+                    else -> "Payment Made (OUT)"
+                  }
+                  val (impactMats, impactOuts) = SarimLinkEngine.describeSupplierLinkImpact(
+                    tx = tx,
+                    materials = state.rawMaterials,
+                    lots = state.purchases,
+                    payments = state.paymentTransactions,
+                  )
+                  val ledgerNote = if (tx.addToLedger && !tx.ledgerId.isNullOrBlank()) "\nNote: Linked Daily Ledger entry will also be removed." else ""
+                  val payableNote = when {
+                    tx.isMaterialSale -> "\n\nNote: The sold stock returns to inventory and the buyer's receivable is reversed."
+                    tx.isPayable && tx.type == "PAYMENT_OUT" -> "\n\nNote: Supplier payable status will be restored — material will revert to pending payment."
+                    tx.isPayable && tx.type == "PAYMENT_IN" -> buildString {
+                      val mNames = impactMats.joinToString(", ").ifBlank { "the material" }
+                      append("\n\nNote: Credit purchase record removed — supplier will be unlinked from $mNames.")
+                      if (impactOuts.isNotEmpty()) {
+                        val outSum = viewModel.redactMoney(SarimFormat.formatRs(impactOuts.sumOf { it.amount }))
+                        append("\nAlso removes ${impactOuts.size} linked supplier payment(s) totaling $outSum.")
+                      }
+                    }
+                    else -> ""
+                  }
+                  val noteLine = if (tx.description.isNotBlank()) "\nNote: ${tx.description}" else ""
+                  viewModel.showDialog(
+                    AppDialogRequest(
+                      title = if (tx.type == "PAYMENT_IN") "Delete Payment IN" else "Delete Payment OUT",
+                      body = "Delete this $typeLabel?\n\nEntity: ${entity.name}\nAmount: ${viewModel.redactMoney(SarimFormat.formatRs(tx.amount))}\nDate: ${SarimFormat.dateInput(tx.dateEpoch)}$noteLine$payableNote$ledgerNote\n\nThis cannot be undone.",
+                      tone = DialogTone.PERMANENT,
+                      confirmLabel = "Delete",
+                      onConfirm = {
+                        viewModel.launchSafely(errorTitle = "Delete Failed", successMessage = "Moved to Recycle Bin") {
+                          viewModel.repository.deletePaymentTransaction(tx.id)
+                        }
+                      },
+                    )
+                  )
+                }
               }
             },
             extraLabel = { tx -> if (tx.photoUri.isNotBlank()) "View photo" else null },

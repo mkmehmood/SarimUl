@@ -26,11 +26,15 @@ fun customerSalesOf(state: SarimUiState, customer: CustomerEntity): List<SaleTra
       (it.customerId == customer.id || it.customerName.equals(customer.name, ignoreCase = true))
   }
 
-/** The in/out payments that belong to one payment entity (same rule the entity screen uses). */
+/** The in/out payments (including projected purchases, transfers, and distributions) that belong to one payment entity. */
 fun entityPaymentsOf(state: SarimUiState, entity: PaymentEntityRecord): List<PaymentTransactionEntity> =
-  state.paymentTransactions.filter {
-    !it.isDeleted && (it.entityId == entity.id || it.entityOrExpenseName.equals(entity.name, ignoreCase = true))
-  }
+  com.example.data.repository.SarimLinkEngine.entityLedgerTransactions(
+    payments = state.paymentTransactions,
+    lots = state.purchases,
+    paymentTransfers = state.paymentTransfers,
+    distributions = state.distributions,
+    entity = entity,
+  )
 
 private fun matchingCustomer(state: SarimUiState, p: PendingInvoiceShare): CustomerEntity? =
   state.customers.firstOrNull { !it.isDeleted && it.isRepCustomer == (p.kind == StatementKind.REP) && it.name.equals(p.name, ignoreCase = true) }
@@ -44,6 +48,15 @@ private fun savedRowLanded(state: SarimUiState, p: PendingInvoiceShare): Boolean
   return if (p.kind == StatementKind.ENTITY) {
     state.paymentTransactions.any {
       !it.isDeleted && it.entityOrExpenseName.equals(p.name, ignoreCase = true) &&
+        SarimFormat.dateInput(it.dateEpoch) == p.dayKey && it.updatedAt >= since
+    } || state.purchases.any {
+      !it.isDeleted && it.supplierName.equals(p.name, ignoreCase = true) &&
+        SarimFormat.dateInput(it.dateEpoch) == p.dayKey && it.updatedAt >= since
+    } || state.paymentTransfers.any {
+      !it.isDeleted && (it.fromEntityName.equals(p.name, ignoreCase = true) || it.toEntityName.equals(p.name, ignoreCase = true)) &&
+        SarimFormat.dateInput(it.dateEpoch) == p.dayKey && it.updatedAt >= since
+    } || state.distributions.any {
+      !it.isDeleted && it.buyerName.equals(p.name, ignoreCase = true) &&
         SarimFormat.dateInput(it.dateEpoch) == p.dayKey && it.updatedAt >= since
     }
   } else {
