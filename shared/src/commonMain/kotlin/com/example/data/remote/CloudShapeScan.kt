@@ -26,8 +26,58 @@ object CloudShapeScan {
 
   private val tabSources = setOf("SALE", "PAYMENT", "CALCULATOR")
 
+  /** The exact documents behind the counts, so a fix touches only what the scan reported. */
+  data class Findings(
+    /** (IN document id, transferPairId) of old payment-transfer IN documents. */
+    val paymentInDocs: List<Pair<String, String>>,
+    /** (IN document id, transferPairId) of old stock-transfer IN documents. */
+    val stockInDocs: List<Pair<String, String>>,
+    val tabLedgerRowIds: List<String>,
+    /** Ids of ledger rows that are NOT tab-made (manual rows). */
+    val manualLedgerRowIds: List<String>,
+    val allReturnDocIds: List<String>,
+    val syntheticInvoiceIds: List<String>,
+    val duplicateExpenseIds: List<String>,
+  )
+
   private fun live(m: Map<String, Any?>): Boolean =
     !SarimFirestoreSchema.bool(m["_placeholder"]) && !SarimFirestoreSchema.bool(m["isDeleted"])
+
+  fun find(
+    transactions: List<Pair<String, Map<String, Any?>>>,
+    production: List<Pair<String, Map<String, Any?>>>,
+    expenses: List<Pair<String, Map<String, Any?>>>,
+    returns: List<Pair<String, Map<String, Any?>>>,
+    ledgerRows: List<Map<String, Any?>>,
+  ): Findings {
+    val liveTx = transactions.filter { live(it.second) }
+    val paymentIn = liveTx.filter {
+      SarimFirestoreSchema.bool(it.second["isTransfer"]) && SarimFirestoreSchema.str(it.second["type"]).equals("IN", ignoreCase = true)
+    }.map { it.first to SarimFirestoreSchema.str(it.second["transferPairId"]) }
+    val stockIn = production.filter { live(it.second) }.filter {
+      SarimFirestoreSchema.bool(it.second["isTransfer"]) && SarimFirestoreSchema.str(it.second["transferDirection"]).equals("in", ignoreCase = true)
+    }.map { it.first to SarimFirestoreSchema.str(it.second["transferPairId"]) }
+    val synthetic = liveTx.filter {
+      val m = it.second
+      !SarimFirestoreSchema.bool(m["isTransfer"]) &&
+        SarimFirestoreSchema.bool(m["isPayable"]) &&
+        SarimFirestoreSchema.str(m["type"]).equals("PAYMENT_IN", ignoreCase = true) &&
+        SarimFirestoreSchema.str(m["description"]).startsWith("Material purchase:")
+    }.map { it.first }
+    val pointedAtByPayment = liveTx.map { SarimFirestoreSchema.str(it.second["expenseId"]).trim() }.filter { it.isNotEmpty() }.toSet()
+    val dupExpenses = expenses.filter { live(it.second) && it.first in pointedAtByPayment }.map { it.first }
+    val liveLedger = ledgerRows.filter { !SarimFirestoreSchema.bool(it["isDeleted"]) }
+    val (tab, manual) = liveLedger.partition { SarimFirestoreSchema.str(it["sourceType"]).trim().uppercase() in tabSources }
+    return Findings(
+      paymentInDocs = paymentIn,
+      stockInDocs = stockIn,
+      tabLedgerRowIds = tab.map { SarimFirestoreSchema.str(it["id"]) },
+      manualLedgerRowIds = manual.map { SarimFirestoreSchema.str(it["id"]) }.filter { it.isNotBlank() },
+      allReturnDocIds = returns.filter { !SarimFirestoreSchema.bool(it.second["_placeholder"]) }.map { it.first },
+      syntheticInvoiceIds = synthetic,
+      duplicateExpenseIds = dupExpenses,
+    )
+  }
 
   fun analyze(
     transactions: List<Pair<String, Map<String, Any?>>>,
@@ -36,34 +86,17 @@ object CloudShapeScan {
     returns: List<Pair<String, Map<String, Any?>>>,
     ledgerRows: List<Map<String, Any?>>,
   ): Report {
-    val liveTx = transactions.map { it.second }.filter { live(it) }
-    val legacyPaymentIn = liveTx.count {
-      SarimFirestoreSchema.bool(it["isTransfer"]) && SarimFirestoreSchema.str(it["type"]).equals("IN", ignoreCase = true)
-    }
-    val legacyStockIn = production.map { it.second }.filter { live(it) }.count {
-      SarimFirestoreSchema.bool(it["isTransfer"]) && SarimFirestoreSchema.str(it["transferDirection"]).equals("in", ignoreCase = true)
-    }
-    val synthetic = liveTx.count {
-      !SarimFirestoreSchema.bool(it["isTransfer"]) &&
-        SarimFirestoreSchema.bool(it["isPayable"]) &&
-        SarimFirestoreSchema.str(it["type"]).equals("PAYMENT_IN", ignoreCase = true) &&
-        SarimFirestoreSchema.str(it["description"]).startsWith("Material purchase:")
-    }
-    val pointedAtByPayment = liveTx.map { SarimFirestoreSchema.str(it["expenseId"]).trim() }.filter { it.isNotEmpty() }.toSet()
-    val dupExpenses = expenses.filter { live(it.second) }.count { it.first in pointedAtByPayment }
-    val tabRows = ledgerRows.count {
-      SarimFirestoreSchema.str(it["sourceType"]).trim().uppercase() in tabSources && !SarimFirestoreSchema.bool(it["isDeleted"])
-    }
+    val f = find(transactions, production, expenses, returns, ledgerRows)
     return Report(
       transactionDocs = transactions.size,
       productionDocs = production.size,
       expenseDocs = expenses.size,
       ledgerRows = ledgerRows.size,
-      legacyTransferInDocs = legacyPaymentIn + legacyStockIn,
-      tabLedgerRows = tabRows,
+      legacyTransferInDocs = f.paymentInDocs.size + f.stockInDocs.size,
+      tabLedgerRows = f.tabLedgerRowIds.size,
       returnLogDocs = returns.count { live(it.second) },
-      syntheticInvoices = synthetic,
-      duplicateExpenseDocs = dupExpenses,
+      syntheticInvoices = f.syntheticInvoiceIds.size,
+      duplicateExpenseDocs = f.duplicateExpenseIds.size,
     )
   }
 }

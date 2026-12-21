@@ -4202,11 +4202,15 @@ class SarimSyncAndBackupRepository(
   /** Read-only comparison of stored balances against what the transactions add up to. */
   data class BalanceMismatch(val kind: String, val name: String, val stored: Double, val live: Double)
 
-  /**
-   * Read-only: downloads the cloud copies of transactions, stock transfers, expenses, return logs and the daily ledger
-   * and counts record shapes the app no longer writes. Changes nothing. Null when any download failed (offline).
-   */
-  suspend fun scanCloudShape(): com.example.data.remote.CloudShapeScan.Report? {
+  private class CloudShapeDocs(
+    val tx: List<Pair<String, Map<String, Any>>>,
+    val prod: List<Pair<String, Map<String, Any>>>,
+    val exp: List<Pair<String, Map<String, Any>>>,
+    val ret: List<Pair<String, Map<String, Any>>>,
+    val ledgerRows: List<Map<String, Any?>>,
+  )
+
+  private suspend fun fetchCloudShapeDocs(): CloudShapeDocs? {
     val tx = syncManager.fetchCollectionDocs(SarimFirestoreSchema.COL_TRANSACTIONS).getOrNull() ?: return null
     val prod = syncManager.fetchCollectionDocs(SarimFirestoreSchema.COL_PRODUCTION).getOrNull() ?: return null
     val exp = syncManager.fetchCollectionDocs(SarimFirestoreSchema.COL_EXPENSES).getOrNull() ?: return null
@@ -4217,7 +4221,122 @@ class SarimSyncAndBackupRepository(
       @Suppress("UNCHECKED_CAST")
       (r as? Map<String, Any?>)
     }
-    return com.example.data.remote.CloudShapeScan.analyze(tx, prod, exp, ret, rows)
+    return CloudShapeDocs(tx, prod, exp, ret, rows)
+  }
+
+  /**
+   * Read-only: downloads the cloud copies of transactions, stock transfers, expenses, return logs and the daily ledger
+   * and counts record shapes the app no longer writes. Changes nothing. Null when any download failed (offline).
+   */
+  suspend fun scanCloudShape(): com.example.data.remote.CloudShapeScan.Report? {
+    val d = fetchCloudShapeDocs() ?: return null
+    return com.example.data.remote.CloudShapeScan.analyze(d.tx, d.prod, d.exp, d.ret, d.ledgerRows)
+  }
+
+  data class CloudShapeFix(
+    val transfersMerged: Int,
+    val ledgerRowsRemoved: Int,
+    val returnLogsRemoved: Int,
+    val invoicesRemoved: Int,
+    val expenseCopiesRemoved: Int,
+    /** Found but deliberately left alone because this phone still depends on them or could not match them. */
+    val keptOnPurpose: Int,
+    val failedSteps: Int,
+  ) {
+    val changed: Int get() = transfersMerged + ledgerRowsRemoved + returnLogsRemoved + invoicesRemoved + expenseCopiesRemoved
+  }
+
+  /**
+   * Makes the cloud match this phone for every old-shape record [scanCloudShape] reports. This phone is the source of
+   * truth, so each step only removes a cloud record when the phone does not need it:
+   * - transfers: the single document is rewritten from the phone's transfer and the old IN document is deleted
+   *   (an IN document with no matching transfer on this phone is kept),
+   * - tab-made ledger rows: the ledger document is rewritten with the phone's manual rows only, and only when every
+   *   manual row in the cloud also exists on the phone,
+   * - return logs: removed unless a live production entry or settlement on this phone still points at them,
+   * - synthetic purchase invoices: removed unless this phone still has that payment,
+   * - expense copies: removed only while a live payment on this phone still points at the expense.
+   * Returns null when the cloud could not be read.
+   */
+  suspend fun fixCloudShape(now: Long = epochMillis()): CloudShapeFix? {
+    val d = fetchCloudShapeDocs() ?: return null
+    val f = com.example.data.remote.CloudShapeScan.find(d.tx, d.prod, d.exp, d.ret, d.ledgerRows)
+    var merged = 0; var ledgerRemoved = 0; var returnsRemoved = 0; var invoicesRemoved = 0; var expensesRemoved = 0
+    var kept = 0; var failed = 0
+
+    // Transfers
+    val payTransfers = dao.getAllPaymentTransfers().filter { !it.isDeleted }
+    val payDeletes = mutableListOf<String>()
+    val payWrites = mutableListOf<Map<String, Any?>>()
+    f.paymentInDocs.forEach { (inId, pairId) ->
+      val local = payTransfers.firstOrNull { it.id == pairId || it.inDocId == inId }
+      if (local == null) { kept++; return@forEach }
+      payDeletes += inId
+      payWrites += SarimFirestoreSchema.paymentTransferToOutInMaps(local).first.second
+    }
+    if (payDeletes.isNotEmpty()) {
+      if (syncManager.commitCollectionChanges(SarimFirestoreSchema.COL_TRANSACTIONS, payDeletes, payWrites.distinctBy { it["id"] }).isSuccess) merged += payDeletes.size else failed++
+    }
+    val stockTransfers = dao.getAllStockTransfers().filter { !it.isDeleted }
+    val stockDeletes = mutableListOf<String>()
+    val stockWrites = mutableListOf<Map<String, Any?>>()
+    f.stockInDocs.forEach { (inId, pairId) ->
+      val local = stockTransfers.firstOrNull { it.id == pairId || it.inDocId == inId }
+      if (local == null) { kept++; return@forEach }
+      stockDeletes += inId
+      stockWrites += SarimFirestoreSchema.stockTransferToOutInMaps(local).first.second
+    }
+    if (stockDeletes.isNotEmpty()) {
+      if (syncManager.commitCollectionChanges(SarimFirestoreSchema.COL_PRODUCTION, stockDeletes, stockWrites.distinctBy { it["id"] }).isSuccess) merged += stockDeletes.size else failed++
+    }
+
+    // Tab-made ledger rows
+    if (f.tabLedgerRowIds.isNotEmpty()) {
+      val localLedgerIds = dao.getAllDailyLedger().map { it.id }.toSet()
+      if (f.manualLedgerRowIds.all { it in localLedgerIds }) {
+        val res = syncManager.pushSingletonDoc(
+          SarimFirestoreSchema.COL_DAILY_LEDGER,
+          "entries",
+          SarimFirestoreSchema.dailyLedgerDocPayload(dao.getAllDailyLedger(), now),
+        )
+        if (res.isSuccess) ledgerRemoved += f.tabLedgerRowIds.size else failed++
+      } else {
+        kept += f.tabLedgerRowIds.size
+      }
+    }
+
+    // Return logs
+    if (f.allReturnDocIds.isNotEmpty()) {
+      val stillPointedAt = (
+        dao.getAllProductionEntries().filter { !it.isDeleted }.mapNotNull { it.returnLogId } +
+          dao.getAllSettlements().filter { !it.isDeleted }.mapNotNull { it.returnLogId }
+        ).filter { it.isNotBlank() }.toSet()
+      val removable = f.allReturnDocIds.filter { it !in stillPointedAt }
+      kept += f.allReturnDocIds.size - removable.size
+      if (removable.isNotEmpty()) {
+        if (syncManager.commitCollectionChanges(SarimFirestoreSchema.COL_RETURNS, removable, emptyList()).isSuccess) returnsRemoved += removable.size else failed++
+      }
+    }
+
+    // Synthetic purchase invoices and expense copies depend on this phone's payments
+    val livePayments = dao.getAllPaymentTransactions().filter { !it.isDeleted }
+    if (f.syntheticInvoiceIds.isNotEmpty()) {
+      val localIds = livePayments.map { it.id }.toSet()
+      val removable = f.syntheticInvoiceIds.filter { it !in localIds }
+      kept += f.syntheticInvoiceIds.size - removable.size
+      if (removable.isNotEmpty()) {
+        if (syncManager.commitCollectionChanges(SarimFirestoreSchema.COL_TRANSACTIONS, removable, emptyList()).isSuccess) invoicesRemoved += removable.size else failed++
+      }
+    }
+    if (f.duplicateExpenseIds.isNotEmpty()) {
+      val linkedLocally = livePayments.mapNotNull { it.expenseId?.takeIf { id -> id.isNotBlank() } }.toSet()
+      val removable = f.duplicateExpenseIds.filter { it in linkedLocally }
+      kept += f.duplicateExpenseIds.size - removable.size
+      if (removable.isNotEmpty()) {
+        if (syncManager.commitCollectionChanges(SarimFirestoreSchema.COL_EXPENSES, removable, emptyList()).isSuccess) expensesRemoved += removable.size else failed++
+      }
+    }
+    return CloudShapeFix(merged, ledgerRemoved, returnsRemoved, invoicesRemoved, expensesRemoved, kept, failed)
   }
 
   data class BalanceCheck(val customersChecked: Int, val entitiesChecked: Int, val entitiesSkipped: Int, val mismatches: List<BalanceMismatch>)

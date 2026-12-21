@@ -3152,8 +3152,45 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         AppDialogRequest(
           title = if (r.isClean) "Cloud Looks Clean" else "${r.issueCount} Old-Shape Record(s) In Cloud",
           body = "Read ${r.transactionDocs} payments, ${r.productionDocs} production, ${r.expenseDocs} expenses and ${r.ledgerRows} ledger rows.\n\n$lines" +
-            if (r.isClean) "\n\nNothing outside the single-record format was found." else "\n\nThese are harmless to the app (it ignores or rebuilds them) and nothing was changed.",
+            if (r.isClean) "\n\nNothing outside the single-record format was found." else "\n\nThese are harmless to the app. Nothing has been changed yet. Tap Fix Now to make the cloud match this phone (make a backup first).",
           tone = if (r.isClean) DialogTone.SUCCESS else DialogTone.WARNING,
+          confirmLabel = if (r.isClean) "OK" else "Fix Now",
+          cancelLabel = if (r.isClean) null else "Close",
+          onConfirm = { if (!r.isClean) runCloudShapeFix() },
+        ),
+      )
+    }
+  }
+
+  /** Makes the cloud match this phone for the old-shape records the scan found. Make a backup first. */
+  fun runCloudShapeFix() {
+    launchSafely(errorTitle = "Cloud Fix Failed") {
+      val r = syncRepo.fixCloudShape()
+      if (r == null) {
+        showDialog(
+          AppDialogRequest(
+            title = "Cloud Fix Unavailable",
+            body = "The cloud data could not be read, so nothing was changed. Check the internet connection and try again.",
+            tone = DialogTone.WARNING,
+            confirmLabel = "OK",
+            cancelLabel = null,
+          ),
+        )
+        return@launchSafely
+      }
+      val lines = listOf(
+        "Transfers merged into one document" to r.transfersMerged,
+        "Tab-made ledger rows removed" to r.ledgerRowsRemoved,
+        "Return logs removed" to r.returnLogsRemoved,
+        "Purchase invoices removed" to r.invoicesRemoved,
+        "Expense copies removed" to r.expenseCopiesRemoved,
+        "Kept because this phone still uses them" to r.keptOnPurpose,
+      ).joinToString("\n") { (label, n) -> "• $label: $n" }
+      showDialog(
+        AppDialogRequest(
+          title = if (r.failedSteps == 0) "Cloud Fixed" else "Cloud Fix Partly Done",
+          body = lines + if (r.failedSteps > 0) "\n\n${r.failedSteps} step(s) failed and were skipped. Scan again and retry." else "\n\nRun the scan again to confirm.",
+          tone = if (r.failedSteps == 0) DialogTone.SUCCESS else DialogTone.WARNING,
           confirmLabel = "OK",
           cancelLabel = null,
         ),
