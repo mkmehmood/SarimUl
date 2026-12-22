@@ -125,10 +125,6 @@ object CallOverlay {
     return fallbackStatus + pad
   }
 
-  /** Top offset of the floating call card: the very top edge of the screen (over the status bar) with a small gap. */
-  internal fun overlayTopOffsetPx(context: Context): Int =
-    (4 * context.resources.displayMetrics.density).roundToInt()
-
   /** [onShown] runs on the main thread once the window is on screen (or failed), so the caller can keep its broadcast alive until then. */
   fun show(
     context: Context,
@@ -147,7 +143,7 @@ object CallOverlay {
         val screenHeightPx = app.resources.displayMetrics.heightPixels
         val maxHeightDp = ((screenHeightPx / density) * 0.62f).toInt()
         val themeMode = resolveThemeMode(app)
-        val minY = overlayTopOffsetPx(app)
+        val minY = topSafeOffsetPx(app)
         val maxY = (screenHeightPx * 0.65f).roundToInt().coerceAtLeast(minY)
         val lp = WindowManager.LayoutParams(
           WindowManager.LayoutParams.MATCH_PARENT,
