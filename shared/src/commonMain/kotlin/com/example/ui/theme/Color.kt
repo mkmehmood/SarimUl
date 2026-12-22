@@ -10,31 +10,31 @@ import kotlin.math.max
 import kotlin.math.min
 
 // Brand & Semantic Natural Botanical / Earth Palette
-val DarkBackground = Color(0xFF0F1411) // Deep forest basalt
-val DarkSurface = Color(0xFF18201A) // Moss bark surface
-val DarkSurfaceElevated = Color(0xFF232D25) // Sage slate elevated surface
-val DarkTextPrimary = Color(0xFFFAF8F3) // Warm unbleached linen
-val DarkTextMuted = Color(0xFFC4CDC0) // Sage mist muted text
-val DarkBorder = Color(0xFF3D4A40) // Muted olive bark border
-val DarkGreen = Color(0xFF4ADE80) // Sunlit meadow leaf
-val DarkEmerald = Color(0xFF34D399) // Eucalyptus sage
-val DarkAmber = Color(0xFFFBBF24) // Harvest honey wheat
+val DarkBackground = Color(0xFF0C1511) // Deep emerald-black
+val DarkSurface = Color(0xFF141F19) // Forest tile surface
+val DarkSurfaceElevated = Color(0xFF1B2A22) // Raised tile
+val DarkTextPrimary = Color(0xFFF2F1EA) // Warm ivory
+val DarkTextMuted = Color(0xFFAEBBB3) // Sage mist
+val DarkBorder = Color(0xFF2B3A31) // Moss hairline
+val DarkGreen = Color(0xFF6EE08A) // Fresh leaf
+val DarkEmerald = Color(0xFF5DD6A8) // Mint emerald
+val DarkAmber = Color(0xFFF5B83D) // Warm amber
 val DarkRed = Color(0xFFFF8A7A) // Warm terracotta clay
-val DarkPurple = Color(0xFFD0A8FF) // Soft wild mulberry
-val DarkCyan = Color(0xFF5CE1E6) // Mineral river teal
+val DarkPurple = Color(0xFFC7A8FF) // Soft plum
+val DarkCyan = Color(0xFF5CD3E0) // River teal
 
-val LightBackground = Color(0xFFFFFDF9) // Warm natural linen
-val LightSurface = Color(0xFFF6F2EA) // Warm sandstone surface
-val LightSurfaceElevated = Color(0xFFECE6DA) // Travertine clay elevated
-val LightTextPrimary = Color(0xFF1B1F1A) // Deep loam ink
-val LightTextMuted = Color(0xFF4B5146) // Olive stone muted text
-val LightBorder = Color(0xFFD6CEBF) // Limestone hairline
-val LightGreen = Color(0xFF006A23) // Deep forest leaf
-val LightEmerald = Color(0xFF006748) // Pine moss
-val LightAmber = Color(0xFF884D00) // Roasted ochre sienna
-val LightRed = Color(0xFFB50C00) // Terracotta iron oxide
-val LightPurple = Color(0xFF7100F2) // Wild mulberry plum
-val LightCyan = Color(0xFF006478) // Deep river slate-teal
+val LightBackground = Color(0xFFECE9E1) // Soft stone
+val LightSurface = Color(0xFFFFFFFF) // White tile
+val LightSurfaceElevated = Color(0xFFF3F0E8) // Warm well
+val LightTextPrimary = Color(0xFF12201A) // Deep emerald ink
+val LightTextMuted = Color(0xFF56635C) // Sage grey
+val LightBorder = Color(0xFFDDD9CE) // Stone hairline
+val LightGreen = Color(0xFF1B6B3A) // Leaf green
+val LightEmerald = Color(0xFF0F3D2E) // Brand emerald
+val LightAmber = Color(0xFF8A4408) // Burnt amber
+val LightRed = Color(0xFFB3261E) // Brick red
+val LightPurple = Color(0xFF6B3FC4) // Plum
+val LightCyan = Color(0xFF00596B) // Deep teal
 
 // Store fixed colours
 val StoreZubairDark = DarkGreen
@@ -62,6 +62,8 @@ data class SarimPalette(
   val gradientStart: Color,
   val gradientEnd: Color,
   val cardGlow: Color,
+  /** Brand lime: highlight tiles, primary buttons on emerald, active-nav pill. */
+  val accent: Color = Color(0xFFC8F169),
 )
 
 val DarkSarimPalette = SarimPalette(
@@ -78,9 +80,9 @@ val DarkSarimPalette = SarimPalette(
   red = DarkRed,
   purple = DarkPurple,
   cyan = DarkCyan,
-  gradientStart = Color(0xFF3FE0D0),
-  gradientEnd = Color(0xFF4ADE80),
-  cardGlow = Color(0x214ADE80),
+  gradientStart = Color(0xFF5DD6A8),
+  gradientEnd = Color(0xFFC8F169),
+  cardGlow = Color(0x216EE08A),
 )
 
 val LightSarimPalette = SarimPalette(
@@ -97,9 +99,9 @@ val LightSarimPalette = SarimPalette(
   red = LightRed,
   purple = LightPurple,
   cyan = LightCyan,
-  gradientStart = Color(0xFF006478),
-  gradientEnd = Color(0xFF006A23),
-  cardGlow = Color(0x1A006A23),
+  gradientStart = Color(0xFF0F3D2E),
+  gradientEnd = Color(0xFF1B6B3A),
+  cardGlow = Color(0x1A0F3D2E),
 )
 
 val LocalSarimPalette = staticCompositionLocalOf { DarkSarimPalette }
