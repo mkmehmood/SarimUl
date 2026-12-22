@@ -42,8 +42,7 @@ data class LedgerLine(val label: String, val value: String, val color: Color)
 /**
  * Ledger-page summary card (design: "Summary card · ledger concept") shared by the customer, rep customer and entity
  * detail screens: ruled paper, a margin line with the ledger PAGE number, name + contact in the header, dotted-leader
- * figure lines, a double rule above the big balance with a tilted stamp, an optional received tally bar, and an
- * optional photo backdrop. Call (tap) and WhatsApp (long-press) hang off the contact line; Edit and Share statement live in the overflow menu supplied by the host screen.
+ * figure lines, a double rule above the big balance with a tilted stamp, and an optional photo backdrop. Call (tap) and WhatsApp (long-press) hang off the contact line; Edit and Share statement live in the overflow menu supplied by the host screen.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -59,7 +58,6 @@ fun LedgerSummaryCard(
   stamp: String,
   modifier: Modifier = Modifier,
   badge: String? = null,
-  /** 0..100 share of the amount owed that has been received; null hides the tally bar. */
   photoUri: String = "",
   onPhotoClick: (() -> Unit)? = null,
   menuTestTag: String? = null,
