@@ -125,6 +125,10 @@ object CallOverlay {
     return fallbackStatus + pad
   }
 
+  /** Top offset of the floating call card: the very top edge of the screen (over the status bar) with a small gap. */
+  internal fun overlayTopOffsetPx(context: Context): Int =
+    (4 * context.resources.displayMetrics.density).roundToInt()
+
   /** [onShown] runs on the main thread once the window is on screen (or failed), so the caller can keep its broadcast alive until then. */
   fun show(
     context: Context,
@@ -143,7 +147,7 @@ object CallOverlay {
         val screenHeightPx = app.resources.displayMetrics.heightPixels
         val maxHeightDp = ((screenHeightPx / density) * 0.62f).toInt()
         val themeMode = resolveThemeMode(app)
-        val minY = topSafeOffsetPx(app)
+        val minY = overlayTopOffsetPx(app)
         val maxY = (screenHeightPx * 0.65f).roundToInt().coerceAtLeast(minY)
         val lp = WindowManager.LayoutParams(
           WindowManager.LayoutParams.MATCH_PARENT,
@@ -321,9 +325,6 @@ object CallOverlay {
   }
 }
 
-/** Reference card height taken from the device screenshot (643 px at 2.625 density). */
-internal const val CALL_CARD_MIN_HEIGHT_DP = 245
-
 /** The summary cards (with the three-dot Open account / Dismiss menu), shared by the overlay window and the lock-screen activity. */
 @androidx.compose.runtime.Composable
 internal fun CallSummaryCards(
@@ -353,10 +354,8 @@ internal fun CallSummaryCards(
       summaries.forEach { summary ->
         CallerSummaryCardView(
           summary,
-          // Same size on the overlay and the lock-screen host: full width minus the 10 dp side margins (set on the
-          // parent Column) and at least the reference height measured from the device screenshot (~245 dp at 420 dpi).
-          // Longer cards (address, badge, photo) still grow instead of clipping.
-          modifier = Modifier.heightIn(min = CALL_CARD_MIN_HEIGHT_DP.dp),
+          // Full width minus the 10 dp side margins (set on the parent Column); the height follows the content, so
+          // there is no empty strip under the balance. Longer cards (address, badge, photo) grow instead of clipping.
           menuItems = { close ->
             val palette = LocalSarimPalette.current
             SarimMenuGroup {
