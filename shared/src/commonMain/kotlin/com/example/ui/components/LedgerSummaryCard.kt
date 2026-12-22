@@ -59,7 +59,6 @@ fun LedgerSummaryCard(
   stamp: String,
   modifier: Modifier = Modifier,
   badge: String? = null,
-  /** 0..100 share of the amount owed that has been received; null hides the tally bar. */
   photoUri: String = "",
   onPhotoClick: (() -> Unit)? = null,
   menuTestTag: String? = null,
@@ -126,7 +125,7 @@ fun LedgerSummaryCard(
         // Ledger page badge
         Column(
           modifier = Modifier
-            .padding(start = 4.dp, top = 14.dp)
+            .padding(start = 4.dp, top = 8.dp)
             .width(44.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(paper.copy(alpha = 0.62f))
@@ -145,7 +144,7 @@ fun LedgerSummaryCard(
           )
         }
         Row(
-          modifier = Modifier.fillMaxWidth().padding(start = 66.dp, end = 18.dp, top = if (hasPhoto) 104.dp else 14.dp, bottom = 2.dp),
+          modifier = Modifier.fillMaxWidth().padding(start = 66.dp, end = 18.dp, top = if (hasPhoto) 96.dp else 8.dp, bottom = 0.dp),
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           Column(modifier = Modifier.weight(1f)) {
@@ -154,11 +153,11 @@ fun LedgerSummaryCard(
               color = ink,
               fontFamily = FrauncesFontFamily,
               fontWeight = FontWeight.SemiBold,
-              fontSize = 22.sp,
-              lineHeight = 26.sp,
+              fontSize = 20.sp,
+              lineHeight = 24.sp,
             )
             if (!badge.isNullOrBlank()) {
-              Spacer(Modifier.height(4.dp))
+              Spacer(Modifier.height(2.dp))
               SarimChip(badge, palette.purple)
             }
             if (contactLine.isNotBlank()) {
@@ -169,7 +168,7 @@ fun LedgerSummaryCard(
                 contactLine,
                 color = if (onContactClick != null) palette.cyan else palette.textMuted,
                 fontSize = 13.sp,
-                modifier = Modifier.padding(top = 4.dp).then(contactMod),
+                modifier = Modifier.padding(top = 2.dp).then(contactMod),
               )
             }
             if (address.isNotBlank()) Text(address, color = palette.textMuted, fontSize = 13.sp)
@@ -196,11 +195,11 @@ fun LedgerSummaryCard(
         }
       }
 
-      Column(modifier = Modifier.fillMaxWidth().padding(start = 66.dp, end = 18.dp, top = 6.dp)) {
+      Column(modifier = Modifier.fillMaxWidth().padding(start = 66.dp, end = 18.dp, top = 2.dp)) {
         lines.forEach { l -> LedgerFigureLine(l, palette.textMuted) }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(2.dp))
         HorizontalDivider(thickness = 2.dp, color = ink)
-        Box(modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp)) {
+        Box(modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp)) {
           Column(modifier = Modifier.align(Alignment.CenterStart)) {
             Text(headLabel, color = palette.textMuted, fontSize = 11.sp, letterSpacing = 1.3.sp)
             Text(
@@ -208,8 +207,8 @@ fun LedgerSummaryCard(
               color = tone,
               fontFamily = FrauncesFontFamily,
               fontWeight = FontWeight.SemiBold,
-              fontSize = 30.sp,
-              lineHeight = 34.sp,
+              fontSize = 28.sp,
+              lineHeight = 32.sp,
             )
           }
           Text(
@@ -230,17 +229,17 @@ fun LedgerSummaryCard(
       }
 
       if (extraContent != null) {
-        Column(modifier = Modifier.fillMaxWidth().padding(start = 66.dp, end = 18.dp, top = 8.dp), content = extraContent)
+        Column(modifier = Modifier.fillMaxWidth().padding(start = 66.dp, end = 18.dp, top = 4.dp), content = extraContent)
       }
-      Spacer(Modifier.height(10.dp))
+      Spacer(Modifier.height(6.dp))
     }
   }
 }
 
 @Composable
 private fun LedgerFigureLine(line: LedgerLine, leaderColor: Color) {
-  Row(modifier = Modifier.fillMaxWidth().heightIn(min = 30.dp), verticalAlignment = Alignment.Bottom) {
-    Text(line.label, color = line.color, fontSize = 14.sp, modifier = Modifier.padding(bottom = 5.dp))
+  Row(modifier = Modifier.fillMaxWidth().heightIn(min = 24.dp), verticalAlignment = Alignment.Bottom) {
+    Text(line.label, color = line.color, fontSize = 14.sp, modifier = Modifier.padding(bottom = 3.dp))
     Spacer(
       Modifier
         .weight(1f)
@@ -265,7 +264,7 @@ private fun LedgerFigureLine(line: LedgerLine, leaderColor: Color) {
       fontFamily = IbmPlexMonoFontFamily,
       fontWeight = FontWeight.Medium,
       fontSize = 15.sp,
-      modifier = Modifier.padding(bottom = 5.dp),
+      modifier = Modifier.padding(bottom = 3.dp),
     )
   }
 }
