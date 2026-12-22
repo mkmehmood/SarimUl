@@ -1,0 +1,3951 @@
+{
+ "meta": {
+  "generator": "tools/flutter/gen_manifest.py",
+  "kotlin_source_files": 257,
+  "kotlin_test_files": 125,
+  "kotlin_test_files_unique": 100,
+  "kotlin_source_lines": 95713,
+  "chunk_lines": 700,
+  "statuses": [
+   "todo",
+   "in_progress",
+   "blocked",
+   "done"
+  ],
+  "dispositions": {
+   "PORT": "rewrite in Dart",
+   "NATIVE_KEEP": "stays Kotlin, bridged by MethodChannel",
+   "REPLACED": "a Flutter plugin or the Dart runtime replaces it; port only the behaviour, not the file",
+   "DROP": "not needed"
+  }
+ },
+ "phases": [
+  {
+   "id": "P0",
+   "name": "Spike and decision",
+   "gate": "G0",
+   "requires_gates": []
+  },
+  {
+   "id": "P1",
+   "name": "Primitives, models, crypto",
+   "gate": "G1",
+   "requires_gates": [
+    "G0"
+   ]
+  },
+  {
+   "id": "P2",
+   "name": "Database and backup",
+   "gate": "G2",
+   "requires_gates": [
+    "G1"
+   ]
+  },
+  {
+   "id": "P3",
+   "name": "Pure engines",
+   "gate": "G3",
+   "requires_gates": [
+    "G1"
+   ]
+  },
+  {
+   "id": "P4",
+   "name": "Cloud schema, sync, repositories",
+   "gate": "G4",
+   "requires_gates": [
+    "G2",
+    "G3"
+   ]
+  },
+  {
+   "id": "P5",
+   "name": "App state",
+   "gate": "G5",
+   "requires_gates": [
+    "G4"
+   ]
+  },
+  {
+   "id": "P6",
+   "name": "Documents and rendering",
+   "gate": "G6",
+   "requires_gates": [
+    "G3"
+   ]
+  },
+  {
+   "id": "P7",
+   "name": "UI foundation",
+   "gate": "G7",
+   "requires_gates": [
+    "G3"
+   ]
+  },
+  {
+   "id": "P8",
+   "name": "Tabs and screens",
+   "gate": "G8",
+   "requires_gates": [
+    "G5",
+    "G6",
+    "G7"
+   ]
+  },
+  {
+   "id": "P9",
+   "name": "Native bridges, packaging, cutover",
+   "gate": "G9",
+   "requires_gates": [
+    "G4"
+   ]
+  }
+ ],
+ "gates": {
+  "G0": {
+   "criteria": [
+    "parity runner passes end to end on one suite",
+    ".gznd legacy fixture decrypts in Dart",
+    "drift opens a real Room v11 file",
+    "link-engine slice matches fixtures",
+    "Overview tab golden within 2% on the seeded dataset",
+    "Android Firebase SDK vs REST behaviour differences documented (listeners, offline cache, auth flows)",
+    "agent throughput measured (lines ported per session, first-pass parity rate)"
+   ],
+   "human": true,
+   "passed": false,
+   "evidence": ""
+  },
+  "G1": {
+   "criteria": [
+    "Kotlin CI green at the commit fixtures were generated from",
+    "all P1 fixtures and ported tests pass",
+    "roundHalfUp edge fixtures pass",
+    "dart test packages/sarim_core green",
+    "no STUB( owned by P1 remains"
+   ],
+   "human": false,
+   "passed": false,
+   "evidence": ""
+  },
+  "G2": {
+   "criteria": [
+    "Room v11 sample db opens in drift both ways",
+    "migration tests ported",
+    "backup round-trips with the Kotlin app both ways",
+    "in-place vs clean install decision recorded"
+   ],
+   "human": true,
+   "passed": false,
+   "evidence": ""
+  },
+  "G3": {
+   "criteria": [
+    "all engine fixtures and ported tests pass",
+    "local reconciler runs the 7 steps in the documented order",
+    "no STUB( owned by P3 remains"
+   ],
+   "human": false,
+   "passed": false,
+   "evidence": ""
+  },
+  "G4": {
+   "criteria": [
+    "all wire fixtures pass including legacy split transfers",
+    "repository and sync scenarios pass",
+    "emulator convergence test passes against the Kotlin client",
+    "no STUB( owned by P4 remains"
+   ],
+   "human": true,
+   "passed": false,
+   "evidence": ""
+  },
+  "G5": {
+   "criteria": [
+    "state layer tests pass",
+    "headless boot on the seeded dataset yields the Kotlin metrics snapshot"
+   ],
+   "human": false,
+   "passed": false,
+   "evidence": ""
+  },
+  "G6": {
+   "criteria": [
+    "draw-command fixtures exact",
+    "invoice and statement PDF goldens within tolerance including Urdu"
+   ],
+   "human": true,
+   "passed": false,
+   "evidence": ""
+  },
+  "G7": {
+   "criteria": [
+    "routes equal SarimRoutes constants",
+    "component goldens reviewed",
+    "deep-link tests pass"
+   ],
+   "human": false,
+   "passed": false,
+   "evidence": ""
+  },
+  "G8": {
+   "criteria": [
+    "every tab and screen work package done",
+    "goldens within 2% or human-approved",
+    "human visual sign-off on all screens"
+   ],
+   "human": true,
+   "passed": false,
+   "evidence": ""
+  },
+  "G9": {
+   "criteria": [
+    "no STUB( left",
+    "platform checklist per OS signed off",
+    "in-place upgrade test from the last KMP release passes",
+    "shadow run over a full accounting period shows no data diff",
+    "owner sign-off"
+   ],
+   "human": true,
+   "passed": false,
+   "evidence": ""
+  }
+ },
+ "unmapped_tests": {
+  "note": "Android/JVM scaffolding tests that touch no portable code. Do not port.",
+  "files": [
+   "app/src/androidTest/java/com/example/ExampleInstrumentedTest.kt",
+   "app/src/test/java/com/example/AndroidCloudBackendContractTest.kt",
+   "app/src/test/java/com/example/AndroidSecurityHardeningTest.kt",
+   "app/src/test/java/com/example/ExampleRobolectricTest.kt",
+   "app/src/test/java/com/example/ExampleUnitTest.kt",
+   "shared/src/desktopTest/kotlin/com/example/AppUpdateLogicTest.kt"
+  ]
+ },
+ "work_packages": [
+  {
+   "id": "WP-000",
+   "phase": "P0",
+   "title": "Bootstrap Flutter workspace, CI, parity runner skeleton",
+   "disposition": "PORT",
+   "dart_package": "workspace",
+   "dart_targets": [],
+   "kotlin_sources": [],
+   "total_lines": 0,
+   "chunks": [],
+   "depends_on": [],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-001",
+   "phase": "P0",
+   "title": "Kotlin parity exporter (golden fixtures) - see docs/flutter/PARITY.md",
+   "disposition": "PORT",
+   "dart_package": "workspace",
+   "dart_targets": [],
+   "kotlin_sources": [],
+   "total_lines": 0,
+   "chunks": [],
+   "depends_on": [
+    "WP-000"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-002",
+   "phase": "P0",
+   "title": "Vertical-slice spike (formatting + link engine slice + .gznd + real Room v11 file + Overview tab)",
+   "disposition": "PORT",
+   "dart_package": "workspace",
+   "dart_targets": [],
+   "kotlin_sources": [],
+   "total_lines": 0,
+   "chunks": [],
+   "depends_on": [
+    "WP-000",
+    "WP-001"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-101",
+   "phase": "P1",
+   "title": "Platform primitives (clock, crypto, time, JSON, URL, number format, lock, http)",
+   "disposition": "PORT",
+   "dart_package": "sarim_core",
+   "dart_targets": [
+    "packages/sarim_core/lib/platform/platform_clock.dart",
+    "packages/sarim_core/lib/platform/platform_crypto.dart",
+    "packages/sarim_core/lib/platform/platform_lock.dart",
+    "packages/sarim_core/lib/platform/platform_time.dart",
+    "packages/sarim_core/lib/platform/sarim_http.dart",
+    "packages/sarim_core/lib/platform/sarim_json.dart",
+    "packages/sarim_core/lib/platform/sarim_number_format.dart",
+    "packages/sarim_core/lib/platform/sarim_url_codec.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/platform/PlatformClock.kt",
+     "lines": 47
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/platform/PlatformCrypto.kt",
+     "lines": 17
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/platform/PlatformLock.kt",
+     "lines": 67
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/platform/PlatformTime.kt",
+     "lines": 389
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/platform/SarimHttp.kt",
+     "lines": 134
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/platform/SarimJson.kt",
+     "lines": 399
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/platform/SarimNumberFormat.kt",
+     "lines": 106
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/platform/SarimUrlCodec.kt",
+     "lines": 183
+    }
+   ],
+   "total_lines": 1342,
+   "chunks": [],
+   "depends_on": [],
+   "forward_refs": [],
+   "ports_tests": [
+    "shared/src/commonTest/kotlin/com/example/platform/PlatformTimeIsoTest.kt",
+    "shared/src/commonTest/kotlin/com/example/platform/SarimJsonTest.kt",
+    "shared/src/commonTest/kotlin/com/example/platform/SarimNumberFormatGoldenTest.kt",
+    "shared/src/commonTest/kotlin/com/example/platform/SarimUrlCodecTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-102",
+   "phase": "P1",
+   "title": "Models, 25 entity classes (plain Dart, no drift), JSON codecs, route constants, lock-secret codec",
+   "disposition": "PORT",
+   "dart_package": "sarim_core",
+   "dart_targets": [
+    "packages/sarim_core/lib/models/shared_platform.dart",
+    "packages/sarim_core/lib/models/app_prefs_rules.dart",
+    "packages/sarim_core/lib/models/json_codecs.dart",
+    "packages/sarim_core/lib/models/sarim_entities.dart",
+    "packages/sarim_core/lib/models/approval_grouping.dart",
+    "packages/sarim_core/lib/models/recycle_bin_scope.dart",
+    "packages/sarim_core/lib/models/roles_and_session.dart",
+    "packages/sarim_core/lib/models/sarim_models.dart",
+    "packages/sarim_core/lib/models/sarim_uuid.dart",
+    "packages/sarim_core/lib/models/sarim_lock_secret_codec.dart",
+    "packages/sarim_core/lib/models/sarim_routes.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/SharedPlatform.kt",
+     "lines": 5
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/local/AppPrefsRules.kt",
+     "lines": 63
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/local/JsonCodecs.kt",
+     "lines": 533
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/local/SarimEntities.kt",
+     "lines": 654
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/model/ApprovalGrouping.kt",
+     "lines": 423
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/model/RecycleBinScope.kt",
+     "lines": 73
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/model/RolesAndSession.kt",
+     "lines": 479
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/model/SarimModels.kt",
+     "lines": 227
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/model/SarimUuid.kt",
+     "lines": 419
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/security/SarimLockSecretCodec.kt",
+     "lines": 78
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/navigation/SarimRoutes.kt",
+     "lines": 325
+    }
+   ],
+   "total_lines": 3279,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-103"
+   ],
+   "forward_refs": [
+    "WP-302",
+    "WP-304",
+    "WP-401",
+    "WP-816"
+   ],
+   "ports_tests": [
+    "shared/src/commonTest/kotlin/com/example/TxOrderOpeningTest.kt",
+    "shared/src/desktopTest/kotlin/com/example/SarimRouteParsingTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": [
+    "WP-103",
+    "WP-302",
+    "WP-304",
+    "WP-401",
+    "WP-816"
+   ]
+  },
+  {
+   "id": "WP-103",
+   "phase": "P1",
+   "title": "Pure utilities (phone, geo, order, sanitizers, display names, formats, colors tokens)",
+   "disposition": "PORT",
+   "dart_package": "sarim_core",
+   "dart_targets": [
+    "packages/sarim_core/lib/util/app_lock_guard.dart",
+    "packages/sarim_core/lib/util/cost_index.dart",
+    "packages/sarim_core/lib/util/default_store.dart",
+    "packages/sarim_core/lib/util/dialog_message_parser.dart",
+    "packages/sarim_core/lib/util/dialog_models.dart",
+    "packages/sarim_core/lib/util/geo_distance.dart",
+    "packages/sarim_core/lib/util/password_reset_links.dart",
+    "packages/sarim_core/lib/util/phone_format.dart",
+    "packages/sarim_core/lib/util/phone_numbers.dart",
+    "packages/sarim_core/lib/util/photo_resolver.dart",
+    "packages/sarim_core/lib/util/sarim_display_names.dart",
+    "packages/sarim_core/lib/util/sarim_feedback.dart",
+    "packages/sarim_core/lib/util/sarim_format.dart",
+    "packages/sarim_core/lib/util/sarim_local_tx_notes.dart",
+    "packages/sarim_core/lib/util/security_sanitizers.dart",
+    "packages/sarim_core/lib/util/share_outcome.dart",
+    "packages/sarim_core/lib/util/splash_quotes.dart",
+    "packages/sarim_core/lib/util/tx_order.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/AppLockGuard.kt",
+     "lines": 28
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/CostIndex.kt",
+     "lines": 105
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/DefaultStore.kt",
+     "lines": 18
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/DialogMessageParser.kt",
+     "lines": 119
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/DialogModels.kt",
+     "lines": 64
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/GeoDistance.kt",
+     "lines": 27
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/PasswordResetLinks.kt",
+     "lines": 99
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/PhoneFormat.kt",
+     "lines": 16
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/PhoneNumbers.kt",
+     "lines": 143
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/PhotoResolver.kt",
+     "lines": 15
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/SarimDisplayNames.kt",
+     "lines": 39
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/SarimFeedback.kt",
+     "lines": 183
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/SarimFormat.kt",
+     "lines": 190
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/SarimLocalTxNotes.kt",
+     "lines": 91
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/SecuritySanitizers.kt",
+     "lines": 128
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/ShareOutcome.kt",
+     "lines": 4
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/SplashQuotes.kt",
+     "lines": 127
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/TxOrder.kt",
+     "lines": 49
+    }
+   ],
+   "total_lines": 1445,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102"
+   ],
+   "forward_refs": [
+    "WP-301",
+    "WP-302",
+    "WP-703.6"
+   ],
+   "ports_tests": [
+    "app/src/test/java/com/example/PasswordResetLinkTest.kt",
+    "shared/src/commonTest/kotlin/com/example/PhoneNumbersExtractTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimCostIndexTest.kt",
+    "shared/src/desktopTest/kotlin/com/example/PasswordResetLinksTest.kt",
+    "shared/src/desktopTest/kotlin/com/example/SarimFeedbackSpecsTest.kt",
+    "shared/src/desktopTest/kotlin/com/example/SecurityHardeningTest.kt",
+    "shared/src/desktopTest/kotlin/com/example/SplashQuotesTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": [
+    "WP-102",
+    "WP-301",
+    "WP-302",
+    "WP-703.6"
+   ]
+  },
+  {
+   "id": "WP-201",
+   "phase": "P2",
+   "title": "Drift tables + DAO queries + migrations for schema v11 parity with Room (entities live in WP-102)",
+   "disposition": "PORT",
+   "dart_package": "sarim_data",
+   "dart_targets": [
+    "packages/sarim_data/lib/db/app_prefs.dart",
+    "packages/sarim_data/lib/db/last_sync_store.dart",
+    "packages/sarim_data/lib/db/safe_sqlite_cache_reader.dart",
+    "packages/sarim_data/lib/db/sarim_dao.dart",
+    "packages/sarim_data/lib/db/sarim_database.dart",
+    "packages/sarim_data/lib/db/sarim_migrations.dart",
+    "packages/sarim_data/lib/db/user_prefs.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/local/AppPrefs.kt",
+     "lines": 29
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/local/LastSyncStore.kt",
+     "lines": 7
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/local/SafeSqliteCacheReader.kt",
+     "lines": 225
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/local/SarimDao.kt",
+     "lines": 799
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/local/SarimDatabase.kt",
+     "lines": 57
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/local/SarimMigrations.kt",
+     "lines": 97
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/local/UserPrefs.kt",
+     "lines": 22
+    }
+   ],
+   "total_lines": 1236,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102"
+   ],
+   "forward_refs": [],
+   "ports_tests": [
+    "shared/src/commonTest/kotlin/com/example/InMemorySarimDao.kt",
+    "shared/src/desktopTest/kotlin/com/example/SarimMigrationsTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [
+    {
+     "path": "app/src/test/java/com/example/InMemorySarimDao.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/InMemorySarimDao.kt"
+    }
+   ],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-202",
+   "phase": "P2",
+   "title": "Backup service, .gznd v4 crypto, restore logic, year-close merge",
+   "disposition": "PORT",
+   "dart_package": "sarim_data",
+   "dart_targets": [
+    "packages/sarim_data/lib/backup/backup_names.dart",
+    "packages/sarim_data/lib/backup/incoming_backup.dart",
+    "packages/sarim_data/lib/backup/legacy_backup_guard.dart",
+    "packages/sarim_data/lib/backup/sarim_backup_crypto.dart",
+    "packages/sarim_data/lib/backup/sarim_backup_restore_logic.dart",
+    "packages/sarim_data/lib/backup/sarim_backup_service.dart",
+    "packages/sarim_data/lib/backup/sarim_year_close_merge.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/backup/BackupNames.kt",
+     "lines": 17
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/backup/IncomingBackup.kt",
+     "lines": 8
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/backup/LegacyBackupGuard.kt",
+     "lines": 67
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/backup/SarimBackupCrypto.kt",
+     "lines": 93
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/backup/SarimBackupRestoreLogic.kt",
+     "lines": 166
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/backup/SarimBackupService.kt",
+     "lines": 556
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/backup/SarimYearCloseMerge.kt",
+     "lines": 769
+    }
+   ],
+   "total_lines": 1676,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-201"
+   ],
+   "forward_refs": [
+    "WP-301",
+    "WP-401",
+    "WP-402",
+    "WP-403",
+    "WP-404"
+   ],
+   "ports_tests": [
+    "app/src/test/java/com/example/SarimBackupCryptoTest.kt",
+    "shared/src/commonTest/kotlin/com/example/LegacyBackupGuardTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimCloseYearSummaryTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimYearCloseMergeTest.kt",
+    "shared/src/commonTest/kotlin/com/example/platform/SarimBackupCryptoContractTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [
+    {
+     "path": "app/src/test/java/com/example/SarimCloseYearSummaryTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/SarimCloseYearSummaryTest.kt"
+    }
+   ],
+   "co_dependent_with": [
+    "WP-301",
+    "WP-403"
+   ]
+  },
+  {
+   "id": "WP-301",
+   "phase": "P3",
+   "title": "Link engine (balances, ledger projections, partyBalance, cash in hand)",
+   "disposition": "PORT",
+   "dart_package": "sarim_core",
+   "dart_targets": [
+    "packages/sarim_core/lib/engines/sarim_link_engine.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/repository/SarimLinkEngine.kt",
+     "lines": 2916
+    }
+   ],
+   "total_lines": 2916,
+   "chunks": [
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/repository/SarimLinkEngine.kt",
+     "start": 1,
+     "end": 727,
+     "label": "round2 .. partyBalance"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/repository/SarimLinkEngine.kt",
+     "start": 728,
+     "end": 1435,
+     "label": "repBalanceBreakdown .. getCalcCycleSelection"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/repository/SarimLinkEngine.kt",
+     "start": 1436,
+     "end": 2157,
+     "label": "planSupplierCreditConsumption .. getStockTransferDeleteBlockReason"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/repository/SarimLinkEngine.kt",
+     "start": 2158,
+     "end": 2870,
+     "label": "getPaymentTransferDeleteBlockReason .. rolloverDateIfUnedited"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/repository/SarimLinkEngine.kt",
+     "start": 2871,
+     "end": 2916,
+     "label": "moveToDay .. recordDates"
+    }
+   ],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-202",
+    "WP-302",
+    "WP-304"
+   ],
+   "forward_refs": [
+    "WP-403"
+   ],
+   "ports_tests": [
+    "shared/src/commonTest/kotlin/com/example/RecordDatesTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimCollectionDeleteTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimCycleMathTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimLedgerBalanceTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimLiveEntityBalancesTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimOldDebtRepairTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimPaymentsTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimQuantityAndPhoneTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimSettlementAlignmentTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimStoreDayStockGuardsTest.kt",
+    "shared/src/desktopTest/kotlin/com/example/DesktopDatabaseSmokeTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [
+    {
+     "path": "app/src/test/java/com/example/RecordDatesTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/RecordDatesTest.kt"
+    },
+    {
+     "path": "app/src/test/java/com/example/SarimCycleMathTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/SarimCycleMathTest.kt"
+    },
+    {
+     "path": "app/src/test/java/com/example/SarimPaymentsTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/SarimPaymentsTest.kt"
+    },
+    {
+     "path": "app/src/test/java/com/example/SarimQuantityAndPhoneTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/SarimQuantityAndPhoneTest.kt"
+    },
+    {
+     "path": "app/src/test/java/com/example/SarimStoreDayStockGuardsTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/SarimStoreDayStockGuardsTest.kt"
+    }
+   ],
+   "co_dependent_with": [
+    "WP-103",
+    "WP-202",
+    "WP-302",
+    "WP-304",
+    "WP-403"
+   ]
+  },
+  {
+   "id": "WP-302",
+   "phase": "P3",
+   "title": "Formula, pool, units, seed helpers",
+   "disposition": "PORT",
+   "dart_package": "sarim_core",
+   "dart_targets": [
+    "packages/sarim_core/lib/engines/formula_units_reconciler.dart",
+    "packages/sarim_core/lib/engines/operating_categories_helper.dart",
+    "packages/sarim_core/lib/engines/sarim_formula_engine.dart",
+    "packages/sarim_core/lib/engines/sarim_formula_pool.dart",
+    "packages/sarim_core/lib/engines/sarim_mix_calc_records.dart",
+    "packages/sarim_core/lib/engines/sarim_seed_and_formula_helper.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/repository/FormulaUnitsReconciler.kt",
+     "lines": 34
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/repository/OperatingCategoriesHelper.kt",
+     "lines": 385
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/repository/SarimFormulaEngine.kt",
+     "lines": 442
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/repository/SarimFormulaPool.kt",
+     "lines": 66
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/repository/SarimMixCalcRecords.kt",
+     "lines": 72
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/repository/SarimSeedAndFormulaHelper.kt",
+     "lines": 212
+    }
+   ],
+   "total_lines": 1211,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-201",
+    "WP-301"
+   ],
+   "forward_refs": [
+    "WP-401"
+   ],
+   "ports_tests": [
+    "shared/src/commonTest/kotlin/com/example/SarimFormulaEngineTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimFormulaPoolTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [
+    {
+     "path": "app/src/test/java/com/example/SarimFormulaPoolTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/SarimFormulaPoolTest.kt"
+    }
+   ],
+   "co_dependent_with": [
+    "WP-102",
+    "WP-103",
+    "WP-301",
+    "WP-401"
+   ]
+  },
+  {
+   "id": "WP-303",
+   "phase": "P3",
+   "title": "Zakat engine, detail, periods",
+   "disposition": "PORT",
+   "dart_package": "sarim_core",
+   "dart_targets": [
+    "packages/sarim_core/lib/engines/sarim_zakat_detail.dart",
+    "packages/sarim_core/lib/engines/sarim_zakat_engine.dart",
+    "packages/sarim_core/lib/engines/sarim_zakat_periods.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/repository/SarimZakatDetail.kt",
+     "lines": 46
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/repository/SarimZakatEngine.kt",
+     "lines": 740
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/repository/SarimZakatPeriods.kt",
+     "lines": 504
+    }
+   ],
+   "total_lines": 1290,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-202",
+    "WP-301",
+    "WP-302",
+    "WP-304",
+    "WP-308"
+   ],
+   "forward_refs": [
+    "WP-601",
+    "WP-804"
+   ],
+   "ports_tests": [
+    "shared/src/commonTest/kotlin/com/example/SarimZakatRulesVerificationTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [
+    {
+     "path": "app/src/test/java/com/example/SarimZakatRulesVerificationTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/SarimZakatRulesVerificationTest.kt"
+    }
+   ],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-304",
+   "phase": "P3",
+   "title": "Summaries and stock checks (payments, store, factory, stock)",
+   "disposition": "PORT",
+   "dart_package": "sarim_core",
+   "dart_targets": [
+    "packages/sarim_core/lib/engines/sarim_factory_summary.dart",
+    "packages/sarim_core/lib/engines/sarim_payments_summary.dart",
+    "packages/sarim_core/lib/engines/sarim_stock_check.dart",
+    "packages/sarim_core/lib/engines/sarim_store_summary.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/repository/SarimFactorySummary.kt",
+     "lines": 369
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/repository/SarimPaymentsSummary.kt",
+     "lines": 143
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/repository/SarimStockCheck.kt",
+     "lines": 112
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/repository/SarimStoreSummary.kt",
+     "lines": 286
+    }
+   ],
+   "total_lines": 910,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-202",
+    "WP-301",
+    "WP-302"
+   ],
+   "forward_refs": [
+    "WP-402"
+   ],
+   "ports_tests": [
+    "shared/src/commonTest/kotlin/com/example/SarimStockCheckTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimStoreDayBreakdownTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimStoreSummaryTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [
+    {
+     "path": "app/src/test/java/com/example/SarimStoreDayBreakdownTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/SarimStoreDayBreakdownTest.kt"
+    }
+   ],
+   "co_dependent_with": [
+    "WP-102",
+    "WP-301"
+   ]
+  },
+  {
+   "id": "WP-305",
+   "phase": "P3",
+   "title": "Recycle bin engines, patch overlay, failed-ops queue",
+   "disposition": "PORT",
+   "dart_package": "sarim_core",
+   "dart_targets": [
+    "packages/sarim_core/lib/engines/failed_ops_queue.dart",
+    "packages/sarim_core/lib/engines/recycle_bin_details.dart",
+    "packages/sarim_core/lib/engines/recycle_bin_grouping.dart",
+    "packages/sarim_core/lib/engines/recycle_bin_state_helper.dart",
+    "packages/sarim_core/lib/engines/sarim_patch_overlay.dart",
+    "packages/sarim_core/lib/engines/sarim_recycle_restore_engine.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/repository/FailedOpsQueue.kt",
+     "lines": 189
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/repository/RecycleBinDetails.kt",
+     "lines": 320
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/repository/RecycleBinGrouping.kt",
+     "lines": 78
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/repository/RecycleBinStateHelper.kt",
+     "lines": 122
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/repository/SarimPatchOverlay.kt",
+     "lines": 46
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/repository/SarimRecycleRestoreEngine.kt",
+     "lines": 1294
+    }
+   ],
+   "total_lines": 2049,
+   "chunks": [
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/repository/SarimRecycleRestoreEngine.kt",
+     "start": 1,
+     "end": 730,
+     "label": "previewRecycleRestore .. restorePurchaseLotItem"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/repository/SarimRecycleRestoreEngine.kt",
+     "start": 731,
+     "end": 1294,
+     "label": "restoreDistributionItem .. repriceRestoredProductionDays"
+    }
+   ],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-201",
+    "WP-301",
+    "WP-302",
+    "WP-304"
+   ],
+   "forward_refs": [
+    "WP-401",
+    "WP-404"
+   ],
+   "ports_tests": [
+    "shared/src/commonTest/kotlin/com/example/RecycleBinDetailsTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": [
+    "WP-404"
+   ]
+  },
+  {
+   "id": "WP-306",
+   "phase": "P3",
+   "title": "Local reconciler (the fixed 7-step order)",
+   "disposition": "PORT",
+   "dart_package": "sarim_core",
+   "dart_targets": [
+    "packages/sarim_core/lib/engines/sarim_local_reconciler.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/repository/SarimLocalReconciler.kt",
+     "lines": 734
+    }
+   ],
+   "total_lines": 734,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-201",
+    "WP-301",
+    "WP-302"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-307",
+   "phase": "P3",
+   "title": "AI engines (audit, buyer insights, business insights)",
+   "disposition": "PORT",
+   "dart_package": "sarim_core",
+   "dart_targets": [
+    "packages/sarim_core/lib/insights/alert_models.dart",
+    "packages/sarim_core/lib/insights/business_insight_engine.dart",
+    "packages/sarim_core/lib/insights/buyer_insight_engine.dart",
+    "packages/sarim_core/lib/insights/buyer_insights_runner.dart",
+    "packages/sarim_core/lib/insights/data_audit_engine.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/ai/AlertModels.kt",
+     "lines": 100
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/ai/BusinessInsightEngine.kt",
+     "lines": 261
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/ai/BuyerInsightEngine.kt",
+     "lines": 623
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/ai/BuyerInsightsRunner.kt",
+     "lines": 96
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/ai/DataAuditEngine.kt",
+     "lines": 772
+    }
+   ],
+   "total_lines": 1852,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-201",
+    "WP-202",
+    "WP-301",
+    "WP-304"
+   ],
+   "forward_refs": [
+    "WP-502"
+   ],
+   "ports_tests": [
+    "shared/src/commonTest/kotlin/com/example/AuditAndBusinessInsightTest.kt",
+    "shared/src/commonTest/kotlin/com/example/BuyerInsightEngineTest.kt",
+    "shared/src/commonTest/kotlin/com/example/CallerLookupTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [
+    {
+     "path": "app/src/test/java/com/example/AuditAndBusinessInsightTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/AuditAndBusinessInsightTest.kt"
+    },
+    {
+     "path": "app/src/test/java/com/example/BuyerInsightEngineTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/BuyerInsightEngineTest.kt"
+    }
+   ],
+   "co_dependent_with": [
+    "WP-502"
+   ]
+  },
+  {
+   "id": "WP-308",
+   "phase": "P3",
+   "title": "Metrics engine",
+   "disposition": "PORT",
+   "dart_package": "sarim_core",
+   "dart_targets": [
+    "packages/sarim_core/lib/engines/sarim_metrics_engine.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/viewmodel/SarimMetricsEngine.kt",
+     "lines": 1804
+    }
+   ],
+   "total_lines": 1804,
+   "chunks": [
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/viewmodel/SarimMetricsEngine.kt",
+     "start": 1,
+     "end": 1776,
+     "label": "periodStart .. compute"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/viewmodel/SarimMetricsEngine.kt",
+     "start": 1777,
+     "end": 1804,
+     "label": "issueCodeLabel .. issueCodeLabel"
+    }
+   ],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-202",
+    "WP-301",
+    "WP-302",
+    "WP-304"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-309",
+   "phase": "P3",
+   "title": "Caller lookup, action-notifier logic, statement data models",
+   "disposition": "PORT",
+   "dart_package": "sarim_core",
+   "dart_targets": [
+    "packages/sarim_core/lib/util/caller_lookup.dart",
+    "packages/sarim_core/lib/util/sarim_action_notifier_logic.dart",
+    "packages/sarim_core/lib/util/statement_data.dart",
+    "packages/sarim_core/lib/util/statement_kind.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/CallerLookup.kt",
+     "lines": 217
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/SarimActionNotifierLogic.kt",
+     "lines": 457
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/StatementData.kt",
+     "lines": 500
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/StatementKind.kt",
+     "lines": 9
+    }
+   ],
+   "total_lines": 1183,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-301",
+    "WP-302",
+    "WP-304",
+    "WP-307"
+   ],
+   "forward_refs": [
+    "WP-401",
+    "WP-402",
+    "WP-501",
+    "WP-601"
+   ],
+   "ports_tests": [
+    "app/src/test/java/com/example/CallSummaryHardeningTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimStatementSplitTest.kt",
+    "shared/src/desktopTest/kotlin/com/example/PhoneNumbersTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": [
+    "WP-501",
+    "WP-601"
+   ]
+  },
+  {
+   "id": "WP-401",
+   "phase": "P4",
+   "title": "Firestore schema, value codec, pull mappers, uuid registry",
+   "disposition": "PORT",
+   "dart_package": "sarim_data",
+   "dart_targets": [
+    "packages/sarim_data/lib/remote/notification_target.dart",
+    "packages/sarim_data/lib/remote/notification_targets.dart",
+    "packages/sarim_data/lib/remote/remote_activity_planner.dart",
+    "packages/sarim_data/lib/remote/sarim_firestore_pull_mappers.dart",
+    "packages/sarim_data/lib/remote/sarim_firestore_schema.dart",
+    "packages/sarim_data/lib/remote/sarim_firestore_value_codec.dart",
+    "packages/sarim_data/lib/remote/uuid_sync_registry.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/remote/NotificationTarget.kt",
+     "lines": 8
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/remote/NotificationTargets.kt",
+     "lines": 62
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/remote/RemoteActivityPlanner.kt",
+     "lines": 421
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/remote/SarimFirestorePullMappers.kt",
+     "lines": 673
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/remote/SarimFirestoreSchema.kt",
+     "lines": 1618
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/remote/SarimFirestoreValueCodec.kt",
+     "lines": 223
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/remote/UuidSyncRegistry.kt",
+     "lines": 544
+    }
+   ],
+   "total_lines": 3549,
+   "chunks": [
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/remote/SarimFirestoreSchema.kt",
+     "start": 1,
+     "end": 717,
+     "label": "isGatedCollection .. mapToSale"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/remote/SarimFirestoreSchema.kt",
+     "start": 718,
+     "end": 1438,
+     "label": "customerToMap .. formulasConfigDocPayload"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/remote/SarimFirestoreSchema.kt",
+     "start": 1439,
+     "end": 1618,
+     "label": "dailyLedgerEntryToMap .. jsonArrayToList"
+    }
+   ],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-201",
+    "WP-301",
+    "WP-302"
+   ],
+   "forward_refs": [],
+   "ports_tests": [
+    "app/src/test/java/com/example/FullCycleMathAuditTest.kt",
+    "shared/src/commonTest/kotlin/com/example/DeltaSyncEngineTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimAuditAndSyncRoundTripTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimCompleteKeyDeletionAuditTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimDeleteIsolationAndPaymentsTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimFormulaStoreRestartTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimFullCycleMathFixesTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimPartialEditSyncTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimRawMaterialDistributionTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimRecycleBinLifecycleTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimSalesCalcReconciliationTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimSingleRecordInvoiceParityTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimSingleRecordSyncTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimStandardAccountingTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimSupplierEntitySyncTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimSyncAndAccountsUnitTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimUnifiedTilesMatchRowsTest.kt",
+    "shared/src/contractTest/kotlin/com/example/contract/CloudBackendContractSuite.kt",
+    "shared/src/desktopTest/kotlin/com/example/TransferDescriptionTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [
+    {
+     "path": "app/src/test/java/com/example/SarimFullCycleMathFixesTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/SarimFullCycleMathFixesTest.kt"
+    },
+    {
+     "path": "app/src/test/java/com/example/SarimPartialEditSyncTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/SarimPartialEditSyncTest.kt"
+    },
+    {
+     "path": "app/src/test/java/com/example/SarimRawMaterialDistributionTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/SarimRawMaterialDistributionTest.kt"
+    },
+    {
+     "path": "app/src/test/java/com/example/SarimRecycleBinLifecycleTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/SarimRecycleBinLifecycleTest.kt"
+    },
+    {
+     "path": "app/src/test/java/com/example/SarimStandardAccountingTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/SarimStandardAccountingTest.kt"
+    },
+    {
+     "path": "app/src/test/java/com/example/SarimSupplierEntitySyncTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/SarimSupplierEntitySyncTest.kt"
+    },
+    {
+     "path": "app/src/test/java/com/example/SarimUnifiedTilesMatchRowsTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/SarimUnifiedTilesMatchRowsTest.kt"
+    }
+   ],
+   "co_dependent_with": [
+    "WP-102",
+    "WP-302"
+   ]
+  },
+  {
+   "id": "WP-402",
+   "phase": "P4",
+   "title": "REST client, auth, cloud backend, sync remote, rate limiter, push notifier, IP location",
+   "disposition": "PORT",
+   "dart_package": "sarim_data",
+   "dart_targets": [
+    "packages/sarim_data/lib/remote/cloud_backend.dart",
+    "packages/sarim_data/lib/remote/login_rate_limiter.dart",
+    "packages/sarim_data/lib/remote/sarim_firestore_rest_client.dart",
+    "packages/sarim_data/lib/remote/sarim_ip_location_provider.dart",
+    "packages/sarim_data/lib/remote/sarim_push_notifier.dart",
+    "packages/sarim_data/lib/remote/sync_remote.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/remote/CloudBackend.kt",
+     "lines": 86
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/remote/LoginRateLimiter.kt",
+     "lines": 56
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/remote/SarimFirestoreRestClient.kt",
+     "lines": 1943
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/remote/SarimIpLocationProvider.kt",
+     "lines": 229
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/remote/SarimPushNotifier.kt",
+     "lines": 82
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/remote/SyncRemote.kt",
+     "lines": 76
+    }
+   ],
+   "total_lines": 2472,
+   "chunks": [
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/remote/SarimFirestoreRestClient.kt",
+     "start": 1,
+     "end": 706,
+     "label": "toSyncUser .. confirmPasswordReset"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/remote/SarimFirestoreRestClient.kt",
+     "start": 707,
+     "end": 1442,
+     "label": "registerPushToken .. commitApprovalsBatch"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/remote/SarimFirestoreRestClient.kt",
+     "start": 1443,
+     "end": 1943,
+     "label": "discardApprovalsBatch .. startRealtimeListeners"
+    }
+   ],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-401"
+   ],
+   "forward_refs": [],
+   "ports_tests": [
+    "app/src/test/java/com/example/FakeAndroidFirebaseGateway.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimSharedUtilitiesTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-403",
+   "phase": "P4",
+   "title": "SarimRepository (local writes, saves, edits, deletes)",
+   "disposition": "PORT",
+   "dart_package": "sarim_data",
+   "dart_targets": [
+    "packages/sarim_data/lib/repository/sarim_repository.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/repository/SarimRepository.kt",
+     "lines": 6725
+    }
+   ],
+   "total_lines": 6725,
+   "chunks": [
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/repository/SarimRepository.kt",
+     "start": 1,
+     "end": 719,
+     "label": "initDefaults .. repriceSalesForProductionDay"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/repository/SarimRepository.kt",
+     "start": 720,
+     "end": 1443,
+     "label": "saveProductionEntry .. recomputeMaterialAvgCostPerKg"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/repository/SarimRepository.kt",
+     "start": 1444,
+     "end": 2238,
+     "label": "deletePurchaseLot .. saveFactoryBatch"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/repository/SarimRepository.kt",
+     "start": 2239,
+     "end": 3154,
+     "label": "deleteFactoryBatch .. saveSaleOrCollection"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/repository/SarimRepository.kt",
+     "start": 3155,
+     "end": 3883,
+     "label": "saveRepReturn .. revertPaymentTransactionEffects"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/repository/SarimRepository.kt",
+     "start": 3884,
+     "end": 4596,
+     "label": "savePaymentTransaction .. deleteDailyLedgerEntry"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/repository/SarimRepository.kt",
+     "start": 4597,
+     "end": 5315,
+     "label": "syncLedgerFromTabs .. deleteSettlement"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/repository/SarimRepository.kt",
+     "start": 5316,
+     "end": 6064,
+     "label": "saveStockTransfer .. clearOrphanTransactions"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/repository/SarimRepository.kt",
+     "start": 6065,
+     "end": 6725,
+     "label": "resolveHistoryIndex .. saveZakatBook"
+    }
+   ],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-201",
+    "WP-202",
+    "WP-301",
+    "WP-302",
+    "WP-303",
+    "WP-304",
+    "WP-305",
+    "WP-306",
+    "WP-307",
+    "WP-401",
+    "WP-402"
+   ],
+   "forward_refs": [],
+   "ports_tests": [
+    "shared/src/commonTest/kotlin/com/example/SarimZakatPeriodTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [
+    {
+     "path": "app/src/test/java/com/example/SarimZakatPeriodTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/SarimZakatPeriodTest.kt"
+    }
+   ],
+   "co_dependent_with": [
+    "WP-202",
+    "WP-301"
+   ]
+  },
+  {
+   "id": "WP-404",
+   "phase": "P4",
+   "title": "SarimSyncAndBackupRepository (pull/push, outbox, recycle bin, tombstones)",
+   "disposition": "PORT",
+   "dart_package": "sarim_data",
+   "dart_targets": [
+    "packages/sarim_data/lib/repository/sarim_sync_and_backup_repository.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/data/repository/SarimSyncAndBackupRepository.kt",
+     "lines": 5069
+    }
+   ],
+   "total_lines": 5069,
+   "chunks": [
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/repository/SarimSyncAndBackupRepository.kt",
+     "start": 1,
+     "end": 706,
+     "label": "recordLocalPush .. purgeExpiredSoftDeletedRows"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/repository/SarimSyncAndBackupRepository.kt",
+     "start": 707,
+     "end": 1460,
+     "label": "captureActivityBaseline .. submitRemainingPendingGatedRows"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/repository/SarimSyncAndBackupRepository.kt",
+     "start": 1461,
+     "end": 2340,
+     "label": "markLocalDocNotPending .. softOrHardDeleteRecordFromApproval"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/repository/SarimSyncAndBackupRepository.kt",
+     "start": 2341,
+     "end": 3058,
+     "label": "upsertSingleRemoteDocToRoom .. applyRemoteDeletionsSnapshot"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/repository/SarimSyncAndBackupRepository.kt",
+     "start": 3059,
+     "end": 3983,
+     "label": "hardDeleteNonPendingIfNeeded .. applyRemoteRecordSnapshotLocked"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/repository/SarimSyncAndBackupRepository.kt",
+     "start": 3984,
+     "end": 4684,
+     "label": "wipeAllLocalWorkspaceData .. applyFactoryFeeds"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/data/repository/SarimSyncAndBackupRepository.kt",
+     "start": 4685,
+     "end": 5069,
+     "label": "restoreBackupJson .. restoreBackupJson"
+    }
+   ],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-201",
+    "WP-301",
+    "WP-302",
+    "WP-305",
+    "WP-306",
+    "WP-307",
+    "WP-401",
+    "WP-402"
+   ],
+   "forward_refs": [],
+   "ports_tests": [
+    "shared/src/commonTest/kotlin/com/example/RecycleBinGroupingTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimLinksAndGuardsTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": [
+    "WP-305"
+   ]
+  },
+  {
+   "id": "WP-501",
+   "phase": "P5",
+   "title": "Riverpod state: SarimViewModel split by domain slice",
+   "disposition": "PORT",
+   "dart_package": "apps/sarim",
+   "dart_targets": [
+    "apps/sarim/lib/state/sarim_view_model.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/viewmodel/SarimViewModel.kt",
+     "lines": 3494
+    }
+   ],
+   "total_lines": 3494,
+   "chunks": [
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/viewmodel/SarimViewModel.kt",
+     "start": 1,
+     "end": 951,
+     "label": "visibleTabs .. observeAllData"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/viewmodel/SarimViewModel.kt",
+     "start": 952,
+     "end": 1681,
+     "label": "coldStartLockActive .. logout"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/viewmodel/SarimViewModel.kt",
+     "start": 1682,
+     "end": 2385,
+     "label": "refreshAccounts .. setOverviewRange"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/viewmodel/SarimViewModel.kt",
+     "start": 2386,
+     "end": 3097,
+     "label": "setOverviewPanel .. runAuditAutoFix"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/viewmodel/SarimViewModel.kt",
+     "start": 3098,
+     "end": 3494,
+     "label": "repairSaleLinks .. resetZakatConfig"
+    }
+   ],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-201",
+    "WP-202",
+    "WP-301",
+    "WP-302",
+    "WP-303",
+    "WP-304",
+    "WP-305",
+    "WP-307",
+    "WP-308",
+    "WP-309",
+    "WP-401",
+    "WP-402",
+    "WP-403",
+    "WP-404",
+    "WP-502"
+   ],
+   "forward_refs": [
+    "WP-702"
+   ],
+   "ports_tests": [
+    "shared/src/desktopTest/kotlin/com/example/AuthSessionAndSyncFreshnessTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": [
+    "WP-309",
+    "WP-702"
+   ]
+  },
+  {
+   "id": "WP-502",
+   "phase": "P5",
+   "title": "Base view models, close-year state, platform seam",
+   "disposition": "PORT",
+   "dart_package": "apps/sarim",
+   "dart_targets": [
+    "apps/sarim/lib/state/base_feature_view_model.dart",
+    "apps/sarim/lib/state/base_ledger_view_model_factory.dart",
+    "apps/sarim/lib/state/sarim_close_year_state.dart",
+    "apps/sarim/lib/state/sarim_platform.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/viewmodel/BaseFeatureViewModel.kt",
+     "lines": 271
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/viewmodel/BaseLedgerViewModelFactory.kt",
+     "lines": 16
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/viewmodel/SarimCloseYearState.kt",
+     "lines": 40
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/viewmodel/SarimPlatform.kt",
+     "lines": 88
+    }
+   ],
+   "total_lines": 415,
+   "chunks": [],
+   "depends_on": [
+    "WP-102",
+    "WP-103",
+    "WP-201",
+    "WP-202",
+    "WP-307",
+    "WP-309",
+    "WP-401",
+    "WP-402",
+    "WP-403"
+   ],
+   "forward_refs": [
+    "WP-601"
+   ],
+   "ports_tests": [
+    "shared/src/commonTest/kotlin/com/example/SarimCloseYearLiveRowsTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [
+    {
+     "path": "app/src/test/java/com/example/SarimCloseYearLiveRowsTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/SarimCloseYearLiveRowsTest.kt"
+    }
+   ],
+   "co_dependent_with": [
+    "WP-307"
+   ]
+  },
+  {
+   "id": "WP-601",
+   "phase": "P6",
+   "title": "Document draw commands, invoice and statement layouts, reports, customer list PDF",
+   "disposition": "PORT",
+   "dart_package": "sarim_pdf",
+   "dart_targets": [
+    "packages/sarim_pdf/lib/customer_list_pdf.dart",
+    "packages/sarim_pdf/lib/document_draw_commands.dart",
+    "packages/sarim_pdf/lib/invoice_draw_layout_builder.dart",
+    "packages/sarim_pdf/lib/invoice_layout_spec.dart",
+    "packages/sarim_pdf/lib/production_photo_share_hook.dart",
+    "packages/sarim_pdf/lib/report_models.dart",
+    "packages/sarim_pdf/lib/report_specs.dart",
+    "packages/sarim_pdf/lib/statement_layout.dart",
+    "packages/sarim_pdf/lib/statement_pdf_layout.dart",
+    "packages/sarim_pdf/lib/statement_text_builder.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/CustomerListPdf.kt",
+     "lines": 117
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/DocumentDrawCommands.kt",
+     "lines": 246
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/InvoiceDrawLayoutBuilder.kt",
+     "lines": 471
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/InvoiceLayoutSpec.kt",
+     "lines": 222
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/ProductionPhotoShareHook.kt",
+     "lines": 200
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/ReportModels.kt",
+     "lines": 97
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/ReportSpecs.kt",
+     "lines": 204
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/StatementLayout.kt",
+     "lines": 89
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/StatementPdfLayout.kt",
+     "lines": 619
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/StatementTextBuilder.kt",
+     "lines": 220
+    }
+   ],
+   "total_lines": 2485,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-202",
+    "WP-301",
+    "WP-302",
+    "WP-304",
+    "WP-307",
+    "WP-309"
+   ],
+   "forward_refs": [],
+   "ports_tests": [
+    "app/src/test/java/com/example/AndroidPdfLayoutParityTest.kt",
+    "app/src/test/java/com/example/SarimFeatureUnitTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimZakatEngineTest.kt",
+    "shared/src/contractTest/kotlin/com/example/contract/PdfLayoutParityContractSuite.kt",
+    "shared/src/desktopTest/kotlin/com/example/NoCurrencyOrSignInNumbersGuardTest.kt",
+    "shared/src/desktopTest/kotlin/com/example/RecycleBinAndApprovalGroupingTest.kt",
+    "shared/src/desktopTest/kotlin/com/example/SharedParityFeaturesTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [
+    {
+     "path": "app/src/test/java/com/example/SarimZakatEngineTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/SarimZakatEngineTest.kt"
+    }
+   ],
+   "co_dependent_with": [
+    "WP-309"
+   ]
+  },
+  {
+   "id": "WP-701",
+   "phase": "P7",
+   "title": "Theme tokens, colors, fonts",
+   "disposition": "PORT",
+   "dart_package": "sarim_ui",
+   "dart_targets": [
+    "packages/sarim_ui/lib/theme/color.dart",
+    "packages/sarim_ui/lib/theme/theme.dart",
+    "packages/sarim_ui/lib/theme/type.dart",
+    "packages/sarim_ui/lib/theme/sarim_colors.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/theme/Color.kt",
+     "lines": 166
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/theme/Theme.kt",
+     "lines": 144
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/theme/Type.kt",
+     "lines": 219
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/util/SarimColors.kt",
+     "lines": 5
+    }
+   ],
+   "total_lines": 534,
+   "chunks": [],
+   "depends_on": [
+    "WP-102",
+    "WP-703.5"
+   ],
+   "forward_refs": [],
+   "ports_tests": [
+    "app/src/test/java/com/example/SarimCrashFixesUnitTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimThemeContrastTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [
+    {
+     "path": "app/src/test/java/com/example/SarimThemeContrastTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/SarimThemeContrastTest.kt"
+    }
+   ],
+   "co_dependent_with": [
+    "WP-703.5"
+   ]
+  },
+  {
+   "id": "WP-702",
+   "phase": "P7",
+   "title": "Navigation (routes, nav memory, deep links)",
+   "disposition": "PORT",
+   "dart_package": "apps/sarim",
+   "dart_targets": [
+    "apps/sarim/lib/navigation/nav_memory.dart",
+    "apps/sarim/lib/navigation/sarim_navigation.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/navigation/NavMemory.kt",
+     "lines": 56
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/navigation/SarimNavigation.kt",
+     "lines": 131
+    }
+   ],
+   "total_lines": 187,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-501",
+    "WP-502",
+    "WP-704"
+   ],
+   "forward_refs": [],
+   "ports_tests": [
+    "shared/src/commonTest/kotlin/com/example/NavMemoryTest.kt",
+    "shared/src/commonTest/kotlin/com/example/SarimIdTrackingTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [
+    {
+     "path": "app/src/test/java/com/example/NavMemoryTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/NavMemoryTest.kt"
+    }
+   ],
+   "co_dependent_with": [
+    "WP-501",
+    "WP-704"
+   ]
+  },
+  {
+   "id": "WP-703.1",
+   "phase": "P7",
+   "title": "Shared UI components (part 1/8)",
+   "disposition": "PORT",
+   "dart_package": "sarim_ui",
+   "dart_targets": [
+    "packages/sarim_ui/lib/components/accordion_history.dart",
+    "packages/sarim_ui/lib/components/ai_checks_section.dart",
+    "packages/sarim_ui/lib/components/app_update_hooks.dart",
+    "packages/sarim_ui/lib/components/balance_math.dart",
+    "packages/sarim_ui/lib/components/buyer_insights_card.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/AccordionHistory.kt",
+     "lines": 1035
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/AiChecksSection.kt",
+     "lines": 149
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/AppUpdateHooks.kt",
+     "lines": 16
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/BalanceMath.kt",
+     "lines": 130
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/BuyerInsightsCard.kt",
+     "lines": 169
+    }
+   ],
+   "total_lines": 1499,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-301",
+    "WP-304",
+    "WP-307",
+    "WP-402",
+    "WP-501",
+    "WP-701",
+    "WP-703.4",
+    "WP-703.5",
+    "WP-703.6",
+    "WP-703.7"
+   ],
+   "forward_refs": [],
+   "ports_tests": [
+    "shared/src/desktopTest/kotlin/com/example/TimeFormatSecurityAndHistoryTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": [
+    "WP-703.4"
+   ]
+  },
+  {
+   "id": "WP-703.2",
+   "phase": "P7",
+   "title": "Shared UI components (part 2/8)",
+   "disposition": "PORT",
+   "dart_package": "sarim_ui",
+   "dart_targets": [
+    "packages/sarim_ui/lib/components/caller_summary_card_view.dart",
+    "packages/sarim_ui/lib/components/date_picker_overlay.dart",
+    "packages/sarim_ui/lib/components/edit_history_card.dart",
+    "packages/sarim_ui/lib/components/expressive_menu.dart",
+    "packages/sarim_ui/lib/components/failed_ops_dialog.dart",
+    "packages/sarim_ui/lib/components/formula_edit_history.dart",
+    "packages/sarim_ui/lib/components/full_screen_photo_viewer.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/CallerSummaryCardView.kt",
+     "lines": 36
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/DatePickerOverlay.kt",
+     "lines": 337
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/EditHistoryCard.kt",
+     "lines": 232
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/ExpressiveMenu.kt",
+     "lines": 158
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/FailedOpsDialog.kt",
+     "lines": 89
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/FormulaEditHistory.kt",
+     "lines": 171
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/FullScreenPhotoViewer.kt",
+     "lines": 170
+    }
+   ],
+   "total_lines": 1193,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-305",
+    "WP-309",
+    "WP-501",
+    "WP-701",
+    "WP-703.1",
+    "WP-703.3",
+    "WP-703.5",
+    "WP-703.6",
+    "WP-703.7"
+   ],
+   "forward_refs": [],
+   "ports_tests": [
+    "app/src/test/java/com/example/HistoryLayoutTest.kt",
+    "app/src/test/java/com/example/SplashLockOnceTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": [
+    "WP-703.3",
+    "WP-703.5"
+   ]
+  },
+  {
+   "id": "WP-703.3",
+   "phase": "P7",
+   "title": "Shared UI components (part 3/8)",
+   "disposition": "PORT",
+   "dart_package": "sarim_ui",
+   "dart_targets": [
+    "packages/sarim_ui/lib/components/glass_alert_dialog.dart",
+    "packages/sarim_ui/lib/components/invoice_share_host.dart",
+    "packages/sarim_ui/lib/components/ledger_summary_card.dart",
+    "packages/sarim_ui/lib/components/multi_phone_field.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/GlassAlertDialog.kt",
+     "lines": 671
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/InvoiceShareHost.kt",
+     "lines": 101
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/LedgerSummaryCard.kt",
+     "lines": 270
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/MultiPhoneField.kt",
+     "lines": 147
+    }
+   ],
+   "total_lines": 1189,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-301",
+    "WP-304",
+    "WP-309",
+    "WP-501",
+    "WP-701",
+    "WP-703.2",
+    "WP-703.5",
+    "WP-703.6",
+    "WP-703.7"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": [
+    "WP-703.2"
+   ]
+  },
+  {
+   "id": "WP-703.4",
+   "phase": "P7",
+   "title": "Shared UI components (part 4/8)",
+   "disposition": "PORT",
+   "dart_package": "sarim_ui",
+   "dart_targets": [
+    "packages/sarim_ui/lib/components/password_reset_dialog.dart",
+    "packages/sarim_ui/lib/components/photo_attachment_bar.dart",
+    "packages/sarim_ui/lib/components/record_badges.dart",
+    "packages/sarim_ui/lib/components/sarim_charts.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/PasswordResetDialog.kt",
+     "lines": 396
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/PhotoAttachmentBar.kt",
+     "lines": 33
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/RecordBadges.kt",
+     "lines": 76
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/SarimCharts.kt",
+     "lines": 530
+    }
+   ],
+   "total_lines": 1035,
+   "chunks": [],
+   "depends_on": [
+    "WP-102",
+    "WP-103",
+    "WP-302",
+    "WP-501",
+    "WP-703.1",
+    "WP-703.3",
+    "WP-703.5",
+    "WP-703.6",
+    "WP-703.7"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": [
+    "WP-703.1"
+   ]
+  },
+  {
+   "id": "WP-703.5",
+   "phase": "P7",
+   "title": "Shared UI components (part 5/8)",
+   "disposition": "PORT",
+   "dart_package": "sarim_ui",
+   "dart_targets": [
+    "packages/sarim_ui/lib/components/sarim_components.dart",
+    "packages/sarim_ui/lib/components/sarim_feedback_hooks.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/SarimComponents.kt",
+     "lines": 1291
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/SarimFeedbackHooks.kt",
+     "lines": 9
+    }
+   ],
+   "total_lines": 1300,
+   "chunks": [
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/ui/components/SarimComponents.kt",
+     "start": 1,
+     "end": 1278,
+     "label": "filter .. filter"
+    },
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/ui/components/SarimComponents.kt",
+     "start": 1279,
+     "end": 1291,
+     "label": "rememberModel .. Image"
+    }
+   ],
+   "depends_on": [
+    "WP-103",
+    "WP-301",
+    "WP-307",
+    "WP-701",
+    "WP-703.2",
+    "WP-703.7"
+   ],
+   "forward_refs": [],
+   "ports_tests": [
+    "shared/src/commonTest/kotlin/com/example/SarimDigitGroupingTest.kt",
+    "shared/src/desktopTest/kotlin/com/example/SarimLayoutTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": [
+    "WP-701",
+    "WP-703.2"
+   ]
+  },
+  {
+   "id": "WP-703.6",
+   "phase": "P7",
+   "title": "Shared UI components (part 6/8)",
+   "disposition": "PORT",
+   "dart_package": "sarim_ui",
+   "dart_targets": [
+    "packages/sarim_ui/lib/components/sarim_osm_map_card.dart",
+    "packages/sarim_ui/lib/components/sarim_platform_ui_hooks.dart",
+    "packages/sarim_ui/lib/components/sarim_record_table.dart",
+    "packages/sarim_ui/lib/components/sarim_toast.dart",
+    "packages/sarim_ui/lib/components/sarim_window_effects.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/SarimOsmMapCard.kt",
+     "lines": 506
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/SarimPlatformUiHooks.kt",
+     "lines": 179
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/SarimRecordTable.kt",
+     "lines": 215
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/SarimToast.kt",
+     "lines": 264
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/SarimWindowEffects.kt",
+     "lines": 29
+    }
+   ],
+   "total_lines": 1193,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-307",
+    "WP-402",
+    "WP-501",
+    "WP-701",
+    "WP-703.5",
+    "WP-703.7",
+    "WP-704"
+   ],
+   "forward_refs": [],
+   "ports_tests": [
+    "shared/src/desktopTest/kotlin/com/example/NotificationRulesTest.kt",
+    "shared/src/desktopTest/kotlin/com/example/SarimToastLogicTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": [
+    "WP-103",
+    "WP-704"
+   ]
+  },
+  {
+   "id": "WP-703.7",
+   "phase": "P7",
+   "title": "Shared UI components (part 7/8)",
+   "disposition": "PORT",
+   "dart_package": "sarim_ui",
+   "dart_targets": [
+    "packages/sarim_ui/lib/components/solar_icons.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/SolarIcons.kt",
+     "lines": 1498
+    }
+   ],
+   "total_lines": 1498,
+   "chunks": [
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/ui/components/SolarIcons.kt",
+     "start": 1,
+     "end": 1498,
+     "label": "whole file"
+    }
+   ],
+   "depends_on": [
+    "WP-102"
+   ],
+   "forward_refs": [],
+   "ports_tests": [
+    "shared/src/commonTest/kotlin/com/example/SolarIconsCatalogTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [
+    {
+     "path": "app/src/test/java/com/example/SolarIconsCatalogTest.kt",
+     "duplicate_of": "shared/src/commonTest/kotlin/com/example/SolarIconsCatalogTest.kt"
+    }
+   ],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-703.8",
+   "phase": "P7",
+   "title": "Shared UI components (part 8/8)",
+   "disposition": "PORT",
+   "dart_package": "sarim_ui",
+   "dart_targets": [
+    "packages/sarim_ui/lib/components/statement_share_flow.dart",
+    "packages/sarim_ui/lib/components/triple_tap.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/StatementShareFlow.kt",
+     "lines": 212
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/TripleTap.kt",
+     "lines": 36
+    }
+   ],
+   "total_lines": 248,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-103",
+    "WP-501",
+    "WP-601",
+    "WP-703.2",
+    "WP-703.3",
+    "WP-703.7"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-704",
+   "phase": "P7",
+   "title": "App shell (splash, auth, shell, drawer)",
+   "disposition": "PORT",
+   "dart_package": "apps/sarim",
+   "dart_targets": [
+    "apps/sarim/lib/shell/app_shell.dart",
+    "apps/sarim/lib/shell/auth_screen.dart",
+    "apps/sarim/lib/shell/navigation_drawer.dart",
+    "apps/sarim/lib/shell/sarim_shared_shell.dart",
+    "apps/sarim/lib/shell/splash_screen.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/shell/AppShell.kt",
+     "lines": 448
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/shell/AuthScreen.kt",
+     "lines": 389
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/shell/NavigationDrawer.kt",
+     "lines": 264
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/shell/SarimSharedShell.kt",
+     "lines": 166
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/shell/SplashScreen.kt",
+     "lines": 468
+    }
+   ],
+   "total_lines": 1735,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-307",
+    "WP-402",
+    "WP-501",
+    "WP-502",
+    "WP-701",
+    "WP-702",
+    "WP-703.4",
+    "WP-703.5",
+    "WP-703.6",
+    "WP-703.7"
+   ],
+   "forward_refs": [
+    "WP-801",
+    "WP-802",
+    "WP-803",
+    "WP-804",
+    "WP-805",
+    "WP-806",
+    "WP-808",
+    "WP-809",
+    "WP-810",
+    "WP-811",
+    "WP-812",
+    "WP-813",
+    "WP-814",
+    "WP-815",
+    "WP-816",
+    "WP-817"
+   ],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": [
+    "WP-702",
+    "WP-703.6"
+   ]
+  },
+  {
+   "id": "WP-801",
+   "phase": "P8",
+   "title": "Tab: CalculatorTab",
+   "disposition": "PORT",
+   "dart_package": "apps/sarim",
+   "dart_targets": [
+    "apps/sarim/lib/ui/tabs/calculator_tab.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/tabs/CalculatorTab.kt",
+     "lines": 1260
+    }
+   ],
+   "total_lines": 1260,
+   "chunks": [
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/ui/tabs/CalculatorTab.kt",
+     "start": 1,
+     "end": 1260,
+     "label": "whole file"
+    }
+   ],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-202",
+    "WP-301",
+    "WP-302",
+    "WP-304",
+    "WP-308",
+    "WP-402",
+    "WP-501",
+    "WP-703.1",
+    "WP-703.2",
+    "WP-703.4",
+    "WP-703.5",
+    "WP-703.7",
+    "WP-703.8"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-802",
+   "phase": "P8",
+   "title": "Tab: FactoryTab",
+   "disposition": "PORT",
+   "dart_package": "apps/sarim",
+   "dart_targets": [
+    "apps/sarim/lib/ui/tabs/factory_tab.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/tabs/FactoryTab.kt",
+     "lines": 859
+    }
+   ],
+   "total_lines": 859,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-202",
+    "WP-301",
+    "WP-302",
+    "WP-304",
+    "WP-402",
+    "WP-501",
+    "WP-703.1",
+    "WP-703.2",
+    "WP-703.4",
+    "WP-703.5",
+    "WP-703.6",
+    "WP-703.7"
+   ],
+   "forward_refs": [],
+   "ports_tests": [
+    "app/src/test/java/com/example/RoleAccessAndPrivacyTest.kt",
+    "app/src/test/java/com/example/SarimFactorySummaryTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-803",
+   "phase": "P8",
+   "title": "Tab: OverviewTab",
+   "disposition": "PORT",
+   "dart_package": "apps/sarim",
+   "dart_targets": [
+    "apps/sarim/lib/ui/tabs/overview_tab.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/tabs/OverviewTab.kt",
+     "lines": 1787
+    }
+   ],
+   "total_lines": 1787,
+   "chunks": [
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/ui/tabs/OverviewTab.kt",
+     "start": 1,
+     "end": 1787,
+     "label": "startSingleFix .. advanceOrCloseFix"
+    }
+   ],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-302",
+    "WP-304",
+    "WP-307",
+    "WP-308",
+    "WP-402",
+    "WP-501",
+    "WP-701",
+    "WP-703.1",
+    "WP-703.2",
+    "WP-703.3",
+    "WP-703.4",
+    "WP-703.5",
+    "WP-703.7"
+   ],
+   "forward_refs": [],
+   "ports_tests": [
+    "app/src/test/java/com/example/TabCardTitlesTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-804",
+   "phase": "P8",
+   "title": "Tab: PaymentsTab",
+   "disposition": "PORT",
+   "dart_package": "apps/sarim",
+   "dart_targets": [
+    "apps/sarim/lib/ui/tabs/payments_tab.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/tabs/PaymentsTab.kt",
+     "lines": 1360
+    }
+   ],
+   "total_lines": 1360,
+   "chunks": [
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/ui/tabs/PaymentsTab.kt",
+     "start": 1,
+     "end": 1360,
+     "label": "resetForm .. startEdit"
+    }
+   ],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-202",
+    "WP-301",
+    "WP-302",
+    "WP-304",
+    "WP-307",
+    "WP-309",
+    "WP-402",
+    "WP-501",
+    "WP-601",
+    "WP-703.1",
+    "WP-703.2",
+    "WP-703.4",
+    "WP-703.5",
+    "WP-703.6",
+    "WP-703.7",
+    "WP-703.8"
+   ],
+   "forward_refs": [],
+   "ports_tests": [
+    "app/src/test/java/com/example/SarimPaymentsDashboardTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-805",
+   "phase": "P8",
+   "title": "Tab: ProductionTab",
+   "disposition": "PORT",
+   "dart_package": "apps/sarim",
+   "dart_targets": [
+    "apps/sarim/lib/ui/tabs/production_tab.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/tabs/ProductionTab.kt",
+     "lines": 1249
+    }
+   ],
+   "total_lines": 1249,
+   "chunks": [
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/ui/tabs/ProductionTab.kt",
+     "start": 1,
+     "end": 1249,
+     "label": "displayRecords .. displayRecords"
+    }
+   ],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-202",
+    "WP-301",
+    "WP-302",
+    "WP-304",
+    "WP-308",
+    "WP-402",
+    "WP-501",
+    "WP-601",
+    "WP-701",
+    "WP-703.1",
+    "WP-703.2",
+    "WP-703.3",
+    "WP-703.4",
+    "WP-703.5",
+    "WP-703.7"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-806",
+   "phase": "P8",
+   "title": "Tab: RepSalesTab",
+   "disposition": "PORT",
+   "dart_package": "apps/sarim",
+   "dart_targets": [
+    "apps/sarim/lib/ui/tabs/rep_sales_tab.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/tabs/RepSalesTab.kt",
+     "lines": 842
+    }
+   ],
+   "total_lines": 842,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-202",
+    "WP-301",
+    "WP-302",
+    "WP-308",
+    "WP-309",
+    "WP-402",
+    "WP-501",
+    "WP-601",
+    "WP-703.1",
+    "WP-703.2",
+    "WP-703.3",
+    "WP-703.5",
+    "WP-703.6",
+    "WP-703.7",
+    "WP-703.8"
+   ],
+   "forward_refs": [],
+   "ports_tests": [
+    "app/src/test/java/com/example/HistoryPillsRemovedTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-807",
+   "phase": "P8",
+   "title": "Tab: SalesTab",
+   "disposition": "PORT",
+   "dart_package": "apps/sarim",
+   "dart_targets": [
+    "apps/sarim/lib/ui/tabs/sales_tab.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/tabs/SalesTab.kt",
+     "lines": 1374
+    }
+   ],
+   "total_lines": 1374,
+   "chunks": [
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/ui/tabs/SalesTab.kt",
+     "start": 1,
+     "end": 1374,
+     "label": "resetAllEntryForms .. resetAllEntryForms"
+    }
+   ],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-202",
+    "WP-301",
+    "WP-302",
+    "WP-304",
+    "WP-308",
+    "WP-309",
+    "WP-402",
+    "WP-501",
+    "WP-601",
+    "WP-701",
+    "WP-703.1",
+    "WP-703.2",
+    "WP-703.3",
+    "WP-703.5",
+    "WP-703.6",
+    "WP-703.7",
+    "WP-703.8"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-808",
+   "phase": "P8",
+   "title": "Screen file: AdminScreens",
+   "disposition": "PORT",
+   "dart_package": "apps/sarim",
+   "dart_targets": [
+    "apps/sarim/lib/ui/screens/admin_screens.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/screens/AdminScreens.kt",
+     "lines": 1026
+    }
+   ],
+   "total_lines": 1026,
+   "chunks": [],
+   "depends_on": [
+    "WP-102",
+    "WP-103",
+    "WP-202",
+    "WP-301",
+    "WP-302",
+    "WP-501",
+    "WP-502",
+    "WP-703.3",
+    "WP-703.5",
+    "WP-703.6",
+    "WP-703.7"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-809",
+   "phase": "P8",
+   "title": "Screen file: BatchingAndCorrectionScreens",
+   "disposition": "PORT",
+   "dart_package": "apps/sarim",
+   "dart_targets": [
+    "apps/sarim/lib/ui/screens/batching_and_correction_screens.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/screens/BatchingAndCorrectionScreens.kt",
+     "lines": 840
+    }
+   ],
+   "total_lines": 840,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-302",
+    "WP-501",
+    "WP-703.1",
+    "WP-703.5",
+    "WP-703.7"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-810",
+   "phase": "P8",
+   "title": "Screen file: CustomerDetailScreens",
+   "disposition": "PORT",
+   "dart_package": "apps/sarim",
+   "dart_targets": [
+    "apps/sarim/lib/ui/screens/customer_detail_screens.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/screens/CustomerDetailScreens.kt",
+     "lines": 988
+    }
+   ],
+   "total_lines": 988,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-202",
+    "WP-301",
+    "WP-302",
+    "WP-309",
+    "WP-402",
+    "WP-501",
+    "WP-703.1",
+    "WP-703.2",
+    "WP-703.3",
+    "WP-703.4",
+    "WP-703.5",
+    "WP-703.6",
+    "WP-703.7",
+    "WP-703.8",
+    "WP-807"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-811",
+   "phase": "P8",
+   "title": "Screen file: DailyLedgerScreen",
+   "disposition": "PORT",
+   "dart_package": "apps/sarim",
+   "dart_targets": [
+    "apps/sarim/lib/ui/screens/daily_ledger_screen.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/screens/DailyLedgerScreen.kt",
+     "lines": 975
+    }
+   ],
+   "total_lines": 975,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-301",
+    "WP-302",
+    "WP-501",
+    "WP-502",
+    "WP-601",
+    "WP-701",
+    "WP-702",
+    "WP-703.1",
+    "WP-703.2",
+    "WP-703.3",
+    "WP-703.5",
+    "WP-703.7",
+    "WP-703.8"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-812",
+   "phase": "P8",
+   "title": "Screen file: EntityAndExpenseDetailScreens",
+   "disposition": "PORT",
+   "dart_package": "apps/sarim",
+   "dart_targets": [
+    "apps/sarim/lib/ui/screens/entity_and_expense_detail_screens.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/screens/EntityAndExpenseDetailScreens.kt",
+     "lines": 987
+    }
+   ],
+   "total_lines": 987,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-202",
+    "WP-301",
+    "WP-302",
+    "WP-307",
+    "WP-308",
+    "WP-309",
+    "WP-402",
+    "WP-501",
+    "WP-601",
+    "WP-701",
+    "WP-703.1",
+    "WP-703.2",
+    "WP-703.3",
+    "WP-703.4",
+    "WP-703.5",
+    "WP-703.7",
+    "WP-703.8"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-813",
+   "phase": "P8",
+   "title": "Screen file: FormulaStoreAndEditScreens",
+   "disposition": "PORT",
+   "dart_package": "apps/sarim",
+   "dart_targets": [
+    "apps/sarim/lib/ui/screens/formula_store_and_edit_screens.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/screens/FormulaStoreAndEditScreens.kt",
+     "lines": 744
+    }
+   ],
+   "total_lines": 744,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-301",
+    "WP-302",
+    "WP-501",
+    "WP-701",
+    "WP-703.2",
+    "WP-703.5",
+    "WP-703.7"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-814",
+   "phase": "P8",
+   "title": "Screen file: RecordsScreens",
+   "disposition": "PORT",
+   "dart_package": "apps/sarim",
+   "dart_targets": [
+    "apps/sarim/lib/ui/screens/records_screens.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/screens/RecordsScreens.kt",
+     "lines": 1393
+    }
+   ],
+   "total_lines": 1393,
+   "chunks": [
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/ui/screens/RecordsScreens.kt",
+     "start": 1,
+     "end": 1393,
+     "label": "showHistory .. loadLotIntoEditor"
+    }
+   ],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-301",
+    "WP-302",
+    "WP-307",
+    "WP-402",
+    "WP-501",
+    "WP-703.1",
+    "WP-703.2",
+    "WP-703.3",
+    "WP-703.4",
+    "WP-703.5",
+    "WP-703.7"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-815",
+   "phase": "P8",
+   "title": "Screen file: SettingsScreens",
+   "disposition": "PORT",
+   "dart_package": "apps/sarim",
+   "dart_targets": [
+    "apps/sarim/lib/ui/screens/settings_screens.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/screens/SettingsScreens.kt",
+     "lines": 1507
+    }
+   ],
+   "total_lines": 1507,
+   "chunks": [
+    {
+     "file": "shared/src/commonMain/kotlin/com/example/ui/screens/SettingsScreens.kt",
+     "start": 1,
+     "end": 1507,
+     "label": "fail .. askPasswordAndBackup"
+    }
+   ],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-202",
+    "WP-302",
+    "WP-305",
+    "WP-401",
+    "WP-402",
+    "WP-501",
+    "WP-703.2",
+    "WP-703.5",
+    "WP-703.6",
+    "WP-703.7"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-816",
+   "phase": "P8",
+   "title": "Screen file: TransfersAndApprovalsScreens",
+   "disposition": "PORT",
+   "dart_package": "apps/sarim",
+   "dart_targets": [
+    "apps/sarim/lib/ui/screens/transfers_and_approvals_screens.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/screens/TransfersAndApprovalsScreens.kt",
+     "lines": 1034
+    }
+   ],
+   "total_lines": 1034,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-202",
+    "WP-301",
+    "WP-302",
+    "WP-304",
+    "WP-402",
+    "WP-501",
+    "WP-703.1",
+    "WP-703.2",
+    "WP-703.3",
+    "WP-703.4",
+    "WP-703.5",
+    "WP-703.7"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": [
+    "WP-102"
+   ]
+  },
+  {
+   "id": "WP-817",
+   "phase": "P8",
+   "title": "Screen file: ZakatCalculatorScreen",
+   "disposition": "PORT",
+   "dart_package": "apps/sarim",
+   "dart_targets": [
+    "apps/sarim/lib/ui/screens/zakat_calculator_screen.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/screens/ZakatCalculatorScreen.kt",
+     "lines": 642
+    }
+   ],
+   "total_lines": 642,
+   "chunks": [],
+   "depends_on": [
+    "WP-102",
+    "WP-103",
+    "WP-303",
+    "WP-501",
+    "WP-601",
+    "WP-703.1",
+    "WP-703.5",
+    "WP-703.7",
+    "WP-818",
+    "WP-819"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-818",
+   "phase": "P8",
+   "title": "Screen file: ZakatCalculatorSections",
+   "disposition": "PORT",
+   "dart_package": "apps/sarim",
+   "dart_targets": [
+    "apps/sarim/lib/ui/screens/zakat_calculator_sections.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/screens/ZakatCalculatorSections.kt",
+     "lines": 1148
+    }
+   ],
+   "total_lines": 1148,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-301",
+    "WP-303",
+    "WP-703.3",
+    "WP-703.5",
+    "WP-703.7"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-819",
+   "phase": "P8",
+   "title": "Screen file: ZakatPeriodHistory",
+   "disposition": "PORT",
+   "dart_package": "apps/sarim",
+   "dart_targets": [
+    "apps/sarim/lib/ui/screens/zakat_period_history.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/screens/ZakatPeriodHistory.kt",
+     "lines": 342
+    }
+   ],
+   "total_lines": 342,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-302",
+    "WP-303",
+    "WP-304",
+    "WP-501",
+    "WP-703.1",
+    "WP-703.2",
+    "WP-703.3",
+    "WP-703.5",
+    "WP-703.6",
+    "WP-703.7"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-901",
+   "phase": "P9",
+   "title": "Android native services kept in Kotlin (call overlay/screening, installer, integrity)",
+   "disposition": "NATIVE_KEEP",
+   "dart_package": "android_native",
+   "dart_targets": [],
+   "kotlin_sources": [
+    {
+     "path": "app/src/main/java/com/example/security/AndroidIntegrityGuard.kt",
+     "lines": 216
+    },
+    {
+     "path": "app/src/main/java/com/example/ui/components/CallSummarySetupDialog.kt",
+     "lines": 411
+    },
+    {
+     "path": "app/src/main/java/com/example/util/AndroidUpdatePlatform.kt",
+     "lines": 82
+    },
+    {
+     "path": "app/src/main/java/com/example/util/CallDiagnostics.kt",
+     "lines": 49
+    },
+    {
+     "path": "app/src/main/java/com/example/util/CallOverlay.kt",
+     "lines": 388
+    },
+    {
+     "path": "app/src/main/java/com/example/util/CallOverlayService.kt",
+     "lines": 52
+    },
+    {
+     "path": "app/src/main/java/com/example/util/CallRedirectionService.kt",
+     "lines": 28
+    },
+    {
+     "path": "app/src/main/java/com/example/util/CallSummaryActivity.kt",
+     "lines": 99
+    },
+    {
+     "path": "app/src/main/java/com/example/util/CallerScreeningService.kt",
+     "lines": 35
+    },
+    {
+     "path": "app/src/main/java/com/example/util/IncomingCallReceiver.kt",
+     "lines": 606
+    }
+   ],
+   "total_lines": 1966,
+   "chunks": [],
+   "depends_on": [
+    "WP-102",
+    "WP-103",
+    "WP-307",
+    "WP-309",
+    "WP-402",
+    "WP-701",
+    "WP-703.2",
+    "WP-703.5",
+    "WP-703.7"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-902",
+   "phase": "P9",
+   "title": "Android host features replaced by Flutter plugins (FCM, workers, camera, share, location, files)",
+   "disposition": "REPLACED",
+   "dart_package": "apps/sarim",
+   "dart_targets": [],
+   "kotlin_sources": [
+    {
+     "path": "app/src/main/java/com/example/MainActivity.kt",
+     "lines": 667
+    },
+    {
+     "path": "app/src/main/java/com/example/data/backup/BackupFiles.kt",
+     "lines": 131
+    },
+    {
+     "path": "app/src/main/java/com/example/data/local/PreferencesManager.kt",
+     "lines": 133
+    },
+    {
+     "path": "app/src/main/java/com/example/data/local/SarimDatabaseProvider.kt",
+     "lines": 27
+    },
+    {
+     "path": "app/src/main/java/com/example/data/remote/AndroidFirebaseGateway.kt",
+     "lines": 497
+    },
+    {
+     "path": "app/src/main/java/com/example/data/remote/FirebaseSyncManager.kt",
+     "lines": 2413
+    },
+    {
+     "path": "app/src/main/java/com/example/data/remote/FirebaseSyncUser.kt",
+     "lines": 11
+    },
+    {
+     "path": "app/src/main/java/com/example/data/remote/SarimMessagingService.kt",
+     "lines": 52
+    },
+    {
+     "path": "app/src/main/java/com/example/data/remote/SarimPush.kt",
+     "lines": 196
+    },
+    {
+     "path": "app/src/main/java/com/example/ui/components/AndroidPlatformUiHooks.kt",
+     "lines": 418
+    },
+    {
+     "path": "app/src/main/java/com/example/ui/components/CoilPhotoRenderer.kt",
+     "lines": 24
+    },
+    {
+     "path": "app/src/main/java/com/example/ui/components/GlobalOverlays.kt",
+     "lines": 222
+    },
+    {
+     "path": "app/src/main/java/com/example/ui/components/InAppCameraOverlay.kt",
+     "lines": 452
+    },
+    {
+     "path": "app/src/main/java/com/example/ui/theme/AndroidFonts.kt",
+     "lines": 10
+    },
+    {
+     "path": "app/src/main/java/com/example/ui/theme/AndroidWindowEffects.kt",
+     "lines": 30
+    },
+    {
+     "path": "app/src/main/java/com/example/util/AppUnlock.kt",
+     "lines": 206
+    },
+    {
+     "path": "app/src/main/java/com/example/util/BuyerInsightNotifier.kt",
+     "lines": 179
+    },
+    {
+     "path": "app/src/main/java/com/example/util/DayInvoiceSharer.kt",
+     "lines": 27
+    },
+    {
+     "path": "app/src/main/java/com/example/util/DirectShare.kt",
+     "lines": 157
+    },
+    {
+     "path": "app/src/main/java/com/example/util/FeedbackManager.kt",
+     "lines": 143
+    },
+    {
+     "path": "app/src/main/java/com/example/util/LocationHelper.kt",
+     "lines": 87
+    },
+    {
+     "path": "app/src/main/java/com/example/util/OwnActionNotifier.kt",
+     "lines": 135
+    },
+    {
+     "path": "app/src/main/java/com/example/util/PdfExporter.kt",
+     "lines": 82
+    },
+    {
+     "path": "app/src/main/java/com/example/util/PhotoStore.kt",
+     "lines": 116
+    },
+    {
+     "path": "app/src/main/java/com/example/util/ProductionPhotoSharer.kt",
+     "lines": 251
+    },
+    {
+     "path": "app/src/main/java/com/example/util/ReportShare.kt",
+     "lines": 70
+    },
+    {
+     "path": "app/src/main/java/com/example/util/StatementPdf.kt",
+     "lines": 453
+    },
+    {
+     "path": "app/src/main/java/com/example/util/StatementSender.kt",
+     "lines": 41
+    },
+    {
+     "path": "app/src/main/java/com/example/util/StatementShare.kt",
+     "lines": 167
+    },
+    {
+     "path": "app/src/main/java/com/example/viewmodel/AndroidSarimPlatform.kt",
+     "lines": 182
+    },
+    {
+     "path": "app/src/main/java/com/example/work/BuyerInsightsWorker.kt",
+     "lines": 68
+    },
+    {
+     "path": "app/src/main/java/com/example/work/PendingSyncWorker.kt",
+     "lines": 111
+    }
+   ],
+   "total_lines": 7758,
+   "chunks": [
+    {
+     "file": "app/src/main/java/com/example/data/remote/FirebaseSyncManager.kt",
+     "start": 1,
+     "end": 737,
+     "label": "recordQuota .. signInUnifiedWithEmailPassword"
+    },
+    {
+     "file": "app/src/main/java/com/example/data/remote/FirebaseSyncManager.kt",
+     "start": 738,
+     "end": 1460,
+     "label": "signInWithCredentials .. adminUpdateAccountRoles"
+    },
+    {
+     "file": "app/src/main/java/com/example/data/remote/FirebaseSyncManager.kt",
+     "start": 1461,
+     "end": 2196,
+     "label": "adminToggleAccountApproval .. fetchLiveDatabaseDiagnostics"
+    },
+    {
+     "file": "app/src/main/java/com/example/data/remote/FirebaseSyncManager.kt",
+     "start": 2197,
+     "end": 2413,
+     "label": "stopRealtimeListeners .. startRealtimeListeners"
+    }
+   ],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-201",
+    "WP-202",
+    "WP-302",
+    "WP-307",
+    "WP-309",
+    "WP-401",
+    "WP-402",
+    "WP-403",
+    "WP-404",
+    "WP-501",
+    "WP-502",
+    "WP-601",
+    "WP-701",
+    "WP-702",
+    "WP-703.2",
+    "WP-703.3",
+    "WP-703.4",
+    "WP-703.5",
+    "WP-703.6",
+    "WP-703.7",
+    "WP-704"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-903",
+   "phase": "P9",
+   "title": "Desktop shell: window, tray, file dialogs, PDF/PNG, chimes",
+   "disposition": "REPLACED",
+   "dart_package": "apps/sarim",
+   "dart_targets": [],
+   "kotlin_sources": [
+    {
+     "path": "desktopApp/src/main/kotlin/com/example/desktop/DesktopFirebaseCloudBackend.kt",
+     "lines": 109
+    },
+    {
+     "path": "desktopApp/src/main/kotlin/com/example/desktop/DesktopFirebaseConfig.kt",
+     "lines": 81
+    },
+    {
+     "path": "desktopApp/src/main/kotlin/com/example/desktop/DesktopFonts.kt",
+     "lines": 128
+    },
+    {
+     "path": "desktopApp/src/main/kotlin/com/example/desktop/DesktopIntegrityGuard.kt",
+     "lines": 71
+    },
+    {
+     "path": "desktopApp/src/main/kotlin/com/example/desktop/DesktopLocationProvider.kt",
+     "lines": 42
+    },
+    {
+     "path": "desktopApp/src/main/kotlin/com/example/desktop/DesktopPdfWriter.kt",
+     "lines": 475
+    },
+    {
+     "path": "desktopApp/src/main/kotlin/com/example/desktop/DesktopPhotoRenderer.kt",
+     "lines": 90
+    },
+    {
+     "path": "desktopApp/src/main/kotlin/com/example/desktop/DesktopPlatform.kt",
+     "lines": 743
+    },
+    {
+     "path": "desktopApp/src/main/kotlin/com/example/desktop/DesktopPrefs.kt",
+     "lines": 153
+    },
+    {
+     "path": "desktopApp/src/main/kotlin/com/example/desktop/DesktopUiHooks.kt",
+     "lines": 752
+    },
+    {
+     "path": "desktopApp/src/main/kotlin/com/example/desktop/DesktopUpdatePlatform.kt",
+     "lines": 39
+    },
+    {
+     "path": "desktopApp/src/main/kotlin/com/example/desktop/Main.kt",
+     "lines": 321
+    },
+    {
+     "path": "shared/src/desktopMain/kotlin/com/example/SharedPlatformDesktop.kt",
+     "lines": 4
+    },
+    {
+     "path": "shared/src/desktopMain/kotlin/com/example/data/local/DesktopDatabase.kt",
+     "lines": 33
+    }
+   ],
+   "total_lines": 3041,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-201",
+    "WP-202",
+    "WP-307",
+    "WP-309",
+    "WP-401",
+    "WP-402",
+    "WP-501",
+    "WP-502",
+    "WP-601",
+    "WP-701",
+    "WP-703.2",
+    "WP-703.3",
+    "WP-703.4",
+    "WP-703.5",
+    "WP-703.6",
+    "WP-703.7",
+    "WP-704"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-904",
+   "phase": "P9",
+   "title": "iOS actuals and SwiftUI wrapper replaced by Flutter runner and plugins",
+   "disposition": "REPLACED",
+   "dart_package": "apps/sarim",
+   "dart_targets": [],
+   "kotlin_sources": [
+    {
+     "path": "iosApp/iosApp/ContentView.swift",
+     "lines": 39
+    },
+    {
+     "path": "iosApp/iosApp/IosBridges.swift",
+     "lines": 124
+    },
+    {
+     "path": "iosApp/iosApp/iOSApp.swift",
+     "lines": 72
+    },
+    {
+     "path": "shared/src/iosMain/kotlin/com/example/IosSarimPlatform.kt",
+     "lines": 484
+    },
+    {
+     "path": "shared/src/iosMain/kotlin/com/example/MainViewController.kt",
+     "lines": 225
+    },
+    {
+     "path": "shared/src/iosMain/kotlin/com/example/SharedPlatformIos.kt",
+     "lines": 4
+    },
+    {
+     "path": "shared/src/iosMain/kotlin/com/example/data/local/IosDatabase.kt",
+     "lines": 33
+    },
+    {
+     "path": "shared/src/iosMain/kotlin/com/example/data/local/IosPrefs.kt",
+     "lines": 170
+    },
+    {
+     "path": "shared/src/iosMain/kotlin/com/example/data/remote/IosAuthSessionStore.kt",
+     "lines": 71
+    },
+    {
+     "path": "shared/src/iosMain/kotlin/com/example/platform/IosKeychain.kt",
+     "lines": 139
+    },
+    {
+     "path": "shared/src/iosMain/kotlin/com/example/platform/IosLocationHelper.kt",
+     "lines": 136
+    },
+    {
+     "path": "shared/src/iosMain/kotlin/com/example/platform/IosPdfRenderer.kt",
+     "lines": 462
+    },
+    {
+     "path": "shared/src/iosMain/kotlin/com/example/platform/PlatformClockIos.kt",
+     "lines": 32
+    },
+    {
+     "path": "shared/src/iosMain/kotlin/com/example/platform/PlatformCryptoIos.kt",
+     "lines": 58
+    },
+    {
+     "path": "shared/src/iosMain/kotlin/com/example/platform/PlatformLockIos.kt",
+     "lines": 17
+    },
+    {
+     "path": "shared/src/iosMain/kotlin/com/example/platform/SarimHttpIos.kt",
+     "lines": 12
+    },
+    {
+     "path": "shared/src/iosMain/kotlin/com/example/security/IosIntegrityGuard.kt",
+     "lines": 46
+    },
+    {
+     "path": "shared/src/iosMain/kotlin/com/example/ui/components/AppUpdateHooksIos.kt",
+     "lines": 12
+    },
+    {
+     "path": "shared/src/iosMain/kotlin/com/example/ui/components/IosPhotoRenderer.kt",
+     "lines": 100
+    },
+    {
+     "path": "shared/src/iosMain/kotlin/com/example/ui/components/IosPlatformPhotoHooks.kt",
+     "lines": 481
+    },
+    {
+     "path": "shared/src/iosMain/kotlin/com/example/ui/components/IosPlatformUiHooks.kt",
+     "lines": 292
+    }
+   ],
+   "total_lines": 3009,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-201",
+    "WP-307",
+    "WP-309",
+    "WP-401",
+    "WP-402",
+    "WP-501",
+    "WP-502",
+    "WP-601",
+    "WP-701",
+    "WP-703.2",
+    "WP-703.3",
+    "WP-703.4",
+    "WP-703.5",
+    "WP-703.6",
+    "WP-703.7",
+    "WP-704"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-905",
+   "phase": "P9",
+   "title": "JVM shared actuals and Android bridge replaced by Dart runtime and plugins",
+   "disposition": "REPLACED",
+   "dart_package": "apps/sarim",
+   "dart_targets": [],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/androidMain/kotlin/com/example/SharedPlatformAndroid.kt",
+     "lines": 4
+    },
+    {
+     "path": "shared/src/jvmCommonMain/kotlin/com/example/platform/PlatformClockJvm.kt",
+     "lines": 16
+    },
+    {
+     "path": "shared/src/jvmCommonMain/kotlin/com/example/platform/PlatformCryptoJvm.kt",
+     "lines": 46
+    },
+    {
+     "path": "shared/src/jvmCommonMain/kotlin/com/example/platform/PlatformLockJvm.kt",
+     "lines": 6
+    },
+    {
+     "path": "shared/src/jvmCommonMain/kotlin/com/example/platform/SarimHttpJvm.kt",
+     "lines": 18
+    },
+    {
+     "path": "shared/src/jvmCommonMain/kotlin/com/example/ui/components/AppUpdateUi.kt",
+     "lines": 122
+    },
+    {
+     "path": "shared/src/jvmCommonMain/kotlin/com/example/util/AppUpdater.kt",
+     "lines": 559
+    },
+    {
+     "path": "shared/src/jvmCommonMain/kotlin/com/example/util/JvmFileSecurity.kt",
+     "lines": 64
+    }
+   ],
+   "total_lines": 835,
+   "chunks": [],
+   "depends_on": [
+    "WP-101",
+    "WP-102",
+    "WP-103",
+    "WP-301",
+    "WP-402",
+    "WP-501",
+    "WP-703.5",
+    "WP-703.7"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-906",
+   "phase": "P9",
+   "title": "Release pipeline, signing, in-place upgrade test, staged rollout",
+   "disposition": "PORT",
+   "dart_package": "workspace",
+   "dart_targets": [],
+   "kotlin_sources": [],
+   "total_lines": 0,
+   "chunks": [],
+   "depends_on": [
+    "WP-000"
+   ],
+   "forward_refs": [],
+   "ports_tests": [],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  }
+ ]
+}
