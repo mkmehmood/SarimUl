@@ -52,7 +52,6 @@ data class CallerSummary(
   val headLabel: String = "BALANCE",
   val stamp: String = "",
   val balanceTone: CallerTone = CallerTone.NEUTRAL,
-  val tallyPercent: Int? = null,
   val direction: CallDirection = CallDirection.UNKNOWN,
   /** Top on-device buyer-insight label when available (e.g. "Paying late"). */
   val insightSummary: String? = null,
@@ -133,7 +132,6 @@ object CallerLookup {
       }
       val (totalSale, received, moneyOut) = SarimLinkEngine.periodTotals(custSales)
       val debt = bal.coerceAtLeast(0.0)
-      val pct = if (received + debt > 0.005) ((received / (received + debt)) * 100).toInt().coerceIn(0, 100) else 0
       val topInsight = insightsByCustomer[c.id]
         ?.sortedWith(compareByDescending<BuyerInsight> { severityRank(it.severity) }.thenByDescending { it.priority })
         ?.firstOrNull()
@@ -157,9 +155,9 @@ object CallerLookup {
         photoUri = c.photoUri,
         badge = topInsight?.kind?.label,
         lines = buildList {
-          add(CallerLine("Total sale", SarimFormat.formatRs(totalSale)))
+          // Cash paid out to the customer is part of the total sale figure, so Total sale - Received = Balance due.
+          add(CallerLine("Total sale", SarimFormat.formatRs(totalSale + moneyOut)))
           add(CallerLine("Received", SarimFormat.formatRs(received), CallerTone.GOOD))
-          if (moneyOut > 0.005) add(CallerLine("Paid out to customer", SarimFormat.formatRs(moneyOut), CallerTone.WARN))
           if (topInsight != null && insightLineValue != null) {
             add(CallerLine("Buyer insight", insightLineValue, toneForSeverity(topInsight.severity)))
           }
@@ -170,7 +168,6 @@ object CallerLookup {
         headLabel = "BALANCE DUE",
         stamp = if (debt <= EPS) "SETTLED" else "UNPAID",
         balanceTone = if (debt > EPS) CallerTone.WARN else CallerTone.GOOD,
-        tallyPercent = if (custSales.isNotEmpty()) pct else null,
         direction = direction,
         insightSummary = topInsight?.kind?.label ?: forecast?.let { "Next order: ${forecastText(it)}" },
         insightSeverity = topInsight?.severity,

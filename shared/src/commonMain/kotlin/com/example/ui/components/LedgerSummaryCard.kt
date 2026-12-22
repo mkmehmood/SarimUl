@@ -60,7 +60,6 @@ fun LedgerSummaryCard(
   modifier: Modifier = Modifier,
   badge: String? = null,
   /** 0..100 share of the amount owed that has been received; null hides the tally bar. */
-  tallyPercent: Int? = null,
   photoUri: String = "",
   onPhotoClick: (() -> Unit)? = null,
   menuTestTag: String? = null,
@@ -227,21 +226,6 @@ fun LedgerSummaryCard(
               .border(2.dp, tone, RoundedCornerShape(8.dp))
               .padding(horizontal = 10.dp, vertical = 4.dp),
           )
-        }
-      }
-
-      if (tallyPercent != null) {
-        Column(modifier = Modifier.fillMaxWidth().padding(start = 66.dp, end = 18.dp)) {
-          val filled = kotlin.math.round(tallyPercent.coerceIn(0, 100) / 5.0).toInt()
-          Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            repeat(20) { i ->
-              Box(
-                Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(2.dp))
-                  .background(if (i < filled) palette.green else ink.copy(alpha = 0.14f)),
-              )
-            }
-          }
-          Text("$tallyPercent% of the amount owed has been received", color = palette.textMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
         }
       }
 

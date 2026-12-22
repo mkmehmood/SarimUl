@@ -123,7 +123,6 @@ fun CustomerDetailsScreen(
 
   val debtNow = liveBalance.coerceAtLeast(0.0)
   val (totalSaleNow, totalReceivedNow, moneyOutNow) = remember(custSales) { periodTotalsOf(custSales) }
-  val pctReceived = if (totalReceivedNow + debtNow > 0.005) ((totalReceivedNow / (totalReceivedNow + debtNow)) * 100).roundToInt().coerceIn(0, 100) else 0
 
   val stmtKind = if (customer.isRepCustomer) StatementKind.REP else StatementKind.CUSTOMER
   var showStatementFlow by remember { mutableStateOf(false) }
@@ -159,14 +158,13 @@ fun CustomerDetailsScreen(
       address = customer.address,
       tone = debtColor,
       lines = buildList {
-        add(LedgerLine("Total sale", SarimFormat.formatRs(totalSaleNow, privacyHidden = hideFigs), palette.textPrimary))
+        // Cash paid out to the customer is part of the total sale figure, so Total sale - Received = Balance due.
+        add(LedgerLine("Total sale", SarimFormat.formatRs(totalSaleNow + moneyOutNow, privacyHidden = hideFigs), palette.textPrimary))
         add(LedgerLine("Received", SarimFormat.formatRs(totalReceivedNow, privacyHidden = hideFigs), palette.green))
-        if (moneyOutNow > 0.005) add(LedgerLine("Paid out to customer", SarimFormat.formatRs(moneyOutNow, privacyHidden = hideFigs), palette.amber))
       },
       headLabel = "BALANCE DUE",
       amountText = if (settledNow) "Settled" else SarimFormat.formatRs(debtNow, privacyHidden = hideFigs),
       stamp = if (settledNow) "SETTLED" else "UNPAID",
-      tallyPercent = if (custSales.isNotEmpty()) pctReceived else null,
       photoUri = customer.photoUri,
       onPhotoClick = { viewModel.openPhotoViewer(listOf(customer.photoUri), 0) },
       onContactClick = if (customer.phone.isNotBlank()) ({
