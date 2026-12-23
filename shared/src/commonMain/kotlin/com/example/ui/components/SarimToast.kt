@@ -52,6 +52,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -72,6 +73,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -82,6 +84,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp as lerpFloat
 import com.example.ui.theme.LocalSarimPalette
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextAlign
+import com.example.platform.epochMillis
+import com.example.util.SarimFormat
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CompletableDeferred
@@ -151,104 +161,78 @@ object SarimToastMotion {
   }
 }
 
-private const val MAX_VISIBLE_BUBBLES = 3
+/** Unread messages in arrival order, plus what was dismissed so it can be brought back. */
+data class SarimInbox<T>(val unread: List<T> = emptyList(), val dismissed: List<T> = emptyList()) {
+  val current: T? get() = unread.firstOrNull()
 
-// The card is dark in both themes, like the AI-assist bubble it is modelled on.
-private val CardColor = Color(0xFF232323)
-private val CardText = Color(0xFFF2F2F2)
-private val CardMuted = Color(0xFF8C8C8C)
-private val OrbSize = 56.dp
-private val CardMaxWidth = 300.dp
+  fun add(item: T) = copy(unread = (unread + item).takeLast(LIMIT))
 
-/** One notification card: identity, animation clocks and the dismissal trigger. */
-private class SarimBubbleRun(
-  val id: Long,
-  val message: String,
-  val type: SarimToastType,
-  val durationMs: Long,
-) {
-  val enter = Animatable(0f)
-  val exit = Animatable(0f)
-  val progress = Animatable(1f)
-  val dragX = Animatable(0f)
-  val dismissed = CompletableDeferred<Unit>()
-  var leaving by mutableStateOf(false)
+  fun dismiss(): SarimInbox<T> {
+    val item = current ?: return this
+    return SarimInbox(unread.drop(1), (dismissed + item).takeLast(LIMIT))
+  }
+
+  /** The last dismissed message returns to the front, so it is the one on screen. */
+  fun undo(): SarimInbox<T> {
+    val item = dismissed.lastOrNull() ?: return this
+    return SarimInbox(listOf(item) + unread, dismissed.dropLast(1))
+  }
+
+  /** Moves the open message to the back of the line without dismissing it. */
+  fun skip() = if (unread.size < 2) this else copy(unread = unread.drop(1) + unread.first())
+
+  companion object {
+    const val LIMIT = 100
+
+    fun badge(count: Int): String = if (count > 99) "99+" else count.toString()
+  }
 }
 
+private val CardColor = Color(0xFF171717)
+private val Mint = Color(0xFF00FF75)
+private val Muted = Color(0xFF9A9A9A)
+private val Dim = Color(0xFF6E6E6E)
+private val OrbSize = 56.dp
+private val CardWidth = 306.dp
+private val HeaderHeight = 52.dp
+private const val UNDO_PILL_MS = 6_000L
+
+private data class SarimMessage(val id: Long, val text: String, val type: SarimToastType, val at: Long)
+
 /**
- * A freely floating glossy bubble with the notification card attached to it by a speech-bubble tail:
- * - the bubble can be dragged anywhere on screen and remembers where you left it,
- * - the card opens above the bubble (below it when the bubble is in the top half) with a thin timer line along its top edge,
- * - up to 3 cards at once (newest next to the bubble); more wait in a FIFO queue behind a small "N more" chip,
- * - the × button, tapping a card, tapping the bubble or swiping a card sideways dismisses.
- * Everywhere that is not the bubble or a card, touches pass straight through to the app.
+ * A draggable bubble with a number badge for unread messages. Messages open one at a time in a
+ * player-style card and stay until dismissed by hand. Card controls: undo, dismiss, next.
+ * Tapping the bubble hides or shows the card. Touches elsewhere pass through to the app.
  */
 @Composable
 fun SarimToastHost(toasts: Flow<String>, modifier: Modifier = Modifier) {
-  val visible = remember { mutableStateListOf<SarimBubbleRun>() }
-  val waiting = remember { mutableStateListOf<String>() }
-  val hostScope = rememberCoroutineScope()
+  var inbox by remember { mutableStateOf(SarimInbox<SarimMessage>()) }
+  var open by remember { mutableStateOf(false) }
   var nextId by remember { mutableStateOf(1L) }
-  // Top-left of the bubble in the host's own pixels; null until the person moves it (then it sits bottom-right).
   var orbPos by remember { mutableStateOf<Offset?>(null) }
-  var lastType by remember { mutableStateOf(SarimToastType.Success) }
-
-  fun launchBubble(message: String) {
-    val type = SarimToastLogic.classify(message)
-    val run = SarimBubbleRun(
-      id = nextId++,
-      message = message,
-      type = type,
-      durationMs = SarimToastLogic.durationMs(message, type),
-    )
-    visible.add(0, run)
-    hostScope.launch {
-      coroutineScope {
-        val enterJob = launch {
-          run.enter.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium))
-        }
-        val progressJob = launch {
-          run.progress.animateTo(0f, tween(run.durationMs.toInt(), easing = LinearEasing))
-        }
-        withTimeoutOrNull(run.durationMs) { run.dismissed.await() }
-        enterJob.cancel()
-        progressJob.cancel()
-        run.leaving = true
-        run.exit.animateTo(1f, tween(durationMillis = 180, easing = FastOutSlowInEasing))
-        delay(20L)
-      }
-      visible.remove(run)
-      while (visible.size < MAX_VISIBLE_BUBBLES && waiting.isNotEmpty()) {
-        launchBubble(waiting.removeAt(0))
-      }
-    }
-  }
 
   LaunchedEffect(toasts) {
-    toasts.collect { message ->
-      if (visible.size < MAX_VISIBLE_BUBBLES) launchBubble(message) else waiting.add(message)
+    toasts.collect { text ->
+      inbox = inbox.add(SarimMessage(nextId++, text, SarimToastLogic.classify(text), epochMillis()))
+      open = true
     }
   }
 
-  val show = visible.isNotEmpty() || waiting.isNotEmpty()
-  val orbScale by animateFloatAsState(
-    targetValue = if (show) 1f else 0f,
-    animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
-    label = "toastOrbScale",
-  )
-  if (!show && orbScale < 0.01f) return
+  // With nothing unread, the Undo pill stays for a few seconds and then the bubble goes away.
+  val onlyUndo = inbox.unread.isEmpty() && inbox.dismissed.isNotEmpty()
+  LaunchedEffect(onlyUndo, inbox.dismissed.size) {
+    if (onlyUndo) {
+      delay(UNDO_PILL_MS)
+      inbox = SarimInbox()
+    }
+  }
+  if (inbox.unread.isEmpty() && inbox.dismissed.isEmpty()) return
 
   val palette = LocalSarimPalette.current
-  visible.firstOrNull()?.let { newest -> SideEffect { lastType = newest.type } }
-  val orbAccent by animateColorAsState(
-    targetValue = toastAccent(visible.firstOrNull()?.type ?: lastType, palette.green, palette.amber, palette.red, palette.cyan),
-    animationSpec = tween(220),
-    label = "toastOrbAccent",
-  )
+  val current = inbox.current
+  val accent = toastAccent(current?.type ?: SarimToastType.Success, palette.amber, palette.red)
 
-  BoxWithConstraints(
-    modifier = modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(12.dp),
-  ) {
+  BoxWithConstraints(modifier = modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(12.dp)) {
     val density = LocalDensity.current
     val orbPx = with(density) { OrbSize.toPx() }
     val maxX = (constraints.maxWidth - orbPx).coerceAtLeast(0f)
@@ -258,268 +242,311 @@ fun SarimToastHost(toasts: Flow<String>, modifier: Modifier = Modifier) {
       val p = orbPos ?: defaultSpot
       return Offset(p.x.coerceIn(0f, maxX), p.y.coerceIn(0f, maxY))
     }
-    val cardWidth = minOf(CardMaxWidth, maxWidth)
-    val cardAbove = currentPos().y + orbPx / 2f > constraints.maxHeight / 2f
-
-    val orderedRuns = if (cardAbove) visible.toList().asReversed() else visible.toList()
-    val newestId = visible.firstOrNull()?.id
+    val width = minOf(CardWidth, maxWidth)
 
     Layout(
       modifier = Modifier.fillMaxSize(),
       content = {
-        Column(
-          verticalArrangement = Arrangement.spacedBy(8.dp),
-          horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-          if (cardAbove) QueueChip(waiting.size) { waiting.clear(); visible.toList().forEach { it.dismissed.complete(Unit) } }
-          orderedRuns.forEach { run ->
-            key(run.id) {
-              SarimToastCard(run = run, isPrimary = run.id == newestId, cardAbove = cardAbove, width = cardWidth)
-            }
+        Box {
+          if (current != null && open) {
+            SarimMessageCard(
+              message = current,
+              count = inbox.unread.size,
+              canUndo = inbox.dismissed.isNotEmpty(),
+              accent = accent,
+              width = width,
+              onUndo = { inbox = inbox.undo() },
+              onDismiss = { id -> if (inbox.current?.id == id) inbox = inbox.dismiss() },
+              onNext = { inbox = inbox.skip() },
+            )
+          } else if (onlyUndo) {
+            Text(
+              text = "Dismissed · Undo",
+              color = Color.Black,
+              fontSize = 13.sp,
+              fontWeight = FontWeight.SemiBold,
+              modifier = Modifier
+                .shadow(8.dp, CircleShape)
+                .clip(CircleShape)
+                .background(Mint)
+                .clickable {
+                  inbox = inbox.undo()
+                  open = true
+                }
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            )
           }
-          if (!cardAbove) QueueChip(waiting.size) { waiting.clear(); visible.toList().forEach { it.dismissed.complete(Unit) } }
         }
-        SarimToastTail(pointingDown = cardAbove, modifier = Modifier.graphicsLayer { alpha = orbScale.coerceIn(0f, 1f) })
         SarimToastOrb(
-          accent = orbAccent,
-          scale = orbScale,
+          accent = accent,
+          count = inbox.unread.size,
           onDrag = { delta -> orbPos = currentPos() + delta },
-          onTap = { visible.toList().forEach { it.dismissed.complete(Unit) } },
+          onTap = { open = !open },
         )
       },
     ) { measurables, c ->
-      val cards = measurables[0].measure(Constraints(maxWidth = c.maxWidth, maxHeight = Constraints.Infinity))
-      val tail = measurables[1].measure(Constraints.fixed(18.dp.roundToPx(), 9.dp.roundToPx()))
-      val orbSide = orbPx.roundToInt()
-      val orb = measurables[2].measure(Constraints.fixed(orbSide, orbSide))
+      val card = measurables[0].measure(Constraints(maxWidth = c.maxWidth, maxHeight = c.maxHeight))
+      val side = orbPx.roundToInt()
+      val orb = measurables[1].measure(Constraints.fixed(side, side))
       layout(c.maxWidth, c.maxHeight) {
         val p = currentPos()
         val ox = p.x.roundToInt()
         val oy = p.y.roundToInt()
-        val cx = ox + orb.width / 2
-        val gap = 3.dp.roundToPx()
+        val gap = 8.dp.roundToPx()
+        val above = oy + side / 2 > c.maxHeight / 2
+        val x = (ox + side / 2 - card.width / 2).coerceIn(0, (c.maxWidth - card.width).coerceAtLeast(0))
+        val y = if (above) oy - gap - card.height else oy + side + gap
+        card.place(x, y.coerceIn(0, (c.maxHeight - card.height).coerceAtLeast(0)))
         orb.place(ox, oy)
-        val tailY = if (cardAbove) oy - gap - tail.height else oy + orb.height + gap
-        tail.place(cx - tail.width / 2, tailY)
-        if (cards.height > 0) {
-          // The tail stays under the bubble; the card leans away from the screen edge so it never leaves the screen.
-          val cardX = (cx + 40.dp.roundToPx() - cards.width).coerceIn(0, (c.maxWidth - cards.width).coerceAtLeast(0))
-          val cardY = if (cardAbove) tailY + 1 - cards.height else tailY + tail.height - 1
-          cards.place(cardX, cardY.coerceAtLeast(0))
-        }
       }
     }
   }
 }
 
-private fun toastAccent(type: SarimToastType, green: Color, amber: Color, red: Color, cyan: Color): Color = when (type) {
-  SarimToastType.Success -> green
+private fun toastAccent(type: SarimToastType, amber: Color, red: Color): Color = when (type) {
   SarimToastType.Warning -> amber
   SarimToastType.Error -> red
-  SarimToastType.Info -> cyan
+  SarimToastType.Success, SarimToastType.Info -> Mint
 }
 
+private fun toastTitle(type: SarimToastType): String = when (type) {
+  SarimToastType.Success -> "Done"
+  SarimToastType.Warning -> "Notice"
+  SarimToastType.Error -> "Error"
+  SarimToastType.Info -> "Updated"
+}
+
+/** Player-style card: folder tab with time pill, inset message panel, queue line and three controls. */
 @Composable
-private fun QueueChip(count: Int, onClearAll: () -> Unit) {
-  AnimatedVisibility(
-    visible = count > 0,
-    enter = fadeIn(tween(150)) + slideInVertically(tween(180)) { it / 2 },
-    exit = fadeOut(tween(120)) + slideOutVertically(tween(120)) { it / 2 },
+private fun SarimMessageCard(
+  message: SarimMessage,
+  count: Int,
+  canUndo: Boolean,
+  accent: Color,
+  width: androidx.compose.ui.unit.Dp,
+  onUndo: () -> Unit,
+  onDismiss: (Long) -> Unit,
+  onNext: () -> Unit,
+) {
+  Column(
+    modifier = Modifier
+      .width(width)
+      .testTag("sarim_snackbar")
+      .semantics { liveRegion = LiveRegionMode.Polite },
   ) {
-    Surface(
-      shape = RoundedCornerShape(percent = 50),
-      color = CardColor,
-      border = BorderStroke(1.dp, Color(0xFF3A3A3A)),
-      shadowElevation = 4.dp,
-      modifier = Modifier.clip(RoundedCornerShape(percent = 50)).clickable(onClick = onClearAll),
+    Box(
+      modifier = Modifier.fillMaxWidth().height(HeaderHeight).drawBehind {
+        val w = size.width / 306f
+        val h = size.height
+        val r = 36.dp.toPx()
+        val pill = Path().apply {
+          moveTo(150f * w, h)
+          lineTo(150f * w, 20.dp.toPx())
+          lineTo(260f * w, 20.dp.toPx())
+          quadraticBezierTo(286f * w, 20.dp.toPx(), 286f * w, h)
+          close()
+        }
+        drawPath(pill, accent)
+        val tab = Path().apply {
+          moveTo(0f, h)
+          lineTo(0f, r)
+          quadraticBezierTo(0f, 0f, r, 0f)
+          lineTo(150f * w, 0f)
+          cubicTo(176f * w, 0f, 176f * w, h, 208f * w, h)
+          close()
+        }
+        drawPath(tab, CardColor)
+      },
     ) {
+      Row(
+        modifier = Modifier.align(Alignment.CenterStart).padding(start = 46.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        Canvas(Modifier.size(28.dp)) {
+          drawCircle(accent)
+          // Three message lines, shortest at the bottom.
+          listOf(0.34f to 0.56f, 0.52f to 0.46f, 0.69f to 0.34f).forEach { (y, len) ->
+            drawLine(
+              CardColor,
+              Offset(size.width * (0.5f - len / 2f), size.height * y),
+              Offset(size.width * (0.5f + len / 2f), size.height * y),
+              strokeWidth = 2.5.dp.toPx(),
+              cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            )
+          }
+        }
+        Text("Sarimul", color = accent, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+      }
       Text(
-        text = if (count == 1) "1 more · tap to clear" else "$count more · tap to clear",
-        color = CardMuted,
+        text = SarimFormat.formatTime(message.at),
+        color = Color.Black,
         fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
-        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 34.dp, bottom = 7.dp),
       )
     }
-  }
-}
 
-/** The small speech-bubble point that joins the card to the bubble. */
-@Composable
-private fun SarimToastTail(pointingDown: Boolean, modifier: Modifier = Modifier) {
-  Canvas(modifier = modifier) {
-    val path = Path().apply {
-      if (pointingDown) {
-        moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width / 2f, size.height)
-      } else {
-        moveTo(0f, size.height); lineTo(size.width, size.height); lineTo(size.width / 2f, 0f)
+    val bodyShape = RoundedCornerShape(topEnd = 12.dp, bottomStart = 38.dp, bottomEnd = 38.dp)
+    Column(
+      modifier = Modifier.fillMaxWidth().shadow(14.dp, bodyShape).clip(bodyShape).background(CardColor),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      val panelShape = RoundedCornerShape(24.dp)
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(min = 86.dp)
+          .clip(panelShape)
+          .border(1.dp, Color.White.copy(alpha = 0.18f), panelShape)
+          .padding(start = 34.dp, end = 30.dp, top = 8.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Box(
+          modifier = Modifier.size(68.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black),
+          contentAlignment = Alignment.Center,
+        ) {
+          val icon = when (message.type) {
+            SarimToastType.Success -> SolarIcons.CheckCircle
+            SarimToastType.Warning -> SolarIcons.Warning
+            SarimToastType.Error -> SolarIcons.Close
+            SarimToastType.Info -> SolarIcons.Info
+          }
+          Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(32.dp))
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+              "• NEW MESSAGE",
+              color = Color.White,
+              fontSize = 11.sp,
+              fontWeight = FontWeight.Bold,
+              modifier = Modifier.weight(1f),
+            )
+            Box(Modifier.size(13.dp).clip(CircleShape).background(accent), contentAlignment = Alignment.Center) {
+              Icon(SolarIcons.Check, contentDescription = null, tint = CardColor, modifier = Modifier.size(9.dp))
+            }
+          }
+          Text(
+            text = message.text,
+            color = accent,
+            fontSize = 12.sp,
+            lineHeight = 15.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
       }
-      close()
+
+      Text(
+        toastTitle(message.type),
+        color = Color.White,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 6.dp),
+      )
+      Text(if (count == 1) "1 unread message" else "$count unread messages", color = Muted, fontSize = 13.sp)
+
+      // Queue line: the dot moves along as fewer messages remain.
+      Canvas(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 4.dp).height(6.dp)) {
+        val y = size.height / 2f
+        val x = size.width / count.coerceAtLeast(1)
+        drawLine(Color(0xFF333333), Offset(0f, y), Offset(size.width, y), 2.dp.toPx())
+        drawLine(accent, Offset(0f, y), Offset(x, y), 2.dp.toPx())
+        drawCircle(accent, 3.dp.toPx(), Offset(x, y))
+      }
+      Row(Modifier.fillMaxWidth().padding(horizontal = 33.dp)) {
+        Text("1", color = Dim, fontSize = 10.sp)
+        Spacer(Modifier.weight(1f))
+        Text(SarimInbox.badge(count), color = Dim, fontSize = 10.sp, textAlign = TextAlign.End)
+      }
+      Row(
+        modifier = Modifier.padding(bottom = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        SkipButton("Undo dismiss", forward = false, enabled = canUndo, onClick = onUndo)
+        Box(
+          modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(onClickLabel = "Dismiss message") { onDismiss(message.id) },
+          contentAlignment = Alignment.Center,
+        ) {
+          Box(Modifier.size(32.dp).clip(CircleShape).background(accent), contentAlignment = Alignment.Center) {
+            Icon(SolarIcons.Close, contentDescription = "Dismiss message", tint = CardColor, modifier = Modifier.size(16.dp))
+          }
+        }
+        SkipButton("Next message", forward = true, enabled = count > 1, onClick = onNext)
+      }
     }
-    drawPath(path, CardColor)
   }
 }
 
-/** The glossy floating bubble: a lit sphere that bobs gently, can be dragged anywhere and dismisses on tap. */
 @Composable
-private fun SarimToastOrb(accent: Color, scale: Float, onDrag: (Offset) -> Unit, onTap: () -> Unit) {
-  val transition = rememberInfiniteTransition(label = "toastOrbFloat")
-  val bob by transition.animateFloat(
-    initialValue = -3f,
-    targetValue = 3f,
-    animationSpec = infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-    label = "toastOrbBob",
-  )
-  Canvas(
+private fun SkipButton(label: String, forward: Boolean, enabled: Boolean, onClick: () -> Unit) {
+  Box(
     modifier = Modifier
-      .graphicsLayer {
-        scaleX = scale
-        scaleY = scale
-        translationY = bob * density
+      .size(48.dp)
+      .clip(CircleShape)
+      .clickable(enabled = enabled, onClickLabel = label, onClick = onClick)
+      .semantics { contentDescription = label },
+    contentAlignment = Alignment.Center,
+  ) {
+    val color = if (enabled) Muted else Color(0xFF454545)
+    Canvas(Modifier.size(18.dp).graphicsLayer { scaleX = if (forward) 1f else -1f }) {
+      val triangle = Path().apply {
+        moveTo(0f, 0f)
+        lineTo(size.width * 0.72f, size.height / 2f)
+        lineTo(0f, size.height)
+        close()
       }
-      .shadow(14.dp, CircleShape, ambientColor = accent.copy(alpha = 0.35f), spotColor = accent.copy(alpha = 0.55f))
-      .pointerInput(Unit) { detectTapGestures(onTap = { onTap() }) }
+      drawPath(triangle, color)
+      drawRect(color, topLeft = Offset(size.width * 0.8f, 0f), size = Size(size.width * 0.16f, size.height))
+    }
+  }
+}
+
+/** The draggable glossy bubble with its unread number badge. */
+@Composable
+private fun SarimToastOrb(accent: Color, count: Int, onDrag: (Offset) -> Unit, onTap: () -> Unit) {
+  val drag by rememberUpdatedState(onDrag)
+  val tap by rememberUpdatedState(onTap)
+  Box(
+    modifier = Modifier
+      .pointerInput(Unit) { detectTapGestures(onTap = { tap() }) }
       .pointerInput(Unit) {
         detectDragGestures { change, amount ->
           change.consume()
-          onDrag(amount)
+          drag(amount)
         }
-      },
+      }
+      .semantics { contentDescription = "$count unread messages" },
   ) {
-    val w = size.width
-    // Body: bright top-left, deep edge bottom-right.
-    drawCircle(
-      brush = Brush.radialGradient(
-        colors = listOf(lerpColor(accent, Color.White, 0.38f), accent, lerpColor(accent, Color.Black, 0.55f)),
-        center = Offset(w * 0.38f, w * 0.30f),
-        radius = w * 0.9f,
-      ),
-    )
-    // Cool light bouncing up from the bottom edge.
-    drawCircle(
-      brush = Brush.radialGradient(
-        colors = listOf(lerpColor(accent, Color(0xFF5CF2E4), 0.7f).copy(alpha = 0.55f), Color.Transparent),
-        center = Offset(w * 0.5f, w * 0.98f),
-        radius = w * 0.55f,
-      ),
-    )
-    // Specular highlight.
-    drawOval(
-      brush = Brush.radialGradient(
-        colors = listOf(Color.White.copy(alpha = 0.85f), Color.Transparent),
-        center = Offset(w * 0.35f, w * 0.26f),
-        radius = w * 0.2f,
-      ),
-      topLeft = Offset(w * 0.17f, w * 0.12f),
-      size = Size(w * 0.36f, w * 0.22f),
-    )
-  }
-}
-
-@Composable
-private fun SarimToastCard(run: SarimBubbleRun, isPrimary: Boolean, cardAbove: Boolean, width: androidx.compose.ui.unit.Dp) {
-  val palette = LocalSarimPalette.current
-  val scope = rememberCoroutineScope()
-  val accent = toastAccent(run.type, palette.green, palette.amber, palette.red, palette.cyan)
-  val label = when (run.type) {
-    SarimToastType.Success -> "Done"
-    SarimToastType.Warning -> "Notice"
-    SarimToastType.Error -> "Error"
-    SarimToastType.Info -> "Updated"
-  }
-  val shape = RoundedCornerShape(20.dp)
-
-  fun springBack() {
-    scope.launch { run.dragX.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium)) }
-  }
-
-  Box(
-    modifier = Modifier
-      .width(width)
-      .offset { IntOffset(run.dragX.value.roundToInt(), 0) }
-      .graphicsLayer {
-        val e = run.enter.value.coerceIn(0f, 1f)
-        val x = run.exit.value
-        val swipe = 1f - (abs(run.dragX.value) / 320f).coerceIn(0f, 0.8f)
-        alpha = e * (1f - x) * swipe
-        // The card grows out of the bubble it is attached to.
-        transformOrigin = TransformOrigin(0.85f, if (cardAbove) 1f else 0f)
-        val s = lerpFloat(0.6f, 1f, e) * lerpFloat(1f, 0.94f, x)
-        scaleX = s
-        scaleY = s
-      }
-      .shadow(12.dp, shape)
-      .clip(shape)
-      .background(CardColor)
-      .drawBehind {
-        // Thin timer line along the top edge: drains left to right over the display time.
-        drawRect(accent, size = Size(size.width * run.progress.value.coerceIn(0f, 1f), 3.dp.toPx()))
-      }
-      .semantics { liveRegion = LiveRegionMode.Polite }
-      .let { base -> if (isPrimary) base.testTag("sarim_snackbar") else base }
-      .pointerInput(run.id) {
-        detectDragGestures(
-          onDrag = { change, amount ->
-            change.consume()
-            scope.launch { run.dragX.snapTo(run.dragX.value + amount.x) }
-          },
-          onDragEnd = {
-            if (abs(run.dragX.value) > 110f) {
-              scope.launch { run.dragX.animateTo(if (run.dragX.value >= 0f) 420f else -420f, tween(160, easing = FastOutLinearInEasing)) }
-              run.dismissed.complete(Unit)
-            } else {
-              springBack()
-            }
-          },
-          onDragCancel = { springBack() },
-        )
-      }
-      .clickable(
-        interactionSource = remember { MutableInteractionSource() },
-        indication = null,
-        onClickLabel = "Dismiss notification",
-      ) { if (!run.leaving) run.dismissed.complete(Unit) },
-  ) {
-    Column(modifier = Modifier.padding(start = 18.dp, end = 14.dp, top = 16.dp, bottom = 18.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Canvas(modifier = Modifier.size(16.dp)) {
-          // Four-point sparkle.
-          val c = Offset(size.width / 2f, size.height / 2f)
-          val r = size.width / 2f
-          val k = r * 0.22f
-          val path = Path().apply {
-            moveTo(c.x, c.y - r)
-            quadraticBezierTo(c.x + k, c.y - k, c.x + r, c.y)
-            quadraticBezierTo(c.x + k, c.y + k, c.x, c.y + r)
-            quadraticBezierTo(c.x - k, c.y + k, c.x - r, c.y)
-            quadraticBezierTo(c.x - k, c.y - k, c.x, c.y - r)
-            close()
-          }
-          drawPath(path, accent)
-        }
-        Text(text = label, color = accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.weight(1f))
-        Icon(
-          imageVector = SolarIcons.Close,
-          contentDescription = "Dismiss",
-          tint = CardMuted,
-          modifier = Modifier
-            .size(28.dp)
-            .clip(CircleShape)
-            .clickable { if (!run.leaving) run.dismissed.complete(Unit) }
-            .padding(6.dp),
-        )
-      }
-      Text(
-        text = run.message,
-        color = CardText,
-        fontSize = 17.sp,
-        lineHeight = 23.sp,
-        fontWeight = FontWeight.Normal,
-        maxLines = 4,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(top = 8.dp, end = 4.dp),
+    Canvas(Modifier.fillMaxSize().padding(4.dp).shadow(10.dp, CircleShape, spotColor = accent)) {
+      drawCircle(
+        brush = Brush.radialGradient(
+          colors = listOf(lerpColor(accent, Color.White, 0.38f), accent, lerpColor(accent, Color.Black, 0.55f)),
+          center = Offset(size.width * 0.38f, size.width * 0.30f),
+          radius = size.width * 0.9f,
+        ),
       )
+    }
+    if (count > 0) {
+      Box(
+        modifier = Modifier
+          .align(Alignment.TopEnd)
+          .widthIn(min = 22.dp)
+          .height(22.dp)
+          .background(Color(0xFFE5383B), CircleShape)
+          .border(1.5.dp, Color.White, CircleShape)
+          .padding(horizontal = 5.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(SarimInbox.badge(count), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+      }
     }
   }
 }
