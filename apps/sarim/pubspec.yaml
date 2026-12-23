@@ -5,11 +5,12 @@ publish_to: none
 
 environment:
   sdk: ^3.6.0
-  flutter: ">=3.27.0"
+  flutter: ">=3.47.0"
 
 dependencies:
   flutter:
     sdk: flutter
+  material_ui: ^1.0.0
   sarim_core:
     path: ../../packages/sarim_core
   sarim_ui:

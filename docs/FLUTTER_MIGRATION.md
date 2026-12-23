@@ -54,6 +54,7 @@ the KMP app is untouched until cutover.
 | D8 | Names are preserved: Kotlin class/function names unchanged, files in `snake_case` | makes diffs and reviews mechanical |
 | D9 | PDF: `pdf` package driven by the ported draw-command layouts; Urdu Nastaliq shaping verified by goldens | highest visual-risk area |
 | D10 | Native Android call overlay/screening stays Kotlin (WP-901) behind a `MethodChannel` | no Flutter plugin exists for it |
+| D11 | UI library: `package:material_ui` (and `cupertino_ui` if needed), Flutter >= 3.47. **Never** import `package:flutter/material.dart` or `cupertino.dart` | Flutter 3.47 deprecated the in-SDK Material/Cupertino; the new packages define their own `ThemeData`, `ColorScheme`, `TextTheme`, so the two sets of types cannot be mixed. Found when the first CI build failed `flutter analyze --fatal-infos` (see docs.flutter.dev breaking change "material-ui-and-cupertino-ui"). Every third-party UI package must be checked for material_ui support before use (WP-703 gate) |
 
 Package layout (monorepo, created by WP-000):
 

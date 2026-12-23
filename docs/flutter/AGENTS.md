@@ -89,6 +89,9 @@ Coroutines: `suspend fun` becomes `Future`, `Flow`/`StateFlow` becomes `Stream`/
 
 ## 5. UI work packages (P7, P8)
 
+- Import Material widgets from `package:material_ui/material_ui.dart` (plus `package:flutter/widgets.dart`). Never import
+  `package:flutter/material.dart` or `cupertino.dart` (deprecated since Flutter 3.47, and their types do not mix with
+  `material_ui`). Before adding any UI package, confirm it supports `material_ui`; otherwise ask via `QUESTIONS.md`.
 - Port structure and behaviour; use the theme tokens from WP-701, never hard-coded colours or sizes that Kotlin takes
   from `SarimColors`/theme files.
 - Every number shown goes through the ported formatter (no Rs prefix, no +/- sign; see commit `4609cda`).
