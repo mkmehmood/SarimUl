@@ -74,7 +74,10 @@ class SarimLinksAndGuardsTest {
     )
     val entityAfter = dao.getAllPaymentEntities().first { it.name == "Dual Party" && !it.isDeleted }
     assertEquals(150.0, entityAfter.currentBalance, 0.01) // 300 - 150
-    val createdTx = dao.getAllPaymentTransactions().first { !it.isDeleted && it.entityId == entityAfter.id }
+    // The entity's saved "old balance" row is not a payment; pick the payment the ledger entry created.
+    val createdTx = dao.getAllPaymentTransactions().first {
+      !it.isDeleted && it.entityId == entityAfter.id && it.type != SarimLinkEngine.OPENING_ROW_TYPE
+    }
     val ledgerRow = dao.getAllDailyLedger().first { !it.isDeleted && it.party == "Dual Party" }
     assertFalse(SarimLinkEngine.isTabOwnedLedgerRow(ledgerRow))
 

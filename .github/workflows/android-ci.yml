@@ -189,7 +189,7 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          grep -E "^e: |FAILED$|What went wrong|Execution failed|Unresolved|error:" desktop-build.log | head -60 | while IFS= read -r line; do
+          { grep -E "^e: |What went wrong|Execution failed|Unresolved|error:" desktop-build.log; grep -A6 -E "FAILED$" desktop-build.log | grep -v -E '^--$'; } | head -80 | while IFS= read -r line; do
             echo "::error::$(echo "$line" | sed 's#file:///home/runner/work/[^/]*/[^/]*/##' | cut -c1-400)"
           done
 
