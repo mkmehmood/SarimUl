@@ -1,0 +1,11 @@
+name: sarim_parity
+description: Parity runner - replays Kotlin golden fixtures against the Dart port (see docs/flutter/PARITY.md).
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.6.0
+
+dev_dependencies:
+  lints: ">=5.0.0"
+  test: ^1.25.0

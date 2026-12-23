@@ -1,0 +1,24 @@
+name: sarim_app
+description: Sarim - Flutter migration app (WP-000 bootstrap). See docs/FLUTTER_MIGRATION.md.
+version: 0.0.1+1
+publish_to: none
+
+environment:
+  sdk: ^3.6.0
+  flutter: ">=3.27.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  sarim_core:
+    path: ../../packages/sarim_core
+  sarim_ui:
+    path: ../../packages/sarim_ui
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ">=5.0.0"
+
+flutter:
+  uses-material-design: true

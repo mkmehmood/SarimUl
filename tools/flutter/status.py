@@ -4,6 +4,8 @@
   python3 tools/flutter/status.py            # summary by phase
   python3 tools/flutter/status.py --next     # work packages whose dependencies are all done (parallelisable)
   python3 tools/flutter/status.py --wp WP-301  # full JSON for one work package (paste into the worker prompt)
+  python3 tools/flutter/status.py --set WP-301 done --note "35 fixtures pass"   # update a status (keeps the manifest format)
+  python3 tools/flutter/status.py --gate G1 pass "CI run URL"                    # orchestrator/human records a gate
 Dependencies inside a cycle (co_dependent_with) are satisfied by the stub rule in docs/flutter/AGENTS.md, so they
 only require the *non-cyclic* dependencies to be done.
 """
@@ -23,6 +25,20 @@ def runnable(w):
     return all(wps[d]["status"] == "done" for d in w["depends_on"] if d not in cyc and d in wps)
 
 args = sys.argv[1:]
+if "--set" in args:  # --set WP-000 in_progress [--note "text"]
+    i = args.index("--set"); wid, st = args[i + 1], args[i + 2]
+    if st not in m["meta"]["statuses"]: sys.exit(f"status must be one of {m['meta']['statuses']}")
+    if wid not in wps: sys.exit(f"unknown work package {wid}")
+    wps[wid]["status"] = st
+    if "--note" in args: wps[wid]["notes"] = args[args.index("--note") + 1]
+    json.dump(m, open(os.path.join(ROOT, "docs", "flutter", "work-packages.json"), "w"), indent=1); open(os.path.join(ROOT, "docs", "flutter", "work-packages.json"), "a").write("\n")
+    print(wid, "->", st); sys.exit(0)
+if "--gate" in args:  # --gate G0 pass "evidence text"
+    i = args.index("--gate"); g, verdict = args[i + 1], args[i + 2]
+    m["gates"][g]["passed"] = verdict == "pass"
+    m["gates"][g]["evidence"] = args[i + 3] if len(args) > i + 3 else ""
+    json.dump(m, open(os.path.join(ROOT, "docs", "flutter", "work-packages.json"), "w"), indent=1); open(os.path.join(ROOT, "docs", "flutter", "work-packages.json"), "a").write("\n")
+    print(g, "->", verdict); sys.exit(0)
 if "--wp" in args:
     print(json.dumps(wps[args[args.index("--wp") + 1]], indent=1)); sys.exit(0)
 if "--next" in args:

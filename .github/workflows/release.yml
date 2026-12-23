@@ -5,6 +5,13 @@ on:
     branches:
       - main
       - master
+    paths-ignore:
+      - "apps/**"
+      - "packages/**"
+      - "parity/**"
+      - "docs/**"
+      - "tools/flutter/**"
+      - ".github/workflows/flutter-debug.yml"
   workflow_dispatch:
 
 permissions:

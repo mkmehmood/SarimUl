@@ -1,0 +1,151 @@
+name: Flutter debug release (no repository secrets)
+
+# Builds the Flutter migration app (apps/sarim) as a DEBUG APK and publishes it as a GitHub prerelease.
+#
+# Needs NO repository secrets:
+#  - Firebase client config is the committed apps/sarim/config/firebase/google-services.json (identifiers, not credentials)
+#  - signing uses the committed debug keystore apps/sarim/config/android/debug.keystore (standard debug password), so every
+#    build is signed with the same key and installs as an update
+#  - publishing uses the automatic, short-lived github.token with contents:write
+# The debug app id is com.sarim.dealersapp: it installs side by side with the real app (com.gullzubair.sarim) and talks
+# to the Firebase project in that config, never to production data.
+
+on:
+  push:
+    branches:
+      - "flutter/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: flutter-debug-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Verify Dart workspace and build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Flutter and Dart versions
+        run: |
+          flutter --version
+          dart --version
+
+      - name: Migration manifest is current and covers every Kotlin file
+        run: python3 tools/flutter/gen_manifest.py --check
+
+      - name: Firebase options match the committed google-services.json
+        run: python3 tools/flutter/gen_firebase_options.py --check --expect-package com.sarim.dealersapp
+
+      - name: Format check (informational until the workspace is formatted on a machine with the SDK)
+        continue-on-error: true
+        run: dart format --output=none --set-exit-if-changed packages parity apps/sarim/lib apps/sarim/test
+
+      - name: Pure Dart packages - analyze and test
+        shell: bash
+        run: |
+          set -e
+          for dir in packages/sarim_core packages/sarim_data packages/sarim_pdf parity; do
+            echo "::group::$dir"
+            (cd "$dir" && dart pub get && dart analyze --fatal-infos . && dart test)
+            echo "::endgroup::"
+          done
+
+      - name: Parity runner (no fixtures yet - must run clean)
+        working-directory: parity
+        run: dart run runner.dart
+
+      - name: Flutter UI package - analyze and test
+        working-directory: packages/sarim_ui
+        run: |
+          flutter pub get
+          flutter analyze --fatal-infos
+          flutter test
+
+      - name: Create Android platform folder for the app
+        run: python3 tools/flutter/bootstrap_app.py --platforms android
+
+      - name: App - analyze and test
+        working-directory: apps/sarim
+        run: |
+          flutter pub get
+          flutter analyze --fatal-infos
+          flutter test
+
+      - name: Install the committed debug keystore (stable signature, no secret)
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.android"
+          cp apps/sarim/config/android/debug.keystore "$HOME/.android/debug.keystore"
+          keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey \
+            | grep -E "SHA1|SHA256" | tee debug-cert.txt
+
+      - name: Build debug APK
+        working-directory: apps/sarim
+        run: flutter build apk --debug
+
+      - name: Name the APK
+        id: apk
+        shell: bash
+        run: |
+          SHORT="${GITHUB_SHA::7}"
+          OUT="sarim-flutter-debug-${SHORT}.apk"
+          cp apps/sarim/build/app/outputs/flutter-apk/app-debug.apk "$OUT"
+          echo "file=$OUT" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum "$OUT" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          ls -l "$OUT"
+
+      - name: Upload APK as a workflow artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.apk.outputs.file }}
+          path: ${{ steps.apk.outputs.file }}
+          if-no-files-found: error
+
+      - name: Publish debug prerelease
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK: ${{ steps.apk.outputs.file }}
+          APK_SHA256: ${{ steps.apk.outputs.sha256 }}
+        run: |
+          TAG="flutter-debug-${GITHUB_REF_NAME//\//-}"
+          SHORT="${GITHUB_SHA::7}"
+          {
+            echo "Debug build of the Flutter migration app. **Not for production.**"
+            echo
+            echo "- Branch: \`${GITHUB_REF_NAME}\` at \`${SHORT}\`"
+            echo "- Android package: \`com.sarim.dealersapp\` (installs next to the real app)"
+            echo "- Firebase project: \`gull-and-zubair-3207d\` (committed client config, no secrets used)"
+            echo "- APK SHA-256: \`${APK_SHA256}\`"
+            echo "- Debug signing certificate (add the SHA-1 in Firebase console for Google sign-in):"
+            echo
+            echo '```'
+            cat debug-cert.txt
+            echo '```'
+            echo
+            echo "Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          } > release-notes.md
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" "$APK" --prerelease --target "$GITHUB_SHA" \
+            --title "Flutter debug (${GITHUB_REF_NAME} @ ${SHORT})" --notes-file release-notes.md

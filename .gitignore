@@ -16,6 +16,8 @@
 local.properties
 .env
 debug.keystore
+# Flutter debug builds use a committed, password-'android' debug key so CI needs no secret (apps/sarim/config/android).
+!apps/sarim/config/android/debug.keystore
 
 # iOS: the Xcode project is generated from iosApp/project.yml (XcodeGen)
 iosApp/Sarim.xcodeproj/

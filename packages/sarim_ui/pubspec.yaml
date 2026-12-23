@@ -1,0 +1,19 @@
+name: sarim_ui
+description: Sarim Flutter migration - theme and shared components.
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.6.0
+  flutter: ">=3.27.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  sarim_core:
+    path: ../sarim_core
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ">=5.0.0"

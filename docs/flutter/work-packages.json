@@ -4,7 +4,7 @@
   "kotlin_source_files": 257,
   "kotlin_test_files": 125,
   "kotlin_test_files_unique": 100,
-  "kotlin_source_lines": 95713,
+  "kotlin_source_lines": 96070,
   "chunk_lines": 700,
   "statuses": [
    "todo",
@@ -237,8 +237,8 @@
    "depends_on": [],
    "forward_refs": [],
    "ports_tests": [],
-   "status": "todo",
-   "notes": "",
+   "status": "in_progress",
+   "notes": "workspace, 4 packages, parity compare/canonicalize/runner, minimal app, debug-release workflow; verified by flutter-debug.yml on branch flutter/**",
    "duplicate_tests_do_not_port": [],
    "co_dependent_with": []
   },
@@ -2033,7 +2033,7 @@
   {
    "id": "WP-703.1",
    "phase": "P7",
-   "title": "Shared UI components (part 1/8)",
+   "title": "Shared UI components (part 1/9)",
    "disposition": "PORT",
    "dart_package": "sarim_ui",
    "dart_targets": [
@@ -2079,8 +2079,8 @@
     "WP-701",
     "WP-703.4",
     "WP-703.5",
-    "WP-703.6",
-    "WP-703.7"
+    "WP-703.7",
+    "WP-703.8"
    ],
    "forward_refs": [],
    "ports_tests": [
@@ -2096,7 +2096,7 @@
   {
    "id": "WP-703.2",
    "phase": "P7",
-   "title": "Shared UI components (part 2/8)",
+   "title": "Shared UI components (part 2/9)",
    "disposition": "PORT",
    "dart_package": "sarim_ui",
    "dart_targets": [
@@ -2151,8 +2151,8 @@
     "WP-703.1",
     "WP-703.3",
     "WP-703.5",
-    "WP-703.6",
-    "WP-703.7"
+    "WP-703.7",
+    "WP-703.8"
    ],
    "forward_refs": [],
    "ports_tests": [
@@ -2170,7 +2170,7 @@
   {
    "id": "WP-703.3",
    "phase": "P7",
-   "title": "Shared UI components (part 3/8)",
+   "title": "Shared UI components (part 3/9)",
    "disposition": "PORT",
    "dart_package": "sarim_ui",
    "dart_targets": [
@@ -2210,8 +2210,8 @@
     "WP-701",
     "WP-703.2",
     "WP-703.5",
-    "WP-703.6",
-    "WP-703.7"
+    "WP-703.7",
+    "WP-703.8"
    ],
    "forward_refs": [],
    "ports_tests": [],
@@ -2225,7 +2225,7 @@
   {
    "id": "WP-703.4",
    "phase": "P7",
-   "title": "Shared UI components (part 4/8)",
+   "title": "Shared UI components (part 4/9)",
    "disposition": "PORT",
    "dart_package": "sarim_ui",
    "dart_targets": [
@@ -2263,7 +2263,7 @@
     "WP-703.3",
     "WP-703.5",
     "WP-703.6",
-    "WP-703.7"
+    "WP-703.8"
    ],
    "forward_refs": [],
    "ports_tests": [],
@@ -2277,7 +2277,7 @@
   {
    "id": "WP-703.5",
    "phase": "P7",
-   "title": "Shared UI components (part 5/8)",
+   "title": "Shared UI components (part 5/9)",
    "disposition": "PORT",
    "dart_package": "sarim_ui",
    "dart_targets": [
@@ -2315,7 +2315,7 @@
     "WP-307",
     "WP-701",
     "WP-703.2",
-    "WP-703.7"
+    "WP-703.8"
    ],
    "forward_refs": [],
    "ports_tests": [
@@ -2333,15 +2333,13 @@
   {
    "id": "WP-703.6",
    "phase": "P7",
-   "title": "Shared UI components (part 6/8)",
+   "title": "Shared UI components (part 6/9)",
    "disposition": "PORT",
    "dart_package": "sarim_ui",
    "dart_targets": [
     "packages/sarim_ui/lib/components/sarim_osm_map_card.dart",
     "packages/sarim_ui/lib/components/sarim_platform_ui_hooks.dart",
-    "packages/sarim_ui/lib/components/sarim_record_table.dart",
-    "packages/sarim_ui/lib/components/sarim_toast.dart",
-    "packages/sarim_ui/lib/components/sarim_window_effects.dart"
+    "packages/sarim_ui/lib/components/sarim_record_table.dart"
    ],
    "kotlin_sources": [
     {
@@ -2355,17 +2353,9 @@
     {
      "path": "shared/src/commonMain/kotlin/com/example/ui/components/SarimRecordTable.kt",
      "lines": 215
-    },
-    {
-     "path": "shared/src/commonMain/kotlin/com/example/ui/components/SarimToast.kt",
-     "lines": 264
-    },
-    {
-     "path": "shared/src/commonMain/kotlin/com/example/ui/components/SarimWindowEffects.kt",
-     "lines": 29
     }
    ],
-   "total_lines": 1193,
+   "total_lines": 900,
    "chunks": [],
    "depends_on": [
     "WP-101",
@@ -2376,14 +2366,11 @@
     "WP-501",
     "WP-701",
     "WP-703.5",
-    "WP-703.7",
+    "WP-703.8",
     "WP-704"
    ],
    "forward_refs": [],
-   "ports_tests": [
-    "shared/src/desktopTest/kotlin/com/example/NotificationRulesTest.kt",
-    "shared/src/desktopTest/kotlin/com/example/SarimToastLogicTest.kt"
-   ],
+   "ports_tests": [],
    "status": "todo",
    "notes": "",
    "duplicate_tests_do_not_port": [],
@@ -2395,7 +2382,44 @@
   {
    "id": "WP-703.7",
    "phase": "P7",
-   "title": "Shared UI components (part 7/8)",
+   "title": "Shared UI components (part 7/9)",
+   "disposition": "PORT",
+   "dart_package": "sarim_ui",
+   "dart_targets": [
+    "packages/sarim_ui/lib/components/sarim_toast.dart",
+    "packages/sarim_ui/lib/components/sarim_window_effects.dart"
+   ],
+   "kotlin_sources": [
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/SarimToast.kt",
+     "lines": 621
+    },
+    {
+     "path": "shared/src/commonMain/kotlin/com/example/ui/components/SarimWindowEffects.kt",
+     "lines": 29
+    }
+   ],
+   "total_lines": 650,
+   "chunks": [],
+   "depends_on": [
+    "WP-402",
+    "WP-703.6",
+    "WP-703.8"
+   ],
+   "forward_refs": [],
+   "ports_tests": [
+    "shared/src/desktopTest/kotlin/com/example/NotificationRulesTest.kt",
+    "shared/src/desktopTest/kotlin/com/example/SarimToastLogicTest.kt"
+   ],
+   "status": "todo",
+   "notes": "",
+   "duplicate_tests_do_not_port": [],
+   "co_dependent_with": []
+  },
+  {
+   "id": "WP-703.8",
+   "phase": "P7",
+   "title": "Shared UI components (part 8/9)",
    "disposition": "PORT",
    "dart_package": "sarim_ui",
    "dart_targets": [
@@ -2434,9 +2458,9 @@
    "co_dependent_with": []
   },
   {
-   "id": "WP-703.8",
+   "id": "WP-703.9",
    "phase": "P7",
-   "title": "Shared UI components (part 8/8)",
+   "title": "Shared UI components (part 9/9)",
    "disposition": "PORT",
    "dart_package": "sarim_ui",
    "dart_targets": [
@@ -2462,7 +2486,7 @@
     "WP-601",
     "WP-703.2",
     "WP-703.3",
-    "WP-703.7"
+    "WP-703.8"
    ],
    "forward_refs": [],
    "ports_tests": [],
@@ -2521,7 +2545,8 @@
     "WP-703.4",
     "WP-703.5",
     "WP-703.6",
-    "WP-703.7"
+    "WP-703.7",
+    "WP-703.8"
    ],
    "forward_refs": [
     "WP-801",
@@ -2589,8 +2614,8 @@
     "WP-703.2",
     "WP-703.4",
     "WP-703.5",
-    "WP-703.7",
-    "WP-703.8"
+    "WP-703.8",
+    "WP-703.9"
    ],
    "forward_refs": [],
    "ports_tests": [],
@@ -2631,7 +2656,7 @@
     "WP-703.4",
     "WP-703.5",
     "WP-703.6",
-    "WP-703.7"
+    "WP-703.8"
    ],
    "forward_refs": [],
    "ports_tests": [
@@ -2683,7 +2708,7 @@
     "WP-703.3",
     "WP-703.4",
     "WP-703.5",
-    "WP-703.7"
+    "WP-703.8"
    ],
    "forward_refs": [],
    "ports_tests": [
@@ -2736,8 +2761,8 @@
     "WP-703.4",
     "WP-703.5",
     "WP-703.6",
-    "WP-703.7",
-    "WP-703.8"
+    "WP-703.8",
+    "WP-703.9"
    ],
    "forward_refs": [],
    "ports_tests": [
@@ -2790,7 +2815,7 @@
     "WP-703.3",
     "WP-703.4",
     "WP-703.5",
-    "WP-703.7"
+    "WP-703.8"
    ],
    "forward_refs": [],
    "ports_tests": [],
@@ -2833,8 +2858,8 @@
     "WP-703.3",
     "WP-703.5",
     "WP-703.6",
-    "WP-703.7",
-    "WP-703.8"
+    "WP-703.8",
+    "WP-703.9"
    ],
    "forward_refs": [],
    "ports_tests": [
@@ -2888,8 +2913,8 @@
     "WP-703.3",
     "WP-703.5",
     "WP-703.6",
-    "WP-703.7",
-    "WP-703.8"
+    "WP-703.8",
+    "WP-703.9"
    ],
    "forward_refs": [],
    "ports_tests": [],
@@ -2926,7 +2951,7 @@
     "WP-703.3",
     "WP-703.5",
     "WP-703.6",
-    "WP-703.7"
+    "WP-703.8"
    ],
    "forward_refs": [],
    "ports_tests": [],
@@ -2960,7 +2985,7 @@
     "WP-501",
     "WP-703.1",
     "WP-703.5",
-    "WP-703.7"
+    "WP-703.8"
    ],
    "forward_refs": [],
    "ports_tests": [],
@@ -3002,8 +3027,8 @@
     "WP-703.4",
     "WP-703.5",
     "WP-703.6",
-    "WP-703.7",
     "WP-703.8",
+    "WP-703.9",
     "WP-807"
    ],
    "forward_refs": [],
@@ -3045,8 +3070,8 @@
     "WP-703.2",
     "WP-703.3",
     "WP-703.5",
-    "WP-703.7",
-    "WP-703.8"
+    "WP-703.8",
+    "WP-703.9"
    ],
    "forward_refs": [],
    "ports_tests": [],
@@ -3091,8 +3116,8 @@
     "WP-703.3",
     "WP-703.4",
     "WP-703.5",
-    "WP-703.7",
-    "WP-703.8"
+    "WP-703.8",
+    "WP-703.9"
    ],
    "forward_refs": [],
    "ports_tests": [],
@@ -3128,7 +3153,7 @@
     "WP-701",
     "WP-703.2",
     "WP-703.5",
-    "WP-703.7"
+    "WP-703.8"
    ],
    "forward_refs": [],
    "ports_tests": [],
@@ -3175,7 +3200,7 @@
     "WP-703.3",
     "WP-703.4",
     "WP-703.5",
-    "WP-703.7"
+    "WP-703.8"
    ],
    "forward_refs": [],
    "ports_tests": [],
@@ -3221,7 +3246,7 @@
     "WP-703.2",
     "WP-703.5",
     "WP-703.6",
-    "WP-703.7"
+    "WP-703.8"
    ],
    "forward_refs": [],
    "ports_tests": [],
@@ -3262,7 +3287,7 @@
     "WP-703.3",
     "WP-703.4",
     "WP-703.5",
-    "WP-703.7"
+    "WP-703.8"
    ],
    "forward_refs": [],
    "ports_tests": [],
@@ -3298,7 +3323,7 @@
     "WP-601",
     "WP-703.1",
     "WP-703.5",
-    "WP-703.7",
+    "WP-703.8",
     "WP-818",
     "WP-819"
    ],
@@ -3334,7 +3359,7 @@
     "WP-303",
     "WP-703.3",
     "WP-703.5",
-    "WP-703.7"
+    "WP-703.8"
    ],
    "forward_refs": [],
    "ports_tests": [],
@@ -3373,7 +3398,7 @@
     "WP-703.3",
     "WP-703.5",
     "WP-703.6",
-    "WP-703.7"
+    "WP-703.8"
    ],
    "forward_refs": [],
    "ports_tests": [],
@@ -3442,7 +3467,7 @@
     "WP-701",
     "WP-703.2",
     "WP-703.5",
-    "WP-703.7"
+    "WP-703.8"
    ],
    "forward_refs": [],
    "ports_tests": [],
@@ -3639,6 +3664,7 @@
     "WP-703.5",
     "WP-703.6",
     "WP-703.7",
+    "WP-703.8",
     "WP-704"
    ],
    "forward_refs": [],
@@ -3734,7 +3760,7 @@
     "WP-703.4",
     "WP-703.5",
     "WP-703.6",
-    "WP-703.7",
+    "WP-703.8",
     "WP-704"
    ],
    "forward_refs": [],
@@ -3857,7 +3883,7 @@
     "WP-703.4",
     "WP-703.5",
     "WP-703.6",
-    "WP-703.7",
+    "WP-703.8",
     "WP-704"
    ],
    "forward_refs": [],
@@ -3918,7 +3944,7 @@
     "WP-402",
     "WP-501",
     "WP-703.5",
-    "WP-703.7"
+    "WP-703.8"
    ],
    "forward_refs": [],
    "ports_tests": [],
