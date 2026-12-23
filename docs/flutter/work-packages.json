@@ -237,8 +237,8 @@
    "depends_on": [],
    "forward_refs": [],
    "ports_tests": [],
-   "status": "in_progress",
-   "notes": "workspace, 4 packages, parity compare/canonicalize/runner, minimal app, debug-release workflow; verified by flutter-debug.yml on branch flutter/**",
+   "status": "done",
+   "notes": "Verified by flutter-debug.yml run 51213043072: manifest check, firebase options check, 4 packages + parity analyze/test, app analyze/test, debug APK, prerelease published",
    "duplicate_tests_do_not_port": [],
    "co_dependent_with": []
   },
