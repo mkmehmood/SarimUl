@@ -968,7 +968,7 @@ class SarimRecycleRestoreEngine(
     val liveEntity = tx.entityId?.takeIf { it.isNotBlank() }?.let { eid ->
       dao.getAllPaymentEntities().firstOrNull { !it.isDeleted && it.id == eid }
     }
-    if (liveEntity != null && !restoredLotOrMatTogether) {
+    if (liveEntity != null && !restoredLotOrMatTogether && tx.type != SarimLinkEngine.OPENING_ROW_TYPE) {
       val balDelta = if (tx.type == "PAYMENT_IN") tx.amount else -tx.amount
       val updEnt = liveEntity.copy(currentBalance = liveEntity.currentBalance + balDelta, syncPending = true, updatedAt = now)
       dao.upsertPaymentEntity(updEnt)

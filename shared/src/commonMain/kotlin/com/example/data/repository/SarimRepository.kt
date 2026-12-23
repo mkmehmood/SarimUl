@@ -3306,6 +3306,58 @@ class SarimRepository(
     sale?.let { refreshStoredCredit(it.customerName, it.isRepSale, now, customerId = it.customerId) }
   }
 
+  /**
+   * Keeps one saved "old balance" transaction in step with the entity's opening balance, like a customer's old debt.
+   * Its type is [SarimLinkEngine.OPENING_ROW_TYPE], so every cash / payment / balance sum (which only reads IN, OUT and
+   * EXPENSE rows) ignores it: the amount is counted once, from the entity's own opening fields.
+   */
+  private suspend fun syncEntityOpeningTransaction(entity: PaymentEntityRecord, now: Long) {
+    val existing = dao.getAllPaymentTransactions().firstOrNull {
+      !it.isDeleted && it.entityId == entity.id && it.type == SarimLinkEngine.OPENING_ROW_TYPE
+    }
+    val amount = kotlin.math.abs(entity.openingAmount)
+    val entityType = if (entity.openingType == "DEBIT") "payor" else "payee"
+    if (amount > 0.005) {
+      val tx = (existing ?: PaymentTransactionEntity(
+        id = SarimUuid.generateUUID(SarimUuid.PREFIX_PAY, tsMs = now),
+        dateEpoch = entity.createdAt,
+        type = SarimLinkEngine.OPENING_ROW_TYPE,
+        entityOrExpenseName = entity.name,
+        entityId = entity.id,
+        amount = amount,
+        description = "Previous balance",
+        dateStr = SarimFormat.dateInput(entity.createdAt),
+        timeStr = SarimFormat.formatTime(entity.createdAt),
+        entityType = entityType,
+        createdAt = now,
+        updatedAt = now,
+      )).copy(
+        entityOrExpenseName = entity.name,
+        amount = amount,
+        entityType = entityType,
+        syncPending = true,
+        updatedAt = now,
+      )
+      if (existing != null &&
+        kotlin.math.abs(existing.amount - tx.amount) < 0.001 &&
+        existing.entityType == tx.entityType &&
+        existing.entityOrExpenseName == tx.entityOrExpenseName
+      ) return
+      dao.upsertPaymentTransaction(tx)
+      enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, tx.id, SarimFirestoreSchema.transactionToMap(tx))
+    } else if (existing != null) {
+      dao.softDeletePaymentTransaction(existing.id, now)
+      enqueueOutboxDelete(
+        collection = SarimFirestoreSchema.COL_TRANSACTIONS,
+        docId = existing.id,
+        title = "Old balance: ${entity.name}",
+        subtitle = "Previous balance cleared",
+        amountText = "${existing.amount}",
+        snapshotMap = SarimFirestoreSchema.transactionToMap(existing),
+      )
+    }
+  }
+
   suspend fun savePaymentEntity(
     editingId: String?,
     name: String,
@@ -3354,6 +3406,7 @@ class SarimRepository(
       )
       dao.upsertPaymentEntity(rec)
       enqueueOutboxSet(SarimFirestoreSchema.COL_ENTITIES, rec.id, SarimFirestoreSchema.entityToMap(rec))
+      syncEntityOpeningTransaction(rec, now)
       if (cleanPhoto.isNotBlank()) {
         upsertPhotoKey("entity:${rec.id}", cleanPhoto, now)
       }
@@ -3458,6 +3511,8 @@ class SarimRepository(
       editHistoryJson = nextHistoryJson,
     )
     enqueueOutboxPatch(SarimFirestoreSchema.COL_ENTITIES, rec.id, patchMap, if (existing.syncPending) ({ SarimFirestoreSchema.entityToMap(rec) }) else null)
+    // Also covers entities saved before this row existed: their first edit of the old balance (or name) creates it.
+    if (openingChanged || nameChanged) syncEntityOpeningTransaction(rec, now)
 
     // Propagate entity rename across transactions, expenses, payment transfers, and inventory suppliers
     if (nameChanged || nameKeyChanged) {
@@ -3752,7 +3807,7 @@ class SarimRepository(
     unlinkSupplierTargets: Boolean = true,
     restoreLotPayables: Boolean = true,
   ) {
-    if (!tx.entityId.isNullOrBlank()) {
+    if (!tx.entityId.isNullOrBlank() && tx.type != SarimLinkEngine.OPENING_ROW_TYPE) {
       dao.getAllPaymentEntities().firstOrNull { it.id == tx.entityId && !it.isDeleted }?.let { ent ->
         val reversedBal = if (tx.type == "PAYMENT_IN") ent.currentBalance - tx.amount else ent.currentBalance + tx.amount
         val updatedEnt = ent.copy(currentBalance = reversedBal, syncPending = ent.syncPending, updatedAt = now)
@@ -5697,6 +5752,7 @@ class SarimRepository(
       val updated = e.copy(openingType = type, openingAmount = kotlin.math.abs(e.currentBalance), syncPending = true, updatedAt = now)
       dao.upsertPaymentEntity(updated)
       enqueueOutboxSet(SarimFirestoreSchema.COL_ENTITIES, updated.id, SarimFirestoreSchema.entityToMap(updated))
+      syncEntityOpeningTransaction(updated, now)
     }
     touchTimestampKey("daily_ledger_timestamp", SarimFirestoreSchema.COL_DAILY_LEDGER, now)
 

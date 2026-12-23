@@ -45,4 +45,17 @@ class SarimEntityOpeningRowTest {
     val live = SarimLinkEngine.withLiveEntityBalances(listOf(e), emptyList(), emptyList(), listOf(payIn)).single()
     assertEquals(-100.0 + 500.0, live.currentBalance, 0.001)
   }
+
+  @Test
+  fun savedOpeningRowIsShownOnceAndNeverCounted() {
+    val e = entity("CREDIT", 100.0)
+    val saved = PaymentTransactionEntity(
+      id = "pay-open", dateEpoch = day, type = SarimLinkEngine.OPENING_ROW_TYPE, entityOrExpenseName = "ALI",
+      entityId = "ent-1", amount = 100.0, createdAt = day,
+    )
+    val rows = SarimLinkEngine.entityLedgerTransactions(payments = listOf(saved, payIn), entity = e, includeOpeningRow = true)
+    assertEquals(1, rows.count { SarimLinkEngine.isOpeningRow(it) })
+    val live = SarimLinkEngine.withLiveEntityBalances(listOf(e), emptyList(), emptyList(), listOf(saved, payIn)).single()
+    assertEquals(600.0, live.currentBalance, 0.001)
+  }
 }

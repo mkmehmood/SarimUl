@@ -912,7 +912,7 @@ object SarimMetricsEngine {
           )
         )
       }
-      livePay.forEach { p ->
+      livePay.filter { it.type != SarimLinkEngine.OPENING_ROW_TYPE }.forEach { p ->
         val isExp = p.type == "EXPENSE"
         val isIn = p.type == "PAYMENT_IN"
         val isCreditPurchase = isIn && p.isPayable

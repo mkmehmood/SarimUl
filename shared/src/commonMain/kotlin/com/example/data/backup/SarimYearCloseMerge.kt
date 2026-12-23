@@ -431,7 +431,7 @@ object YearCloseMerge {
     if (tx.isEmpty()) return emptyList()
     val groups = linkedMapOf<String, MutableList<Rec>>()
     tx.forEach { item ->
-      if (isMerged(item) || recTs(item) > ctx.closeEpoch) return@forEach
+      if (isMerged(item) || str(item["type"]) == "OPENING" || recTs(item) > ctx.closeEpoch) return@forEach
       groups.getOrPut(str(item["entityId"]).ifEmpty { "unknown" }) { mutableListOf() } += item
     }
     val result = mutableListOf<Rec>()

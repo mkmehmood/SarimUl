@@ -1056,7 +1056,11 @@ object SarimFirestoreSchema {
       "entityName" to e.entityOrExpenseName,
       "entityType" to e.entityType.ifBlank { null },
       "amount" to e.amount,
-      "type" to if (e.type == "PAYMENT_IN") "IN" else "OUT",
+      "type" to when (e.type) {
+        "PAYMENT_IN" -> "IN"
+        SarimLinkEngine.OPENING_ROW_TYPE -> "OPENING"
+        else -> "OUT"
+      },
       "date" to e.dateStr.ifBlank { SarimFormat.dateInput(e.dateEpoch) },
       "time" to e.timeStr.ifBlank { SarimFormat.formatTime(e.dateEpoch) },
       "description" to e.description,
@@ -1089,6 +1093,7 @@ object SarimFirestoreSchema {
     val isExp = bool(m["isExpense"])
     val domainType = when {
       isExp -> "EXPENSE"
+      rawType.equals("OPENING", true) -> SarimLinkEngine.OPENING_ROW_TYPE
       rawType.equals("IN", true) -> "PAYMENT_IN"
       else -> "PAYMENT_OUT"
     }

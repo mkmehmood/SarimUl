@@ -229,7 +229,7 @@ fun AddEntityScreen(
               )
               return@SarimDangerButton
             }
-            val linkedCount = state.paymentTransactions.count { !it.isDeleted && it.entityId == editingEntity.id }
+            val linkedCount = state.paymentTransactions.count { !it.isDeleted && it.entityId == editingEntity.id && !SarimLinkEngine.isOpeningRow(it) }
             val balNote = if (kotlin.math.abs(editingEntity.currentBalance) > 0.01) {
               val kind = if (editingEntity.currentBalance >= 0) "Payable" else "Receivable"
               "\nBalance ($kind): ${viewModel.redactMoney(SarimFormat.formatRs(kotlin.math.abs(editingEntity.currentBalance)))}"

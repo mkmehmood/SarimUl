@@ -1066,7 +1066,7 @@ fun PaymentsTab(
           distributions = state.distributions,
         )
         val historyTxs = projectedAll.filter { p ->
-          if (p.isDeleted) return@filter false
+          if (p.isDeleted || SarimLinkEngine.isOpeningRow(p)) return@filter false
           if (targetEntId != null && p.type != "EXPENSE") {
             return@filter p.entityId == targetEntId ||
               (p.entityId.isNullOrBlank() && p.entityOrExpenseName.trim().lowercase() == typed)

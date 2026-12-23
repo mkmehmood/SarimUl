@@ -505,6 +505,9 @@ object SarimLinkEngine {
 
     // The entity's old balance, shown as the first entry of its own history (like a customer's "Old Debt" row).
     // Derived in memory only: the amount stays stored on the entity, so no balance, total or sync ever sees it twice.
+    // A saved opening row (see SarimRepository.syncEntityOpeningTransaction) is shown through this same row, so it is
+    // always placed first and always matches the entity, and the screen never lists it twice.
+    out.removeAll { isOpeningRow(it) }
     if (includeOpeningRow && entity != null && !entity.isDeleted && abs(entity.openingAmount) > 0.005) {
       val firstDay = out.minOfOrNull { it.dateEpoch }?.let { minOf(it, entity.createdAt) } ?: entity.createdAt
       out += PaymentTransactionEntity(
