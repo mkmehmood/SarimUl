@@ -1,2 +1,2 @@
 /// WP-000 marker so the package analyses and tests before real code lands.
-const String sarim_pdfWorkspaceVersion = '0.0.1';
+const String sarimPdfWorkspaceVersion = '0.0.1';

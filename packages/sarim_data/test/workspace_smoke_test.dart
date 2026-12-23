@@ -3,6 +3,6 @@ import 'package:test/test.dart';
 
 void main() {
   test('sarim_data workspace is wired', () {
-    expect(sarim_dataWorkspaceVersion, isNotEmpty);
+    expect(sarimDataWorkspaceVersion, isNotEmpty);
   });
 }
