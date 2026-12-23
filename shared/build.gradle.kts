@@ -168,3 +168,12 @@ val checkCommonMainImports by tasks.registering {
 tasks.matching { it.name.startsWith("compile") && it.name.contains("Kotlin") }.configureEach {
   dependsOn(checkCommonMainImports)
 }
+
+// Full failure details (message + stack) in CI logs and annotations, so a red test explains itself.
+tasks.withType<Test>().configureEach {
+  testLogging {
+    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    showStackTraces = true
+    showCauses = true
+  }
+}
