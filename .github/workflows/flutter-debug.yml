@@ -66,30 +66,32 @@ jobs:
           set -e
           for dir in packages/sarim_core packages/sarim_data packages/sarim_pdf parity; do
             echo "::group::$dir"
-            (cd "$dir" && dart pub get && dart analyze --fatal-infos . && dart test)
+            (cd "$dir" && "$GITHUB_WORKSPACE/tools/flutter/ci_run.sh" "$dir pub get" dart pub get && "$GITHUB_WORKSPACE/tools/flutter/ci_run.sh" "$dir analyze" dart analyze --fatal-infos . && "$GITHUB_WORKSPACE/tools/flutter/ci_run.sh" "$dir test" dart test)
             echo "::endgroup::"
           done
 
       - name: Parity runner (no fixtures yet - must run clean)
         working-directory: parity
-        run: dart run runner.dart
+        run: ../tools/flutter/ci_run.sh "parity runner" dart run runner.dart
 
       - name: Flutter UI package - analyze and test
         working-directory: packages/sarim_ui
         run: |
-          flutter pub get
-          flutter analyze --fatal-infos
-          flutter test
+          CI=../../tools/flutter/ci_run.sh
+          $CI "sarim_ui pub get" flutter pub get
+          $CI "sarim_ui analyze" flutter analyze --fatal-infos
+          $CI "sarim_ui test" flutter test
 
       - name: Create Android platform folder for the app
-        run: python3 tools/flutter/bootstrap_app.py --platforms android
+        run: tools/flutter/ci_run.sh "bootstrap app" python3 tools/flutter/bootstrap_app.py --platforms android
 
       - name: App - analyze and test
         working-directory: apps/sarim
         run: |
-          flutter pub get
-          flutter analyze --fatal-infos
-          flutter test
+          CI=../../tools/flutter/ci_run.sh
+          $CI "app pub get" flutter pub get
+          $CI "app analyze" flutter analyze --fatal-infos
+          $CI "app test" flutter test
 
       - name: Install the committed debug keystore (stable signature, no secret)
         shell: bash
@@ -101,7 +103,7 @@ jobs:
 
       - name: Build debug APK
         working-directory: apps/sarim
-        run: flutter build apk --debug
+        run: ../../tools/flutter/ci_run.sh "build debug apk" flutter build apk --debug
 
       - name: Name the APK
         id: apk
