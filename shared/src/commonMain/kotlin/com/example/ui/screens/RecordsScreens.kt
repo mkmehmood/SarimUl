@@ -58,10 +58,8 @@ fun AddEntityScreen(
   var phone by remember(entityId) { mutableStateOf(editingEntity?.phone ?: "") }
   var wallet by remember(entityId) { mutableStateOf(editingEntity?.wallet ?: "") }
   var ledgerPage by remember(entityId) { mutableStateOf(editingEntity?.ledgerPage ?: "") }
-  val openingOptions = listOf(
-    "CREDIT" to "Credit — we owe them (payable)",
-    "DEBIT" to "Debit — they owe us (receivable)",
-  )
+  // CREDIT = we owe them (Payable), DEBIT = they owe us (Receivable).
+  val openingOptions = listOf("CREDIT", "DEBIT")
   var openingType by remember(entityId) {
     mutableStateOf(if (editingEntity?.openingType == "DEBIT") "DEBIT" else "CREDIT")
   }
@@ -187,17 +185,17 @@ fun AddEntityScreen(
         accent = palette.amber,
         uppercase = true,
       )
-      SarimPopoverSelector(
-        label = "Old balance (already credit or debit)",
-        selectedText = openingOptions.firstOrNull { it.first == openingType }?.second ?: openingOptions.first().second,
-        options = openingOptions.map { it.second },
-        onSelect = { idx, _ -> openingType = openingOptions.getOrNull(idx)?.first ?: "CREDIT" },
-        testTag = "entityOpeningType",
+      SarimToggleGroup(
+        options = openingOptions,
+        selected = openingType,
+        labelOf = { if (it == "CREDIT") "Payable" else "Receivable" },
+        onSelect = { openingType = it },
+        testTagPrefix = "entityOpeningType",
       )
       SarimTextField(
         value = openingAmountText,
         onValueChange = { openingAmountText = it },
-        label = "Old balance amount",
+        label = "Old balance",
         placeholder = "0.00",
         keyboardType = KeyboardType.Decimal,
         testTag = "entityOpeningAmount",
@@ -295,7 +293,7 @@ fun AddEntityScreen(
                 "Name" to clean,
                 "Phone" to cleanPhone,
                 "Wallet" to wallet.trim(),
-                "Old Balance" to "${if (openingType == "CREDIT") "Credit (Payable)" else "Debit (Receivable)"} ${viewModel.redactMoney(SarimFormat.formatRs(openAmt))}",
+                "Old Balance" to "${if (openingType == "CREDIT") "Payable" else "Receivable"} ${viewModel.redactMoney(SarimFormat.formatRs(openAmt))}",
                 "Ledger Page" to ledgerPage.trim(),
               ),
               isUpdate = false,
@@ -366,7 +364,7 @@ fun AddEntityScreen(
             return@SarimPrimaryButton
           }
 
-          fun openingTypeLabel(t: String) = if (t == "CREDIT") "Credit (Payable)" else "Debit (Receivable)"
+          fun openingTypeLabel(t: String) = if (t == "CREDIT") "Payable" else "Receivable"
           val changedDetails = buildList {
             if (nameChanged) add("Name" to "${base.name.ifBlank { "—" }} -> $clean")
             if (phoneChanged) add("Phone" to "${base.phone.ifBlank { "—" }} -> ${cleanPhone.ifBlank { "Cleared" }}")

@@ -353,6 +353,12 @@ object SarimLinkEngine {
   const val LOT_PROJ_PREFIX = "lot_proj_"
   const val TRF_OUT_PROJ_PREFIX = "trf_out_"
   const val TRF_IN_PROJ_PREFIX = "trf_in_"
+  const val OPENING_PROJ_PREFIX = "opening_proj_"
+
+  /** `type` of the derived "old balance" row of an entity ledger. It moves no money and never changes a balance. */
+  const val OPENING_ROW_TYPE = "OPENING_BALANCE"
+
+  fun isOpeningRow(t: PaymentTransactionEntity): Boolean = t.type == OPENING_ROW_TYPE
 
   /**
    * Builds the full, non-deleted ledger list for display, statements, and day invoices by combining real
@@ -370,6 +376,7 @@ object SarimLinkEngine {
     paymentTransfers: List<PaymentTransferEntity> = emptyList(),
     distributions: List<RawMaterialDistributionEntity> = emptyList(),
     entity: PaymentEntityRecord? = null,
+    includeOpeningRow: Boolean = false,
   ): List<PaymentTransactionEntity> {
     val livePayments = payments.filter { !it.isDeleted }
     val legacyInvoiceLotIds = hashSetOf<String>()
@@ -493,6 +500,31 @@ object SarimLinkEngine {
         syncPending = false,
         createdAt = d.createdAt,
         updatedAt = d.updatedAt,
+      )
+    }
+
+    // The entity's old balance, shown as the first entry of its own history (like a customer's "Old Debt" row).
+    // Derived in memory only: the amount stays stored on the entity, so no balance, total or sync ever sees it twice.
+    if (includeOpeningRow && entity != null && !entity.isDeleted && abs(entity.openingAmount) > 0.005) {
+      val firstDay = out.minOfOrNull { it.dateEpoch }?.let { minOf(it, entity.createdAt) } ?: entity.createdAt
+      out += PaymentTransactionEntity(
+        id = "$OPENING_PROJ_PREFIX${entity.id}",
+        dateEpoch = firstDay,
+        type = OPENING_ROW_TYPE,
+        entityOrExpenseName = entity.name,
+        entityId = entity.id,
+        amount = abs(entity.openingAmount),
+        description = "Previous balance",
+        addToLedger = false,
+        dateStr = com.example.util.SarimFormat.dateInput(firstDay),
+        timeStr = com.example.util.SarimFormat.formatTime(entity.createdAt),
+        isExpense = false,
+        isPayable = false,
+        entityType = if (entity.openingType == "DEBIT") "payor" else "payee",
+        syncPending = false,
+        // Oldest createdAt so it sorts ahead of every other entry of that day.
+        createdAt = 0L,
+        updatedAt = entity.updatedAt,
       )
     }
 

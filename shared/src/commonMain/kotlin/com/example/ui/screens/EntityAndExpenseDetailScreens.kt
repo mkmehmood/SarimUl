@@ -49,6 +49,7 @@ private data class EntityLedgerRow(
   val isIn: Boolean,
   val isTransfer: Boolean,
   val balanceAfter: Double,
+  val isOpening: Boolean = false,
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -80,6 +81,7 @@ fun EntityDetailsScreen(
       paymentTransfers = state.paymentTransfers,
       distributions = state.distributions,
       entity = entity,
+      includeOpeningRow = true,
     ).sortedWith(compareByDescending<PaymentTransactionEntity> { SarimFormat.startOfDay(it.dateEpoch) }.thenByDescending { it.createdAt })
   }
 
@@ -115,9 +117,21 @@ fun EntityDetailsScreen(
   }
 
   // Running "balance after" per entry, walked oldest → newest and anchored on the live balance.
-  val ledgerRows = remember(txs, transferByDocId, entity.currentBalance) {
+  val ledgerRows = remember(txs, transferByDocId, entity.currentBalance, entity.openingType) {
     val balAfter = StatementData.entityLiveBalances(entity, txs)
     txs.map { t ->
+      if (SarimLinkEngine.isOpeningRow(t)) {
+        val receivable = entity.openingType == "DEBIT"
+        return@map EntityLedgerRow(
+          tx = t,
+          label = "Old balance",
+          sub = if (receivable) "Previous balance · Receivable" else "Previous balance · Payable",
+          isIn = !receivable,
+          isTransfer = false,
+          balanceAfter = balAfter[t.id] ?: 0.0,
+          isOpening = true,
+        )
+      }
       val isIn = t.type == "PAYMENT_IN"
       val transfer = transferByDocId[t.id]
       val label = when {
@@ -139,8 +153,8 @@ fun EntityDetailsScreen(
     val q = searchQuery.trim().lowercase()
     ledgerRows.filter { r ->
       val fOk = when (filter) {
-        "Payment In" -> r.isIn && !r.isTransfer
-        "Payment Out" -> !r.isIn && !r.isTransfer
+        "Payment In" -> r.isIn && !r.isTransfer && !r.isOpening
+        "Payment Out" -> !r.isIn && !r.isTransfer && !r.isOpening
         "Transfers" -> r.isTransfer
         else -> true
       }
@@ -253,7 +267,7 @@ fun EntityDetailsScreen(
       testTagPrefix = "entity_filter",
     )
 
-    if (txs.isEmpty()) {
+    if (txs.none { !SarimLinkEngine.isOpeningRow(it) }) {
       // Empty ledger: "No payments yet" + "Record first payment".
       SarimCard {
         Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -296,11 +310,13 @@ fun EntityDetailsScreen(
               amountText = SarimFormat.formatSignedRs(tx.amount, r.isIn, hide),
               amountColor = if (r.isIn) palette.green else palette.red,
               chipText = when {
+                r.isOpening -> "OLD BALANCE"
                 r.isTransfer -> "TRANSFER"
                 tx.isPayable -> "SUPPLIER"
                 else -> ""
               },
               chipColor = when {
+                r.isOpening -> palette.amber
                 r.isTransfer -> palette.amber
                 tx.isPayable -> palette.purple
                 else -> null
@@ -311,7 +327,7 @@ fun EntityDetailsScreen(
                 add("Type" to r.label)
                 add("Date" to SarimFormat.dateInput(tx.dateEpoch) + if (displayTime.isNotBlank()) " · $displayTime" else "")
                 add("Amount" to SarimFormat.formatSignedRs(tx.amount, r.isIn, hide))
-                add("Daily Ledger" to if (tx.addToLedger) "Linked" else "Not linked")
+                if (!r.isOpening) add("Daily Ledger" to if (tx.addToLedger) "Linked" else "Not linked")
               },
               detailNote = if (tx.description.isNotBlank()) "Note: ${tx.description}" else "",
             )
@@ -326,10 +342,13 @@ fun EntityDetailsScreen(
           focusRecordKey = focusEntityTxId,
           onFocusConsumed = { viewModel.consumePendingRecordFocus() },
           actions = HistoryRecordActions<PaymentTransactionEntity>(
+            // The old balance is edited on the entity form and cannot be deleted from here.
+            canDelete = { tx -> !SarimLinkEngine.isOpeningRow(tx) },
             // "Edit": payments open in the Payments tab form, transfers in Payment Transfer, purchases in Raw Materials, distributions in Distribute.
             onEdit = { tx ->
               val transfer = transferByDocId[tx.id]
               when {
+                SarimLinkEngine.isOpeningRow(tx) -> viewModel.openStandalone(StandaloneScreen.AddEntity(entity.id))
                 transfer != null -> viewModel.openTransferForEdit(transfer.id)
                 tx.id.startsWith(SarimLinkEngine.LOT_PROJ_PREFIX) -> {
                   val lotId = tx.id.removePrefix(SarimLinkEngine.LOT_PROJ_PREFIX)
