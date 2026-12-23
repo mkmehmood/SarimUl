@@ -1,20 +1,23 @@
 package com.example.ui.components
 
-import com.example.util.SarimFeedbackSpecs
-import com.example.util.FeedbackTone
-import com.example.util.FeedbackKind
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,13 +31,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,25 +50,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -78,55 +78,22 @@ import com.example.util.DialogBlock
 import com.example.util.DialogFact
 import com.example.util.DialogMessageParser
 import com.example.util.DialogTone
+import com.example.util.FeedbackKind
+import com.example.util.FeedbackTone
+import com.example.util.SarimFeedbackSpecs
 import com.example.util.inferDialogTone
 
-/** Overlay gradient pair (--g1 → --g2) for each tone, per theme. */
+/** Accent gradient pair (--g1 → --g2) for each dialog tone, per theme. */
 private data class DlgTone(val g1: Color, val g2: Color)
 
 private fun toneStyle(tone: DialogTone, palette: SarimPalette): DlgTone {
-  val leafGold = lerp(palette.green, palette.amber, 0.30f)
+  val leafGold = lerp(palette.green, palette.amber, 0.25f)
   return when (tone) {
-    DialogTone.CONFIRM -> DlgTone(palette.cyan, palette.emerald)
+    DialogTone.CONFIRM -> DlgTone(palette.green, palette.emerald)
     DialogTone.SUCCESS -> DlgTone(palette.green, leafGold)
     DialogTone.WARNING -> DlgTone(palette.amber, lerp(palette.amber, palette.red, 0.25f))
     DialogTone.PERMANENT -> DlgTone(palette.red, palette.amber)
-    DialogTone.ERROR -> DlgTone(palette.red, palette.red)
-  }
-}
-
-/**
- * Card outline: a 26dp rounded rectangle with a rounded notch cut out of the
- * top-right corner, where the tone chip sits.
- */
-private class NotchedCardShape(
-  private val cornerRadius: Dp,
-  private val notchWidth: Dp,
-  private val notchHeight: Dp,
-  private val notchRadius: Dp,
-) : Shape {
-  override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-    val r = with(density) { cornerRadius.toPx() }
-    val nw = with(density) { notchWidth.toPx() }.coerceAtMost(size.width - 2 * r)
-    val nh = with(density) { notchHeight.toPx() }
-    val nr = with(density) { notchRadius.toPx() }.coerceAtMost(minOf(nw, nh))
-    val w = size.width
-    val h = size.height
-    val x0 = w - nw
-    val path = Path().apply {
-      moveTo(r, 0f)
-      lineTo(x0, 0f)
-      lineTo(x0, nh - nr)
-      arcTo(Rect(x0, nh - 2 * nr, x0 + 2 * nr, nh), 180f, -90f, false)
-      lineTo(w, nh)
-      lineTo(w, h - r)
-      arcTo(Rect(w - 2 * r, h - 2 * r, w, h), 0f, 90f, false)
-      lineTo(r, h)
-      arcTo(Rect(0f, h - 2 * r, 2 * r, h), 90f, 90f, false)
-      lineTo(0f, r)
-      arcTo(Rect(0f, 0f, 2 * r, 2 * r), 180f, 90f, false)
-      close()
-    }
-    return Outline.Generic(path)
+    DialogTone.ERROR -> DlgTone(palette.red, lerp(palette.red, palette.purple, 0.22f))
   }
 }
 
@@ -136,12 +103,14 @@ private fun toneIcon(tone: DialogTone, title: String, confirmLabel: String): Ima
   DialogTone.WARNING -> SolarIcons.Warning
   DialogTone.ERROR -> SolarIcons.ErrorOutline
   DialogTone.SUCCESS -> SolarIcons.CheckCircle
-  DialogTone.CONFIRM -> SolarIcons.HelpOutline
+  DialogTone.CONFIRM -> SolarIcons.AutoFixHigh
 }
 
 /**
- * Shared glass-notched dialog container matching `GlassAlertDialog`, used across confirmation
- * modals, Overview check/fix dialogs, Failed Uploads, Audit deletion, and Account password flows.
+ * Shared floating dialog container matching the obsidian popover concept:
+ * - smoothly rounded un-notched surface with a subtle top-edge glowing accent beam,
+ * - minimal header row with accent tone icon + label on the left and a crisp close button on the right,
+ * - downward speech-bubble tail pointing to a luminous 3D gradient orb anchored below the card.
  */
 @Composable
 fun SarimGlassDialogShell(
@@ -153,7 +122,7 @@ fun SarimGlassDialogShell(
   headerCaption: String? = null,
   headerAccessory: (@Composable () -> Unit)? = null,
   dismissOnClickOutside: Boolean = true,
-  maxWidth: Dp = 410.dp,
+  maxWidth: Dp = 400.dp,
   containerTestTag: String? = null,
   onDismiss: () -> Unit,
   footerContent: @Composable ColumnScope.() -> Unit,
@@ -161,148 +130,310 @@ fun SarimGlassDialogShell(
 ) {
   val palette = LocalSarimPalette.current
   val style = toneStyle(tone, palette)
-  var chipSize by remember { mutableStateOf(Size(130f, 46f)) }
-  val density = LocalDensity.current
 
   val enter = remember { Animatable(0f) }
-  LaunchedEffect(Unit) { enter.animateTo(1f, tween(180)) }
+  val orbPop = remember { Animatable(0f) }
+  LaunchedEffect(Unit) {
+    enter.animateTo(1f, tween(210, easing = FastOutSlowInEasing))
+    orbPop.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow))
+  }
 
   Dialog(
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = dismissOnClickOutside),
   ) {
-    SarimWindowEffects.Apply(dim = if (palette.isDark) 0.66f else 0.42f, blur = true)
+    SarimWindowEffects.Apply(dim = if (palette.isDark) 0.62f else 0.36f, blur = true)
 
     val maxHeight = windowHeightDp() * 0.88f
-    val chipWidthDp = with(density) { chipSize.width.toDp() }
-    val chipHeightDp = with(density) { chipSize.height.toDp() }
-    val shape = NotchedCardShape(28.dp, chipWidthDp + 10.dp, chipHeightDp + 10.dp, 20.dp)
-    val line = palette.textPrimary.copy(alpha = 0.12f)
+    val cardShape = RoundedCornerShape(24.dp)
+    val cardTopBg = if (palette.isDark) Color(0xFF1A1C1B) else Color(0xFFFFFEFB)
+    val cardBottomBg = if (palette.isDark) Color(0xFF161817) else palette.surface
+    val borderStrokeColor = palette.textPrimary.copy(alpha = if (palette.isDark) 0.10f else 0.09f)
 
-    Box(
+    Column(
       modifier = Modifier
         .widthIn(max = maxWidth)
-        .fillMaxWidth(0.94f)
+        .fillMaxWidth(0.92f)
         .heightIn(max = maxHeight)
         .then(if (!containerTestTag.isNullOrBlank()) Modifier.testTag(containerTestTag) else Modifier)
         .graphicsLayer {
           alpha = enter.value
-          val s = 0.96f + 0.04f * enter.value
+          val s = 0.94f + 0.06f * enter.value
           scaleX = s
           scaleY = s
+          translationY = (1f - enter.value) * 14f * density
         },
+      horizontalAlignment = Alignment.End,
     ) {
+      // Main popover card
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .shadow(24.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
-          .clip(shape)
-          .background(Brush.verticalGradient(listOf(palette.surfaceElevated, palette.surface)))
+          .shadow(
+            elevation = 26.dp,
+            shape = cardShape,
+            clip = false,
+            ambientColor = Color.Black.copy(alpha = if (palette.isDark) 0.62f else 0.18f),
+            spotColor = style.g1.copy(alpha = if (palette.isDark) 0.22f else 0.14f),
+          )
+          .clip(cardShape)
+          .background(Brush.verticalGradient(listOf(cardTopBg, cardBottomBg)))
           .drawBehind {
+            // Subtle radial bloom radiating downward beneath the top-edge accent beam.
             drawRect(
               brush = Brush.radialGradient(
-                colors = listOf(style.g1.copy(alpha = if (palette.isDark) 0.16f else 0.10f), Color.Transparent),
-                center = Offset.Zero,
-                radius = size.width * 0.9f,
+                colors = listOf(
+                  style.g1.copy(alpha = if (palette.isDark) 0.18f else 0.11f),
+                  Color.Transparent,
+                ),
+                center = Offset(size.width * 0.24f, 0f),
+                radius = size.width * 0.62f,
               ),
             )
+            // Razor-thin luminous top-edge progress beam matching the reference popover.
+            val beamW = size.width * (0.48f * enter.value.coerceIn(0.15f, 1f))
+            val beamH = 3.5.dp.toPx()
+            drawRect(
+              brush = Brush.horizontalGradient(
+                colors = listOf(
+                  style.g1.copy(alpha = 0.85f),
+                  style.g1,
+                  style.g2,
+                  Color.Transparent,
+                ),
+                startX = 0f,
+                endX = beamW * 1.15f,
+              ),
+              topLeft = Offset(0f, 0f),
+              size = Size(beamW * 1.15f, beamH),
+            )
           }
-          .border(1.dp, line, shape),
+          .border(1.dp, borderStrokeColor, cardShape),
       ) {
+        // Minimal header: accent tone icon + label on the left, close button on the right.
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 18.dp, top = 20.dp, end = chipWidthDp + 14.dp),
+            .padding(start = 20.dp, top = 12.dp, end = 6.dp),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Box(
-            modifier = Modifier
-              .size(46.dp)
-              .clip(RoundedCornerShape(13.dp))
-              .background(Brush.linearGradient(listOf(style.g1, style.g2))),
-            contentAlignment = Alignment.Center,
-          ) {
-            Icon(icon, contentDescription = null, tint = contrastInkOn(lerp(style.g1, style.g2, 0.5f)), modifier = Modifier.size(26.dp))
-          }
+          Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = style.g1,
+            modifier = Modifier.size(18.dp),
+          )
+          Text(
+            text = chipLabel,
+            color = style.g1,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
           if (!headerCaption.isNullOrBlank()) {
             Text(
-              text = headerCaption,
-              color = palette.textMuted,
-              fontSize = 13.sp,
-              fontWeight = FontWeight.SemiBold,
+              text = "· $headerCaption",
+              color = palette.textMuted.copy(alpha = 0.78f),
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Medium,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
               modifier = Modifier.weight(1f),
             )
-          } else if (headerAccessory != null) {
-            Box(modifier = Modifier.weight(1f))
+          } else {
+            Spacer(modifier = Modifier.weight(1f))
           }
           if (headerAccessory != null) {
             headerAccessory()
           }
+          IconButton(
+            onClick = onDismiss,
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+          ) {
+            Icon(
+              imageVector = SolarIcons.Close,
+              contentDescription = "Close dialog",
+              tint = palette.textMuted.copy(alpha = 0.8f),
+              modifier = Modifier.size(18.dp),
+            )
+          }
         }
 
+        // Title & subtitle
         Column(
-          modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp),
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, top = 2.dp),
           verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
           Text(
             text = title.trim(),
             color = palette.textPrimary,
             fontSize = 20.sp,
-            lineHeight = 25.sp,
-            fontWeight = FontWeight.Bold,
+            lineHeight = 26.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.25).sp,
           )
           if (!subtitle.isNullOrBlank()) {
             Text(
               text = subtitle,
               color = palette.textMuted.copy(alpha = 0.85f),
-              fontSize = 12.5.sp,
-              lineHeight = 18.sp,
+              fontSize = 13.sp,
+              lineHeight = 19.sp,
             )
           }
         }
 
+        // Scrollable body
         Column(
           modifier = Modifier
             .weight(1f, fill = false)
             .verticalScroll(rememberScrollState())
-            .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 18.dp),
-          verticalArrangement = Arrangement.spacedBy(14.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 16.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
           content = bodyContent,
         )
 
+        // Footer actions (clean tonal strip)
         Column(
           modifier = Modifier
             .fillMaxWidth()
-            .background(palette.textPrimary.copy(alpha = 0.055f))
-            .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 20.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 20.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp),
           content = footerContent,
         )
       }
 
-      // Tone chip, sitting in the notch of the card's top-right corner.
-      Row(
+      // Speech-bubble pointer triangle anchored cleanly beneath the bottom-right edge of the card.
+      Canvas(
         modifier = Modifier
-          .align(Alignment.TopEnd)
-          .onSizeChanged { chipSize = Size(it.width.toFloat(), it.height.toFloat()) }
-          .height(36.dp)
-          .clip(CircleShape)
-          .background(lerp(palette.background, palette.textPrimary, 0.14f))
-          .padding(start = 12.dp, end = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+          .padding(end = 42.dp)
+          .size(width = 18.dp, height = 9.dp),
       ) {
-        Icon(icon, contentDescription = null, tint = style.g2, modifier = Modifier.size(16.dp))
-        Text(
-          text = chipLabel.uppercase(),
-          color = palette.textPrimary,
-          fontSize = 12.sp,
-          fontWeight = FontWeight.Bold,
-          letterSpacing = 0.96.sp,
-          maxLines = 1,
+        val tailPath = Path().apply {
+          moveTo(0f, 0f)
+          lineTo(size.width, 0f)
+          lineTo(size.width / 2f, size.height)
+          close()
+        }
+        drawPath(path = tailPath, color = cardBottomBg)
+        drawLine(
+          color = borderStrokeColor,
+          start = Offset(0f, 0f),
+          end = Offset(size.width / 2f, size.height),
+          strokeWidth = 1.dp.toPx(),
+          cap = StrokeCap.Round,
+        )
+        drawLine(
+          color = borderStrokeColor,
+          start = Offset(size.width / 2f, size.height),
+          end = Offset(size.width, 0f),
+          strokeWidth = 1.dp.toPx(),
+          cap = StrokeCap.Round,
         )
       }
+
+      Spacer(modifier = Modifier.height(6.dp))
+
+      // Luminous 3D floating orb anchored beneath the pointer tail (mirrors the green orb in the reference).
+      GlowingToneOrb(
+        g1 = style.g1,
+        g2 = style.g2,
+        scaleProvider = { orbPop.value },
+        modifier = Modifier
+          .padding(end = 26.dp)
+          .then(
+            if (dismissOnClickOutside) {
+              Modifier.clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClickLabel = "Close dialog",
+                onClick = onDismiss,
+              )
+            } else {
+              Modifier
+            },
+          ),
+      )
+    }
+  }
+}
+
+@Composable
+private fun GlowingToneOrb(
+  g1: Color,
+  g2: Color,
+  scaleProvider: () -> Float,
+  modifier: Modifier = Modifier,
+) {
+  Box(
+    modifier = modifier
+      .size(50.dp)
+      .graphicsLayer {
+        val s = 0.72f + 0.28f * scaleProvider()
+        scaleX = s
+        scaleY = s
+        alpha = scaleProvider().coerceIn(0f, 1f)
+      },
+    contentAlignment = Alignment.Center,
+  ) {
+    Canvas(modifier = Modifier.size(50.dp)) {
+      val r = size.minDimension * 0.42f
+      val c = Offset(size.width / 2f, size.height / 2f)
+
+      // Ambient colored halo beneath the orb.
+      drawCircle(
+        brush = Brush.radialGradient(
+          colors = listOf(g1.copy(alpha = 0.45f), Color.Transparent),
+          center = Offset(c.x, c.y + 3.dp.toPx()),
+          radius = r * 1.45f,
+        ),
+        radius = r * 1.45f,
+        center = Offset(c.x, c.y + 3.dp.toPx()),
+      )
+
+      // Main 3D sphere gradient body.
+      drawCircle(
+        brush = Brush.radialGradient(
+          colors = listOf(
+            lerp(g1, Color.White, 0.72f),
+            lerp(g1, g2, 0.35f),
+            lerp(g2, Color(0xFF062812), 0.42f),
+          ),
+          center = Offset(c.x - r * 0.28f, c.y - r * 0.28f),
+          radius = r * 1.35f,
+        ),
+        radius = r,
+        center = c,
+      )
+
+      // Internal soft caustic bloom on the bottom-right side.
+      drawCircle(
+        brush = Brush.radialGradient(
+          colors = listOf(lerp(g2, Color.White, 0.40f).copy(alpha = 0.55f), Color.Transparent),
+          center = Offset(c.x + r * 0.30f, c.y + r * 0.32f),
+          radius = r * 0.70f,
+        ),
+        radius = r * 0.96f,
+        center = c,
+      )
+
+      // Subtle glass rim highlight.
+      drawCircle(
+        color = Color.White.copy(alpha = 0.45f),
+        radius = r - 0.8.dp.toPx(),
+        center = c,
+        style = Stroke(width = 1.dp.toPx()),
+      )
+
+      // Crisp specular reflection dot near top-left.
+      drawCircle(
+        color = Color.White.copy(alpha = 0.75f),
+        radius = r * 0.20f,
+        center = Offset(c.x - r * 0.34f, c.y - r * 0.34f),
+      )
     }
   }
 }
@@ -352,7 +483,7 @@ fun SarimGlassDialogButton(
   )
 }
 
-/** Glass-styled alert dialog. */
+/** Floating obsidian popover alert dialog with top accent beam, stacked pill choices, and glowing orb. */
 @Composable
 fun GlassAlertDialog(
   request: AppDialogRequest,
@@ -373,7 +504,6 @@ fun GlassAlertDialog(
 
   val feedback = LocalSarimFeedback.current
   val cue = SarimFeedbackSpecs.tone(tone)
-  // Open feedback cue when a dialog appears.
   LaunchedEffect(request) { feedback(FeedbackKind.OPEN, cue) }
   val cancel = {
     feedback(FeedbackKind.CANCEL, FeedbackTone.PRIMARY)
@@ -385,56 +515,62 @@ fun GlassAlertDialog(
   val faint = palette.textMuted.copy(alpha = 0.85f)
   val hasBody = parsed.blocks.isNotEmpty() || request.choices.isNotEmpty() || request.requirePassword || request.checkbox != null
 
+  val pillBg = if (palette.isDark) Color(0xFF2D302E) else MaterialTheme.colorScheme.surfaceContainerHigh
+  val pillBorder = palette.textPrimary.copy(alpha = if (palette.isDark) 0.08f else 0.07f)
+
   SarimGlassDialogShell(
     tone = tone,
     icon = glyph,
     title = request.title.trim(),
-    headerCaption = if (request.requirePassword) "Account password required" else null,
+    chipLabel = if (request.requirePassword) "Security Check" else tone.label,
+    headerCaption = if (request.requirePassword) "Password required" else null,
     dismissOnClickOutside = !safeFirst,
     onDismiss = cancel,
     footerContent = {
       if (figure != null) {
-        Column {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
           Text(figure.key, color = faint, fontSize = 12.sp)
           Text(
             figure.value,
-            color = palette.textPrimary,
+            color = style.g1,
             style = TabularNumberStyle.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
         }
       }
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (request.cancelLabel != null) {
-          DlgButton(
-            text = request.cancelLabel!!,
-            solid = false,
-            style = style,
-            modifier = Modifier.weight(1f),
-            testTag = "dialog_cancel_btn",
-            onClick = cancel,
-          )
-        }
-        if (request.choices.isEmpty()) {
-          DlgButton(
-            text = request.checkbox?.takeIf { boxChecked }?.confirmLabelWhenChecked ?: request.confirmLabel,
-            solid = true,
-            style = style,
-            modifier = Modifier.weight(if (request.cancelLabel != null) 3f else 1f),
-            testTag = "dialog_confirm_btn",
-            onClick = {
-              if (request.requirePassword && passwordText.isEmpty()) {
-                passwordError = "Please enter your password."
-                feedback(FeedbackKind.REJECT, FeedbackTone.PRIMARY)
-              } else {
-                feedback(FeedbackKind.CONFIRM, cue)
-                request.checkbox?.onChanged?.invoke(boxChecked)
-                request.onConfirm(passwordText)
-                onDismiss()
-              }
-            },
-          )
+      if (request.cancelLabel != null || request.choices.isEmpty()) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          if (request.cancelLabel != null) {
+            DlgButton(
+              text = request.cancelLabel!!,
+              solid = false,
+              style = style,
+              modifier = Modifier.weight(1f),
+              testTag = "dialog_cancel_btn",
+              onClick = cancel,
+            )
+          }
+          if (request.choices.isEmpty()) {
+            DlgButton(
+              text = request.checkbox?.takeIf { boxChecked }?.confirmLabelWhenChecked ?: request.confirmLabel,
+              solid = true,
+              style = style,
+              modifier = Modifier.weight(if (request.cancelLabel != null) 2f else 1f),
+              testTag = "dialog_confirm_btn",
+              onClick = {
+                if (request.requirePassword && passwordText.isEmpty()) {
+                  passwordError = "Please enter your password."
+                  feedback(FeedbackKind.REJECT, FeedbackTone.PRIMARY)
+                } else {
+                  feedback(FeedbackKind.CONFIRM, cue)
+                  request.checkbox?.onChanged?.invoke(boxChecked)
+                  request.onConfirm(passwordText)
+                  onDismiss()
+                }
+              },
+            )
+          }
         }
       }
     },
@@ -443,34 +579,43 @@ fun GlassAlertDialog(
       parsed.blocks.forEach { block -> DialogBlockView(block, style, palette, faint, line) }
 
       if (request.choices.isNotEmpty()) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          val scheme = androidx.compose.material3.MaterialTheme.colorScheme
+        // Left-aligned snug dark slate pills matching the reference popover prompt options.
+        Column(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalAlignment = Alignment.Start,
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
           request.choices.forEach { choice ->
             Surface(
               modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 52.dp)
-                .clip(RoundedCornerShape(20.dp))
+                .defaultMinSize(minHeight = 48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .border(1.dp, pillBorder, RoundedCornerShape(14.dp))
                 .clickable {
                   feedback(FeedbackKind.SELECT, FeedbackTone.PRIMARY)
                   request.onChoiceSelected(choice.id)
                   onDismiss()
                 },
-              shape = RoundedCornerShape(20.dp),
-              color = scheme.surfaceContainerHigh,
+              shape = RoundedCornerShape(14.dp),
+              color = pillBg,
             ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+              Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
               ) {
-                Column(modifier = Modifier.weight(1f)) {
-                  Text(choice.label, color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                  if (!choice.subtitle.isNullOrBlank()) {
-                    Text(choice.subtitle!!, color = faint, fontSize = 12.sp)
-                  }
+                Text(
+                  text = choice.label,
+                  color = palette.textPrimary,
+                  fontSize = 14.sp,
+                  fontWeight = FontWeight.Medium,
+                )
+                if (!choice.subtitle.isNullOrBlank()) {
+                  Text(
+                    text = choice.subtitle!!,
+                    color = faint,
+                    fontSize = 12.sp,
+                  )
                 }
-                Icon(SolarIcons.ChevronRight, contentDescription = null, tint = faint, modifier = Modifier.size(18.dp))
               }
             }
           }
@@ -487,10 +632,10 @@ fun GlassAlertDialog(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-          androidx.compose.material3.Checkbox(
+          Checkbox(
             checked = boxChecked,
             onCheckedChange = { boxChecked = it },
-            colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = style.g1),
+            colors = CheckboxDefaults.colors(checkedColor = style.g1),
           )
           Text(cb.label, color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
         }
@@ -536,14 +681,14 @@ private fun DialogBlockView(block: DialogBlock, style: DlgTone, palette: SarimPa
       block.text,
       color = if (block.lead) palette.textPrimary else palette.textMuted,
       fontSize = 14.sp,
-      lineHeight = 22.sp,
+      lineHeight = 21.sp,
     )
     is DialogBlock.Subhead -> Text(block.text, color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     is DialogBlock.Points -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
       block.items.forEach { item ->
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           Text("•", color = style.g1, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-          Text(item, color = palette.textMuted, fontSize = 14.sp, lineHeight = 22.sp, modifier = Modifier.weight(1f))
+          Text(item, color = palette.textMuted, fontSize = 13.5.sp, lineHeight = 20.sp, modifier = Modifier.weight(1f))
         }
       }
     }
@@ -554,8 +699,9 @@ private fun DialogBlockView(block: DialogBlock, style: DlgTone, palette: SarimPa
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .clip(RoundedCornerShape(18.dp))
+          .clip(RoundedCornerShape(14.dp))
           .background(tint.copy(alpha = 0.12f))
+          .border(1.dp, tint.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
           .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Top,
@@ -575,7 +721,6 @@ private fun DialogBlockView(block: DialogBlock, style: DlgTone, palette: SarimPa
 @Composable
 private fun FactsBlockView(items: List<DialogFact>, palette: SarimPalette, faint: Color, line: Color) {
   if (items.size <= 3) {
-    // Meta: horizontal columns separated by hairlines.
     Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
       items.forEachIndexed { i, f ->
         if (i > 0) Box(Modifier.fillMaxHeight().width(1.dp).background(line))
@@ -590,7 +735,6 @@ private fun FactsBlockView(items: List<DialogFact>, palette: SarimPalette, faint
       }
     }
   } else {
-    // Facts: label left, tabular value right, hairline rows.
     Column(modifier = Modifier.fillMaxWidth()) {
       Box(Modifier.fillMaxWidth().height(1.dp).background(line))
       items.forEach { f ->
@@ -613,7 +757,7 @@ private fun FactsBlockView(items: List<DialogFact>, palette: SarimPalette, faint
   }
 }
 
-/** Dialog button: 48dp pill; ghost = secondary tonal pill, solid = tone gradient with ink text. */
+/** Dialog button: sleek 48dp rounded pill; ghost = dark slate surface, solid = accent gradient with contrast ink. */
 @Composable
 private fun DlgButton(
   text: String,
@@ -624,10 +768,13 @@ private fun DlgButton(
   enabled: Boolean = true,
   testTag: String = "",
 ) {
-  val scheme = androidx.compose.material3.MaterialTheme.colorScheme
-  val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-  val (scale, corner) = rememberExpressivePress(source, restCorner = 24.dp, pressedCorner = 14.dp)
+  val palette = LocalSarimPalette.current
+  val source = remember { MutableInteractionSource() }
+  val (scale, corner) = rememberExpressivePress(source, restCorner = 14.dp, pressedCorner = 10.dp)
   val shape = RoundedCornerShape(corner)
+  val secondaryBg = if (palette.isDark) Color(0xFF2D302E) else MaterialTheme.colorScheme.secondaryContainer
+  val secondaryFg = if (palette.isDark) palette.textPrimary else MaterialTheme.colorScheme.onSecondaryContainer
+
   Box(
     modifier = modifier
       .height(48.dp)
@@ -640,28 +787,29 @@ private fun DlgButton(
       .then(
         if (solid) {
           Modifier
-            .shadow(6.dp, shape, ambientColor = style.g1.copy(alpha = 0.5f), spotColor = style.g1.copy(alpha = 0.5f))
+            .shadow(8.dp, shape, ambientColor = style.g1.copy(alpha = 0.45f), spotColor = style.g1.copy(alpha = 0.45f))
             .clip(shape)
             .background(Brush.horizontalGradient(listOf(style.g1, style.g2)))
         } else {
           Modifier
             .clip(shape)
-            .background(scheme.secondaryContainer)
+            .background(secondaryBg)
+            .border(1.dp, palette.textPrimary.copy(alpha = 0.08f), shape)
         },
       )
       .clickable(
         enabled = enabled,
         interactionSource = source,
-        indication = androidx.compose.foundation.LocalIndication.current,
+        indication = LocalIndication.current,
         onClick = onClick,
       ),
     contentAlignment = Alignment.Center,
   ) {
     Text(
       text,
-      color = if (solid) contrastInkOn(lerp(style.g1, style.g2, 0.5f)) else scheme.onSecondaryContainer,
-      fontSize = 15.sp,
-      fontWeight = FontWeight.Bold,
+      color = if (solid) contrastInkOn(lerp(style.g1, style.g2, 0.5f)) else secondaryFg,
+      fontSize = 14.5.sp,
+      fontWeight = FontWeight.SemiBold,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
       modifier = Modifier.padding(horizontal = 14.dp),
