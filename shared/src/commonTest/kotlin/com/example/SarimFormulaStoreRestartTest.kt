@@ -39,6 +39,8 @@ class SarimFormulaStoreRestartTest {
       conversionFactorKg = 50.0,
       stockKg = 500.0,
       avgCostPerKg = 120.0,
+      // Opening stock with no purchase lot: only untracked materials keep a stored stock after reconcile.
+      purchasesTracked = false,
       syncPending = false,
       createdAt = cloudTs,
       updatedAt = cloudTs,
