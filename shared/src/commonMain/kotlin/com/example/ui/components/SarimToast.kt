@@ -6,47 +6,37 @@ import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,14 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -147,28 +131,28 @@ object SarimToastMotion {
 
 private const val MAX_VISIBLE_BUBBLES = 3
 
-/** One floating notification bubble: identity, animation clocks, and dismissal trigger. */
+/** One notification card: identity, animation clocks and the dismissal trigger. */
 private class SarimBubbleRun(
   val id: Long,
   val message: String,
   val type: SarimToastType,
   val durationMs: Long,
 ) {
-  val pop = Animatable(0f)
+  val enter = Animatable(0f)
   val exit = Animatable(0f)
   val progress = Animatable(1f)
-  val dragOffsetX = Animatable(0f)
+  val dragX = Animatable(0f)
+  val dragY = Animatable(0f)
   val dismissed = CompletableDeferred<Unit>()
   var leaving by mutableStateOf(false)
 }
 
 /**
- * Top-centre floating notification bubbles:
- * - displays up to 3 stacked glass bubbles at once (newest on top, older bubbles gently recede),
- * - additional arrivals wait in a clean FIFO queue with a subtle "+N more" bubble counter,
- * - each bubble pops in with a bouncy spring, floats with translucent micro-bubble bokeh & sheen,
- *   and drains a circular countdown ring around its glowing tone orb,
- * - tap, swipe horizontally, or tap the close icon to pop a bubble away.
+ * Top notification cards:
+ * - a solid card with a tinted icon tile, the message, and a thin timer bar along the bottom edge,
+ * - up to 3 cards at once (newest on top); more wait in a FIFO queue behind a small "N more" chip,
+ * - cards slide down and settle on arrival, and lift away on exit,
+ * - tap, swipe sideways or swipe up to dismiss.
  */
 @Composable
 fun SarimToastHost(toasts: Flow<String>, modifier: Modifier = Modifier) {
@@ -189,46 +173,28 @@ fun SarimToastHost(toasts: Flow<String>, modifier: Modifier = Modifier) {
     hostScope.launch {
       coroutineScope {
         val enterJob = launch {
-          run.pop.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(
-              dampingRatio = 0.58f,
-              stiffness = Spring.StiffnessMediumLow,
-            ),
-          )
+          run.enter.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium))
         }
         val progressJob = launch {
-          run.progress.animateTo(
-            targetValue = 0f,
-            animationSpec = tween(run.durationMs.toInt(), easing = LinearEasing),
-          )
+          run.progress.animateTo(0f, tween(run.durationMs.toInt(), easing = LinearEasing))
         }
         withTimeoutOrNull(run.durationMs) { run.dismissed.await() }
         enterJob.cancel()
         progressJob.cancel()
         run.leaving = true
-        run.exit.animateTo(
-          targetValue = 1f,
-          animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
-        )
+        run.exit.animateTo(1f, tween(durationMillis = 180, easing = FastOutSlowInEasing))
         delay(20L)
       }
       visible.remove(run)
-      // Promote the next waiting message immediately as soon as a slot opens.
       while (visible.size < MAX_VISIBLE_BUBBLES && waiting.isNotEmpty()) {
-        val next = waiting.removeAt(0)
-        launchBubble(next)
+        launchBubble(waiting.removeAt(0))
       }
     }
   }
 
   LaunchedEffect(toasts) {
     toasts.collect { message ->
-      if (visible.size < MAX_VISIBLE_BUBBLES) {
-        launchBubble(message)
-      } else {
-        waiting.add(message)
-      }
+      if (visible.size < MAX_VISIBLE_BUBBLES) launchBubble(message) else waiting.add(message)
     }
   }
 
@@ -238,7 +204,7 @@ fun SarimToastHost(toasts: Flow<String>, modifier: Modifier = Modifier) {
     modifier = modifier
       .fillMaxWidth()
       .statusBarsPadding()
-      .padding(top = 6.dp, start = 14.dp, end = 14.dp),
+      .padding(top = 8.dp, start = 14.dp, end = 14.dp),
     contentAlignment = Alignment.TopCenter,
   ) {
     Column(
@@ -246,21 +212,14 @@ fun SarimToastHost(toasts: Flow<String>, modifier: Modifier = Modifier) {
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       visible.forEachIndexed { index, run ->
-        key(run.id) {
-          SarimNotificationBubble(
-            run = run,
-            stackIndex = index,
-            isPrimary = index == 0,
-          )
-        }
+        key(run.id) { SarimToastCard(run = run, isPrimary = index == 0) }
       }
-
       AnimatedVisibility(
         visible = waiting.isNotEmpty(),
-        enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.8f, animationSpec = spring(dampingRatio = 0.65f)),
-        exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.8f),
+        enter = fadeIn(tween(150)) + slideInVertically(tween(180)) { -it / 2 },
+        exit = fadeOut(tween(120)) + slideOutVertically(tween(120)) { -it / 2 },
       ) {
-        SarimQueuedBubbleCounter(
+        SarimQueuedChip(
           count = waiting.size,
           onClearAll = {
             waiting.clear()
@@ -273,348 +232,130 @@ fun SarimToastHost(toasts: Flow<String>, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SarimQueuedBubbleCounter(
-  count: Int,
-  onClearAll: () -> Unit,
-) {
+private fun SarimQueuedChip(count: Int, onClearAll: () -> Unit) {
   val palette = LocalSarimPalette.current
-  val glassBorder = if (palette.isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.08f)
   Surface(
     shape = RoundedCornerShape(percent = 50),
-    color = palette.surfaceElevated.copy(alpha = if (palette.isDark) 0.90f else 0.96f),
-    border = BorderStroke(1.dp, glassBorder),
-    shadowElevation = 6.dp,
-    modifier = Modifier
-      .defaultMinSize(minHeight = 48.dp)
-      .clip(RoundedCornerShape(percent = 50))
-      .clickable(onClick = onClearAll)
-      .padding(horizontal = 2.dp),
+    color = palette.surfaceElevated,
+    border = BorderStroke(1.dp, palette.border),
+    shadowElevation = 4.dp,
+    modifier = Modifier.clip(RoundedCornerShape(percent = 50)).clickable(onClick = onClearAll),
   ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      Box(
-        modifier = Modifier
-          .size(18.dp)
-          .clip(CircleShape)
-          .background(palette.cyan.copy(alpha = 0.18f)),
-        contentAlignment = Alignment.Center,
-      ) {
-        Text(
-          text = "+$count",
-          color = palette.cyan,
-          fontSize = 9.5.sp,
-          fontWeight = FontWeight.Bold,
-        )
-      }
-      Text(
-        text = if (count == 1) "1 more · tap to clear" else "$count more · tap to clear",
-        color = palette.textMuted,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Medium,
-      )
-    }
+    Text(
+      text = if (count == 1) "1 more · tap to clear" else "$count more · tap to clear",
+      color = palette.textMuted,
+      fontSize = 12.sp,
+      fontWeight = FontWeight.Medium,
+      modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+    )
   }
 }
 
 @Composable
-private fun SarimNotificationBubble(
-  run: SarimBubbleRun,
-  stackIndex: Int,
-  isPrimary: Boolean,
-) {
+private fun SarimToastCard(run: SarimBubbleRun, isPrimary: Boolean) {
   val palette = LocalSarimPalette.current
   val scope = rememberCoroutineScope()
-  val message = run.message
-  val type = run.type
-  val long = remember(message) { SarimToastLogic.isLong(message) }
-
-  val accent: Color = when (type) {
+  val accent = when (run.type) {
     SarimToastType.Success -> palette.green
     SarimToastType.Warning -> palette.amber
     SarimToastType.Error -> palette.red
     SarimToastType.Info -> palette.cyan
   }
-  val icon = when (type) {
+  val icon = when (run.type) {
     SarimToastType.Success -> SolarIcons.CheckCircle
     SarimToastType.Warning -> SolarIcons.WarningAmber
     SarimToastType.Error -> SolarIcons.ErrorOutline
     SarimToastType.Info -> SolarIcons.Info
   }
-  val label = when (type) {
+  val label = when (run.type) {
     SarimToastType.Success -> "Done"
     SarimToastType.Warning -> "Notice"
     SarimToastType.Error -> "Error"
     SarimToastType.Info -> "Updated"
   }
 
-  val targetDepthScale = when (stackIndex) {
-    0 -> 1f
-    1 -> 0.96f
-    else -> 0.92f
+  fun springBack() {
+    scope.launch { run.dragX.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium)) }
+    scope.launch { run.dragY.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium)) }
   }
-  val targetDepthAlpha = when (stackIndex) {
-    0 -> 1f
-    1 -> 0.94f
-    else -> 0.86f
-  }
-  val depthScale by animateFloatAsState(
-    targetValue = targetDepthScale,
-    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
-    label = "bubble_depth_scale",
-  )
-  val depthAlpha by animateFloatAsState(
-    targetValue = targetDepthAlpha,
-    animationSpec = tween(180),
-    label = "bubble_depth_alpha",
-  )
-  val elevation by animateDpAsState(
-    targetValue = when (stackIndex) {
-      0 -> 12.dp
-      1 -> 8.dp
-      else -> 5.dp
-    },
-    animationSpec = tween(180),
-    label = "bubble_elevation",
-  )
-
-  // Gentle breathing pulse around the circular icon orb.
-  val pulseTransition = rememberInfiniteTransition(label = "bubble_orb_pulse")
-  val orbPulse by pulseTransition.animateFloat(
-    initialValue = 0.84f,
-    targetValue = 1.0f,
-    animationSpec = infiniteRepeatable(
-      animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
-      repeatMode = RepeatMode.Reverse,
-    ),
-    label = "bubble_orb_glow",
-  )
-
-  var dragAccum by remember(run.id) { mutableFloatStateOf(0f) }
-
-  val glassRim = if (palette.isDark) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.85f)
-  val topColor = lerp(palette.surfaceElevated, Color.White, if (palette.isDark) 0.05f else 0.35f)
-  val bottomColor = lerp(palette.surface, accent, if (palette.isDark) 0.09f else 0.06f)
-  val bubbleShape = if (long) RoundedCornerShape(28.dp) else RoundedCornerShape(percent = 50)
-  val specularColor = Color.White.copy(alpha = if (palette.isDark) 0.14f else 0.45f)
-  val bokehPrimary = accent.copy(alpha = if (palette.isDark) 0.16f else 0.11f)
-  val bokehSecondary = accent.copy(alpha = if (palette.isDark) 0.10f else 0.06f)
 
   Surface(
     modifier = Modifier
-      .offset { IntOffset(run.dragOffsetX.value.roundToInt(), 0) }
+      .fillMaxWidth()
+      .widthIn(max = 420.dp)
+      .offset { IntOffset(run.dragX.value.roundToInt(), run.dragY.value.roundToInt()) }
       .graphicsLayer {
-        val enterProgress = run.pop.value
-        val exitProgress = run.exit.value
-        val swipeFade = (1f - (abs(run.dragOffsetX.value) / 280f)).coerceIn(0.2f, 1f)
-        val popScale = lerpFloat(0.68f, 1f, enterProgress)
-        val exitScale = lerpFloat(1f, 0.84f, exitProgress)
-        val enterDropDp = lerpFloat(-18f, 0f, enterProgress.coerceIn(0f, 1f))
-        val exitLiftDp = lerpFloat(0f, -12f, exitProgress)
-        alpha = enterProgress.coerceIn(0f, 1f) * (1f - exitProgress) * depthAlpha * swipeFade
-        translationY = (enterDropDp + exitLiftDp) * density
-        scaleX = popScale * exitScale * depthScale
-        scaleY = popScale * exitScale * depthScale
+        val e = run.enter.value.coerceIn(0f, 1f)
+        val x = run.exit.value
+        val swipe = 1f - (abs(run.dragX.value) / 320f + abs(run.dragY.value) / 160f).coerceIn(0f, 0.8f)
+        alpha = e * (1f - x) * swipe
+        translationY = (lerpFloat(-28f, 0f, e) + lerpFloat(0f, -16f, x)) * density
+        val s = lerpFloat(0.96f, 1f, e) * lerpFloat(1f, 0.97f, x)
+        scaleX = s
+        scaleY = s
       }
-      .defaultMinSize(minWidth = 176.dp, minHeight = 48.dp)
-      .widthIn(max = 368.dp)
       .semantics { liveRegion = LiveRegionMode.Polite }
       .let { base -> if (isPrimary) base.testTag("sarim_snackbar") else base }
       .pointerInput(run.id) {
-        detectHorizontalDragGestures(
-          onDragStart = { dragAccum = run.dragOffsetX.value },
-          onHorizontalDrag = { _, dragAmount ->
-            dragAccum += dragAmount
-            scope.launch { run.dragOffsetX.snapTo(dragAccum) }
+        detectDragGestures(
+          onDrag = { change, amount ->
+            change.consume()
+            scope.launch {
+              run.dragX.snapTo(run.dragX.value + amount.x)
+              run.dragY.snapTo((run.dragY.value + amount.y).coerceAtMost(0f))
+            }
           },
           onDragEnd = {
-            if (abs(dragAccum) > 96f) {
-              val target = if (dragAccum > 0f) 420f else -420f
-              scope.launch {
-                run.dragOffsetX.animateTo(target, tween(160, easing = FastOutLinearInEasing))
-              }
+            if (abs(run.dragX.value) > 110f || run.dragY.value < -56f) {
+              scope.launch { run.dragX.animateTo(if (run.dragX.value >= 0f) 420f else -420f, tween(160, easing = FastOutLinearInEasing)) }
               run.dismissed.complete(Unit)
             } else {
-              scope.launch {
-                run.dragOffsetX.animateTo(
-                  0f,
-                  spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
-                )
-              }
+              springBack()
             }
           },
-          onDragCancel = {
-            scope.launch {
-              run.dragOffsetX.animateTo(0f, spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium))
-            }
-          },
+          onDragCancel = { springBack() },
         )
       }
       .clickable(
         interactionSource = remember { MutableInteractionSource() },
         indication = null,
+        onClickLabel = "Dismiss notification",
       ) { if (!run.leaving) run.dismissed.complete(Unit) },
-    shape = bubbleShape,
-    color = Color.Transparent,
-    border = BorderStroke(1.dp, lerp(glassRim, accent, 0.34f)),
-    shadowElevation = elevation,
+    shape = RoundedCornerShape(18.dp),
+    color = palette.surfaceElevated,
+    border = BorderStroke(1.dp, palette.border),
+    shadowElevation = 10.dp,
   ) {
-    Box(
-      modifier = Modifier
-        .background(Brush.verticalGradient(listOf(topColor, bottomColor)))
-        .drawBehind {
-          // Soft top specular glass sheen
-          drawRect(
-            brush = Brush.verticalGradient(
-              colors = listOf(specularColor, Color.Transparent),
-              startY = 0f,
-              endY = size.height * 0.48f,
-            ),
-          )
-          // Translucent floating micro-bubbles (bokeh) inside the glass pill
-          drawCircle(
-            brush = Brush.radialGradient(
-              colors = listOf(bokehPrimary, Color.Transparent),
-              center = Offset(size.width * 0.86f, size.height * 0.22f),
-              radius = size.height * 0.95f,
-            ),
-            radius = size.height * 0.95f,
-            center = Offset(size.width * 0.86f, size.height * 0.22f),
-          )
-          drawCircle(
-            brush = Brush.radialGradient(
-              colors = listOf(bokehSecondary, Color.Transparent),
-              center = Offset(size.width * 0.24f, size.height * 0.92f),
-              radius = size.height * 0.72f,
-            ),
-            radius = size.height * 0.72f,
-            center = Offset(size.width * 0.24f, size.height * 0.92f),
-          )
-        },
-    ) {
+    Column {
       Row(
-        modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 6.dp, end = 2.dp),
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        // Floating circular icon orb with breathing glow and radial countdown ring.
         Box(
-          modifier = Modifier.size(36.dp),
+          modifier = Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(accent.copy(alpha = 0.16f)),
           contentAlignment = Alignment.Center,
         ) {
-          Canvas(modifier = Modifier.size(36.dp)) {
-            val center = Offset(size.width / 2f, size.height / 2f)
-            // Soft outer halo pulse
-            drawCircle(
-              color = accent.copy(alpha = if (palette.isDark) 0.14f else 0.10f),
-              radius = (size.minDimension / 2f) * orbPulse,
-              center = center,
-            )
-            // Subtle full ring track
-            val strokePx = 2.2.dp.toPx()
-            val inset = strokePx / 2f + 1.dp.toPx()
-            val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
-            val topLeft = Offset(inset, inset)
-            drawArc(
-              color = accent.copy(alpha = 0.20f),
-              startAngle = -90f,
-              sweepAngle = 360f,
-              useCenter = false,
-              topLeft = topLeft,
-              size = arcSize,
-              style = Stroke(width = strokePx, cap = StrokeCap.Round),
-            )
-            // Draining countdown progress arc
-            drawArc(
-              color = accent,
-              startAngle = -90f,
-              sweepAngle = 360f * run.progress.value.coerceIn(0f, 1f),
-              useCenter = false,
-              topLeft = topLeft,
-              size = arcSize,
-              style = Stroke(width = strokePx, cap = StrokeCap.Round),
-            )
-            // Glossy orb fill
-            val innerR = (size.minDimension / 2f) - 4.5.dp.toPx()
-            drawCircle(
-              brush = Brush.radialGradient(
-                colors = listOf(
-                  lerp(accent, Color.White, if (palette.isDark) 0.28f else 0.45f).copy(alpha = 0.32f),
-                  accent.copy(alpha = 0.16f),
-                ),
-                center = Offset(center.x - innerR * 0.35f, center.y - innerR * 0.35f),
-                radius = innerR * 1.45f,
-              ),
-              radius = innerR,
-              center = center,
-            )
-            // Tiny bubble specular highlight dot
-            drawCircle(
-              color = Color.White.copy(alpha = if (palette.isDark) 0.55f else 0.80f),
-              radius = 2.dp.toPx(),
-              center = Offset(center.x - innerR * 0.42f, center.y - innerR * 0.42f),
-            )
-          }
-          Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = accent,
-            modifier = Modifier.size(16.dp),
-          )
+          Icon(imageVector = icon, contentDescription = label, tint = accent, modifier = Modifier.size(20.dp))
         }
-
-        Column(
-          modifier = Modifier
-            .weight(1f, fill = false)
-            .let { if (long) it.widthIn(max = 260.dp) else it }
-            .padding(vertical = 2.dp),
-          verticalArrangement = Arrangement.spacedBy(1.dp),
-        ) {
-          Text(
-            text = label.uppercase(),
-            color = accent,
-            fontSize = 9.5.sp,
-            lineHeight = 11.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.7.sp,
-            maxLines = 1,
-          )
-          Text(
-            text = message,
-            color = palette.textPrimary,
-            fontSize = 12.5.sp,
-            lineHeight = 16.sp,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 0.1.sp,
-            maxLines = if (long) 3 else 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
-
-        // Dedicated 48dp accessible close button with compact visual bubble dot.
-        IconButton(
-          onClick = { run.dismissed.complete(Unit) },
-        ) {
-          Box(
-            modifier = Modifier
-              .size(22.dp)
-              .clip(CircleShape)
-              .background(
-                if (palette.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f),
-              ),
-            contentAlignment = Alignment.Center,
-          ) {
-            Icon(
-              imageVector = SolarIcons.Close,
-              contentDescription = "Dismiss notification",
-              tint = palette.textMuted,
-              modifier = Modifier.size(12.dp),
-            )
-          }
-        }
+        Text(
+          text = run.message,
+          color = palette.textPrimary,
+          fontSize = 14.sp,
+          lineHeight = 19.sp,
+          fontWeight = FontWeight.Medium,
+          maxLines = 3,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f),
+        )
       }
+      // Thin timer bar: drains left to right over the display time.
+      Box(
+        modifier = Modifier.fillMaxWidth().height(3.dp).drawBehind {
+          drawRect(accent.copy(alpha = 0.14f))
+          drawRect(accent, size = Size(size.width * run.progress.value.coerceIn(0f, 1f), size.height))
+        },
+      )
     }
   }
 }
