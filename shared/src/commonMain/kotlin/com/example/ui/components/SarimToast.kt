@@ -118,6 +118,10 @@ object SarimToastLogic {
     val extra = (message.length - 48).coerceAtLeast(0) * 40L
     return (base + extra).coerceAtMost(7_000L)
   }
+
+  /** Foreground confirmations always show as in-app bubbles; backgrounded ones only fall back if OS delivery fails. */
+  fun shouldShowInApp(message: String, isForeground: Boolean, osDelivered: Boolean): Boolean =
+    message.isNotBlank() && (isForeground || !osDelivered)
 }
 
 /** One frame of the notification keyframes: opacity, vertical offset (dp) and scale. */
@@ -424,12 +428,16 @@ private fun SarimNotificationBubble(
       .let { base -> if (isPrimary) base.testTag("sarim_snackbar") else base }
       .pointerInput(run.id) {
         detectHorizontalDragGestures(
-          onDragStart = { dragAccum = run.dragOffsetX.value },
+          onDragStart = {
+            if (!run.leaving) dragAccum = run.dragOffsetX.value
+          },
           onHorizontalDrag = { _, dragAmount ->
+            if (run.leaving) return@detectHorizontalDragGestures
             dragAccum += dragAmount
             scope.launch { run.dragOffsetX.snapTo(dragAccum) }
           },
           onDragEnd = {
+            if (run.leaving) return@detectHorizontalDragGestures
             if (abs(dragAccum) > 96f) {
               val target = if (dragAccum > 0f) 420f else -420f
               scope.launch {
@@ -446,6 +454,7 @@ private fun SarimNotificationBubble(
             }
           },
           onDragCancel = {
+            if (run.leaving) return@detectHorizontalDragGestures
             scope.launch {
               run.dragOffsetX.animateTo(0f, spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium))
             }
@@ -457,7 +466,7 @@ private fun SarimNotificationBubble(
         indication = null,
       ) { if (!run.leaving) run.dismissed.complete(Unit) },
     shape = bubbleShape,
-    color = Color.Transparent,
+    color = palette.surfaceElevated,
     border = BorderStroke(1.dp, lerp(glassRim, accent, 0.34f)),
     shadowElevation = elevation,
   ) {
@@ -595,7 +604,7 @@ private fun SarimNotificationBubble(
 
         // Dedicated 48dp accessible close button with compact visual bubble dot.
         IconButton(
-          onClick = { run.dismissed.complete(Unit) },
+          onClick = { if (!run.leaving) run.dismissed.complete(Unit) },
         ) {
           Box(
             modifier = Modifier

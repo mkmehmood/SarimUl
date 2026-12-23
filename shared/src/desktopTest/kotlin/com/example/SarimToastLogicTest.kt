@@ -30,4 +30,12 @@ class SarimToastLogicTest {
     assertEquals(7_000L, T.durationMs("x".repeat(500), SarimToastType.Success))
     assertTrue(T.durationMs("x".repeat(100), SarimToastType.Info) > 3_000L)
   }
+
+  @Test fun foregroundMessagesAlwaysShowAsInAppBubbles() {
+    assertTrue(T.shouldShowInApp("Transaction Saved Successfully", isForeground = true, osDelivered = true))
+    assertTrue(T.shouldShowInApp("Sale deleted", isForeground = true, osDelivered = false))
+    assertFalse(T.shouldShowInApp("   ", isForeground = true, osDelivered = false))
+    assertFalse(T.shouldShowInApp("Transaction Saved Successfully", isForeground = false, osDelivered = true))
+    assertTrue(T.shouldShowInApp("Transaction Saved Successfully", isForeground = false, osDelivered = false))
+  }
 }

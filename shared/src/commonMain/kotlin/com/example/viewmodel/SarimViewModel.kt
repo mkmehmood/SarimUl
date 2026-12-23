@@ -451,7 +451,9 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     observeAllData()
     observeSupplierEntityGaps()
     viewModelScope.launch {
-      repository.localTxEvents.collect { event -> runCatching { platform.notifyLocalTransaction(event) } }
+      repository.localTxEvents.collect { event ->
+        if (!isAppForeground) runCatching { platform.notifyLocalTransaction(event) }
+      }
     }
     startBuyerInsights()
   }
@@ -1542,6 +1544,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   }
 
   fun onAppForegroundChanged(foreground: Boolean) {
+    isAppForeground = foreground
     platform.onForegroundChanged(foreground)
   }
 
@@ -2448,18 +2451,31 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     _uiState.update { it.copy(photoViewerUris = emptyList(), photoViewerIndex = 0) }
   }
 
+  /** Tracks whether the app UI is visible so foreground confirmations stay in-app as bubbles. */
+  @kotlin.concurrent.Volatile
+  private var isAppForeground: Boolean = true
+
   /** In-app toasts, delivered one by one in the order they were posted. Never conflated. */
   private val toastChannel = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
   val toasts: Flow<String> = toastChannel.receiveAsFlow()
 
   /**
-   * Toast routing, one surface per action: a save / delete / update confirmation becomes a single
-   * device notification (no snackbar); everything else is an in-app snackbar only and is never mirrored to the
-   * device. If the device notification cannot be delivered the snackbar is the fallback, so nothing is silent.
+   * Routes status and action confirmations:
+   * - While the app is in the foreground, every non-blank message appears as a floating in-app bubble
+   *   so save/update/delete confirmations are always visible immediately instead of being diverted to the OS tray.
+   * - While backgrounded, action messages go to the platform notification tray first, falling back to
+   *   the in-app bubble queue if the OS notification cannot be delivered.
    */
   fun postStatus(msg: String) {
-    val delivered = runCatching { platform.deliverActionNotification(msg) }.getOrDefault(false)
-    if (!delivered) toastChannel.trySend(msg)
+    if (msg.isBlank()) return
+    val delivered = if (isAppForeground) {
+      false
+    } else {
+      runCatching { platform.deliverActionNotification(msg) }.getOrDefault(false)
+    }
+    if (com.example.ui.components.SarimToastLogic.shouldShowInApp(msg, isAppForeground, delivered)) {
+      toastChannel.trySend(msg)
+    }
   }
 
   fun launchSafely(
