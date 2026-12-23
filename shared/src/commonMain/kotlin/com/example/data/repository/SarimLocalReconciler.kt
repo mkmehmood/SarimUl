@@ -299,13 +299,15 @@ object SarimLocalReconciler {
       .sumOf { it.expiredQtyKg } +
       liveSettlements.filter { it.expiredApplied && it.expiredKg > 0.0 }.sumOf { it.expiredKg }
 
+    val matIdsWithAnyLot = snap.purchases.mapTo(hashSetOf()) { it.materialId }
     var changed = 0
     var matsChanged = false
     val updatedMaterials = snap.materials.map { mat ->
       if (mat.isDeleted) return@map mat
       val lots = lotsByMat[mat.id].orEmpty()
+      val hasAnyPurchaseHistory = lots.isNotEmpty() || mat.id in matIdsWithAnyLot
       val isChora = mat.name.equals("CHORA", ignoreCase = true)
-      if (!mat.purchasesTracked && lots.isEmpty() && !isChora) return@map mat
+      if (!hasAnyPurchaseHistory && !isChora) return@map mat
       val lotsKg = lots.sumOf { it.totalKg }
       val usedKg = batchUsageByMat[mat.id] ?: 0.0
       val soldKg = distByMat[mat.id] ?: 0.0

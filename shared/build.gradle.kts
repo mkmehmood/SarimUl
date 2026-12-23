@@ -61,7 +61,7 @@ kotlin {
       api(libs.cmp.foundation)
       api(libs.cmp.ui)
       api(libs.cmp.material3)
-      api(libs.cmp.material.icons.extended)
+      // api(libs.cmp.material.icons.extended) // Unused: app uses SolarIcons exclusively; keeping it adds tens of MB to debug APK.
       api(libs.cmp.resources)
       api(libs.androidx.room.runtime)
       api(libs.kotlinx.coroutines.core)
