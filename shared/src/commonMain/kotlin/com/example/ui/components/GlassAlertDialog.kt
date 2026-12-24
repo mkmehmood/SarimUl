@@ -1,23 +1,5 @@
 package com.example.ui.components
 
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
-import androidx.compose.ui.semantics.onClick as semanticsClick
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.Canvas
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.LinearEasing
 import com.example.util.SarimFeedbackSpecs
 import com.example.util.FeedbackTone
 import com.example.util.FeedbackKind
@@ -99,8 +81,6 @@ import com.example.util.DialogTone
 import com.example.util.inferDialogTone
 
 /** Overlay gradient pair (--g1 → --g2) for each tone, per theme. */
-private const val HOLD_MS = 1_400L
-
 private data class DlgTone(val g1: Color, val g2: Color)
 
 private fun toneStyle(tone: DialogTone, palette: SarimPalette): DlgTone {
@@ -114,31 +94,36 @@ private fun toneStyle(tone: DialogTone, palette: SarimPalette): DlgTone {
   }
 }
 
-/** Folder-tab outline: a raised tab on the left that curves down into the rest of the card. */
-private class FolderTabShape(
+/**
+ * Card outline: a 26dp rounded rectangle with a rounded notch cut out of the
+ * top-right corner, where the tone chip sits.
+ */
+private class NotchedCardShape(
   private val cornerRadius: Dp,
-  private val tabFraction: Float,
-  private val drop: Dp,
-  private val shoulderRadius: Dp,
+  private val notchWidth: Dp,
+  private val notchHeight: Dp,
+  private val notchRadius: Dp,
 ) : Shape {
   override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
     val r = with(density) { cornerRadius.toPx() }
-    val d = with(density) { drop.toPx() }
-    val sr = with(density) { shoulderRadius.toPx() }
+    val nw = with(density) { notchWidth.toPx() }.coerceAtMost(size.width - 2 * r)
+    val nh = with(density) { notchHeight.toPx() }
+    val nr = with(density) { notchRadius.toPx() }.coerceAtMost(minOf(nw, nh))
     val w = size.width
     val h = size.height
-    val x0 = w * tabFraction
+    val x0 = w - nw
     val path = Path().apply {
-      moveTo(0f, r)
-      arcTo(Rect(0f, 0f, 2 * r, 2 * r), 180f, 90f, false)
-      lineTo(x0 - d * 0.4f, 0f)
-      cubicTo(x0 + d * 0.1f, 0f, x0 - d * 0.1f, d, x0 + d * 0.4f, d)
-      lineTo(w - sr, d)
-      arcTo(Rect(w - 2 * sr, d, w, d + 2 * sr), 270f, 90f, false)
+      moveTo(r, 0f)
+      lineTo(x0, 0f)
+      lineTo(x0, nh - nr)
+      arcTo(Rect(x0, nh - 2 * nr, x0 + 2 * nr, nh), 180f, -90f, false)
+      lineTo(w, nh)
       lineTo(w, h - r)
       arcTo(Rect(w - 2 * r, h - 2 * r, w, h), 0f, 90f, false)
       lineTo(r, h)
       arcTo(Rect(0f, h - 2 * r, 2 * r, h), 90f, 90f, false)
+      lineTo(0f, r)
+      arcTo(Rect(0f, 0f, 2 * r, 2 * r), 180f, 90f, false)
       close()
     }
     return Outline.Generic(path)
@@ -176,14 +161,11 @@ fun SarimGlassDialogShell(
 ) {
   val palette = LocalSarimPalette.current
   val style = toneStyle(tone, palette)
+  var chipSize by remember { mutableStateOf(Size(130f, 46f)) }
+  val density = LocalDensity.current
 
   val enter = remember { Animatable(0f) }
-  LaunchedEffect(Unit) { enter.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 420f)) }
-  val glow by rememberInfiniteTransition().animateFloat(
-    initialValue = 0.35f,
-    targetValue = 0.9f,
-    animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse),
-  )
+  LaunchedEffect(Unit) { enter.animateTo(1f, tween(180)) }
 
   Dialog(
     onDismissRequest = onDismiss,
@@ -191,144 +173,100 @@ fun SarimGlassDialogShell(
   ) {
     SarimWindowEffects.Apply(dim = if (palette.isDark) 0.66f else 0.42f, blur = true)
 
-    val maxHeight = windowHeightDp() * 0.9f
-    val line = palette.textPrimary.copy(alpha = 0.14f)
-    val card = palette.surface
-    val halo = lerp(palette.surface, style.g1, 0.22f)
-    val tabHeight = 56.dp
+    val maxHeight = windowHeightDp() * 0.88f
+    val chipWidthDp = with(density) { chipSize.width.toDp() }
+    val chipHeightDp = with(density) { chipSize.height.toDp() }
+    val shape = NotchedCardShape(28.dp, chipWidthDp + 10.dp, chipHeightDp + 10.dp, 20.dp)
+    val line = palette.textPrimary.copy(alpha = 0.12f)
 
     Box(
       modifier = Modifier
         .widthIn(max = maxWidth)
-        .fillMaxWidth(0.95f)
+        .fillMaxWidth(0.94f)
         .heightIn(max = maxHeight)
         .then(if (!containerTestTag.isNullOrBlank()) Modifier.testTag(containerTestTag) else Modifier)
         .graphicsLayer {
-          alpha = enter.value.coerceIn(0f, 1f)
-          val s = 0.9f + 0.1f * enter.value
+          alpha = enter.value
+          val s = 0.96f + 0.04f * enter.value
           scaleX = s
           scaleY = s
-          translationY = (1f - enter.value) * 40.dp.toPx()
-        }
-        .shadow(24.dp, RoundedCornerShape(42.dp))
-        .clip(RoundedCornerShape(42.dp))
-        .background(halo)
-        .padding(7.dp),
+        },
     ) {
-      // Accent pill behind the folder tab: tone label and close.
-      Row(
-        modifier = Modifier
-          .align(Alignment.TopEnd)
-          .fillMaxWidth(0.5f)
-          .padding(top = 8.dp)
-          .height(tabHeight)
-          .clip(RoundedCornerShape(topEnd = 30.dp))
-          .background(style.g1)
-          .padding(start = 34.dp, end = 4.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text = chipLabel.uppercase(),
-          color = contrastInkOn(style.g1),
-          fontSize = 11.sp,
-          fontWeight = FontWeight.Bold,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f),
-        )
-        if (dismissOnClickOutside) {
-          Box(
-            modifier = Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = "Close", onClick = onDismiss),
-            contentAlignment = Alignment.Center,
-          ) {
-            Icon(SolarIcons.Close, contentDescription = "Close", tint = contrastInkOn(style.g1), modifier = Modifier.size(16.dp))
-          }
-        }
-      }
-
-      val shape = FolderTabShape(34.dp, 0.56f, tabHeight + 8.dp, 30.dp)
       Column(
         modifier = Modifier
           .fillMaxWidth()
+          .shadow(24.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
           .clip(shape)
-          .background(card),
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(0.52f).height(tabHeight + 8.dp).padding(start = 22.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(9.dp),
-        ) {
-          Box(
-            Modifier
-              .size(28.dp)
-              .shadow(10.dp, CircleShape, ambientColor = style.g1, spotColor = style.g1)
-              .clip(CircleShape)
-              .background(Brush.radialGradient(listOf(Color.White.copy(alpha = glow), style.g1, lerp(style.g1, Color.Black, 0.6f)))),
-          )
-          if (headerAccessory != null) {
-            headerAccessory()
-          } else {
-            Text(
-              text = headerCaption?.takeIf { it.isNotBlank() } ?: "Sarimul",
-              color = palette.textPrimary,
-              fontSize = 16.sp,
-              fontWeight = FontWeight.Bold,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
+          .background(Brush.verticalGradient(listOf(palette.surfaceElevated, palette.surface)))
+          .drawBehind {
+            drawRect(
+              brush = Brush.radialGradient(
+                colors = listOf(style.g1.copy(alpha = if (palette.isDark) 0.16f else 0.10f), Color.Transparent),
+                center = Offset.Zero,
+                radius = size.width * 0.9f,
+              ),
             )
           }
-        }
-
-        // Raised glass panel holding the icon, title and subtitle.
-        val panel = RoundedCornerShape(24.dp)
+          .border(1.dp, line, shape),
+      ) {
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .clip(panel)
-            .background(Brush.linearGradient(listOf(palette.surfaceElevated, lerp(palette.surfaceElevated, card, 0.6f))))
-            .border(1.dp, line, panel)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(start = 18.dp, top = 20.dp, end = chipWidthDp + 14.dp),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(14.dp),
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
           Box(
             modifier = Modifier
-              .size(48.dp)
-              .clip(RoundedCornerShape(14.dp))
+              .size(46.dp)
+              .clip(RoundedCornerShape(13.dp))
               .background(Brush.linearGradient(listOf(style.g1, style.g2))),
             contentAlignment = Alignment.Center,
           ) {
             Icon(icon, contentDescription = null, tint = contrastInkOn(lerp(style.g1, style.g2, 0.5f)), modifier = Modifier.size(26.dp))
           }
-          Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+          if (!headerCaption.isNullOrBlank()) {
             Text(
-              text = title.trim(),
-              color = palette.textPrimary,
-              fontSize = 20.sp,
-              lineHeight = 25.sp,
-              fontWeight = FontWeight.Bold,
+              text = headerCaption,
+              color = palette.textMuted,
+              fontSize = 13.sp,
+              fontWeight = FontWeight.SemiBold,
+              modifier = Modifier.weight(1f),
             )
-            if (!subtitle.isNullOrBlank()) {
-              Text(text = subtitle, color = palette.textMuted, fontSize = 13.sp, lineHeight = 18.sp)
-            }
+          } else if (headerAccessory != null) {
+            Box(modifier = Modifier.weight(1f))
+          }
+          if (headerAccessory != null) {
+            headerAccessory()
           }
         }
 
-        Canvas(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp).height(1.dp)) {
-          drawLine(
-            line,
-            Offset.Zero,
-            Offset(size.width, 0f),
-            strokeWidth = 1.5.dp.toPx(),
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())),
+        Column(
+          modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Text(
+            text = title.trim(),
+            color = palette.textPrimary,
+            fontSize = 20.sp,
+            lineHeight = 25.sp,
+            fontWeight = FontWeight.Bold,
           )
+          if (!subtitle.isNullOrBlank()) {
+            Text(
+              text = subtitle,
+              color = palette.textMuted.copy(alpha = 0.85f),
+              fontSize = 12.5.sp,
+              lineHeight = 18.sp,
+            )
+          }
         }
 
         Column(
           modifier = Modifier
             .weight(1f, fill = false)
             .verticalScroll(rememberScrollState())
-            .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 16.dp),
+            .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 18.dp),
           verticalArrangement = Arrangement.spacedBy(14.dp),
           content = bodyContent,
         )
@@ -336,10 +274,33 @@ fun SarimGlassDialogShell(
         Column(
           modifier = Modifier
             .fillMaxWidth()
-            .background(palette.surfaceElevated)
-            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp),
-          verticalArrangement = Arrangement.spacedBy(10.dp),
+            .background(palette.textPrimary.copy(alpha = 0.055f))
+            .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 20.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
           content = footerContent,
+        )
+      }
+
+      // Tone chip, sitting in the notch of the card's top-right corner.
+      Row(
+        modifier = Modifier
+          .align(Alignment.TopEnd)
+          .onSizeChanged { chipSize = Size(it.width.toFloat(), it.height.toFloat()) }
+          .height(36.dp)
+          .clip(CircleShape)
+          .background(lerp(palette.background, palette.textPrimary, 0.14f))
+          .padding(start = 12.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Icon(icon, contentDescription = null, tint = style.g2, modifier = Modifier.size(16.dp))
+        Text(
+          text = chipLabel.uppercase(),
+          color = palette.textPrimary,
+          fontSize = 12.sp,
+          fontWeight = FontWeight.Bold,
+          letterSpacing = 0.96.sp,
+          maxLines = 1,
         )
       }
     }
@@ -388,7 +349,6 @@ fun SarimGlassDialogButton(
     modifier = modifier,
     enabled = enabled,
     testTag = testTag,
-    hold = solid && tone == DialogTone.PERMANENT,
   )
 }
 
@@ -463,7 +423,6 @@ fun GlassAlertDialog(
             style = style,
             modifier = Modifier.weight(if (request.cancelLabel != null) 3f else 1f),
             testTag = "dialog_confirm_btn",
-            hold = tone == DialogTone.PERMANENT,
             onClick = {
               if (request.requirePassword && passwordText.isEmpty()) {
                 passwordError = "Please enter your password."
@@ -477,15 +436,6 @@ fun GlassAlertDialog(
             },
           )
         }
-      }
-      if (tone == DialogTone.PERMANENT && request.choices.isEmpty()) {
-        Text(
-          "Press and hold to confirm",
-          color = palette.textMuted,
-          fontSize = 12.sp,
-          textAlign = TextAlign.Center,
-          modifier = Modifier.fillMaxWidth(),
-        )
       }
     },
   ) {
@@ -673,12 +623,8 @@ private fun DlgButton(
   modifier: Modifier = Modifier,
   enabled: Boolean = true,
   testTag: String = "",
-  hold: Boolean = false,
 ) {
   val scheme = androidx.compose.material3.MaterialTheme.colorScheme
-  val scope = rememberCoroutineScope()
-  val progress = remember { Animatable(0f) }
-  val click by rememberUpdatedState(onClick)
   val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
   val (scale, corner) = rememberExpressivePress(source, restCorner = 24.dp, pressedCorner = 14.dp)
   val shape = RoundedCornerShape(corner)
@@ -703,49 +649,16 @@ private fun DlgButton(
             .background(scheme.secondaryContainer)
         },
       )
-      .then(
-        if (hold) {
-          Modifier
-            .drawBehind { drawRect(Color.White.copy(alpha = 0.4f), size = Size(size.width * progress.value, size.height)) }
-            .pointerInput(enabled) {
-              if (enabled) {
-                detectTapGestures(
-                  onPress = {
-                    // The timer, not the animation, confirms: animations can be switched off.
-                    val timer = scope.launch {
-                      delay(HOLD_MS)
-                      click()
-                    }
-                    val fill = scope.launch { progress.animateTo(1f, tween(HOLD_MS.toInt(), easing = LinearEasing)) }
-                    tryAwaitRelease()
-                    timer.cancel()
-                    fill.cancel()
-                    scope.launch { progress.snapTo(0f) }
-                  },
-                )
-              }
-            }
-            // Screen readers activate it directly.
-            .semantics {
-              role = Role.Button
-              semanticsClick {
-                if (enabled) click()
-                enabled
-              }
-            }
-        } else {
-          Modifier.clickable(
-            enabled = enabled,
-            interactionSource = source,
-            indication = androidx.compose.foundation.LocalIndication.current,
-            onClick = onClick,
-          )
-        },
+      .clickable(
+        enabled = enabled,
+        interactionSource = source,
+        indication = androidx.compose.foundation.LocalIndication.current,
+        onClick = onClick,
       ),
     contentAlignment = Alignment.Center,
   ) {
     Text(
-      if (hold) "Hold to ${text.replaceFirstChar { it.lowercase() }}" else text,
+      text,
       color = if (solid) contrastInkOn(lerp(style.g1, style.g2, 0.5f)) else scheme.onSecondaryContainer,
       fontSize = 15.sp,
       fontWeight = FontWeight.Bold,
