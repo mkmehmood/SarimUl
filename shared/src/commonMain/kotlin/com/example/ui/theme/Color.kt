@@ -19,7 +19,7 @@ val DarkBorder = Color(0xFF808080) // Muted olive bark border
 val DarkGreen = Color(0xFF00FF00) // Sunlit meadow leaf
 val DarkEmerald = Color(0xFF00FF00) // Eucalyptus sage
 val DarkAmber = Color(0xFFFFFF00) // Harvest honey wheat
-val DarkRed = Color(0xFFFF0000) // Warm terracotta clay
+val DarkRed = Color(0xFFFF4040) // Warm terracotta clay
 val DarkPurple = Color(0xFFFF00FF) // Soft wild mulberry
 val DarkCyan = Color(0xFF00FFFF) // Mineral river teal
 
@@ -29,7 +29,7 @@ val LightSurfaceElevated = Color(0xFFFFFFFF) // Travertine clay elevated
 val LightTextPrimary = Color(0xFF000000) // Deep loam ink
 val LightTextMuted = Color(0xFF333333) // Olive stone muted text
 val LightBorder = Color(0xFF767676) // Limestone hairline
-val LightGreen = Color(0xFF008000) // Deep forest leaf
+val LightGreen = Color(0xFF007A00) // Deep forest leaf
 val LightEmerald = Color(0xFF006400) // Pine moss
 val LightAmber = Color(0xFF8A5A00) // Roasted ochre sienna
 val LightRed = Color(0xFFD50000) // Terracotta iron oxide
