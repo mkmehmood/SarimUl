@@ -10,31 +10,31 @@ import kotlin.math.max
 import kotlin.math.min
 
 // Brand & Semantic Natural Botanical / Earth Palette
-val DarkBackground = Color(0xFF101010) // Deep forest basalt
-val DarkSurface = Color(0xFF171717) // Moss bark surface
-val DarkSurfaceElevated = Color(0xFF212121) // Sage slate elevated surface
+val DarkBackground = Color(0xFF000000) // Deep forest basalt
+val DarkSurface = Color(0xFF121212) // Moss bark surface
+val DarkSurfaceElevated = Color(0xFF1A1A1A) // Sage slate elevated surface
 val DarkTextPrimary = Color(0xFFFFFFFF) // Warm unbleached linen
-val DarkTextMuted = Color(0xFF9A9A9A) // Sage mist muted text
-val DarkBorder = Color(0xFF333333) // Muted olive bark border
-val DarkGreen = Color(0xFF00FF75) // Sunlit meadow leaf
-val DarkEmerald = Color(0xFF00D563) // Eucalyptus sage
-val DarkAmber = Color(0xFFFBBF24) // Harvest honey wheat
-val DarkRed = Color(0xFFFF8A7A) // Warm terracotta clay
-val DarkPurple = Color(0xFFD0A8FF) // Soft wild mulberry
-val DarkCyan = Color(0xFF5CE1E6) // Mineral river teal
+val DarkTextMuted = Color(0xFFCCCCCC) // Sage mist muted text
+val DarkBorder = Color(0xFF808080) // Muted olive bark border
+val DarkGreen = Color(0xFF00FF00) // Sunlit meadow leaf
+val DarkEmerald = Color(0xFF00FF00) // Eucalyptus sage
+val DarkAmber = Color(0xFFFFFF00) // Harvest honey wheat
+val DarkRed = Color(0xFFFF4040) // Warm terracotta clay
+val DarkPurple = Color(0xFFFF00FF) // Soft wild mulberry
+val DarkCyan = Color(0xFF00FFFF) // Mineral river teal
 
-val LightBackground = Color(0xFFF4F4F4) // Warm natural linen
+val LightBackground = Color(0xFFF0F0F0) // Warm natural linen
 val LightSurface = Color(0xFFFFFFFF) // Warm sandstone surface
 val LightSurfaceElevated = Color(0xFFFFFFFF) // Travertine clay elevated
-val LightTextPrimary = Color(0xFF171717) // Deep loam ink
-val LightTextMuted = Color(0xFF5F5F5F) // Olive stone muted text
-val LightBorder = Color(0xFFDEDEDE) // Limestone hairline
-val LightGreen = Color(0xFF007A38) // Deep forest leaf
-val LightEmerald = Color(0xFF00662F) // Pine moss
-val LightAmber = Color(0xFF884D00) // Roasted ochre sienna
-val LightRed = Color(0xFFB50C00) // Terracotta iron oxide
-val LightPurple = Color(0xFF7100F2) // Wild mulberry plum
-val LightCyan = Color(0xFF006478) // Deep river slate-teal
+val LightTextPrimary = Color(0xFF000000) // Deep loam ink
+val LightTextMuted = Color(0xFF333333) // Olive stone muted text
+val LightBorder = Color(0xFF767676) // Limestone hairline
+val LightGreen = Color(0xFF007A00) // Deep forest leaf
+val LightEmerald = Color(0xFF006400) // Pine moss
+val LightAmber = Color(0xFF8A5A00) // Roasted ochre sienna
+val LightRed = Color(0xFFD50000) // Terracotta iron oxide
+val LightPurple = Color(0xFF8000FF) // Wild mulberry plum
+val LightCyan = Color(0xFF006A80) // Deep river slate-teal
 
 // Store fixed colours
 val StoreZubairDark = DarkGreen

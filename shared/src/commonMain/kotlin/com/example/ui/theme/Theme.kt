@@ -23,7 +23,7 @@ import com.example.ui.components.SarimPhotoRenderer
  */
 private val SarimDarkColorScheme = darkColorScheme(
   primary = DarkGreen,
-  onPrimary = Color(0xFF002E14),
+  onPrimary = Color(0xFF000000),
   primaryContainer = Color(0xFF0B3D22),
   onPrimaryContainer = Color(0xFFB8FFD6),
   inversePrimary = LightGreen,
