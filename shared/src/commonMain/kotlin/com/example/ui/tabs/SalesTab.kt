@@ -807,7 +807,7 @@ fun SalesTab(
                       successMessage = if (editingSaleId == null) "Sale saved" else "Sale updated",
                       onSuccess = { resetAllEntryForms() },
                     ) {
-                      viewModel.repository.saveSaleOrCollection(
+                      val created = viewModel.repository.saveSaleOrCollection(
                         editingId = editingSaleId,
                         dateEpoch = dateEpoch,
                         mode = "SALE",
@@ -827,6 +827,7 @@ fun SalesTab(
                         actor = state.signedInDisplayName.ifBlank { "Admin" },
                         customerId = if (isRepSelected) null else (matchedCustomer?.id ?: selectedCustomerId),
                       )
+                      if (editingSaleId == null) viewModel.offerUndo("Sale saved") { viewModel.repository.deleteSale(created.id) }
                     }
                   }
                 }
@@ -886,7 +887,7 @@ fun SalesTab(
                       successMessage = if (editingSaleId == null) "Collection saved" else "Collection updated",
                       onSuccess = { resetAllEntryForms() },
                     ) {
-                      viewModel.repository.saveSaleOrCollection(
+                      val created = viewModel.repository.saveSaleOrCollection(
                         editingId = editingSaleId,
                         dateEpoch = dateEpoch,
                         mode = "COLLECTION",
@@ -905,6 +906,7 @@ fun SalesTab(
                         actor = state.signedInDisplayName.ifBlank { "Admin" },
                         customerId = matchedCustomer?.id ?: selectedCustomerId,
                       )
+                      if (editingSaleId == null) viewModel.offerUndo("Collection saved") { viewModel.repository.deleteSale(created.id) }
                     }
                   }
                 }

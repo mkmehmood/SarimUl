@@ -485,7 +485,7 @@ fun ProductionTab(
                     attachedPhotos = emptyList()
                   },
                 ) {
-                  viewModel.repository.saveProductionEntry(
+                  val created = viewModel.repository.saveProductionEntry(
                     editingId = editingEntryId,
                     dateEpoch = selectedDate,
                     store = store,
@@ -497,6 +497,7 @@ fun ProductionTab(
                     photoUris = attachedPhotos,
                     actor = state.signedInDisplayName.ifBlank { "Admin" },
                   )
+                  if (editingEntryId == null) viewModel.offerUndo("Production entry saved") { viewModel.repository.deleteProductionEntry(created.id) }
                 }
   }
               },

@@ -728,7 +728,7 @@ class SarimRepository(
     unitCost: Double,
     photoUris: List<String>,
     actor: String = "Admin",
-  ) {
+  ): ProductionEntryEntity {
     val now = epochMillis()
     // The unit pool is re-read from the database: the screen's copy can be stale after a sync or another save.
     val requestedFormulaId = formula.id
@@ -948,6 +948,7 @@ class SarimRepository(
         repriceSalesForProductionDay(existing.storeKey, existing.dateStr, now)
       }
     }
+    return entity
   }
 
   suspend fun deleteProductionEntry(id: String) {

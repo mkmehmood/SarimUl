@@ -1,5 +1,10 @@
 package com.example.ui.components
 
+import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.math.PI
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -188,48 +193,57 @@ data class SarimInbox<T>(val unread: List<T> = emptyList(), val dismissed: List<
   }
 }
 
-private val CardColor = Color(0xFF262626)
-private val Mint = Color(0xFF4ADE5A)
-private val Muted = Color(0xFF9A9A9A)
 private val OrbSize = 56.dp
 private val CardWidth = 306.dp
-private val HeaderHeight = 52.dp
-private const val UNDO_PILL_MS = 6_000L
+private const val BUBBLE_HOLD_MS = 450L
 
-private data class SarimMessage(val id: Long, val text: String, val type: SarimToastType, val at: Long)
+private data class SarimMessage(val id: Long, val text: String, val type: SarimToastType, val at: Long, val undoSave: (suspend () -> Unit)?)
 
 /**
- * A draggable bubble with a number badge for unread messages. Messages open one at a time in a
- * player-style card and stay until dismissed by hand. Card controls: undo, dismiss, next.
- * Tapping the bubble hides or shows the card. Touches elsewhere pass through to the app.
+ * A draggable bubble with a number badge. A new message shows the bubble, which then bursts into a
+ * card with the details. Messages open one at a time and stay until dismissed. A card for a new
+ * record also offers to undo that save. Tapping the card header turns it back into the bubble.
  */
 @Composable
-fun SarimToastHost(toasts: Flow<String>, modifier: Modifier = Modifier) {
+fun SarimToastHost(
+  toasts: Flow<String>,
+  modifier: Modifier = Modifier,
+  takeUndo: (String) -> (suspend () -> Unit)? = { null },
+  onUndoSave: (suspend () -> Unit) -> Unit = {},
+) {
   var inbox by remember { mutableStateOf(SarimInbox<SarimMessage>()) }
   var open by remember { mutableStateOf(false) }
-  var nextId by remember { mutableStateOf(1L) }
+  var arrivals by remember { mutableStateOf(0L) }
   var orbPos by remember { mutableStateOf<Offset?>(null) }
+  val burst = remember { Animatable(0f) }
 
   LaunchedEffect(toasts) {
     toasts.collect { text ->
-      inbox = inbox.add(SarimMessage(nextId++, text, SarimToastLogic.classify(text), epochMillis()))
+      arrivals += 1
+      inbox = inbox.add(SarimMessage(arrivals, text, SarimToastLogic.classify(text), epochMillis(), takeUndo(text)))
+    }
+  }
+  LaunchedEffect(arrivals) {
+    if (arrivals > 0 && !open) {
+      delay(BUBBLE_HOLD_MS)
       open = true
     }
   }
-
-  // With nothing unread, the Undo pill stays for a few seconds and then the bubble goes away.
-  val onlyUndo = inbox.unread.isEmpty() && inbox.dismissed.isNotEmpty()
-  LaunchedEffect(onlyUndo, inbox.dismissed.size) {
-    if (onlyUndo) {
-      delay(UNDO_PILL_MS)
-      inbox = SarimInbox()
+  val current = inbox.current ?: return
+  LaunchedEffect(open) {
+    if (open) {
+      burst.snapTo(0f)
+      burst.animateTo(1f, tween(420))
     }
   }
-  if (inbox.unread.isEmpty() && inbox.dismissed.isEmpty()) return
 
+  val scheme = MaterialTheme.colorScheme
   val palette = LocalSarimPalette.current
-  val current = inbox.current
-  val accent = toastAccent(current?.type ?: SarimToastType.Success, palette.amber, palette.red)
+  val accent = when (current.type) {
+    SarimToastType.Warning -> palette.amber
+    SarimToastType.Error -> palette.red
+    SarimToastType.Success, SarimToastType.Info -> scheme.primary
+  }
 
   BoxWithConstraints(modifier = modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(12.dp)) {
     val density = LocalDensity.current
@@ -247,55 +261,54 @@ fun SarimToastHost(toasts: Flow<String>, modifier: Modifier = Modifier) {
       modifier = Modifier.fillMaxSize(),
       content = {
         Box {
-          if (current != null && open) {
-            SarimMessageCard(
-              message = current,
-              count = inbox.unread.size,
-              canUndo = inbox.dismissed.isNotEmpty(),
-              accent = accent,
-              width = width,
-              onUndo = { inbox = inbox.undo() },
-              onDismiss = { id -> if (inbox.current?.id == id) inbox = inbox.dismiss() },
-              onNext = { inbox = inbox.skip() },
-            )
-          } else if (onlyUndo) {
-            Text(
-              text = "Dismissed · Undo",
-              color = Color.Black,
-              fontSize = 13.sp,
-              fontWeight = FontWeight.SemiBold,
-              modifier = Modifier
-                .shadow(8.dp, CircleShape)
-                .clip(CircleShape)
-                .background(Mint)
-                .clickable {
-                  inbox = inbox.undo()
-                  open = true
-                }
-                .padding(horizontal = 18.dp, vertical = 12.dp),
-            )
+          if (open) {
+            val above = currentPos().y + orbPx / 2 > maxY / 2
+            Box(
+              Modifier.graphicsLayer {
+                val t = burst.value
+                scaleX = 0.3f + 0.7f * t
+                scaleY = 0.3f + 0.7f * t
+                alpha = t
+                transformOrigin = TransformOrigin(1f, if (above) 1f else 0f)
+              },
+            ) {
+              SarimMessageCard(
+                message = current,
+                count = inbox.unread.size,
+                accent = accent,
+                width = width,
+                onMinimize = { open = false },
+                onDismiss = { if (inbox.current?.id == current.id) inbox = inbox.dismiss() },
+                onUndoSave = {
+                  val action = current.undoSave
+                  if (action != null && inbox.current?.id == current.id) {
+                    inbox = inbox.dismiss()
+                    onUndoSave(action)
+                  }
+                },
+              )
+            }
           }
         }
-        SarimToastOrb(
-          accent = accent,
-          count = inbox.unread.size,
-          onDrag = { delta -> orbPos = currentPos() + delta },
-          onTap = { open = !open },
-        )
-        val above = currentPos().y + orbPx / 2 > constraints.maxHeight / 2
-        Canvas(Modifier.size(20.dp, 8.dp)) {
-          if (current != null && open) {
-            val base = if (above) 0f else size.height
-            val tip = size.height - base
-            drawPath(
-              Path().apply {
-                moveTo(0f, base)
-                quadraticBezierTo(size.width * 0.35f, base, size.width / 2f, tip)
-                quadraticBezierTo(size.width * 0.65f, base, size.width, base)
-                close()
-              },
-              CardColor,
-            )
+        Box {
+          if (!open) {
+            SarimToastOrb(accent, inbox.unread.size, onDrag = { orbPos = currentPos() + it }, onTap = { open = true })
+          } else if (burst.value < 1f) {
+            // The burst: a ring and droplets flying out from where the bubble was.
+            Canvas(Modifier.fillMaxSize()) {
+              val t = burst.value
+              val fade = 1f - t
+              drawCircle(accent.copy(alpha = fade), radius = size.width * (0.45f + t * 0.7f), style = Stroke(3.dp.toPx() * fade))
+              repeat(10) { i ->
+                val angle = i * (2 * PI / 10)
+                val reach = size.width * (0.4f + t)
+                drawCircle(
+                  accent.copy(alpha = fade),
+                  radius = 4.dp.toPx() * fade,
+                  center = center + Offset((cos(angle) * reach).toFloat(), (sin(angle) * reach).toFloat()),
+                )
+              }
+            }
           }
         }
       },
@@ -303,27 +316,18 @@ fun SarimToastHost(toasts: Flow<String>, modifier: Modifier = Modifier) {
       val card = measurables[0].measure(Constraints(maxWidth = c.maxWidth, maxHeight = c.maxHeight))
       val side = orbPx.roundToInt()
       val orb = measurables[1].measure(Constraints.fixed(side, side))
-      val tail = measurables[2].measure(Constraints())
       layout(c.maxWidth, c.maxHeight) {
         val p = currentPos()
         val ox = p.x.roundToInt()
         val oy = p.y.roundToInt()
-        val gap = 8.dp.roundToPx()
         val above = oy + side / 2 > c.maxHeight / 2
-        val x = (ox + side / 2 - card.width / 2).coerceIn(0, (c.maxWidth - card.width).coerceAtLeast(0))
-        val y = if (above) oy - gap - card.height else oy + side + gap
+        val x = (ox + side - card.width).coerceIn(0, (c.maxWidth - card.width).coerceAtLeast(0))
+        val y = if (above) oy + side - card.height else oy
         card.place(x, y.coerceIn(0, (c.maxHeight - card.height).coerceAtLeast(0)))
-        tail.place(ox + side / 2 - tail.width / 2, if (above) oy - gap else oy + side)
         orb.place(ox, oy)
       }
     }
   }
-}
-
-private fun toastAccent(type: SarimToastType, amber: Color, red: Color): Color = when (type) {
-  SarimToastType.Warning -> amber
-  SarimToastType.Error -> red
-  SarimToastType.Success, SarimToastType.Info -> Mint
 }
 
 private fun toastTitle(type: SarimToastType): String = when (type) {
@@ -333,74 +337,72 @@ private fun toastTitle(type: SarimToastType): String = when (type) {
   SarimToastType.Info -> "Updated"
 }
 
-/** Dark assistant-style card: queue line on top, app mark with close, the message, then action chips. */
+/** Message details with Dismiss and, for a new record, Undo save. Colours follow the app theme. */
 @Composable
 private fun SarimMessageCard(
   message: SarimMessage,
   count: Int,
-  canUndo: Boolean,
   accent: Color,
   width: androidx.compose.ui.unit.Dp,
-  onUndo: () -> Unit,
-  onDismiss: (Long) -> Unit,
-  onNext: () -> Unit,
+  onMinimize: () -> Unit,
+  onDismiss: () -> Unit,
+  onUndoSave: () -> Unit,
 ) {
+  val scheme = MaterialTheme.colorScheme
   val shape = RoundedCornerShape(22.dp)
   Column(
     modifier = Modifier
       .width(width)
       .shadow(16.dp, shape)
       .clip(shape)
-      .background(CardColor)
+      .background(scheme.surfaceContainerHigh)
+      .border(1.dp, scheme.outlineVariant, shape)
       .testTag("sarim_snackbar")
       .semantics { liveRegion = LiveRegionMode.Polite },
   ) {
     Box(Modifier.fillMaxWidth(1f / count.coerceAtLeast(1)).height(3.dp).background(accent))
-    Column(Modifier.padding(start = 18.dp, end = 8.dp, bottom = 16.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-          "✦ Sarimul · ${SarimFormat.formatTime(message.at)}",
-          color = accent,
-          fontSize = 12.sp,
-          fontWeight = FontWeight.SemiBold,
-          modifier = Modifier.weight(1f),
-        )
-        Box(
-          modifier = Modifier.size(44.dp).clip(CircleShape).clickable { onDismiss(message.id) },
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(SolarIcons.Close, contentDescription = "Dismiss message", tint = Muted, modifier = Modifier.size(16.dp))
-        }
-      }
-      Text(message.text, color = Color.White, fontSize = 16.sp, lineHeight = 21.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
+    Row(
+      Modifier.fillMaxWidth().clickable(onClickLabel = "Minimize", onClick = onMinimize).padding(horizontal = 18.dp, vertical = 12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(toastTitle(message.type), color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
       Text(
-        if (count == 1) toastTitle(message.type) else "${toastTitle(message.type)} · ${count - 1} more unread",
-        color = Muted,
-        fontSize = 13.sp,
-        modifier = Modifier.padding(top = 2.dp),
+        if (count > 1) "1 of $count · ${SarimFormat.formatTime(message.at)}" else SarimFormat.formatTime(message.at),
+        color = scheme.onSurfaceVariant,
+        fontSize = 12.sp,
       )
-      if (count > 1 || canUndo) {
-        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          if (count > 1) ToastChip("Next message", onNext)
-          if (canUndo) ToastChip("Undo dismiss", onUndo)
-        }
-      }
+    }
+    Text(
+      message.text,
+      color = scheme.onSurface,
+      fontSize = 16.sp,
+      lineHeight = 22.sp,
+      maxLines = 6,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.padding(horizontal = 18.dp),
+    )
+    Row(
+      Modifier.fillMaxWidth().padding(14.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+    ) {
+      if (message.undoSave != null) ToastButton("Undo save", scheme.surfaceContainerHighest, scheme.onSurface, onUndoSave)
+      ToastButton("Dismiss", scheme.primary, scheme.onPrimary, onDismiss)
     }
   }
 }
 
 @Composable
-private fun ToastChip(label: String, onClick: () -> Unit) {
+private fun ToastButton(label: String, fill: Color, ink: Color, onClick: () -> Unit) {
   Text(
     label,
-    color = Color.White,
-    fontSize = 13.sp,
-    fontWeight = FontWeight.Medium,
+    color = ink,
+    fontSize = 14.sp,
+    fontWeight = FontWeight.SemiBold,
     modifier = Modifier
-      .clip(RoundedCornerShape(10.dp))
-      .background(Color(0xFF3A3A3A))
+      .clip(RoundedCornerShape(12.dp))
+      .background(fill)
       .clickable(onClick = onClick)
-      .padding(horizontal = 12.dp, vertical = 10.dp),
+      .padding(horizontal = 18.dp, vertical = 13.dp),
   )
 }
 
@@ -435,12 +437,12 @@ private fun SarimToastOrb(accent: Color, count: Int, onDrag: (Offset) -> Unit, o
           .align(Alignment.TopEnd)
           .widthIn(min = 22.dp)
           .height(22.dp)
-          .background(Color(0xFFE5383B), CircleShape)
-          .border(1.5.dp, Color.White, CircleShape)
+          .background(MaterialTheme.colorScheme.error, CircleShape)
+          .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
           .padding(horizontal = 5.dp),
         contentAlignment = Alignment.Center,
       ) {
-        Text(SarimInbox.badge(count), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(SarimInbox.badge(count), color = MaterialTheme.colorScheme.onError, fontSize = 11.sp, fontWeight = FontWeight.Bold)
       }
     }
   }

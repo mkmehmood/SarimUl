@@ -389,6 +389,7 @@ fun RepSalesTab(
                         actor = state.signedInDisplayName.ifBlank { "Admin" },
                         customerId = matchedCust?.id ?: selectedCustomerId,
                       )
+                      if (currentEditId == null) viewModel.offerUndo("Rep transaction saved") { viewModel.repository.deleteSale(savedTx.id) }
                       viewModel.attachGpsAndConfirmCustomerAsync(savedTx.id)
                     }
                   }
