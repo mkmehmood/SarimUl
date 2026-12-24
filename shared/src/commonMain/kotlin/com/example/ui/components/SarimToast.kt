@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import kotlin.math.sin
 import kotlin.math.cos
 import kotlin.math.PI
@@ -245,86 +247,54 @@ fun SarimToastHost(
     SarimToastType.Success, SarimToastType.Info -> scheme.primary
   }
 
-  BoxWithConstraints(modifier = modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(12.dp)) {
-    val density = LocalDensity.current
-    val orbPx = with(density) { OrbSize.toPx() }
-    val maxX = (constraints.maxWidth - orbPx).coerceAtLeast(0f)
-    val maxY = (constraints.maxHeight - orbPx).coerceAtLeast(0f)
-    val defaultSpot = Offset(maxX, (maxY - with(density) { 84.dp.toPx() }).coerceAtLeast(0f))
-    fun currentPos(): Offset {
-      val p = orbPos ?: defaultSpot
-      return Offset(p.x.coerceIn(0f, maxX), p.y.coerceIn(0f, maxY))
-    }
-    val width = minOf(CardWidth, maxWidth)
+  var rootAt by remember { mutableStateOf(Offset.Zero) }
+  var orbCentre by remember { mutableStateOf<Offset?>(null) }
 
-    Layout(
-      modifier = Modifier.fillMaxSize(),
-      content = {
-        Box {
-          if (open) {
-            val above = currentPos().y + orbPx / 2 > maxY / 2
-            Box(
-              Modifier.graphicsLayer {
-                val t = burst.value
-                scaleX = 0.3f + 0.7f * t
-                scaleY = 0.3f + 0.7f * t
-                alpha = t
-                transformOrigin = TransformOrigin(1f, if (above) 1f else 0f)
-              },
-            ) {
-              SarimMessageCard(
-                message = current,
-                count = inbox.unread.size,
-                accent = accent,
-                width = width,
-                onMinimize = { open = false },
-                onDismiss = { if (inbox.current?.id == current.id) inbox = inbox.dismiss() },
-                onUndoSave = {
-                  val action = current.undoSave
-                  if (action != null && inbox.current?.id == current.id) {
-                    inbox = inbox.dismiss()
-                    onUndoSave(action)
-                  }
-                },
-              )
-            }
+  Box(modifier.fillMaxSize().onGloballyPositioned { rootAt = it.positionInRoot() }) {
+    if (open) {
+      // The bubble bursts into a circle that grows from where it was until it covers the screen.
+      Canvas(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
+        val t = burst.value
+        val from = orbCentre ?: Offset(size.width, size.height)
+        val far = Offset(maxOf(from.x, size.width - from.x), maxOf(from.y, size.height - from.y)).getDistance()
+        val radius = OrbSize.toPx() / 2f + (far - OrbSize.toPx() / 2f) * t
+        drawCircle(scheme.surface, radius, from)
+        if (t < 1f) drawCircle(accent, radius, from, style = Stroke(10.dp.toPx() * (1f - t)))
+      }
+      SarimMessageScreen(
+        message = current,
+        count = inbox.unread.size,
+        accent = accent,
+        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = ((burst.value - 0.5f) * 2f).coerceIn(0f, 1f) },
+        onMinimize = { open = false },
+        onDismiss = { if (inbox.current?.id == current.id) inbox = inbox.dismiss() },
+        onUndoSave = {
+          val action = current.undoSave
+          if (action != null && inbox.current?.id == current.id) {
+            inbox = inbox.dismiss()
+            onUndoSave(action)
           }
+        },
+      )
+    } else {
+      BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(12.dp)) {
+        val density = LocalDensity.current
+        val orbPx = with(density) { OrbSize.toPx() }
+        val maxX = (constraints.maxWidth - orbPx).coerceAtLeast(0f)
+        val maxY = (constraints.maxHeight - orbPx).coerceAtLeast(0f)
+        val defaultSpot = Offset(maxX, (maxY - with(density) { 84.dp.toPx() }).coerceAtLeast(0f))
+        fun currentPos(): Offset {
+          val p = orbPos ?: defaultSpot
+          return Offset(p.x.coerceIn(0f, maxX), p.y.coerceIn(0f, maxY))
         }
-        Box {
-          if (!open) {
-            SarimToastOrb(accent, inbox.unread.size, onDrag = { orbPos = currentPos() + it }, onTap = { open = true })
-          } else if (burst.value < 1f) {
-            // The burst: a ring and droplets flying out from where the bubble was.
-            Canvas(Modifier.fillMaxSize()) {
-              val t = burst.value
-              val fade = 1f - t
-              drawCircle(accent.copy(alpha = fade), radius = size.width * (0.45f + t * 0.7f), style = Stroke(3.dp.toPx() * fade))
-              repeat(10) { i ->
-                val angle = i * (2 * PI / 10)
-                val reach = size.width * (0.4f + t)
-                drawCircle(
-                  accent.copy(alpha = fade),
-                  radius = 4.dp.toPx() * fade,
-                  center = center + Offset((cos(angle) * reach).toFloat(), (sin(angle) * reach).toFloat()),
-                )
-              }
-            }
-          }
+        Box(
+          Modifier
+            .offset { IntOffset(currentPos().x.roundToInt(), currentPos().y.roundToInt()) }
+            .size(OrbSize)
+            .onGloballyPositioned { orbCentre = it.positionInRoot() - rootAt + Offset(it.size.width / 2f, it.size.height / 2f) },
+        ) {
+          SarimToastOrb(accent, inbox.unread.size, onDrag = { orbPos = currentPos() + it }, onTap = { open = true })
         }
-      },
-    ) { measurables, c ->
-      val card = measurables[0].measure(Constraints(maxWidth = c.maxWidth, maxHeight = c.maxHeight))
-      val side = orbPx.roundToInt()
-      val orb = measurables[1].measure(Constraints.fixed(side, side))
-      layout(c.maxWidth, c.maxHeight) {
-        val p = currentPos()
-        val ox = p.x.roundToInt()
-        val oy = p.y.roundToInt()
-        val above = oy + side / 2 > c.maxHeight / 2
-        val x = (ox + side - card.width).coerceIn(0, (c.maxWidth - card.width).coerceAtLeast(0))
-        val y = if (above) oy + side - card.height else oy
-        card.place(x, y.coerceIn(0, (c.maxHeight - card.height).coerceAtLeast(0)))
-        orb.place(ox, oy)
       }
     }
   }
@@ -337,57 +307,54 @@ private fun toastTitle(type: SarimToastType): String = when (type) {
   SarimToastType.Info -> "Updated"
 }
 
-/** Message details with Dismiss and, for a new record, Undo save. Colours follow the app theme. */
+/** Full-screen message details with Dismiss and, for a new record, Undo save. */
 @Composable
-private fun SarimMessageCard(
+private fun SarimMessageScreen(
   message: SarimMessage,
   count: Int,
   accent: Color,
-  width: androidx.compose.ui.unit.Dp,
+  modifier: Modifier,
   onMinimize: () -> Unit,
   onDismiss: () -> Unit,
   onUndoSave: () -> Unit,
 ) {
   val scheme = MaterialTheme.colorScheme
-  val shape = RoundedCornerShape(22.dp)
   Column(
-    modifier = Modifier
-      .width(width)
-      .shadow(16.dp, shape)
-      .clip(shape)
-      .background(scheme.surfaceContainerHigh)
-      .border(1.dp, scheme.outlineVariant, shape)
+    modifier = modifier
+      .statusBarsPadding()
+      .navigationBarsPadding()
+      .padding(28.dp)
       .testTag("sarim_snackbar")
       .semantics { liveRegion = LiveRegionMode.Polite },
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
   ) {
-    Box(Modifier.fillMaxWidth(1f / count.coerceAtLeast(1)).height(3.dp).background(accent))
-    Row(
-      Modifier.fillMaxWidth().clickable(onClickLabel = "Minimize", onClick = onMinimize).padding(horizontal = 18.dp, vertical = 12.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Text(toastTitle(message.type), color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-      Text(
-        if (count > 1) "1 of $count · ${SarimFormat.formatTime(message.at)}" else SarimFormat.formatTime(message.at),
-        color = scheme.onSurfaceVariant,
-        fontSize = 12.sp,
-      )
+    Box(Modifier.size(96.dp).clip(CircleShape).background(accent), contentAlignment = Alignment.Center) {
+      val icon = when (message.type) {
+        SarimToastType.Success -> SolarIcons.CheckCircle
+        SarimToastType.Warning -> SolarIcons.Warning
+        SarimToastType.Error -> SolarIcons.Close
+        SarimToastType.Info -> SolarIcons.Info
+      }
+      Icon(icon, contentDescription = null, tint = scheme.surface, modifier = Modifier.size(48.dp))
     }
+    Text(toastTitle(message.type), color = accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    Text(message.text, color = scheme.onSurface, fontSize = 24.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     Text(
-      message.text,
-      color = scheme.onSurface,
-      fontSize = 16.sp,
-      lineHeight = 22.sp,
-      maxLines = 6,
-      overflow = TextOverflow.Ellipsis,
-      modifier = Modifier.padding(horizontal = 18.dp),
+      if (count > 1) "1 of $count · ${SarimFormat.formatTime(message.at)}" else SarimFormat.formatTime(message.at),
+      color = scheme.onSurfaceVariant,
+      fontSize = 13.sp,
     )
-    Row(
-      Modifier.fillMaxWidth().padding(14.dp),
-      horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-    ) {
+    Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       if (message.undoSave != null) ToastButton("Undo save", scheme.surfaceContainerHighest, scheme.onSurface, onUndoSave)
       ToastButton("Dismiss", scheme.primary, scheme.onPrimary, onDismiss)
     }
+    Text(
+      "Minimize",
+      color = scheme.onSurfaceVariant,
+      fontSize = 14.sp,
+      modifier = Modifier.clip(CircleShape).clickable(onClick = onMinimize).padding(horizontal = 20.dp, vertical = 14.dp),
+    )
   }
 }
 
