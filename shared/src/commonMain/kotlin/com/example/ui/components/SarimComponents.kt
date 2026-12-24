@@ -375,8 +375,8 @@ fun <T> SarimToggleGroup(
         val source = remember { MutableInteractionSource() }
         val (scale, corner) = rememberExpressivePress(source, restCorner = 24.dp, pressedCorner = 14.dp)
         val pillShape = RoundedCornerShape(corner)
-        val pillColor = if (isSelected) accent else scheme.surfaceContainerHigh
-        val contentColor = if (isSelected) contrastInkOn(accent) else palette.textPrimary
+        val pillColor = if (isSelected) lerp(scheme.surfaceContainerHigh, accent, 0.20f) else scheme.surfaceContainerHigh.copy(alpha = 0.72f)
+        val contentColor = if (isSelected) accent.readableOn(pillColor) else palette.textMuted
         Surface(
           modifier = Modifier
             .weight(1f)
@@ -390,7 +390,6 @@ fun <T> SarimToggleGroup(
             },
           shape = pillShape,
           color = pillColor,
-          border = if (isSelected) null else BorderStroke(1.dp, palette.border),
         ) {
           Box(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -554,7 +553,7 @@ fun SarimTextField(
         val border = when {
           focused -> BorderStroke(1.5.dp, palette.green)
           dashedReadOnly -> BorderStroke(1.dp, palette.cyan.copy(alpha = 0.45f))
-          else -> BorderStroke(1.dp, palette.border)
+          else -> null
         }
         Surface(
           shape = SarimFieldDefaults.Shape,
