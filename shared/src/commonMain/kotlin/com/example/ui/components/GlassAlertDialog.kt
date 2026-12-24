@@ -114,9 +114,8 @@ private class NotchedCardShape(
     val x0 = w - nw
     val path = Path().apply {
       moveTo(r, 0f)
-      lineTo(x0, 0f)
-      lineTo(x0, nh - nr)
-      arcTo(Rect(x0, nh - 2 * nr, x0 + 2 * nr, nh), 180f, -90f, false)
+      lineTo(x0 - nr, 0f)
+      cubicTo(x0 + nr * 0.3f, 0f, x0 - nr * 0.3f, nh, x0 + nr, nh)
       lineTo(w, nh)
       lineTo(w, h - r)
       arcTo(Rect(w - 2 * r, h - 2 * r, w, h), 0f, 90f, false)
@@ -176,7 +175,7 @@ fun SarimGlassDialogShell(
     val maxHeight = windowHeightDp() * 0.88f
     val chipWidthDp = with(density) { chipSize.width.toDp() }
     val chipHeightDp = with(density) { chipSize.height.toDp() }
-    val shape = NotchedCardShape(28.dp, chipWidthDp + 10.dp, chipHeightDp + 10.dp, 20.dp)
+    val shape = NotchedCardShape(34.dp, chipWidthDp - 14.dp, chipHeightDp - 20.dp, 24.dp)
     val line = palette.textPrimary.copy(alpha = 0.12f)
 
     Box(
@@ -192,6 +191,27 @@ fun SarimGlassDialogShell(
           scaleY = s
         },
     ) {
+      // Accent pill behind the folder tab, carrying the tone label.
+      Row(
+        modifier = Modifier
+          .align(Alignment.TopEnd)
+          .onSizeChanged { chipSize = Size(it.width.toFloat(), it.height.toFloat()) }
+          .padding(top = 10.dp)
+          .height(56.dp)
+          .clip(RoundedCornerShape(topEnd = 26.dp))
+          .background(style.g1)
+          .padding(start = 32.dp, end = 20.dp, bottom = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = chipLabel.uppercase(),
+          color = contrastInkOn(style.g1),
+          fontSize = 12.sp,
+          fontWeight = FontWeight.Bold,
+          maxLines = 1,
+        )
+      }
+
       Column(
         modifier = Modifier
           .fillMaxWidth()
@@ -242,7 +262,11 @@ fun SarimGlassDialogShell(
         }
 
         Column(
-          modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp),
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 14.dp)
+            .border(1.dp, line, RoundedCornerShape(24.dp))
+            .padding(horizontal = 18.dp, vertical = 14.dp),
           verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
           Text(
@@ -281,28 +305,6 @@ fun SarimGlassDialogShell(
         )
       }
 
-      // Tone chip, sitting in the notch of the card's top-right corner.
-      Row(
-        modifier = Modifier
-          .align(Alignment.TopEnd)
-          .onSizeChanged { chipSize = Size(it.width.toFloat(), it.height.toFloat()) }
-          .height(36.dp)
-          .clip(CircleShape)
-          .background(lerp(palette.background, palette.textPrimary, 0.14f))
-          .padding(start = 12.dp, end = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        Icon(icon, contentDescription = null, tint = style.g2, modifier = Modifier.size(16.dp))
-        Text(
-          text = chipLabel.uppercase(),
-          color = palette.textPrimary,
-          fontSize = 12.sp,
-          fontWeight = FontWeight.Bold,
-          letterSpacing = 0.96.sp,
-          maxLines = 1,
-        )
-      }
     }
   }
 }
