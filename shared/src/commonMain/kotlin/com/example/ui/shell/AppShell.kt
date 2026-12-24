@@ -362,7 +362,12 @@ fun AppShell(
         }
         }
       }
-      SarimToastHost(viewModel.toasts, modifier = Modifier.align(Alignment.TopCenter))
+      SarimToastHost(
+        viewModel.toasts,
+        modifier = Modifier.align(Alignment.TopCenter),
+        takeUndo = viewModel::takeUndo,
+        onUndoSave = viewModel::undoSave,
+      )
     }
   }
 }

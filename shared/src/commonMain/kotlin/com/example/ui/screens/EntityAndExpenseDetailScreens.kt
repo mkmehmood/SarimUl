@@ -829,7 +829,7 @@ fun ExpenseDetailsScreen(
                 quickDesc = ""
               },
             ) {
-              viewModel.repository.savePaymentTransaction(
+              val created = viewModel.repository.savePaymentTransaction(
                 editingId = null,
                 dateEpoch = epochMillis(),
                 type = "EXPENSE",
@@ -839,6 +839,7 @@ fun ExpenseDetailsScreen(
                 photoUri = "",
                 addToLedger = false,
               )
+              viewModel.offerUndo("Saved $expenseName expense") { viewModel.repository.deletePaymentTransaction(created.id) }
               viewModel.repository.saveCategoryIfNew("categories", expenseName)
             }
           }

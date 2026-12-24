@@ -522,20 +522,21 @@ fun PaymentsTab(
                 shareAfterSave = if (txType == PayTxType.EXPENSE) null else ShareAfterSave(StatementKind.ENTITY, nameText, dateEpoch),
               ) {
                 val savedType = txType
-                viewModel.launchSafely(
-                  errorTitle = "Save Payment Failed",
-                  successMessage = when {
+                val savedMessage = when {
                     currentEditId != null -> "Transaction updated"
                     savedType == PayTxType.EXPENSE -> "Operating expense recorded: $trimmedName"
                     savedType == PayTxType.PAYMENT_IN -> "Payment IN recorded: $trimmedName"
                     else -> "Payment OUT recorded: $trimmedName"
-                  },
+                  }
+                viewModel.launchSafely(
+                  errorTitle = "Save Payment Failed",
+                  successMessage = savedMessage,
                   onSuccess = { resetForm() },
                 ) {
                   if (savedType == PayTxType.EXPENSE) {
                     viewModel.repository.saveCategoryIfNew("categories", nameText)
                   }
-                  viewModel.repository.savePaymentTransaction(
+                  val created = viewModel.repository.savePaymentTransaction(
                     editingId = currentEditId,
                     dateEpoch = dateEpoch,
                     type = savedType.code,
@@ -547,6 +548,7 @@ fun PaymentsTab(
                     actor = state.signedInDisplayName.ifBlank { "Admin" },
                     entityId = matchedEntity?.id,
                   )
+                  if (currentEditId == null) viewModel.offerUndo(savedMessage) { viewModel.repository.deletePaymentTransaction(created.id) }
                 }
               }
             },

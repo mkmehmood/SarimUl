@@ -2457,9 +2457,23 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
    * device notification (no snackbar); everything else is an in-app snackbar only and is never mirrored to the
    * device. If the device notification cannot be delivered the snackbar is the fallback, so nothing is silent.
    */
+  private val pendingUndos = mutableMapOf<String, suspend () -> Unit>()
+
+  /** Registers how to reverse a new record; the in-app card for [message] then offers "Undo save". */
+  fun offerUndo(message: String, action: suspend () -> Unit) {
+    pendingUndos[message] = action
+  }
+
+  fun takeUndo(message: String): (suspend () -> Unit)? = pendingUndos.remove(message)
+
+  fun undoSave(action: suspend () -> Unit) {
+    launchSafely(errorTitle = "Undo Failed", successMessage = "Save undone") { action() }
+  }
+
   fun postStatus(msg: String) {
     val delivered = runCatching { platform.deliverActionNotification(msg) }.getOrDefault(false)
-    if (!delivered) toastChannel.trySend(msg)
+    // A save that can be undone also shows in the app, where the Undo button is.
+    if (!delivered || msg in pendingUndos) toastChannel.trySend(msg)
   }
 
   fun launchSafely(
@@ -3029,7 +3043,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
       successMessage = "Recorded Money Out for ${customer.name}",
       onSuccess = onDone,
     ) {
-      repository.saveSaleOrCollection(
+      val created = repository.saveSaleOrCollection(
         editingId = null,
         dateEpoch = dateEpoch,
         mode = "MONEY_OUT",
@@ -3048,6 +3062,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         notes = note,
         customerId = customer.id,
       )
+      offerUndo("Recorded Money Out for ${customer.name}") { repository.deleteSale(created.id) }
     }
   }
 
