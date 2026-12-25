@@ -57,7 +57,7 @@ class HistoryLayoutTest {
 
   @Test
   fun chevronHasNoBackgroundAndHistoriesStartCollapsed() {
-    val src = source("$uiRoot/components/AccordionHistory.kt")
+    val src = source("$uiRoot/components/ledger/AccordionHistory.kt")
     val chevron = src.substring(src.indexOf("private fun HistoryChevron"), src.indexOf("fun SarimCollapsibleDropdownSection"))
     assertFalse("chevron must not draw a background", chevron.contains(".background("))
     assertTrue(src.contains("openState[yKey] ?: expandAll"))

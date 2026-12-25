@@ -40,7 +40,7 @@ class SplashLockOnceTest {
 
   @Test fun windowsAreNotDrawnWhileTheAppIsLocked() {
     listOf(
-      "$shared/ui/components/AccordionHistory.kt",
+      "$shared/ui/components/ledger/AccordionHistory.kt",
       "$shared/ui/components/GlassAlertDialog.kt",
       "$shared/ui/components/DatePickerOverlay.kt",
       "$shared/ui/components/FullScreenPhotoViewer.kt",
