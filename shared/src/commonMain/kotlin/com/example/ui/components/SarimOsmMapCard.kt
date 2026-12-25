@@ -8,7 +8,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,6 +34,7 @@ import com.example.platform.SarimHttp
 import com.example.platform.SarimSyncMap
 import com.example.platform.sarimIoDispatcher
 import com.example.ui.theme.LocalSarimPalette
+import com.example.ui.theme.SarimShapes
 import com.example.util.SarimFormat
 import kotlin.math.PI
 import kotlin.math.ceil
@@ -205,7 +205,7 @@ fun SarimOsmMapCard(
 
   Surface(
     shape = SarimShapes.Card,
-    color = lerp(MaterialTheme.colorScheme.surfaceContainerLowest, Color(0xFF0A2218), 0.90f),
+    color = palette.mapBackdrop,
     modifier = modifier.fillMaxWidth(),
   ) {
     Box(
@@ -319,7 +319,7 @@ fun SarimOsmMapCard(
           }
           for (i in 0 until pts.lastIndex) {
             drawLine(
-              color = Color(0xFF0284C7).copy(alpha = 0.78f),
+              color = palette.mapRouteLine.copy(alpha = 0.78f),
               start = pts[i],
               end = pts[i + 1],
               strokeWidth = 3.dp.toPx(),
@@ -338,9 +338,9 @@ fun SarimOsmMapCard(
             else -> palette.amber
           }
           if (selectedPin?.id == s.id) {
-            drawCircle(Color(0xFF0F172A).copy(alpha = 0.45f), radius = 14.dp.toPx(), center = pos)
+            drawCircle(palette.mapPinHalo.copy(alpha = 0.45f), radius = 14.dp.toPx(), center = pos)
           }
-          drawCircle(Color.White, radius = 10.dp.toPx(), center = pos)
+          drawCircle(palette.mapPinRing, radius = 10.dp.toPx(), center = pos)
           drawCircle(pinColor, radius = 8.dp.toPx(), center = pos)
         }
       }
@@ -348,13 +348,13 @@ fun SarimOsmMapCard(
       if (mappedPins.isEmpty()) {
         Surface(
           shape = SarimShapes.Panel,
-          color = Color.Black.copy(alpha = 0.65f),
+          color = palette.mediaOverlayBgStrong,
           modifier = Modifier.align(Alignment.Center).padding(horizontal = 20.dp),
         ) {
           Text(
             if (dayPinsCount == 0) "No field visits recorded on ${SarimFormat.formatDate(selectedDateEpoch)}"
             else "$dayPinsCount visit(s) on ${SarimFormat.formatDate(selectedDateEpoch)}, none with GPS coordinates",
-            color = Color.White,
+            color = palette.mediaOverlayFg,
             fontSize = 12.sp,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
           )
@@ -364,7 +364,7 @@ fun SarimOsmMapCard(
       if (tilesOffline) {
         Surface(
           shape = SarimShapes.Pill,
-          color = Color.Black.copy(alpha = 0.70f),
+          color = palette.mediaOverlayBgStrong,
           modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
         ) {
           Text(
@@ -377,9 +377,9 @@ fun SarimOsmMapCard(
         }
       }
 
-      val mapControlBg = Color(0xFF141915)
-      val mapControlFg = Color(0xFFF2EFE9)
-      val mapSubtleFg = Color(0xFFB5BDB0)
+      val mapControlBg = palette.mapControlBg
+      val mapControlFg = palette.mapControlFg
+      val mapSubtleFg = palette.mapSubtleFg
       Column(
         modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -461,13 +461,13 @@ fun SarimOsmMapCard(
       }
 
       Surface(
-        shape = RoundedCornerShape(topStart = 10.dp),
+        shape = SarimShapes.MapAttribution,
         color = mapControlBg.copy(alpha = 0.74f),
         modifier = Modifier.align(Alignment.BottomEnd),
       ) {
         Text(
           "© OpenStreetMap contributors",
-          color = Color(0xFFE4E1D8),
+          color = palette.mapAttributionFg,
           fontSize = 9.5.sp,
           modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
         )

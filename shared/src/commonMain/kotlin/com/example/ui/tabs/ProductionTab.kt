@@ -47,6 +47,8 @@ import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.contrastInkOn
 import com.example.ui.theme.storeColorForKey
+import com.example.ui.theme.SarimLayout
+import com.example.ui.theme.SarimShapes
 import com.example.util.AppDialogRequest
 import com.example.util.DialogTone
 import com.example.util.SarimFormat
@@ -1066,7 +1068,7 @@ private fun StoreSummarySection(
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(modifier = Modifier.width(4.dp).height(18.dp).clip(RoundedCornerShape(2.dp)).background(accent))
+        Box(modifier = Modifier.width(4.dp).height(18.dp).clip(SarimShapes.Micro).background(accent))
         Text(summary.name, color = accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
       }
       SarimChip(periodLabel, palette.textMuted)

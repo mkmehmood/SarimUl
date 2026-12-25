@@ -55,7 +55,7 @@ fun BuyerInsightsCard(state: SarimUiState, viewModel: SarimViewModel) {
           fontSize = 12.sp,
           fontWeight = FontWeight.SemiBold,
           modifier = Modifier
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+            .clip(com.example.ui.theme.SarimShapes.XSmall)
             .clickable { viewModel.setBuyerAlertsEnabled(!state.buyerAlertsOn) }
             .padding(horizontal = 8.dp, vertical = 6.dp)
             .testTag("buyer_alerts_toggle"),
@@ -112,7 +112,7 @@ private fun InsightRow(ins: BuyerInsight, onOpen: () -> Unit) {
   Row(
     modifier = Modifier
       .fillMaxWidth()
-      .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+      .clip(com.example.ui.theme.SarimShapes.Compact)
       .clickable(onClick = onOpen)
       .padding(horizontal = 4.dp, vertical = 6.dp)
       .testTag("buyer_insight_row"),
@@ -145,7 +145,7 @@ private fun ForecastRow(f: BuyerForecast, onOpen: () -> Unit) {
   Row(
     modifier = Modifier
       .fillMaxWidth()
-      .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+      .clip(com.example.ui.theme.SarimShapes.Compact)
       .clickable(onClick = onOpen)
       .padding(horizontal = 4.dp, vertical = 5.dp),
     horizontalArrangement = Arrangement.SpaceBetween,

@@ -42,6 +42,9 @@ import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.SarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.contrastInkOn
+import com.example.ui.theme.SarimLayout
+import com.example.ui.theme.SarimShapes
+import com.example.ui.theme.sarimHairline
 import com.example.util.SarimFormat
 
 /**
@@ -277,7 +280,7 @@ fun HistorySheetButton(
   val scheme = MaterialTheme.colorScheme
   val source = remember { MutableInteractionSource() }
   val (scale, corner) = rememberExpressivePress(source, restCorner = 24.dp, pressedCorner = 14.dp)
-  val shape = RoundedCornerShape(corner)
+  val shape = SarimShapes.dynamic(corner)
   val surface: Modifier = when (kind) {
     SheetButtonKind.PRIMARY -> Modifier.background(Brush.horizontalGradient(listOf(palette.gradientStart, palette.gradientEnd)), shape)
     SheetButtonKind.DANGER -> Modifier.background(Brush.horizontalGradient(listOf(palette.red, palette.amber)), shape)
@@ -355,7 +358,7 @@ fun SarimCollapsibleDropdownSection(
   )
   val source = remember { MutableInteractionSource() }
   val (pressScale, corner) = rememberExpressivePress(source, restCorner = 18.dp, pressedCorner = 12.dp, pressedScale = 0.985f)
-  val shape = RoundedCornerShape(corner)
+  val shape = SarimShapes.dynamic(corner)
   Surface(
     shape = shape,
     color = bgColor,
@@ -435,7 +438,7 @@ private fun LedgerGroupHeader(name: String, count: String, sum: String, open: Bo
   )
   val source = remember { MutableInteractionSource() }
   val (scale, corner) = rememberExpressivePress(source, restCorner = 18.dp, pressedCorner = 12.dp, pressedScale = 0.985f)
-  val shape = RoundedCornerShape(corner)
+  val shape = SarimShapes.dynamic(corner)
   Surface(
     shape = shape,
     color = headerBg,
@@ -567,7 +570,7 @@ fun <T> AccordionHistoryList(
                   )
                   val isToday = d.key == today
                   Surface(
-                    shape = RoundedCornerShape(dayCorner),
+                    shape = SarimShapes.dynamic(dayCorner),
                     color = daySurfaceColor,
                     modifier = Modifier.graphicsLayer { scaleX = dayScale; scaleY = dayScale },
                   ) {
@@ -795,7 +798,7 @@ fun SarimRecordBottomSheet(
   val resolved = historyToneOf(amountColor, tone)
   val toneColor = historyToneColor(resolved, palette)
   val (g1, g2) = sheetToneGradient(resolved, palette)
-  val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+  val sheetShape = SarimShapes.Sheet
   val borderLine = lerp(palette.textPrimary.copy(alpha = 0.14f), toneColor, 0.28f)
   val maxSheetHeight = windowHeightDp() * 0.88f
   val hasActions = onEdit != null || onDelete != null ||
@@ -806,7 +809,7 @@ fun SarimRecordBottomSheet(
     sheetState = sheetState,
     containerColor = palette.surface,
     contentColor = palette.textPrimary,
-    scrimColor = Color.Black.copy(alpha = if (palette.isDark) 0.66f else 0.42f),
+    scrimColor = palette.shadow.copy(alpha = if (palette.isDark) 0.66f else 0.42f),
     shape = sheetShape,
     dragHandle = null,
     contentWindowInsets = { WindowInsets(0, 0, 0, 0) },

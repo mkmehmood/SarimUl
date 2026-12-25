@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.EditHistoryEntry
 import com.example.platform.PlatformTime
 import com.example.ui.theme.LocalSarimPalette
+import com.example.ui.theme.SarimShapes
 import com.example.util.DialogTone
 import com.example.util.SarimFormat
 @OptIn(ExperimentalLayoutApi::class)

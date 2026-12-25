@@ -580,7 +580,7 @@ class IncomingCallReceiver : BroadcastReceiver() {
         .setPriority(NotificationCompat.PRIORITY_HIGH)
         .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         .setPublicVersion(publicVersion)
-        .setColor(0xFF2E7D5B.toInt())
+        .setColor(com.example.ui.theme.SarimNotificationColors.CALL_ACCENT_ARGB)
         .setAutoCancel(true)
         .setTimeoutAfter(AUTO_DISMISS_MS)
         .setContentIntent(pi)

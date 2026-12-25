@@ -5,7 +5,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -25,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.ui.theme.LocalSarimPalette
+import com.example.ui.theme.SarimShapes
 @Composable
 fun FullScreenPhotoViewer(
   uris: List<String>,
@@ -48,7 +48,7 @@ fun FullScreenPhotoViewer(
     Box(
       modifier = Modifier
         .fillMaxSize()
-        .background(Color.Black),
+        .background(palette.mediaBackdrop),
     ) {
       val currentUri = uris.getOrNull(currentIndex).orEmpty()
       val photoModel = if (currentUri.isNotBlank() && renderer != null) renderer.rememberModel(currentUri, 1600) else null
@@ -110,10 +110,10 @@ fun FullScreenPhotoViewer(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Surface(shape = SarimShapes.Pill, color = Color.Black.copy(alpha = 0.65f)) {
+        Surface(shape = SarimShapes.Pill, color = palette.mediaOverlayBgStrong) {
           Text(
             "${com.example.platform.SarimNumberFormat.fixed(scale.toDouble(), 1)}x",
-            color = Color.White,
+            color = palette.mediaOverlayFg,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -123,9 +123,9 @@ fun FullScreenPhotoViewer(
           onClick = onClose,
           modifier = Modifier
             .size(48.dp)
-            .background(Color.Black.copy(alpha = 0.65f), CircleShape),
+            .background(palette.mediaOverlayBgStrong, CircleShape),
         ) {
-          Icon(SolarIcons.Close, contentDescription = "Close viewer", tint = Color.White)
+          Icon(SolarIcons.Close, contentDescription = "Close viewer", tint = palette.mediaOverlayFg)
         }
       }
 
@@ -150,17 +150,17 @@ fun FullScreenPhotoViewer(
         if (uris.size > 1) {
           Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TextButton(onClick = { if (currentIndex > 0) currentIndex-- }, enabled = currentIndex > 0) {
-              Text("Prev", color = Color.White)
+              Text("Prev", color = palette.mediaOverlayFg)
             }
-            Text("${currentIndex + 1} / ${uris.size}", color = Color.White, modifier = Modifier.align(Alignment.CenterVertically))
+            Text("${currentIndex + 1} / ${uris.size}", color = palette.mediaOverlayFg, modifier = Modifier.align(Alignment.CenterVertically))
             TextButton(onClick = { if (currentIndex < uris.lastIndex) currentIndex++ }, enabled = currentIndex < uris.lastIndex) {
-              Text("Next", color = Color.White)
+              Text("Next", color = palette.mediaOverlayFg)
             }
           }
         }
         Text(
           "Pinch to zoom · double-tap to zoom in or out",
-          color = Color.White.copy(alpha = 0.65f),
+          color = palette.mediaOverlayFgMuted,
           fontSize = 11.5.sp,
         )
       }

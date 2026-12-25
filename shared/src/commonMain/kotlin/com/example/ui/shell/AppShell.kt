@@ -1,6 +1,7 @@
 package com.example.ui.shell
 
-import com.example.ui.components.sarimHairline
+import com.example.ui.theme.sarimHairline
+import com.example.ui.theme.SarimShapes
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -160,7 +161,7 @@ fun AppShell(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
-          val topBarShape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
+          val topBarShape = SarimShapes.TopBar
           Column(
             modifier = Modifier
               .fillMaxWidth()

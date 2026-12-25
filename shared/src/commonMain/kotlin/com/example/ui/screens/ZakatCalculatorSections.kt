@@ -48,6 +48,7 @@ import com.example.ui.theme.FrauncesFontFamily
 import com.example.ui.theme.IbmPlexMonoFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
+import com.example.ui.theme.SarimShapes
 import com.example.util.DialogTone
 import com.example.util.FeedbackKind
 import com.example.util.FeedbackTone
@@ -103,7 +104,7 @@ internal fun ZakatAtelierHeroCard(
 
   Surface(
     modifier = Modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(26.dp),
+    shape = SarimShapes.Emphasis,
     color = scheme.surfaceContainer,
     border = BorderStroke(
       width = 1.dp,

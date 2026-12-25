@@ -664,11 +664,11 @@ private fun DesktopPhotoAttachmentBar(
     var menuOpen by remember { mutableStateOf(false) }
     Box(modifier = modifier) {
       Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = com.example.ui.theme.SarimShapes.Tile,
         color = if (photoUris.isNotEmpty()) lerp(scheme.surfaceContainerHigh, palette.green, 0.16f) else scheme.surfaceContainerHigh,
         modifier = Modifier
           .size(48.dp)
-          .clip(RoundedCornerShape(16.dp))
+          .clip(com.example.ui.theme.SarimShapes.Tile)
           .testTag("photo_camera_btn")
           .clickable { if (photoUris.isEmpty()) pickPhotos() else menuOpen = true },
       ) {
@@ -702,11 +702,11 @@ private fun DesktopPhotoAttachmentBar(
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = com.example.ui.theme.SarimShapes.Panel,
         color = if (photoUris.isNotEmpty()) lerp(scheme.surfaceContainerHigh, palette.green, 0.16f) else scheme.surfaceContainerHigh,
         modifier = Modifier
           .defaultMinSize(minHeight = 48.dp)
-          .clip(RoundedCornerShape(20.dp))
+          .clip(com.example.ui.theme.SarimShapes.Panel)
           .testTag("photo_camera_btn")
           .clickable { pickPhotos() },
       ) {

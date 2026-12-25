@@ -23,6 +23,8 @@ import com.example.ui.components.*
 import com.example.ui.theme.FrauncesFontFamily
 import com.example.ui.theme.IbmPlexMonoFontFamily
 import com.example.ui.theme.LocalSarimPalette
+import com.example.ui.theme.SarimLayout
+import com.example.ui.theme.SarimShapes
 import androidx.compose.ui.text.input.KeyboardType
 import com.example.util.AppDialogRequest
 import com.example.util.DialogTone

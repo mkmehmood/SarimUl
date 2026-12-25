@@ -32,6 +32,8 @@ import com.example.ui.components.*
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.contrastInkOn
+import com.example.ui.theme.SarimLayout
+import com.example.ui.theme.SarimShapes
 import com.example.util.*
 import com.example.viewmodel.BaseLedgerViewModel
 import com.example.viewmodel.SarimUiState

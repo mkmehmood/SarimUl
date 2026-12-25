@@ -41,6 +41,8 @@ import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.avatarColorForName
 import com.example.ui.theme.storeColorForKey
+import com.example.ui.theme.SarimLayout
+import com.example.ui.theme.SarimShapes
 import com.example.util.AppDialogRequest
 import com.example.viewmodel.ShareAfterSave
 import com.example.util.StatementKind
@@ -338,7 +340,7 @@ fun SalesTab(
             val sel = rep.equals(selectedRep, ignoreCase = true)
             val chipSource = remember { MutableInteractionSource() }
             val (scale, corner) = rememberExpressivePress(chipSource, restCorner = 12.dp, pressedCorner = 8.dp)
-            val chipShape = RoundedCornerShape(corner)
+            val chipShape = SarimShapes.dynamic(corner)
             Surface(
               shape = chipShape,
               color = if (sel) lerp(scheme.surfaceContainerHigh, palette.green, 0.22f) else scheme.surfaceContainerHigh,
@@ -531,7 +533,7 @@ fun SalesTab(
             }
             val stockSource = remember { MutableInteractionSource() }
             val (stockScale, stockCorner) = rememberExpressivePress(stockSource, restCorner = 10.dp, pressedCorner = 8.dp, pressedScale = 0.99f)
-            val stockShape = RoundedCornerShape(stockCorner)
+            val stockShape = SarimShapes.dynamic(stockCorner)
             Row(
               modifier = Modifier
                 .fillMaxWidth()

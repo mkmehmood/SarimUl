@@ -14,7 +14,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -77,12 +76,7 @@ fun ShimmerHeading(
   Text(
     text = text,
     modifier = modifier,
-    style = TextStyle(
-      fontFamily = PlayfairDisplayFontFamily,
-      fontWeight = FontWeight.Bold,
-      fontSize = fontSizeSp.sp,
-      color = baseColor,
-    ),
+    style = sarimDisplayHeadingStyle(fontSizeSp = fontSizeSp, color = baseColor),
     maxLines = 1,
     overflow = TextOverflow.Ellipsis,
   )
@@ -112,7 +106,7 @@ fun SarimTonalIconBadge(
   val resolvedTint = tint ?: accent.readableOn(scheme.surface)
   Surface(
     modifier = modifier.size(iconSize + 4.dp),
-    shape = RoundedCornerShape(cornerRadius),
+    shape = SarimShapes.dynamic(cornerRadius),
     color = Color.Transparent,
   ) {
     Box(contentAlignment = Alignment.Center) {
@@ -148,7 +142,7 @@ fun SarimTonalIconButton(
       .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
       .clickable(onClick = onClick),
     shape = SarimShapes.Panel,
-    color = if (palette.isDark) Color.White.copy(alpha = 0.07f) else palette.textPrimary.copy(alpha = 0.06f),
+    color = sarimTonalOverlay(darkAlpha = 0.07f, lightAlpha = 0.06f),
   ) {
     Box(contentAlignment = Alignment.Center) {
       Icon(
@@ -228,16 +222,7 @@ fun SarimSectionHeader(
   }
 }
 
-object SarimLayout {
-  val ScreenHorizontal = 6.dp
-  val ScreenVertical = 8.dp
-  val ScreenPadding = PaddingValues(horizontal = ScreenHorizontal, vertical = ScreenVertical)
-  /** The one gap between consecutive cards, sections and history groups, on every screen. */
-  val CardGap = 10.dp
-  val SectionGap = CardGap
-  val CardCorner = 24.dp
-  val CardHorizontalPadding = 12.dp
-}
+// SarimLayout now lives in com.example.ui.theme.SarimDesignSystem.kt (single source of truth).
 
 /** Height of the translucent top bar that content scrolls underneath; 0.dp when the bar is not an overlay. */
 val LocalTopBarInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
@@ -269,15 +254,15 @@ fun SarimCard(
   val resolvedColor = containerColor ?: sarimTonalSurface(scheme.surfaceContainer, tonalAccent, 0.10f)
   val renderer = LocalSarimPhotoRenderer.current
   val photoModel = if (backdropPhotoUri.isNotBlank() && renderer != null) renderer.rememberModel(backdropPhotoUri, 1024) else null
-  val cardShape = RoundedCornerShape(SarimLayout.CardCorner)
+  val cardShape = SarimShapes.Card
   val glow = tonalAccent ?: palette.green
   // Same card as the dialogs: soft vertical gradient, a tone-coloured glow in the top-left corner, hairline edge.
   val cardLook = if (containerColor == null) {
     Modifier
       .background(
         Brush.verticalGradient(
-          if (palette.isDark) listOf(lerp(resolvedColor, Color.White, 0.045f), lerp(resolvedColor, Color.Black, 0.25f))
-          else listOf(lerp(resolvedColor, Color.White, 0.35f), resolvedColor),
+          if (palette.isDark) listOf(lerp(resolvedColor, palette.highlight, 0.045f), lerp(resolvedColor, palette.shadow, 0.25f))
+          else listOf(lerp(resolvedColor, palette.highlight, 0.35f), resolvedColor),
         ),
       )
       .drawBehind {
@@ -388,8 +373,8 @@ fun <T> SarimToggleGroup(
   val feedback = LocalSarimFeedback.current
   Surface(
     modifier = modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(30.dp),
-    color = if (palette.isDark) Color.White.copy(alpha = 0.05f) else palette.textPrimary.copy(alpha = 0.04f),
+    shape = SarimShapes.Track,
+    color = sarimTonalOverlay(darkAlpha = 0.05f, lightAlpha = 0.04f),
     border = BorderStroke(1.dp, sarimHairline(0.10f)),
   ) {
     Row(
@@ -403,8 +388,8 @@ fun <T> SarimToggleGroup(
         val sub = subLabelOf?.invoke(opt)
         val source = remember { MutableInteractionSource() }
         val (scale, corner) = rememberExpressivePress(source, restCorner = 24.dp, pressedCorner = 14.dp)
-        val pillShape = RoundedCornerShape(corner)
-        val selEnd = lerp(accent, Color.White, 0.14f)
+        val pillShape = SarimShapes.dynamic(corner)
+        val selEnd = lerp(accent, palette.highlight, 0.14f)
         val pillColor = if (isSelected) Color.Transparent else Color.Transparent
         val contentColor = if (isSelected) contrastInkOn(lerp(accent, selEnd, 0.5f)) else palette.textMuted
         Surface(
@@ -513,7 +498,7 @@ object SarimFieldDefaults {
   val HorizontalPadding = 14.dp
   val TrailingPadding = 8.dp
   val CornerRadius = 20.dp
-  val Shape = RoundedCornerShape(CornerRadius)
+  val Shape = SarimShapes.Panel
   val BorderWidth = 1.dp
   val TextSize = 14.sp
 }
@@ -572,11 +557,9 @@ fun SarimTextField(
       },
       keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
       keyboardActions = KeyboardActions.Default,
-      textStyle = TextStyle(
-        fontFamily = if (isNumeric) ManropeFontFamily else PlusJakartaFontFamily,
-        fontFeatureSettings = "tnum",
+      textStyle = sarimFieldTextStyle(
+        isNumeric = isNumeric,
         fontSize = SarimFieldDefaults.TextSize,
-        fontWeight = FontWeight.SemiBold,
         color = palette.textPrimary,
       ),
       decorationBox = { inner ->
@@ -938,10 +921,10 @@ fun SarimPrimaryButton(
   val click = { feedback(FeedbackKind.TAP, FeedbackTone.PRIMARY); onClick() }
   val source = remember { MutableInteractionSource() }
   val (scale, corner) = rememberExpressivePress(source, restCorner = SarimButtonDefaults.CornerRadius, pressedCorner = 12.dp)
-  val shape = RoundedCornerShape(corner)
+  val shape = SarimShapes.dynamic(corner)
   val palette = LocalSarimPalette.current
-  val bright1 = lerp(palette.gradientStart, Color.White, 0.18f)
-  val bright2 = lerp(palette.gradientEnd, Color.White, 0.10f)
+  val bright1 = lerp(palette.gradientStart, palette.highlight, 0.18f)
+  val bright2 = lerp(palette.gradientEnd, palette.highlight, 0.10f)
   val contentColor = if (enabled) contrastInkOn(lerp(bright1, bright2, 0.5f)) else scheme.onSurface.copy(alpha = 0.38f)
   Box(
     modifier = modifier
@@ -996,13 +979,13 @@ fun SarimSecondaryButton(
   val click = { feedback(FeedbackKind.TAP, FeedbackTone.PRIMARY); onClick() }
   val source = remember { MutableInteractionSource() }
   val (scale, corner) = rememberExpressivePress(source, restCorner = SarimButtonDefaults.CornerRadius, pressedCorner = 12.dp)
-  val shape = RoundedCornerShape(corner)
+  val shape = SarimShapes.dynamic(corner)
   Box(
     modifier = modifier
       .height(SarimButtonDefaults.Height)
       .graphicsLayer { scaleX = scale; scaleY = scale }
       .clip(shape)
-      .background(if (LocalSarimPalette.current.isDark) Color.White.copy(alpha = 0.10f) else LocalSarimPalette.current.textPrimary.copy(alpha = 0.08f), shape)
+      .background(sarimTonalOverlay(darkAlpha = 0.10f, lightAlpha = 0.08f), shape)
       .testTag(testTag)
       .clickable(interactionSource = source, indication = LocalIndication.current, onClick = click),
     contentAlignment = Alignment.Center,
@@ -1032,7 +1015,7 @@ fun SarimDangerButton(
   val click = { feedback(FeedbackKind.TAP, FeedbackTone.DANGER); onClick() }
   val source = remember { MutableInteractionSource() }
   val (scale, corner) = rememberExpressivePress(source, restCorner = SarimButtonDefaults.CornerRadius, pressedCorner = 12.dp)
-  val shape = RoundedCornerShape(corner)
+  val shape = SarimShapes.dynamic(corner)
   val content = if (enabled) palette.red else palette.textMuted
   Box(
     modifier = modifier

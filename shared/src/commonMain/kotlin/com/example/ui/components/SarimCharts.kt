@@ -32,7 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.ChartSeries
 import com.example.ui.theme.LocalSarimPalette
+import com.example.ui.theme.SarimShapes
 import com.example.ui.theme.TabularNumberStyle
+import com.example.ui.theme.sarimChartAccent
 import com.example.util.SarimFormat
 import kotlin.math.abs
 import kotlin.math.max
@@ -40,19 +42,8 @@ import kotlin.math.roundToInt
 
 private fun safeFinite(v: Double): Double = if (v.isFinite()) v else 0.0
 
-/** Distinct, balanced accent colors for multi-segment breakdowns (red reserved for losses/debt). */
-private val ChartAccentPalette = listOf(
-  Color(0xFF4CC38A), // emerald green
-  Color(0xFF4DB6E8), // cyan sky
-  Color(0xFFB583F0), // violet
-  Color(0xFFF2B33D), // amber gold
-  Color(0xFF2EC4B6), // teal
-  Color(0xFFF08A4B), // warm coral
-  Color(0xFF8DA2FB), // periwinkle
-  Color(0xFFF0709C), // rose
-)
-
-fun sarimChartColor(index: Int): Color = ChartAccentPalette[index % ChartAccentPalette.size]
+/** Distinct, balanced accent colors managed in [com.example.ui.theme.SarimPalette]. */
+fun sarimChartColor(index: Int): Color = sarimChartAccent(index)
 
 /**
  * Lightweight inline trend wave used inside the top KPI summary tiles.

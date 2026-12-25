@@ -1,7 +1,7 @@
 package com.example
 
 import androidx.compose.ui.unit.dp
-import com.example.ui.components.SarimLayout
+import com.example.ui.theme.SarimLayout
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

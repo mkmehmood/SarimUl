@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.repository.FailedOp
 import com.example.data.repository.FailedOpsQueue
 import com.example.ui.theme.LocalSarimPalette
+import com.example.ui.theme.SarimShapes
 import com.example.util.DialogTone
 import com.example.platform.PlatformTime
 import com.example.viewmodel.SarimViewModel

@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.ai.AuditAutoFix
 import com.example.data.ai.InsightSeverity
 import com.example.ui.theme.LocalSarimPalette
+import com.example.ui.theme.SarimShapes
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
 

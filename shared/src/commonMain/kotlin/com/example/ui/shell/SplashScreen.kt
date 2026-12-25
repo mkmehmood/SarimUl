@@ -49,6 +49,8 @@ import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.PlayfairDisplayFontFamily
 import com.example.ui.theme.PlusJakartaFontFamily
+import com.example.ui.theme.SarimPalette
+import com.example.ui.theme.sarimScaledLabelStyle
 import com.example.platform.PlatformTime
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -142,13 +144,13 @@ private const val SPLASH_FADE_MS = 300
 
 private class SplashPeriod(val g1: Color, val g2: Color, val dot: Color)
 
-private fun splashPeriodFor(h: Float): SplashPeriod = when {
-  // The splash colours: night indigo, dawn gold, day emerald, dusk orange.
-  h < 5f -> SplashPeriod(Color(0x4D6366F1), Color(0x1F10B981), Color(0xFFE2E8F0)) // Night
-  h < 8f -> SplashPeriod(Color(0x57FBBF24), Color(0x2910B981), Color(0xFFF59E0B)) // Dawn
-  h < 16f -> SplashPeriod(Color(0x4210B981), Color(0x240891B2), Color(0xFFF59E0B)) // Day
-  h < 18f -> SplashPeriod(Color(0x52FB923C), Color(0x290891B2), Color(0xFFF97316)) // Dusk
-  else -> SplashPeriod(Color(0x4D6366F1), Color(0x1F10B981), Color(0xFFE2E8F0)) // Evening
+private fun splashPeriodFor(h: Float, p: SarimPalette): SplashPeriod = when {
+  // The splash colours managed in SarimDesignSystem.kt: night indigo, dawn gold, day emerald, dusk orange.
+  h < 5f -> SplashPeriod(p.splashNightGlow, p.splashSecondaryEmerald, p.splashMoon) // Night
+  h < 8f -> SplashPeriod(p.splashDawnGlow, p.splashSecondaryEmeraldStrong, p.splashSun) // Dawn
+  h < 16f -> SplashPeriod(p.splashDayGlow, p.splashSecondaryTeal, p.splashSun) // Day
+  h < 18f -> SplashPeriod(p.splashDuskGlow, p.splashSecondaryTealStrong, p.splashDuskDot) // Dusk
+  else -> SplashPeriod(p.splashNightGlow, p.splashSecondaryEmerald, p.splashMoon) // Evening
 }
 
 /**
@@ -198,7 +200,7 @@ fun SplashScreen(
   val hourFrac = hr + mn / 60f
   val isDay = hourFrac >= 6f && hourFrac < 18f
   val dialProgress = if (isDay) (hourFrac - 6f) / 12f else ((hourFrac - 18f + 24f) % 24f) / 12f
-  val period = splashPeriodFor(hourFrac)
+  val period = splashPeriodFor(hourFrac, palette)
 
   val greeting = when {
     hourFrac < 5f -> "EARLY HOURS"
@@ -328,12 +330,10 @@ fun SplashScreen(
           } else {
             val full = Path().apply { addOval(Rect(center = orb, radius = 9.5f * s)) }
             val cut = Path().apply { addOval(Rect(center = orb + Offset(4f * s, -3f * s), radius = 7.5f * s)) }
-            drawPath(Path.combine(PathOperation.Difference, full, cut), color = Color(0xFFE2E8F0))
+            drawPath(Path.combine(PathOperation.Difference, full, cut), color = palette.splashMoon)
           }
 
-          val labelStyle = TextStyle(
-            fontFamily = PlusJakartaFontFamily,
-            fontWeight = FontWeight.Bold,
+          val labelStyle = sarimScaledLabelStyle(
             fontSize = (7.5f * s).toSp(),
             letterSpacing = (1.5f * s).toSp(),
           )

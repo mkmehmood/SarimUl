@@ -84,7 +84,7 @@ fun CallSummarySetupDialog(
         .padding(horizontal = 18.dp, vertical = 24.dp)
         .widthIn(max = 460.dp)
         .testTag("call_setup_dialog"),
-      shape = RoundedCornerShape(24.dp),
+      shape = com.example.ui.theme.SarimShapes.Card,
       color = palette.surfaceElevated,
       tonalElevation = 8.dp,
       shadowElevation = 18.dp,
@@ -239,7 +239,7 @@ fun CallSummarySetupDialog(
             Box(
               modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(com.example.ui.theme.SarimShapes.Small)
                 .background(scheme.surfaceVariant.copy(alpha = 0.65f))
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
@@ -268,7 +268,7 @@ fun CallSummarySetupDialog(
               .weight(1f)
               .defaultMinSize(minHeight = 48.dp)
               .testTag("call_setup_preview"),
-            shape = RoundedCornerShape(14.dp),
+            shape = com.example.ui.theme.SarimShapes.Medium,
           ) {
             Text(if (isPreviewBusy) "Loading..." else "Test popup", maxLines = 1)
           }
@@ -279,7 +279,7 @@ fun CallSummarySetupDialog(
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("call_setup_set_up_all"),
-              shape = RoundedCornerShape(14.dp),
+              shape = com.example.ui.theme.SarimShapes.Medium,
               colors = ButtonDefaults.buttonColors(containerColor = palette.green),
             ) {
               Text(if (!status.coreReady) "Fix required" else "Finish setup", maxLines = 1)
@@ -291,7 +291,7 @@ fun CallSummarySetupDialog(
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("call_setup_done"),
-              shape = RoundedCornerShape(14.dp),
+              shape = com.example.ui.theme.SarimShapes.Medium,
               colors = ButtonDefaults.buttonColors(containerColor = palette.green),
             ) {
               Text("Done", maxLines = 1)
@@ -360,10 +360,10 @@ private fun PermissionCheckRow(
     modifier = Modifier
       .fillMaxWidth()
       .defaultMinSize(minHeight = 56.dp)
-      .clip(RoundedCornerShape(14.dp))
+      .clip(com.example.ui.theme.SarimShapes.Medium)
       .clickable(enabled = !granted, onClick = onClick)
       .testTag(testTag),
-    shape = RoundedCornerShape(14.dp),
+    shape = com.example.ui.theme.SarimShapes.Medium,
     color = if (granted) palette.green.copy(alpha = 0.08f) else scheme.surfaceContainer,
     border = BorderStroke(1.dp, if (granted) palette.green.copy(alpha = 0.3f) else palette.border),
   ) {
@@ -401,7 +401,7 @@ private fun PermissionCheckRow(
         fontSize = 11.sp,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
-          .clip(RoundedCornerShape(8.dp))
+          .clip(com.example.ui.theme.SarimShapes.XSmall)
           .background(badgeColor.copy(alpha = 0.14f))
           .padding(horizontal = 8.dp, vertical = 4.dp),
       )

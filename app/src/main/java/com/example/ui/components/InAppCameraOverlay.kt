@@ -154,7 +154,7 @@ fun InAppCameraOverlay(
     Box(
       modifier = Modifier
         .fillMaxSize()
-        .background(Color.Black),
+        .background(palette.mediaBackdrop),
     ) {
       AndroidView(
         factory = { ctx ->
@@ -201,7 +201,7 @@ fun InAppCameraOverlay(
             .fillMaxSize()
             .testTag("camera_grid_overlay"),
         ) {
-          val lineColor = Color.White.copy(alpha = 0.28f)
+          val lineColor = palette.mediaGridLine
           val stroke = 1.dp.toPx()
           for (i in 1..2) {
             val x = size.width * (i / 3f)
@@ -241,7 +241,7 @@ fun InAppCameraOverlay(
         exit = fadeOut(),
         modifier = Modifier.fillMaxSize(),
       ) {
-        Box(modifier = Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.65f)))
+        Box(modifier = Modifier.fillMaxSize().background(palette.mediaShutterFlash))
       }
 
       // Top Toolbar
@@ -258,15 +258,15 @@ fun InAppCameraOverlay(
             onClick = onDismiss,
             modifier = Modifier
               .size(48.dp)
-              .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+              .background(palette.mediaOverlayBg, CircleShape)
               .testTag("camera_close_btn"),
           ) {
-            Icon(SolarIcons.Close, contentDescription = "Close camera", tint = Color.White)
+            Icon(SolarIcons.Close, contentDescription = "Close camera", tint = palette.mediaOverlayFg)
           }
-          Surface(shape = RoundedCornerShape(50), color = Color.Black.copy(alpha = 0.55f)) {
+          Surface(shape = com.example.ui.theme.SarimShapes.Pill, color = palette.mediaOverlayBg) {
             Text(
               title,
-              color = Color.White,
+              color = palette.mediaOverlayFg,
               fontSize = 13.sp,
               fontWeight = FontWeight.SemiBold,
               modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -280,7 +280,7 @@ fun InAppCameraOverlay(
             modifier = Modifier
               .size(48.dp)
               .background(
-                if (gridEnabled) palette.green.copy(alpha = 0.80f) else Color.Black.copy(alpha = 0.55f),
+                if (gridEnabled) palette.green.copy(alpha = 0.80f) else palette.mediaOverlayBg,
                 CircleShape,
               )
               .testTag("camera_grid_btn"),
@@ -288,7 +288,7 @@ fun InAppCameraOverlay(
             Icon(
               if (gridEnabled) SolarIcons.GridOn else SolarIcons.GridOff,
               contentDescription = if (gridEnabled) "Hide 3x3 grid" else "Show 3x3 grid",
-              tint = Color.White,
+              tint = palette.mediaOverlayFg,
             )
           }
           if (hasFlashUnit && !useFrontCamera) {
@@ -301,7 +301,7 @@ fun InAppCameraOverlay(
               modifier = Modifier
                 .size(48.dp)
                 .background(
-                  if (torchEnabled) palette.amber.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.55f),
+                  if (torchEnabled) palette.amber.copy(alpha = 0.85f) else palette.mediaOverlayBg,
                   CircleShape,
                 )
                 .testTag("camera_torch_btn"),
@@ -309,7 +309,7 @@ fun InAppCameraOverlay(
               Icon(
                 if (torchEnabled) SolarIcons.FlashOn else SolarIcons.FlashOff,
                 contentDescription = if (torchEnabled) "Turn flashlight off" else "Turn flashlight on",
-                tint = Color.White,
+                tint = palette.mediaOverlayFg,
               )
             }
           }
@@ -320,10 +320,10 @@ fun InAppCameraOverlay(
             },
             modifier = Modifier
               .size(48.dp)
-              .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+              .background(palette.mediaOverlayBg, CircleShape)
               .testTag("camera_flip_btn"),
           ) {
-            Icon(SolarIcons.Cameraswitch, contentDescription = "Switch front/back camera", tint = Color.White)
+            Icon(SolarIcons.Cameraswitch, contentDescription = "Switch front/back camera", tint = palette.mediaOverlayFg)
           }
         }
       }
@@ -345,7 +345,7 @@ fun InAppCameraOverlay(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Surface(shape = RoundedCornerShape(50), color = Color.Black.copy(alpha = 0.65f)) {
+          Surface(shape = com.example.ui.theme.SarimShapes.Pill, color = palette.mediaOverlayBgStrong) {
             Text(
               String.format(Locale.US, "%.1fx", currentZoom),
               color = palette.amber,
@@ -357,18 +357,18 @@ fun InAppCameraOverlay(
           stops.forEach { stop ->
             val active = kotlin.math.abs(currentZoom - stop) < 0.25f
             Surface(
-              shape = RoundedCornerShape(50),
-              color = if (active) palette.green else Color.Black.copy(alpha = 0.55f),
+              shape = com.example.ui.theme.SarimShapes.Pill,
+              color = if (active) palette.green else palette.mediaOverlayBg,
               modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .clip(RoundedCornerShape(50))
+                .clip(com.example.ui.theme.SarimShapes.Pill)
                 .clickable { applyZoom(stop) }
                 .testTag("camera_zoom_${stop.toInt()}"),
             ) {
               Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
                 Text(
                   "${stop.toInt()}x",
-                  color = Color.White,
+                  color = palette.mediaOverlayFg,
                   fontSize = 12.5.sp,
                   fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium,
                 )
@@ -389,10 +389,10 @@ fun InAppCameraOverlay(
             },
             modifier = Modifier
               .size(52.dp)
-              .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+              .background(palette.mediaOverlayBg, CircleShape)
               .testTag("camera_gallery_btn"),
           ) {
-            Icon(SolarIcons.PhotoLibrary, contentDescription = "Choose photo from gallery", tint = Color.White)
+            Icon(SolarIcons.PhotoLibrary, contentDescription = "Choose photo from gallery", tint = palette.mediaOverlayFg)
           }
 
           Box(
@@ -400,10 +400,10 @@ fun InAppCameraOverlay(
             modifier = Modifier
               .size(76.dp)
               .clip(CircleShape)
-              .border(4.dp, Color.White, CircleShape)
+              .border(4.dp, palette.mediaShutterRing, CircleShape)
               .padding(6.dp)
               .clip(CircleShape)
-              .background(if (capturing) palette.amber else Color.White)
+              .background(if (capturing) palette.amber else palette.mediaShutterRing)
               .clickable(enabled = !capturing) {
                 val ic = imageCaptureRef ?: return@clickable
                 capturing = true
@@ -431,7 +431,7 @@ fun InAppCameraOverlay(
           ) {
             if (capturing) {
               CircularProgressIndicator(
-                color = Color.Black,
+                color = palette.mediaBackdrop,
                 strokeWidth = 2.5.dp,
                 modifier = Modifier.size(24.dp),
               )

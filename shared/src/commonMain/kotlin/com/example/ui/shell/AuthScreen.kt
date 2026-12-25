@@ -1,7 +1,8 @@
 package com.example.ui.shell
 
-import com.example.ui.components.sarimHairline
-import com.example.ui.components.SarimShapes
+import com.example.ui.theme.sarimHairline
+import com.example.ui.theme.SarimShapes
+import com.example.ui.theme.sarimShadowColor
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -30,7 +31,7 @@ import com.example.data.remote.SyncUser
 import com.example.ui.components.AuthSignInOutcome
 import com.example.ui.components.ForgotPasswordDialog
 import com.example.ui.components.SarimCallout
-import com.example.ui.components.SarimLayout
+import com.example.ui.theme.SarimLayout
 import com.example.ui.components.SarimPlatformUiHooks
 import com.example.ui.components.SarimPrimaryButton
 import com.example.ui.components.SarimSecondaryButton
@@ -155,11 +156,11 @@ fun AuthScreen(
             .shadow(
               elevation = 18.dp,
               shape = SarimShapes.Card,
-              ambientColor = Color.Black.copy(alpha = 0.22f),
-              spotColor = Color.Black.copy(alpha = 0.22f),
+              ambientColor = sarimShadowColor(0.22f),
+              spotColor = sarimShadowColor(0.22f),
             )
             .clip(SarimShapes.Card)
-            .background(Color.White.copy(alpha = 0.9f))
+            .background(palette.brandLogoBacking.copy(alpha = 0.9f))
             .padding(4.dp),
         ) {
           logoRenderer(
@@ -167,7 +168,7 @@ fun AuthScreen(
               .fillMaxWidth()
               .aspectRatio(1080f / 774f)
               .clip(SarimShapes.Card)
-              .background(Color.White),
+              .background(palette.brandLogoBacking),
           )
         }
         Spacer(Modifier.height(if (screenH <= 720.dp) 14.dp else 22.dp))
@@ -195,7 +196,7 @@ fun AuthScreen(
 
       Surface(
         modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
-        shape = RoundedCornerShape(SarimLayout.CardCorner + 4.dp),
+        shape = SarimShapes.Toast,
         color = scheme.surfaceContainerLow.copy(alpha = 0.96f),
         border = BorderStroke(1.dp, sarimHairline(0.10f)),
       ) {

@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.avatarColorForName
+import com.example.ui.theme.SarimShapes
 
 /** One muted detail fragment under a row's name (phone number, stock text, ...). */
 data class RecordDetail(

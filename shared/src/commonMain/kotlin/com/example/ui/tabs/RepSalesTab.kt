@@ -28,6 +28,8 @@ import com.example.data.repository.SarimLinkEngine
 import com.example.ui.components.*
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
+import com.example.ui.theme.SarimLayout
+import com.example.ui.theme.SarimShapes
 import com.example.util.AppDialogRequest
 import com.example.util.AppLockGuard
 import com.example.util.DialogTone

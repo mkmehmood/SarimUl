@@ -55,8 +55,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import com.example.ui.theme.LocalSarimPalette
+import com.example.ui.theme.SarimShapes
+import com.example.ui.theme.sarimShadowColor
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -305,7 +307,8 @@ fun SarimToastHost(
 
 @Composable
 private fun SarimPillCard(pill: SarimPill, accent: Color, onDismiss: () -> Unit, onUndo: () -> Unit, modifier: Modifier) {
-  val shape = RoundedCornerShape(28.dp)
+  val palette = LocalSarimPalette.current
+  val shape = SarimShapes.Toast
   val icon = when (pill.type) {
     SarimToastType.Success -> SolarIcons.CheckCircle
     SarimToastType.Warning -> SolarIcons.Warning
@@ -316,10 +319,10 @@ private fun SarimPillCard(pill: SarimPill, accent: Color, onDismiss: () -> Unit,
     modifier = modifier
       .widthIn(min = 230.dp, max = 380.dp)
       .defaultMinSize(minHeight = 54.dp)
-      .shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = 0.5f))
+      .shadow(10.dp, shape, ambientColor = sarimShadowColor(0.5f), spotColor = sarimShadowColor(0.5f))
       .clip(shape)
-      .background(Color.Black)
-      .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+      .background(palette.toastSurface)
+      .border(1.dp, palette.toastBorder, shape)
       .testTag("sarim_snackbar")
       .semantics { liveRegion = LiveRegionMode.Polite }
       .pointerInput(pill.id) { detectTapGestures { onDismiss() } }
@@ -341,7 +344,7 @@ private fun SarimPillCard(pill: SarimPill, accent: Color, onDismiss: () -> Unit,
     Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(26.dp))
     Text(
       text = pill.text,
-      color = Color.White,
+      color = palette.toastContent,
       fontSize = 15.sp,
       lineHeight = 20.sp,
       fontWeight = FontWeight.SemiBold,
@@ -354,12 +357,12 @@ private fun SarimPillCard(pill: SarimPill, accent: Color, onDismiss: () -> Unit,
         modifier = Modifier
           .size(36.dp)
           .clip(CircleShape)
-          .background(Color(0xFF0A84FF))
+          .background(palette.toastUndoAccent)
           .clickable(onClickLabel = "Undo save", onClick = onUndo)
           .testTag("toast_undo_btn"),
         contentAlignment = Alignment.Center,
       ) {
-        Icon(SolarIcons.Restore, contentDescription = "Undo save", tint = Color.White, modifier = Modifier.size(20.dp))
+        Icon(SolarIcons.Restore, contentDescription = "Undo save", tint = palette.toastContent, modifier = Modifier.size(20.dp))
       }
     } else {
       Text(

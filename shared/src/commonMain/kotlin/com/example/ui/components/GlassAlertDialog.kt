@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,8 +69,12 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.SarimPalette
+import com.example.ui.theme.SarimShapes
 import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.contrastInkOn
+import com.example.ui.theme.sarimHairline
+import com.example.ui.theme.sarimShadowColor
+import com.example.ui.theme.sarimTonalOverlay
 import com.example.util.AppDialogRequest
 import com.example.util.CalloutKind
 import com.example.util.DialogBlock
@@ -257,7 +260,7 @@ fun SarimGlassDialogShell(
       keepTitle -> title.trim().trimEnd('?', '!', '.', ':', ' ')
       else -> dialogHeadline(title, tone, headlineHint, alert)
     }
-    val line = (if (dark) Color.White else palette.textPrimary).copy(alpha = 0.12f)
+    val line = sarimHairline(0.12f)
 
     Box(
       modifier = Modifier
@@ -275,9 +278,9 @@ fun SarimGlassDialogShell(
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .shadow(28.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = 0.5f))
+          .shadow(28.dp, shape, clip = false, ambientColor = sarimShadowColor(0.5f), spotColor = sarimShadowColor(0.5f))
           .clip(shape)
-          .background(Brush.verticalGradient(if (dark) listOf(Color(0xFF1B201D), Color(0xFF0E0E0E)) else listOf(palette.surfaceElevated, palette.surface)))
+          .background(Brush.verticalGradient(listOf(palette.dialogGradientTop, palette.dialogGradientBottom)))
           .drawBehind {
             // Tone-coloured glow in the top-left corner, fading into the dark card.
             drawRect(
@@ -300,7 +303,7 @@ fun SarimGlassDialogShell(
           Box(
             modifier = Modifier
               .size(50.dp)
-              .clip(RoundedCornerShape(15.dp))
+              .clip(SarimShapes.IconTile)
               .background(Brush.linearGradient(listOf(style.g1, style.g2))),
             contentAlignment = Alignment.Center,
           ) {
@@ -348,7 +351,7 @@ fun SarimGlassDialogShell(
         Column(
           modifier = Modifier
             .fillMaxWidth()
-            .background(if (dark) Color.White.copy(alpha = 0.085f) else palette.textPrimary.copy(alpha = 0.055f))
+            .background(sarimTonalOverlay(darkAlpha = 0.085f, lightAlpha = 0.055f))
             .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 20.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp),
           content = footerContent,
@@ -362,7 +365,7 @@ fun SarimGlassDialogShell(
           .onSizeChanged { chipSize = Size(it.width.toFloat(), it.height.toFloat()) }
           .height(38.dp)
           .clip(CircleShape)
-          .background(if (dark) Color(0xFF262626) else lerp(palette.background, palette.textPrimary, 0.14f))
+          .background(palette.dialogChipBackground)
           .padding(start = 12.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -545,14 +548,14 @@ fun GlassAlertDialog(
               modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 52.dp)
-                .clip(RoundedCornerShape(20.dp))
+                .clip(SarimShapes.Panel)
                 .clickable {
                   feedback(FeedbackKind.SELECT, FeedbackTone.PRIMARY)
                   request.onChoiceSelected(choice.id)
                   onDismiss()
                 },
-              shape = RoundedCornerShape(20.dp),
-              color = if (palette.isDark) Color(0xFF2C2C2C) else palette.textPrimary.copy(alpha = 0.06f),
+              shape = SarimShapes.Panel,
+              color = palette.dialogChipBackground,
             ) {
               Row(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -577,7 +580,7 @@ fun GlassAlertDialog(
           modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(SarimShapes.Medium)
             .clickable { boxChecked = !boxChecked },
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -649,7 +652,7 @@ private fun DialogBlockView(block: DialogBlock, style: DlgTone, palette: SarimPa
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .clip(RoundedCornerShape(18.dp))
+          .clip(SarimShapes.dynamic(18.dp))
           .background(tint.copy(alpha = 0.12f))
           .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -722,9 +725,9 @@ private fun DlgButton(
   val palette = LocalSarimPalette.current
   val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
   val (scale, corner) = rememberExpressivePress(source, restCorner = 26.dp, pressedCorner = 16.dp)
-  val shape = RoundedCornerShape(corner)
-  val bright1 = lerp(style.g1, Color.White, 0.22f)
-  val bright2 = lerp(style.g2, Color.White, 0.12f)
+  val shape = SarimShapes.dynamic(corner)
+  val bright1 = lerp(style.g1, palette.highlight, 0.22f)
+  val bright2 = lerp(style.g2, palette.highlight, 0.12f)
   Box(
     modifier = modifier
       .height(52.dp)
@@ -743,7 +746,7 @@ private fun DlgButton(
         } else {
           Modifier
             .clip(shape)
-            .background(if (palette.isDark) Color(0xFF383838) else palette.textPrimary.copy(alpha = 0.09f))
+            .background(palette.dialogGhostButtonBg)
         },
       )
       .clickable(
@@ -756,7 +759,7 @@ private fun DlgButton(
   ) {
     Text(
       text,
-      color = if (solid) contrastInkOn(lerp(bright1, bright2, 0.5f)) else if (palette.isDark) Color(0xFFEDEDED) else palette.textPrimary,
+      color = if (solid) contrastInkOn(lerp(bright1, bright2, 0.5f)) else palette.dialogGhostButtonFg,
       fontSize = 15.sp,
       fontWeight = FontWeight.Bold,
       maxLines = 1,

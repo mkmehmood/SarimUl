@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalSarimPalette
+import com.example.ui.theme.SarimShapes
 
 /**
  * Material 3 Expressive menu look shared by every dropdown in the app: one large-radius container,
@@ -102,7 +103,7 @@ fun SarimMenuItem(
     animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
     label = "menuItemScale",
   )
-  val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomEnd = bottom, bottomStart = bottom)
+  val shape = SarimShapes.vertical(top = top, bottom = bottom)
   val textColor = when {
     selected -> accentColor
     contentColor != null -> contentColor

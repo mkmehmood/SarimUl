@@ -31,6 +31,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.contrastInkOn
+import com.example.ui.theme.SarimShapes
 import com.example.platform.PlatformTime
 import com.example.util.DialogTone
 import com.example.util.SarimFormat
@@ -120,7 +121,7 @@ fun CustomCalendarDialog(
       modifier = Modifier
         .widthIn(max = 340.dp)
         .fillMaxWidth(0.92f)
-        .shadow(24.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
+        .shadow(24.dp, shape, clip = false, ambientColor = com.example.ui.theme.sarimShadowColor(0.4f), spotColor = com.example.ui.theme.sarimShadowColor(0.4f))
         .clip(shape)
         .background(Brush.verticalGradient(listOf(palette.surfaceElevated, palette.surface)))
         .drawBehind {

@@ -129,7 +129,7 @@ object SarimPush {
       .setContentTitle(title)
       .setContentText(body)
       .setSubText("Pending Approval")
-      .setColor(0xFFC4822B.toInt())
+      .setColor(com.example.ui.theme.SarimNotificationColors.APPROVAL_ACCENT_ARGB)
       .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
       .setStyle(
         NotificationCompat.BigTextStyle()

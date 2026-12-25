@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.theme.FrauncesFontFamily
 import com.example.ui.theme.IbmPlexMonoFontFamily
 import com.example.ui.theme.LocalSarimPalette
+import com.example.ui.theme.SarimShapes
 
 /** One ruled line of the ledger card: label ........ value. */
 data class LedgerLine(val label: String, val value: String, val color: Color)
@@ -76,7 +76,7 @@ fun LedgerSummaryCard(
   val paper = scheme.surfaceContainer
   val ink = palette.textPrimary
   val rule = ink.copy(alpha = 0.05f)
-  val shape = RoundedCornerShape(topStart = 10.dp, topEnd = 26.dp, bottomEnd = 26.dp, bottomStart = 10.dp)
+  val shape = SarimShapes.LedgerCard
   var menuOpen by remember { mutableStateOf(false) }
 
   Box(

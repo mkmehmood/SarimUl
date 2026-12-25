@@ -1,6 +1,6 @@
 package com.example.ui.shell
 
-import com.example.ui.components.SarimShapes
+import com.example.ui.theme.SarimShapes
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.BorderStroke
@@ -49,7 +49,7 @@ fun SarimNavigationDrawerContent(
   ModalDrawerSheet(
     drawerContainerColor = palette.background,
     drawerContentColor = palette.textPrimary,
-    drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
+    drawerShape = SarimShapes.Drawer,
     modifier = Modifier.widthIn(max = 310.dp),
   ) {
     Column(
