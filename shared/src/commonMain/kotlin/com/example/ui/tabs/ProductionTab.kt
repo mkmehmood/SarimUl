@@ -1,5 +1,6 @@
 package com.example.ui.tabs
 
+import com.example.ui.components.sarimDialogLook
 import com.example.platform.epochMillis
 
 import androidx.compose.foundation.background
@@ -779,9 +780,10 @@ fun ProductionTab(
               .fillMaxWidth()
               .defaultMinSize(minHeight = 52.dp)
               .clip(SarimShapes.Panel)
-              .clickable { pickGroup = null; sheetEntry = e },
+              .clickable { pickGroup = null; sheetEntry = e }.sarimDialogLook(scheme.surfaceContainerHigh, SarimShapes.Panel),
             shape = SarimShapes.Panel,
-            color = scheme.surfaceContainerHigh,
+            color = Color.Transparent,
+            contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
           ) {
             Row(
               modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),

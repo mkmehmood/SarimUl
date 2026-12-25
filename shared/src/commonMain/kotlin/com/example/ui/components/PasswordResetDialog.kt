@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -171,10 +172,11 @@ fun PasswordResetDialog(
       PasswordResetStage.READY, PasswordResetStage.SAVING -> {
         if (state.email.isNotBlank()) {
           Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().sarimDialogLook(palette.green.copy(alpha = 0.12f), SarimShapes.Tile),
             shape = SarimShapes.Tile,
-            color = palette.green.copy(alpha = 0.12f),
+            color = Color.Transparent,
             border = BorderStroke(1.dp, palette.green.copy(alpha = 0.28f)),
+            contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
           ) {
             Row(
               modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),

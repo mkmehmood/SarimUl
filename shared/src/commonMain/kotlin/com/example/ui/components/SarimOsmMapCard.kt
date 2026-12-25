@@ -205,8 +205,9 @@ fun SarimOsmMapCard(
 
   Surface(
     shape = SarimShapes.Card,
-    color = lerp(MaterialTheme.colorScheme.surfaceContainerLowest, Color(0xFF0A2218), 0.90f),
-    modifier = modifier.fillMaxWidth(),
+    color = Color.Transparent,
+    modifier = modifier.fillMaxWidth().sarimDialogLook(lerp(MaterialTheme.colorScheme.surfaceContainerLowest, Color(0xFF0A2218), 0.90f), SarimShapes.Card),
+    contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
   ) {
     Box(
       modifier = Modifier

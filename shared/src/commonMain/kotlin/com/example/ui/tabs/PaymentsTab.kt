@@ -1,5 +1,7 @@
 package com.example.ui.tabs
 
+import androidx.compose.ui.graphics.Color
+import com.example.ui.components.sarimDialogLook
 import com.example.platform.epochMillis
 
 import androidx.compose.foundation.BorderStroke
@@ -628,10 +630,11 @@ fun PaymentsTab(
           )
 
           Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().sarimDialogLook(sarimTonalSurface(MaterialTheme.colorScheme.surfaceContainerLow, cashTone, 0.08f), SarimShapes.Tile),
             shape = SarimShapes.Tile,
-            color = sarimTonalSurface(MaterialTheme.colorScheme.surfaceContainerLow, cashTone, 0.08f),
+            color = Color.Transparent,
             border = BorderStroke(1.dp, cashTone.copy(alpha = 0.25f)),
+            contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
           ) {
             Column(
               modifier = Modifier.padding(12.dp),
@@ -701,10 +704,11 @@ fun PaymentsTab(
           Surface(
             modifier = Modifier
               .fillMaxWidth()
-              .testTag("outstanding_credits_card"),
+              .testTag("outstanding_credits_card").sarimDialogLook(sarimTonalSurface(MaterialTheme.colorScheme.surfaceContainerLow, palette.amber, 0.08f), SarimShapes.Tile),
             shape = SarimShapes.Tile,
-            color = sarimTonalSurface(MaterialTheme.colorScheme.surfaceContainerLow, palette.amber, 0.08f),
+            color = Color.Transparent,
             border = BorderStroke(1.dp, palette.amber.copy(alpha = 0.28f)),
+            contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
           ) {
             Column(
               modifier = Modifier.padding(12.dp),

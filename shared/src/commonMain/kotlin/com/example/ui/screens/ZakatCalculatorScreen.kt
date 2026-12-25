@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.ui.graphics.Color
+import com.example.ui.components.sarimDialogLook
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -242,10 +244,11 @@ fun ZakatCalculatorScreen(
         }
 
         Surface(
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier.fillMaxWidth().sarimDialogLook(scheme.surfaceContainerLow, SarimShapes.Tile),
           shape = SarimShapes.Tile,
-          color = scheme.surfaceContainerLow,
+          color = Color.Transparent,
           border = BorderStroke(1.dp, palette.border.copy(alpha = 0.45f)),
+          contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
         ) {
           Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -502,10 +505,11 @@ fun ZakatCalculatorScreen(
               .clickable {
                 editingCustomItem = null
                 showCustomDialog = true
-              },
+              }.sarimDialogLook(scheme.surfaceContainerLow, SarimShapes.Panel),
             shape = SarimShapes.Panel,
-            color = scheme.surfaceContainerLow,
+            color = Color.Transparent,
             border = BorderStroke(1.dp, palette.border.copy(alpha = 0.4f)),
+            contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
           ) {
             Row(
               modifier = Modifier

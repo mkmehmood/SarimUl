@@ -314,7 +314,9 @@ fun SarimTimelineChart(
       if (idx in labels.indices) {
         Surface(
           shape = SarimShapes.Tile,
-          color = scheme.surfaceContainerHigh,
+          color = Color.Transparent,
+          modifier = Modifier.sarimDialogLook(scheme.surfaceContainerHigh, SarimShapes.Tile),
+          contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
         ) {
           Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(labels[idx], color = palette.green, fontWeight = FontWeight.Bold, fontSize = 12.sp)
