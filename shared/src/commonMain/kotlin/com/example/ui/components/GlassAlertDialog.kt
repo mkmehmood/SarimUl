@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -62,8 +61,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -187,6 +184,7 @@ fun SarimGlassDialogShell(
     val chipHeightDp = with(density) { chipSize.height.toDp() }
     val shape = NotchedCardShape(30.dp, chipWidthDp + 12.dp, chipHeightDp + 12.dp, 18.dp)
     val dark = palette.isDark
+    val displayTitle = title.trim().trimEnd('?', '!', '.', ':', ' ')
     val line = (if (dark) Color.White else palette.textPrimary).copy(alpha = 0.12f)
 
     Box(
@@ -236,58 +234,41 @@ fun SarimGlassDialogShell(
           ) {
             Icon(icon, contentDescription = null, tint = contrastInkOn(lerp(style.g1, style.g2, 0.5f)), modifier = Modifier.size(28.dp))
           }
-          if (!headerCaption.isNullOrBlank()) {
+          // The dialog's title sits beside the tile, without a trailing ? / ! / . and without any badge.
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-              text = headerCaption,
-              color = palette.textMuted,
-              fontSize = 14.sp,
-              fontWeight = FontWeight.Medium,
-              modifier = Modifier.weight(1f),
+              text = displayTitle,
+              color = palette.textPrimary,
+              fontSize = 21.sp,
+              lineHeight = 26.sp,
+              fontWeight = FontWeight.SemiBold,
+              maxLines = 3,
+              overflow = TextOverflow.Ellipsis,
             )
-          } else if (headerAccessory == null) {
-            // Name with a verified badge, like the company line of the reference card.
-            Row(
-              modifier = Modifier.weight(1f),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-              Text("Sarim", color = palette.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-              VerifiedBadge()
+            if (!headerCaption.isNullOrBlank()) {
+              Text(text = headerCaption, color = palette.textMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
-          } else if (headerAccessory != null) {
-            Box(modifier = Modifier.weight(1f))
           }
           if (headerAccessory != null) {
             headerAccessory()
           }
         }
 
-        Column(
-          modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp),
-          verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
+        if (!subtitle.isNullOrBlank()) {
           Text(
-            text = title.trim(),
-            color = palette.textPrimary,
-            fontSize = 23.sp,
-            lineHeight = 28.sp,
-            fontWeight = FontWeight.SemiBold,
+            text = subtitle,
+            color = palette.textMuted.copy(alpha = 0.85f),
+            fontSize = 12.5.sp,
+            lineHeight = 18.sp,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp),
           )
-          if (!subtitle.isNullOrBlank()) {
-            Text(
-              text = subtitle,
-              color = palette.textMuted.copy(alpha = 0.85f),
-              fontSize = 12.5.sp,
-              lineHeight = 18.sp,
-            )
-          }
         }
 
         Column(
           modifier = Modifier
             .weight(1f, fill = false)
             .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 22.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 22.dp),
           verticalArrangement = Arrangement.spacedBy(16.dp),
           content = bodyContent,
         )
@@ -325,22 +306,6 @@ fun SarimGlassDialogShell(
         )
       }
     }
-  }
-}
-
-/** Small blue "verified" seal with a white tick. */
-@Composable
-private fun VerifiedBadge(size: Dp = 16.dp) {
-  Canvas(modifier = Modifier.size(size)) {
-    val w = this.size.width
-    val h = this.size.height
-    drawCircle(Color(0xFF2F8BF0))
-    val tick = Path().apply {
-      moveTo(w * 0.28f, h * 0.52f)
-      lineTo(w * 0.44f, h * 0.67f)
-      lineTo(w * 0.73f, h * 0.36f)
-    }
-    drawPath(tick, Color.White, style = Stroke(width = w * 0.12f, cap = StrokeCap.Round))
   }
 }
 
