@@ -119,7 +119,7 @@ fun SarimMenuItem(
       .fillMaxWidth()
       .graphicsLayer { scaleX = scale; scaleY = scale }
       .clip(shape)
-      .let { if (testTag.isNotBlank()) it.testTag(testTag) else it }.minimumInteractiveComponentSize().sarimDialogLook(base, shape),
+      .let { if (testTag.isNotBlank()) it.testTag(testTag) else it }.minimumInteractiveComponentSize().sarimFieldLook(base, shape),
     contentColor = androidx.compose.material3.contentColorFor(base),
   ) {
     Row(

@@ -58,7 +58,7 @@ fun SarimDatePickerField(
         .defaultMinSize(minHeight = SarimFieldDefaults.MinHeight)
         .clip(SarimFieldDefaults.Shape)
         .testTag(testTag)
-        .clickable { open = true }.sarimDialogLook(scheme.surfaceContainerHigh, SarimFieldDefaults.Shape),
+        .clickable { open = true }.sarimFieldLook(scheme.surfaceContainerHigh, SarimFieldDefaults.Shape),
       contentColor = androidx.compose.material3.contentColorFor(scheme.surfaceContainerHigh),
     ) {
       Row(
@@ -268,7 +268,7 @@ fun CustomCalendarDialog(
                     .clickable {
                       displayMonth = mIdx
                       mode = CalendarViewMode.DAYS
-                    }.sarimDialogLook(if (isCur) palette.green.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh, SarimShapes.Panel),
+                    }.sarimFieldLook(if (isCur) palette.green.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh, SarimShapes.Panel),
                   contentColor = androidx.compose.material3.contentColorFor(if (isCur) palette.green.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh),
                 ) {
                   Box(Modifier.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
@@ -298,7 +298,7 @@ fun CustomCalendarDialog(
                     .clickable {
                       displayYear = yr
                       mode = CalendarViewMode.MONTHS
-                    }.sarimDialogLook(if (isCur) palette.green.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh, SarimShapes.Panel),
+                    }.sarimFieldLook(if (isCur) palette.green.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh, SarimShapes.Panel),
                   contentColor = androidx.compose.material3.contentColorFor(if (isCur) palette.green.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh),
                 ) {
                   Box(Modifier.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
