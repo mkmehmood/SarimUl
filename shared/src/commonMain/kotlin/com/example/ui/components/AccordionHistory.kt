@@ -809,13 +809,12 @@ fun SarimRecordBottomSheet(
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
-    containerColor = Color.Transparent,
+    containerColor = palette.surface,
     contentColor = palette.textPrimary,
     scrimColor = Color.Black.copy(alpha = if (palette.isDark) 0.66f else 0.42f),
     shape = sheetShape,
     dragHandle = null,
     contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-    modifier = Modifier.sarimDialogLook(palette.surface, sheetShape),
   ) {
     SarimWindowEffects.Apply(dim = null, blur = true)
 
