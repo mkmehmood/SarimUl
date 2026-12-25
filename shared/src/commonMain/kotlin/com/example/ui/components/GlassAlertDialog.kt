@@ -136,6 +136,35 @@ private class NotchedCardShape(
   }
 }
 
+private val headlineVerbs = listOf(
+  "save", "delete", "update", "add", "remove", "edit", "confirm", "cancel", "discard", "clear", "reset", "restore",
+  "approve", "reject", "send", "share", "export", "import", "merge", "close", "apply", "submit", "create", "record",
+  "transfer", "pay", "distribute", "sync", "retry", "lock", "unlock", "undo", "check", "fix", "print", "download", "upload",
+)
+
+private fun String.capitalised() = replaceFirstChar { it.uppercase() }
+
+/**
+ * One-word dialog headline: the action the dialog is about ("Save Transaction?" -> "Save", "Customer deleted" -> "Delete"),
+ * else the dialog's tone ("Error", "Warning", "Done", "Confirm"). [hint] is the confirm button's label when there is one.
+ */
+fun dialogHeadline(title: String, tone: DialogTone, hint: String? = null): String {
+  val words = title.lowercase().split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
+  fun verbOf(w: String): String? = headlineVerbs.firstOrNull { w == it || w == it + "d" || w == it + "ed" || w == it + "s" }
+  if (tone == DialogTone.ERROR) return "Error"
+  if (title.contains("sign out", true) || title.contains("log out", true) || title.contains("logout", true)) return "Logout"
+  words.firstOrNull()?.let { w -> verbOf(w)?.let { return it.capitalised() } }
+  hint?.lowercase()?.split(Regex("[^a-z]+"))?.firstOrNull { it.isNotEmpty() }?.let { w -> verbOf(w)?.let { return it.capitalised() } }
+  words.firstNotNullOfOrNull { verbOf(it) }?.let { return it.capitalised() }
+  return when (tone) {
+    DialogTone.WARNING -> "Warning"
+    DialogTone.PERMANENT -> if (DialogMessageParser.deleteRe.containsMatchIn(title)) "Delete" else "Warning"
+    DialogTone.SUCCESS -> "Done"
+    DialogTone.ERROR -> "Error"
+    DialogTone.CONFIRM -> "Confirm"
+  }
+}
+
 private fun toneIcon(tone: DialogTone, title: String, confirmLabel: String): ImageVector = when (tone) {
   DialogTone.PERMANENT ->
     if (DialogMessageParser.deleteRe.containsMatchIn("$title $confirmLabel")) SolarIcons.Delete else SolarIcons.Warning
@@ -155,6 +184,7 @@ fun SarimGlassDialogShell(
   icon: ImageVector,
   title: String,
   chipLabel: String = tone.label,
+  headline: String? = null,
   subtitle: String? = null,
   headerCaption: String? = null,
   headerAccessory: (@Composable () -> Unit)? = null,
@@ -184,7 +214,7 @@ fun SarimGlassDialogShell(
     val chipHeightDp = with(density) { chipSize.height.toDp() }
     val shape = NotchedCardShape(30.dp, chipWidthDp + 12.dp, chipHeightDp + 12.dp, 18.dp)
     val dark = palette.isDark
-    val displayTitle = title.trim().trimEnd('?', '!', '.', ':', ' ')
+    val displayTitle = dialogHeadline(title, tone, headline)
     val line = (if (dark) Color.White else palette.textPrimary).copy(alpha = 0.12f)
 
     Box(
@@ -234,7 +264,7 @@ fun SarimGlassDialogShell(
           ) {
             Icon(icon, contentDescription = null, tint = contrastInkOn(lerp(style.g1, style.g2, 0.5f)), modifier = Modifier.size(28.dp))
           }
-          // The dialog's title sits beside the tile, without a trailing ? / ! / . and without any badge.
+          // One-word headline beside the tile: no sentence, no trailing sign, no badge.
           Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
               text = displayTitle,
@@ -391,6 +421,9 @@ fun GlassAlertDialog(
     tone = tone,
     icon = glyph,
     title = request.title.trim(),
+    headline = request.confirmLabel,
+    // The sentence is dropped from the header; keep it as a small line only when the dialog has no other text.
+    subtitle = request.title.trim().takeIf { !hasBody && figure == null && !it.equals(dialogHeadline(it, tone, request.confirmLabel), true) },
     headerCaption = if (request.requirePassword) "Account password required" else null,
     dismissOnClickOutside = !safeFirst,
     onDismiss = cancel,
