@@ -172,7 +172,12 @@ private fun RecordRowView(row: RecordRow) {
           modifier = Modifier.weight(1f, fill = false),
         )
         row.flag?.let { flag ->
-          Surface(shape = SarimShapes.Pill, color = palette.red.copy(alpha = 0.16f)) {
+          Surface(
+            shape = SarimShapes.Pill,
+            color = Color.Transparent,
+            modifier = Modifier.sarimDialogLook(palette.red.copy(alpha = 0.16f), SarimShapes.Pill),
+            contentColor = androidx.compose.material3.contentColorFor(palette.red.copy(alpha = 0.16f)),
+          ) {
             Text(flag, color = palette.red, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
           }
         }

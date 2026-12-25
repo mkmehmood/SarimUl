@@ -34,11 +34,14 @@ fun sarimHairline(alpha: Float = 0.10f): Color {
 @Composable
 fun Modifier.sarimDialogLook(base: Color, shape: Shape, glow: Color = LocalSarimPalette.current.green): Modifier {
   val dark = LocalSarimPalette.current.isDark
+  if (base.alpha == 0f) return clip(shape)
+  val lift = Color.White.copy(alpha = base.alpha)
+  val shade = Color.Black.copy(alpha = base.alpha)
   return clip(shape)
     .background(
       Brush.verticalGradient(
-        if (dark) listOf(lerp(base, Color.White, 0.045f), lerp(base, Color.Black, 0.25f))
-        else listOf(lerp(base, Color.White, 0.35f), base),
+        if (dark) listOf(lerp(base, lift, 0.045f), lerp(base, shade, 0.25f))
+        else listOf(lerp(base, lift, 0.35f), base),
       ),
     )
     .drawBehind {
