@@ -72,6 +72,8 @@ fun CloseFinancialYearScreen(state: SarimUiState, viewModel: SarimViewModel) {
   var summaryFailed by remember { mutableStateOf(false) }
   val result = cy.result
   val step = if (result != null) 2 else if (confirming || cy.running) 1 else 0
+  val divider = @Composable { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)) }
+  fun leave() { viewModel.resetCloseYear(); viewModel.closeStandalone() }
 
   // Back returns to Review; while the close runs it does nothing.
   SarimPlatformUiHooks.platformBackHandler(cy.running || step == 1) { if (!cy.running) confirming = false }
@@ -113,29 +115,29 @@ fun CloseFinancialYearScreen(state: SarimUiState, viewModel: SarimViewModel) {
     modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(SarimLayout.ScreenPadding),
     verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
   ) {
-    StepBar(step)
-
     when {
       result != null -> {
-        Hero("Year closed", "${cy.closedDate} · Year #${cy.closeCount}", palette.green, 1f, "✓")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          SarimStatTile("Collections", result.collectionsCompacted.toString(), Modifier.weight(1f), palette.cyan)
-          SarimStatTile("Merged", result.totalMergedRecords.toString(), Modifier.weight(1f), palette.green)
-          SarimStatTile("Backup", if (cy.backupBytes != null) "Saved" else "—", Modifier.weight(1f), palette.amber)
-        }
         SarimCard {
+          SarimSectionHeader(title = "Year closed", accent = palette.green, uppercase = true)
+          Text("${cy.closedDate} · Year #${cy.closeCount}", color = palette.textMuted, fontSize = 13.sp)
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SarimStatTile("Collections", result.collectionsCompacted.toString(), Modifier.weight(1f), palette.cyan)
+            SarimStatTile("Merged", result.totalMergedRecords.toString(), Modifier.weight(1f), palette.green)
+            SarimStatTile("Backup", if (cy.backupBytes != null) "Saved" else "—", Modifier.weight(1f), palette.amber)
+          }
+          divider()
+          SarimSectionHeader(title = "What was merged", accent = palette.cyan, uppercase = true)
           Text(
             "${result.removedTotal} historical records became ${result.mergedByCollection.values.sum()} opening balances.",
-            color = palette.textPrimary,
-            fontSize = 14.sp,
+            color = palette.textMuted,
+            fontSize = 13.sp,
           )
           summary?.modules?.forEach { m -> ModuleLine(m, "${result.mergedByCollection[m.collection] ?: 0} merged", palette.green) }
-        }
-        val name = cy.backupName
-        val bytes = cy.backupBytes
-        if (name != null && bytes != null) {
-          SarimCard {
-            SarimFieldLabel("Keep your backup safe")
+          val name = cy.backupName
+          val bytes = cy.backupBytes
+          if (name != null && bytes != null) {
+            divider()
+            SarimSectionHeader(title = "Backup", accent = palette.amber, uppercase = true)
             cy.autoSavedPath?.let { Text("Saved to $it", color = palette.textMuted, fontSize = 12.sp) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
               SarimSecondaryButton(text = "Save Copy", icon = SolarIcons.Download, modifier = Modifier.weight(1f), onClick = { saveCopy(name, bytes) })
@@ -152,23 +154,27 @@ fun CloseFinancialYearScreen(state: SarimUiState, viewModel: SarimViewModel) {
               )
             }
           }
+          if (cy.cloudSyncIncomplete) {
+            Note("Cloud sync incomplete. Data on this device is merged and safe, and will re-sync when you are back online. You can also sync from Settings.", palette.amber)
+          }
+          if (result.warnings.isNotEmpty()) Note("Notes: ${result.warnings.joinToString("; ")}", palette.amber)
         }
-        if (cy.cloudSyncIncomplete) {
-          Note("Cloud sync incomplete. Data on this device is merged and safe, and will re-sync when you are back online. You can also sync from Settings.", palette.amber)
-        }
-        if (result.warnings.isNotEmpty()) Note("Notes: ${result.warnings.joinToString("; ")}", palette.amber)
-        SarimPrimaryButton(
-          text = "Continue to App",
-          icon = SolarIcons.Check,
-          onClick = { viewModel.resetCloseYear(); viewModel.closeStandalone() },
-        )
+        SarimPrimaryButton(text = "Continue to App", icon = SolarIcons.Check, onClick = { leave() })
       }
 
       cy.running -> {
-        Hero("Closing the year", cy.stage, palette.amber, cy.progress, "${(cy.progress * 100).toInt()}%")
-        Note("Keep the app open until this finishes.", palette.amber)
-        summary?.modules?.let { modules ->
-          SarimCard {
+        SarimCard {
+          SarimSectionHeader(title = "Closing the year", accent = palette.amber, uppercase = true)
+          Text("${cy.stage} (${(cy.progress * 100).toInt()}%)", color = palette.textPrimary, fontSize = 14.sp)
+          LinearProgressIndicator(
+            progress = { cy.progress },
+            modifier = Modifier.fillMaxWidth().height(8.dp).clip(SarimShapes.Pill),
+            color = palette.green,
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+          )
+          Text("Keep the app open until this finishes.", color = palette.textMuted, fontSize = 12.sp)
+          summary?.modules?.let { modules ->
+            divider()
             modules.forEach { m ->
               val done = cy.liveRows[m.collection]
               ModuleLine(
@@ -182,18 +188,19 @@ fun CloseFinancialYearScreen(state: SarimUiState, viewModel: SarimViewModel) {
       }
 
       step == 0 -> {
-        Hero("Review the year", "Nothing changes until you confirm.", palette.green, 0f, "1")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          SarimStatTile("Ledger entries", state.dailyLedger.count { !it.isDeleted }.toString(), Modifier.weight(1f), palette.cyan)
-          SarimStatTile(
-            "Debt carried forward",
-            SarimFormat.formatRs(state.customers.filter { !it.isDeleted }.sumOf { it.currentCredit }),
-            Modifier.weight(1f),
-            palette.amber,
-          )
-        }
         SarimCard {
-          SarimFieldLabel("What will be merged")
+          SarimSectionHeader(title = "Review", accent = palette.green, uppercase = true)
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SarimStatTile("Ledger entries", state.dailyLedger.count { !it.isDeleted }.toString(), Modifier.weight(1f), palette.cyan)
+            SarimStatTile(
+              "Debt carried forward",
+              SarimFormat.formatRs(state.customers.filter { !it.isDeleted }.sumOf { it.currentCredit }),
+              Modifier.weight(1f),
+              palette.amber,
+            )
+          }
+          divider()
+          SarimSectionHeader(title = "What will be merged", accent = palette.cyan, uppercase = true)
           val modules = summary?.modules
           when {
             modules != null -> modules.forEach { m -> ModuleLine(m, if (m.hasData) "${m.recordCount} records" else "skipped", if (m.hasData) palette.textPrimary else palette.textMuted) }
@@ -202,30 +209,20 @@ fun CloseFinancialYearScreen(state: SarimUiState, viewModel: SarimViewModel) {
           }
         }
         SarimPrimaryButton(text = "Continue", icon = SolarIcons.Check, onClick = { confirming = true })
-        SarimSecondaryButton(
-          text = "Cancel",
-          icon = SolarIcons.Close,
-          modifier = Modifier.fillMaxWidth(),
-          onClick = { viewModel.resetCloseYear(); viewModel.closeStandalone() },
-        )
+        SarimSecondaryButton(text = "Cancel", icon = SolarIcons.Close, modifier = Modifier.fillMaxWidth(), onClick = { leave() })
       }
 
       else -> {
-        Hero("Confirm the close", "This cannot be undone without the backup.", palette.red, 0.5f, "!")
         SarimCard {
+          SarimSectionHeader(title = "What happens", accent = palette.red, uppercase = true)
           listOf(
             "An encrypted backup is saved first",
             "Old transactions become opening balances",
             "Deleted-records history is cleared",
             "All your devices receive the year close",
-          ).forEachIndexed { i, text ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-              Text("${i + 1}", color = palette.red, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-              Text(text, color = palette.textPrimary, fontSize = 14.sp)
-            }
-          }
-        }
-        SarimCard {
+          ).forEach { Text("• $it", color = palette.textPrimary, fontSize = 14.sp) }
+          divider()
+          SarimSectionHeader(title = "Confirm", accent = palette.amber, uppercase = true)
           Row(
             modifier = Modifier.fillMaxWidth().toggleable(value = understood, role = Role.Checkbox, onValueChange = { understood = it }),
             verticalAlignment = Alignment.CenterVertically,
@@ -260,41 +257,6 @@ fun CloseFinancialYearScreen(state: SarimUiState, viewModel: SarimViewModel) {
         SarimSecondaryButton(text = "Back", icon = SolarIcons.Close, modifier = Modifier.fillMaxWidth(), onClick = { confirming = false })
       }
     }
-  }
-}
-
-/** Three segments showing where the person is in the flow. */
-@Composable
-private fun StepBar(step: Int) {
-  val palette = LocalSarimPalette.current
-  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    listOf("Review", "Confirm", "Done").forEachIndexed { i, label ->
-      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.fillMaxWidth().height(4.dp).clip(SarimShapes.Pill).background(if (i <= step) palette.green else palette.textMuted.copy(alpha = 0.25f)))
-        Text(label, color = if (i == step) palette.textPrimary else palette.textMuted, fontSize = 12.sp, fontWeight = if (i == step) FontWeight.Bold else FontWeight.Normal)
-      }
-    }
-  }
-}
-
-/** Large progress ring with a title beneath it. */
-@Composable
-private fun Hero(title: String, subtitle: String, accent: Color, progress: Float, mark: String) {
-  val palette = LocalSarimPalette.current
-  Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Box(Modifier.size(128.dp), contentAlignment = Alignment.Center) {
-      Canvas(Modifier.fillMaxSize()) {
-        val stroke = Stroke(10.dp.toPx(), cap = StrokeCap.Round)
-        val inset = stroke.width / 2
-        val arc = Size(size.width - stroke.width, size.height - stroke.width)
-        drawCircle(accent.copy(alpha = 0.10f))
-        drawArc(accent.copy(alpha = 0.22f), 0f, 360f, false, Offset(inset, inset), arc, style = stroke)
-        drawArc(accent, -90f, 360f * progress.coerceIn(0f, 1f), false, Offset(inset, inset), arc, style = stroke)
-      }
-      Text(mark, color = accent, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-    }
-    Text(title, color = palette.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-    Text(subtitle, color = palette.textMuted, fontSize = 13.sp, textAlign = TextAlign.Center)
   }
 }
 
