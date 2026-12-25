@@ -1,5 +1,7 @@
 package com.example.ui.shell
 
+import com.example.ui.components.sarimHairline
+import com.example.ui.components.SarimShapes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -152,11 +154,11 @@ fun AuthScreen(
             .width(logoW + 8.dp)
             .shadow(
               elevation = 18.dp,
-              shape = RoundedCornerShape(28.dp),
+              shape = SarimShapes.Card,
               ambientColor = Color.Black.copy(alpha = 0.22f),
               spotColor = Color.Black.copy(alpha = 0.22f),
             )
-            .clip(RoundedCornerShape(28.dp))
+            .clip(SarimShapes.Card)
             .background(Color.White.copy(alpha = 0.9f))
             .padding(4.dp),
         ) {
@@ -164,7 +166,7 @@ fun AuthScreen(
             Modifier
               .fillMaxWidth()
               .aspectRatio(1080f / 774f)
-              .clip(RoundedCornerShape(24.dp))
+              .clip(SarimShapes.Card)
               .background(Color.White),
           )
         }
@@ -195,7 +197,7 @@ fun AuthScreen(
         modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
         shape = RoundedCornerShape(SarimLayout.CardCorner + 4.dp),
         color = scheme.surfaceContainerLow.copy(alpha = 0.96f),
-        border = BorderStroke(1.dp, (if (palette.isDark) Color.White else palette.textPrimary).copy(alpha = 0.10f)),
+        border = BorderStroke(1.dp, sarimHairline(0.10f)),
       ) {
         Column(
           modifier = Modifier.padding(16.dp),

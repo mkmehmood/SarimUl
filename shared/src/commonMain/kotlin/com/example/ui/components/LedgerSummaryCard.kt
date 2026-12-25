@@ -126,7 +126,7 @@ fun LedgerSummaryCard(
           modifier = Modifier
             .padding(start = 4.dp, top = 14.dp)
             .width(44.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(SarimShapes.Small)
             .background(paper.copy(alpha = 0.62f))
             .padding(vertical = 4.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
@@ -221,7 +221,7 @@ fun LedgerSummaryCard(
               .align(Alignment.TopEnd)
               .padding(top = 2.dp)
               .rotate(-8f)
-              .border(2.dp, tone, RoundedCornerShape(8.dp))
+              .border(2.dp, tone, SarimShapes.Small)
               .padding(horizontal = 10.dp, vertical = 4.dp),
           )
         }

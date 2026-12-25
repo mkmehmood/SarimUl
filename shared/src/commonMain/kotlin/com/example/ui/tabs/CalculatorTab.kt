@@ -535,7 +535,7 @@ fun CalculatorTab(
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .clip(RoundedCornerShape(10.dp))
+              .clip(SarimShapes.Small)
               .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, statusColor, 0.08f))
               .height(IntrinsicSize.Min),
           ) {
@@ -793,7 +793,7 @@ fun CalculatorTab(
             Row(
               modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(SarimShapes.Small)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f))
                 .height(IntrinsicSize.Min),
             ) {
@@ -820,7 +820,7 @@ fun CalculatorTab(
             Row(
               modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(SarimShapes.Small)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f))
                 .height(IntrinsicSize.Min),
             ) {

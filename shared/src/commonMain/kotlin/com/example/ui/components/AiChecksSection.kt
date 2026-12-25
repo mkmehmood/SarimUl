@@ -131,7 +131,7 @@ private fun AlertRow(
     InsightSeverity.MEDIUM -> palette.amber
     InsightSeverity.LOW -> palette.textMuted
   }
-  val base = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+  val base = Modifier.fillMaxWidth().clip(SarimShapes.Small)
   Row(
     modifier = (if (customerId != null) base.clickable { viewModel.openBuyerInsightCustomer(customerId) } else base)
       .padding(horizontal = 4.dp, vertical = 6.dp)

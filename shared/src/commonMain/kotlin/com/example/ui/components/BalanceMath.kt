@@ -67,7 +67,7 @@ fun BalanceMathCard(
   Row(
     modifier = modifier
       .fillMaxWidth()
-      .clip(RoundedCornerShape(10.dp))
+      .clip(SarimShapes.Small)
       .background(tone.copy(alpha = 0.08f))
       .padding(horizontal = 10.dp, vertical = 8.dp),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -76,7 +76,7 @@ fun BalanceMathCard(
       modifier = Modifier
         .width(3.dp)
         .height(40.dp)
-        .clip(RoundedCornerShape(50))
+        .clip(SarimShapes.Pill)
         .background(tone),
     )
     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {

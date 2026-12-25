@@ -63,7 +63,7 @@ fun FailedOpsDialog(ops: List<FailedOp>, viewModel: SarimViewModel) {
     LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       items(ops, key = { it.id }) { op ->
         Surface(
-          shape = RoundedCornerShape(18.dp),
+          shape = SarimShapes.Panel,
           color = palette.surfaceElevated,
           border = BorderStroke(1.dp, palette.border),
         ) {

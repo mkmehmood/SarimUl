@@ -243,7 +243,7 @@ fun ZakatCalculatorScreen(
 
         Surface(
           modifier = Modifier.fillMaxWidth(),
-          shape = RoundedCornerShape(14.dp),
+          shape = SarimShapes.Tile,
           color = scheme.surfaceContainerLow,
           border = BorderStroke(1.dp, palette.border.copy(alpha = 0.45f)),
         ) {
@@ -252,7 +252,7 @@ fun ZakatCalculatorScreen(
               modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(SarimShapes.Tile)
                 .testTag("zakat_adjustments_toggle")
                 .clickable { showAdjustments = !showAdjustments }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -498,12 +498,12 @@ fun ZakatCalculatorScreen(
           Surface(
             modifier = Modifier
               .fillMaxWidth()
-              .clip(RoundedCornerShape(16.dp))
+              .clip(SarimShapes.Panel)
               .clickable {
                 editingCustomItem = null
                 showCustomDialog = true
               },
-            shape = RoundedCornerShape(16.dp),
+            shape = SarimShapes.Panel,
             color = scheme.surfaceContainerLow,
             border = BorderStroke(1.dp, palette.border.copy(alpha = 0.4f)),
           ) {

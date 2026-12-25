@@ -144,7 +144,7 @@ fun DailyLedgerScreen(
           Box(
             modifier = Modifier
               .size(48.dp)
-              .clip(RoundedCornerShape(14.dp))
+              .clip(SarimShapes.Tile)
               .background(Brush.linearGradient(listOf(palette.gradientStart, palette.gradientEnd)))
               .testTag("dl_pdf_btn")
               .clickable {

@@ -110,7 +110,7 @@ fun FullScreenPhotoViewer(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Surface(shape = RoundedCornerShape(50), color = Color.Black.copy(alpha = 0.65f)) {
+        Surface(shape = SarimShapes.Pill, color = Color.Black.copy(alpha = 0.65f)) {
           Text(
             "${com.example.platform.SarimNumberFormat.fixed(scale.toDouble(), 1)}x",
             color = Color.White,

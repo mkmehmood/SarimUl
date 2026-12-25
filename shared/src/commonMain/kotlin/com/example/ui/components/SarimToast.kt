@@ -366,7 +366,7 @@ private fun ToastButton(label: String, fill: Color, ink: Color, onClick: () -> U
     fontSize = 14.sp,
     fontWeight = FontWeight.SemiBold,
     modifier = Modifier
-      .clip(RoundedCornerShape(12.dp))
+      .clip(SarimShapes.Tile)
       .background(fill)
       .clickable(onClick = onClick)
       .padding(horizontal = 18.dp, vertical = 13.dp),

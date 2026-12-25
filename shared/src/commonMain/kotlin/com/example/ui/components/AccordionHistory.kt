@@ -232,7 +232,7 @@ fun HistoryStatusBadge(
   val scheme = MaterialTheme.colorScheme
   Surface(
     modifier = modifier,
-    shape = RoundedCornerShape(50),
+    shape = SarimShapes.Pill,
     color = Color.Transparent,
   ) {
     Row(
@@ -359,7 +359,7 @@ fun SarimCollapsibleDropdownSection(
   Surface(
     shape = shape,
     color = bgColor,
-    border = BorderStroke(1.dp, (if (palette.isDark) Color.White else palette.textPrimary).copy(alpha = 0.08f)),
+    border = BorderStroke(1.dp, sarimHairline(0.08f)),
     modifier = modifier
       .fillMaxWidth()
       .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
@@ -439,7 +439,7 @@ private fun LedgerGroupHeader(name: String, count: String, sum: String, open: Bo
   Surface(
     shape = shape,
     color = headerBg,
-    border = BorderStroke(1.dp, (if (palette.isDark) Color.White else palette.textPrimary).copy(alpha = 0.08f)),
+    border = BorderStroke(1.dp, sarimHairline(0.08f)),
     modifier = Modifier
       .fillMaxWidth()
       .defaultMinSize(minHeight = 52.dp)
@@ -582,7 +582,7 @@ fun <T> AccordionHistoryList(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                       ) {
                         Surface(
-                          shape = RoundedCornerShape(12.dp),
+                          shape = SarimShapes.Tile,
                           color = if (isToday) lerp(scheme.surfaceContainerHighest, palette.green, 0.24f) else scheme.surfaceContainerHighest,
                           modifier = Modifier.width(42.dp).defaultMinSize(minHeight = 44.dp),
                         ) {
@@ -638,11 +638,11 @@ fun <T> AccordionHistoryList(
                             if (dayAction != null) {
                               Row(modifier = Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.End) {
                                 Surface(
-                                  shape = RoundedCornerShape(50),
+                                  shape = SarimShapes.Pill,
                                   color = lerp(scheme.surfaceContainerHigh, palette.cyan, 0.16f),
                                   modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .clip(RoundedCornerShape(50))
+                                    .clip(SarimShapes.Pill)
                                     .clickable { dayAction(d.items.map { it.item }) },
                                 ) {
                                   Row(
@@ -822,7 +822,7 @@ fun SarimRecordBottomSheet(
         .border(BorderStroke(0.5.dp, palette.border), sheetShape),
     ) {
       Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.width(36.dp).height(4.dp).clip(RoundedCornerShape(50)).background(palette.border))
+        Box(Modifier.width(36.dp).height(4.dp).clip(SarimShapes.Pill).background(palette.border))
       }
 
       // Compact header: status icon, party + kind/date, amount on one row.
@@ -875,7 +875,7 @@ fun SarimRecordBottomSheet(
               Column(
                 modifier = Modifier
                   .weight(1f)
-                  .clip(RoundedCornerShape(12.dp))
+                  .clip(SarimShapes.Tile)
                   .background(palette.surfaceElevated)
                   .padding(horizontal = 11.dp, vertical = 8.dp),
               ) {
@@ -905,8 +905,8 @@ fun SarimRecordBottomSheet(
             Box(
               modifier = Modifier
                 .size(48.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .border(BorderStroke(0.5.dp, palette.border), RoundedCornerShape(14.dp))
+                .clip(SarimShapes.Tile)
+                .border(BorderStroke(0.5.dp, palette.border), SarimShapes.Tile)
                 .testTag("danger_button")
                 .clickable { onDismiss(); onDelete() },
               contentAlignment = Alignment.Center,
@@ -971,7 +971,7 @@ fun <T> LedgerRow(rec: HistoryRecordDisplay<T>, index: Int, onClick: () -> Unit)
       modifier = Modifier
         .width(3.dp)
         .height(26.dp)
-        .clip(RoundedCornerShape(50))
+        .clip(SarimShapes.Pill)
         .background(toneColor.copy(alpha = 0.85f)),
     )
     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

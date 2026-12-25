@@ -336,12 +336,12 @@ fun OverviewTab(
             OverviewPanel.ACTIVITY -> SolarIcons.History
           }
           Surface(
-            shape = RoundedCornerShape(50),
+            shape = SarimShapes.Pill,
             color = if (active) lerp(scheme.surfaceContainerHigh, palette.green, 0.22f) else scheme.surfaceContainer,
             modifier = Modifier
               .weight(1f)
               .minimumInteractiveComponentSize()
-              .clip(RoundedCornerShape(50))
+              .clip(SarimShapes.Pill)
               .testTag("overview_panel_${panel.name.lowercase()}")
               .clickable { viewModel.setOverviewPanel(panel) },
           ) {
@@ -1076,7 +1076,7 @@ fun OverviewTab(
                       modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(SarimShapes.Small)
                         .testTag("overview_worst_loss_$idx")
                         .clickable {
                           val existing = snap.auditFindings.firstOrNull {
@@ -1104,7 +1104,7 @@ fun OverviewTab(
                       horizontalArrangement = Arrangement.spacedBy(8.dp),
                       verticalAlignment = Alignment.CenterVertically,
                     ) {
-                      Box(Modifier.width(3.dp).height(28.dp).clip(RoundedCornerShape(50)).background(palette.red))
+                      Box(Modifier.width(3.dp).height(28.dp).clip(SarimShapes.Pill).background(palette.red))
                       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(w.customerName, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
@@ -1170,11 +1170,11 @@ fun OverviewTab(
                   val gColor = if (group.severity == "ERROR") palette.red else palette.amber
                   val isLinkGroup = group.code == "col_unapplied" || group.code == "link_orphan"
                   Surface(
-                    shape = RoundedCornerShape(50),
+                    shape = SarimShapes.Pill,
                     color = Color.Transparent,
                     modifier = Modifier
                       .defaultMinSize(minHeight = 48.dp)
-                      .clip(RoundedCornerShape(50))
+                      .clip(SarimShapes.Pill)
                       .testTag("overview_check_chip_${group.code}")
                       .clickable {
                         if (isLinkGroup) {
@@ -1262,14 +1262,14 @@ fun OverviewTab(
                       modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 52.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(SarimShapes.Small)
                         .testTag("overview_finding_${finding.id}")
                         .clickable { startSingleFix(finding) }
                         .padding(vertical = 8.dp, horizontal = 4.dp),
                       horizontalArrangement = Arrangement.spacedBy(8.dp),
                       verticalAlignment = Alignment.Top,
                     ) {
-                      Box(Modifier.padding(top = 3.dp).width(3.dp).height(30.dp).clip(RoundedCornerShape(50)).background(sevColor))
+                      Box(Modifier.padding(top = 3.dp).width(3.dp).height(30.dp).clip(SarimShapes.Pill).background(sevColor))
                       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                           Text(finding.title, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, modifier = Modifier.weight(1f))
@@ -1316,7 +1316,7 @@ fun OverviewTab(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                   ) {
-                    Box(Modifier.width(3.dp).height(24.dp).clip(RoundedCornerShape(50)).background(tone.copy(alpha = 0.85f)))
+                    Box(Modifier.width(3.dp).height(24.dp).clip(SarimShapes.Pill).background(tone.copy(alpha = 0.85f)))
                     Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(tone))
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                       Text(act.title, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1348,7 +1348,7 @@ fun OverviewTab(
                   horizontalArrangement = Arrangement.spacedBy(8.dp),
                   verticalAlignment = Alignment.Top,
                 ) {
-                  Box(Modifier.padding(top = 3.dp).width(3.dp).height(34.dp).clip(RoundedCornerShape(50)).background(netTone))
+                  Box(Modifier.padding(top = 3.dp).width(3.dp).height(34.dp).clip(SarimShapes.Pill).background(netTone))
                   Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                       Text(row.monthLabel, color = palette.green, fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -1607,11 +1607,11 @@ private fun <T> OverviewLensStrip(
     options.forEachIndexed { idx, opt ->
       val active = opt == selected
       Surface(
-        shape = RoundedCornerShape(50),
+        shape = SarimShapes.Pill,
         color = if (active) lerp(scheme.surfaceContainerHigh, accent, 0.22f) else scheme.surfaceContainerHigh,
         modifier = Modifier
           .minimumInteractiveComponentSize()
-          .clip(RoundedCornerShape(50))
+          .clip(SarimShapes.Pill)
           .testTag("${testTagPrefix}_$idx")
           .clickable { onSelect(opt) },
       ) {
@@ -1666,7 +1666,7 @@ private fun KpiWaveTile(
             modifier = Modifier.size(14.dp),
           )
         } else {
-          Box(Modifier.width(3.dp).height(11.dp).clip(RoundedCornerShape(50)).background(accent))
+          Box(Modifier.width(3.dp).height(11.dp).clip(SarimShapes.Pill).background(accent))
         }
         Text(title, color = palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
@@ -1674,7 +1674,7 @@ private fun KpiWaveTile(
         val up = deltaPct >= 0
         val deltaColor = if (up) palette.green else palette.red
         Surface(
-          shape = RoundedCornerShape(50),
+          shape = SarimShapes.Pill,
           color = Color.Transparent,
         ) {
           Row(
@@ -1752,7 +1752,7 @@ private fun KpiMiniTile(
     verticalArrangement = Arrangement.spacedBy(2.dp),
   ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-      Box(Modifier.width(3.dp).height(10.dp).clip(RoundedCornerShape(50)).background(accent))
+      Box(Modifier.width(3.dp).height(10.dp).clip(SarimShapes.Pill).background(accent))
       Text(
         title,
         color = palette.textMuted,

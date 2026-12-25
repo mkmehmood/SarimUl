@@ -1,5 +1,6 @@
 package com.example.ui.shell
 
+import com.example.ui.components.SarimShapes
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.BorderStroke
@@ -226,11 +227,11 @@ private fun DrawerItemRow(
     modifier = modifier
       .fillMaxWidth()
       .defaultMinSize(minHeight = 48.dp)
-      .clip(RoundedCornerShape(50))
+      .clip(SarimShapes.Pill)
       .then(if (selected) Modifier.background(Brush.horizontalGradient(listOf(palette.green.copy(alpha = 0.34f), palette.green.copy(alpha = 0.08f)))) else Modifier)
       .testTag(testTag)
       .clickable(onClick = onClick),
-    shape = RoundedCornerShape(50),
+    shape = SarimShapes.Pill,
     color = Color.Transparent,
   ) {
     Row(

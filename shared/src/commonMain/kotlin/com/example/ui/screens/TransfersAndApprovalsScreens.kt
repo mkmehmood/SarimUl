@@ -863,7 +863,7 @@ fun ApprovalsScreen(
                 Column(
                   modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(SarimShapes.Tile)
                     .clickable { inspectedGroup = row.group }
                     .padding(vertical = 6.dp, horizontal = 2.dp),
                   verticalArrangement = Arrangement.spacedBy(8.dp),

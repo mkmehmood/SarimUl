@@ -259,7 +259,7 @@ fun FactoryTab(
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(SarimShapes.Small)
             .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, previewAccent, if (selectedFormula != null) 0.08f else 0.03f))
             .height(IntrinsicSize.Min),
         ) {
@@ -498,7 +498,7 @@ fun FactoryTab(
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .clip(RoundedCornerShape(12.dp))
+              .clip(SarimShapes.Tile)
               .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, heroAccent, 0.10f))
               .padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -598,7 +598,7 @@ fun FactoryTab(
               Row(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .clip(RoundedCornerShape(10.dp))
+                  .clip(SarimShapes.Small)
                   .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f))
                   .height(IntrinsicSize.Min),
               ) {

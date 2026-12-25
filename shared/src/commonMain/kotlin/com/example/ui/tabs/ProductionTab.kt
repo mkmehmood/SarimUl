@@ -331,7 +331,7 @@ fun ProductionTab(
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .clip(RoundedCornerShape(10.dp))
+              .clip(SarimShapes.Small)
               .background(lerp(scheme.surfaceContainerHigh, palette.red, 0.08f))
               .height(IntrinsicSize.Min),
           ) {
@@ -365,7 +365,7 @@ fun ProductionTab(
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .clip(RoundedCornerShape(10.dp))
+              .clip(SarimShapes.Small)
               .background(lerp(scheme.surfaceContainerHigh, palette.emerald, 0.08f))
               .height(IntrinsicSize.Min),
           ) {
@@ -778,9 +778,9 @@ fun ProductionTab(
             modifier = Modifier
               .fillMaxWidth()
               .defaultMinSize(minHeight = 52.dp)
-              .clip(RoundedCornerShape(18.dp))
+              .clip(SarimShapes.Panel)
               .clickable { pickGroup = null; sheetEntry = e },
-            shape = RoundedCornerShape(18.dp),
+            shape = SarimShapes.Panel,
             color = scheme.surfaceContainerHigh,
           ) {
             Row(
@@ -1144,11 +1144,11 @@ private fun ProdPhotoActions(
   val palette = LocalSarimPalette.current
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
     Surface(
-      shape = RoundedCornerShape(50),
+      shape = SarimShapes.Pill,
       color = palette.cyan.copy(alpha = 0.16f),
       modifier = Modifier
         .defaultMinSize(minHeight = 40.dp)
-        .clip(RoundedCornerShape(50))
+        .clip(SarimShapes.Pill)
         .testTag("prod_row_photo_badge")
         .clickable(onClick = onView),
     ) {
