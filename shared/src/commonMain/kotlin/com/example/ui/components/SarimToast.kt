@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import kotlin.math.sin
@@ -199,6 +202,9 @@ private val OrbSize = 56.dp
 private val CardWidth = 306.dp
 private const val BUBBLE_HOLD_MS = 450L
 
+/** An open message goes back to the bubble by itself after this many seconds (it stays unread until dismissed). */
+private const val AUTO_CLOSE_SEC = 12
+
 private data class SarimMessage(val id: Long, val text: String, val type: SarimToastType, val at: Long, val undoSave: (suspend () -> Unit)?)
 
 /**
@@ -235,7 +241,7 @@ fun SarimToastHost(
   LaunchedEffect(open) {
     if (open) {
       burst.snapTo(0f)
-      burst.animateTo(1f, tween(420))
+      burst.animateTo(1f, tween(320))
     }
   }
 
@@ -247,25 +253,43 @@ fun SarimToastHost(
     SarimToastType.Success, SarimToastType.Info -> scheme.primary
   }
 
-  var rootAt by remember { mutableStateOf(Offset.Zero) }
-  var orbCentre by remember { mutableStateOf<Offset?>(null) }
-
-  Box(modifier.fillMaxSize().onGloballyPositioned { rootAt = it.positionInRoot() }) {
+  var secondsLeft by remember { mutableStateOf(AUTO_CLOSE_SEC) }
+  LaunchedEffect(open, current.id) {
     if (open) {
-      // The bubble bursts into a circle that grows from where it was until it covers the screen.
-      Canvas(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
-        val t = burst.value
-        val from = orbCentre ?: Offset(size.width, size.height)
-        val far = Offset(maxOf(from.x, size.width - from.x), maxOf(from.y, size.height - from.y)).getDistance()
-        val radius = OrbSize.toPx() / 2f + (far - OrbSize.toPx() / 2f) * t
-        drawCircle(scheme.surface, radius, from)
-        if (t < 1f) drawCircle(accent, radius, from, style = Stroke(10.dp.toPx() * (1f - t)))
+      secondsLeft = AUTO_CLOSE_SEC
+      while (secondsLeft > 0) {
+        delay(1_000L)
+        secondsLeft -= 1
       }
-      SarimMessageScreen(
+      open = false
+    }
+  }
+
+  Box(modifier.fillMaxSize()) {
+    if (open) {
+      // Soft scrim: tapping outside the card sends the message back to the bubble.
+      Box(
+        Modifier
+          .fillMaxSize()
+          .background(Color.Black.copy(alpha = 0.28f * burst.value))
+          .pointerInput(Unit) { detectTapGestures { open = false } },
+      )
+      SarimMessageCard(
         message = current,
         count = inbox.unread.size,
         accent = accent,
-        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = ((burst.value - 0.5f) * 2f).coerceIn(0f, 1f) },
+        secondsLeft = secondsLeft,
+        modifier = Modifier
+          .align(Alignment.TopCenter)
+          .statusBarsPadding()
+          .padding(horizontal = 12.dp, vertical = 12.dp)
+          .graphicsLayer {
+            alpha = burst.value
+            translationY = -(1f - burst.value) * 28.dp.toPx()
+            val sc = lerpFloat(0.94f, 1f, burst.value)
+            scaleX = sc
+            scaleY = sc
+          },
         onMinimize = { open = false },
         onDismiss = { if (inbox.current?.id == current.id) inbox = inbox.dismiss() },
         onUndoSave = {
@@ -290,8 +314,7 @@ fun SarimToastHost(
         Box(
           Modifier
             .offset { IntOffset(currentPos().x.roundToInt(), currentPos().y.roundToInt()) }
-            .size(OrbSize)
-            .onGloballyPositioned { orbCentre = it.positionInRoot() - rootAt + Offset(it.size.width / 2f, it.size.height / 2f) },
+            .size(OrbSize),
         ) {
           SarimToastOrb(accent, inbox.unread.size, onDrag = { orbPos = currentPos() + it }, onTap = { open = true })
         }
@@ -307,69 +330,114 @@ private fun toastTitle(type: SarimToastType): String = when (type) {
   SarimToastType.Info -> "Updated"
 }
 
-/** Full-screen message details with Dismiss and, for a new record, Undo save. */
+/**
+ * The open message: a tinted frame around a white card with the tone icon, title, text, action buttons and a close
+ * button, and a line under it counting down to the automatic return to the bubble.
+ */
 @Composable
-private fun SarimMessageScreen(
+private fun SarimMessageCard(
   message: SarimMessage,
   count: Int,
   accent: Color,
+  secondsLeft: Int,
   modifier: Modifier,
   onMinimize: () -> Unit,
   onDismiss: () -> Unit,
   onUndoSave: () -> Unit,
 ) {
   val scheme = MaterialTheme.colorScheme
+  val palette = LocalSarimPalette.current
+  val frameShape = RoundedCornerShape(30.dp)
+  val cardShape = RoundedCornerShape(22.dp)
+  val icon = when (message.type) {
+    SarimToastType.Success -> SolarIcons.CheckCircle
+    SarimToastType.Warning -> SolarIcons.Warning
+    SarimToastType.Error, SarimToastType.Info -> SolarIcons.Info
+  }
   Column(
     modifier = modifier
-      .statusBarsPadding()
-      .navigationBarsPadding()
-      .padding(28.dp)
+      .widthIn(max = 460.dp)
+      .fillMaxWidth()
+      .shadow(14.dp, frameShape, ambientColor = accent.copy(alpha = 0.35f), spotColor = accent.copy(alpha = 0.35f))
+      .clip(frameShape)
+      .background(lerpColor(scheme.surface, accent, if (palette.isDark) 0.22f else 0.16f))
+      .padding(start = 9.dp, end = 9.dp, top = 9.dp, bottom = 10.dp)
       .testTag("sarim_snackbar")
       .semantics { liveRegion = LiveRegionMode.Polite },
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    Box(Modifier.size(96.dp).clip(CircleShape).background(accent), contentAlignment = Alignment.Center) {
-      val icon = when (message.type) {
-        SarimToastType.Success -> SolarIcons.CheckCircle
-        SarimToastType.Warning -> SolarIcons.Warning
-        SarimToastType.Error -> SolarIcons.Close
-        SarimToastType.Info -> SolarIcons.Info
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .shadow(4.dp, cardShape)
+        .clip(cardShape)
+        .background(scheme.surface)
+        .padding(start = 14.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+        Box(Modifier.size(38.dp).clip(CircleShape).background(accent.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+          Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(toastTitle(message.type), color = scheme.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+          Text(message.text, color = scheme.onSurfaceVariant, fontSize = 14.sp, lineHeight = 20.sp, maxLines = 6)
+          Text(
+            if (count > 1) "1 of $count · ${SarimFormat.formatTime(message.at)}" else SarimFormat.formatTime(message.at),
+            color = scheme.onSurfaceVariant.copy(alpha = 0.7f),
+            fontSize = 11.5.sp,
+            modifier = Modifier.padding(top = 2.dp),
+          )
+        }
+        Box(
+          Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .border(1.dp, sarimHairline(0.16f), CircleShape)
+            .clickable(onClickLabel = "Dismiss", onClick = onDismiss)
+            .testTag("toast_close_btn"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(SolarIcons.Close, contentDescription = "Dismiss", tint = scheme.onSurface, modifier = Modifier.size(16.dp))
+        }
       }
-      Icon(icon, contentDescription = null, tint = scheme.surface, modifier = Modifier.size(48.dp))
-    }
-    Text(toastTitle(message.type), color = accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-    Text(message.text, color = scheme.onSurface, fontSize = 24.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-    Text(
-      if (count > 1) "1 of $count · ${SarimFormat.formatTime(message.at)}" else SarimFormat.formatTime(message.at),
-      color = scheme.onSurfaceVariant,
-      fontSize = 13.sp,
-    )
-    Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      if (message.undoSave != null) ToastButton("Undo save", scheme.surfaceContainerHighest, scheme.onSurface, onUndoSave)
-      ToastButton("Dismiss", scheme.primary, scheme.onPrimary, onDismiss)
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+      ) {
+        if (message.undoSave != null) ToastActionButton("Undo save", strong = true, onClick = onUndoSave)
+        ToastActionButton("Later", strong = false, onClick = onMinimize)
+      }
     }
     Text(
-      "Minimize",
+      text = buildAnnotatedString {
+        append("This message will automatically close in ")
+        withStyle(SpanStyle(color = accent, fontWeight = FontWeight.Bold)) { append("$secondsLeft sec") }
+      },
       color = scheme.onSurfaceVariant,
-      fontSize = 14.sp,
-      modifier = Modifier.clip(CircleShape).clickable(onClick = onMinimize).padding(horizontal = 20.dp, vertical = 14.dp),
+      fontSize = 12.5.sp,
+      textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+      modifier = Modifier.fillMaxWidth(),
     )
   }
 }
 
+/** Small rounded action button of the notification card: [strong] is the filled one, the other is outlined. */
 @Composable
-private fun ToastButton(label: String, fill: Color, ink: Color, onClick: () -> Unit) {
+private fun ToastActionButton(label: String, strong: Boolean, onClick: () -> Unit) {
+  val scheme = MaterialTheme.colorScheme
+  val shape = RoundedCornerShape(12.dp)
   Text(
     label,
-    color = ink,
-    fontSize = 14.sp,
-    fontWeight = FontWeight.SemiBold,
+    color = scheme.onSurface,
+    fontSize = 13.sp,
+    fontWeight = if (strong) FontWeight.Bold else FontWeight.Medium,
     modifier = Modifier
-      .clip(SarimShapes.Tile)
-      .background(fill)
+      .clip(shape)
+      .background(if (strong) scheme.surfaceContainerHigh else Color.Transparent)
+      .border(1.dp, sarimHairline(if (strong) 0.10f else 0.16f), shape)
       .clickable(onClick = onClick)
-      .padding(horizontal = 18.dp, vertical = 13.dp),
+      .padding(horizontal = 16.dp, vertical = 9.dp),
   )
 }
 
