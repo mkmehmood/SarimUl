@@ -1147,12 +1147,13 @@ private fun ProdPhotoActions(
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
     Surface(
       shape = SarimShapes.Pill,
-      color = palette.cyan.copy(alpha = 0.16f),
+      color = Color.Transparent,
       modifier = Modifier
         .defaultMinSize(minHeight = 40.dp)
         .clip(SarimShapes.Pill)
         .testTag("prod_row_photo_badge")
-        .clickable(onClick = onView),
+        .clickable(onClick = onView).sarimDialogLook(palette.cyan.copy(alpha = 0.16f), SarimShapes.Pill),
+      contentColor = androidx.compose.material3.contentColorFor(palette.cyan.copy(alpha = 0.16f)),
     ) {
       Row(
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),

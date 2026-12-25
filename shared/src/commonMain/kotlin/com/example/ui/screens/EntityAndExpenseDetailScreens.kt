@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.components.sarimDialogLook
+import androidx.compose.ui.graphics.Color
 import com.example.platform.epochMillis
 
 import androidx.compose.animation.AnimatedVisibility
@@ -703,9 +705,10 @@ fun ExpenseDetailsScreen(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
             shape = SarimMenuDefaults.ContainerShape,
-            containerColor = palette.surfaceElevated,
+            containerColor = Color.Transparent,
             shadowElevation = 12.dp,
             border = BorderStroke(1.dp, palette.textPrimary.copy(alpha = 0.12f)),
+            modifier = Modifier.sarimDialogLook(palette.surfaceElevated, SarimMenuDefaults.ContainerShape),
           ) {
             SarimMenuGroup {
               val menuCount = if (txs.isNotEmpty()) 2 else 1

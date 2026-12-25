@@ -103,9 +103,8 @@ internal fun ZakatAtelierHeroCard(
   }
 
   Surface(
-    modifier = Modifier.fillMaxWidth(),
     shape = RoundedCornerShape(26.dp),
-    color = scheme.surfaceContainer,
+    color = Color.Transparent,
     border = BorderStroke(
       width = 1.dp,
       color = if (summary.status == ZakatEligibilityStatus.ZAKAT_DUE) {
@@ -114,6 +113,8 @@ internal fun ZakatAtelierHeroCard(
         palette.border.copy(alpha = 0.65f)
       },
     ),
+    modifier = Modifier.fillMaxWidth().sarimDialogLook(scheme.surfaceContainer, RoundedCornerShape(26.dp)),
+    contentColor = androidx.compose.material3.contentColorFor(scheme.surfaceContainer),
   ) {
     Box(
       modifier = Modifier
@@ -155,8 +156,10 @@ internal fun ZakatAtelierHeroCard(
         ) {
           Surface(
             shape = CircleShape,
-            color = statusColor.copy(alpha = 0.14f),
+            color = Color.Transparent,
             border = BorderStroke(1.dp, statusColor.copy(alpha = 0.40f)),
+            modifier = Modifier.sarimDialogLook(statusColor.copy(alpha = 0.14f), CircleShape),
+            contentColor = androidx.compose.material3.contentColorFor(statusColor.copy(alpha = 0.14f)),
           ) {
             Row(
               modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -508,7 +511,9 @@ internal fun ZakatWealthBentoTile(
 
         Surface(
           shape = CircleShape,
-          color = if (checked) accent.copy(alpha = 0.18f) else scheme.surfaceContainerHigh,
+          color = Color.Transparent,
+          modifier = Modifier.sarimDialogLook(if (checked) accent.copy(alpha = 0.18f) else scheme.surfaceContainerHigh, CircleShape),
+          contentColor = androidx.compose.material3.contentColorFor(if (checked) accent.copy(alpha = 0.18f) else scheme.surfaceContainerHigh),
         ) {
           Text(
             text = if (checked) "INCLUDED" else "OFF",
@@ -1128,8 +1133,9 @@ internal fun ZakatHanafiReferenceCard() {
             ) {
               Surface(
                 shape = CircleShape,
-                color = palette.green.copy(alpha = 0.14f),
-                modifier = Modifier.padding(top = 2.dp),
+                color = Color.Transparent,
+                modifier = Modifier.padding(top = 2.dp).sarimDialogLook(palette.green.copy(alpha = 0.14f), CircleShape),
+                contentColor = androidx.compose.material3.contentColorFor(palette.green.copy(alpha = 0.14f)),
               ) {
                 Text(
                   text = "${idx + 1}",

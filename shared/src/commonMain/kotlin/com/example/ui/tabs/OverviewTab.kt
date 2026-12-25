@@ -1,5 +1,6 @@
 package com.example.ui.tabs
 
+import com.example.ui.components.sarimDialogLook
 import com.example.platform.epochMillis
 
 import androidx.compose.foundation.LocalIndication
@@ -337,13 +338,14 @@ fun OverviewTab(
           }
           Surface(
             shape = SarimShapes.Pill,
-            color = if (active) lerp(scheme.surfaceContainerHigh, palette.green, 0.22f) else scheme.surfaceContainer,
+            color = Color.Transparent,
             modifier = Modifier
               .weight(1f)
               .minimumInteractiveComponentSize()
               .clip(SarimShapes.Pill)
               .testTag("overview_panel_${panel.name.lowercase()}")
-              .clickable { viewModel.setOverviewPanel(panel) },
+              .clickable { viewModel.setOverviewPanel(panel) }.sarimDialogLook(if (active) lerp(scheme.surfaceContainerHigh, palette.green, 0.22f) else scheme.surfaceContainer, SarimShapes.Pill),
+            contentColor = androidx.compose.material3.contentColorFor(if (active) lerp(scheme.surfaceContainerHigh, palette.green, 0.22f) else scheme.surfaceContainer),
           ) {
             Row(
               modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -1608,12 +1610,13 @@ private fun <T> OverviewLensStrip(
       val active = opt == selected
       Surface(
         shape = SarimShapes.Pill,
-        color = if (active) lerp(scheme.surfaceContainerHigh, accent, 0.22f) else scheme.surfaceContainerHigh,
+        color = Color.Transparent,
         modifier = Modifier
           .minimumInteractiveComponentSize()
           .clip(SarimShapes.Pill)
           .testTag("${testTagPrefix}_$idx")
-          .clickable { onSelect(opt) },
+          .clickable { onSelect(opt) }.sarimDialogLook(if (active) lerp(scheme.surfaceContainerHigh, accent, 0.22f) else scheme.surfaceContainerHigh, SarimShapes.Pill),
+        contentColor = androidx.compose.material3.contentColorFor(if (active) lerp(scheme.surfaceContainerHigh, accent, 0.22f) else scheme.surfaceContainerHigh),
       ) {
         Text(
           text = labelOf(opt),

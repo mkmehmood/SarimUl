@@ -367,8 +367,10 @@ fun ZakatCalculatorScreen(
           )
           Surface(
             shape = CircleShape,
-            color = scheme.surfaceContainerLow,
+            color = Color.Transparent,
             border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f)),
+            modifier = Modifier.sarimDialogLook(scheme.surfaceContainerLow, CircleShape),
+            contentColor = androidx.compose.material3.contentColorFor(scheme.surfaceContainerLow),
           ) {
             val shareStr = if (cfg.ownershipSharePercent < 99.95) {
               "Your ${SarimFormat.formatQty(cfg.ownershipSharePercent, 1)}%: ${SarimFormat.formatRs(app.shareAdjustedBusinessWealth, false, hideMoney)}"

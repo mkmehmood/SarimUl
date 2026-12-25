@@ -773,7 +773,12 @@ fun DatabaseStructureScreen(
           Text("${collections.size} synced collections", color = palette.textMuted, fontSize = 12.sp)
           if (snap != null) {
             SarimChip("Shard: ${snap.myDeviceShard}", palette.purple)
-            Surface(shape = SarimShapes.Pill, color = palette.cyan.copy(alpha = 0.16f)) {
+            Surface(
+              shape = SarimShapes.Pill,
+              color = Color.Transparent,
+              modifier = Modifier.sarimDialogLook(palette.cyan.copy(alpha = 0.16f), SarimShapes.Pill),
+              contentColor = androidx.compose.material3.contentColorFor(palette.cyan.copy(alpha = 0.16f)),
+            ) {
               Row(
                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -1148,7 +1153,12 @@ fun DatabaseStructureScreen(
                   verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                   doc.mappings.forEach { (sqliteK, fsK) ->
-                    Surface(shape = SarimShapes.Pill, color = palette.purple.copy(alpha = 0.16f)) {
+                    Surface(
+                      shape = SarimShapes.Pill,
+                      color = Color.Transparent,
+                      modifier = Modifier.sarimDialogLook(palette.purple.copy(alpha = 0.16f), SarimShapes.Pill),
+                      contentColor = androidx.compose.material3.contentColorFor(palette.purple.copy(alpha = 0.16f)),
+                    ) {
                       Row(
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -1484,10 +1494,10 @@ private fun SoundHapticsDropdownSection(
         expanded = expanded,
         onDismissRequest = { onExpandedChange(false) },
         shape = SarimMenuDefaults.ContainerShape,
-        containerColor = palette.surfaceElevated,
+        containerColor = Color.Transparent,
         shadowElevation = 12.dp,
         border = BorderStroke(1.dp, palette.textPrimary.copy(alpha = 0.12f)),
-        modifier = Modifier.width(with(density) { anchorWidthPx.toDp() }),
+        modifier = Modifier.width(with(density) { anchorWidthPx.toDp() }).sarimDialogLook(palette.surfaceElevated, SarimMenuDefaults.ContainerShape),
       ) {
         SarimMenuGroup {
           options.forEachIndexed { idx, (optLabel, optDesc) ->

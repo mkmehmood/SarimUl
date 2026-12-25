@@ -349,8 +349,9 @@ fun SarimOsmMapCard(
       if (mappedPins.isEmpty()) {
         Surface(
           shape = SarimShapes.Panel,
-          color = Color.Black.copy(alpha = 0.65f),
-          modifier = Modifier.align(Alignment.Center).padding(horizontal = 20.dp),
+          color = Color.Transparent,
+          modifier = Modifier.align(Alignment.Center).padding(horizontal = 20.dp).sarimDialogLook(Color.Black.copy(alpha = 0.65f), SarimShapes.Panel),
+          contentColor = androidx.compose.material3.contentColorFor(Color.Black.copy(alpha = 0.65f)),
         ) {
           Text(
             if (dayPinsCount == 0) "No field visits recorded on ${SarimFormat.formatDate(selectedDateEpoch)}"
@@ -365,8 +366,9 @@ fun SarimOsmMapCard(
       if (tilesOffline) {
         Surface(
           shape = SarimShapes.Pill,
-          color = Color.Black.copy(alpha = 0.70f),
-          modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
+          color = Color.Transparent,
+          modifier = Modifier.align(Alignment.TopStart).padding(10.dp).sarimDialogLook(Color.Black.copy(alpha = 0.70f), SarimShapes.Pill),
+          contentColor = androidx.compose.material3.contentColorFor(Color.Black.copy(alpha = 0.70f)),
         ) {
           Text(
             "Offline coordinate view",
@@ -427,12 +429,13 @@ fun SarimOsmMapCard(
         }
         Surface(
           shape = SarimShapes.Panel,
-          color = mapControlBg.copy(alpha = 0.94f),
+          color = Color.Transparent,
           tonalElevation = 4.dp,
           modifier = Modifier
             .align(Alignment.BottomStart)
             .padding(start = 10.dp, bottom = 10.dp, end = 72.dp)
-            .testTag("osm_pin_popup"),
+            .testTag("osm_pin_popup").sarimDialogLook(mapControlBg.copy(alpha = 0.94f), SarimShapes.Panel),
+          contentColor = androidx.compose.material3.contentColorFor(mapControlBg.copy(alpha = 0.94f)),
         ) {
           Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -463,8 +466,9 @@ fun SarimOsmMapCard(
 
       Surface(
         shape = RoundedCornerShape(topStart = 10.dp),
-        color = mapControlBg.copy(alpha = 0.74f),
-        modifier = Modifier.align(Alignment.BottomEnd),
+        color = Color.Transparent,
+        modifier = Modifier.align(Alignment.BottomEnd).sarimDialogLook(mapControlBg.copy(alpha = 0.74f), RoundedCornerShape(topStart = 10.dp)),
+        contentColor = androidx.compose.material3.contentColorFor(mapControlBg.copy(alpha = 0.74f)),
       ) {
         Text(
           "© OpenStreetMap contributors",
