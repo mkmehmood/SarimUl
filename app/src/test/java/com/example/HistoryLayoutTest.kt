@@ -63,7 +63,7 @@ class HistoryLayoutTest {
     assertTrue(src.contains("openState[yKey] ?: expandAll"))
     assertTrue(src.contains("openState[mKey] ?: expandAll"))
     assertTrue(src.contains("openState[dKey] ?: expandAll"))
-    assertTrue(source("$uiRoot/components/EditHistoryCard.kt").contains("var expanded by remember { mutableStateOf(false) }"))
+    assertTrue(source("$uiRoot/components/ledger/EditHistoryCard.kt").contains("var expanded by remember { mutableStateOf(false) }"))
   }
 
   @Test

@@ -41,9 +41,9 @@ class SplashLockOnceTest {
   @Test fun windowsAreNotDrawnWhileTheAppIsLocked() {
     listOf(
       "$shared/ui/components/ledger/AccordionHistory.kt",
-      "$shared/ui/components/GlassAlertDialog.kt",
-      "$shared/ui/components/DatePickerOverlay.kt",
-      "$shared/ui/components/FullScreenPhotoViewer.kt",
+      "$shared/ui/components/dialogs/GlassAlertDialog.kt",
+      "$shared/ui/components/dialogs/DatePickerOverlay.kt",
+      "$shared/ui/components/dialogs/FullScreenPhotoViewer.kt",
       "app/src/main/java/com/example/ui/components/InAppCameraOverlay.kt",
     ).forEach { assertTrue("$it must stop drawing while locked", source(it).contains("if (LocalSarimAppLocked.current) return")) }
     assertTrue(source("app/src/main/java/com/example/MainActivity.kt").contains("LocalSarimAppLocked provides state.isLockedByFingerprint"))
