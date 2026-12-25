@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import com.example.ui.components.sarimDialogLook
 import com.example.platform.randomUuid
 
 import androidx.compose.animation.AnimatedVisibility
@@ -103,8 +102,9 @@ internal fun ZakatAtelierHeroCard(
   }
 
   Surface(
+    modifier = Modifier.fillMaxWidth(),
     shape = RoundedCornerShape(26.dp),
-    color = Color.Transparent,
+    color = scheme.surfaceContainer,
     border = BorderStroke(
       width = 1.dp,
       color = if (summary.status == ZakatEligibilityStatus.ZAKAT_DUE) {
@@ -113,8 +113,6 @@ internal fun ZakatAtelierHeroCard(
         palette.border.copy(alpha = 0.65f)
       },
     ),
-    modifier = Modifier.fillMaxWidth().sarimDialogLook(scheme.surfaceContainer, RoundedCornerShape(26.dp)),
-    contentColor = androidx.compose.material3.contentColorFor(scheme.surfaceContainer),
   ) {
     Box(
       modifier = Modifier
@@ -156,10 +154,8 @@ internal fun ZakatAtelierHeroCard(
         ) {
           Surface(
             shape = CircleShape,
-            color = Color.Transparent,
+            color = statusColor.copy(alpha = 0.14f),
             border = BorderStroke(1.dp, statusColor.copy(alpha = 0.40f)),
-            modifier = Modifier.sarimDialogLook(statusColor.copy(alpha = 0.14f), CircleShape),
-            contentColor = androidx.compose.material3.contentColorFor(statusColor.copy(alpha = 0.14f)),
           ) {
             Row(
               modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -276,11 +272,10 @@ internal fun ZakatAtelierHeroCard(
 
         // Bottom 3-column Equation Pill Strip
         Surface(
-          modifier = Modifier.fillMaxWidth().sarimDialogLook(scheme.surfaceContainerLow.copy(alpha = 0.85f), SarimShapes.Panel),
+          modifier = Modifier.fillMaxWidth(),
           shape = SarimShapes.Panel,
-          color = Color.Transparent,
+          color = scheme.surfaceContainerLow.copy(alpha = 0.85f),
           border = BorderStroke(1.dp, palette.border.copy(alpha = 0.45f)),
-          contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
         ) {
           Row(
             modifier = Modifier
@@ -477,11 +472,10 @@ internal fun ZakatWealthBentoTile(
       .defaultMinSize(minHeight = 112.dp)
       .clip(SarimShapes.Panel)
       .testTag(testTag)
-      .clickable(onClick = onToggle).sarimDialogLook(containerColor, SarimShapes.Panel),
+      .clickable(onClick = onToggle),
     shape = SarimShapes.Panel,
-    color = Color.Transparent,
+    color = containerColor,
     border = BorderStroke(1.dp, borderColor),
-    contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
   ) {
     Column(
       modifier = Modifier
@@ -511,9 +505,7 @@ internal fun ZakatWealthBentoTile(
 
         Surface(
           shape = CircleShape,
-          color = Color.Transparent,
-          modifier = Modifier.sarimDialogLook(if (checked) accent.copy(alpha = 0.18f) else scheme.surfaceContainerHigh, CircleShape),
-          contentColor = androidx.compose.material3.contentColorFor(if (checked) accent.copy(alpha = 0.18f) else scheme.surfaceContainerHigh),
+          color = if (checked) accent.copy(alpha = 0.18f) else scheme.surfaceContainerHigh,
         ) {
           Text(
             text = if (checked) "INCLUDED" else "OFF",
@@ -579,11 +571,10 @@ internal fun ZakatFactoryCashBridgeSection(
   var expanded by remember { mutableStateOf(false) }
 
   Surface(
-    modifier = Modifier.fillMaxWidth().sarimDialogLook(scheme.surfaceContainerLow, SarimShapes.Panel),
+    modifier = Modifier.fillMaxWidth(),
     shape = SarimShapes.Panel,
-    color = Color.Transparent,
+    color = scheme.surfaceContainerLow,
     border = BorderStroke(1.dp, palette.cyan.copy(alpha = 0.30f)),
-    contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
   ) {
     Column(modifier = Modifier.fillMaxWidth()) {
       Row(
@@ -814,11 +805,10 @@ internal fun ZakatCustomItemRow(
   val amountText = SarimFormat.formatRs(item.amount, false, hideMoney)
 
   Surface(
-    modifier = Modifier.fillMaxWidth().sarimDialogLook(if (item.enabled) scheme.surfaceContainer else scheme.surfaceContainerLow.copy(alpha = 0.6f), SarimShapes.Panel),
+    modifier = Modifier.fillMaxWidth(),
     shape = SarimShapes.Panel,
-    color = Color.Transparent,
+    color = if (item.enabled) scheme.surfaceContainer else scheme.surfaceContainerLow.copy(alpha = 0.6f),
     border = BorderStroke(1.dp, palette.border.copy(alpha = if (item.enabled) 0.55f else 0.30f)),
-    contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
   ) {
     Row(
       modifier = Modifier
@@ -1074,11 +1064,10 @@ internal fun ZakatHanafiReferenceCard() {
   var expanded by remember { mutableStateOf(false) }
 
   Surface(
-    modifier = Modifier.fillMaxWidth().sarimDialogLook(scheme.surfaceContainerLow, SarimShapes.Panel),
+    modifier = Modifier.fillMaxWidth(),
     shape = SarimShapes.Panel,
-    color = Color.Transparent,
+    color = scheme.surfaceContainerLow,
     border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f)),
-    contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
   ) {
     Column(modifier = Modifier.fillMaxWidth()) {
       Row(
@@ -1133,9 +1122,8 @@ internal fun ZakatHanafiReferenceCard() {
             ) {
               Surface(
                 shape = CircleShape,
-                color = Color.Transparent,
-                modifier = Modifier.padding(top = 2.dp).sarimDialogLook(palette.green.copy(alpha = 0.14f), CircleShape),
-                contentColor = androidx.compose.material3.contentColorFor(palette.green.copy(alpha = 0.14f)),
+                color = palette.green.copy(alpha = 0.14f),
+                modifier = Modifier.padding(top = 2.dp),
               ) {
                 Text(
                   text = "${idx + 1}",

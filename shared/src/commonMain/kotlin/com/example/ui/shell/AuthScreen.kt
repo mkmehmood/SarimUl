@@ -1,6 +1,5 @@
 package com.example.ui.shell
 
-import com.example.ui.components.sarimDialogLook
 import com.example.ui.components.sarimHairline
 import com.example.ui.components.SarimShapes
 import androidx.compose.foundation.BorderStroke
@@ -195,11 +194,10 @@ fun AuthScreen(
       Spacer(Modifier.height(22.dp))
 
       Surface(
-        modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().sarimDialogLook(scheme.surfaceContainerLow.copy(alpha = 0.96f), RoundedCornerShape(SarimLayout.CardCorner + 4.dp)),
+        modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
         shape = RoundedCornerShape(SarimLayout.CardCorner + 4.dp),
-        color = Color.Transparent,
+        color = scheme.surfaceContainerLow.copy(alpha = 0.96f),
         border = BorderStroke(1.dp, sarimHairline(0.10f)),
-        contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
       ) {
         Column(
           modifier = Modifier.padding(16.dp),

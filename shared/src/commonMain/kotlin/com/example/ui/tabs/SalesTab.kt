@@ -1,7 +1,5 @@
 package com.example.ui.tabs
 
-import com.example.ui.components.sarimDialogLook
-import androidx.compose.ui.graphics.Color
 import com.example.platform.epochMillis
 
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -343,7 +341,7 @@ fun SalesTab(
             val chipShape = RoundedCornerShape(corner)
             Surface(
               shape = chipShape,
-              color = Color.Transparent,
+              color = if (sel) lerp(scheme.surfaceContainerHigh, palette.green, 0.22f) else scheme.surfaceContainerHigh,
               modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .graphicsLayer { scaleX = scale; scaleY = scale }
@@ -355,8 +353,7 @@ fun SalesTab(
                   } else {
                     selectedRep = rep
                   }
-                }.sarimDialogLook(if (sel) lerp(scheme.surfaceContainerHigh, palette.green, 0.22f) else scheme.surfaceContainerHigh, chipShape),
-              contentColor = androidx.compose.material3.contentColorFor(if (sel) lerp(scheme.surfaceContainerHigh, palette.green, 0.22f) else scheme.surfaceContainerHigh),
+                },
             ) {
               Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Text(rep, color = if (sel) palette.green else palette.textMuted, fontSize = 12.5.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold)

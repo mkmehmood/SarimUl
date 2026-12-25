@@ -358,14 +358,13 @@ fun SarimCollapsibleDropdownSection(
   val shape = RoundedCornerShape(corner)
   Surface(
     shape = shape,
-    color = Color.Transparent,
+    color = bgColor,
     border = BorderStroke(1.dp, sarimHairline(0.08f)),
     modifier = modifier
       .fillMaxWidth()
       .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
       .clip(shape)
-      .clickable(interactionSource = source, indication = LocalIndication.current) { expanded = !expanded }.sarimDialogLook(bgColor, shape),
-    contentColor = androidx.compose.material3.contentColorFor(bgColor),
+      .clickable(interactionSource = source, indication = LocalIndication.current) { expanded = !expanded },
   ) {
     Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
       Row(
@@ -439,15 +438,14 @@ private fun LedgerGroupHeader(name: String, count: String, sum: String, open: Bo
   val shape = RoundedCornerShape(corner)
   Surface(
     shape = shape,
-    color = Color.Transparent,
+    color = headerBg,
     border = BorderStroke(1.dp, sarimHairline(0.08f)),
     modifier = Modifier
       .fillMaxWidth()
       .defaultMinSize(minHeight = 52.dp)
       .graphicsLayer { scaleX = scale; scaleY = scale }
       .clip(shape)
-      .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onToggle).sarimDialogLook(headerBg, shape),
-    contentColor = androidx.compose.material3.contentColorFor(headerBg),
+      .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onToggle),
   ) {
     Row(
       modifier = Modifier
@@ -570,9 +568,8 @@ fun <T> AccordionHistoryList(
                   val isToday = d.key == today
                   Surface(
                     shape = RoundedCornerShape(dayCorner),
-                    color = Color.Transparent,
-                    modifier = Modifier.graphicsLayer { scaleX = dayScale; scaleY = dayScale }.sarimDialogLook(daySurfaceColor, RoundedCornerShape(dayCorner)),
-                    contentColor = androidx.compose.material3.contentColorFor(daySurfaceColor),
+                    color = daySurfaceColor,
+                    modifier = Modifier.graphicsLayer { scaleX = dayScale; scaleY = dayScale },
                   ) {
                     Column {
                       Row(
@@ -586,9 +583,8 @@ fun <T> AccordionHistoryList(
                       ) {
                         Surface(
                           shape = SarimShapes.Tile,
-                          color = Color.Transparent,
-                          modifier = Modifier.width(42.dp).defaultMinSize(minHeight = 44.dp).sarimDialogLook(if (isToday) lerp(scheme.surfaceContainerHighest, palette.green, 0.24f) else scheme.surfaceContainerHighest, SarimShapes.Tile),
-                          contentColor = androidx.compose.material3.contentColorFor(if (isToday) lerp(scheme.surfaceContainerHighest, palette.green, 0.24f) else scheme.surfaceContainerHighest),
+                          color = if (isToday) lerp(scheme.surfaceContainerHighest, palette.green, 0.24f) else scheme.surfaceContainerHighest,
+                          modifier = Modifier.width(42.dp).defaultMinSize(minHeight = 44.dp),
                         ) {
                           Column(
                             modifier = Modifier.padding(vertical = 4.dp),
@@ -643,12 +639,11 @@ fun <T> AccordionHistoryList(
                               Row(modifier = Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.End) {
                                 Surface(
                                   shape = SarimShapes.Pill,
-                                  color = Color.Transparent,
+                                  color = lerp(scheme.surfaceContainerHigh, palette.cyan, 0.16f),
                                   modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .clip(SarimShapes.Pill)
-                                    .clickable { dayAction(d.items.map { it.item }) }.sarimDialogLook(lerp(scheme.surfaceContainerHigh, palette.cyan, 0.16f), SarimShapes.Pill),
-                                  contentColor = androidx.compose.material3.contentColorFor(lerp(scheme.surfaceContainerHigh, palette.cyan, 0.16f)),
+                                    .clickable { dayAction(d.items.map { it.item }) },
                                 ) {
                                   Row(
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),

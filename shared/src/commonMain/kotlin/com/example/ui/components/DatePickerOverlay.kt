@@ -51,15 +51,14 @@ fun SarimDatePickerField(
     if (label.isNotBlank()) SarimFieldLabel(label)
     val scheme = MaterialTheme.colorScheme
     Surface(
-      shape = SarimFieldDefaults.Shape,
-      color = Color.Transparent,
       modifier = Modifier
         .fillMaxWidth()
         .defaultMinSize(minHeight = SarimFieldDefaults.MinHeight)
         .clip(SarimFieldDefaults.Shape)
         .testTag(testTag)
-        .clickable { open = true }.sarimFieldLook(scheme.surfaceContainerHigh, SarimFieldDefaults.Shape),
-      contentColor = androidx.compose.material3.contentColorFor(scheme.surfaceContainerHigh),
+        .clickable { open = true },
+      shape = SarimFieldDefaults.Shape,
+      color = scheme.surfaceContainerHigh,
     ) {
       Row(
         modifier = Modifier
@@ -261,15 +260,14 @@ fun CustomCalendarDialog(
                 val isCur = mIdx == displayMonth
                 Surface(
                   shape = SarimShapes.Panel,
-                  color = Color.Transparent,
+                  color = if (isCur) palette.green.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh,
                   modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(SarimShapes.Panel)
                     .clickable {
                       displayMonth = mIdx
                       mode = CalendarViewMode.DAYS
-                    }.sarimFieldLook(if (isCur) palette.green.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh, SarimShapes.Panel),
-                  contentColor = androidx.compose.material3.contentColorFor(if (isCur) palette.green.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh),
+                    },
                 ) {
                   Box(Modifier.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
                     Text(monthShortNames[mIdx], color = if (isCur) palette.green else palette.textPrimary, fontWeight = FontWeight.SemiBold)
@@ -291,15 +289,14 @@ fun CustomCalendarDialog(
                 val isCur = yr == displayYear
                 Surface(
                   shape = SarimShapes.Panel,
-                  color = Color.Transparent,
+                  color = if (isCur) palette.green.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh,
                   modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(SarimShapes.Panel)
                     .clickable {
                       displayYear = yr
                       mode = CalendarViewMode.MONTHS
-                    }.sarimFieldLook(if (isCur) palette.green.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh, SarimShapes.Panel),
-                  contentColor = androidx.compose.material3.contentColorFor(if (isCur) palette.green.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh),
+                    },
                 ) {
                   Box(Modifier.padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
                     Text(yr.toString(), color = if (isCur) palette.green else palette.textPrimary, fontWeight = FontWeight.SemiBold)

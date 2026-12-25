@@ -25,6 +25,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -140,14 +142,13 @@ fun SarimTonalIconButton(
   val palette = LocalSarimPalette.current
   val fg = accent.readableOn(scheme.surface)
   Surface(
-    shape = SarimShapes.Panel,
-    color = Color.Transparent,
     modifier = modifier
       .size(48.dp)
       .clip(SarimShapes.Panel)
       .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-      .clickable(onClick = onClick).sarimDialogLook(if (palette.isDark) Color.White.copy(alpha = 0.07f) else palette.textPrimary.copy(alpha = 0.06f), SarimShapes.Panel),
-    contentColor = androidx.compose.material3.contentColorFor(if (palette.isDark) Color.White.copy(alpha = 0.07f) else palette.textPrimary.copy(alpha = 0.06f)),
+      .clickable(onClick = onClick),
+    shape = SarimShapes.Panel,
+    color = if (palette.isDark) Color.White.copy(alpha = 0.07f) else palette.textPrimary.copy(alpha = 0.06f),
   ) {
     Box(contentAlignment = Alignment.Center) {
       Icon(
@@ -234,7 +235,7 @@ object SarimLayout {
   /** The one gap between consecutive cards, sections and history groups, on every screen. */
   val CardGap = 10.dp
   val SectionGap = CardGap
-  val CardCorner = 14.dp
+  val CardCorner = 24.dp
   val CardHorizontalPadding = 12.dp
 }
 
@@ -264,16 +265,40 @@ fun SarimCard(
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val scheme = MaterialTheme.colorScheme
+  val palette = LocalSarimPalette.current
   val resolvedColor = containerColor ?: sarimTonalSurface(scheme.surfaceContainer, tonalAccent, 0.10f)
   val renderer = LocalSarimPhotoRenderer.current
   val photoModel = if (backdropPhotoUri.isNotBlank() && renderer != null) renderer.rememberModel(backdropPhotoUri, 1024) else null
+  val cardShape = RoundedCornerShape(SarimLayout.CardCorner)
+  val glow = tonalAccent ?: palette.green
+  // Same card as the dialogs: soft vertical gradient, a tone-coloured glow in the top-left corner, hairline edge.
+  val cardLook = if (containerColor == null) {
+    Modifier
+      .background(
+        Brush.verticalGradient(
+          if (palette.isDark) listOf(lerp(resolvedColor, Color.White, 0.045f), lerp(resolvedColor, Color.Black, 0.25f))
+          else listOf(lerp(resolvedColor, Color.White, 0.35f), resolvedColor),
+        ),
+      )
+      .drawBehind {
+        drawRect(
+          brush = Brush.radialGradient(
+            colors = listOf(glow.copy(alpha = if (palette.isDark) 0.20f else 0.10f), Color.Transparent),
+            center = Offset(size.width * 0.06f, size.height * 0.08f),
+            radius = size.width * 0.85f,
+          ),
+        )
+      }
+  } else Modifier
   Surface(
     modifier = modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(SarimLayout.CardCorner),
-    color = resolvedColor,
-    border = borderColor?.let { BorderStroke(1.5.dp, it) },
+    shape = cardShape,
+    color = if (containerColor == null) Color.Transparent else resolvedColor,
+    border = borderColor?.let { BorderStroke(1.5.dp, it) }
+      ?: if (containerColor == null) BorderStroke(1.dp, sarimHairline(0.10f)) else null,
     tonalElevation = 0.dp,
   ) {
+   Box(modifier = cardLook) {
     if (photoModel == null) {
       Column(
         modifier = Modifier.padding(horizontal = contentPadding, vertical = contentPadding),
@@ -314,6 +339,7 @@ fun SarimCard(
         )
       }
     }
+   }
   }
 }
 
@@ -361,11 +387,10 @@ fun <T> SarimToggleGroup(
   val hasSubLabels = subLabelOf != null
   val feedback = LocalSarimFeedback.current
   Surface(
+    modifier = modifier.fillMaxWidth(),
     shape = RoundedCornerShape(30.dp),
-    color = Color.Transparent,
+    color = if (palette.isDark) Color.White.copy(alpha = 0.05f) else palette.textPrimary.copy(alpha = 0.04f),
     border = BorderStroke(1.dp, sarimHairline(0.10f)),
-    modifier = modifier.fillMaxWidth().sarimFieldLook(if (palette.isDark) Color.White.copy(alpha = 0.05f) else palette.textPrimary.copy(alpha = 0.04f), RoundedCornerShape(30.dp)),
-    contentColor = androidx.compose.material3.contentColorFor(if (palette.isDark) Color.White.copy(alpha = 0.05f) else palette.textPrimary.copy(alpha = 0.04f)),
   ) {
     Row(
       modifier = Modifier.fillMaxWidth().padding(4.dp),
@@ -383,8 +408,6 @@ fun <T> SarimToggleGroup(
         val pillColor = if (isSelected) Color.Transparent else Color.Transparent
         val contentColor = if (isSelected) contrastInkOn(lerp(accent, selEnd, 0.5f)) else palette.textMuted
         Surface(
-          shape = pillShape,
-          color = Color.Transparent,
           modifier = Modifier
             .weight(1f)
             .defaultMinSize(minHeight = if (hasSubLabels) 60.dp else 48.dp)
@@ -395,8 +418,9 @@ fun <T> SarimToggleGroup(
             .clickable(interactionSource = source, indication = LocalIndication.current, enabled = enabled) {
               if (!isSelected) feedback(FeedbackKind.SELECT, FeedbackTone.PRIMARY)
               onSelect(opt)
-            }.sarimFieldLook(pillColor, pillShape),
-          contentColor = androidx.compose.material3.contentColorFor(pillColor),
+            },
+          shape = pillShape,
+          color = pillColor,
         ) {
           Box(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -488,7 +512,7 @@ object SarimFieldDefaults {
   val MinHeight = 48.dp
   val HorizontalPadding = 14.dp
   val TrailingPadding = 8.dp
-  val CornerRadius = 16.dp
+  val CornerRadius = 20.dp
   val Shape = RoundedCornerShape(CornerRadius)
   val BorderWidth = 1.dp
   val TextSize = 14.sp
@@ -558,16 +582,14 @@ fun SarimTextField(
       decorationBox = { inner ->
         val scheme = MaterialTheme.colorScheme
         val border = when {
-          focused -> BorderStroke(1.dp, palette.green.copy(alpha = 0.7f))
+          focused -> BorderStroke(1.5.dp, palette.green)
           dashedReadOnly -> BorderStroke(1.dp, palette.cyan.copy(alpha = 0.45f))
-          else -> null
+          else -> BorderStroke(1.dp, sarimHairline(0.10f))
         }
         Surface(
           shape = SarimFieldDefaults.Shape,
-          color = Color.Transparent,
+          color = if (focused) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh,
           border = border,
-          modifier = Modifier.sarimFieldLook(if (focused) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh, SarimFieldDefaults.Shape),
-          contentColor = androidx.compose.material3.contentColorFor(if (focused) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh),
         ) {
           Row(
             modifier = Modifier
@@ -670,12 +692,12 @@ fun SarimSearchFieldWithDropdown(
           filterActive = false
         },
         shape = SarimMenuDefaults.ContainerShape,
-        containerColor = Color.Transparent,
+        containerColor = palette.surfaceElevated,
         shadowElevation = 12.dp,
         border = BorderStroke(1.dp, palette.textPrimary.copy(alpha = 0.12f)),
         modifier = Modifier
           .exposedDropdownSize(matchAnchorWidth = true)
-          .heightIn(max = 280.dp).sarimFieldLook(palette.surfaceElevated, SarimMenuDefaults.ContainerShape),
+          .heightIn(max = 280.dp),
       ) {
         SarimMenuGroup {
           displayedSuggestions.forEachIndexed { idx, item ->
@@ -780,12 +802,12 @@ fun SarimIdSearchFieldWithDropdown(
           filterActive = false
         },
         shape = SarimMenuDefaults.ContainerShape,
-        containerColor = Color.Transparent,
+        containerColor = palette.surfaceElevated,
         shadowElevation = 12.dp,
         border = BorderStroke(1.dp, palette.textPrimary.copy(alpha = 0.12f)),
         modifier = Modifier
           .exposedDropdownSize(matchAnchorWidth = true)
-          .heightIn(max = 280.dp).sarimFieldLook(palette.surfaceElevated, SarimMenuDefaults.ContainerShape),
+          .heightIn(max = 280.dp),
       ) {
         SarimMenuGroup {
           displayedOptions.forEachIndexed { idx, opt ->
@@ -833,18 +855,17 @@ fun SarimPopoverSelector(
       // One tap handler only: the arrow and the whole field toggle the menu.
       val scheme = MaterialTheme.colorScheme
       Surface(
-        shape = SarimFieldDefaults.Shape,
-        color = Color.Transparent,
-        border = if (expanded) BorderStroke(1.dp, palette.green.copy(alpha = 0.7f))
-        else BorderStroke(1.dp, sarimHairline(0.10f)),
         modifier = Modifier
           .fillMaxWidth()
           .onSizeChanged { anchorWidthPx = it.width }
           .defaultMinSize(minHeight = SarimFieldDefaults.MinHeight)
           .clip(SarimFieldDefaults.Shape)
           .testTag(testTag)
-          .clickable { expanded = !expanded }.sarimFieldLook(if (expanded) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh, SarimFieldDefaults.Shape),
-        contentColor = androidx.compose.material3.contentColorFor(if (expanded) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh),
+          .clickable { expanded = !expanded },
+        shape = SarimFieldDefaults.Shape,
+        color = if (expanded) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh,
+        border = if (expanded) BorderStroke(1.5.dp, palette.green)
+        else BorderStroke(1.dp, sarimHairline(0.10f)),
       ) {
         Row(
           modifier = Modifier
@@ -867,12 +888,12 @@ fun SarimPopoverSelector(
         expanded = expanded,
         onDismissRequest = { expanded = false },
         shape = SarimMenuDefaults.ContainerShape,
-        containerColor = Color.Transparent,
+        containerColor = palette.surfaceElevated,
         shadowElevation = 12.dp,
         border = BorderStroke(1.dp, palette.textPrimary.copy(alpha = 0.12f)),
         modifier = Modifier
           .width(with(density) { anchorWidthPx.toDp() })
-          .heightIn(max = 320.dp).sarimFieldLook(palette.surfaceElevated, SarimMenuDefaults.ContainerShape),
+          .heightIn(max = 320.dp),
       ) {
         SarimMenuGroup {
           options.forEachIndexed { idx, opt ->
@@ -896,8 +917,8 @@ fun SarimPopoverSelector(
 
 /** Every button (primary, secondary, danger, dialog actions) shares one size so pairs line up in a row. */
 object SarimButtonDefaults {
-  val Height = 48.dp
-  val CornerRadius = 24.dp
+  val Height = 52.dp
+  val CornerRadius = 26.dp
   val HorizontalPadding = 14.dp
   val TextSize = 14.sp
   val RowSpacing = 10.dp
@@ -918,14 +939,24 @@ fun SarimPrimaryButton(
   val source = remember { MutableInteractionSource() }
   val (scale, corner) = rememberExpressivePress(source, restCorner = SarimButtonDefaults.CornerRadius, pressedCorner = 12.dp)
   val shape = RoundedCornerShape(corner)
-  val contentColor = if (enabled) scheme.onPrimary else scheme.onSurface.copy(alpha = 0.38f)
+  val palette = LocalSarimPalette.current
+  val bright1 = lerp(palette.gradientStart, Color.White, 0.18f)
+  val bright2 = lerp(palette.gradientEnd, Color.White, 0.10f)
+  val contentColor = if (enabled) contrastInkOn(lerp(bright1, bright2, 0.5f)) else scheme.onSurface.copy(alpha = 0.38f)
   Box(
     modifier = modifier
       .fillMaxWidth()
       .height(SarimButtonDefaults.Height)
       .graphicsLayer { scaleX = scale; scaleY = scale }
+      .then(
+        if (enabled) Modifier.shadow(12.dp, shape, ambientColor = palette.gradientEnd.copy(alpha = 0.5f), spotColor = palette.gradientEnd.copy(alpha = 0.5f))
+        else Modifier,
+      )
       .clip(shape)
-      .background(if (enabled) scheme.primary else scheme.onSurface.copy(alpha = 0.12f), shape)
+      .background(
+        if (enabled) Brush.horizontalGradient(listOf(bright1, bright2)) else SolidColor(scheme.onSurface.copy(alpha = 0.12f)),
+        shape,
+      )
       .testTag(testTag)
       .clickable(
         interactionSource = source,
@@ -971,7 +1002,7 @@ fun SarimSecondaryButton(
       .height(SarimButtonDefaults.Height)
       .graphicsLayer { scaleX = scale; scaleY = scale }
       .clip(shape)
-      .background(scheme.secondaryContainer, shape)
+      .background(if (LocalSarimPalette.current.isDark) Color.White.copy(alpha = 0.10f) else LocalSarimPalette.current.textPrimary.copy(alpha = 0.08f), shape)
       .testTag(testTag)
       .clickable(interactionSource = source, indication = LocalIndication.current, onClick = click),
     contentAlignment = Alignment.Center,
@@ -981,7 +1012,7 @@ fun SarimSecondaryButton(
       horizontalArrangement = Arrangement.Center,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text(text, color = scheme.onSecondaryContainer, fontSize = SarimButtonDefaults.TextSize, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Text(text, color = LocalSarimPalette.current.textPrimary, fontSize = SarimButtonDefaults.TextSize, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
   }
 }
@@ -1088,16 +1119,17 @@ fun SarimChip(
   val scheme = MaterialTheme.colorScheme
   Surface(
     modifier = modifier,
-    shape = RoundedCornerShape(50),
-    color = Color.Transparent,
+    shape = SarimShapes.Pill,
+    color = color.copy(alpha = 0.14f),
   ) {
-    // Badge text sits directly on the card: no tinted pill, just a little breathing room.
+    // Tinted pill, like the tone tab on a dialog.
     Text(
       text = text,
       color = color.readableOn(scheme.surface),
       fontSize = 11.sp,
       fontWeight = FontWeight.Bold,
-      modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
+      letterSpacing = 0.4.sp,
+      modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
       maxLines = 1,
     )
   }

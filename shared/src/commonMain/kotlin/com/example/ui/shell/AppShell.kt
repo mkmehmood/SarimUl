@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -140,9 +141,23 @@ fun AppShell(
       )
     },
   ) {
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .background(palette.background)
+        .drawBehind {
+          // The same soft tone glow the dialogs have, in the top-left corner of every screen.
+          drawRect(
+            brush = Brush.radialGradient(
+              colors = listOf(palette.green.copy(alpha = if (palette.isDark) 0.16f else 0.08f), Color.Transparent),
+              center = androidx.compose.ui.geometry.Offset(size.width * 0.05f, size.height * 0.04f),
+              radius = size.width * 1.1f,
+            ),
+          )
+        },
+    ) {
       Scaffold(
-        containerColor = palette.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
           val topBarShape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
