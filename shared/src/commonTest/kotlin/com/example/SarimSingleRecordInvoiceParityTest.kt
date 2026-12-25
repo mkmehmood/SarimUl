@@ -100,10 +100,11 @@ class SarimSingleRecordInvoiceParityTest {
       entity = supLive,
     )
     val supStmt = StatementData.entityStatement(supLive, supLedger, 0L, Long.MAX_VALUE, hide = false)
-    assertEquals(listOf("CREDIT PURCHASE", "SUPPLIER PMT", "TRANSFER OUT"), supStmt.lines.map { it.type })
+    // Same-day rows are ordered by save time (wall clock), so compare the set of lines, not their order.
+    assertEquals(listOf("CREDIT PURCHASE", "SUPPLIER PMT", "TRANSFER OUT"), supStmt.lines.map { it.type }.sorted())
     val supInv = StatementData.entityDayInvoice(supLive, supLedger, dayKey, hide = false)
     assertNotNull(supInv)
-    assertEquals(listOf("Credit purchase", "Supplier payment", "Transfer out"), supInv.lines.map { it.title })
+    assertEquals(listOf("Credit purchase", "Supplier payment", "Transfer out"), supInv.lines.map { it.title }.sorted())
     assertEquals("2,000", supInv.dueText)
 
     // Buyer statement & day invoice MUST show CREDIT SALE even when paymentTransactions is empty (fresh pull before reconcile)
