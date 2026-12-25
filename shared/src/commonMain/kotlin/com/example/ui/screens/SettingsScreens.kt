@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.sarimDialogLook
 import com.example.platform.epochMillis
 
 import androidx.compose.foundation.BorderStroke
@@ -627,7 +628,12 @@ fun RecycleBinScreen(
                   )
                 }
                 if (expanded) {
-                  Surface(shape = SarimShapes.Tile, color = palette.surfaceElevated, modifier = Modifier.fillMaxWidth()) {
+                  Surface(
+                    shape = SarimShapes.Tile,
+                    color = Color.Transparent,
+                    modifier = Modifier.fillMaxWidth().sarimDialogLook(palette.surfaceElevated, SarimShapes.Tile),
+                    contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+                  ) {
                     Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                       RecycleDetailLines(rec.details, state.hideMoneyFigures)
                       linkedVisible.forEach { l ->
@@ -1457,14 +1463,15 @@ private fun SoundHapticsDropdownSection(
     Box(modifier = Modifier.fillMaxWidth()) {
       Surface(
         shape = SarimShapes.Tile,
-        color = if (expanded) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = Color.Transparent,
         modifier = Modifier
           .fillMaxWidth()
           .onSizeChanged { anchorWidthPx = it.width }
           .defaultMinSize(minHeight = SarimFieldDefaults.MinHeight)
           .clip(SarimShapes.Tile)
           .testTag(testTag)
-          .clickable { onExpandedChange(!expanded) },
+          .clickable { onExpandedChange(!expanded) }.sarimDialogLook(if (expanded) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerHigh, SarimShapes.Tile),
+        contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
       ) {
         Row(modifier = Modifier.padding(horizontal = SarimFieldDefaults.HorizontalPadding, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
           Column(modifier = Modifier.weight(1f)) {

@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -64,8 +65,10 @@ fun FailedOpsDialog(ops: List<FailedOp>, viewModel: SarimViewModel) {
       items(ops, key = { it.id }) { op ->
         Surface(
           shape = SarimShapes.Panel,
-          color = palette.surfaceElevated,
+          color = Color.Transparent,
           border = BorderStroke(1.dp, palette.border),
+          modifier = Modifier.sarimDialogLook(palette.surfaceElevated, SarimShapes.Panel),
+          contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
         ) {
           Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(op.label, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)

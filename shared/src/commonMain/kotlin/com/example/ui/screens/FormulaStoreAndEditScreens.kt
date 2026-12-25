@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.components.sarimDialogLook
 import com.example.platform.epochMillis
 
 import androidx.compose.animation.AnimatedVisibility
@@ -219,8 +220,9 @@ private fun SmallFabRow(
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     Surface(
       shape = SarimShapes.Panel,
-      color = MaterialTheme.colorScheme.surfaceContainerHighest,
-      modifier = Modifier.clip(SarimShapes.Panel).clickable(onClick = onClick),
+      color = Color.Transparent,
+      modifier = Modifier.clip(SarimShapes.Panel).clickable(onClick = onClick).sarimDialogLook(MaterialTheme.colorScheme.surfaceContainerHighest, SarimShapes.Panel),
+      contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
     ) {
       Text(label, color = palette.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
     }
