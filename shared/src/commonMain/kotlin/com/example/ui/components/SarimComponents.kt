@@ -107,22 +107,23 @@ fun SarimTonalIconBadge(
   tint: Color? = null,
   contentDescription: String? = null,
 ) {
-  val scheme = MaterialTheme.colorScheme
-  // No tinted tile behind the icon: it sits directly on the card and the tile's spare space is given back.
-  val resolvedTint = tint ?: accent.readableOn(scheme.surface)
-  Surface(
-    modifier = modifier.size(iconSize + 4.dp),
-    shape = RoundedCornerShape(cornerRadius),
-    color = Color.Transparent,
+  val palette = LocalSarimPalette.current
+  val end = lerp(accent, palette.amber, 0.30f)
+  val resolvedTint = tint ?: contrastInkOn(lerp(accent, end, 0.5f))
+  // Same gradient tile as the icon on a dialog.
+  Box(
+    modifier = modifier
+      .size(iconSize + 14.dp)
+      .clip(RoundedCornerShape(cornerRadius + 2.dp))
+      .background(Brush.linearGradient(listOf(accent, end))),
+    contentAlignment = Alignment.Center,
   ) {
-    Box(contentAlignment = Alignment.Center) {
-      Icon(
-        imageVector = icon,
-        contentDescription = contentDescription,
-        tint = resolvedTint,
-        modifier = Modifier.size(iconSize),
-      )
-    }
+    Icon(
+      imageVector = icon,
+      contentDescription = contentDescription,
+      tint = resolvedTint,
+      modifier = Modifier.size(iconSize),
+    )
   }
 }
 
@@ -139,15 +140,16 @@ fun SarimTonalIconButton(
   testTag: String? = null,
 ) {
   val scheme = MaterialTheme.colorScheme
+  val palette = LocalSarimPalette.current
   val fg = accent.readableOn(scheme.surface)
   Surface(
     modifier = modifier
       .size(48.dp)
-      .clip(RoundedCornerShape(14.dp))
+      .clip(RoundedCornerShape(18.dp))
       .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
       .clickable(onClick = onClick),
-    shape = RoundedCornerShape(14.dp),
-    color = Color.Transparent,
+    shape = RoundedCornerShape(18.dp),
+    color = if (palette.isDark) Color.White.copy(alpha = 0.07f) else palette.textPrimary.copy(alpha = 0.06f),
   ) {
     Box(contentAlignment = Alignment.Center) {
       Icon(
@@ -183,7 +185,9 @@ fun SarimSectionHeader(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    // Card titles are text only: [icon] is accepted for old call sites and not drawn.
+    if (icon != null) {
+      SarimTonalIconBadge(icon = icon, accent = resolvedAccent, size = 36.dp, iconSize = 20.dp, cornerRadius = 12.dp)
+    }
     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -196,8 +200,8 @@ fun SarimSectionHeader(
           Text(
             text = if (uppercase) title.uppercase() else title,
             color = if (uppercase) palette.textMuted else palette.textPrimary,
-            fontSize = if (uppercase) 11.5.sp else 14.5.sp,
-            fontWeight = FontWeight.Bold,
+            fontSize = if (uppercase) 11.5.sp else 16.sp,
+            fontWeight = if (uppercase) FontWeight.Bold else FontWeight.SemiBold,
             letterSpacing = if (uppercase) 0.8.sp else 0.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -387,8 +391,9 @@ fun <T> SarimToggleGroup(
   val feedback = LocalSarimFeedback.current
   Surface(
     modifier = modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(28.dp),
-    color = scheme.surfaceContainerLow,
+    shape = RoundedCornerShape(30.dp),
+    color = if (palette.isDark) Color.White.copy(alpha = 0.05f) else palette.textPrimary.copy(alpha = 0.04f),
+    border = BorderStroke(1.dp, (if (palette.isDark) Color.White else palette.textPrimary).copy(alpha = 0.10f)),
   ) {
     Row(
       modifier = Modifier.fillMaxWidth().padding(4.dp),
@@ -402,14 +407,16 @@ fun <T> SarimToggleGroup(
         val source = remember { MutableInteractionSource() }
         val (scale, corner) = rememberExpressivePress(source, restCorner = 24.dp, pressedCorner = 14.dp)
         val pillShape = RoundedCornerShape(corner)
-        val pillColor = if (isSelected) lerp(scheme.surfaceContainerHigh, accent, 0.20f) else scheme.surfaceContainerHigh.copy(alpha = 0.72f)
-        val contentColor = if (isSelected) accent.readableOn(pillColor) else palette.textMuted
+        val selEnd = lerp(accent, Color.White, 0.14f)
+        val pillColor = if (isSelected) Color.Transparent else Color.Transparent
+        val contentColor = if (isSelected) contrastInkOn(lerp(accent, selEnd, 0.5f)) else palette.textMuted
         Surface(
           modifier = Modifier
             .weight(1f)
             .defaultMinSize(minHeight = if (hasSubLabels) 60.dp else 48.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.4f }
             .clip(pillShape)
+            .then(if (isSelected) Modifier.background(Brush.horizontalGradient(listOf(accent, selEnd))) else Modifier)
             .testTag(testTagOf?.invoke(opt) ?: "${testTagPrefix}_${labelOf(opt).lowercase().replace(" ", "_")}")
             .clickable(interactionSource = source, indication = LocalIndication.current, enabled = enabled) {
               if (!isSelected) feedback(FeedbackKind.SELECT, FeedbackTone.PRIMARY)
@@ -860,7 +867,8 @@ fun SarimPopoverSelector(
           .clickable { expanded = !expanded },
         shape = SarimFieldDefaults.Shape,
         color = if (expanded) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh,
-        border = if (expanded) BorderStroke(1.5.dp, palette.green) else null,
+        border = if (expanded) BorderStroke(1.5.dp, palette.green)
+        else BorderStroke(1.dp, (if (palette.isDark) Color.White else palette.textPrimary).copy(alpha = 0.10f)),
       ) {
         Row(
           modifier = Modifier
@@ -1143,9 +1151,9 @@ fun SarimCallout(
   Row(
     modifier = modifier
       .fillMaxWidth()
-      .clip(RoundedCornerShape(8.dp))
+      .clip(RoundedCornerShape(16.dp))
       .background(tint)
-      .padding(horizontal = 10.dp, vertical = 8.dp),
+      .padding(horizontal = 12.dp, vertical = 10.dp),
     horizontalArrangement = Arrangement.spacedBy(10.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
@@ -1222,16 +1230,16 @@ fun SarimEmptyState(
     verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
     Surface(
-      shape = RoundedCornerShape(14.dp),
-      color = Color.Transparent,
-      modifier = Modifier.size(30.dp),
+      shape = RoundedCornerShape(18.dp),
+      color = fg.copy(alpha = 0.12f),
+      modifier = Modifier.size(52.dp),
     ) {
       Box(contentAlignment = Alignment.Center) {
         Icon(
           imageVector = icon,
           contentDescription = null,
           tint = fg,
-          modifier = Modifier.size(20.dp),
+          modifier = Modifier.size(26.dp),
         )
       }
     }

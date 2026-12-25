@@ -1,5 +1,6 @@
 package com.example.ui.shell
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -164,7 +165,8 @@ fun AppShell(
               .fillMaxWidth()
               .shadow(6.dp, topBarShape, clip = false, ambientColor = palette.green.copy(alpha = 0.12f), spotColor = palette.green.copy(alpha = 0.12f))
               .clip(topBarShape)
-              .background(palette.background.copy(alpha = 0.55f)),
+              .background(palette.background.copy(alpha = 0.55f))
+              .border(1.dp, (if (palette.isDark) Color.White else palette.textPrimary).copy(alpha = 0.08f), topBarShape),
           ) {
             if (showDesktopHeaderActions) {
               Row(

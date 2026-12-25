@@ -354,11 +354,12 @@ fun SarimCollapsibleDropdownSection(
     label = "collapsibleBg",
   )
   val source = remember { MutableInteractionSource() }
-  val (pressScale, corner) = rememberExpressivePress(source, restCorner = 12.dp, pressedCorner = 8.dp, pressedScale = 0.985f)
+  val (pressScale, corner) = rememberExpressivePress(source, restCorner = 18.dp, pressedCorner = 12.dp, pressedScale = 0.985f)
   val shape = RoundedCornerShape(corner)
   Surface(
     shape = shape,
     color = bgColor,
+    border = BorderStroke(1.dp, (if (palette.isDark) Color.White else palette.textPrimary).copy(alpha = 0.08f)),
     modifier = modifier
       .fillMaxWidth()
       .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
@@ -433,11 +434,12 @@ private fun LedgerGroupHeader(name: String, count: String, sum: String, open: Bo
     label = "ledgerGroupBg",
   )
   val source = remember { MutableInteractionSource() }
-  val (scale, corner) = rememberExpressivePress(source, restCorner = 12.dp, pressedCorner = 8.dp, pressedScale = 0.985f)
+  val (scale, corner) = rememberExpressivePress(source, restCorner = 18.dp, pressedCorner = 12.dp, pressedScale = 0.985f)
   val shape = RoundedCornerShape(corner)
   Surface(
     shape = shape,
     color = headerBg,
+    border = BorderStroke(1.dp, (if (palette.isDark) Color.White else palette.textPrimary).copy(alpha = 0.08f)),
     modifier = Modifier
       .fillMaxWidth()
       .defaultMinSize(minHeight = 52.dp)
@@ -558,7 +560,7 @@ fun <T> AccordionHistoryList(
                   val firstEpoch = d.items.first().dateEpoch
                   val scheme = MaterialTheme.colorScheme
                   val daySource = remember { MutableInteractionSource() }
-                  val (dayScale, dayCorner) = rememberExpressivePress(daySource, restCorner = 12.dp, pressedCorner = 8.dp, pressedScale = 0.985f)
+                  val (dayScale, dayCorner) = rememberExpressivePress(daySource, restCorner = 18.dp, pressedCorner = 12.dp, pressedScale = 0.985f)
                   val daySurfaceColor by animateColorAsState(
                     if (dOpen) scheme.surfaceContainer else scheme.surfaceContainerLow,
                     label = "daySurface",

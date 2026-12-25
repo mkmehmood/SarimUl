@@ -1,5 +1,6 @@
 package com.example.ui.shell
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -194,6 +195,7 @@ fun AuthScreen(
         modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
         shape = RoundedCornerShape(SarimLayout.CardCorner + 4.dp),
         color = scheme.surfaceContainerLow.copy(alpha = 0.96f),
+        border = BorderStroke(1.dp, (if (palette.isDark) Color.White else palette.textPrimary).copy(alpha = 0.10f)),
       ) {
         Column(
           modifier = Modifier.padding(16.dp),

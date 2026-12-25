@@ -1,5 +1,7 @@
 package com.example.ui.shell
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,7 +46,7 @@ fun SarimNavigationDrawerContent(
 
   val scheme = MaterialTheme.colorScheme
   ModalDrawerSheet(
-    drawerContainerColor = scheme.surfaceContainerLow,
+    drawerContainerColor = palette.background,
     drawerContentColor = palette.textPrimary,
     drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
     modifier = Modifier.widthIn(max = 310.dp),
@@ -52,6 +54,7 @@ fun SarimNavigationDrawerContent(
     Column(
       modifier = Modifier
         .fillMaxHeight()
+        .background(Brush.radialGradient(listOf(palette.green.copy(alpha = if (palette.isDark) 0.16f else 0.08f), Color.Transparent), center = Offset(0f, 0f), radius = 900f))
         .systemBarsPadding()
         .verticalScroll(rememberScrollState())
         .padding(horizontal = 14.dp, vertical = 16.dp),
@@ -224,10 +227,11 @@ private fun DrawerItemRow(
       .fillMaxWidth()
       .defaultMinSize(minHeight = 48.dp)
       .clip(RoundedCornerShape(50))
+      .then(if (selected) Modifier.background(Brush.horizontalGradient(listOf(palette.green.copy(alpha = 0.34f), palette.green.copy(alpha = 0.08f)))) else Modifier)
       .testTag(testTag)
       .clickable(onClick = onClick),
     shape = RoundedCornerShape(50),
-    color = rowBg,
+    color = Color.Transparent,
   ) {
     Row(
       modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
