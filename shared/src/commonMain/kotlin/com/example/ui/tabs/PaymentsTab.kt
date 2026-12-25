@@ -629,7 +629,7 @@ fun PaymentsTab(
 
           Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
+            shape = SarimShapes.Tile,
             color = sarimTonalSurface(MaterialTheme.colorScheme.surfaceContainerLow, cashTone, 0.08f),
             border = BorderStroke(1.dp, cashTone.copy(alpha = 0.25f)),
           ) {
@@ -702,7 +702,7 @@ fun PaymentsTab(
             modifier = Modifier
               .fillMaxWidth()
               .testTag("outstanding_credits_card"),
-            shape = RoundedCornerShape(12.dp),
+            shape = SarimShapes.Tile,
             color = sarimTonalSurface(MaterialTheme.colorScheme.surfaceContainerLow, palette.amber, 0.08f),
             border = BorderStroke(1.dp, palette.amber.copy(alpha = 0.28f)),
           ) {

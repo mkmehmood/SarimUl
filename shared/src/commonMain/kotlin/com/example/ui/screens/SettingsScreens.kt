@@ -627,7 +627,7 @@ fun RecycleBinScreen(
                   )
                 }
                 if (expanded) {
-                  Surface(shape = RoundedCornerShape(12.dp), color = palette.surfaceElevated, modifier = Modifier.fillMaxWidth()) {
+                  Surface(shape = SarimShapes.Tile, color = palette.surfaceElevated, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                       RecycleDetailLines(rec.details, state.hideMoneyFigures)
                       linkedVisible.forEach { l ->
@@ -767,7 +767,7 @@ fun DatabaseStructureScreen(
           Text("${collections.size} synced collections", color = palette.textMuted, fontSize = 12.sp)
           if (snap != null) {
             SarimChip("Shard: ${snap.myDeviceShard}", palette.purple)
-            Surface(shape = RoundedCornerShape(50), color = palette.cyan.copy(alpha = 0.16f)) {
+            Surface(shape = SarimShapes.Pill, color = palette.cyan.copy(alpha = 0.16f)) {
               Row(
                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -848,7 +848,7 @@ fun DatabaseStructureScreen(
             }
             LinearProgressIndicator(
               progress = { readRatio },
-              modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
+              modifier = Modifier.fillMaxWidth().height(8.dp).clip(SarimShapes.Pill),
               color = readTone,
               trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             )
@@ -864,7 +864,7 @@ fun DatabaseStructureScreen(
             }
             LinearProgressIndicator(
               progress = { writeRatio },
-              modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
+              modifier = Modifier.fillMaxWidth().height(8.dp).clip(SarimShapes.Pill),
               color = writeTone,
               trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             )
@@ -1142,7 +1142,7 @@ fun DatabaseStructureScreen(
                   verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                   doc.mappings.forEach { (sqliteK, fsK) ->
-                    Surface(shape = RoundedCornerShape(50), color = palette.purple.copy(alpha = 0.16f)) {
+                    Surface(shape = SarimShapes.Pill, color = palette.purple.copy(alpha = 0.16f)) {
                       Row(
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -1456,13 +1456,13 @@ private fun SoundHapticsDropdownSection(
     var anchorWidthPx by remember { mutableIntStateOf(0) }
     Box(modifier = Modifier.fillMaxWidth()) {
       Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = SarimShapes.Tile,
         color = if (expanded) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
           .fillMaxWidth()
           .onSizeChanged { anchorWidthPx = it.width }
           .defaultMinSize(minHeight = SarimFieldDefaults.MinHeight)
-          .clip(RoundedCornerShape(12.dp))
+          .clip(SarimShapes.Tile)
           .testTag(testTag)
           .clickable { onExpandedChange(!expanded) },
       ) {

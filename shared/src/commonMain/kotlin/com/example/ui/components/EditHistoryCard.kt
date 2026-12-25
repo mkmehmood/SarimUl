@@ -99,7 +99,7 @@ fun EditHistoryCard(
                 .padding(top = 4.dp)
                 .width(3.dp)
                 .height(26.dp)
-                .clip(RoundedCornerShape(50))
+                .clip(SarimShapes.Pill)
                 .background(palette.cyan.copy(alpha = 0.75f)),
             )
             Column(

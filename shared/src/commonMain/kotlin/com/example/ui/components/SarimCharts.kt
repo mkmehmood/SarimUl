@@ -124,11 +124,11 @@ fun SarimTimelineChart(
           val enabled = s.label !in hiddenSeries
           val c = Color(s.colorHex)
           Surface(
-            shape = RoundedCornerShape(50),
+            shape = SarimShapes.Pill,
             color = if (enabled) lerp(scheme.surfaceContainerHigh, c, 0.22f) else scheme.surfaceContainerHigh,
             modifier = Modifier
               .minimumInteractiveComponentSize()
-              .clip(RoundedCornerShape(50))
+              .clip(SarimShapes.Pill)
               .clickable {
                 hiddenSeries = if (enabled) {
                   if (activeSeries.size > 1) hiddenSeries + s.label else hiddenSeries
@@ -313,7 +313,7 @@ fun SarimTimelineChart(
     selectedIndex?.let { idx ->
       if (idx in labels.indices) {
         Surface(
-          shape = RoundedCornerShape(14.dp),
+          shape = SarimShapes.Tile,
           color = scheme.surfaceContainerHigh,
         ) {
           Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -414,7 +414,7 @@ fun SarimFlowBreakdown(
       modifier = Modifier
         .fillMaxWidth()
         .height(14.dp)
-        .clip(RoundedCornerShape(50))
+        .clip(SarimShapes.Pill)
         .background(scheme.surfaceContainerHighest),
       horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -443,12 +443,12 @@ fun SarimFlowBreakdown(
           ((item.value.coerceAtLeast(0.0) / positiveSum) * 100.0).roundToInt().coerceIn(0, 100)
         } else null
         Surface(
-          shape = RoundedCornerShape(10.dp),
+          shape = SarimShapes.Small,
           color = if (isSelected) lerp(scheme.surfaceContainerHigh, item.color, 0.14f) else Color.Transparent,
           modifier = Modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(SarimShapes.Small)
             .clickable {
               selectedIndex = if (selectedIndex == idx) null else idx
               onItemClick?.invoke(item)
@@ -508,12 +508,12 @@ fun SarimFlowBreakdown(
 
     if (safeItems.size > maxVisible) {
       Surface(
-        shape = RoundedCornerShape(50),
+        shape = SarimShapes.Pill,
         color = scheme.surfaceContainerHigh,
         modifier = Modifier
           .align(Alignment.Start)
           .minimumInteractiveComponentSize()
-          .clip(RoundedCornerShape(50))
+          .clip(SarimShapes.Pill)
           .clickable { expanded = !expanded },
       ) {
         Text(

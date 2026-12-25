@@ -1,5 +1,6 @@
 package com.example.ui.shell
 
+import com.example.ui.components.sarimHairline
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -166,7 +167,7 @@ fun AppShell(
               .shadow(6.dp, topBarShape, clip = false, ambientColor = palette.green.copy(alpha = 0.12f), spotColor = palette.green.copy(alpha = 0.12f))
               .clip(topBarShape)
               .background(palette.background.copy(alpha = 0.55f))
-              .border(1.dp, (if (palette.isDark) Color.White else palette.textPrimary).copy(alpha = 0.08f), topBarShape),
+              .border(1.dp, sarimHairline(0.08f), topBarShape),
           ) {
             if (showDesktopHeaderActions) {
               Row(

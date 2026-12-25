@@ -172,7 +172,7 @@ fun PasswordResetDialog(
         if (state.email.isNotBlank()) {
           Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
+            shape = SarimShapes.Tile,
             color = palette.green.copy(alpha = 0.12f),
             border = BorderStroke(1.dp, palette.green.copy(alpha = 0.28f)),
           ) {

@@ -1074,7 +1074,7 @@ fun AddRawMaterialScreen(
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .clip(RoundedCornerShape(10.dp))
+              .clip(SarimShapes.Small)
               .background(androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.amber, 0.10f))
               .height(IntrinsicSize.Min),
           ) {

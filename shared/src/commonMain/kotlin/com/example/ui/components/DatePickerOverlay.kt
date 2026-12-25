@@ -114,7 +114,7 @@ fun CustomCalendarDialog(
   ) {
     SarimWindowEffects.Apply(dim = if (palette.isDark) 0.66f else 0.42f, blur = true)
 
-    val shape = RoundedCornerShape(28.dp)
+    val shape = SarimShapes.Card
     val line = palette.textPrimary.copy(alpha = 0.12f)
     Column(
       modifier = Modifier
@@ -170,7 +170,7 @@ fun CustomCalendarDialog(
             fontWeight = FontWeight.Bold,
             fontSize = 15.5.sp,
             modifier = Modifier
-              .clip(RoundedCornerShape(12.dp))
+              .clip(SarimShapes.Tile)
               .clickable {
                 mode = when (mode) {
                   CalendarViewMode.DAYS -> CalendarViewMode.MONTHS
@@ -225,7 +225,7 @@ fun CustomCalendarDialog(
                         modifier = Modifier
                           .weight(1f)
                           .height(38.dp)
-                          .clip(if (isSelected) CircleShape else RoundedCornerShape(8.dp))
+                          .clip(if (isSelected) CircleShape else SarimShapes.Small)
                           .background(if (isSelected) palette.green else Color.Transparent)
                           .clickable { onSelect(dayMs) },
                         contentAlignment = Alignment.Center,
@@ -259,11 +259,11 @@ fun CustomCalendarDialog(
               items((0..11).toList()) { mIdx ->
                 val isCur = mIdx == displayMonth
                 Surface(
-                  shape = RoundedCornerShape(16.dp),
+                  shape = SarimShapes.Panel,
                   color = if (isCur) palette.green.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh,
                   modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(SarimShapes.Panel)
                     .clickable {
                       displayMonth = mIdx
                       mode = CalendarViewMode.DAYS
@@ -288,11 +288,11 @@ fun CustomCalendarDialog(
               items(years) { yr ->
                 val isCur = yr == displayYear
                 Surface(
-                  shape = RoundedCornerShape(16.dp),
+                  shape = SarimShapes.Panel,
                   color = if (isCur) palette.green.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh,
                   modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(SarimShapes.Panel)
                     .clickable {
                       displayYear = yr
                       mode = CalendarViewMode.MONTHS

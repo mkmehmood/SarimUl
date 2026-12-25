@@ -88,7 +88,7 @@ fun FormulaStoreScreen(
             Row(
               modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(SarimShapes.Small)
                 .clickable { viewModel.openStandalone(StandaloneScreen.FormulaEdit(formula.id)) }
                 .height(IntrinsicSize.Min)
                 .padding(vertical = 4.dp),
@@ -218,9 +218,9 @@ private fun SmallFabRow(
   val palette = LocalSarimPalette.current
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     Surface(
-      shape = RoundedCornerShape(16.dp),
+      shape = SarimShapes.Panel,
       color = MaterialTheme.colorScheme.surfaceContainerHighest,
-      modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
+      modifier = Modifier.clip(SarimShapes.Panel).clickable(onClick = onClick),
     ) {
       Text(label, color = palette.textPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
     }

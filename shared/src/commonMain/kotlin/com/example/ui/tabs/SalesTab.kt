@@ -366,7 +366,7 @@ fun SalesTab(
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .clip(RoundedCornerShape(10.dp))
+              .clip(SarimShapes.Small)
               .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.cyan, 0.08f))
               .height(IntrinsicSize.Min),
           ) {
@@ -429,7 +429,7 @@ fun SalesTab(
             Row(
               modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(SarimShapes.Small)
                 .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.amber, 0.08f))
                 .height(IntrinsicSize.Min),
             ) {
@@ -502,7 +502,7 @@ fun SalesTab(
             Row(
               modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(SarimShapes.Small)
                 .background(lerp(MaterialTheme.colorScheme.surfaceContainerHigh, palette.emerald, 0.08f))
                 .height(IntrinsicSize.Min),
             ) {
@@ -549,7 +549,7 @@ fun SalesTab(
                 }
                 LinearProgressIndicator(
                   progress = { SarimStockCheck.usedFraction(inStockKg, qtyNum) },
-                  modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
+                  modifier = Modifier.fillMaxWidth().height(6.dp).clip(SarimShapes.Pill),
                   color = stockTone,
                   trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 )

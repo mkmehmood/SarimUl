@@ -41,7 +41,7 @@ import com.example.ui.theme.LocalSarimPalette
  * spring press feedback that morphs each item's corners.
  */
 object SarimMenuDefaults {
-  val ContainerShape = RoundedCornerShape(28.dp)
+  val ContainerShape = SarimShapes.Card
   val OuterCorner = 20.dp
   val InnerCorner = 6.dp
   val ItemSpacing = 2.dp

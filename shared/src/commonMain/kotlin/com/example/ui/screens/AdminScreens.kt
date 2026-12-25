@@ -843,7 +843,7 @@ fun CloseFinancialYearScreen(
         Text("Processing: ${cy.stage} (${(cy.progress * 100).toInt()}%)", color = palette.amber, fontWeight = FontWeight.Bold)
         LinearProgressIndicator(
           progress = { cy.progress },
-          modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
+          modifier = Modifier.fillMaxWidth().height(8.dp).clip(SarimShapes.Pill),
           color = palette.red,
           trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
@@ -942,7 +942,7 @@ fun CloseFinancialYearScreen(
         if (cy.cloudSyncIncomplete) {
           // Merged and safe on this device, the cloud catches up on its own.
           Row(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(palette.amber.copy(alpha = 0.12f)).padding(12.dp),
+            modifier = Modifier.fillMaxWidth().clip(SarimShapes.Tile).background(palette.amber.copy(alpha = 0.12f)).padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
             Icon(SolarIcons.Warning, contentDescription = null, tint = palette.amber, modifier = Modifier.size(20.dp))

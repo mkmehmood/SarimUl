@@ -645,7 +645,7 @@ fun BatchCorrectionScreen(
               textAlign = TextAlign.Center,
               modifier = Modifier
                 .width(60.dp)
-                .clip(RoundedCornerShape(50))
+                .clip(SarimShapes.Pill)
                 .background((if (picked) palette.cyan else palette.textMuted).copy(alpha = 0.14f))
                 .clickable { if (picked) autoIds.remove(ing.id) else autoIds.add(ing.id) }
                 .padding(vertical = 8.dp)
@@ -677,7 +677,7 @@ fun BatchCorrectionScreen(
           modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 40.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(SarimShapes.Tile)
             .clickable { showActual = !showActual },
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,

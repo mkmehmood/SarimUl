@@ -117,7 +117,7 @@ fun SarimRecordTable(
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .background(scheme.surfaceContainerHigh.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+          .background(scheme.surfaceContainerHigh.copy(alpha = 0.5f), SarimShapes.Small)
           .height(IntrinsicSize.Min)
           .padding(horizontal = 8.dp, vertical = 8.dp),
       ) {
@@ -150,7 +150,7 @@ fun SarimRecordTable(
 @Composable
 private fun RecordRowView(row: RecordRow) {
   val palette = LocalSarimPalette.current
-  val base = Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp).clip(RoundedCornerShape(10.dp))
+  val base = Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp).clip(SarimShapes.Small)
   Row(
     modifier = (if (row.onClick != null) base.clickable { row.onClick.invoke() } else base)
       .padding(horizontal = 4.dp, vertical = 10.dp),
@@ -172,7 +172,7 @@ private fun RecordRowView(row: RecordRow) {
           modifier = Modifier.weight(1f, fill = false),
         )
         row.flag?.let { flag ->
-          Surface(shape = RoundedCornerShape(50), color = palette.red.copy(alpha = 0.16f)) {
+          Surface(shape = SarimShapes.Pill, color = palette.red.copy(alpha = 0.16f)) {
             Text(flag, color = palette.red, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
           }
         }

@@ -273,7 +273,7 @@ internal fun ZakatAtelierHeroCard(
         // Bottom 3-column Equation Pill Strip
         Surface(
           modifier = Modifier.fillMaxWidth(),
-          shape = RoundedCornerShape(16.dp),
+          shape = SarimShapes.Panel,
           color = scheme.surfaceContainerLow.copy(alpha = 0.85f),
           border = BorderStroke(1.dp, palette.border.copy(alpha = 0.45f)),
         ) {
@@ -470,10 +470,10 @@ internal fun ZakatWealthBentoTile(
   Surface(
     modifier = modifier
       .defaultMinSize(minHeight = 112.dp)
-      .clip(RoundedCornerShape(20.dp))
+      .clip(SarimShapes.Panel)
       .testTag(testTag)
       .clickable(onClick = onToggle),
-    shape = RoundedCornerShape(20.dp),
+    shape = SarimShapes.Panel,
     color = containerColor,
     border = BorderStroke(1.dp, borderColor),
   ) {
@@ -491,7 +491,7 @@ internal fun ZakatWealthBentoTile(
         Box(
           modifier = Modifier
             .size(30.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(SarimShapes.Small)
             .background(if (checked) accent.copy(alpha = 0.16f) else scheme.surfaceContainerHigh),
           contentAlignment = Alignment.Center,
         ) {
@@ -572,7 +572,7 @@ internal fun ZakatFactoryCashBridgeSection(
 
   Surface(
     modifier = Modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(18.dp),
+    shape = SarimShapes.Panel,
     color = scheme.surfaceContainerLow,
     border = BorderStroke(1.dp, palette.cyan.copy(alpha = 0.30f)),
   ) {
@@ -581,7 +581,7 @@ internal fun ZakatFactoryCashBridgeSection(
         modifier = Modifier
           .fillMaxWidth()
           .defaultMinSize(minHeight = 48.dp)
-          .clip(RoundedCornerShape(18.dp))
+          .clip(SarimShapes.Panel)
           .testTag("zakat_cash_bridge_toggle")
           .clickable { expanded = !expanded }
           .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -690,7 +690,7 @@ private fun ZakatBridgeGroup(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .clip(RoundedCornerShape(8.dp))
+        .clip(SarimShapes.Small)
         .then(if (hasItems) Modifier.clickable { open = !open } else Modifier),
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -806,7 +806,7 @@ internal fun ZakatCustomItemRow(
 
   Surface(
     modifier = Modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(16.dp),
+    shape = SarimShapes.Panel,
     color = if (item.enabled) scheme.surfaceContainer else scheme.surfaceContainerLow.copy(alpha = 0.6f),
     border = BorderStroke(1.dp, palette.border.copy(alpha = if (item.enabled) 0.55f else 0.30f)),
   ) {
@@ -833,7 +833,7 @@ internal fun ZakatCustomItemRow(
         Column(
           modifier = Modifier
             .weight(1f)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(SarimShapes.Small)
             .clickable(onClick = onEdit)
             .padding(vertical = 2.dp),
           verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -1065,7 +1065,7 @@ internal fun ZakatHanafiReferenceCard() {
 
   Surface(
     modifier = Modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(18.dp),
+    shape = SarimShapes.Panel,
     color = scheme.surfaceContainerLow,
     border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f)),
   ) {
@@ -1074,7 +1074,7 @@ internal fun ZakatHanafiReferenceCard() {
         modifier = Modifier
           .fillMaxWidth()
           .defaultMinSize(minHeight = 48.dp)
-          .clip(RoundedCornerShape(18.dp))
+          .clip(SarimShapes.Panel)
           .testTag("zakat_fiqh_toggle")
           .clickable { expanded = !expanded }
           .padding(horizontal = 14.dp, vertical = 10.dp),

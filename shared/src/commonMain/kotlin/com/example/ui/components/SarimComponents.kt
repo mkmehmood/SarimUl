@@ -107,23 +107,22 @@ fun SarimTonalIconBadge(
   tint: Color? = null,
   contentDescription: String? = null,
 ) {
-  val palette = LocalSarimPalette.current
-  val end = lerp(accent, palette.amber, 0.30f)
-  val resolvedTint = tint ?: contrastInkOn(lerp(accent, end, 0.5f))
-  // Same gradient tile as the icon on a dialog.
-  Box(
-    modifier = modifier
-      .size(iconSize + 14.dp)
-      .clip(RoundedCornerShape(cornerRadius + 2.dp))
-      .background(Brush.linearGradient(listOf(accent, end))),
-    contentAlignment = Alignment.Center,
+  val scheme = MaterialTheme.colorScheme
+  // No tinted tile behind the icon: it sits directly on the card and the tile's spare space is given back.
+  val resolvedTint = tint ?: accent.readableOn(scheme.surface)
+  Surface(
+    modifier = modifier.size(iconSize + 4.dp),
+    shape = RoundedCornerShape(cornerRadius),
+    color = Color.Transparent,
   ) {
-    Icon(
-      imageVector = icon,
-      contentDescription = contentDescription,
-      tint = resolvedTint,
-      modifier = Modifier.size(iconSize),
-    )
+    Box(contentAlignment = Alignment.Center) {
+      Icon(
+        imageVector = icon,
+        contentDescription = contentDescription,
+        tint = resolvedTint,
+        modifier = Modifier.size(iconSize),
+      )
+    }
   }
 }
 
@@ -145,10 +144,10 @@ fun SarimTonalIconButton(
   Surface(
     modifier = modifier
       .size(48.dp)
-      .clip(RoundedCornerShape(18.dp))
+      .clip(SarimShapes.Panel)
       .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
       .clickable(onClick = onClick),
-    shape = RoundedCornerShape(18.dp),
+    shape = SarimShapes.Panel,
     color = if (palette.isDark) Color.White.copy(alpha = 0.07f) else palette.textPrimary.copy(alpha = 0.06f),
   ) {
     Box(contentAlignment = Alignment.Center) {
@@ -185,9 +184,7 @@ fun SarimSectionHeader(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    if (icon != null) {
-      SarimTonalIconBadge(icon = icon, accent = resolvedAccent, size = 36.dp, iconSize = 20.dp, cornerRadius = 12.dp)
-    }
+    // Card titles are text only: [icon] is accepted for old call sites and not drawn.
     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -298,7 +295,7 @@ fun SarimCard(
     shape = cardShape,
     color = if (containerColor == null) Color.Transparent else resolvedColor,
     border = borderColor?.let { BorderStroke(1.5.dp, it) }
-      ?: if (containerColor == null) BorderStroke(1.dp, (if (palette.isDark) Color.White else palette.textPrimary).copy(alpha = 0.10f)) else null,
+      ?: if (containerColor == null) BorderStroke(1.dp, sarimHairline(0.10f)) else null,
     tonalElevation = 0.dp,
   ) {
    Box(modifier = cardLook) {
@@ -393,7 +390,7 @@ fun <T> SarimToggleGroup(
     modifier = modifier.fillMaxWidth(),
     shape = RoundedCornerShape(30.dp),
     color = if (palette.isDark) Color.White.copy(alpha = 0.05f) else palette.textPrimary.copy(alpha = 0.04f),
-    border = BorderStroke(1.dp, (if (palette.isDark) Color.White else palette.textPrimary).copy(alpha = 0.10f)),
+    border = BorderStroke(1.dp, sarimHairline(0.10f)),
   ) {
     Row(
       modifier = Modifier.fillMaxWidth().padding(4.dp),
@@ -587,7 +584,7 @@ fun SarimTextField(
         val border = when {
           focused -> BorderStroke(1.5.dp, palette.green)
           dashedReadOnly -> BorderStroke(1.dp, palette.cyan.copy(alpha = 0.45f))
-          else -> BorderStroke(1.dp, (if (palette.isDark) Color.White else palette.textPrimary).copy(alpha = 0.10f))
+          else -> BorderStroke(1.dp, sarimHairline(0.10f))
         }
         Surface(
           shape = SarimFieldDefaults.Shape,
@@ -868,7 +865,7 @@ fun SarimPopoverSelector(
         shape = SarimFieldDefaults.Shape,
         color = if (expanded) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh,
         border = if (expanded) BorderStroke(1.5.dp, palette.green)
-        else BorderStroke(1.dp, (if (palette.isDark) Color.White else palette.textPrimary).copy(alpha = 0.10f)),
+        else BorderStroke(1.dp, sarimHairline(0.10f)),
       ) {
         Row(
           modifier = Modifier
@@ -1077,7 +1074,7 @@ fun SarimStatTile(
       modifier = Modifier
         .width(3.dp)
         .height(if (subText.isNullOrBlank()) 34.dp else 46.dp)
-        .clip(RoundedCornerShape(50))
+        .clip(SarimShapes.Pill)
         .background(barColor.copy(alpha = 0.8f)),
     )
     Column(
@@ -1122,7 +1119,7 @@ fun SarimChip(
   val scheme = MaterialTheme.colorScheme
   Surface(
     modifier = modifier,
-    shape = RoundedCornerShape(50),
+    shape = SarimShapes.Pill,
     color = color.copy(alpha = 0.14f),
   ) {
     // Tinted pill, like the tone tab on a dialog.
@@ -1151,7 +1148,7 @@ fun SarimCallout(
   Row(
     modifier = modifier
       .fillMaxWidth()
-      .clip(RoundedCornerShape(16.dp))
+      .clip(SarimShapes.Panel)
       .background(tint)
       .padding(horizontal = 12.dp, vertical = 10.dp),
     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1161,7 +1158,7 @@ fun SarimCallout(
       modifier = Modifier
         .width(3.dp)
         .height(22.dp)
-        .clip(RoundedCornerShape(50))
+        .clip(SarimShapes.Pill)
         .background(toneColor),
     )
     if (icon != null) {
@@ -1186,7 +1183,7 @@ fun SarimCheckboxRow(
     modifier = modifier
       .fillMaxWidth()
       .defaultMinSize(minHeight = 48.dp)
-      .clip(RoundedCornerShape(14.dp))
+      .clip(SarimShapes.Tile)
       .testTag(testTag)
       .clickable(enabled = enabled) {
         feedback(if (checked) FeedbackKind.TOGGLE_OFF else FeedbackKind.TOGGLE_ON, FeedbackTone.PRIMARY)
@@ -1230,16 +1227,16 @@ fun SarimEmptyState(
     verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
     Surface(
-      shape = RoundedCornerShape(18.dp),
-      color = fg.copy(alpha = 0.12f),
-      modifier = Modifier.size(52.dp),
+      shape = SarimShapes.Tile,
+      color = Color.Transparent,
+      modifier = Modifier.size(30.dp),
     ) {
       Box(contentAlignment = Alignment.Center) {
         Icon(
           imageVector = icon,
           contentDescription = null,
           tint = fg,
-          modifier = Modifier.size(26.dp),
+          modifier = Modifier.size(20.dp),
         )
       }
     }

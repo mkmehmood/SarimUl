@@ -204,7 +204,7 @@ fun SarimOsmMapCard(
   val tilesOffline = tileLoadSuccessCount == 0 && tileLoadErrorCount >= 2
 
   Surface(
-    shape = RoundedCornerShape(24.dp),
+    shape = SarimShapes.Card,
     color = lerp(MaterialTheme.colorScheme.surfaceContainerLowest, Color(0xFF0A2218), 0.90f),
     modifier = modifier.fillMaxWidth(),
   ) {
@@ -212,7 +212,7 @@ fun SarimOsmMapCard(
       modifier = Modifier
         .fillMaxWidth()
         .height(256.dp)
-        .clip(RoundedCornerShape(24.dp))
+        .clip(SarimShapes.Card)
         .clipToBounds()
         .onSizeChanged { canvasSize = it },
     ) {
@@ -347,7 +347,7 @@ fun SarimOsmMapCard(
 
       if (mappedPins.isEmpty()) {
         Surface(
-          shape = RoundedCornerShape(16.dp),
+          shape = SarimShapes.Panel,
           color = Color.Black.copy(alpha = 0.65f),
           modifier = Modifier.align(Alignment.Center).padding(horizontal = 20.dp),
         ) {
@@ -363,7 +363,7 @@ fun SarimOsmMapCard(
 
       if (tilesOffline) {
         Surface(
-          shape = RoundedCornerShape(50),
+          shape = SarimShapes.Pill,
           color = Color.Black.copy(alpha = 0.70f),
           modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
         ) {
@@ -425,7 +425,7 @@ fun SarimOsmMapCard(
           else -> "Credit Sale"
         }
         Surface(
-          shape = RoundedCornerShape(16.dp),
+          shape = SarimShapes.Panel,
           color = mapControlBg.copy(alpha = 0.94f),
           tonalElevation = 4.dp,
           modifier = Modifier
