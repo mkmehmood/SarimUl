@@ -728,6 +728,7 @@ fun ProductionTab(
       tone = DialogTone.CONFIRM,
       icon = SolarIcons.Scale,
       title = g.entries.first().storeName,
+      keepTitle = true,
       chipLabel = "Entries",
       subtitle = "${SarimFormat.formatDate(g.dateEpoch)} · ${g.entries.size} records",
       onDismiss = { pickGroup = null },

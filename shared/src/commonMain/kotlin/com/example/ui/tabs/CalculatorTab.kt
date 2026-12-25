@@ -1133,118 +1133,98 @@ private fun LineItemsPopupDialog(
   var amtText by remember { mutableStateOf("") }
   var unsavedWarning by remember { mutableStateOf<String?>(null) }
 
-  Dialog(
-    onDismissRequest = onDismiss,
-    properties = DialogProperties(
-      dismissOnBackPress = true,
-      dismissOnClickOutside = true,
-      usePlatformDefaultWidth = false,
-    ),
-  ) {
-    Surface(
-      modifier = Modifier
-        .fillMaxWidth(0.92f)
-        .widthIn(max = 460.dp),
-      shape = RoundedCornerShape(32.dp),
-      color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-      Column(
-        modifier = Modifier
-          .padding(18.dp)
-          .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(SarimLayout.CardGap),
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          SarimChip(chip, palette.green)
-          SarimTonalIconButton(
-            icon = SolarIcons.Close,
-            contentDescription = "Close popup",
-            accent = palette.textMuted,
-            onClick = onDismiss,
-            testTag = "popup_close_btn",
-          )
-        }
-        Text(caption, color = palette.textMuted, fontSize = 12.sp)
-        SarimSearchFieldWithDropdown(
-          value = catText,
-          onValueChange = { catText = it.take(80) },
-          label = "Category",
-          placeholder = categoryPlaceholder,
-          suggestions = knownCategories,
-          onSuggestionSelected = { catText = it },
-          leadingIcon = SolarIcons.Category,
-          testTag = "popup_category_dropdown",
+  SarimGlassDialogShell(
+    tone = DialogTone.CONFIRM,
+    icon = SolarIcons.Payments,
+    title = chip,
+    chipLabel = chip,
+    subtitle = caption,
+    onDismiss = onDismiss,
+    footerContent = {
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SarimGlassDialogButton(
+          text = "Cancel",
+          solid = false,
+          tone = DialogTone.CONFIRM,
+          onClick = onDismiss,
+          modifier = Modifier.weight(1f),
+          testTag = "popup_cancel_btn",
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-          SarimTextField(
-            value = amtText,
-            onValueChange = { amtText = it },
-            label = "Amount",
-            keyboardType = KeyboardType.Decimal,
-            modifier = Modifier.weight(1f),
-            testTag = "popup_amount_input",
-          )
-          SarimTonalIconButton(
-            icon = SolarIcons.Add,
-            contentDescription = "Add line item",
-            accent = palette.green,
-            testTag = "popup_add_item_btn",
-            onClick = {
-              val amt = SarimFormat.parseSafeDouble(amtText) ?: 0.0
-              if (catText.isNotBlank() && amt > 0.0) {
-                items = items + LineItemBreakdown(catText.trim().take(60), amt)
-                catText = ""; amtText = ""
-              }
-            },
-          )
-        }
-        items.forEachIndexed { idx, row ->
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(row.category, color = palette.textPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
-            Text(SarimFormat.formatRs(row.amount), color = palette.green, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            IconButton(
-              onClick = {
-                if (idx in items.indices) {
-                  items = items.toMutableList().apply { removeAt(idx) }
+        SarimGlassDialogButton(
+          text = if (unsavedWarning != null) "Save Anyway" else "Save",
+          solid = true,
+          tone = DialogTone.CONFIRM,
+          onClick = {
+            val pendingAmt = SarimFormat.parseSafeDouble(amtText) ?: 0.0
+            if (unsavedWarning == null && catText.isNotBlank() && pendingAmt > 0.0) {
+              unsavedWarning = "You entered \"${catText.trim()}\" (${SarimFormat.formatRs(pendingAmt)}) without tapping Add. Tap Add above first, or tap Save Anyway to skip it."
+            } else {
+              items.forEach { row ->
+                if (knownCategories.none { it.equals(row.category, ignoreCase = true) }) {
+                  onNewCategory(row.category)
                 }
-              },
-              modifier = Modifier.size(40.dp).testTag("popup_remove_item_$idx"),
-            ) {
-              Icon(SolarIcons.Close, contentDescription = "Remove item", tint = palette.red, modifier = Modifier.size(16.dp))
+              }
+              onSave(items)
             }
+          },
+          modifier = Modifier.weight(3f),
+          testTag = "popup_save_btn",
+        )
+      }
+    },
+  ) {
+    SarimSearchFieldWithDropdown(
+      value = catText,
+      onValueChange = { catText = it.take(80) },
+      label = "Category",
+      placeholder = categoryPlaceholder,
+      suggestions = knownCategories,
+      onSuggestionSelected = { catText = it },
+      leadingIcon = SolarIcons.Category,
+      testTag = "popup_category_dropdown",
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+      SarimTextField(
+        value = amtText,
+        onValueChange = { amtText = it },
+        label = "Amount",
+        keyboardType = KeyboardType.Decimal,
+        modifier = Modifier.weight(1f),
+        testTag = "popup_amount_input",
+      )
+      SarimTonalIconButton(
+        icon = SolarIcons.Add,
+        contentDescription = "Add line item",
+        accent = palette.green,
+        testTag = "popup_add_item_btn",
+        onClick = {
+          val amt = SarimFormat.parseSafeDouble(amtText) ?: 0.0
+          if (catText.isNotBlank() && amt > 0.0) {
+            items = items + LineItemBreakdown(catText.trim().take(60), amt)
+            catText = ""; amtText = ""
           }
-        }
-        Text("Total paid: ${SarimFormat.formatRs(items.sumOf { it.amount })}", color = palette.amber, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
-        unsavedWarning?.let { msg ->
-          SarimCallout(msg, palette.amber)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-          SarimSecondaryButton("Cancel", onClick = onDismiss, modifier = Modifier.weight(1f), testTag = "popup_cancel_btn")
-          SarimPrimaryButton(
-            text = if (unsavedWarning != null) "Save Anyway" else "Save",
-            icon = SolarIcons.Check,
-            onClick = {
-              val pendingAmt = SarimFormat.parseSafeDouble(amtText) ?: 0.0
-              if (unsavedWarning == null && catText.isNotBlank() && pendingAmt > 0.0) {
-                unsavedWarning = "You entered \"${catText.trim()}\" (${SarimFormat.formatRs(pendingAmt)}) without tapping Add. Tap Add above first, or tap Save Anyway to skip it."
-              } else {
-                items.forEach { row ->
-                  if (knownCategories.none { it.equals(row.category, ignoreCase = true) }) {
-                    onNewCategory(row.category)
-                  }
-                }
-                onSave(items)
-              }
-            },
-            modifier = Modifier.weight(1f),
-            testTag = "popup_save_btn",
-          )
+        },
+      )
+    }
+    items.forEachIndexed { idx, row ->
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Text(row.category, color = palette.textPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text(SarimFormat.formatRs(row.amount), color = palette.green, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        IconButton(
+          onClick = {
+            if (idx in items.indices) {
+              items = items.toMutableList().apply { removeAt(idx) }
+            }
+          },
+          modifier = Modifier.size(40.dp).testTag("popup_remove_item_$idx"),
+        ) {
+          Icon(SolarIcons.Close, contentDescription = "Remove item", tint = palette.red, modifier = Modifier.size(16.dp))
         }
       }
+    }
+    Text("Total paid: ${SarimFormat.formatRs(items.sumOf { it.amount })}", color = palette.amber, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+    unsavedWarning?.let { msg ->
+      SarimCallout(msg, palette.amber)
     }
   }
 }

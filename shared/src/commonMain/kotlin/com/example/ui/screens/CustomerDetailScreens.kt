@@ -427,123 +427,123 @@ fun CustomerDetailsScreen(
     var moAmountText by remember { mutableStateOf("") }
     var moNote by remember { mutableStateOf("") }
     var moAddToLedger by remember { mutableStateOf(true) }
-    Dialog(
-      onDismissRequest = { showMoneyOutDialog = false },
-      properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-      Surface(
-        modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 460.dp),
-        shape = RoundedCornerShape(32.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 6.dp,
-      ) {
-        Column(modifier = Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          Text("Money Out — ${customer.name}", color = palette.textPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-          Text(
-            "Cash payout/refund to customer increases their owed balance and optionally logs to Daily Ledger.",
-            color = palette.textMuted,
-            fontSize = 12.sp,
+    SarimGlassDialogShell(
+      tone = DialogTone.CONFIRM,
+      icon = SolarIcons.Payments,
+      title = "Money Out",
+      headline = "Payout",
+      chipLabel = customer.name,
+      subtitle = "Cash payout/refund to customer increases their owed balance and optionally logs to Daily Ledger.",
+      onDismiss = { showMoneyOutDialog = false },
+      footerContent = {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          SarimGlassDialogButton(
+            text = "Cancel",
+            solid = false,
+            tone = DialogTone.CONFIRM,
+            onClick = { showMoneyOutDialog = false },
+            modifier = Modifier.weight(1f),
+            testTag = "mo_cancel_btn",
           )
-          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-            SarimDatePickerField(
-              label = "Date",
-              dateEpoch = moDateEpoch,
-              onDateSelected = { moDateEpoch = it },
-              modifier = Modifier.weight(1f),
-              testTag = "mo_date",
-            )
-            SarimTextField(
-              value = moAmountText,
-              onValueChange = { moAmountText = it },
-              label = "Amount",
-              placeholder = "0.00",
-              keyboardType = KeyboardType.Decimal,
-              modifier = Modifier.weight(1f),
-              testTag = "mo_amount",
-            )
+          SarimGlassDialogButton(
+            text = "Record Payout",
+            solid = true,
+            tone = DialogTone.CONFIRM,
+        onClick = {
+          val amt = SarimFormat.parseSafeDouble(moAmountText)
+          if (amt == null || amt <= 0.0) {
+            viewModel.showDialog(AppDialogRequest("Invalid Amount", "Enter a valid positive amount.", tone = DialogTone.ERROR, cancelLabel = null))
+            return@SarimGlassDialogButton
           }
-          SarimTextField(
-            value = moNote,
-            onValueChange = { moNote = it },
-            label = "Note / Remarks",
-            placeholder = "Optional payout note...",
-            maxLength = 120,
-            testTag = "mo_note",
-          )
-          Row(
-            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+          if (SarimFormat.isFutureDate(moDateEpoch)) {
+            viewModel.showDialog(AppDialogRequest("Invalid Date", "Future dates are refused on customer payouts.", tone = DialogTone.ERROR, cancelLabel = null))
+            return@SarimGlassDialogButton
+          }
+          val cashNow = SarimLinkEngine.computeCashInHandBreakdown(
+            sales = state.sales,
+            settlements = state.settlements,
+            payments = state.paymentTransactions,
+            factoryBatches = state.factoryBatches,
+            productions = state.productionEntries,
+            expenses = state.expenses,
+          ).netCash
+          if (amt > cashNow + 0.01) {
+            viewModel.showDialog(
+              AppDialogRequest(
+                title = "Low Cash in Hand",
+                body = viewModel.redactMoney(
+                  "Insufficient cash in hand.\nAvailable: ${SarimFormat.formatRs(cashNow.coerceAtLeast(0.0))}\nRequired: ${SarimFormat.formatRs(amt)}",
+                  "Insufficient cash in hand.",
+                ),
+                tone = DialogTone.ERROR,
+                confirmLabel = "OK",
+                cancelLabel = null,
+              )
+            )
+            return@SarimGlassDialogButton
+          }
+          viewModel.confirmSave(
+            "Money Out",
+            listOf(
+              "Customer" to customer.name,
+              "Amount" to viewModel.redactMoney(SarimFormat.formatRs(amt)),
+              "Date" to SarimFormat.formatDate(moDateEpoch),
+              "Daily Ledger" to if (moAddToLedger) "Linked" else "No",
+            ),
+            isUpdate = false,
           ) {
-            Text("Add to Daily Ledger", color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            val feedback = LocalSarimFeedback.current
-            Switch(checked = moAddToLedger, onCheckedChange = { feedback(if (it) FeedbackKind.TOGGLE_ON else FeedbackKind.TOGGLE_OFF, FeedbackTone.PRIMARY); moAddToLedger = it })
+            viewModel.recordCustomerMoneyOut(
+              customer = customer,
+              dateEpoch = moDateEpoch,
+              amount = amt,
+              note = moNote.trim(),
+              addToLedger = moAddToLedger,
+            ) {
+              showMoneyOutDialog = false
+            }
           }
-          Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SarimSecondaryButton("Cancel", onClick = { showMoneyOutDialog = false }, modifier = Modifier.weight(1f))
-            SarimPrimaryButton(
-              text = "Record Payout",
-              icon = SolarIcons.Payments,
-              onClick = {
-                val amt = SarimFormat.parseSafeDouble(moAmountText)
-                if (amt == null || amt <= 0.0) {
-                  viewModel.showDialog(AppDialogRequest("Invalid Amount", "Enter a valid positive amount.", tone = DialogTone.ERROR, cancelLabel = null))
-                  return@SarimPrimaryButton
-                }
-                if (SarimFormat.isFutureDate(moDateEpoch)) {
-                  viewModel.showDialog(AppDialogRequest("Invalid Date", "Future dates are refused on customer payouts.", tone = DialogTone.ERROR, cancelLabel = null))
-                  return@SarimPrimaryButton
-                }
-                val cashNow = SarimLinkEngine.computeCashInHandBreakdown(
-                  sales = state.sales,
-                  settlements = state.settlements,
-                  payments = state.paymentTransactions,
-                  factoryBatches = state.factoryBatches,
-                  productions = state.productionEntries,
-                  expenses = state.expenses,
-                ).netCash
-                if (amt > cashNow + 0.01) {
-                  viewModel.showDialog(
-                    AppDialogRequest(
-                      title = "Low Cash in Hand",
-                      body = viewModel.redactMoney(
-                        "Insufficient cash in hand.\nAvailable: ${SarimFormat.formatRs(cashNow.coerceAtLeast(0.0))}\nRequired: ${SarimFormat.formatRs(amt)}",
-                        "Insufficient cash in hand.",
-                      ),
-                      tone = DialogTone.ERROR,
-                      confirmLabel = "OK",
-                      cancelLabel = null,
-                    )
-                  )
-                  return@SarimPrimaryButton
-                }
-                viewModel.confirmSave(
-                  "Money Out",
-                  listOf(
-                    "Customer" to customer.name,
-                    "Amount" to viewModel.redactMoney(SarimFormat.formatRs(amt)),
-                    "Date" to SarimFormat.formatDate(moDateEpoch),
-                    "Daily Ledger" to if (moAddToLedger) "Linked" else "No",
-                  ),
-                  isUpdate = false,
-                ) {
-                  viewModel.recordCustomerMoneyOut(
-                    customer = customer,
-                    dateEpoch = moDateEpoch,
-                    amount = amt,
-                    note = moNote.trim(),
-                    addToLedger = moAddToLedger,
-                  ) {
-                    showMoneyOutDialog = false
-                  }
-                }
-              },
-              modifier = Modifier.weight(1f),
-              testTag = "mo_save_btn",
-            )
-          }
+        },
+            modifier = Modifier.weight(2f),
+            testTag = "mo_save_btn",
+          )
         }
-      }
+      },
+    ) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+      SarimDatePickerField(
+        label = "Date",
+        dateEpoch = moDateEpoch,
+        onDateSelected = { moDateEpoch = it },
+        modifier = Modifier.weight(1f),
+        testTag = "mo_date",
+      )
+      SarimTextField(
+        value = moAmountText,
+        onValueChange = { moAmountText = it },
+        label = "Amount",
+        placeholder = "0.00",
+        keyboardType = KeyboardType.Decimal,
+        modifier = Modifier.weight(1f),
+        testTag = "mo_amount",
+      )
+    }
+    SarimTextField(
+      value = moNote,
+      onValueChange = { moNote = it },
+      label = "Note / Remarks",
+      placeholder = "Optional payout note...",
+      maxLength = 120,
+      testTag = "mo_note",
+    )
+    Row(
+      modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text("Add to Daily Ledger", color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+      val feedback = LocalSarimFeedback.current
+      Switch(checked = moAddToLedger, onCheckedChange = { feedback(if (it) FeedbackKind.TOGGLE_ON else FeedbackKind.TOGGLE_OFF, FeedbackTone.PRIMARY); moAddToLedger = it })
+    }
     }
   }
 }

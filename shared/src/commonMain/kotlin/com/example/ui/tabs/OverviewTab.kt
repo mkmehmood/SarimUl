@@ -1422,6 +1422,7 @@ fun OverviewTab(
       tone = fixTone,
       icon = fixIcon,
       title = finding.title,
+      keepTitle = true,
       chipLabel = fixChip,
       headerCaption = if (fixQueueIds.isNotEmpty() && fixQueuePos >= 0) "Queue ${fixQueuePos + 1} / ${fixQueueIds.size}" else finding.recordType,
       headerAccessory = if (fixQueueIds.isNotEmpty()) {

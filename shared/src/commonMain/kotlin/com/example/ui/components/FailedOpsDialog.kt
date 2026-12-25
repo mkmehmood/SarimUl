@@ -33,6 +33,7 @@ fun FailedOpsDialog(ops: List<FailedOp>, viewModel: SarimViewModel) {
     tone = DialogTone.ERROR,
     icon = SolarIcons.CloudOff,
     title = "Failed Uploads",
+    headline = "Uploads",
     chipLabel = "${ops.size} Failed",
     subtitle = "These operations exhausted all ${FailedOpsQueue.MAX_RETRIES} retry attempts. Retry to re-attempt upload, or dismiss to discard.",
     maxWidth = 520.dp,

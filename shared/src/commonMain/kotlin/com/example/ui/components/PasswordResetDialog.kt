@@ -66,6 +66,7 @@ fun PasswordResetDialog(
     tone = tone,
     icon = icon,
     title = "Set a New Password",
+    headline = "Password",
     chipLabel = "Email Reset",
     subtitle = state.email.takeIf { it.isNotBlank() } ?: when (state.stage) {
       PasswordResetStage.VERIFYING -> "Verifying your password reset link"
@@ -272,6 +273,7 @@ fun ForgotPasswordDialog(
     tone = DialogTone.CONFIRM,
     icon = SolarIcons.Email,
     title = "Reset Password",
+    headline = "Reset",
     chipLabel = "Email Link",
     subtitle = "Receive a reset link that opens right inside Gull & Zubair",
     dismissOnClickOutside = !isSending,

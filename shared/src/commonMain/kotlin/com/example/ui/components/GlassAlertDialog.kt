@@ -139,23 +139,54 @@ private class NotchedCardShape(
 private val headlineVerbs = listOf(
   "save", "delete", "update", "add", "remove", "edit", "confirm", "cancel", "discard", "clear", "reset", "restore",
   "approve", "reject", "send", "share", "export", "import", "merge", "close", "apply", "submit", "create", "record",
-  "transfer", "pay", "distribute", "sync", "retry", "lock", "unlock", "undo", "check", "fix", "print", "download", "upload",
+  "transfer", "pay", "distribute", "sync", "retry", "lock", "unlock", "undo", "check", "fix", "print", "download",
+  "upload", "forget", "unlink", "link", "empty", "repair", "deduplicate", "reverse", "erase", "decrypt", "mark", "select",
+)
+
+/** Past-tense / outcome words that make a title a result ("Backup Saved" -> Save, "Sync Complete" -> Done). */
+private val headlineResults = mapOf(
+  "saved" to "Save", "deleted" to "Delete", "updated" to "Update", "added" to "Add", "removed" to "Remove",
+  "sent" to "Send", "shared" to "Share", "exported" to "Export", "imported" to "Import", "restored" to "Restore",
+  "created" to "Create", "merged" to "Merge", "reversed" to "Reverse", "cleared" to "Clear",
+  "complete" to "Done", "completed" to "Done", "done" to "Done",
+)
+
+private fun markerRegex(markers: List<String>) =
+  Regex(markers.joinToString("|", prefix = "\\b(?:", postfix = ")\\b") { Regex.escape(it) }, RegexOption.IGNORE_CASE)
+
+private val headlineErrorRe = markerRegex(
+  listOf(
+    "invalid", "failed", "failure", "error", "cannot", "can't", "unable", "weak", "missing", "insufficient",
+    "something went wrong", "exceeds", "too large", "not enough",
+  ),
+)
+private val headlineWarningRe = markerRegex(
+  listOf(
+    "required", "already", "offline", "no internet", "not found", "not allowed", "not available", "blocked",
+    "limit reached", "duplicate", "circular", "incomplete", "negative", "no formula", "nothing to", "reserved",
+    "locked", "no outstanding",
+  ),
 )
 
 private fun String.capitalised() = replaceFirstChar { it.uppercase() }
 
 /**
- * One-word dialog headline: the action the dialog is about ("Save Transaction?" -> "Save", "Customer deleted" -> "Delete"),
- * else the dialog's tone ("Error", "Warning", "Done", "Confirm"). [hint] is the confirm button's label when there is one.
+ * One-word dialog headline, from the first rule that applies:
+ * error dialogs -> "Error"; blocked / missing-input dialogs -> "Warning"; sign-out -> "Logout";
+ * a result title ("Backup Saved") -> its action ("Save"); a title that starts with an action ("Save Transaction?") -> that action;
+ * the confirm button's label ([hint]) when it is an action; then, for [alert] dialogs, the dialog's tone
+ * ("Warning", "Done", "Confirm"), otherwise the title's first word.
  */
-fun dialogHeadline(title: String, tone: DialogTone, hint: String? = null): String {
-  val words = title.lowercase().split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
+fun dialogHeadline(title: String, tone: DialogTone, hint: String? = null, alert: Boolean = true): String {
+  val words = title.lowercase().split(Regex("[^a-z']+")).filter { it.isNotEmpty() }
   fun verbOf(w: String): String? = headlineVerbs.firstOrNull { w == it || w == it + "d" || w == it + "ed" || w == it + "s" }
-  if (tone == DialogTone.ERROR) return "Error"
+  if (tone == DialogTone.ERROR || headlineErrorRe.containsMatchIn(title)) return "Error"
+  if (headlineWarningRe.containsMatchIn(title)) return "Warning"
   if (title.contains("sign out", true) || title.contains("log out", true) || title.contains("logout", true)) return "Logout"
-  words.firstOrNull()?.let { w -> verbOf(w)?.let { return it.capitalised() } }
+  words.lastOrNull()?.let { headlineResults[it] }?.let { return it }
+  words.firstOrNull()?.let { verbOf(it) }?.let { return it.capitalised() }
   hint?.lowercase()?.split(Regex("[^a-z]+"))?.firstOrNull { it.isNotEmpty() }?.let { w -> verbOf(w)?.let { return it.capitalised() } }
-  words.firstNotNullOfOrNull { verbOf(it) }?.let { return it.capitalised() }
+  if (!alert) return title.trim().split(Regex("[^A-Za-z0-9']+")).firstOrNull { it.isNotEmpty() } ?: title.trim()
   return when (tone) {
     DialogTone.WARNING -> "Warning"
     DialogTone.PERMANENT -> if (DialogMessageParser.deleteRe.containsMatchIn(title)) "Delete" else "Warning"
@@ -184,7 +215,14 @@ fun SarimGlassDialogShell(
   icon: ImageVector,
   title: String,
   chipLabel: String = tone.label,
+  /** Explicit one-word header; overrides the word derived from [title]. */
   headline: String? = null,
+  /** Hint for deriving the header, normally the confirm button's label. */
+  headlineHint: String? = null,
+  /** Confirmation / alert dialogs fall back to their tone word; other dialogs to the title's first word. */
+  alert: Boolean = false,
+  /** Show [title] as written (e.g. a store name), without shortening it. */
+  keepTitle: Boolean = false,
   subtitle: String? = null,
   headerCaption: String? = null,
   headerAccessory: (@Composable () -> Unit)? = null,
@@ -214,7 +252,11 @@ fun SarimGlassDialogShell(
     val chipHeightDp = with(density) { chipSize.height.toDp() }
     val shape = NotchedCardShape(30.dp, chipWidthDp + 12.dp, chipHeightDp + 12.dp, 18.dp)
     val dark = palette.isDark
-    val displayTitle = dialogHeadline(title, tone, headline)
+    val displayTitle = when {
+      !headline.isNullOrBlank() -> headline
+      keepTitle -> title.trim().trimEnd('?', '!', '.', ':', ' ')
+      else -> dialogHeadline(title, tone, headlineHint, alert)
+    }
     val line = (if (dark) Color.White else palette.textPrimary).copy(alpha = 0.12f)
 
     Box(
@@ -421,7 +463,8 @@ fun GlassAlertDialog(
     tone = tone,
     icon = glyph,
     title = request.title.trim(),
-    headline = request.confirmLabel,
+    headlineHint = request.confirmLabel,
+    alert = true,
     // The sentence is dropped from the header; keep it as a small line only when the dialog has no other text.
     subtitle = request.title.trim().takeIf { !hasBody && figure == null && !it.equals(dialogHeadline(it, tone, request.confirmLabel), true) },
     headerCaption = if (request.requirePassword) "Account password required" else null,
