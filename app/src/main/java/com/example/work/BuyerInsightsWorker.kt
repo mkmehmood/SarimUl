@@ -13,7 +13,7 @@ import com.example.data.local.SarimDatabaseProvider
 import com.example.data.model.RolesHelper
 import com.example.data.model.UserRole
 import com.example.data.remote.FirebaseSyncManager
-import com.example.util.BuyerInsightNotifier
+import com.example.notifications.BuyerInsightNotifier
 import kotlinx.coroutines.CancellationException
 import java.util.Calendar
 import java.util.concurrent.TimeUnit

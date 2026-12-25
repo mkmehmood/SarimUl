@@ -2,7 +2,7 @@ package com.example
 
 import com.example.data.local.FactoryBatchEntity
 import com.example.data.local.ProductionEntryEntity
-import com.example.data.repository.FormulaPool
+import com.example.data.repository.summary.FormulaPool
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

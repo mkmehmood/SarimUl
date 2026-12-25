@@ -2,8 +2,8 @@ package com.example
 
 import com.example.data.local.*
 import com.example.data.model.FormulaIngredient
-import com.example.data.remote.InMemoryKvStorePersistence
-import com.example.data.remote.UuidSyncRegistry
+import com.example.data.remote.sync.InMemoryKvStorePersistence
+import com.example.data.remote.sync.UuidSyncRegistry
 import com.example.data.repository.SarimLinkEngine
 import com.example.data.repository.SarimRepository
 import kotlinx.coroutines.runBlocking
@@ -13,6 +13,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.example.data.local.codec.*
 
 /**
  * Standard-accounting rules found by the full-cycle audit (Android is the reference):

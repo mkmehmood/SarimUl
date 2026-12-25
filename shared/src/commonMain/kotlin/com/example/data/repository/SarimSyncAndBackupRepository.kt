@@ -8,12 +8,27 @@ import com.example.data.model.ConflictRecordSnapshot
 import com.example.data.model.RolesHelper
 import com.example.data.model.SarimUuid
 import com.example.data.remote.*
-import com.example.util.SarimFormat
+import com.example.util.format.SarimFormat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.example.platform.SarimJsonArray
 import com.example.platform.SarimJsonObject
+import com.example.data.repository.recycle.RecycleBinDetails
+import com.example.data.repository.recycle.RecycleBinGrouping
+import com.example.data.repository.recycle.RecycleBinStateHelper
+import com.example.data.repository.recycle.RecycleDetail
+import com.example.data.repository.recycle.RecycleInfo
+import com.example.data.repository.recycle.RecycleRestorePreview
+import com.example.data.repository.recycle.SarimRecycleRestoreEngine
+import com.example.data.repository.summary.FormulaUnitsReconciler
+import com.example.data.repository.summary.OperatingCategoriesHelper
+import com.example.data.repository.summary.SarimFormulaEngine
+import com.example.data.repository.summary.SarimMixCalcRecords
+import com.example.data.local.codec.*
+import com.example.data.local.prefs.*
+import com.example.data.remote.firestore.*
+import com.example.data.remote.sync.*
 data class RecycleBinRecord(
   val id: String,
   val tabCategory: String,
@@ -2196,7 +2211,7 @@ class SarimSyncAndBackupRepository(
       SarimFirestoreSchema.COL_CUSTOMERS, SarimFirestoreSchema.COL_CLIENTS -> {
         dao.getAllCustomers().firstOrNull { it.id == req.docId }?.let { cust ->
           title = "Customer: ${cust.name}"
-          detail = com.example.util.PhoneNumbers.primary(cust.phone).ifBlank { "Credit: ${cust.currentCredit}" }
+          detail = com.example.util.format.PhoneNumbers.primary(cust.phone).ifBlank { "Credit: ${cust.currentCredit}" }
           amountText = "${cust.currentCredit}"
           snapshotMap = SarimFirestoreSchema.customerToMap(cust)
           dao.upsertCustomer(cust.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
@@ -2214,7 +2229,7 @@ class SarimSyncAndBackupRepository(
       SarimFirestoreSchema.COL_ENTITIES -> {
         dao.getAllPaymentEntities().firstOrNull { it.id == req.docId }?.let { ent ->
           title = "Entity: ${ent.name}"
-          detail = com.example.util.PhoneNumbers.primary(ent.phone).ifBlank { ent.type }
+          detail = com.example.util.format.PhoneNumbers.primary(ent.phone).ifBlank { ent.type }
           amountText = "${ent.currentBalance}"
           snapshotMap = SarimFirestoreSchema.entityToMap(ent)
           dao.upsertPaymentEntity(ent.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))

@@ -20,7 +20,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.backup.YearCloseMerge
-import com.example.data.local.JsonCodecs
+import com.example.data.local.codec.JsonCodecs
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.model.StandaloneScreen
 import com.example.data.model.TimePeriod
@@ -30,17 +30,20 @@ import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.SarimLayout
 import com.example.ui.theme.SarimShapes
-import com.example.util.AppDialogRequest
-import com.example.util.AppLockGuard
-import com.example.util.DialogTone
-import com.example.util.SarimFormat
-import com.example.util.StatementData
-import com.example.util.StatementKind
+import com.example.util.feedback.AppDialogRequest
+import com.example.util.security.AppLockGuard
+import com.example.util.feedback.DialogTone
+import com.example.util.format.SarimFormat
+import com.example.util.pdf.StatementData
+import com.example.util.pdf.StatementKind
 import com.example.viewmodel.SarimMetricsEngine
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
 import com.example.viewmodel.ShareAfterSave
 import kotlinx.coroutines.launch
+import com.example.ui.components.dialogs.*
+import com.example.ui.components.ledger.*
+import com.example.ui.components.platform.*
 
 private enum class RepTxMode(val label: String) { SALE("Sale"), COLLECTION("Collection") }
 private enum class RepPayType(val label: String) { CREDIT("Credit"), CASH("Cash") }
@@ -96,7 +99,7 @@ fun RepSalesTab(
   val runLocationAndSave = SarimPlatformUiHooks.rememberLocationSaveRunner()
 
   val allRepCustomers = remember(state.customers, state.sales, state.settlements) {
-    com.example.util.TxOrder.customersByDebt(state.customers.filter { it.isRepCustomer }, state.sales, state.settlements)
+    com.example.util.format.TxOrder.customersByDebt(state.customers.filter { it.isRepCustomer }, state.sales, state.settlements)
   }
   val activeAdminFilterRep = if (state.showRepAdminView && adminViewRep != "—" && adminViewRep != "All Reps") {
     adminViewRep
@@ -114,7 +117,7 @@ fun RepSalesTab(
   val isEditingRepSale = origEditRep != null && mode == RepTxMode.SALE && origEditRep.mode == "SALE" &&
     origEditRep.customerName.equals(customerName.trim(), true) &&
     origEditRep.dateStr.ifBlank { SarimFormat.dateInput(origEditRep.dateEpoch) } == SarimFormat.dateInput(dateEpoch)
-  val defaultStore = remember(state.stores, state.defaultStoreKey) { com.example.util.DefaultStore.resolve(state.stores, state.defaultStoreKey) }
+  val defaultStore = remember(state.stores, state.defaultStoreKey) { com.example.util.format.DefaultStore.resolve(state.stores, state.defaultStoreKey) }
   val unitPrice = if (isEditingRepSale && origEditRep!!.pricePerKg > 0.0) {
     origEditRep.pricePerKg
   } else {
@@ -577,13 +580,13 @@ fun RepSalesTab(
               accent = palette.cyan,
               onClick = {
                 val repLabel = (activeAdminFilterRep ?: state.signedInDisplayName).ifBlank { "Rep" }
-                val listRows = com.example.util.CustomerListPdf.rowsFor(repCustomers, state.sales)
+                val listRows = com.example.util.pdf.CustomerListPdf.rowsFor(repCustomers, state.sales)
                 if (listRows.isEmpty()) {
                   viewModel.postStatus("No customers found to export.")
                 } else {
-                  com.example.ui.components.shareReportChoices(
+                  com.example.ui.components.platform.shareReportChoices(
                     viewModel,
-                    com.example.util.CustomerListPdf.spec(
+                    com.example.util.pdf.CustomerListPdf.spec(
                       fileBase = "My_Customers_${repLabel.replace(Regex("[^A-Za-z0-9]"), "_")}",
                       title = "My Customers — $repLabel",
                       name = "$repLabel (${listRows.size} customers)",
@@ -608,7 +611,7 @@ fun RepSalesTab(
               details = if (c.phone.isNotBlank()) {
                 listOf(
                   RecordDetail(
-                    text = com.example.util.PhoneNumbers.primary(c.phone),
+                    text = com.example.util.format.PhoneNumbers.primary(c.phone),
                     color = palette.green,
                     underline = true,
                     onClick = {

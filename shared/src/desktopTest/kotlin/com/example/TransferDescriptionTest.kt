@@ -1,6 +1,6 @@
 package com.example
 
-import com.example.data.remote.SarimFirestoreSchema
+import com.example.data.remote.firestore.SarimFirestoreSchema
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

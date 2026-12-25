@@ -4,8 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
-import com.example.util.rememberPhotoModel
-
+import com.example.sharing.rememberPhotoModel
 /** Android implementation of the shared [SarimPhotoRenderer]: Coil + the app's photo store. */
 object CoilPhotoRenderer : SarimPhotoRenderer {
   @Composable

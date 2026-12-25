@@ -25,19 +25,20 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.FormulaEntity
 import com.example.data.local.SavedMixCalcEntity
 import com.example.data.repository.FormulaCalculator
-import com.example.data.repository.MixIngredient
-import com.example.data.repository.SarimFormulaEngine
-import com.example.data.repository.SarimMixCalcRecords
+import com.example.data.repository.summary.MixIngredient
+import com.example.data.repository.summary.SarimFormulaEngine
+import com.example.data.repository.summary.SarimMixCalcRecords
 import com.example.ui.components.*
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.SarimLayout
 import com.example.ui.theme.SarimShapes
-import com.example.util.AppDialogRequest
-import com.example.util.DialogTone
-import com.example.util.SarimFormat
+import com.example.util.feedback.AppDialogRequest
+import com.example.util.feedback.DialogTone
+import com.example.util.format.SarimFormat
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
+import com.example.ui.components.ledger.*
 
 private const val LIMIT_MESSAGE = "You can keep up to ${SarimFormulaEngine.MAX_SAVED_CALCS} saved calculations per formula. Delete an old one first."
 
@@ -52,8 +53,8 @@ private fun modeLabel(mode: String) = when (mode) {
 /** Flattened (links expanded) mix ingredients for a formula. */
 private fun mixIngredientsOf(
   formula: FormulaEntity?,
-  engFormulas: Map<String, com.example.data.repository.EngineFormula>,
-  engMaterials: Map<String, com.example.data.repository.EngineMaterial>,
+  engFormulas: Map<String, com.example.data.repository.summary.EngineFormula>,
+  engMaterials: Map<String, com.example.data.repository.summary.EngineMaterial>,
 ): List<MixIngredient> {
   if (formula == null) return emptyList()
   val flat = SarimFormulaEngine.flatten(FormulaCalculator.toEngine(formula), engFormulas, engMaterials)

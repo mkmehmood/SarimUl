@@ -2,11 +2,11 @@ package com.example
 
 import com.example.util.AppUpdateLogic
 import com.example.util.OwnerFilePermissions
-import com.example.util.SafeExternalUrls
-import com.example.util.SafeFileNames
+import com.example.util.security.SafeExternalUrls
+import com.example.util.security.SafeFileNames
 import com.example.util.resolveInsideDir
-import com.example.util.SecretObfuscator
-import com.example.util.SensitiveRedactor
+import com.example.util.security.SecretObfuscator
+import com.example.util.security.SensitiveRedactor
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermission

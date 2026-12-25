@@ -1,10 +1,10 @@
 package com.example
 
 import com.example.data.local.*
-import com.example.data.remote.InMemoryKvStorePersistence
-import com.example.data.remote.SarimFirestorePullMappers
-import com.example.data.remote.SarimFirestoreSchema
-import com.example.data.remote.UuidSyncRegistry
+import com.example.data.remote.sync.InMemoryKvStorePersistence
+import com.example.data.remote.firestore.SarimFirestorePullMappers
+import com.example.data.remote.firestore.SarimFirestoreSchema
+import com.example.data.remote.sync.UuidSyncRegistry
 import com.example.data.repository.SarimRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -15,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.example.data.local.codec.*
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])

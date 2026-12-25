@@ -1,8 +1,8 @@
 package com.example.desktop
 
-import com.example.data.local.AppPrefs
-import com.example.data.local.AppPrefsRules
-import com.example.data.local.UserPrefs
+import com.example.data.local.prefs.AppPrefs
+import com.example.data.local.prefs.AppPrefsRules
+import com.example.data.local.prefs.UserPrefs
 import com.example.data.model.AccountSessionInfo
 import com.example.data.model.AppThemeMode
 import com.example.data.model.HapticIntensity

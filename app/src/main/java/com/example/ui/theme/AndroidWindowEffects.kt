@@ -6,8 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
-import com.example.ui.components.SarimWindowEffects
-
+import com.example.ui.components.platform.SarimWindowEffects
 /** Installs the Android dim/blur-behind implementation used by shared dialogs and sheets. */
 fun installSarimWindowEffects() {
   SarimWindowEffects.applier = { dim, blur ->

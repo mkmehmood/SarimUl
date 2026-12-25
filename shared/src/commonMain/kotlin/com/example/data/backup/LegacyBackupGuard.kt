@@ -1,7 +1,7 @@
 package com.example.data.backup
 
-import com.example.data.remote.SarimFirestorePullMappers
-import com.example.data.remote.SarimFirestoreSchema
+import com.example.data.remote.firestore.SarimFirestorePullMappers
+import com.example.data.remote.firestore.SarimFirestoreSchema
 import com.example.platform.SarimJsonObject
 
 /**

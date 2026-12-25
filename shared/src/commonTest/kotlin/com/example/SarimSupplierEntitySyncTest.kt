@@ -4,11 +4,12 @@ import kotlin.test.*
 import kotlinx.coroutines.runBlocking
 import com.example.data.local.*
 import com.example.data.model.SarimUuid
-import com.example.data.remote.InMemoryKvStorePersistence
-import com.example.data.remote.SarimFirestoreSchema
-import com.example.data.remote.UuidSyncRegistry
+import com.example.data.remote.sync.InMemoryKvStorePersistence
+import com.example.data.remote.firestore.SarimFirestoreSchema
+import com.example.data.remote.sync.UuidSyncRegistry
 import com.example.data.repository.SarimLinkEngine
 import com.example.data.repository.SarimRepository
+import com.example.data.local.codec.*
 /** A supplier named on a material / lot always has a payee entity. */
 class SarimSupplierEntitySyncTest {
 

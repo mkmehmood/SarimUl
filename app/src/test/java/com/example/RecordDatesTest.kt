@@ -1,7 +1,7 @@
 package com.example
 
 import com.example.data.repository.SarimLinkEngine
-import com.example.util.SarimFormat
+import com.example.util.format.SarimFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

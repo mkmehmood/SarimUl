@@ -1,15 +1,15 @@
 package com.example.desktop
 
-import com.example.util.DocDrawHelpers
-import com.example.util.DocFontFamily
-import com.example.util.DocImageId
-import com.example.util.DocTextAlign
-import com.example.util.DocTextMeasurer
-import com.example.util.PdfDocumentLayout
-import com.example.util.PdfDrawCommand
-import com.example.util.PdfPageLayout
-import com.example.util.StatementPdfLayoutBuilder
-import com.example.util.StatementPdfSpec
+import com.example.util.pdf.DocDrawHelpers
+import com.example.util.pdf.DocFontFamily
+import com.example.util.pdf.DocImageId
+import com.example.util.pdf.DocTextAlign
+import com.example.util.pdf.DocTextMeasurer
+import com.example.util.pdf.PdfDocumentLayout
+import com.example.util.pdf.PdfDrawCommand
+import com.example.util.pdf.PdfPageLayout
+import com.example.util.pdf.StatementPdfLayoutBuilder
+import com.example.util.pdf.StatementPdfSpec
 import java.awt.BasicStroke
 import java.awt.Color as AwtColor
 import java.awt.Font as AwtFont
@@ -42,7 +42,7 @@ import javax.imageio.stream.MemoryCacheImageOutputStream
 import kotlin.math.roundToInt
 
 /**
- * Desktop renderer for shared [StatementPdfLayoutBuilder] and [com.example.util.InvoiceDrawLayoutBuilder]
+ * Desktop renderer for shared [StatementPdfLayoutBuilder] and [com.example.util.pdf.InvoiceDrawLayoutBuilder]
  * draw-command lists using bundled [DesktopFonts] and AWT `Graphics2D`.
  */
 object DesktopPdfWriter {

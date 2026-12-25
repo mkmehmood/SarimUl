@@ -5,10 +5,11 @@ import kotlinx.coroutines.runBlocking
 import com.example.platform.epochMillis
 import com.example.data.local.*
 import com.example.data.model.FormulaIngredient
-import com.example.data.remote.InMemoryKvStorePersistence
-import com.example.data.remote.UuidSyncRegistry
+import com.example.data.remote.sync.InMemoryKvStorePersistence
+import com.example.data.remote.sync.UuidSyncRegistry
 import com.example.data.repository.SarimLinkEngine
 import com.example.data.repository.SarimRepository
+import com.example.data.local.codec.*
 /**
  * Standard-accounting rules found by the full-cycle audit (Android is the reference):
  * inventory costed at what it cost to make, supplier prepayments kept as advances, and a customer balance that can

@@ -7,8 +7,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.data.model.SarimUuid
-import com.example.util.SarimFormat
-
+import com.example.util.format.SarimFormat
 // =====================================================================
 // SQLite Meta & Infrastructure Tables
 // =====================================================================

@@ -21,12 +21,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.FormulaEntity
-import com.example.data.local.JsonCodecs
+import com.example.data.local.codec.JsonCodecs
 import com.example.data.model.FormulaIngredient
 import com.example.data.model.StandaloneScreen
-import com.example.data.repository.FormRow
+import com.example.data.repository.summary.FormRow
 import com.example.data.repository.FormulaCalculator
-import com.example.data.repository.SarimFormulaEngine
+import com.example.data.repository.summary.SarimFormulaEngine
 import com.example.data.repository.SarimLinkEngine
 import com.example.ui.components.*
 import com.example.ui.theme.LocalSarimPalette
@@ -34,12 +34,13 @@ import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.contrastInkOn
 import com.example.ui.theme.SarimLayout
 import com.example.ui.theme.SarimShapes
-import com.example.util.AppDialogRequest
-import com.example.util.DialogTone
-import com.example.util.SarimFormat
+import com.example.util.feedback.AppDialogRequest
+import com.example.util.feedback.DialogTone
+import com.example.util.format.SarimFormat
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
 import kotlinx.coroutines.launch
+import com.example.ui.components.ledger.*
 
 @Composable
 fun FormulaStoreScreen(

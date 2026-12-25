@@ -22,21 +22,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.local.JsonCodecs
+import com.example.data.local.codec.JsonCodecs
 import com.example.data.local.ProductionEntryEntity
-import com.example.ui.components.AuthSignInOutcome
-import com.example.ui.components.SarimAuthController
+import com.example.ui.components.platform.AuthSignInOutcome
+import com.example.ui.components.platform.SarimAuthController
 import com.example.ui.components.SarimCallout
-import com.example.ui.components.SarimGlassDialogShell
-import com.example.ui.components.SarimPhotoAttachments
-import com.example.ui.components.SarimPlatformUiHooks
+import com.example.ui.components.dialogs.SarimGlassDialogShell
+import com.example.ui.components.platform.SarimPhotoAttachments
+import com.example.ui.components.platform.SarimPlatformUiHooks
 import com.example.ui.components.SarimPrimaryButton
 import com.example.ui.components.SarimSecondaryButton
 import com.example.ui.components.SarimTextField
 import com.example.ui.components.SolarIcons
 import com.example.ui.theme.LocalSarimPalette
-import com.example.util.AppLockGuard
-import com.example.util.DialogTone
+import com.example.util.security.AppLockGuard
+import com.example.util.feedback.DialogTone
 import com.example.util.SarimProductionCaptions
 import com.example.util.SarimProductionPhotoShare
 import com.example.util.ShareOutcome
@@ -98,7 +98,7 @@ fun installDesktopPlatformUiHooks(
     }
   }
 
-  SarimPlatformUiHooks.splashQuoteStore = object : com.example.util.SplashQuoteStore {
+  SarimPlatformUiHooks.splashQuoteStore = object : com.example.util.feedback.SplashQuoteStore {
     private val quoteFile = File(home, "splash_quotes.properties")
     private fun load(): java.util.Properties = java.util.Properties().apply {
       if (quoteFile.exists()) runCatching { quoteFile.inputStream().use { load(it) } }

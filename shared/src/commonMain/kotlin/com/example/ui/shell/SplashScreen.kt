@@ -4,7 +4,7 @@ import com.example.platform.upperAscii
 
 import com.example.platform.epochMillis
 
-import com.example.util.SplashQuotes
+import com.example.util.feedback.SplashQuotes
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import com.example.ui.components.SarimPlatformUiHooks
+import com.example.ui.components.platform.SarimPlatformUiHooks
 import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.PlayfairDisplayFontFamily

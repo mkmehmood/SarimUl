@@ -35,13 +35,13 @@ import androidx.compose.ui.window.rememberWindowState
 import com.example.data.backup.BackupNames
 import com.example.data.backup.IncomingBackup
 import com.example.data.local.DesktopDatabase
-import com.example.data.remote.NotificationTarget
-import com.example.ui.components.FailedOpsDialog
-import com.example.ui.components.FullScreenPhotoViewer
-import com.example.ui.components.GlassAlertDialog
-import com.example.ui.components.InvoiceShareHost
-import com.example.ui.components.PasswordResetDialog
-import com.example.ui.components.SarimPlatformUiHooks
+import com.example.data.remote.notifications.NotificationTarget
+import com.example.ui.components.dialogs.FailedOpsDialog
+import com.example.ui.components.dialogs.FullScreenPhotoViewer
+import com.example.ui.components.dialogs.GlassAlertDialog
+import com.example.ui.components.platform.InvoiceShareHost
+import com.example.ui.components.dialogs.PasswordResetDialog
+import com.example.ui.components.platform.SarimPlatformUiHooks
 import com.example.ui.shell.AppShell
 import com.example.ui.shell.AuthScreen
 import com.example.ui.shell.SplashScreen
@@ -241,7 +241,7 @@ fun main(args: Array<String>) {
         onDispose { window.removeWindowFocusListener(listener) }
       }
 
-      com.example.ui.components.AppUpdateAutoCheck(state.isAuthenticated, viewModel)
+      com.example.ui.components.platform.AppUpdateAutoCheck(state.isAuthenticated, viewModel)
 
       SarimTheme(
         themeMode = state.prefs.themeMode,

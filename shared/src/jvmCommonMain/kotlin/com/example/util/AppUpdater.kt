@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import com.example.util.security.SafeFileNames
 
 /** One release of the app found on GitHub. */
 data class UpdateInfo(

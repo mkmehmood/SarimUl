@@ -22,7 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.local.JsonCodecs
+import com.example.data.local.codec.JsonCodecs
 import com.example.data.local.RawMaterialDistributionEntity
 import com.example.data.local.RawMaterialPurchaseEntity
 import com.example.data.repository.SarimLinkEngine
@@ -31,14 +31,17 @@ import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.SarimLayout
 import com.example.ui.theme.SarimShapes
-import com.example.util.AppDialogRequest
-import com.example.util.DialogChoice
-import com.example.util.DialogTone
-import com.example.util.PhoneNumbers
-import com.example.util.SarimFormat
+import com.example.util.feedback.AppDialogRequest
+import com.example.util.feedback.DialogChoice
+import com.example.util.feedback.DialogTone
+import com.example.util.format.PhoneNumbers
+import com.example.util.format.SarimFormat
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
 import kotlinx.coroutines.launch
+import com.example.ui.components.dialogs.*
+import com.example.ui.components.ledger.*
+import com.example.ui.components.platform.*
 
 @Composable
 fun AddEntityScreen(
@@ -420,7 +423,7 @@ fun AddEntityScreen(
     // Edit history (only when editing)
     if (editingEntity != null) {
       val history = remember(editingEntity.editHistoryJson) { JsonCodecs.decodeEditHistory(editingEntity.editHistoryJson) }
-      com.example.ui.components.EditHistoryCard(
+      com.example.ui.components.ledger.EditHistoryCard(
         entries = history,
         createdAt = editingEntity.createdAt,
         onDeleteEntry = { idx, entry -> viewModel.deletePaymentEntityEditHistoryEntry(editingEntity.id, idx, entry) },

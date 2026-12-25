@@ -4,7 +4,7 @@ import com.example.data.local.PaymentEntityRecord
 import com.example.data.local.PaymentTransactionEntity
 import com.example.data.local.RawMaterialPurchaseEntity
 import com.example.data.repository.SarimLinkEngine
-import com.example.util.SarimFormat
+import com.example.util.format.SarimFormat
 import kotlin.test.assertEquals
 import kotlin.test.Test
 
@@ -114,7 +114,7 @@ class SarimLiveEntityBalancesTest {
 
     // Material with supplierId cleared but lot still carrying supplierId must mark entity as SUPPLIER in Unified PDF.
     val unlinkedMat = trackedMat.copy(supplierId = null, supplierName = null)
-    val spec = com.example.util.ReportSpecs.unifiedEntitiesSpec(
+    val spec = com.example.util.pdf.ReportSpecs.unifiedEntitiesSpec(
       periodLabel = "All Time",
       entities = live.map { if (it.id == sup.id) it.copy(isSupplier = false) else it },
       materials = listOf(unlinkedMat),

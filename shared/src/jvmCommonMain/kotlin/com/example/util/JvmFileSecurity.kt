@@ -1,6 +1,7 @@
 package com.example.util
 
 import java.io.File
+import com.example.util.security.SafeFileNames
 
 /** JVM-only file-system extension for [SafeFileNames.resolveInsideDir]. */
 fun SafeFileNames.resolveInsideDir(directory: File, rawFileName: String): File {

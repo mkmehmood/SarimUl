@@ -34,7 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.IosSarimPlatform
-import com.example.data.local.JsonCodecs
+import com.example.data.local.codec.JsonCodecs
 import com.example.data.local.ProductionEntryEntity
 import com.example.platform.sarimIoDispatcher
 import com.example.ui.theme.LocalSarimPalette

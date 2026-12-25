@@ -3,7 +3,7 @@ package com.example
 import com.example.contract.ContractBackendHarness
 import com.example.data.local.SarimDao
 import com.example.data.remote.AndroidFirebaseGateway
-import com.example.data.remote.CloudBackend
+import com.example.data.remote.sync.CloudBackend
 import com.example.data.remote.FirebaseSyncManager
 import com.example.data.remote.GatewayAuthException
 import com.example.data.remote.GatewayAuthUser

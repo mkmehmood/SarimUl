@@ -29,7 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.local.JsonCodecs
+import com.example.data.local.codec.JsonCodecs
 import com.example.data.model.*
 import com.example.ui.components.*
 import com.example.ui.theme.LocalSarimPalette
@@ -37,10 +37,10 @@ import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.storeColorForKey
 import com.example.ui.theme.SarimLayout
 import com.example.ui.theme.SarimShapes
-import com.example.util.AppDialogRequest
-import com.example.util.DialogFact
-import com.example.util.DialogTone
-import com.example.util.SarimFormat
+import com.example.util.feedback.AppDialogRequest
+import com.example.util.feedback.DialogFact
+import com.example.util.feedback.DialogTone
+import com.example.util.format.SarimFormat
 import com.example.viewmodel.CalcIndMetric
 import com.example.viewmodel.SarimMetricsEngine
 import com.example.viewmodel.SarimUiState
@@ -48,6 +48,9 @@ import com.example.viewmodel.SarimViewModel
 import com.example.platform.PlatformTime
 import com.example.platform.SarimNumberFormat
 import kotlin.math.abs
+import com.example.ui.components.charts.*
+import com.example.ui.components.dialogs.*
+import com.example.ui.components.ledger.*
 
 private enum class OverviewAnalyticsTopic(val label: String) {
   SALES("Sales"),

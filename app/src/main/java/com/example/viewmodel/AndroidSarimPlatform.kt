@@ -10,19 +10,19 @@ import com.example.data.local.SarimDatabaseProvider
 import com.example.data.model.HapticIntensity
 import com.example.data.model.SoundIntensity
 import com.example.data.remote.FirebaseSyncManager
-import com.example.data.remote.RemoteActivityAlert
+import com.example.data.remote.sync.RemoteActivityAlert
 import com.example.data.remote.SarimPush
-import com.example.util.DirectShare
-import com.example.util.FeedbackManager
-import com.example.util.LocationHelper
-import com.example.util.OwnActionNotifier
+import com.example.sharing.DirectShare
+import com.example.platform.FeedbackManager
+import com.example.platform.LocationHelper
+import com.example.notifications.OwnActionNotifier
 import com.example.util.ShareOutcome
-import com.example.util.DayInvoiceData
-import com.example.util.DayInvoiceSharer
-import com.example.util.ReportSender
-import com.example.util.ReportSpec
-import com.example.util.StatementSender
-import com.example.util.StatementSpec
+import com.example.util.pdf.DayInvoiceData
+import com.example.sharing.DayInvoiceSharer
+import com.example.sharing.ReportSender
+import com.example.util.pdf.ReportSpec
+import com.example.sharing.StatementSender
+import com.example.util.pdf.StatementSpec
 import com.example.util.resolveInsideDir
 import android.content.Intent
 import android.net.Uri
@@ -59,7 +59,7 @@ class AndroidSarimPlatform(private val app: Application) : SarimPlatform {
 
   init {
     SarimPush.ensureChannel(app)
-    com.example.util.BuyerInsightNotifier.ensureChannel(app)
+    com.example.notifications.BuyerInsightNotifier.ensureChannel(app)
   }
 
   override fun setBackgroundSyncEnabled(enabled: Boolean) {
@@ -76,15 +76,15 @@ class AndroidSarimPlatform(private val app: Application) : SarimPlatform {
 
   override fun ensureNotificationChannels() {
     SarimPush.ensureChannel(app)
-    com.example.util.BuyerInsightNotifier.ensureChannel(app)
+    com.example.notifications.BuyerInsightNotifier.ensureChannel(app)
   }
 
   override fun showBuyerInsightNotifications(plan: com.example.data.ai.BuyerNotificationPlan) {
-    com.example.util.BuyerInsightNotifier.show(app, plan)
+    com.example.notifications.BuyerInsightNotifier.show(app, plan)
   }
 
   override fun showAppAlertNotifications(plan: com.example.data.ai.AlertPlan<com.example.data.ai.AppAlert>) {
-    com.example.util.BuyerInsightNotifier.showApp(app, plan)
+    com.example.notifications.BuyerInsightNotifier.showApp(app, plan)
   }
 
   override fun setBuyerInsightsBackgroundEnabled(enabled: Boolean) {
@@ -113,21 +113,21 @@ class AndroidSarimPlatform(private val app: Application) : SarimPlatform {
   override suspend fun currentLocationOrNull(): Pair<Double, Double>? = LocationHelper.getCurrentLocationOrNull(app)
   override fun tapFeedback() { feedback.performTapFeedback() }
   override fun updateFeedbackSettings(haptic: HapticIntensity, sound: SoundIntensity) { feedback.updateSettings(haptic, sound) }
-  override fun feedback(kind: com.example.util.FeedbackKind, tone: com.example.util.FeedbackTone) { feedback.perform(kind, tone) }
+  override fun feedback(kind: com.example.util.feedback.FeedbackKind, tone: com.example.util.feedback.FeedbackTone) { feedback.perform(kind, tone) }
   override fun release() { feedback.release() }
   override fun getFlag(key: String, default: Boolean): Boolean = sharePrefs.getBoolean(key, default)
   override fun setFlag(key: String, value: Boolean) { sharePrefs.edit().putBoolean(key, value).apply() }
 
   override fun dial(phone: String) {
     // Phones may be stored as "(0300) 123-4567"; the dialer only needs the digits and a leading "+".
-    val dialable = com.example.util.PhoneNumbers.primary(phone).trim().let { p -> (if (p.startsWith("+")) "+" else "") + p.filter { it.isDigit() } }
+    val dialable = com.example.util.format.PhoneNumbers.primary(phone).trim().let { p -> (if (p.startsWith("+")) "+" else "") + p.filter { it.isDigit() } }
     if (dialable.isEmpty()) return
     runCatching { app.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$dialable")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
   }
   override fun openWhatsAppChat(phone: String?): Boolean = DirectShare.openWhatsAppChat(app, phone)
   override fun sendReport(spec: ReportSpec, format: String): String? = ReportSender.send(app, spec, format)
-  override fun sendPdfReport(spec: com.example.util.StatementPdfSpec, format: String): String? {
-    val pdf = com.example.util.StatementPdf.create(app, spec).getOrElse {
+  override fun sendPdfReport(spec: com.example.util.pdf.StatementPdfSpec, format: String): String? {
+    val pdf = com.example.sharing.StatementPdf.create(app, spec).getOrElse {
       return it.localizedMessage ?: "Unable to create the PDF report."
     }
     return ReportSender.sendRendered(app, pdf, spec.title, "", spec.fileBaseName, format)
@@ -136,15 +136,15 @@ class AndroidSarimPlatform(private val app: Application) : SarimPlatform {
   override fun shareDayInvoice(data: DayInvoiceData): String? = DayInvoiceSharer.share(app, data)
 
   override fun openGeoLocation(lat: Double, lng: Double, label: String): Boolean = runCatching {
-    com.example.util.AppLockGuard.suppressFor()
+    com.example.util.security.AppLockGuard.suppressFor()
     val uri = Uri.parse("geo:$lat,$lng?q=$lat,$lng(${Uri.encode(label)})")
     app.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     true
   }.getOrDefault(false)
 
   override fun openExternalUrl(url: String): Boolean = runCatching {
-    val safeUri = com.example.util.SafeExternalUrls.parseSafeExternalUri(url) ?: return false
-    com.example.util.AppLockGuard.suppressFor()
+    val safeUri = com.example.util.security.SafeExternalUrls.parseSafeExternalUri(url) ?: return false
+    com.example.util.security.AppLockGuard.suppressFor()
     app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUri.toString())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     true
   }.getOrDefault(false)
@@ -155,8 +155,8 @@ class AndroidSarimPlatform(private val app: Application) : SarimPlatform {
   override fun shareTextFile(fileName: String, mimeType: String, title: String, content: String): Boolean {
     val file = runCatching {
       val dir = File(app.cacheDir, "exports").apply { mkdirs() }
-      val safeName = com.example.util.SafeFileNames.sanitizeFileName(fileName, "export.txt")
-      com.example.util.SafeFileNames.resolveInsideDir(dir, safeName).also { it.writeText(content) }
+      val safeName = com.example.util.security.SafeFileNames.sanitizeFileName(fileName, "export.txt")
+      com.example.util.security.SafeFileNames.resolveInsideDir(dir, safeName).also { it.writeText(content) }
     }.getOrNull() ?: return false
     return DirectShare.shareViaChooser(app, file, mimeType, title) != ShareOutcome.FAILED
   }

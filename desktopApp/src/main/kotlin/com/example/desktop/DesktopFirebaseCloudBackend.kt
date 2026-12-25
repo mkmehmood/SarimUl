@@ -1,13 +1,13 @@
 package com.example.desktop
 
-import com.example.data.remote.SarimAuthSession
-import com.example.data.remote.SarimAuthSessionStore
-import com.example.data.remote.SarimFirebaseEndpoints
-import com.example.data.remote.SarimFirebaseRestConfig
-import com.example.data.remote.SarimFirestoreRestClient
-import com.example.data.remote.SarimPushNotifier
-import com.example.data.remote.SarimPushNotifierClient
-import com.example.data.remote.SyncUser
+import com.example.data.remote.firestore.SarimAuthSession
+import com.example.data.remote.firestore.SarimAuthSessionStore
+import com.example.data.remote.firestore.SarimFirebaseEndpoints
+import com.example.data.remote.firestore.SarimFirebaseRestConfig
+import com.example.data.remote.firestore.SarimFirestoreRestClient
+import com.example.data.remote.notifications.SarimPushNotifier
+import com.example.data.remote.notifications.SarimPushNotifierClient
+import com.example.data.remote.sync.SyncUser
 import com.example.util.OwnerFilePermissions
 import java.io.File
 import java.util.Properties

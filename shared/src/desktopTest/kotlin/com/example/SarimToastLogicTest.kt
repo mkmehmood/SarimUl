@@ -1,7 +1,7 @@
 package com.example
 
-import com.example.ui.components.SarimToastLogic as T
-import com.example.ui.components.SarimToastType
+import com.example.ui.components.dialogs.SarimToastLogic as T
+import com.example.ui.components.dialogs.SarimToastType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

@@ -2,9 +2,9 @@ package com.example
 
 import com.example.data.local.ProductionEntryEntity
 import com.example.data.local.SaleTransactionEntity
-import com.example.data.repository.SarimStoreSummary
-import com.example.data.repository.SarimStoreSummary.Period
-import com.example.util.SarimFormat
+import com.example.data.repository.summary.SarimStoreSummary
+import com.example.data.repository.summary.SarimStoreSummary.Period
+import com.example.util.format.SarimFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

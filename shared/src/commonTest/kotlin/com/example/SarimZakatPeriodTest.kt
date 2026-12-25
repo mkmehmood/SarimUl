@@ -5,6 +5,8 @@ import kotlin.test.*
 import kotlinx.coroutines.runBlocking
 import com.example.data.local.*
 import com.example.data.repository.*
+import com.example.data.repository.zakat.*
+import com.example.data.local.codec.*
 class SarimZakatPeriodTest {
   private val period = ZakatPeriod(1447, 1)
   private val day = 86_400_000L
@@ -99,7 +101,7 @@ class SarimZakatPeriodTest {
   @Test
   fun manuallyReceivedLaterStaysReceivable() {
     val received = sale("m", inside, 50_000.0, "CREDIT").copy(creditReceived = true, creditReceivedManually = true,
-      creditReceivedDate = com.example.util.SarimFormat.dateInput(after))
+      creditReceivedDate = com.example.util.format.SarimFormat.dateInput(after))
     assertEquals(50_000.0, run(sales = listOf(received)).app.directReceivablesTotal, 0.01)
   }
 

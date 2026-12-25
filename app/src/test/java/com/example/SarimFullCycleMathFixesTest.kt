@@ -6,18 +6,18 @@ import com.example.data.backup.YearCloseMerge
 import com.example.data.local.*
 import com.example.data.model.FormulaIngredient
 import com.example.data.model.SarimUuid
-import com.example.data.remote.InMemoryKvStorePersistence
-import com.example.data.remote.SarimFirestoreSchema
-import com.example.data.remote.UuidSyncRegistry
+import com.example.data.remote.sync.InMemoryKvStorePersistence
+import com.example.data.remote.firestore.SarimFirestoreSchema
+import com.example.data.remote.sync.UuidSyncRegistry
 import com.example.data.repository.FormulaCalculator
-import com.example.data.repository.FormulaPool
+import com.example.data.repository.summary.FormulaPool
 import com.example.data.repository.SarimLinkEngine
 import com.example.data.repository.SarimRepository
-import com.example.data.repository.SarimStoreSummary
-import com.example.data.repository.SarimStoreSummary.Period
-import com.example.util.SarimFormat
-import com.example.util.StatementData
-import com.example.util.StatementKind
+import com.example.data.repository.summary.SarimStoreSummary
+import com.example.data.repository.summary.SarimStoreSummary.Period
+import com.example.util.format.SarimFormat
+import com.example.util.pdf.StatementData
+import com.example.util.pdf.StatementKind
 import com.example.viewmodel.CalcIndMetric as VmCalcIndMetric
 import com.example.viewmodel.SarimMetricsEngine
 import kotlinx.coroutines.runBlocking
@@ -29,6 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.Calendar
 import kotlin.random.Random
+import com.example.data.local.codec.*
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])

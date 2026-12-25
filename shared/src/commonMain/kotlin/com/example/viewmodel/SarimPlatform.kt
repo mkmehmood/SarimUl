@@ -1,15 +1,14 @@
 package com.example.viewmodel
 
-import com.example.data.local.AppPrefs
+import com.example.data.local.prefs.AppPrefs
 import com.example.data.local.SarimDao
 import com.example.data.model.HapticIntensity
 import com.example.data.model.SoundIntensity
-import com.example.data.remote.CloudBackend
-import com.example.data.remote.RemoteActivityAlert
-import com.example.util.DayInvoiceData
-import com.example.util.ReportSpec
-import com.example.util.StatementSpec
-
+import com.example.data.remote.sync.CloudBackend
+import com.example.data.remote.sync.RemoteActivityAlert
+import com.example.util.pdf.DayInvoiceData
+import com.example.util.pdf.ReportSpec
+import com.example.util.pdf.StatementSpec
 /** Everything platform-specific the ViewModel needs. Android and Desktop each provide one. */
 interface SarimPlatform {
   fun isNetworkConnected(): Boolean
@@ -34,7 +33,7 @@ interface SarimPlatform {
   fun tapFeedback()
   fun updateFeedbackSettings(haptic: HapticIntensity, sound: SoundIntensity)
   /** The vibration and sound for what just happened. Defaults to a plain tap. */
-  fun feedback(kind: com.example.util.FeedbackKind, tone: com.example.util.FeedbackTone = com.example.util.FeedbackTone.PRIMARY) { tapFeedback() }
+  fun feedback(kind: com.example.util.feedback.FeedbackKind, tone: com.example.util.feedback.FeedbackTone = com.example.util.feedback.FeedbackTone.PRIMARY) { tapFeedback() }
   fun release()
   fun getFlag(key: String, default: Boolean): Boolean
   fun setFlag(key: String, value: Boolean)
@@ -47,7 +46,7 @@ interface SarimPlatform {
   fun openWhatsAppChat(phone: String?): Boolean = false
   /** Sends a report in a StatementFormat. Returns an error message, or null on success. */
   fun sendReport(spec: ReportSpec, format: String): String? = "Sharing reports is not available on this platform yet."
-  fun sendPdfReport(spec: com.example.util.StatementPdfSpec, format: String = com.example.util.StatementFormat.PDF): String? =
+  fun sendPdfReport(spec: com.example.util.pdf.StatementPdfSpec, format: String = com.example.util.pdf.StatementFormat.PDF): String? =
     "Sharing PDF reports is not available on this platform yet."
   fun sendStatement(spec: StatementSpec, format: String): String? = "Sharing statements is not available on this platform yet."
   fun shareDayInvoice(data: DayInvoiceData): String? = "Sharing invoices is not available on this platform yet."

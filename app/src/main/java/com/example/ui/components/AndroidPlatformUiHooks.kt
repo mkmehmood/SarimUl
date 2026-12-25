@@ -29,15 +29,18 @@ import com.example.R
 import com.example.data.backup.BackupFiles
 import com.example.data.remote.FirebaseSyncManager
 import com.example.data.remote.UnifiedAuthOutcome
-import com.example.util.AppLockGuard
-import com.example.util.AppUnlock
-import com.example.util.LocationHelper
+import com.example.util.security.AppLockGuard
+import com.example.platform.AppUnlock
+import com.example.platform.LocationHelper
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.example.ui.components.platform.AuthSignInOutcome
+import com.example.ui.components.platform.SarimAuthController
+import com.example.ui.components.platform.SarimPlatformUiHooks
 
 /** Installs Android-specific UI hooks for back handling, biometric unlock, brand logo, auth, permissions, OSM maps, pickers, and backups. */
 fun installAndroidPlatformUiHooks(appContext: Context) {
@@ -142,7 +145,7 @@ fun installAndroidPlatformUiHooks(appContext: Context) {
     }
     verify
   }
-  SarimPlatformUiHooks.splashQuoteStore = object : com.example.util.SplashQuoteStore {
+  SarimPlatformUiHooks.splashQuoteStore = object : com.example.util.feedback.SplashQuoteStore {
     private val prefs = appContext.getSharedPreferences("splash_quotes", Context.MODE_PRIVATE)
     override fun get(key: String): String? = prefs.getString(key, null)
     override fun set(key: String, value: String) { prefs.edit().putString(key, value).apply() }
@@ -376,8 +379,8 @@ fun installAndroidPlatformUiHooks(appContext: Context) {
   SarimPlatformUiHooks.shareBackupBytes = { fileName, bytes, chooserTitle ->
     runCatching {
       val dir = File(appContext.cacheDir, "exports").apply { mkdirs() }
-      val safeName = com.example.util.SafeFileNames.sanitizeFileName(fileName, "backup.gznd")
-      val file = com.example.util.SafeFileNames.resolveInsideDir(dir, safeName).apply { writeBytes(bytes) }
+      val safeName = com.example.util.security.SafeFileNames.sanitizeFileName(fileName, "backup.gznd")
+      val file = com.example.util.security.SafeFileNames.resolveInsideDir(dir, safeName).apply { writeBytes(bytes) }
       val uri = FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", file)
       val intent = Intent(Intent.ACTION_SEND).apply {
         type = "application/octet-stream"
@@ -395,8 +398,8 @@ fun installAndroidPlatformUiHooks(appContext: Context) {
     withContext(Dispatchers.IO) {
       runCatching {
         val dir = File(appContext.filesDir, "year_close_backups").apply { mkdirs() }
-        val safeName = com.example.util.SafeFileNames.sanitizeFileName(fileName, "year_close_backup.gznd")
-        val file = com.example.util.SafeFileNames.resolveInsideDir(dir, safeName).apply { writeBytes(bytes) }
+        val safeName = com.example.util.security.SafeFileNames.sanitizeFileName(fileName, "year_close_backup.gznd")
+        val file = com.example.util.security.SafeFileNames.resolveInsideDir(dir, safeName).apply { writeBytes(bytes) }
         file.absolutePath
       }
     }

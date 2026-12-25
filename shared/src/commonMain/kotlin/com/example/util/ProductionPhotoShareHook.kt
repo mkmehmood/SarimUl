@@ -3,6 +3,7 @@ package com.example.util
 import kotlin.concurrent.Volatile
 
 import com.example.data.local.ProductionEntryEntity
+import com.example.util.format.SarimFormat
 
 /** Shared caption/summary helper for captioned production photo sharing on Android & Desktop. */
 object SarimProductionCaptions {

@@ -36,11 +36,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.backup.YearCloseMerge
-import com.example.data.local.JsonCodecs
+import com.example.data.local.codec.JsonCodecs
 import com.example.data.local.ProductionEntryEntity
 import com.example.data.model.StandaloneScreen
 import com.example.data.model.TimePeriod
-import com.example.data.repository.SarimStoreSummary
+import com.example.data.repository.summary.SarimStoreSummary
 import com.example.data.repository.SarimLinkEngine
 import com.example.ui.components.*
 import com.example.ui.theme.LocalSarimPalette
@@ -49,15 +49,18 @@ import com.example.ui.theme.contrastInkOn
 import com.example.ui.theme.storeColorForKey
 import com.example.ui.theme.SarimLayout
 import com.example.ui.theme.SarimShapes
-import com.example.util.AppDialogRequest
-import com.example.util.DialogTone
-import com.example.util.SarimFormat
+import com.example.util.feedback.AppDialogRequest
+import com.example.util.feedback.DialogTone
+import com.example.util.format.SarimFormat
 import com.example.util.ShareOutcome
 import com.example.util.SarimProductionPhotoShare
 import com.example.viewmodel.SarimMetricsEngine
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
 import kotlinx.coroutines.launch
+import com.example.ui.components.dialogs.*
+import com.example.ui.components.ledger.*
+import com.example.ui.components.platform.*
 
 private enum class ProdTopView(val label: String) {
   COMBINED("Combined"),
@@ -122,7 +125,7 @@ fun ProductionTab(
   val sameFormulaEdit = editingOriginal != null && editingOriginal.formulaId == linkedFormula?.id
   // Standard costing: units carry what they actually cost to make (moving average of the pool), not today's material price.
   val poolUnitCost = linkedFormula?.let {
-    com.example.data.repository.FormulaPool.averageUnitCost(it.id, state.factoryBatches, state.productionEntries, excludeEntryId = editingEntryId)
+    com.example.data.repository.summary.FormulaPool.averageUnitCost(it.id, state.factoryBatches, state.productionEntries, excludeEntryId = editingEntryId)
   }
   val liveUnitCost = poolUnitCost ?: formulaSummary?.totalCostPerUnit ?: 0.0
   val unitCost = if (sameFormulaEdit && editingOriginal!!.formulaUnitCost > 0.0 && netKg > 0.0) editingOriginal.formulaUnitCost else liveUnitCost
@@ -321,7 +324,7 @@ fun ProductionTab(
                 onAddUris = { attachedPhotos = attachedPhotos + it },
                 onClearAll = { attachedPhotos = emptyList() },
                 onViewPhotos = { idx -> viewModel.openPhotoViewer(attachedPhotos, idx) },
-                onError = { msg -> viewModel.showDialog(AppDialogRequest("Photo Error", msg, tone = com.example.util.DialogTone.ERROR, cancelLabel = null)) },
+                onError = { msg -> viewModel.showDialog(AppDialogRequest("Photo Error", msg, tone = com.example.util.feedback.DialogTone.ERROR, cancelLabel = null)) },
                 compact = true,
               )
             }
@@ -433,29 +436,29 @@ fun ProductionTab(
                   return@SarimPrimaryButton
                 }
                 if (contNum < 0.0 || unitsNum <= 0.0) {
-                  viewModel.showDialog(AppDialogRequest("Invalid Input", "Container weight must be >= 0 and formula units > 0.", tone = com.example.util.DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
+                  viewModel.showDialog(AppDialogRequest("Invalid Input", "Container weight must be >= 0 and formula units > 0.", tone = com.example.util.feedback.DialogTone.ERROR, confirmLabel = "OK", cancelLabel = null))
                   return@SarimPrimaryButton
                 }
                 if (grossNum - contNum <= 0.0) {
-                  viewModel.showDialog(AppDialogRequest("Invalid Net Weight", "Net production must be greater than zero. Please check weights.", tone = com.example.util.DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                  viewModel.showDialog(AppDialogRequest("Invalid Net Weight", "Net production must be greater than zero. Please check weights.", tone = com.example.util.feedback.DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
                   return@SarimPrimaryButton
                 }
                 val store = selectedStore
                 if (store == null) {
-                  viewModel.showDialog(AppDialogRequest("Store Required", "Please select a store before saving production.", tone = com.example.util.DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                  viewModel.showDialog(AppDialogRequest("Store Required", "Please select a store before saving production.", tone = com.example.util.feedback.DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
                   return@SarimPrimaryButton
                 }
                 val formula = linkedFormula
                 if (formula == null) {
-                  viewModel.showDialog(AppDialogRequest("Formula Required", "No formula is linked to ${store.name}. Assign a formula in Store Manager first.", tone = com.example.util.DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                  viewModel.showDialog(AppDialogRequest("Formula Required", "No formula is linked to ${store.name}. Assign a formula in Store Manager first.", tone = com.example.util.feedback.DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
                   return@SarimPrimaryButton
                 }
                 if (salePricePerKg <= 0.0) {
-                  viewModel.showDialog(AppDialogRequest("Sale Price Missing", "Please set a sale price for ${store.name} in Store Manager first.", tone = com.example.util.DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                  viewModel.showDialog(AppDialogRequest("Sale Price Missing", "Please set a sale price for ${store.name} in Store Manager first.", tone = com.example.util.feedback.DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
                   return@SarimPrimaryButton
                 }
                 if (unitCost <= 0.0) {
-                  viewModel.showDialog(AppDialogRequest("Formula Cost Missing", "This formula has no cost (no ingredients or ingredient costs are zero). Set the formula and ingredient costs first.", tone = com.example.util.DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
+                  viewModel.showDialog(AppDialogRequest("Formula Cost Missing", "This formula has no cost (no ingredients or ingredient costs are zero). Set the formula and ingredient costs first.", tone = com.example.util.feedback.DialogTone.WARNING, confirmLabel = "OK", cancelLabel = null))
                   return@SarimPrimaryButton
                 }
                 if (insufficientUnits) {
@@ -464,7 +467,7 @@ fun ProductionTab(
                     AppDialogRequest(
                       "Not Enough Formula Units",
                       "Not enough formula units at ${store.name}\nAvailable: ${SarimFormat.formatQty(unitsAvailable + unitCredit, 2)} units\nRequested: ${SarimFormat.formatQty(unitsNum, 2)} units\nShortage: ${SarimFormat.formatQty(shortage, 2)} units",
-                      tone = com.example.util.DialogTone.WARNING,
+                      tone = com.example.util.feedback.DialogTone.WARNING,
                       confirmLabel = "OK",
                       cancelLabel = null,
                     )

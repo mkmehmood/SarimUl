@@ -27,11 +27,14 @@ import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.SarimLayout
 import com.example.ui.theme.SarimShapes
-import com.example.util.AppDialogRequest
-import com.example.util.DialogTone
-import com.example.util.SarimFormat
+import com.example.util.feedback.AppDialogRequest
+import com.example.util.feedback.DialogTone
+import com.example.util.format.SarimFormat
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
+import com.example.ui.components.dialogs.*
+import com.example.ui.components.ledger.*
+import com.example.ui.components.platform.*
 
 @Composable
 fun StockTransferScreen(
@@ -65,7 +68,7 @@ fun StockTransferScreen(
   // Same rule as the Sales tab: stock is per store per day, so only what the source store made, got back or received
   // on the chosen date (minus that day's sales and transfers out) can be moved.
   val daySnap = fromStore?.let {
-    com.example.data.repository.SarimStockCheck.snapshot(
+    com.example.data.repository.summary.SarimStockCheck.snapshot(
       storeKey = it.storeKey,
       dateStr = SarimFormat.dateInput(dateEpoch),
       production = state.productionEntries,

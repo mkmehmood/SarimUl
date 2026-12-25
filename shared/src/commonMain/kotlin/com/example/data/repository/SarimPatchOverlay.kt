@@ -1,8 +1,7 @@
 package com.example.data.repository
 
 import com.example.data.local.SarimDao
-import com.example.data.remote.SarimFirestoreSchema
-
+import com.example.data.remote.firestore.SarimFirestoreSchema
 /**
  * Edits sync as PATCHES (only the fields that changed, e.g. a rename carries just the new name). Applying a patch by
  * rebuilding a whole row from it would zero everything the patch did not mention, so a patch is first laid over the

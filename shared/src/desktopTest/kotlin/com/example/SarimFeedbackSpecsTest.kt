@@ -2,14 +2,14 @@ package com.example
 
 import com.example.data.model.HapticIntensity
 import com.example.data.model.SoundIntensity
-import com.example.util.DialogTone
-import com.example.util.FeedbackKind
-import com.example.util.FeedbackTone
-import com.example.util.HapticImpact
-import com.example.util.HapticSpec
-import com.example.util.SarimFeedbackSpecs as F
-import com.example.util.SoundNote
-import com.example.util.SoundWave
+import com.example.util.feedback.DialogTone
+import com.example.util.feedback.FeedbackKind
+import com.example.util.feedback.FeedbackTone
+import com.example.util.feedback.HapticImpact
+import com.example.util.feedback.HapticSpec
+import com.example.util.feedback.SarimFeedbackSpecs as F
+import com.example.util.feedback.SoundNote
+import com.example.util.feedback.SoundWave
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

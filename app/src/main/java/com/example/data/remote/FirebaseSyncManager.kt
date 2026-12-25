@@ -65,6 +65,17 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Date
 import java.util.concurrent.atomic.AtomicInteger
+import com.example.data.remote.firestore.SarimFirestorePullMappers
+import com.example.data.remote.firestore.SarimFirestoreSchema
+import com.example.data.remote.sync.AdminAccountPrepareResult
+import com.example.data.remote.sync.AdminPasswordUpdateResult
+import com.example.data.remote.sync.CloudBackend
+import com.example.data.remote.sync.LiveConfigDocCloudState
+import com.example.data.remote.sync.LiveFirestoreDiagnostics
+import com.example.data.remote.sync.PendingSubmitItem
+import com.example.data.remote.sync.RealtimeSyncCallbacks
+import com.example.data.remote.sync.SessionCheckResult
+import com.example.data.remote.sync.SyncUser
 
 enum class OperationType(val value: String) {
   CREATE("create"),
@@ -106,20 +117,20 @@ fun handleFirestoreError(exception: Throwable, operationType: OperationType, pat
   } ?: emptyList()
 
   val authInfoJson = JSONObject().apply {
-    put("userId", com.example.util.SensitiveRedactor.redactUid(currentUser?.uid))
-    put("email", com.example.util.SensitiveRedactor.redactEmail(currentUser?.email))
+    put("userId", com.example.util.security.SensitiveRedactor.redactUid(currentUser?.uid))
+    put("email", com.example.util.security.SensitiveRedactor.redactEmail(currentUser?.email))
     put("emailVerified", currentUser?.isEmailVerified)
     put("tenantId", currentUser?.tenantId)
     put("providerInfo", JSONArray(providerInfoList.map { obj ->
       JSONObject().apply {
         put("providerId", obj.optString("providerId"))
-        put("email", com.example.util.SensitiveRedactor.redactEmail(obj.optString("email")))
+        put("email", com.example.util.security.SensitiveRedactor.redactEmail(obj.optString("email")))
       }
     }))
   }
 
   val errorInfoJson = JSONObject().apply {
-    put("error", com.example.util.SensitiveRedactor.sanitizeLogMessage(rootError.message ?: rootError.toString()))
+    put("error", com.example.util.security.SensitiveRedactor.sanitizeLogMessage(rootError.message ?: rootError.toString()))
     put("operationType", operationType.value)
     put("path", path)
     put("authInfo", authInfoJson)

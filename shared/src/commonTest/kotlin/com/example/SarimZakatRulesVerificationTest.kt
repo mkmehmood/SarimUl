@@ -1,13 +1,13 @@
 package com.example
 
-import com.example.data.repository.SarimZakatEngine
-import com.example.data.repository.ZakatConfig
-import com.example.data.repository.ZakatCustomCategory
-import com.example.data.repository.ZakatCustomItem
-import com.example.data.repository.ZakatEligibilityStatus
-import com.example.data.repository.ZakatHawlCalendar
-import com.example.data.repository.ZakatNisabStandard
-import com.example.data.repository.ZakatPriceUnit
+import com.example.data.repository.zakat.SarimZakatEngine
+import com.example.data.repository.zakat.ZakatConfig
+import com.example.data.repository.zakat.ZakatCustomCategory
+import com.example.data.repository.zakat.ZakatCustomItem
+import com.example.data.repository.zakat.ZakatEligibilityStatus
+import com.example.data.repository.zakat.ZakatHawlCalendar
+import com.example.data.repository.zakat.ZakatNisabStandard
+import com.example.data.repository.zakat.ZakatPriceUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.Test

@@ -1,10 +1,10 @@
 package com.example
 
-import com.example.ui.components.SarimToastMotion
-import com.example.util.SarimActionItem
+import com.example.ui.components.dialogs.SarimToastMotion
+import com.example.util.feedback.SarimActionItem
 import com.example.util.SarimLocalTxNotes
-import com.example.util.SarimOwnActionBatcher
-import com.example.util.SarimToastNotes
+import com.example.util.feedback.SarimOwnActionBatcher
+import com.example.util.feedback.SarimToastNotes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -52,7 +52,7 @@ class NotificationRulesTest {
   @Test
   fun tryNotifyStatus_deliversActionsOnly_andFallsBackInApp() {
     var now = 0L
-    val batches = mutableListOf<com.example.util.SarimBatchedActionNotification>()
+    val batches = mutableListOf<com.example.util.feedback.SarimBatchedActionNotification>()
     val batcher = SarimOwnActionBatcher(
       clockMs = { now },
       scheduleFlush = { _, _ -> AutoCloseable {} },
@@ -127,7 +127,7 @@ class NotificationRulesTest {
   @Test
   fun explainingEvent_replacesGenericToast_inEitherOrder() {
     var now = 10_000L
-    val batches = mutableListOf<com.example.util.SarimBatchedActionNotification>()
+    val batches = mutableListOf<com.example.util.feedback.SarimBatchedActionNotification>()
     val batcher = SarimOwnActionBatcher(clockMs = { now }, scheduleFlush = { _, _ -> AutoCloseable {} }, onFlush = { batches += it })
     now = 20_000L
     val ev = com.example.util.SarimLocalTxEvent("sales", "s1", "Sale recorded", "Ali — Rs 500", edited = false)

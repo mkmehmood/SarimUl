@@ -1,8 +1,8 @@
 package com.example
 
-import com.example.util.InMemorySplashQuoteStore
-import com.example.util.SplashQuotes
-import com.example.util.SplashQuotes.Quote
+import com.example.util.feedback.InMemorySplashQuoteStore
+import com.example.util.feedback.SplashQuotes
+import com.example.util.feedback.SplashQuotes.Quote
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

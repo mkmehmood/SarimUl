@@ -2,9 +2,9 @@ package com.example
 
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.local.StockTransferEntity
-import com.example.data.repository.RecycleBinDetails
-import com.example.data.repository.SarimPaymentsSummary
-import com.example.util.SarimFormat
+import com.example.data.repository.recycle.RecycleBinDetails
+import com.example.data.repository.summary.SarimPaymentsSummary
+import com.example.util.format.SarimFormat
 import com.example.data.model.RecycleBinScope
 import kotlin.test.Test
 import kotlin.test.assertEquals

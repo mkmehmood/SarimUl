@@ -2,7 +2,7 @@ package com.example.data.ai
 
 import com.example.data.local.FactoryBatchEntity
 import com.example.data.local.SaleTransactionEntity
-import com.example.util.SarimFormat
+import com.example.util.format.SarimFormat
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min

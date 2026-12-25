@@ -1,7 +1,7 @@
 package com.example
 
-import com.example.ui.components.dialogHeadline
-import com.example.util.DialogTone
+import com.example.ui.components.dialogs.dialogHeadline
+import com.example.util.feedback.DialogTone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

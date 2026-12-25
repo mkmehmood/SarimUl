@@ -3,8 +3,8 @@ package com.example.data.model
 import com.example.platform.epochMillis
 
 import com.example.data.local.ApprovalRequestEntity
-import com.example.data.remote.SarimFirestoreSchema
-import com.example.util.SarimFormat
+import com.example.data.remote.firestore.SarimFirestoreSchema
+import com.example.util.format.SarimFormat
 import com.example.platform.SarimJsonObject
 import kotlin.math.abs
 

@@ -2,9 +2,9 @@ package com.example.ui.screens
 
 import com.example.platform.epochMillis
 
-import com.example.ui.components.LocalSarimFeedback
-import com.example.util.FeedbackTone
-import com.example.util.FeedbackKind
+import com.example.ui.components.platform.LocalSarimFeedback
+import com.example.util.feedback.FeedbackTone
+import com.example.util.feedback.FeedbackKind
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.backup.YearCloseMerge
-import com.example.data.local.JsonCodecs
+import com.example.data.local.codec.JsonCodecs
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.model.StandaloneScreen
 import com.example.data.repository.SarimLinkEngine
@@ -36,15 +36,18 @@ import com.example.ui.components.*
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.SarimLayout
-import com.example.util.AppDialogRequest
-import com.example.util.DialogTone
-import com.example.util.PhoneNumbers
-import com.example.util.SarimFormat
-import com.example.util.StatementData
-import com.example.util.StatementKind
+import com.example.util.feedback.AppDialogRequest
+import com.example.util.feedback.DialogTone
+import com.example.util.format.PhoneNumbers
+import com.example.util.format.SarimFormat
+import com.example.util.pdf.StatementData
+import com.example.util.pdf.StatementKind
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
 import kotlin.math.roundToInt
+import com.example.ui.components.dialogs.*
+import com.example.ui.components.ledger.*
+import com.example.ui.components.platform.*
 
 /**
  * (total sale, total received) for a customer's rows, so Total Sale - Received = Debt. Old debt is the customer's earlier
@@ -79,7 +82,7 @@ fun CustomerDetailsScreen(
     state.sales.filter {
       !it.isDeleted && it.isRepSale == customer.isRepCustomer &&
         (it.customerId == customer.id || it.customerName.equals(customer.name, ignoreCase = true))
-    }.sortedWith(com.example.util.TxOrder.sales.reversed())
+    }.sortedWith(com.example.util.format.TxOrder.sales.reversed())
   }
   // Old debt / year-end rows always group on the customer's earliest day.
   val earliestDay = remember(custSales) { custSales.minOfOrNull { it.dateEpoch } ?: 0L }
@@ -155,7 +158,7 @@ fun CustomerDetailsScreen(
     LedgerSummaryCard(
       name = customer.name,
       page = customer.ledgerPage,
-      contactLine = com.example.util.PhoneNumbers.primary(customer.phone),
+      contactLine = com.example.util.format.PhoneNumbers.primary(customer.phone),
       address = customer.address,
       tone = debtColor,
       lines = buildList {
@@ -170,7 +173,7 @@ fun CustomerDetailsScreen(
       onPhotoClick = { viewModel.openPhotoViewer(listOf(customer.photoUri), 0) },
       onContactClick = if (customer.phone.isNotBlank()) ({
         runCatching {
-          com.example.util.AppLockGuard.suppressFor()
+          com.example.util.security.AppLockGuard.suppressFor()
           viewModel.platform.dial(customer.phone)
         }.onFailure { viewModel.postStatus("No dialer app available") }
       }) else null,
@@ -977,7 +980,7 @@ fun CustomerEditScreen(
 
     if (existing != null) {
       val hist = remember(existing.editHistoryJson) { JsonCodecs.decodeEditHistory(existing.editHistoryJson) }
-      com.example.ui.components.EditHistoryCard(
+      com.example.ui.components.ledger.EditHistoryCard(
         entries = hist,
         createdAt = existing.createdAt,
         onDeleteEntry = { idx, entry -> viewModel.deleteCustomerEditHistoryEntry(existing.id, idx, entry) },

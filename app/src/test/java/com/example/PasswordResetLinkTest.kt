@@ -3,7 +3,7 @@ package com.example
 import android.content.Intent
 import android.net.Uri
 import com.example.data.backup.BackupFiles
-import com.example.util.PasswordResetLinks
+import com.example.util.security.PasswordResetLinks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

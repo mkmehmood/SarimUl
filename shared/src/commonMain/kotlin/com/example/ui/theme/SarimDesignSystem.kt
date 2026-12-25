@@ -126,6 +126,22 @@ private val DefaultAvatarAccents = listOf(
   Color(0xFFC45B4D), // terracotta
 )
 
+// Gradient, overlay, map, and splash seed accents (keeps Section 2 purely semantic)
+private val DarkGradientStart = Color(0xFF3FE0D0)
+private val ToastUndoSeed = Color(0xFF0A84FF)
+private val MapRouteSeed = Color(0xFF0284C7)
+private val SplashNightGlowSeed = Color(0x4D6366F1)
+private val SplashDawnGlowSeed = Color(0x57FBBF24)
+private val SplashDayGlowSeed = Color(0x4210B981)
+private val SplashDuskGlowSeed = Color(0x52FB923C)
+private val SplashSecondaryEmeraldSeed = Color(0x1F10B981)
+private val SplashSecondaryEmeraldStrongSeed = Color(0x2910B981)
+private val SplashSecondaryTealSeed = Color(0x240891B2)
+private val SplashSecondaryTealStrongSeed = Color(0x290891B2)
+private val SplashMoonSeed = Color(0xFFE2E8F0)
+private val SplashSunSeed = Color(0xFFF59E0B)
+private val SplashDuskDotSeed = Color(0xFFF97316)
+
 // Neutral mask colour for ImageVector path definitions (overridden at draw time by Icon tint).
 val VectorMaskColor: Color = PureDark
 
@@ -163,7 +179,7 @@ data class SarimPalette(
   val toastSurface: Color = lerp(background, PureDark, 0.92f),
   val toastContent: Color = PureLight,
   val toastBorder: Color = PureLight.copy(alpha = 0.10f),
-  val toastUndoAccent: Color = Color(0xFF0A84FF),
+  val toastUndoAccent: Color = ToastUndoSeed,
   val mediaBackdrop: Color = PureDark,
   val mediaOverlayBg: Color = PureDark.copy(alpha = 0.58f),
   val mediaOverlayBgStrong: Color = PureDark.copy(alpha = 0.68f),
@@ -173,7 +189,7 @@ data class SarimPalette(
   val mediaShutterFlash: Color = PureLight.copy(alpha = 0.65f),
   val mediaShutterRing: Color = PureLight,
   val mapBackdrop: Color = lerp(background, lerp(DarkBackground, DarkGreen, 0.10f), 0.90f),
-  val mapRouteLine: Color = Color(0xFF0284C7),
+  val mapRouteLine: Color = MapRouteSeed,
   val mapPinHalo: Color = lerp(DarkBackground, DarkCyan, 0.08f),
   val mapPinRing: Color = PureLight,
   val mapControlBg: Color = lerp(DarkBackground, DarkSurface, 0.45f),
@@ -183,17 +199,17 @@ data class SarimPalette(
   val brandLogoBacking: Color = PureLight,
   val chartAccents: List<Color> = DefaultChartAccents,
   val avatarAccents: List<Color> = DefaultAvatarAccents,
-  val splashNightGlow: Color = Color(0x4D6366F1),
-  val splashDawnGlow: Color = Color(0x57FBBF24),
-  val splashDayGlow: Color = Color(0x4210B981),
-  val splashDuskGlow: Color = Color(0x52FB923C),
-  val splashSecondaryEmerald: Color = Color(0x1F10B981),
-  val splashSecondaryEmeraldStrong: Color = Color(0x2910B981),
-  val splashSecondaryTeal: Color = Color(0x240891B2),
-  val splashSecondaryTealStrong: Color = Color(0x290891B2),
-  val splashMoon: Color = Color(0xFFE2E8F0),
-  val splashSun: Color = Color(0xFFF59E0B),
-  val splashDuskDot: Color = Color(0xFFF97316),
+  val splashNightGlow: Color = SplashNightGlowSeed,
+  val splashDawnGlow: Color = SplashDawnGlowSeed,
+  val splashDayGlow: Color = SplashDayGlowSeed,
+  val splashDuskGlow: Color = SplashDuskGlowSeed,
+  val splashSecondaryEmerald: Color = SplashSecondaryEmeraldSeed,
+  val splashSecondaryEmeraldStrong: Color = SplashSecondaryEmeraldStrongSeed,
+  val splashSecondaryTeal: Color = SplashSecondaryTealSeed,
+  val splashSecondaryTealStrong: Color = SplashSecondaryTealStrongSeed,
+  val splashMoon: Color = SplashMoonSeed,
+  val splashSun: Color = SplashSunSeed,
+  val splashDuskDot: Color = SplashDuskDotSeed,
 )
 
 val DarkSarimPalette = SarimPalette(
@@ -210,7 +226,7 @@ val DarkSarimPalette = SarimPalette(
   red = DarkRed,
   purple = DarkPurple,
   cyan = DarkCyan,
-  gradientStart = Color(0xFF3FE0D0),
+  gradientStart = DarkGradientStart,
   gradientEnd = DarkGreen,
   cardGlow = DarkGreen.copy(alpha = 0.13f),
 )
@@ -242,7 +258,7 @@ val LocalSarimPalette = staticCompositionLocalOf { DarkSarimPalette }
  */
 fun buildSarimColorScheme(palette: SarimPalette): ColorScheme {
   val isDark = palette.isDark
-  val primaryContainer = if (isDark) lerp(palette.background, palette.green, 0.24f) else lerp(palette.background, palette.green, 0.22f)
+  val primaryContainer = lerp(palette.background, palette.green, if (isDark) 0.24f else 0.22f)
   val onPrimaryContainer = if (isDark) lerp(palette.green, palette.textPrimary, 0.62f) else lerp(palette.green, palette.textPrimary, 0.68f)
   val secondary = if (isDark) lerp(palette.textMuted, palette.green, 0.20f) else lerp(palette.textMuted, palette.green, 0.24f)
   val secondaryContainer = lerp(palette.surface, secondary, if (isDark) 0.16f else 0.18f)
@@ -259,7 +275,7 @@ fun buildSarimColorScheme(palette: SarimPalette): ColorScheme {
   val surfaceDim = if (isDark) palette.background else lerp(palette.surfaceElevated, palette.border, 0.48f)
   val outline = lerp(palette.border, palette.textMuted, if (isDark) 0.46f else 0.38f)
   val inverseSurface = if (isDark) palette.textPrimary else lerp(palette.textPrimary, palette.surface, 0.08f)
-  val inverseOnSurface = if (isDark) palette.surface else palette.surface
+  val inverseOnSurface = palette.surface
 
   return if (isDark) {
     darkColorScheme(

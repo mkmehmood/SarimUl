@@ -4,11 +4,12 @@ import kotlin.test.*
 import kotlinx.coroutines.runBlocking
 import com.example.platform.epochMillis
 import com.example.data.local.*
-import com.example.data.remote.InMemoryKvStorePersistence
-import com.example.data.remote.SarimFirestorePullMappers
-import com.example.data.remote.SarimFirestoreSchema
-import com.example.data.remote.UuidSyncRegistry
+import com.example.data.remote.sync.InMemoryKvStorePersistence
+import com.example.data.remote.firestore.SarimFirestorePullMappers
+import com.example.data.remote.firestore.SarimFirestoreSchema
+import com.example.data.remote.sync.UuidSyncRegistry
 import com.example.data.repository.SarimRepository
+import com.example.data.local.codec.*
 class SarimRawMaterialDistributionTest {
   private lateinit var dao: InMemorySarimDao
   private lateinit var repo: SarimRepository

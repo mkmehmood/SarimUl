@@ -2,7 +2,7 @@ package com.example
 
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.repository.SarimLinkEngine
-import com.example.util.SarimFormat
+import com.example.util.format.SarimFormat
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue

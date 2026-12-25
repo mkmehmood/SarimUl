@@ -1,7 +1,7 @@
 package com.example.ui.components
 
-import com.example.util.FeedbackKind
-import com.example.util.FeedbackTone
+import com.example.util.feedback.FeedbackKind
+import com.example.util.feedback.FeedbackTone
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -55,8 +55,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.*
-import com.example.util.SarimFormat
-
+import com.example.util.format.SarimFormat
+import com.example.ui.components.platform.LocalSarimFeedback
 /**
  * True while the fingerprint lock covers the app. Sheets, dialogs, pickers and the camera are separate windows that
  * sit above the lock screen, so each of them stops drawing while this is set (their state is kept and they come

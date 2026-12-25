@@ -32,23 +32,26 @@ import com.example.data.local.isMaterialSale
 import com.example.data.model.StandaloneScreen
 import com.example.data.model.TimePeriod
 import com.example.data.repository.SarimLinkEngine
-import com.example.data.repository.SarimPaymentsSummary
+import com.example.data.repository.summary.SarimPaymentsSummary
 import com.example.ui.components.*
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.SarimLayout
 import com.example.ui.theme.SarimShapes
-import com.example.util.AppDialogRequest
+import com.example.util.feedback.AppDialogRequest
 import com.example.viewmodel.ShareAfterSave
-import com.example.util.StatementKind
-import com.example.util.ReportSpecs
-import com.example.util.DialogHighlight
-import com.example.util.DialogTone
-import com.example.util.SarimFormat
+import com.example.util.pdf.StatementKind
+import com.example.util.pdf.ReportSpecs
+import com.example.util.feedback.DialogHighlight
+import com.example.util.feedback.DialogTone
+import com.example.util.format.SarimFormat
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
 import com.example.platform.PlatformTime
 import kotlinx.coroutines.launch
+import com.example.ui.components.dialogs.*
+import com.example.ui.components.ledger.*
+import com.example.ui.components.platform.*
 
 /** Operating / in / out toggle group in the Transaction Manager. */
 private enum class PayTxType(val label: String, val title: String, val sub: String, val code: String) {
@@ -139,7 +142,7 @@ fun PaymentsTab(
     state.paymentEntities.filter { !it.isDeleted && !it.isExpenseEntity }
   }
   val expenseNames = remember(state.operatingCategories, state.paymentTransactions, state.expenses) {
-    com.example.data.repository.OperatingCategoriesHelper.liveExpenseDropdownNames(
+    com.example.data.repository.summary.OperatingCategoriesHelper.liveExpenseDropdownNames(
       categories = state.operatingCategories,
       payments = state.paymentTransactions,
       expenses = state.expenses,
@@ -182,7 +185,7 @@ fun PaymentsTab(
           filterText = listOfNotNull(
             trimmed,
             ent.wallet.takeIf { it.isNotBlank() },
-            com.example.util.PhoneNumbers.primary(ent.phone).takeIf { it.isNotBlank() },
+            com.example.util.format.PhoneNumbers.primary(ent.phone).takeIf { it.isNotBlank() },
             if (isSup) "supplier" else null,
             supMats.takeIf { it.isNotBlank() },
           ).joinToString(" "),
@@ -223,7 +226,7 @@ fun PaymentsTab(
     }
     val hasConsumedCredit = p.type == "PAYMENT_IN" && state.paymentTransactions.any { other ->
       !other.isDeleted && other.type == "PAYMENT_OUT" &&
-        com.example.data.local.JsonCodecs.decodeConsumedCredits(other.consumedCreditsJson).any { it.id == p.id }
+        com.example.data.local.codec.JsonCodecs.decodeConsumedCredits(other.consumedCreditsJson).any { it.id == p.id }
     }
     val blockMsg = when {
       p.isMaterialSale -> "This is a raw material sale. Edit it from Distribute Raw Materials."
@@ -854,7 +857,7 @@ fun PaymentsTab(
         }
         val allTxIds = state.paymentTransactions.mapTo(hashSetOf()) { it.id }
         val allTxExpenseIds = state.paymentTransactions.mapNotNullTo(hashSetOf()) { it.expenseId?.takeIf { eid -> eid.isNotBlank() } }
-        val mergedPeriodExpenses = com.example.data.repository.OperatingCategoriesHelper
+        val mergedPeriodExpenses = com.example.data.repository.summary.OperatingCategoriesHelper
           .liveExpensesOnly(state.paymentTransactions, state.expenses)
           .filter {
             ((it.isMerged || YearCloseMerge.isMergedId(it.id)) || (it.id !in allTxIds && it.id !in allTxExpenseIds)) &&
@@ -929,7 +932,7 @@ fun PaymentsTab(
                       privacyHidden = hideMoney,
                     )
                   }
-                  com.example.ui.components.shareReportChoices(viewModel, spec)
+                  com.example.ui.components.platform.shareReportChoices(viewModel, spec)
                 },
               )
             },
@@ -965,7 +968,7 @@ fun PaymentsTab(
             underline = true,
             onClick = {
               runCatching {
-                com.example.util.AppLockGuard.suppressFor()
+                com.example.util.security.AppLockGuard.suppressFor()
                 viewModel.platform.dial(phone)
               }.onFailure { viewModel.postStatus("No dialer app available") }
             },
@@ -981,7 +984,7 @@ fun PaymentsTab(
                 val bal = ent.currentBalance
                 val isSup = ent.id in supplierIds
                 val contactDetail = when {
-                  ent.phone.isNotBlank() -> phoneDetail(com.example.util.PhoneNumbers.primary(ent.phone))
+                  ent.phone.isNotBlank() -> phoneDetail(com.example.util.format.PhoneNumbers.primary(ent.phone))
                   ent.wallet.isNotBlank() -> RecordDetail(ent.wallet)
                   else -> RecordDetail("No contact")
                 }

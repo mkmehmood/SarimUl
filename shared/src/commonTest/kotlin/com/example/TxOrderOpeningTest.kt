@@ -1,7 +1,7 @@
 package com.example
 
 import com.example.data.local.SaleTransactionEntity
-import com.example.util.TxOrder
+import com.example.util.format.TxOrder
 import kotlin.test.assertEquals
 import kotlin.test.Test
 

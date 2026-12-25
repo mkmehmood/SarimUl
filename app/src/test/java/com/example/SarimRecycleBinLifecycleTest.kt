@@ -13,6 +13,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.example.data.repository.recycle.*
+import com.example.data.repository.summary.*
+import com.example.data.local.codec.*
+import com.example.data.local.prefs.*
+import com.example.data.remote.firestore.*
+import com.example.data.remote.sync.*
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])

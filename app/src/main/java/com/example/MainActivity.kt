@@ -43,11 +43,11 @@ import kotlinx.coroutines.withContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.remote.SarimPush
 import com.example.data.remote.authStateFlow
-import com.example.ui.components.FullScreenPhotoViewer
-import com.example.ui.components.GlassAlertDialog
-import com.example.ui.components.FailedOpsDialog
-import com.example.ui.components.InvoiceShareHost
-import com.example.ui.components.PasswordResetDialog
+import com.example.ui.components.dialogs.FullScreenPhotoViewer
+import com.example.ui.components.dialogs.GlassAlertDialog
+import com.example.ui.components.dialogs.FailedOpsDialog
+import com.example.ui.components.platform.InvoiceShareHost
+import com.example.ui.components.dialogs.PasswordResetDialog
 import com.example.ui.components.SolarIcons
 import com.example.ui.shell.*
 import com.example.ui.theme.SarimTheme
@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
   private var integrityReport by mutableStateOf(IntegrityReport(true, emptyList(), emptyList()))
 
   /** Set when the user taps an approval or activity alert; consumed once the session is ready. */
-  private var pendingPushTarget by mutableStateOf<com.example.data.remote.NotificationTarget?>(null)
+  private var pendingPushTarget by mutableStateOf<com.example.data.remote.notifications.NotificationTarget?>(null)
 
   private fun readPushTap(intent: Intent?) {
     if (intent == null) return
@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
         intent.removeExtra(SarimPush.EXTRA_TYPE)
       }
       type == SarimPush.TYPE_APPROVAL -> {
-        pendingPushTarget = com.example.data.remote.NotificationTarget("view", "approvals")
+        pendingPushTarget = com.example.data.remote.notifications.NotificationTarget("view", "approvals")
         intent.removeExtra(SarimPush.EXTRA_TYPE)
       }
     }
@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
 
   private fun readResetLinkIntent(intent: Intent?) {
     val url = intent?.dataString ?: return
-    if (com.example.util.PasswordResetLinks.parse(url) == null) return
+    if (com.example.util.security.PasswordResetLinks.parse(url) == null) return
     // Consume so a rotation / resume doesn't re-open the dialog.
     intent.data = null
     intent.action = Intent.ACTION_MAIN
@@ -139,10 +139,10 @@ class MainActivity : ComponentActivity() {
     com.example.ui.theme.installSarimWindowEffects()
     com.example.ui.components.installSarimPhotoAttachments()
     com.example.ui.components.installAndroidPlatformUiHooks(applicationContext)
-    com.example.util.AppUpdater.platform = com.example.util.AndroidUpdatePlatform(applicationContext)
+    com.example.util.AppUpdater.platform = com.example.platform.AndroidUpdatePlatform(applicationContext)
     val appCtx = applicationContext
     com.example.util.SarimProductionPhotoShare.handler = { entries, hidden, resolve ->
-      com.example.util.ProductionPhotoSharer.shareCaptionedPhotos(appCtx, entries, hidden, resolve)
+      com.example.sharing.ProductionPhotoSharer.shareCaptionedPhotos(appCtx, entries, hidden, resolve)
     }
     if (savedInstanceState == null) { readPushTap(intent); readResetLinkIntent(intent); readBackupIntent(intent) }
     setContent {
@@ -191,7 +191,7 @@ class MainActivity : ComponentActivity() {
       }
       val viewModel: SarimViewModel = viewModel(factory = com.example.viewmodel.SarimViewModelFactory(application))
       val state by viewModel.uiState.collectAsStateWithLifecycle()
-      com.example.ui.components.AppUpdateAutoCheck(state.isAuthenticated, viewModel)
+      com.example.ui.components.platform.AppUpdateAutoCheck(state.isAuthenticated, viewModel)
       val context = LocalContext.current
       val scope = rememberCoroutineScope()
       val credentialManager = remember(context) { CredentialManager.create(context) }
@@ -226,7 +226,7 @@ class MainActivity : ComponentActivity() {
       }
       // Keep call-overlay theme in sync with the user's selected theme.
       LaunchedEffect(state.prefs.themeMode) {
-        com.example.util.CallOverlay.cacheThemeMode(context, state.prefs.themeMode)
+        com.example.calls.CallOverlay.cacheThemeMode(context, state.prefs.themeMode)
       }
 
       // Live Call Summary setup state: refreshed whenever the app resumes from Android Settings.
@@ -248,7 +248,7 @@ class MainActivity : ComponentActivity() {
       }
 
       fun launchAppSettings() {
-        com.example.util.AppLockGuard.suppressFor()
+        com.example.util.security.AppLockGuard.suppressFor()
         runCatching {
           context.startActivity(
             Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}")),
@@ -259,7 +259,7 @@ class MainActivity : ComponentActivity() {
       fun launchBatterySettings() {
         val pm = context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
         if (pm != null && !pm.isIgnoringBatteryOptimizations(context.packageName)) {
-          com.example.util.AppLockGuard.suppressFor()
+          com.example.util.security.AppLockGuard.suppressFor()
           runCatching {
             context.startActivity(
               Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:${context.packageName}")),
@@ -293,7 +293,7 @@ class MainActivity : ComponentActivity() {
         ) {
           guidingSequence = chain
           runCatching {
-            com.example.util.AppLockGuard.suppressFor()
+            com.example.util.security.AppLockGuard.suppressFor()
             screeningRole.launch(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_CALL_SCREENING))
           }.onFailure {
             guidingSequence = false
@@ -321,7 +321,7 @@ class MainActivity : ComponentActivity() {
           !rm.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_REDIRECTION)
         ) {
           runCatching {
-            com.example.util.AppLockGuard.suppressFor()
+            com.example.util.security.AppLockGuard.suppressFor()
             redirectionRole.launch(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_CALL_REDIRECTION))
           }
         }
@@ -347,7 +347,7 @@ class MainActivity : ComponentActivity() {
         if (!android.provider.Settings.canDrawOverlays(context)) {
           guidingSequence = chain
           runCatching {
-            com.example.util.AppLockGuard.suppressFor()
+            com.example.util.security.AppLockGuard.suppressFor()
             overlaySettings.launch(
               Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${context.packageName}")),
             )
@@ -401,17 +401,17 @@ class MainActivity : ComponentActivity() {
 
       // Manual entry point & live subtitle hook for Settings > CALL POPUP SETUP.
       DisposableEffect(Unit) {
-        com.example.ui.components.SarimPlatformUiHooks.callPopupSetup = {
+        com.example.ui.components.platform.SarimPlatformUiHooks.callPopupSetup = {
           refreshCallStatus()
           callPreviewMessage = null
           showCallSetup = true
         }
-        com.example.ui.components.SarimPlatformUiHooks.callPopupStatus = {
+        com.example.ui.components.platform.SarimPlatformUiHooks.callPopupStatus = {
           callStatus.summaryText()
         }
         onDispose {
-          com.example.ui.components.SarimPlatformUiHooks.callPopupSetup = null
-          com.example.ui.components.SarimPlatformUiHooks.callPopupStatus = null
+          com.example.ui.components.platform.SarimPlatformUiHooks.callPopupSetup = null
+          com.example.ui.components.platform.SarimPlatformUiHooks.callPopupStatus = null
         }
       }
 
@@ -437,9 +437,9 @@ class MainActivity : ComponentActivity() {
           onFixScreeningRole = { askScreeningRole(chain = false) },
           onFixRedirectionRole = { askRedirectionRole() },
           onShareLog = {
-            val log = com.example.util.CallDiagnostics.read(context).ifBlank { "No call events recorded yet." }
+            val log = com.example.calls.CallDiagnostics.read(context).ifBlank { "No call events recorded yet." }
             runCatching {
-              com.example.util.AppLockGuard.suppressFor()
+              com.example.util.security.AppLockGuard.suppressFor()
               context.startActivity(
                 Intent.createChooser(
                   Intent(Intent.ACTION_SEND).apply {
@@ -473,7 +473,7 @@ class MainActivity : ComponentActivity() {
               if (preview.isEmpty()) {
                 callPreviewMessage = "Add a phone number to a customer or entity first, then tap Test popup."
               } else if (android.provider.Settings.canDrawOverlays(context)) {
-                com.example.util.CallOverlay.show(context, preview, isPreview = true) { ok ->
+                com.example.calls.CallOverlay.show(context, preview, isPreview = true) { ok ->
                   callPreviewMessage = if (ok) {
                     "Showing preview card for ${preview.first().name}. Drag vertically to move it, or tap Dismiss in the menu."
                   } else {
@@ -575,7 +575,7 @@ class MainActivity : ComponentActivity() {
       ) {
       SarimTheme(themeMode = state.prefs.themeMode, photoRenderer = com.example.ui.components.CoilPhotoRenderer) {
         androidx.compose.runtime.CompositionLocalProvider(
-          com.example.ui.components.LocalSarimFeedback provides { kind, tone -> viewModel.platform.feedback(kind, tone) },
+          com.example.ui.components.platform.LocalSarimFeedback provides { kind, tone -> viewModel.platform.feedback(kind, tone) },
           com.example.ui.components.LocalSarimAppLocked provides state.isLockedByFingerprint,
         ) {
         when {

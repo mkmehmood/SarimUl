@@ -28,7 +28,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.backup.YearCloseMerge
 import com.example.data.local.CalculatorSettlementEntity
-import com.example.data.local.JsonCodecs
+import com.example.data.local.codec.JsonCodecs
 import com.example.data.model.LineItemBreakdown
 import com.example.data.model.MainTab
 import com.example.data.model.TimePeriod
@@ -38,14 +38,16 @@ import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.SarimLayout
 import com.example.ui.theme.SarimShapes
-import com.example.util.AppDialogRequest
-import com.example.util.DialogTone
-import com.example.util.SarimFormat
+import com.example.util.feedback.AppDialogRequest
+import com.example.util.feedback.DialogTone
+import com.example.util.format.SarimFormat
 import com.example.viewmodel.SarimMetricsEngine
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
 import kotlin.math.abs
 import kotlinx.coroutines.launch
+import com.example.ui.components.dialogs.*
+import com.example.ui.components.ledger.*
 
 private enum class ReturnTargetMode(val label: String) {
   RETURN("Return to Store"),
@@ -135,7 +137,7 @@ fun CalculatorTab(
   val otherReps = remember(reps, selectedRepOption) {
     reps.filter { !it.equals(selectedRepOption, ignoreCase = true) }
   }
-  val fallbackStorePrice = com.example.util.DefaultStore.resolve(activeStores, state.defaultStoreKey)?.salePricePerKg ?: 0.0
+  val fallbackStorePrice = com.example.util.format.DefaultStore.resolve(activeStores, state.defaultStoreKey)?.salePricePerKg ?: 0.0
   val cycle = remember(selectedRepOption, state.sales, state.settlements, fromDate, toDate, manualFromOverride, editingSettlementId, fallbackStorePrice) {
     if (isComparison) null
     else SarimLinkEngine.getCalcCycleSelection(
@@ -348,10 +350,10 @@ fun CalculatorTab(
       } else if (cycle != null && cycle.totalSoldKg > 0.0001 && cycle.avgUnitPrice > 0.0) {
         cycle.avgUnitPrice
       } else {
-        com.example.util.DefaultStore.resolve(state.stores, state.defaultStoreKey)?.salePricePerKg ?: 0.0
+        com.example.util.format.DefaultStore.resolve(state.stores, state.defaultStoreKey)?.salePricePerKg ?: 0.0
       }
       val calcCostIndex = com.example.util.CostIndex.build(state.productionEntries)
-      val defaultStoreKeyForCost = com.example.util.DefaultStore.resolve(state.stores, state.defaultStoreKey)?.storeKey.orEmpty()
+      val defaultStoreKeyForCost = com.example.util.format.DefaultStore.resolve(state.stores, state.defaultStoreKey)?.storeKey.orEmpty()
       val costPerKgForCalc = if (isQuickEdit && editingOrig!!.netSoldKg > 0.0001 && editingOrig.totalCost > 0.0) {
         editingOrig.totalCost / editingOrig.netSoldKg
       } else if (cycle != null && cycle.totalSoldKg > 0.0001 && cycle.totalCost > 0.0) {

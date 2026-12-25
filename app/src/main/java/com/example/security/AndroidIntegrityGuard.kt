@@ -8,7 +8,7 @@ import android.content.pm.Signature
 import android.os.Build
 import android.os.Debug
 import com.example.BuildConfig
-import com.example.util.SecretObfuscator
+import com.example.util.security.SecretObfuscator
 import java.io.File
 import java.security.MessageDigest
 import java.util.Locale

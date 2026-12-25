@@ -29,13 +29,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.backup.YearCloseMerge
 import com.example.data.local.CustomerEntity
-import com.example.data.local.JsonCodecs
+import com.example.data.local.codec.JsonCodecs
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.model.StandaloneScreen
 import com.example.data.model.TimePeriod
 import com.example.data.repository.SarimLinkEngine
-import com.example.data.repository.SarimStockCheck
-import com.example.data.repository.StockTone
+import com.example.data.repository.summary.SarimStockCheck
+import com.example.data.repository.summary.StockTone
 import com.example.ui.components.*
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
@@ -43,17 +43,20 @@ import com.example.ui.theme.avatarColorForName
 import com.example.ui.theme.storeColorForKey
 import com.example.ui.theme.SarimLayout
 import com.example.ui.theme.SarimShapes
-import com.example.util.AppDialogRequest
+import com.example.util.feedback.AppDialogRequest
 import com.example.viewmodel.ShareAfterSave
-import com.example.util.StatementKind
-import com.example.util.StatementData
-import com.example.util.DialogHighlight
-import com.example.util.DialogTone
-import com.example.util.SarimFormat
+import com.example.util.pdf.StatementKind
+import com.example.util.pdf.StatementData
+import com.example.util.feedback.DialogHighlight
+import com.example.util.feedback.DialogTone
+import com.example.util.format.SarimFormat
 import com.example.viewmodel.SarimMetricsEngine
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
 import kotlinx.coroutines.launch
+import com.example.ui.components.dialogs.*
+import com.example.ui.components.ledger.*
+import com.example.ui.components.platform.*
 
 private enum class SalesMode(val label: String) {
   SALE("Sale"),
@@ -146,7 +149,7 @@ fun SalesTab(
   }
 
   val directCustomers = remember(state.customers, state.sales, state.settlements) {
-    com.example.util.TxOrder.customersByDebt(state.customers.filter { !it.isRepCustomer }, state.sales, state.settlements)
+    com.example.util.format.TxOrder.customersByDebt(state.customers.filter { !it.isRepCustomer }, state.sales, state.settlements)
   }
   val activePartyName = if (isRepSelected) selectedRep else customerName.trim()
   val matchedCustomer = remember(selectedCustomerId, activePartyName, directCustomers, isRepSelected) {
@@ -193,7 +196,7 @@ fun SalesTab(
   val unitPriceKg = if (isSameSaleBasis && origEditSale!!.pricePerKg > 0.0) {
     origEditSale.pricePerKg
   } else {
-    matchedCustomer?.customSalePrice?.takeIf { it > 0.0 } ?: repPriceContact?.customSalePrice?.takeIf { it > 0.0 } ?: (store?.salePricePerKg ?: com.example.util.DefaultStore.resolve(state.stores, state.defaultStoreKey)?.salePricePerKg ?: 0.0)
+    matchedCustomer?.customSalePrice?.takeIf { it > 0.0 } ?: repPriceContact?.customSalePrice?.takeIf { it > 0.0 } ?: (store?.salePricePerKg ?: com.example.util.format.DefaultStore.resolve(state.stores, state.defaultStoreKey)?.salePricePerKg ?: 0.0)
   }
 
   val qtyNum = SarimFormat.parseSafeDouble(quantityText) ?: 0.0
@@ -1002,13 +1005,13 @@ fun SalesTab(
               contentDescription = "Export customers PDF",
               accent = palette.cyan,
               onClick = {
-                val listRows = com.example.util.CustomerListPdf.rowsFor(directCustomers, state.sales)
+                val listRows = com.example.util.pdf.CustomerListPdf.rowsFor(directCustomers, state.sales)
                 if (listRows.isEmpty()) {
                   viewModel.postStatus("No customers found to export.")
                 } else {
-                  com.example.ui.components.shareReportChoices(
+                  com.example.ui.components.platform.shareReportChoices(
                     viewModel,
-                    com.example.util.CustomerListPdf.spec(
+                    com.example.util.pdf.CustomerListPdf.spec(
                       fileBase = "All_Customers_List",
                       title = "All Customers — Complete List",
                       name = "Customers (${listRows.size})",
@@ -1041,12 +1044,12 @@ fun SalesTab(
               details = if (c.phone.isNotBlank()) {
                 listOf(
                   RecordDetail(
-                    text = com.example.util.PhoneNumbers.primary(c.phone),
+                    text = com.example.util.format.PhoneNumbers.primary(c.phone),
                     color = palette.green,
                     underline = true,
                     onClick = {
                       runCatching {
-                        com.example.util.AppLockGuard.suppressFor()
+                        com.example.util.security.AppLockGuard.suppressFor()
                         viewModel.platform.dial(c.phone)
                       }.onFailure { viewModel.postStatus("No dialer app available") }
                     },

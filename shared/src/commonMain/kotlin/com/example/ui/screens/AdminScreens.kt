@@ -1,8 +1,8 @@
 package com.example.ui.screens
 
-import com.example.ui.components.LocalSarimFeedback
-import com.example.util.FeedbackTone
-import com.example.util.FeedbackKind
+import com.example.ui.components.platform.LocalSarimFeedback
+import com.example.util.feedback.FeedbackTone
+import com.example.util.feedback.FeedbackKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -24,7 +24,7 @@ import com.example.data.backup.CloseYearResult
 import com.example.data.backup.CloseYearSummary
 import com.example.viewmodel.CloseYearLiveRow
 import com.example.data.local.AppAccountEntity
-import com.example.data.local.JsonCodecs
+import com.example.data.local.codec.JsonCodecs
 import com.example.data.model.RolesHelper
 import com.example.data.model.UserRole
 import com.example.data.repository.SarimLinkEngine
@@ -34,13 +34,15 @@ import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.SarimLayout
 import com.example.ui.theme.SarimShapes
-import com.example.util.AppDialogRequest
-import com.example.util.DialogTone
-import com.example.util.SarimFormat
+import com.example.util.feedback.AppDialogRequest
+import com.example.util.feedback.DialogTone
+import com.example.util.format.SarimFormat
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.example.ui.components.dialogs.*
+import com.example.ui.components.platform.*
 
 @Composable
 fun AppAccountsScreen(
@@ -670,7 +672,7 @@ fun StoreManagerScreen(
             )
             Text("Sale Price: ${if (st.salePricePerKg > 0.0) SarimFormat.formatQty(st.salePricePerKg, 2) else "0"}/kg", color = palette.textMuted, fontSize = 12.sp)
           }
-          val isDefaultStore = com.example.util.DefaultStore.resolve(stores, state.defaultStoreKey)?.storeKey == st.storeKey
+          val isDefaultStore = com.example.util.format.DefaultStore.resolve(stores, state.defaultStoreKey)?.storeKey == st.storeKey
           Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("DEFAULT", color = if (isDefaultStore) palette.green else palette.textMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
             val feedback = LocalSarimFeedback.current

@@ -2,8 +2,8 @@ package com.example
 
 import com.example.data.local.ProductionEntryEntity
 import com.example.data.local.SaleTransactionEntity
-import com.example.data.repository.SarimStockCheck
-import com.example.data.repository.StockTone
+import com.example.data.repository.summary.SarimStockCheck
+import com.example.data.repository.summary.StockTone
 import kotlin.test.*
 import kotlin.test.Test
 

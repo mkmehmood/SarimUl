@@ -9,6 +9,10 @@ import com.example.data.repository.RecycleBinRecord
 import com.example.data.repository.SarimRepository
 import com.example.data.repository.SarimSyncAndBackupRepository
 import com.example.viewmodel.SarimMetricsEngine
+import com.example.data.local.codec.*
+import com.example.data.local.prefs.*
+import com.example.data.remote.firestore.*
+import com.example.data.remote.sync.*
 class SarimDeleteIsolationAndPaymentsTest {
 
   private lateinit var dao: InMemorySarimDao

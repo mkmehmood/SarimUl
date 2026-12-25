@@ -9,7 +9,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.example.IosSarimPlatform
 import com.example.platform.IosLocationHelper
-import com.example.util.SplashQuoteStore
+import com.example.util.feedback.SplashQuoteStore
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.readBytes
@@ -35,6 +35,10 @@ import platform.UniformTypeIdentifiers.UTTypeData
 import platform.darwin.NSObject
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
+import com.example.ui.components.platform.AuthSignInOutcome
+import com.example.ui.components.platform.SarimAuthController
+import com.example.ui.components.platform.SarimPhotoAttachments
+import com.example.ui.components.platform.SarimPlatformUiHooks
 
 private class IosBackEntry(var enabled: Boolean, var onBack: () -> Unit)
 private val iosBackStack = mutableListOf<IosBackEntry>()

@@ -7,7 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.provider.OpenableColumns
-import com.example.util.SafeFileNames
+import com.example.util.security.SafeFileNames
 import java.io.ByteArrayOutputStream
 
 /** File helpers for encrypted `.gznd` backups: download, open-with and share. */

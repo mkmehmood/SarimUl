@@ -17,10 +17,11 @@ import com.example.data.repository.FormulaCalculator
 import com.example.data.repository.FormulaCostSummary
 import com.example.data.repository.SarimLinkEngine
 import com.example.util.CostIndex
-import com.example.util.SarimFormat
+import com.example.util.format.SarimFormat
 import com.example.platform.PlatformTime
 import com.example.platform.SarimNumberFormat
 import kotlin.math.abs
+import com.example.data.local.codec.*
 
 enum class CalcIndMetric(val label: String) {
   NET_PROFIT("Net Profit"),
@@ -461,7 +462,7 @@ object SarimMetricsEngine {
       .mapNotNull { it.expenseId }
       .toSet()
     val livePayIds = livePay.map { it.id }.toSet()
-    val standaloneExpenses = com.example.data.repository.OperatingCategoriesHelper
+    val standaloneExpenses = com.example.data.repository.summary.OperatingCategoriesHelper
       .liveExpensesOnly(payments, expenses)
       .filter { it.id !in linkedExpenseIds && it.id !in livePayIds }
 

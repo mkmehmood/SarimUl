@@ -1,12 +1,12 @@
 package com.example
 
 import com.example.data.model.FormulaIngredient
-import com.example.data.repository.CorrectionManual
-import com.example.data.repository.EngineFormula
-import com.example.data.repository.EngineMaterial
-import com.example.data.repository.FormRow
-import com.example.data.repository.MixIngredient
-import com.example.data.repository.SarimFormulaEngine as E
+import com.example.data.repository.summary.CorrectionManual
+import com.example.data.repository.summary.EngineFormula
+import com.example.data.repository.summary.EngineMaterial
+import com.example.data.repository.summary.FormRow
+import com.example.data.repository.summary.MixIngredient
+import com.example.data.repository.summary.SarimFormulaEngine as E
 import kotlin.test.*
 import kotlin.test.Test
 

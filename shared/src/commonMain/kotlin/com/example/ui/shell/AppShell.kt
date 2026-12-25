@@ -28,9 +28,9 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.MainTab
 import com.example.data.model.StandaloneScreen
 import com.example.ui.components.LocalTopBarInset
-import com.example.ui.components.SarimPlatformUiHooks
-import com.example.ui.components.SarimToastHost
-import com.example.ui.components.SarimToastLogic
+import com.example.ui.components.platform.SarimPlatformUiHooks
+import com.example.ui.components.dialogs.SarimToastHost
+import com.example.ui.components.dialogs.SarimToastLogic
 import com.example.ui.components.ShimmerHeading
 import com.example.ui.components.SolarIcons
 import com.example.ui.navigation.SarimNavAction

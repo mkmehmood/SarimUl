@@ -23,6 +23,7 @@ import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 import java.util.Date
+import com.example.data.remote.sync.SyncUser
 
 internal data class GatewayAuthUser(
   override val uid: String,

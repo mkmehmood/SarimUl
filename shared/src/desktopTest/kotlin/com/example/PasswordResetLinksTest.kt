@@ -1,6 +1,6 @@
 package com.example
 
-import com.example.util.PasswordResetLinks
+import com.example.util.security.PasswordResetLinks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

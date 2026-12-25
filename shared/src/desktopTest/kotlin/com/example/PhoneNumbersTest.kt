@@ -4,9 +4,9 @@ import com.example.data.local.CustomerEntity
 import com.example.data.local.PaymentEntityRecord
 import com.example.util.CallerKind
 import com.example.util.CallerLookup
-import com.example.util.PhoneNumbers
-import com.example.util.SarimFormat
-import com.example.util.toInternationalDigits
+import com.example.util.format.PhoneNumbers
+import com.example.util.format.SarimFormat
+import com.example.util.format.toInternationalDigits
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

@@ -6,15 +6,16 @@ import com.example.platform.epochMillis
 import com.example.data.local.*
 import com.example.data.model.FormulaIngredient
 import com.example.data.model.SarimUuid
-import com.example.data.remote.InMemoryKvStorePersistence
-import com.example.data.remote.UuidSyncRegistry
+import com.example.data.remote.sync.InMemoryKvStorePersistence
+import com.example.data.remote.sync.UuidSyncRegistry
 import com.example.data.repository.FormulaCalculator
 import com.example.data.repository.RecycleBinRecord
 import com.example.data.repository.SarimLinkEngine
-import com.example.data.repository.SarimRecycleRestoreEngine
+import com.example.data.repository.recycle.SarimRecycleRestoreEngine
 import com.example.data.repository.SarimRepository
-import com.example.util.SarimFormat
+import com.example.util.format.SarimFormat
 import com.example.viewmodel.SarimMetricsEngine
+import com.example.data.local.codec.*
 class SarimLinksAndGuardsTest {
 
   private lateinit var dao: InMemorySarimDao
@@ -705,7 +706,7 @@ class SarimLinksAndGuardsTest {
     // Changing the date on purpose moves the batch to that day.
     repo.saveFactoryBatch(now, dao.getAllFormulas().first { it.id == f.id }, 3.0, editingId = batch.id)
     val moved = dao.getAllFactoryBatches().first { it.id == batch.id }
-    assertEquals(com.example.util.SarimFormat.dateInput(now), moved.dateStr)
+    assertEquals(com.example.util.format.SarimFormat.dateInput(now), moved.dateStr)
 
     // A batch deleted elsewhere must not be silently re-created by a stale edit.
     repo.deleteFactoryBatch(batch.id)

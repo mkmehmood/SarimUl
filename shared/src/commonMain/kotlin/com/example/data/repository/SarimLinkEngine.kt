@@ -10,7 +10,7 @@ import com.example.data.local.DailyLedgerEntity
 import com.example.data.local.ExpenseRecordEntity
 import com.example.data.local.FactoryBatchEntity
 import com.example.data.local.FormulaEntity
-import com.example.data.local.JsonCodecs
+import com.example.data.local.codec.JsonCodecs
 import com.example.data.local.PaymentEntityRecord
 import com.example.data.local.PaymentTransactionEntity
 import com.example.data.local.PaymentTransferEntity
@@ -22,11 +22,13 @@ import com.example.data.local.ReturnLogEntity
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.local.StockTransferEntity
 import com.example.data.local.StoreEntity
-import com.example.util.SarimFormat
+import com.example.util.format.SarimFormat
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToLong
 import kotlin.math.sign
+import com.example.data.repository.summary.DayStockSnapshot
+import com.example.data.repository.summary.SarimStockCheck
 
 /**
  * Pure deterministic transaction-link graph: balances, ledger deltas, link guards, repair and audit rules.
@@ -406,8 +408,8 @@ object SarimLinkEngine {
       if (lot.isDeleted || lot.supplierId.isNullOrBlank() || lot.totalAmount <= 0.0) return@forEach
       if (lot.id in legacyInvoiceLotIds) return@forEach
       if (!matchesEntity(lot.supplierId, lot.supplierName)) return@forEach
-      val unitsText = com.example.util.SarimFormat.formatQty(lot.unitsBought, 2)
-      val kgText = com.example.util.SarimFormat.formatQty(lot.totalKg, 2)
+      val unitsText = com.example.util.format.SarimFormat.formatQty(lot.unitsBought, 2)
+      val kgText = com.example.util.format.SarimFormat.formatQty(lot.totalKg, 2)
       out += PaymentTransactionEntity(
         id = "$LOT_PROJ_PREFIX${lot.id}",
         dateEpoch = lot.dateEpoch,
@@ -417,13 +419,13 @@ object SarimLinkEngine {
         amount = lot.totalAmount,
         description = "Credit purchase: ${lot.materialName} ($unitsText ${lot.unitName} · $kgText kg)",
         addToLedger = false,
-        dateStr = lot.purchaseDate.ifBlank { com.example.util.SarimFormat.dateInput(lot.dateEpoch) },
-        timeStr = com.example.util.SarimFormat.formatTime(lot.createdAt),
+        dateStr = lot.purchaseDate.ifBlank { com.example.util.format.SarimFormat.dateInput(lot.dateEpoch) },
+        timeStr = com.example.util.format.SarimFormat.formatTime(lot.createdAt),
         isExpense = false,
         isPayable = true,
         entityType = "payee",
         materialId = lot.id,
-        materialIdsJson = com.example.data.local.JsonCodecs.encodeStrings(listOf(lot.id)),
+        materialIdsJson = com.example.data.local.codec.JsonCodecs.encodeStrings(listOf(lot.id)),
         syncPending = false,
         createdAt = lot.createdAt,
         updatedAt = lot.updatedAt,
@@ -432,8 +434,8 @@ object SarimLinkEngine {
 
     paymentTransfers.forEach { tr ->
       if (tr.isDeleted || tr.amount <= 0.0) return@forEach
-      val dateStr = tr.dateStr.ifBlank { com.example.util.SarimFormat.dateInput(tr.dateEpoch) }
-      val timeStr = com.example.util.SarimFormat.formatTime(tr.createdAt)
+      val dateStr = tr.dateStr.ifBlank { com.example.util.format.SarimFormat.dateInput(tr.dateEpoch) }
+      val timeStr = com.example.util.format.SarimFormat.formatTime(tr.createdAt)
       if (tr.outDocId !in existingTxIds && matchesEntity(tr.fromEntityId, tr.fromEntityName)) {
         out += PaymentTransactionEntity(
           id = "$TRF_OUT_PROJ_PREFIX${tr.id}",
@@ -487,15 +489,15 @@ object SarimLinkEngine {
         entityOrExpenseName = d.buyerName.orEmpty(),
         entityId = d.buyerId,
         amount = d.totalAmount,
-        description = "Material sale: ${d.materialName} · ${com.example.util.SarimFormat.dateInput(d.dateEpoch)}",
+        description = "Material sale: ${d.materialName} · ${com.example.util.format.SarimFormat.dateInput(d.dateEpoch)}",
         addToLedger = false,
-        dateStr = d.dateStr.ifBlank { com.example.util.SarimFormat.dateInput(d.dateEpoch) },
-        timeStr = com.example.util.SarimFormat.formatTime(d.createdAt),
+        dateStr = d.dateStr.ifBlank { com.example.util.format.SarimFormat.dateInput(d.dateEpoch) },
+        timeStr = com.example.util.format.SarimFormat.formatTime(d.createdAt),
         isExpense = false,
         isPayable = false,
         entityType = "payor",
         materialId = d.id,
-        materialIdsJson = com.example.data.local.JsonCodecs.encodeStrings(listOf(d.id)),
+        materialIdsJson = com.example.data.local.codec.JsonCodecs.encodeStrings(listOf(d.id)),
         category = com.example.data.local.MATERIAL_SALE_CATEGORY,
         syncPending = false,
         createdAt = d.createdAt,
@@ -519,8 +521,8 @@ object SarimLinkEngine {
         amount = abs(entity.openingAmount),
         description = "Previous balance",
         addToLedger = false,
-        dateStr = com.example.util.SarimFormat.dateInput(firstDay),
-        timeStr = com.example.util.SarimFormat.formatTime(entity.createdAt),
+        dateStr = com.example.util.format.SarimFormat.dateInput(firstDay),
+        timeStr = com.example.util.format.SarimFormat.formatTime(entity.createdAt),
         isExpense = false,
         isPayable = false,
         entityType = if (entity.openingType == "DEBIT") "payor" else "payee",
@@ -617,7 +619,7 @@ object SarimLinkEngine {
           a.qty += t.quantityKg
           a.sale += t.totalValue
           if (t.paymentType == "CASH") a.received += t.totalValue
-          else if (t.paymentType == "CREDIT" && t.creditReceived && com.example.data.local.JsonCodecs.decodeCollectionAllocs(t.collectionAllocsJson).isEmpty()) {
+          else if (t.paymentType == "CREDIT" && t.creditReceived && com.example.data.local.codec.JsonCodecs.decodeCollectionAllocs(t.collectionAllocsJson).isEmpty()) {
             a.received += t.totalValue
           }
         }
@@ -681,7 +683,7 @@ object SarimLinkEngine {
       val v = t.totalValue.coerceAtLeast(0.0)
       sale += v
       if (t.paymentType == "CASH") received += v
-      else if (t.paymentType == "CREDIT" && t.creditReceived && com.example.data.local.JsonCodecs.decodeCollectionAllocs(t.collectionAllocsJson).isEmpty()) received += v
+      else if (t.paymentType == "CREDIT" && t.creditReceived && com.example.data.local.codec.JsonCodecs.decodeCollectionAllocs(t.collectionAllocsJson).isEmpty()) received += v
     }
     return Triple(round2(sale), round2(received), round2(moneyOut))
   }
@@ -837,7 +839,7 @@ object SarimLinkEngine {
     }
     fun rowOf(iv: IndexedValue<SaleTransactionEntity>) = BalRow(
       openingRank(iv.value),
-      com.example.util.SarimFormat.startOfDay(iv.value.dateEpoch),
+      com.example.util.format.SarimFormat.startOfDay(iv.value.dateEpoch),
       iv.value.createdAt,
       iv.index,
       debtDelta(iv.value, reconciled),
@@ -848,7 +850,7 @@ object SarimLinkEngine {
       val orig = party.firstOrNull { it.value.id == editingSaleId }
       rest += BalRow(
         2,
-        com.example.util.SarimFormat.startOfDay(newDateEpoch),
+        com.example.util.format.SarimFormat.startOfDay(newDateEpoch),
         orig?.value?.createdAt ?: Long.MAX_VALUE,
         orig?.index ?: Int.MAX_VALUE,
         newDelta,
@@ -907,7 +909,7 @@ object SarimLinkEngine {
         rows.sortedWith(
           compareBy<IndexedValue<SaleTransactionEntity>>(
             { openingRank(it.value) },
-            { com.example.util.SarimFormat.startOfDay(it.value.dateEpoch) },
+            { com.example.util.format.SarimFormat.startOfDay(it.value.dateEpoch) },
             { it.value.createdAt },
             { it.index },
           ),
@@ -2816,7 +2818,7 @@ object SarimLinkEngine {
     currentLat: Double,
     currentLng: Double,
     now: Long = epochMillis(),
-    radiusMeters: Double = com.example.util.GeoDistance.GPS_CLUSTER_RADIUS_METERS,
+    radiusMeters: Double = com.example.util.format.GeoDistance.GPS_CLUSTER_RADIUS_METERS,
   ): Pair<Double, Double>? {
     if (customer.locationConfirmed) return null
     val addr = customer.address.trim()
@@ -2842,7 +2844,7 @@ object SarimLinkEngine {
     for (visit in pastVisits) {
       val vLat = visit.latitude ?: continue
       val vLng = visit.longitude ?: continue
-      if (com.example.util.GeoDistance.haversineMeters(currentLat, currentLng, vLat, vLng) <= radiusMeters) {
+      if (com.example.util.format.GeoDistance.haversineMeters(currentLat, currentLng, vLat, vLng) <= radiusMeters) {
         clusterCount++
         clusterLat += vLat
         clusterLng += vLng

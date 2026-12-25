@@ -3,13 +3,13 @@ package com.example
 import kotlin.test.*
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.repository.SarimLinkEngine
-import com.example.util.TxOrder
+import com.example.util.format.TxOrder
 import com.example.data.local.CustomerEntity
 import com.example.data.local.PaymentEntityRecord
 import com.example.data.local.PaymentTransactionEntity
-import com.example.util.SarimFormat
-import com.example.util.StatementData
-import com.example.util.StatementKind
+import com.example.util.format.SarimFormat
+import com.example.util.pdf.StatementData
+import com.example.util.pdf.StatementKind
 class SarimStatementSplitTest {
   private fun credit(id: String, v: Double, name: String = "Ali") = SaleTransactionEntity(
     id = id, dateEpoch = 1_700_000_000_000L, mode = "SALE", customerId = "c-$name", customerName = name, totalValue = v, paymentType = "CREDIT",

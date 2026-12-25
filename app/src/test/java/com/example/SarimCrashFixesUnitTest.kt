@@ -1,10 +1,10 @@
 package com.example
 
-import com.example.data.local.SafeSqliteCacheReader
-import com.example.data.remote.SarimFirestoreSchema
+import com.example.data.local.codec.SafeSqliteCacheReader
+import com.example.data.remote.firestore.SarimFirestoreSchema
 import com.example.ui.theme.avatarColorForName
 import com.example.ui.theme.storeColorForKey
-import com.example.util.SarimFormat
+import com.example.util.format.SarimFormat
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

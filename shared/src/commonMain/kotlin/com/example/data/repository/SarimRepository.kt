@@ -9,13 +9,25 @@ import com.example.data.model.FormulaIngredient
 import com.example.data.model.RepRemovalPlan
 import com.example.data.model.RolesHelper
 import com.example.data.model.SarimUuid
-import com.example.data.remote.SarimFirestoreSchema
-import com.example.data.remote.UuidSyncRegistry
+import com.example.data.remote.firestore.SarimFirestoreSchema
+import com.example.data.remote.sync.UuidSyncRegistry
 import com.example.data.repository.SarimLinkEngine.QuadrupleDiff
-import com.example.util.SarimFormat
+import com.example.util.format.SarimFormat
 import kotlinx.coroutines.flow.Flow
 import com.example.platform.SarimJsonArray
 import com.example.platform.SarimJsonObject
+import com.example.data.repository.recycle.RecycleBinStateHelper
+import com.example.data.repository.summary.FormulaPool
+import com.example.data.repository.summary.FormulaUnitsReconciler
+import com.example.data.repository.summary.OperatingCategoriesHelper
+import com.example.data.repository.summary.SarimFormulaEngine
+import com.example.data.repository.summary.SarimStockCheck
+import com.example.data.repository.zakat.SarimZakatBookCodec
+import com.example.data.repository.zakat.SarimZakatCodec
+import com.example.data.repository.zakat.ZakatBook
+import com.example.data.repository.zakat.ZakatConfig
+import com.example.data.repository.zakat.ZakatPeriod
+import com.example.data.local.codec.*
 class SarimRepository(
   private val dao: SarimDao,
   private val safeReader: SafeSqliteCacheReader = SafeSqliteCacheReader(dao),
@@ -2045,7 +2057,7 @@ class SarimRepository(
   private fun missingMaterialName(matId: String, root: FormulaEntity, formulas: Collection<FormulaEntity>): String {
     for (f in listOf(root) + formulas) {
       JsonCodecs.decodeIngredients(f.ingredientsJson)
-        .firstOrNull { it.refId == matId && it.refName.isNotBlank() && !com.example.util.SarimDisplayNames.looksLikeId(it.refName) }
+        .firstOrNull { it.refId == matId && it.refName.isNotBlank() && !com.example.util.format.SarimDisplayNames.looksLikeId(it.refName) }
         ?.let { return it.refName.trim() }
     }
     return "an unnamed material"
@@ -2725,7 +2737,7 @@ class SarimRepository(
       collection = targetCol,
       docId = id,
       title = c?.name ?: "Customer",
-      subtitle = com.example.util.PhoneNumbers.primary(c?.phone),
+      subtitle = com.example.util.format.PhoneNumbers.primary(c?.phone),
       amountText = "",
       snapshotMap = c?.let { SarimFirestoreSchema.customerToMap(it) },
       groupId = groupId,
@@ -2864,7 +2876,7 @@ class SarimRepository(
     } else null
     // No store on the entry (a collection) falls back to the default store's price, never an arbitrary constant.
     val fallbackStorePrice = store?.salePricePerKg
-      ?: com.example.util.DefaultStore.resolve(dao.getAllStores(), "")?.salePricePerKg
+      ?: com.example.util.format.DefaultStore.resolve(dao.getAllStores(), "")?.salePricePerKg
       ?: 0.0
     val pickedSupplyStr = SarimFormat.dateInput(dateEpoch)
     val isSameSaleBasis = existing != null && mode == "SALE" && existing.mode == "SALE" &&
@@ -3792,7 +3804,7 @@ class SarimRepository(
       collection = SarimFirestoreSchema.COL_ENTITIES,
       docId = id,
       title = e?.name ?: "Entity",
-      subtitle = com.example.util.PhoneNumbers.primary(e?.phone),
+      subtitle = com.example.util.format.PhoneNumbers.primary(e?.phone),
       amountText = "${e?.currentBalance ?: 0.0}",
       snapshotMap = e?.let { SarimFirestoreSchema.entityToMap(it) },
       groupId = groupId,
@@ -5066,7 +5078,7 @@ class SarimRepository(
       val transferCostPerKg = (if (settlement.netSoldKg > 0.0001 && settlement.totalCost > 0.0) settlement.totalCost / settlement.netSoldKg else 0.0)
         .takeIf { it > 0.0 }
         ?: com.example.util.CostIndex.build(dao.getAllProductionEntries().filter { !it.isDeleted }).costPerKgOrFormula(
-          storeKey = settlement.returnStoreKey.ifBlank { com.example.util.DefaultStore.resolve(dao.getAllStores(), "")?.storeKey.orEmpty() },
+          storeKey = settlement.returnStoreKey.ifBlank { com.example.util.format.DefaultStore.resolve(dao.getAllStores(), "")?.storeKey.orEmpty() },
           dateStr = dateStr,
           stores = dao.getAllStores().filter { !it.isDeleted },
           production = dao.getAllProductionEntries().filter { !it.isDeleted },

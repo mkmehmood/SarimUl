@@ -15,8 +15,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LocalSarimPalette
-import com.example.util.PhoneNumbers
-
+import com.example.util.format.PhoneNumbers
 /**
  * Edits several mobile numbers while keeping the single stored string ([PhoneNumbers] format) as the source of truth.
  * The first number is the primary one. Blank rows are only kept locally until they are filled in.

@@ -2,28 +2,28 @@ package com.example.desktop
 
 import com.example.data.model.HapticIntensity
 import com.example.data.model.SoundIntensity
-import com.example.data.remote.NotificationTarget
-import com.example.data.remote.RemoteActivityAlert
-import com.example.util.AppLockGuard
-import com.example.util.DayInvoiceData
-import com.example.util.InvoiceDrawLayoutBuilder
-import com.example.util.InvoiceLayoutSpec
-import com.example.util.InvoiceRenderInput
+import com.example.data.remote.notifications.NotificationTarget
+import com.example.data.remote.sync.RemoteActivityAlert
+import com.example.util.security.AppLockGuard
+import com.example.util.pdf.DayInvoiceData
+import com.example.util.pdf.InvoiceDrawLayoutBuilder
+import com.example.util.pdf.InvoiceLayoutSpec
+import com.example.util.pdf.InvoiceRenderInput
 import com.example.util.OwnerFilePermissions
-import com.example.util.ReportSpec
-import com.example.util.SafeExternalUrls
-import com.example.util.SafeFileNames
+import com.example.util.pdf.ReportSpec
+import com.example.util.security.SafeExternalUrls
+import com.example.util.security.SafeFileNames
 import com.example.util.resolveInsideDir
-import com.example.util.SarimActionClassifier
-import com.example.util.SarimBatchedActionNotification
-import com.example.util.SarimFormat
-import com.example.util.SarimOwnActionBatcher
-import com.example.util.StatementFormat
-import com.example.util.StatementKind
-import com.example.util.StatementPdfSpec
-import com.example.util.StatementSpec
-import com.example.util.StatementTextBuilder
-import com.example.util.toInternationalDigits
+import com.example.util.feedback.SarimActionClassifier
+import com.example.util.feedback.SarimBatchedActionNotification
+import com.example.util.format.SarimFormat
+import com.example.util.feedback.SarimOwnActionBatcher
+import com.example.util.pdf.StatementFormat
+import com.example.util.pdf.StatementKind
+import com.example.util.pdf.StatementPdfSpec
+import com.example.util.pdf.StatementSpec
+import com.example.util.pdf.StatementTextBuilder
+import com.example.util.format.toInternationalDigits
 import com.example.viewmodel.SarimPlatform
 import java.awt.Color as AwtColor
 import java.awt.Desktop
@@ -336,16 +336,16 @@ class DesktopPlatform(
   }
 
   override fun tapFeedback() {
-    feedback(com.example.util.FeedbackKind.TAP, com.example.util.FeedbackTone.PRIMARY)
+    feedback(com.example.util.feedback.FeedbackKind.TAP, com.example.util.feedback.FeedbackTone.PRIMARY)
   }
 
-  override fun feedback(kind: com.example.util.FeedbackKind, tone: com.example.util.FeedbackTone) {
+  override fun feedback(kind: com.example.util.feedback.FeedbackKind, tone: com.example.util.feedback.FeedbackTone) {
     val activeSound = soundSetting
     if (activeSound == SoundIntensity.MUTED) return
     val freqHz = when {
-      tone == com.example.util.FeedbackTone.ERROR || tone == com.example.util.FeedbackTone.DANGER || kind == com.example.util.FeedbackKind.REJECT -> 420.0
-      tone == com.example.util.FeedbackTone.WARNING -> 560.0
-      tone == com.example.util.FeedbackTone.SUCCESS || kind == com.example.util.FeedbackKind.CONFIRM -> 1040.0
+      tone == com.example.util.feedback.FeedbackTone.ERROR || tone == com.example.util.feedback.FeedbackTone.DANGER || kind == com.example.util.feedback.FeedbackKind.REJECT -> 420.0
+      tone == com.example.util.feedback.FeedbackTone.WARNING -> 560.0
+      tone == com.example.util.feedback.FeedbackTone.SUCCESS || kind == com.example.util.feedback.FeedbackKind.CONFIRM -> 1040.0
       else -> 880.0
     }
     scope.launch {
@@ -388,7 +388,7 @@ class DesktopPlatform(
   }
 
   override fun dial(phone: String) {
-    val clean = com.example.util.PhoneNumbers.primary(phone).filter { it.isDigit() || it == '+' }
+    val clean = com.example.util.format.PhoneNumbers.primary(phone).filter { it.isDigit() || it == '+' }
     if (clean.isNotEmpty()) openExternalUrl("tel:$clean")
   }
 

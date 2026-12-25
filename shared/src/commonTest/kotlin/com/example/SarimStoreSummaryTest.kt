@@ -6,9 +6,8 @@ import com.example.data.local.CalculatorSettlementEntity
 import com.example.data.local.ProductionEntryEntity
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.local.StockTransferEntity
-import com.example.data.repository.SarimStoreSummary
-import com.example.data.repository.SarimStoreSummary.Period
-
+import com.example.data.repository.summary.SarimStoreSummary
+import com.example.data.repository.summary.SarimStoreSummary.Period
 class SarimStoreSummaryTest {
   private fun ep(day: Int) = PlatformTime.epochFromParts(2026, 11, day, 12, 0, 0)
 

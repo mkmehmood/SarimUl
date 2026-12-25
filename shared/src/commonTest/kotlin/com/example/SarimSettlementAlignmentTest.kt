@@ -1,11 +1,11 @@
 package com.example
 
 import com.example.data.local.CalculatorSettlementEntity
-import com.example.data.local.JsonCodecs
+import com.example.data.local.codec.JsonCodecs
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.repository.SarimLinkEngine
 import com.example.platform.epochMillis
-import com.example.util.SarimFormat
+import com.example.util.format.SarimFormat
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

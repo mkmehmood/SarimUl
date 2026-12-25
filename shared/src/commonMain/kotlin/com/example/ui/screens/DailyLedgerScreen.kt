@@ -26,7 +26,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.DailyLedgerEntity
-import com.example.data.local.JsonCodecs
+import com.example.data.local.codec.JsonCodecs
 import com.example.data.repository.SarimLinkEngine
 import com.example.ui.components.*
 import com.example.ui.theme.LocalSarimPalette
@@ -39,6 +39,12 @@ import com.example.viewmodel.BaseLedgerViewModel
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
 import kotlinx.coroutines.launch
+import com.example.ui.components.dialogs.*
+import com.example.ui.components.ledger.*
+import com.example.ui.components.platform.*
+import com.example.util.feedback.*
+import com.example.util.format.*
+import com.example.util.pdf.*
 
 @Composable
 fun DailyLedgerScreen(
@@ -152,7 +158,7 @@ fun DailyLedgerScreen(
               .clickable {
                 val hide = state.hideMoneyFigures
                 val shown = activeEntries.take(80)
-                com.example.ui.components.shareReportChoices(
+                com.example.ui.components.platform.shareReportChoices(
                   viewModel,
                   ReportSpec(
                     fileBase = "daily_ledger_${SarimFormat.dateInput(epochMillis())}",

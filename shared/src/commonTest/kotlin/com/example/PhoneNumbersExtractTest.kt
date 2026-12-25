@@ -1,6 +1,6 @@
 package com.example
 
-import com.example.util.PhoneNumbers
+import com.example.util.format.PhoneNumbers
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

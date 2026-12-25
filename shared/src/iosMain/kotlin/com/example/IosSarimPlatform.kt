@@ -5,25 +5,25 @@ import com.example.data.ai.AppAlert
 import com.example.data.ai.BuyerNotificationPlan
 import com.example.data.model.HapticIntensity
 import com.example.data.model.SoundIntensity
-import com.example.data.remote.RemoteActivityAlert
+import com.example.data.remote.sync.RemoteActivityAlert
 import com.example.platform.IosLocationHelper
 import com.example.platform.IosPdfRenderer
 import com.example.platform.SarimUrlCodec
 import com.example.platform.epochMillis
-import com.example.util.DayInvoiceData
-import com.example.util.FeedbackKind
-import com.example.util.FeedbackTone
-import com.example.util.InvoiceDrawLayoutBuilder
-import com.example.util.InvoiceLayoutSpec
-import com.example.util.InvoiceRenderInput
-import com.example.util.ReportSpec
-import com.example.util.SafeExternalUrls
-import com.example.util.SarimFormat
-import com.example.util.StatementFormat
-import com.example.util.StatementKind
-import com.example.util.StatementPdfSpec
-import com.example.util.StatementSpec
-import com.example.util.StatementTextBuilder
+import com.example.util.pdf.DayInvoiceData
+import com.example.util.feedback.FeedbackKind
+import com.example.util.feedback.FeedbackTone
+import com.example.util.pdf.InvoiceDrawLayoutBuilder
+import com.example.util.pdf.InvoiceLayoutSpec
+import com.example.util.pdf.InvoiceRenderInput
+import com.example.util.pdf.ReportSpec
+import com.example.util.security.SafeExternalUrls
+import com.example.util.format.SarimFormat
+import com.example.util.pdf.StatementFormat
+import com.example.util.pdf.StatementKind
+import com.example.util.pdf.StatementPdfSpec
+import com.example.util.pdf.StatementSpec
+import com.example.util.pdf.StatementTextBuilder
 import com.example.viewmodel.SarimPlatform
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.AudioToolbox.AudioServicesPlaySystemSound
@@ -92,7 +92,7 @@ class IosSarimPlatform(
   private var networkCallback: (() -> Unit)? = null
   private var isForeground: Boolean = true
 
-  private val actionBatcher = com.example.util.SarimOwnActionBatcher(
+  private val actionBatcher = com.example.util.feedback.SarimOwnActionBatcher(
     scheduleFlush = { delayMs, flushFn ->
       var cancelled = false
       val ns = delayMs.coerceAtLeast(0L) * 1_000_000L

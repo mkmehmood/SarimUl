@@ -1,7 +1,7 @@
 package com.example
 
 import com.example.data.local.CustomerEntity
-import com.example.data.local.JsonCodecs
+import com.example.data.local.codec.JsonCodecs
 import com.example.data.local.PaymentTransactionEntity
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.model.AccountSessionInfo
@@ -10,11 +10,11 @@ import com.example.data.model.MainTab
 import com.example.data.model.RolesHelper
 import com.example.data.model.SarimUuid
 import com.example.data.model.UserRole
-import com.example.data.remote.DbQuotaStats
-import com.example.data.remote.InMemoryKvStorePersistence
-import com.example.data.remote.SarimFirestorePullMappers
-import com.example.data.remote.SarimFirestoreSchema
-import com.example.data.remote.UuidSyncRegistry
+import com.example.data.remote.sync.DbQuotaStats
+import com.example.data.remote.sync.InMemoryKvStorePersistence
+import com.example.data.remote.firestore.SarimFirestorePullMappers
+import com.example.data.remote.firestore.SarimFirestoreSchema
+import com.example.data.remote.sync.UuidSyncRegistry
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals

@@ -9,6 +9,7 @@ import com.example.viewmodel.StoreStockMetrics
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
+import com.example.data.repository.zakat.*
 
 class SarimZakatEngineTest {
 
@@ -469,9 +470,9 @@ class SarimZakatEngineTest {
     assertTrue(pdfSpec.rows.any { row -> row.any { it.contains("فیکٹری") } })
     assertTrue(pdfSpec.totals?.closingKv?.first?.contains("زکوٰۃ") == true)
 
-    val layout = com.example.util.StatementPdfLayoutBuilder.build(pdfSpec)
+    val layout = com.example.util.pdf.StatementPdfLayoutBuilder.build(pdfSpec)
     assertTrue(layout.pages.isNotEmpty())
-    val textCmds = layout.pages.first().commands.filterIsInstance<com.example.util.PdfDrawCommand.TextCmd>()
-    assertTrue(textCmds.any { it.fontFamily == com.example.util.DocFontFamily.URDU && it.text.contains("زکوٰۃ") })
+    val textCmds = layout.pages.first().commands.filterIsInstance<com.example.util.pdf.PdfDrawCommand.TextCmd>()
+    assertTrue(textCmds.any { it.fontFamily == com.example.util.pdf.DocFontFamily.URDU && it.text.contains("زکوٰۃ") })
   }
 }

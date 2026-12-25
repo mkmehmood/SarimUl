@@ -7,20 +7,20 @@ import com.example.data.local.*
 import com.example.data.model.FormulaIngredient
 import com.example.data.model.LineItemBreakdown
 import com.example.data.model.SarimUuid
-import com.example.data.remote.InMemoryKvStorePersistence
-import com.example.data.remote.UuidSyncRegistry
+import com.example.data.remote.sync.InMemoryKvStorePersistence
+import com.example.data.remote.sync.UuidSyncRegistry
 import com.example.data.repository.FormulaCalculator
-import com.example.data.repository.FormulaPool
-import com.example.data.repository.MixIngredient
-import com.example.data.repository.SarimFormulaEngine
+import com.example.data.repository.summary.FormulaPool
+import com.example.data.repository.summary.MixIngredient
+import com.example.data.repository.summary.SarimFormulaEngine
 import com.example.data.repository.SarimLinkEngine
 import com.example.data.repository.SarimRepository
-import com.example.data.repository.SarimStockCheck
-import com.example.data.repository.SarimStoreSummary
+import com.example.data.repository.summary.SarimStockCheck
+import com.example.data.repository.summary.SarimStoreSummary
 import com.example.util.CostIndex
-import com.example.util.SarimFormat
-import com.example.util.StatementData
-import com.example.util.StatementKind
+import com.example.util.format.SarimFormat
+import com.example.util.pdf.StatementData
+import com.example.util.pdf.StatementKind
 import com.example.viewmodel.SarimMetricsEngine
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -30,6 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.math.abs
+import com.example.data.local.codec.*
 
 /**
  * Exhaustive multi-cycle end-to-end mathematical audit across every input field:

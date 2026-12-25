@@ -3,28 +3,28 @@ package com.example
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.example.data.local.AppAccountEntity
-import com.example.data.local.AppPrefs
+import com.example.data.local.prefs.AppPrefs
 import com.example.data.local.ApprovalRequestEntity
 import com.example.data.local.DeletionTombstoneEntity
 import com.example.data.local.NdappOutboxEntity
 import com.example.data.local.SarimDatabase
-import com.example.data.local.UserPrefs
+import com.example.data.local.prefs.UserPrefs
 import com.example.data.model.AccountSessionInfo
 import com.example.data.model.AppThemeMode
 import com.example.data.model.HapticIntensity
 import com.example.data.model.OverviewPanel
 import com.example.data.model.SoundIntensity
-import com.example.data.remote.AdminAccountPrepareResult
-import com.example.data.remote.AdminPasswordUpdateResult
-import com.example.data.remote.CloudBackend
-import com.example.data.remote.LiveFirestoreDiagnostics
-import com.example.data.remote.PendingSubmitItem
-import com.example.data.remote.RealtimeSyncCallbacks
-import com.example.data.remote.RemoteActivityAlert
-import com.example.data.remote.SessionCheckResult
-import com.example.data.remote.SyncUser
-import com.example.util.AppLockGuard
-import com.example.util.SarimFormat
+import com.example.data.remote.sync.AdminAccountPrepareResult
+import com.example.data.remote.sync.AdminPasswordUpdateResult
+import com.example.data.remote.sync.CloudBackend
+import com.example.data.remote.sync.LiveFirestoreDiagnostics
+import com.example.data.remote.sync.PendingSubmitItem
+import com.example.data.remote.sync.RealtimeSyncCallbacks
+import com.example.data.remote.sync.RemoteActivityAlert
+import com.example.data.remote.sync.SessionCheckResult
+import com.example.data.remote.sync.SyncUser
+import com.example.util.security.AppLockGuard
+import com.example.util.format.SarimFormat
 import com.example.viewmodel.SarimDependencies
 import com.example.viewmodel.SarimPlatform
 import com.example.viewmodel.SarimUiState
@@ -301,7 +301,7 @@ class TimeFormatSecurityAndHistoryTest {
     val hooks = repoFile("app/src/main/java/com/example/ui/components/AndroidPlatformUiHooks.kt").readText()
     assertFalse("Biometric unlock must fail closed when UNAVAILABLE", hooks.contains("UNAVAILABLE -> currentOnUnlocked()"))
 
-    val appUnlock = repoFile("app/src/main/java/com/example/util/AppUnlock.kt").readText()
+    val appUnlock = repoFile("app/src/main/java/com/example/platform/AppUnlock.kt").readText()
     assertFalse("AppUnlock must not use weak biometrics", appUnlock.contains("BIOMETRIC_WEAK"))
     assertTrue("AppUnlock must require strong biometrics", appUnlock.contains("BIOMETRIC_STRONG"))
     assertTrue("AppUnlock must bind CryptoObject verification", appUnlock.contains("BiometricPrompt.CryptoObject"))

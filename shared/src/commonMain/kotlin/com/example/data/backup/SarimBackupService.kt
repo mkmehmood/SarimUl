@@ -4,16 +4,16 @@ import com.example.platform.epochMillis
 
 import kotlinx.coroutines.CancellationException
 import com.example.data.local.DeletionTombstoneEntity
-import com.example.data.local.JsonCodecs
+import com.example.data.local.codec.JsonCodecs
 import com.example.data.local.KvStoreEntity
 import com.example.data.local.SarimDao
 import com.example.data.model.SarimUuid
-import com.example.data.remote.SyncRemote
-import com.example.data.remote.SarimFirestorePullMappers
-import com.example.data.remote.SarimFirestoreSchema
+import com.example.data.remote.sync.SyncRemote
+import com.example.data.remote.firestore.SarimFirestorePullMappers
+import com.example.data.remote.firestore.SarimFirestoreSchema
 import com.example.data.repository.SarimRepository
 import com.example.data.repository.SarimSyncAndBackupRepository
-import com.example.util.SarimFormat
+import com.example.util.format.SarimFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.example.platform.PlatformTime

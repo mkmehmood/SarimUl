@@ -53,8 +53,8 @@ class SarimPaymentsTest {
 
   @Test
   fun collections_countOnlyLeftoverCash_andCredits() {
-    val allocs = com.example.data.local.JsonCodecs.encodeCollectionAllocs(
-      listOf(com.example.data.local.JsonCodecs.CollectionAllocItem("c1", 400.0, false)),
+    val allocs = com.example.data.local.codec.JsonCodecs.encodeCollectionAllocs(
+      listOf(com.example.data.local.codec.JsonCodecs.CollectionAllocItem("c1", 400.0, false)),
     )
     val sales = listOf(
       sale(base, "SALE", "CREDIT", 1000.0, partial = 400.0).copy(collectionAllocsJson = allocs),

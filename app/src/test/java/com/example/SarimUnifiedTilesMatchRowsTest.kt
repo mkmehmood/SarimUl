@@ -2,9 +2,9 @@ package com.example
 
 import com.example.data.local.PaymentEntityRecord
 import com.example.viewmodel.SarimMetricsEngine
-import com.example.data.remote.InMemoryKvStorePersistence
-import com.example.data.remote.UuidSyncRegistry
-import com.example.data.local.SafeSqliteCacheReader
+import com.example.data.remote.sync.InMemoryKvStorePersistence
+import com.example.data.remote.sync.UuidSyncRegistry
+import com.example.data.local.codec.SafeSqliteCacheReader
 import com.example.data.repository.SarimRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals

@@ -22,7 +22,7 @@ import com.example.data.local.CustomerEntity
 import com.example.data.local.DailyLedgerEntity
 import com.example.data.local.ExpenseRecordEntity
 import com.example.data.local.FactoryBatchEntity
-import com.example.data.local.JsonCodecs
+import com.example.data.local.codec.JsonCodecs
 import com.example.data.local.PaymentEntityRecord
 import com.example.data.local.PaymentTransactionEntity
 import com.example.data.local.PaymentTransferEntity

@@ -4,9 +4,9 @@ import kotlin.concurrent.Volatile
 
 import com.example.platform.epochMillis
 
-import com.example.data.repository.ZakatPayment
-import com.example.data.repository.ZakatPeriod
-import com.example.data.repository.ZakatBook
+import com.example.data.repository.zakat.ZakatPayment
+import com.example.data.repository.zakat.ZakatPeriod
+import com.example.data.repository.zakat.ZakatBook
 import kotlinx.coroutines.sync.Mutex
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -25,10 +25,10 @@ import com.example.data.remote.*
 import com.example.data.repository.*
 import com.example.ui.navigation.SarimNavAction
 import com.example.ui.navigation.SarimRoute
-import com.example.util.AppDialogRequest
-import com.example.util.DialogCheckbox
-import com.example.util.DialogTone
-import com.example.util.SarimFormat
+import com.example.util.feedback.AppDialogRequest
+import com.example.util.feedback.DialogCheckbox
+import com.example.util.feedback.DialogTone
+import com.example.util.format.SarimFormat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -40,6 +40,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import com.example.data.repository.summary.*
+import com.example.data.repository.zakat.*
+import com.example.data.local.codec.*
+import com.example.data.local.prefs.*
+import com.example.data.remote.firestore.*
+import com.example.data.remote.notifications.*
+import com.example.data.remote.sync.*
 
 data class SarimUiState(
   val showSplash: Boolean = true,
@@ -155,10 +162,10 @@ data class SarimUiState(
 }
 
 /** What the "Share invoice after saving" tick box asks for. */
-data class ShareAfterSave(val kind: com.example.util.StatementKind, val name: String, val dateEpoch: Long)
+data class ShareAfterSave(val kind: com.example.util.pdf.StatementKind, val name: String, val dateEpoch: Long)
 
 /** A day invoice waiting for its save to land before it is rendered and shared. */
-data class PendingInvoiceShare(val kind: com.example.util.StatementKind, val name: String, val dayKey: String, val requestedAt: Long)
+data class PendingInvoiceShare(val kind: com.example.util.pdf.StatementKind, val name: String, val dayKey: String, val requestedAt: Long)
 
 /** A sale-type record to open in edit mode on the Sales (admin) or Rep Sales tab. */
 data class PendingSaleEdit(val id: String, val isRep: Boolean)
@@ -702,7 +709,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
           prevCatPay = g2.e
           prevCatExp = expenses
           prevCatSettle = g3.b
-          cachedOpCats = (DEFAULT_OPERATING_CATEGORIES + com.example.data.repository.OperatingCategoriesHelper.liveOnly(
+          cachedOpCats = (DEFAULT_OPERATING_CATEGORIES + com.example.data.repository.summary.OperatingCategoriesHelper.liveOnly(
             categories = JsonCodecs.decodeNamedStrings(cachedKvMap["categories"]?.value ?: "[]", excludeCashFlowTypes = true),
             payments = g2.e,
             expenses = expenses,
@@ -1396,7 +1403,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     }
   }
 
-  fun openNotificationTarget(target: com.example.data.remote.NotificationTarget) {
+  fun openNotificationTarget(target: com.example.data.remote.notifications.NotificationTarget) {
     // The person asked for this exact screen, so a queued "restore where I was" must not replace it afterwards.
     _pendingRestore.value = null
     val st = _uiState.value
@@ -1551,7 +1558,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
     platform.enqueueBackgroundSync()
     val st = _uiState.value
     if (!st.isAuthenticated || st.showSplash) return
-    if (com.example.util.AppLockGuard.isSuppressed()) {
+    if (com.example.util.security.AppLockGuard.isSuppressed()) {
       wasBackgroundedForLock = false
       return
     }
@@ -1585,7 +1592,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
       balancesRebuilt = true
       viewModelScope.launch { runCatching { repository.rebuildCustomerBalances() } }
     }
-    val suppressed = com.example.util.AppLockGuard.consumeIfSuppressed()
+    val suppressed = com.example.util.security.AppLockGuard.consumeIfSuppressed()
     val st = _uiState.value
     if (suppressed) {
       wasBackgroundedForLock = false
@@ -2921,7 +2928,7 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
   // ---- Password reset opened from the email link (App Link) ----
 
   fun onPasswordResetLink(url: String) {
-    val link = com.example.util.PasswordResetLinks.parse(url) ?: return
+    val link = com.example.util.security.PasswordResetLinks.parse(url) ?: return
     _uiState.update { it.copy(passwordReset = PasswordResetUi(code = link.oobCode)) }
     viewModelScope.launch {
       cloud.verifyPasswordResetCode(link.oobCode).fold(

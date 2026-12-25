@@ -2,15 +2,16 @@ package com.example
 
 import com.example.data.local.*
 import com.example.data.model.FormulaIngredient
-import com.example.data.remote.InMemoryKvStorePersistence
-import com.example.data.remote.SarimFirestorePullMappers
-import com.example.data.remote.SarimFirestoreSchema
-import com.example.data.remote.UuidSyncRegistry
+import com.example.data.remote.sync.InMemoryKvStorePersistence
+import com.example.data.remote.firestore.SarimFirestorePullMappers
+import com.example.data.remote.firestore.SarimFirestoreSchema
+import com.example.data.remote.sync.UuidSyncRegistry
 import com.example.data.repository.SarimLinkEngine
 import com.example.data.repository.SarimLocalReconciler
 import com.example.data.repository.SarimRepository
 import kotlinx.coroutines.runBlocking
 import kotlin.test.*
+import com.example.data.local.codec.*
 
 class SarimSingleRecordSyncTest {
   private lateinit var dao: InMemorySarimDao

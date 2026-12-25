@@ -4,9 +4,9 @@ import kotlin.test.*
 import kotlinx.coroutines.runBlocking
 import com.example.data.local.PaymentEntityRecord
 import com.example.viewmodel.SarimMetricsEngine
-import com.example.data.remote.InMemoryKvStorePersistence
-import com.example.data.remote.UuidSyncRegistry
-import com.example.data.local.SafeSqliteCacheReader
+import com.example.data.remote.sync.InMemoryKvStorePersistence
+import com.example.data.remote.sync.UuidSyncRegistry
+import com.example.data.local.codec.SafeSqliteCacheReader
 import com.example.data.repository.SarimRepository
 /** Unified Records tiles must be the exact sum of the balances shown in the rows (opening balances included). */
 class SarimUnifiedTilesMatchRowsTest {

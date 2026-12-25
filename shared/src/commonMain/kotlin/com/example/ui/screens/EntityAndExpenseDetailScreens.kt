@@ -34,13 +34,16 @@ import com.example.ui.components.*
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.SarimLayout
-import com.example.util.AppDialogRequest
-import com.example.util.DialogTone
-import com.example.util.StatementData
-import com.example.util.SarimFormat
+import com.example.util.feedback.AppDialogRequest
+import com.example.util.feedback.DialogTone
+import com.example.util.pdf.StatementData
+import com.example.util.format.SarimFormat
 import com.example.viewmodel.SarimMetricsEngine
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
+import com.example.ui.components.dialogs.*
+import com.example.ui.components.ledger.*
+import com.example.ui.components.platform.*
 
 /** One row of the entity ledger. */
 private data class EntityLedgerRow(
@@ -197,7 +200,7 @@ fun EntityDetailsScreen(
     LedgerSummaryCard(
       name = entity.name,
       page = entity.ledgerPage,
-      contactLine = listOf(com.example.util.PhoneNumbers.primary(entity.phone), entity.wallet).filter { it.isNotBlank() }.joinToString(" · "),
+      contactLine = listOf(com.example.util.format.PhoneNumbers.primary(entity.phone), entity.wallet).filter { it.isNotBlank() }.joinToString(" · "),
       address = entity.address,
       tone = balTone,
       badge = if (isSupplier) "Supplier" else null,
@@ -212,7 +215,7 @@ fun EntityDetailsScreen(
       onPhotoClick = { viewModel.openPhotoViewer(listOf(entity.photoUri), 0) },
       onContactClick = if (entity.phone.isNotBlank()) ({
         runCatching {
-          com.example.util.AppLockGuard.suppressFor()
+          com.example.util.security.AppLockGuard.suppressFor()
           viewModel.platform.dial(entity.phone)
         }.onFailure { viewModel.postStatus("No dialer app available") }
       }) else null,
@@ -556,7 +559,7 @@ fun ExpenseDetailsScreen(
         !com.example.data.backup.YearCloseMerge.isMergedId(it.id) &&
         (it.entityOrExpenseName.equals(expenseName, ignoreCase = true) || it.category?.equals(expenseName, ignoreCase = true) == true)
     }
-    val standaloneRows = com.example.data.repository.OperatingCategoriesHelper
+    val standaloneRows = com.example.data.repository.summary.OperatingCategoriesHelper
       .liveExpensesOnly(state.paymentTransactions, state.expenses)
       .filter {
         (it.name.equals(expenseName, ignoreCase = true) || it.category.equals(expenseName, ignoreCase = true)) &&
@@ -616,9 +619,9 @@ fun ExpenseDetailsScreen(
       return
     }
     val nowMs = epochMillis()
-    com.example.ui.components.shareReportChoices(
+    com.example.ui.components.platform.shareReportChoices(
       viewModel,
-      com.example.util.ReportSpecs.expenseCategorySpec(
+      com.example.util.pdf.ReportSpecs.expenseCategorySpec(
         expenseName = expenseName,
         rangeLabel = selectedRangeLabel,
         generatedLabel = "${SarimFormat.formatDate(nowMs)} ${SarimFormat.formatClock(nowMs)}",

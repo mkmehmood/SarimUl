@@ -9,6 +9,12 @@ import com.example.data.remote.*
 import com.example.data.repository.*
 import com.example.platform.SarimJsonArray
 import com.example.platform.SarimJsonObject
+import com.example.data.repository.recycle.*
+import com.example.data.repository.summary.*
+import com.example.data.local.codec.*
+import com.example.data.local.prefs.*
+import com.example.data.remote.firestore.*
+import com.example.data.remote.sync.*
 class SarimRecycleBinLifecycleTest {
 
   private lateinit var dao: InMemorySarimDao

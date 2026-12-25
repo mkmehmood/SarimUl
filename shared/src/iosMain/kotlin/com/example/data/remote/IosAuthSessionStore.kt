@@ -4,6 +4,8 @@ import com.example.platform.IosKeychain
 import com.example.platform.SarimJsonArray
 import com.example.platform.SarimJsonObject
 import platform.Foundation.NSUserDefaults
+import com.example.data.remote.firestore.SarimAuthSession
+import com.example.data.remote.firestore.SarimAuthSessionStore
 
 /**
  * Persists the shared [SarimFirestoreRestClient] auth session inside the iOS Keychain.

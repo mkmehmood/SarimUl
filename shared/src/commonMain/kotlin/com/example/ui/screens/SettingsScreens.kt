@@ -31,20 +31,21 @@ import com.example.data.model.HapticIntensity
 import com.example.data.model.RecycleBinScope
 import com.example.data.model.SoundIntensity
 import com.example.data.model.StandaloneScreen
-import com.example.data.remote.DbQuotaStats
+import com.example.data.remote.sync.DbQuotaStats
 import com.example.ui.components.*
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalSarimPalette
 import com.example.ui.theme.TabularNumberStyle
 import com.example.ui.theme.SarimLayout
 import com.example.ui.theme.SarimShapes
-import com.example.util.AppDialogRequest
-import com.example.util.DialogChoice
-import com.example.util.DialogTone
-import com.example.util.SarimFormat
+import com.example.util.feedback.AppDialogRequest
+import com.example.util.feedback.DialogChoice
+import com.example.util.feedback.DialogTone
+import com.example.util.format.SarimFormat
 import com.example.viewmodel.SarimUiState
 import com.example.viewmodel.SarimViewModel
 import kotlinx.coroutines.launch
+import com.example.ui.components.platform.*
 
 @Composable
 fun SettingsScreen(
@@ -95,9 +96,9 @@ fun SettingsScreen(
       SettingsRow(state.prefs.themeMode.label, SolarIcons.Palette, palette.amber) { viewModel.cycleTheme() }
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
       SettingsRow("SOUND & HAPTICS", SolarIcons.Vibration, palette.cyan) { viewModel.openStandalone(StandaloneScreen.SoundHaptics) }
-      val callSetup = com.example.ui.components.SarimPlatformUiHooks.callPopupSetup
+      val callSetup = com.example.ui.components.platform.SarimPlatformUiHooks.callPopupSetup
       if (callSetup != null && state.isAdmin) {
-        val status = com.example.ui.components.SarimPlatformUiHooks.callPopupStatus?.invoke()
+        val status = com.example.ui.components.platform.SarimPlatformUiHooks.callPopupStatus?.invoke()
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
         SettingsRow("CALL POPUP SETUP", SolarIcons.ContactPhone, palette.green, subtitle = status, testTag = "settings_call_popup_setup") { callSetup() }
       }
@@ -465,7 +466,7 @@ fun BackupRestoreScreen(
 }
 
 @Composable
-private fun RecycleDetailLines(details: List<com.example.data.repository.RecycleDetail>, hideMoney: Boolean) {
+private fun RecycleDetailLines(details: List<com.example.data.repository.recycle.RecycleDetail>, hideMoney: Boolean) {
   val palette = LocalSarimPalette.current
   details.forEach { line ->
     val shown = if (line.isMoney && hideMoney) "••••" else line.value

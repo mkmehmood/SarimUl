@@ -2,7 +2,7 @@ package com.example
 
 import com.example.data.local.FactoryBatchEntity
 import com.example.data.local.ProductionEntryEntity
-import com.example.data.repository.FormulaPool
+import com.example.data.repository.summary.FormulaPool
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull

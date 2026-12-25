@@ -32,11 +32,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.ui.theme.LocalSarimPalette
-import com.example.util.AppLockGuard
-import com.example.util.PhotoStore
+import com.example.util.security.AppLockGuard
+import com.example.sharing.PhotoStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.example.ui.components.platform.SarimPhotoAttachments
 
 @Composable
 fun AndroidPhotoAttachmentBar(

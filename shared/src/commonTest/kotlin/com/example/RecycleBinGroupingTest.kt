@@ -1,6 +1,6 @@
 package com.example
 
-import com.example.data.repository.RecycleBinGrouping
+import com.example.data.repository.recycle.RecycleBinGrouping
 import com.example.data.repository.RecycleBinRecord
 import kotlin.test.Test
 import kotlin.test.assertEquals

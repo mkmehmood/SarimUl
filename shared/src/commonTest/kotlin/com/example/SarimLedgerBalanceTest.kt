@@ -1,6 +1,6 @@
 package com.example
 
-import com.example.data.local.JsonCodecs
+import com.example.data.local.codec.JsonCodecs
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.repository.SarimLinkEngine
 import kotlin.test.assertEquals

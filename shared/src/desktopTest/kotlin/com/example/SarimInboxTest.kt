@@ -1,6 +1,6 @@
 package com.example
 
-import com.example.ui.components.SarimInbox
+import com.example.ui.components.dialogs.SarimInbox
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
