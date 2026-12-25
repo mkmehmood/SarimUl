@@ -204,7 +204,7 @@ fun AppShell(
                       text = state.signedInDisplayName,
                       fontSizeSp = 17,
                     )
-                  } else if (!SarimRoute.hidesHeaderTitle(currentRoute) && currentRoute != SarimRoute.CloseFinancialYear.route) {
+                  } else if (!SarimRoute.hidesHeaderTitle(currentRoute)) {
                     Text(
                       text = subScreenTitle ?: "DAILY LEDGER",
                       color = palette.textPrimary,
@@ -290,7 +290,7 @@ fun AppShell(
               }
             } else if (SarimRoute.hidesHeaderTitle(currentRoute)) {
               Spacer(Modifier.fillMaxWidth().statusBarsPadding().height(8.dp))
-            } else if (currentRoute != SarimRoute.CloseFinancialYear.route) {
+            } else {
               Row(
                 modifier = Modifier
                   .fillMaxWidth()
