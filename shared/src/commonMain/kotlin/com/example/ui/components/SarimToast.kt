@@ -259,16 +259,6 @@ fun SarimToastHost(
         val far = Offset(maxOf(from.x, size.width - from.x), maxOf(from.y, size.height - from.y)).getDistance()
         val radius = OrbSize.toPx() / 2f + (far - OrbSize.toPx() / 2f) * t
         drawCircle(scheme.surface, radius, from)
-        // The same corner glow as the dialogs.
-        drawCircle(
-          androidx.compose.ui.graphics.Brush.radialGradient(
-            listOf(accent.copy(alpha = 0.22f * t), Color.Transparent),
-            center = Offset(size.width * 0.06f, size.height * 0.08f),
-            radius = size.width,
-          ),
-          radius,
-          from,
-        )
         if (t < 1f) drawCircle(accent, radius, from, style = Stroke(10.dp.toPx() * (1f - t)))
       }
       SarimMessageScreen(

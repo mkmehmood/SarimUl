@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -113,14 +112,13 @@ fun SarimMenuItem(
   Surface(
     onClick = onClick,
     shape = shape,
-    color = Color.Transparent,
+    color = base,
     interactionSource = source,
     modifier = modifier
       .fillMaxWidth()
       .graphicsLayer { scaleX = scale; scaleY = scale }
       .clip(shape)
-      .let { if (testTag.isNotBlank()) it.testTag(testTag) else it }.minimumInteractiveComponentSize().sarimDialogLook(base, shape),
-    contentColor = androidx.compose.material3.contentColorFor(base),
+      .let { if (testTag.isNotBlank()) it.testTag(testTag) else it },
   ) {
     Row(
       modifier = Modifier

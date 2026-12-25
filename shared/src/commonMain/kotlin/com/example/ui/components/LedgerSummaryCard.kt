@@ -185,10 +185,9 @@ fun LedgerSummaryCard(
                 expanded = menuOpen,
                 onDismissRequest = { menuOpen = false },
                 shape = SarimMenuDefaults.ContainerShape,
-                containerColor = Color.Transparent,
+                containerColor = palette.surfaceElevated,
                 shadowElevation = 12.dp,
                 border = BorderStroke(1.dp, ink.copy(alpha = 0.12f)),
-                modifier = Modifier.sarimDialogLook(palette.surfaceElevated, SarimMenuDefaults.ContainerShape),
               ) { menuItems { menuOpen = false } }
             }
           }

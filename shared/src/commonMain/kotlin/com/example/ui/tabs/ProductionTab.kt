@@ -1,6 +1,5 @@
 package com.example.ui.tabs
 
-import com.example.ui.components.sarimDialogLook
 import com.example.platform.epochMillis
 
 import androidx.compose.foundation.background
@@ -780,10 +779,9 @@ fun ProductionTab(
               .fillMaxWidth()
               .defaultMinSize(minHeight = 52.dp)
               .clip(SarimShapes.Panel)
-              .clickable { pickGroup = null; sheetEntry = e }.sarimDialogLook(scheme.surfaceContainerHigh, SarimShapes.Panel),
+              .clickable { pickGroup = null; sheetEntry = e },
             shape = SarimShapes.Panel,
-            color = Color.Transparent,
-            contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+            color = scheme.surfaceContainerHigh,
           ) {
             Row(
               modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1147,13 +1145,12 @@ private fun ProdPhotoActions(
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
     Surface(
       shape = SarimShapes.Pill,
-      color = Color.Transparent,
+      color = palette.cyan.copy(alpha = 0.16f),
       modifier = Modifier
         .defaultMinSize(minHeight = 40.dp)
         .clip(SarimShapes.Pill)
         .testTag("prod_row_photo_badge")
-        .clickable(onClick = onView).sarimDialogLook(palette.cyan.copy(alpha = 0.16f), SarimShapes.Pill),
-      contentColor = androidx.compose.material3.contentColorFor(palette.cyan.copy(alpha = 0.16f)),
+        .clickable(onClick = onView),
     ) {
       Row(
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),

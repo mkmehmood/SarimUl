@@ -125,7 +125,7 @@ fun SarimTimelineChart(
           val c = Color(s.colorHex)
           Surface(
             shape = SarimShapes.Pill,
-            color = Color.Transparent,
+            color = if (enabled) lerp(scheme.surfaceContainerHigh, c, 0.22f) else scheme.surfaceContainerHigh,
             modifier = Modifier
               .minimumInteractiveComponentSize()
               .clip(SarimShapes.Pill)
@@ -135,8 +135,7 @@ fun SarimTimelineChart(
                 } else {
                   hiddenSeries - s.label
                 }
-              }.sarimDialogLook(if (enabled) lerp(scheme.surfaceContainerHigh, c, 0.22f) else scheme.surfaceContainerHigh, SarimShapes.Pill),
-            contentColor = androidx.compose.material3.contentColorFor(if (enabled) lerp(scheme.surfaceContainerHigh, c, 0.22f) else scheme.surfaceContainerHigh),
+              },
           ) {
             Row(
               modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -315,9 +314,7 @@ fun SarimTimelineChart(
       if (idx in labels.indices) {
         Surface(
           shape = SarimShapes.Tile,
-          color = Color.Transparent,
-          modifier = Modifier.sarimDialogLook(scheme.surfaceContainerHigh, SarimShapes.Tile),
-          contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+          color = scheme.surfaceContainerHigh,
         ) {
           Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(labels[idx], color = palette.green, fontWeight = FontWeight.Bold, fontSize = 12.sp)
@@ -447,7 +444,7 @@ fun SarimFlowBreakdown(
         } else null
         Surface(
           shape = SarimShapes.Small,
-          color = Color.Transparent,
+          color = if (isSelected) lerp(scheme.surfaceContainerHigh, item.color, 0.14f) else Color.Transparent,
           modifier = Modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
@@ -455,8 +452,7 @@ fun SarimFlowBreakdown(
             .clickable {
               selectedIndex = if (selectedIndex == idx) null else idx
               onItemClick?.invoke(item)
-            }.sarimDialogLook(if (isSelected) lerp(scheme.surfaceContainerHigh, item.color, 0.14f) else Color.Transparent, SarimShapes.Small),
-          contentColor = androidx.compose.material3.contentColorFor(if (isSelected) lerp(scheme.surfaceContainerHigh, item.color, 0.14f) else Color.Transparent),
+            },
         ) {
           Row(
             modifier = Modifier
@@ -513,13 +509,12 @@ fun SarimFlowBreakdown(
     if (safeItems.size > maxVisible) {
       Surface(
         shape = SarimShapes.Pill,
-        color = Color.Transparent,
+        color = scheme.surfaceContainerHigh,
         modifier = Modifier
           .align(Alignment.Start)
           .minimumInteractiveComponentSize()
           .clip(SarimShapes.Pill)
-          .clickable { expanded = !expanded }.sarimDialogLook(scheme.surfaceContainerHigh, SarimShapes.Pill),
-        contentColor = androidx.compose.material3.contentColorFor(scheme.surfaceContainerHigh),
+          .clickable { expanded = !expanded },
       ) {
         Text(
           text = if (expanded) "Show fewer" else "Show all ${safeItems.size}",

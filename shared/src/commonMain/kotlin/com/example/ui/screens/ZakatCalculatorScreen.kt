@@ -1,7 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.ui.graphics.Color
-import com.example.ui.components.sarimDialogLook
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -244,11 +242,10 @@ fun ZakatCalculatorScreen(
         }
 
         Surface(
-          modifier = Modifier.fillMaxWidth().sarimDialogLook(scheme.surfaceContainerLow, SarimShapes.Tile),
+          modifier = Modifier.fillMaxWidth(),
           shape = SarimShapes.Tile,
-          color = Color.Transparent,
+          color = scheme.surfaceContainerLow,
           border = BorderStroke(1.dp, palette.border.copy(alpha = 0.45f)),
-          contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
         ) {
           Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -367,10 +364,8 @@ fun ZakatCalculatorScreen(
           )
           Surface(
             shape = CircleShape,
-            color = Color.Transparent,
+            color = scheme.surfaceContainerLow,
             border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f)),
-            modifier = Modifier.sarimDialogLook(scheme.surfaceContainerLow, CircleShape),
-            contentColor = androidx.compose.material3.contentColorFor(scheme.surfaceContainerLow),
           ) {
             val shareStr = if (cfg.ownershipSharePercent < 99.95) {
               "Your ${SarimFormat.formatQty(cfg.ownershipSharePercent, 1)}%: ${SarimFormat.formatRs(app.shareAdjustedBusinessWealth, false, hideMoney)}"
@@ -507,11 +502,10 @@ fun ZakatCalculatorScreen(
               .clickable {
                 editingCustomItem = null
                 showCustomDialog = true
-              }.sarimDialogLook(scheme.surfaceContainerLow, SarimShapes.Panel),
+              },
             shape = SarimShapes.Panel,
-            color = Color.Transparent,
+            color = scheme.surfaceContainerLow,
             border = BorderStroke(1.dp, palette.border.copy(alpha = 0.4f)),
-            contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
           ) {
             Row(
               modifier = Modifier

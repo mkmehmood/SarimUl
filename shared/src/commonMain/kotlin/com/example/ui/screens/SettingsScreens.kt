@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import com.example.ui.components.sarimDialogLook
 import com.example.platform.epochMillis
 
 import androidx.compose.foundation.BorderStroke
@@ -628,12 +627,7 @@ fun RecycleBinScreen(
                   )
                 }
                 if (expanded) {
-                  Surface(
-                    shape = SarimShapes.Tile,
-                    color = Color.Transparent,
-                    modifier = Modifier.fillMaxWidth().sarimDialogLook(palette.surfaceElevated, SarimShapes.Tile),
-                    contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
-                  ) {
+                  Surface(shape = SarimShapes.Tile, color = palette.surfaceElevated, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                       RecycleDetailLines(rec.details, state.hideMoneyFigures)
                       linkedVisible.forEach { l ->
@@ -773,12 +767,7 @@ fun DatabaseStructureScreen(
           Text("${collections.size} synced collections", color = palette.textMuted, fontSize = 12.sp)
           if (snap != null) {
             SarimChip("Shard: ${snap.myDeviceShard}", palette.purple)
-            Surface(
-              shape = SarimShapes.Pill,
-              color = Color.Transparent,
-              modifier = Modifier.sarimDialogLook(palette.cyan.copy(alpha = 0.16f), SarimShapes.Pill),
-              contentColor = androidx.compose.material3.contentColorFor(palette.cyan.copy(alpha = 0.16f)),
-            ) {
+            Surface(shape = SarimShapes.Pill, color = palette.cyan.copy(alpha = 0.16f)) {
               Row(
                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -1153,12 +1142,7 @@ fun DatabaseStructureScreen(
                   verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                   doc.mappings.forEach { (sqliteK, fsK) ->
-                    Surface(
-                      shape = SarimShapes.Pill,
-                      color = Color.Transparent,
-                      modifier = Modifier.sarimDialogLook(palette.purple.copy(alpha = 0.16f), SarimShapes.Pill),
-                      contentColor = androidx.compose.material3.contentColorFor(palette.purple.copy(alpha = 0.16f)),
-                    ) {
+                    Surface(shape = SarimShapes.Pill, color = palette.purple.copy(alpha = 0.16f)) {
                       Row(
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -1473,15 +1457,14 @@ private fun SoundHapticsDropdownSection(
     Box(modifier = Modifier.fillMaxWidth()) {
       Surface(
         shape = SarimShapes.Tile,
-        color = Color.Transparent,
+        color = if (expanded) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
           .fillMaxWidth()
           .onSizeChanged { anchorWidthPx = it.width }
           .defaultMinSize(minHeight = SarimFieldDefaults.MinHeight)
           .clip(SarimShapes.Tile)
           .testTag(testTag)
-          .clickable { onExpandedChange(!expanded) }.sarimDialogLook(if (expanded) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerHigh, SarimShapes.Tile),
-        contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+          .clickable { onExpandedChange(!expanded) },
       ) {
         Row(modifier = Modifier.padding(horizontal = SarimFieldDefaults.HorizontalPadding, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
           Column(modifier = Modifier.weight(1f)) {
@@ -1494,10 +1477,10 @@ private fun SoundHapticsDropdownSection(
         expanded = expanded,
         onDismissRequest = { onExpandedChange(false) },
         shape = SarimMenuDefaults.ContainerShape,
-        containerColor = Color.Transparent,
+        containerColor = palette.surfaceElevated,
         shadowElevation = 12.dp,
         border = BorderStroke(1.dp, palette.textPrimary.copy(alpha = 0.12f)),
-        modifier = Modifier.width(with(density) { anchorWidthPx.toDp() }).sarimDialogLook(palette.surfaceElevated, SarimMenuDefaults.ContainerShape),
+        modifier = Modifier.width(with(density) { anchorWidthPx.toDp() }),
       ) {
         SarimMenuGroup {
           options.forEachIndexed { idx, (optLabel, optDesc) ->
