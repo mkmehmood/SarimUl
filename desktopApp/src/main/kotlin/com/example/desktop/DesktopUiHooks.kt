@@ -1,5 +1,6 @@
 package com.example.desktop
 
+import com.example.ui.theme.SarimShapes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable

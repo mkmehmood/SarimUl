@@ -1,6 +1,7 @@
 // ANDROID-ONLY: Caller summary permission & diagnostics dialog for Android telephony/overlay APIs.
 package com.example.ui.components
 
+import com.example.ui.theme.SarimShapes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable

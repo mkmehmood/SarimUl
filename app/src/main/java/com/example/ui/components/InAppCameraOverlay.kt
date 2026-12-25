@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.example.ui.theme.SarimShapes
 import android.content.Context
 import android.net.Uri
 import android.view.ViewGroup
