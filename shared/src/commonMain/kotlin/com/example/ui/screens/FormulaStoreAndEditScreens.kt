@@ -394,7 +394,7 @@ fun FormulaEditScreen(
         SarimTextField(
           value = costFactorText,
           onValueChange = { costFactorText = it },
-          label = "Cost Adjustment for Sales & Calc (X)",
+          label = "Cost Adjustment",
           placeholder = "1",
           keyboardType = KeyboardType.Decimal,
           modifier = Modifier.weight(1f),
