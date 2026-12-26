@@ -813,7 +813,7 @@ fun SarimRecordBottomSheet(
     sheetState = sheetState,
     containerColor = palette.surface,
     contentColor = palette.textPrimary,
-    scrimColor = palette.shadow.copy(alpha = if (palette.isDark) 0.66f else 0.42f),
+    scrimColor = palette.shadow.copy(alpha = palette.scrimAlpha),
     shape = sheetShape,
     dragHandle = null,
     contentWindowInsets = { WindowInsets(0, 0, 0, 0) },

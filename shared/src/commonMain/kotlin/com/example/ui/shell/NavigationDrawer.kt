@@ -54,7 +54,7 @@ fun SarimNavigationDrawerContent(
     Column(
       modifier = Modifier
         .fillMaxHeight()
-        .background(Brush.radialGradient(listOf(palette.green.copy(alpha = if (palette.isDark) 0.16f else 0.08f), Color.Transparent), center = Offset(0f, 0f), radius = 900f))
+        .background(Brush.radialGradient(listOf(palette.green.copy(alpha = palette.screenGlowAlpha), Color.Transparent), center = Offset(0f, 0f), radius = 900f))
         .systemBarsPadding()
         .verticalScroll(rememberScrollState())
         .padding(horizontal = 14.dp, vertical = 16.dp),

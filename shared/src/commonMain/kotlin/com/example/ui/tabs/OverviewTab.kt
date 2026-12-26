@@ -821,7 +821,7 @@ fun OverviewTab(
                           label = store.name,
                           value = valNum,
                           displayValue = formatted,
-                          color = if (valNum < 0.0) palette.red else storeColorForKey(store.storeKey, palette.isDark),
+                          color = if (valNum < 0.0) palette.red else storeColorForKey(store.storeKey, palette),
                         )
                       }.let { base ->
                         if (effectiveProdMetric == OverviewProdCompareMetric.WEIGHT && snap.prodStoreMoves.isNotEmpty()) {

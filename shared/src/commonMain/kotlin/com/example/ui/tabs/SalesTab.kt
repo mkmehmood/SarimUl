@@ -489,7 +489,7 @@ fun SalesTab(
                 selected = store ?: activeStores.first(),
                 labelOf = { it.name },
                 onSelect = { selectedStoreKey = it.storeKey },
-                colorOf = { storeColorForKey(it.storeKey, palette.isDark) },
+                colorOf = { storeColorForKey(it.storeKey, palette) },
                 testTagPrefix = "sales_store",
               )
             }

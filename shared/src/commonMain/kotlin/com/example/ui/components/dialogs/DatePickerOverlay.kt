@@ -120,7 +120,7 @@ fun CustomCalendarDialog(
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false),
   ) {
-    SarimWindowEffects.Apply(dim = if (palette.isDark) 0.66f else 0.42f, blur = true)
+    SarimWindowEffects.Apply(dim = palette.scrimAlpha, blur = true)
 
     val shape = SarimShapes.Card
     val line = palette.textPrimary.copy(alpha = 0.12f)
@@ -135,7 +135,7 @@ fun CustomCalendarDialog(
         .drawBehind {
           drawRect(
             brush = Brush.radialGradient(
-              colors = listOf(palette.green.copy(alpha = if (palette.isDark) 0.14f else 0.08f), Color.Transparent),
+              colors = listOf(palette.green.copy(alpha = palette.screenGlowAlpha), Color.Transparent),
               center = Offset.Zero,
               radius = size.width * 0.85f,
             ),

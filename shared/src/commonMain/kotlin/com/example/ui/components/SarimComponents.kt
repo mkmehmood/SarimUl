@@ -261,14 +261,16 @@ fun SarimCard(
     Modifier
       .background(
         Brush.verticalGradient(
-          if (palette.isDark) listOf(lerp(resolvedColor, palette.highlight, 0.045f), lerp(resolvedColor, palette.shadow, 0.25f))
-          else listOf(lerp(resolvedColor, palette.highlight, 0.35f), resolvedColor),
+          listOf(
+            lerp(resolvedColor, palette.highlight, palette.cardTopLift),
+            lerp(resolvedColor, palette.shadow, palette.cardBottomDeepen),
+          ),
         ),
       )
       .drawBehind {
         drawRect(
           brush = Brush.radialGradient(
-            colors = listOf(glow.copy(alpha = if (palette.isDark) 0.20f else 0.10f), Color.Transparent),
+            colors = listOf(glow.copy(alpha = palette.cardGlowAlpha), Color.Transparent),
             center = Offset(size.width * 0.06f, size.height * 0.08f),
             radius = size.width * 0.85f,
           ),

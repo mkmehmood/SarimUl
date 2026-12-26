@@ -134,9 +134,9 @@ private fun splashInkFor(p: com.example.ui.theme.SarimPalette) = SplashInk(
   bg = p.background,
   text = p.textPrimary,
   muted = p.textMuted,
-  track = p.textPrimary.copy(alpha = if (p.isDark) 0.28f else 0.24f),
+  track = p.textPrimary.copy(alpha = p.trackAlpha),
   ink = p.green,
-  soft = p.green.copy(alpha = if (p.isDark) 0.16f else 0.14f),
+  soft = p.green.copy(alpha = p.softFillAlpha),
 )
 
 private const val SPLASH_HOLD_MS = 1400L

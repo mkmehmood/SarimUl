@@ -188,14 +188,14 @@ data class SarimPalette(
   val mediaGridLine: Color = PureLight.copy(alpha = 0.28f),
   val mediaShutterFlash: Color = PureLight.copy(alpha = 0.65f),
   val mediaShutterRing: Color = PureLight,
-  val mapBackdrop: Color = lerp(background, lerp(DarkBackground, DarkGreen, 0.10f), 0.90f),
+  val mapBackdrop: Color = lerp(background, lerp(background, green, 0.10f), 0.90f),
   val mapRouteLine: Color = MapRouteSeed,
-  val mapPinHalo: Color = lerp(DarkBackground, DarkCyan, 0.08f),
+  val mapPinHalo: Color = lerp(background, cyan, 0.08f),
   val mapPinRing: Color = PureLight,
-  val mapControlBg: Color = lerp(DarkBackground, DarkSurface, 0.45f),
-  val mapControlFg: Color = DarkTextPrimary,
-  val mapSubtleFg: Color = DarkTextMuted,
-  val mapAttributionFg: Color = lerp(DarkTextPrimary, DarkTextMuted, 0.25f),
+  val mapControlBg: Color = lerp(background, surface, 0.45f),
+  val mapControlFg: Color = textPrimary,
+  val mapSubtleFg: Color = textMuted,
+  val mapAttributionFg: Color = lerp(textPrimary, textMuted, 0.25f),
   val brandLogoBacking: Color = PureLight,
   val chartAccents: List<Color> = DefaultChartAccents,
   val avatarAccents: List<Color> = DefaultAvatarAccents,
@@ -210,6 +210,22 @@ data class SarimPalette(
   val splashMoon: Color = SplashMoonSeed,
   val splashSun: Color = SplashSunSeed,
   val splashDuskDot: Color = SplashDuskDotSeed,
+  // Effect strengths that differ per theme. Screens read these instead of branching on isDark, so a theme switch
+  // updates every glow, scrim and card gradient from this one place. Defaults are the dark theme; light overrides below.
+  val cardGlowAlpha: Float = 0.20f,
+  val screenGlowAlpha: Float = 0.16f,
+  val dialogGlowAlpha: Float = 0.30f,
+  val scrimAlpha: Float = 0.66f,
+  val trackAlpha: Float = 0.28f,
+  val softFillAlpha: Float = 0.16f,
+  /** Share of the highlight colour mixed into the top of a card gradient. */
+  val cardTopLift: Float = 0.045f,
+  /** Share of the shadow colour mixed into the bottom of a card gradient (0 = flat bottom). */
+  val cardBottomDeepen: Float = 0.25f,
+  // Per-store accents, so store colours follow the active theme like every other colour.
+  val storeZubair: Color = StoreZubairDark,
+  val storeMahmood: Color = StoreMahmoodDark,
+  val storeAsaan: Color = StoreAsaanDark,
 )
 
 val DarkSarimPalette = SarimPalette(
@@ -248,6 +264,17 @@ val LightSarimPalette = SarimPalette(
   gradientStart = LightCyan,
   gradientEnd = LightGreen,
   cardGlow = LightGreen.copy(alpha = 0.10f),
+  cardGlowAlpha = 0.10f,
+  screenGlowAlpha = 0.08f,
+  dialogGlowAlpha = 0.14f,
+  scrimAlpha = 0.42f,
+  trackAlpha = 0.24f,
+  softFillAlpha = 0.14f,
+  cardTopLift = 0.35f,
+  cardBottomDeepen = 0f,
+  storeZubair = StoreZubairLight,
+  storeMahmood = StoreMahmoodLight,
+  storeAsaan = StoreAsaanLight,
 )
 
 val LocalSarimPalette = staticCompositionLocalOf { DarkSarimPalette }
@@ -358,18 +385,20 @@ fun buildSarimColorScheme(palette: SarimPalette): ColorScheme {
   }
 }
 
-fun storeColorForKey(storeKey: String, isDark: Boolean): Color {
-  val palette = if (isDark) DarkSarimPalette else LightSarimPalette
-  return when (storeKey.lowercase()) {
-    "zubair" -> if (isDark) StoreZubairDark else StoreZubairLight
-    "mahmood" -> if (isDark) StoreMahmoodDark else StoreMahmoodLight
-    "asaan" -> if (isDark) StoreAsaanDark else StoreAsaanLight
+fun storeColorForKey(storeKey: String, palette: SarimPalette): Color =
+  when (storeKey.lowercase()) {
+    "zubair" -> palette.storeZubair
+    "mahmood" -> palette.storeMahmood
+    "asaan" -> palette.storeAsaan
     else -> {
       val choices = listOf(palette.cyan, palette.purple, palette.amber, palette.green)
       choices[(storeKey.hashCode() and 0x7fffffff) % choices.size]
     }
   }
-}
+
+/** Same colours for a plain dark / light choice (used where only the mode is known). */
+fun storeColorForKey(storeKey: String, isDark: Boolean): Color =
+  storeColorForKey(storeKey, if (isDark) DarkSarimPalette else LightSarimPalette)
 
 fun avatarColorForName(name: String, palette: SarimPalette = DarkSarimPalette): Color {
   val colors = palette.avatarAccents

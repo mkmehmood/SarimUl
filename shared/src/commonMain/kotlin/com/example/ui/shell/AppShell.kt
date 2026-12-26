@@ -149,7 +149,7 @@ fun AppShell(
           // The same soft tone glow the dialogs have, in the top-left corner of every screen.
           drawRect(
             brush = Brush.radialGradient(
-              colors = listOf(palette.green.copy(alpha = if (palette.isDark) 0.16f else 0.08f), Color.Transparent),
+              colors = listOf(palette.green.copy(alpha = palette.screenGlowAlpha), Color.Transparent),
               center = androidx.compose.ui.geometry.Offset(size.width * 0.05f, size.height * 0.04f),
               radius = size.width * 1.1f,
             ),

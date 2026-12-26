@@ -256,13 +256,12 @@ fun SarimGlassDialogShell(
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = dismissOnClickOutside),
   ) {
-    SarimWindowEffects.Apply(dim = if (palette.isDark) 0.66f else 0.42f, blur = true)
+    SarimWindowEffects.Apply(dim = palette.scrimAlpha, blur = true)
 
     val maxHeight = windowHeightDp() * 0.88f
     val chipWidthDp = with(density) { chipSize.width.toDp() }
     val chipHeightDp = with(density) { chipSize.height.toDp() }
     val shape = NotchedCardShape(30.dp, chipWidthDp + 12.dp, chipHeightDp + 12.dp, 18.dp)
-    val dark = palette.isDark
     val displayTitle = when {
       !headline.isNullOrBlank() -> headline
       keepTitle -> title.trim().trimEnd('?', '!', '.', ':', ' ')
@@ -293,7 +292,7 @@ fun SarimGlassDialogShell(
             // Tone-coloured glow in the top-left corner, fading into the dark card.
             drawRect(
               brush = Brush.radialGradient(
-                colors = listOf(style.g1.copy(alpha = if (dark) 0.30f else 0.14f), Color.Transparent),
+                colors = listOf(style.g1.copy(alpha = palette.dialogGlowAlpha), Color.Transparent),
                 center = Offset(size.width * 0.08f, size.height * 0.10f),
                 radius = size.width * 0.85f,
               ),

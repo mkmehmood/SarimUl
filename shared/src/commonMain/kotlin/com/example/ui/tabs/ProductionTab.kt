@@ -170,7 +170,7 @@ fun ProductionTab(
       title = p.storeName,
       subtitle = "${p.formulaName} · ${SarimFormat.formatQty(p.formulaUnitsUsed, 2)} units",
       amountText = SarimFormat.formatKg(p.netWeightKg),
-      amountColor = storeColorForKey(p.storeKey, palette.isDark),
+      amountColor = storeColorForKey(p.storeKey, palette),
       chipText = SarimFormat.formatRs(p.totalProfit, false, hideMoney),
       chipColor = if (p.totalProfit >= 0) palette.green else palette.red,
       detailMetrics = listOf(
@@ -288,7 +288,7 @@ fun ProductionTab(
               selected = selectedStore ?: activeStores.first(),
               labelOf = { it.name },
               onSelect = { selectedStoreKey = it.storeKey },
-              colorOf = { storeColorForKey(it.storeKey, palette.isDark) },
+              colorOf = { storeColorForKey(it.storeKey, palette) },
               testTagPrefix = "prod_store",
             )
           }
@@ -552,7 +552,7 @@ fun ProductionTab(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             StoreSummarySection(
               summary = sum,
-              accent = storeColorForKey(sum.storeKey, palette.isDark),
+              accent = storeColorForKey(sum.storeKey, palette),
               periodLabel = combinedPeriod.label,
               hideMoney = hideMoney,
               onCustomerClick = { id -> viewModel.openStandalone(StandaloneScreen.CustomerDetails(id)) },
@@ -670,7 +670,7 @@ fun ProductionTab(
           subtitle = if (g.entries.size == 1) "${first.formulaName} · ${SarimFormat.formatQty(g.formulaUnitsUsed, 2)} units"
           else "${g.entries.size} entries · ${SarimFormat.formatQty(g.formulaUnitsUsed, 2)} units",
           amountText = SarimFormat.formatKg(g.netWeightKg),
-          amountColor = storeColorForKey(first.storeKey, palette.isDark),
+          amountColor = storeColorForKey(first.storeKey, palette),
           chipText = chipLabel,
           chipColor = chipClr,
           footer = if (groupPhotos.isNotEmpty() && !first.isReturn) {
@@ -827,7 +827,7 @@ fun ProductionTab(
         p.formulaName,
       ).joinToString(" · "),
       amountText = SarimFormat.formatKg(p.netWeightKg),
-      amountColor = storeColorForKey(p.storeKey, palette.isDark),
+      amountColor = storeColorForKey(p.storeKey, palette),
       badgeText = SarimFormat.formatRs(p.totalProfit, false, hideMoney),
       badgeColor = if (p.totalProfit >= 0) palette.green else palette.red,
       metrics = listOf(
