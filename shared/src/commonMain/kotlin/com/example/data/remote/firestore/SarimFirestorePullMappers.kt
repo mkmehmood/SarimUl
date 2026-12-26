@@ -158,14 +158,14 @@ object SarimFirestorePullMappers {
     )
   }
 
-  fun mapToDistribution(id: String, m: Map<String, Any?>): RawMaterialDistributionEntity? {
+  fun mapToMaterialSale(id: String, m: Map<String, Any?>): RawMaterialSaleEntity? {
     if (bool(m["_placeholder"])) return null
     val materialId = str(m["materialId"])
     if (materialId.isBlank()) return null
     val dateStr = str(m["date"], SarimFormat.dateInput(epochMillis()))
     val epoch = parseEpoch(m["timestamp"] ?: m["createdAt"], dateStr)
     val isDel = bool(m["isDeleted"])
-    return RawMaterialDistributionEntity(
+    return RawMaterialSaleEntity(
       id = id,
       materialId = materialId,
       materialName = str(m["materialName"]),

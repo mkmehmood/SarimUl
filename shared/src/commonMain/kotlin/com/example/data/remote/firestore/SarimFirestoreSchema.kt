@@ -29,8 +29,8 @@ object SarimFirestoreSchema {
   const val COL_INVENTORY = "inventory"
   const val COL_FACTORY = "factory"
   const val COL_RETURNS = "returns"
-  /** Raw material distributions (stock out + buyer receivable): users/{uid}/vendor_distributions/{id}. */
-  const val COL_VENDOR_DISTRIBUTIONS = "vendor_distributions"
+  /** Raw material sales (stock out + buyer receivable): users/{uid}/material_sales/{id}. */
+  const val COL_MATERIAL_SALES = "material_sales"
   const val COL_EXPENSES = "expenses"
   const val COL_CALCULATOR = "calculator"
   const val COL_PENDING = "pending"
@@ -47,12 +47,12 @@ object SarimFirestoreSchema {
   val RECORD_COLLECTIONS = listOf(
     COL_PRODUCTION, COL_SALES, COL_CALCULATOR, COL_REP,
     COL_CLIENTS, COL_CUSTOMERS, COL_TRANSACTIONS, COL_ENTITIES,
-    COL_INVENTORY, COL_FACTORY, COL_RETURNS, COL_EXPENSES, COL_VENDOR_DISTRIBUTIONS,
+    COL_INVENTORY, COL_FACTORY, COL_RETURNS, COL_EXPENSES, COL_MATERIAL_SALES,
   )
 
   val GATED_COLLECTIONS = setOf(
     COL_PRODUCTION, COL_SALES, COL_REP, COL_CLIENTS, COL_CUSTOMERS, COL_CALCULATOR,
-    COL_INVENTORY, COL_FACTORY, COL_ENTITIES, COL_TRANSACTIONS, COL_EXPENSES, COL_RETURNS, COL_VENDOR_DISTRIBUTIONS,
+    COL_INVENTORY, COL_FACTORY, COL_ENTITIES, COL_TRANSACTIONS, COL_EXPENSES, COL_RETURNS, COL_MATERIAL_SALES,
   )
 
   fun isGatedCollection(col: String): Boolean = col in GATED_COLLECTIONS
@@ -72,7 +72,7 @@ object SarimFirestoreSchema {
     COL_INVENTORY to "Raw material",
     COL_ENTITIES to "Entity",
     COL_RETURNS to "Return",
-    COL_VENDOR_DISTRIBUTIONS to "Material Sale",
+    COL_MATERIAL_SALES to "Material Sale",
     COL_CALCULATOR to "Calculation",
   )
 
@@ -1272,9 +1272,9 @@ object SarimFirestoreSchema {
     "syncedAt" to isoUtc(e.updatedAt),
   )
 
-  // ---------- VENDOR DISTRIBUTIONS (users/{uid}/vendor_distributions/{id}) ----------
+  // ---------- VENDOR SALES (users/{uid}/material_sales/{id}) ----------
 
-  fun distributionToMap(e: RawMaterialDistributionEntity): Map<String, Any?> = linkedMapOf(
+  fun materialSaleToMap(e: RawMaterialSaleEntity): Map<String, Any?> = linkedMapOf(
     "id" to e.id,
     "materialId" to e.materialId,
     "materialName" to e.materialName,

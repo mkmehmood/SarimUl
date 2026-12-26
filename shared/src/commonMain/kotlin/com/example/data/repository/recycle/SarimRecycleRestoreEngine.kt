@@ -165,7 +165,7 @@ class SarimRecycleRestoreEngine(
     val rt = t.recordType.trim().lowercase()
     return when {
       rt == "purchase_lot" -> "PURCHASE_LOT"
-      rt == "vendor_distribution" -> "DISTRIBUTION"
+      rt == "material_sale" -> "MATERIAL_SALE"
       rt == "stock_transfer" -> "STOCK_TRANSFER"
       rt == "payment_transfer" -> "PAYMENT_TRANSFER"
       rt == "saved_mix_calcs" -> "MIX_CALC"
@@ -176,7 +176,7 @@ class SarimRecycleRestoreEngine(
       t.collection == SarimFirestoreSchema.COL_TRANSACTIONS -> "PAYMENT"
       t.collection == SarimFirestoreSchema.COL_EXPENSES -> "EXPENSE"
       t.collection == SarimFirestoreSchema.COL_RETURNS -> "RETURN"
-      t.collection == SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS -> "DISTRIBUTION"
+      t.collection == SarimFirestoreSchema.COL_MATERIAL_SALES -> "MATERIAL_SALE"
       t.collection == SarimFirestoreSchema.COL_DAILY_LEDGER -> "LEDGER"
       t.collection == SarimFirestoreSchema.COL_FORMULAS -> "FORMULA"
       t.collection == SarimFirestoreSchema.COL_INVENTORY -> "MATERIAL"
@@ -196,7 +196,7 @@ class SarimRecycleRestoreEngine(
     "BATCH" -> listOf(SarimFirestoreSchema.COL_FACTORY)
     "PRODUCTION", "STOCK_TRANSFER" -> listOf(SarimFirestoreSchema.COL_PRODUCTION)
     "RETURN" -> listOf(SarimFirestoreSchema.COL_RETURNS)
-    "DISTRIBUTION" -> listOf(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS)
+    "MATERIAL_SALE" -> listOf(SarimFirestoreSchema.COL_MATERIAL_SALES)
     "EXPENSE" -> listOf(SarimFirestoreSchema.COL_EXPENSES)
     "SALE" -> listOf(SarimFirestoreSchema.COL_SALES, SarimFirestoreSchema.COL_REP)
     "PAYMENT", "PAYMENT_TRANSFER" -> listOf(SarimFirestoreSchema.COL_TRANSACTIONS)
@@ -275,8 +275,8 @@ class SarimRecycleRestoreEngine(
         val row = dao.getAllSettlements().firstOrNull { it.id == item.id }
         (row != null && !row.isDeleted) to (row?.isDeleted == true)
       }
-      "DISTRIBUTION" -> {
-        val row = dao.getAllDistributions().firstOrNull { it.id == item.id }
+      "MATERIAL_SALE" -> {
+        val row = dao.getAllMaterialSales().firstOrNull { it.id == item.id }
         (row != null && !row.isDeleted) to (row?.isDeleted == true)
       }
       else -> false to false
@@ -460,7 +460,7 @@ class SarimRecycleRestoreEngine(
     val allExpensesPre = dao.getAllExpenses()
     val allPurchasesPre = dao.getAllPurchases()
     val allReturnsPre = dao.getAllReturns()
-    val allDistributionsPre = dao.getAllDistributions()
+    val allMaterialSalesPre = dao.getAllMaterialSales()
     val allLedgerPre = dao.getAllDailyLedger()
     val allPayTransfersPre = dao.getAllPaymentTransfers()
     val allFormulasRawPre = dao.getAllFormulas()
@@ -484,8 +484,8 @@ class SarimRecycleRestoreEngine(
           }
         }
         "RETURN" -> allReturnsPre.firstOrNull { it.id == id }?.let { ensureNotExpired(it.isDeleted, it.deletedAt, it.updatedAt) }
-        "DISTRIBUTION" -> {
-          val d = allDistributionsPre.firstOrNull { it.id == id } ?: continue
+        "MATERIAL_SALE" -> {
+          val d = allMaterialSalesPre.firstOrNull { it.id == id } ?: continue
           ensureNotExpired(d.isDeleted, d.deletedAt, d.updatedAt)
           if (d.materialId !in allMatsPre) {
             throw IllegalStateException("Cannot restore sale: material (${d.materialName}) is missing or deleted.")
@@ -668,7 +668,7 @@ class SarimRecycleRestoreEngine(
         state.touchedFormulas = true
       }
       "PURCHASE_LOT" -> restorePurchaseLotItem(id, now)
-      "DISTRIBUTION" -> restoreDistributionItem(id, now)
+      "MATERIAL_SALE" -> restoreMaterialSaleItem(id, now)
       "BATCH" -> {
         if (restoreBatchItem(id, now)) state.touchedFormulas = true
       }
@@ -733,14 +733,14 @@ class SarimRecycleRestoreEngine(
     enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, lot.id, SarimFirestoreSchema.purchaseLotToMap(lot.copy(isDeleted = false, deletedAt = null, updatedAt = now)), now)
   }
 
-  private suspend fun restoreDistributionItem(id: String, now: Long) {
-    val d = dao.getAllDistributions().firstOrNull { it.id == id } ?: return
+  private suspend fun restoreMaterialSaleItem(id: String, now: Long) {
+    val d = dao.getAllMaterialSales().firstOrNull { it.id == id } ?: return
     val mat = dao.getAllRawMaterials().firstOrNull { !it.isDeleted && it.id == d.materialId }
       ?: throw IllegalStateException("Cannot restore sale: material (${d.materialName}) is missing or deleted.")
     if (mat.stockKg + 0.0005 < d.totalKg) {
       throw IllegalStateException("Cannot restore sale: only ${mat.stockKg} kg of ${mat.name} is in stock (needs ${d.totalKg} kg).")
     }
-    dao.restoreDistribution(id, now)
+    dao.restoreMaterialSale(id, now)
     val updatedMat = mat.copy(stockKg = (mat.stockKg - d.totalKg).coerceAtLeast(0.0), syncPending = true, updatedAt = now)
     dao.upsertRawMaterial(updatedMat)
     enqueueOutboxSet(SarimFirestoreSchema.COL_INVENTORY, updatedMat.id, SarimFirestoreSchema.materialToMap(updatedMat), now)
@@ -751,8 +751,8 @@ class SarimRecycleRestoreEngine(
         enqueueOutboxSet(SarimFirestoreSchema.COL_ENTITIES, updatedBuyer.id, SarimFirestoreSchema.entityToMap(updatedBuyer), now)
       }
     }
-    enqueueOutboxSet(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, d.id, SarimFirestoreSchema.distributionToMap(d.copy(isDeleted = false, deletedAt = null, updatedAt = now)), now)
-    // Bring back the buyer-ledger "Credit sale" row that was removed together with the distribution.
+    enqueueOutboxSet(SarimFirestoreSchema.COL_MATERIAL_SALES, d.id, SarimFirestoreSchema.materialSaleToMap(d.copy(isDeleted = false, deletedAt = null, updatedAt = now)), now)
+    // Bring back the buyer-ledger "Credit sale" row that was removed together with the sale.
     if (!d.buyerId.isNullOrBlank()) {
       dao.getAllPaymentTransactions()
         .firstOrNull { it.isDeleted && it.category == MATERIAL_SALE_CATEGORY && it.materialId == d.id }

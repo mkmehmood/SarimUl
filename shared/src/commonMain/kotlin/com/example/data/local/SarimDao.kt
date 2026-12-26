@@ -170,8 +170,8 @@ interface SarimDao {
   @Query("SELECT COUNT(*) AS totalCount, COALESCE(SUM(CASE WHEN isDeleted = 0 THEN 1 ELSE 0 END), 0) AS activeCount, COALESCE(SUM(CASE WHEN isDeleted = 1 THEN 1 ELSE 0 END), 0) AS deletedCount, COALESCE(SUM(CASE WHEN syncPending = 1 THEN 1 ELSE 0 END), 0) AS pendingCount FROM raw_material_purchases")
   suspend fun getPurchaseCounts(): TableSyncCounts
 
-  @Query("SELECT COUNT(*) AS totalCount, COALESCE(SUM(CASE WHEN isDeleted = 0 THEN 1 ELSE 0 END), 0) AS activeCount, COALESCE(SUM(CASE WHEN isDeleted = 1 THEN 1 ELSE 0 END), 0) AS deletedCount, COALESCE(SUM(CASE WHEN syncPending = 1 THEN 1 ELSE 0 END), 0) AS pendingCount FROM raw_material_distributions")
-  suspend fun getDistributionCounts(): TableSyncCounts
+  @Query("SELECT COUNT(*) AS totalCount, COALESCE(SUM(CASE WHEN isDeleted = 0 THEN 1 ELSE 0 END), 0) AS activeCount, COALESCE(SUM(CASE WHEN isDeleted = 1 THEN 1 ELSE 0 END), 0) AS deletedCount, COALESCE(SUM(CASE WHEN syncPending = 1 THEN 1 ELSE 0 END), 0) AS pendingCount FROM raw_material_sales")
+  suspend fun getMaterialSaleCounts(): TableSyncCounts
 
   @Query("SELECT COUNT(*) AS totalCount, COALESCE(SUM(CASE WHEN isDeleted = 0 THEN 1 ELSE 0 END), 0) AS activeCount, COALESCE(SUM(CASE WHEN isDeleted = 1 THEN 1 ELSE 0 END), 0) AS deletedCount, COALESCE(SUM(CASE WHEN syncPending = 1 THEN 1 ELSE 0 END), 0) AS pendingCount FROM formulas")
   suspend fun getFormulaCounts(): TableSyncCounts
@@ -264,8 +264,8 @@ interface SarimDao {
   @Query("SELECT * FROM raw_material_purchases WHERE isDeleted = 1 AND COALESCE(deletedAt, 0) >= :cutoff")
   suspend fun getDeletedPurchasesSince(cutoff: Long): List<RawMaterialPurchaseEntity>
 
-  @Query("SELECT * FROM raw_material_distributions WHERE isDeleted = 1 AND COALESCE(deletedAt, 0) >= :cutoff")
-  suspend fun getDeletedDistributionsSince(cutoff: Long): List<RawMaterialDistributionEntity>
+  @Query("SELECT * FROM raw_material_sales WHERE isDeleted = 1 AND COALESCE(deletedAt, 0) >= :cutoff")
+  suspend fun getDeletedMaterialSalesSince(cutoff: Long): List<RawMaterialSaleEntity>
 
   @Query("SELECT * FROM customers WHERE isDeleted = 1 AND COALESCE(deletedAt, 0) >= :cutoff")
   suspend fun getDeletedCustomersSince(cutoff: Long): List<CustomerEntity>
@@ -332,23 +332,23 @@ interface SarimDao {
   @Query("SELECT * FROM raw_material_purchases WHERE isDeleted = 0 ORDER BY dateEpoch DESC, updatedAt DESC")
   fun observePurchases(): Flow<List<RawMaterialPurchaseEntity>>
 
-  @Query("SELECT * FROM raw_material_distributions WHERE isDeleted = 0 ORDER BY dateEpoch DESC, updatedAt DESC")
-  fun observeDistributions(): Flow<List<RawMaterialDistributionEntity>>
+  @Query("SELECT * FROM raw_material_sales WHERE isDeleted = 0 ORDER BY dateEpoch DESC, updatedAt DESC")
+  fun observeMaterialSales(): Flow<List<RawMaterialSaleEntity>>
 
-  @Query("SELECT * FROM raw_material_distributions")
-  suspend fun getAllDistributions(): List<RawMaterialDistributionEntity>
+  @Query("SELECT * FROM raw_material_sales")
+  suspend fun getAllMaterialSales(): List<RawMaterialSaleEntity>
 
   @Insert(onConflict = OnConflictStrategy.REPLACE)
-  suspend fun upsertDistribution(item: RawMaterialDistributionEntity)
+  suspend fun upsertMaterialSale(item: RawMaterialSaleEntity)
 
-  @Query("UPDATE raw_material_distributions SET isDeleted = 1, deletedAt = :ts, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
-  suspend fun softDeleteDistribution(id: String, ts: Long = epochMillis())
+  @Query("UPDATE raw_material_sales SET isDeleted = 1, deletedAt = :ts, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
+  suspend fun softDeleteMaterialSale(id: String, ts: Long = epochMillis())
 
-  @Query("UPDATE raw_material_distributions SET isDeleted = 0, deletedAt = NULL, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
-  suspend fun restoreDistribution(id: String, ts: Long = epochMillis())
+  @Query("UPDATE raw_material_sales SET isDeleted = 0, deletedAt = NULL, updatedAt = CASE WHEN updatedAt < :ts THEN :ts ELSE updatedAt END, syncPending = 1 WHERE id = :id")
+  suspend fun restoreMaterialSale(id: String, ts: Long = epochMillis())
 
-  @Query("DELETE FROM raw_material_distributions WHERE id = :id")
-  suspend fun hardDeleteDistribution(id: String)
+  @Query("DELETE FROM raw_material_sales WHERE id = :id")
+  suspend fun hardDeleteMaterialSale(id: String)
 
   @Query("SELECT * FROM raw_material_purchases")
   suspend fun getAllPurchases(): List<RawMaterialPurchaseEntity>
@@ -772,8 +772,8 @@ interface SarimDao {
   @Query("DELETE FROM raw_material_purchases")
   suspend fun clearPurchases()
 
-  @Query("DELETE FROM raw_material_distributions")
-  suspend fun clearDistributions()
+  @Query("DELETE FROM raw_material_sales")
+  suspend fun clearMaterialSales()
 
   @Query("DELETE FROM customers")
   suspend fun clearCustomers()

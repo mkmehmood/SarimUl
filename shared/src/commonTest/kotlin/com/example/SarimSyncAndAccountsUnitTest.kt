@@ -397,7 +397,7 @@ class SarimSyncAndAccountsUnitTest {
     val expectedGated = setOf(
       "production", "sales", "rep", "clients", "customers", "calculator",
       "inventory", "factory", "entities", "transactions", "expenses", "returns",
-      "vendor_distributions",
+      "material_sales",
     )
     assertEquals(expectedGated, SarimFirestoreSchema.GATED_COLLECTIONS)
     assertFalse(SarimFirestoreSchema.isGatedCollection(SarimFirestoreSchema.COL_PHOTOS))

@@ -9,7 +9,7 @@ import com.example.data.local.PaymentEntityRecord
 import com.example.data.local.PaymentTransactionEntity
 import com.example.data.local.PaymentTransferEntity
 import com.example.data.local.ProductionEntryEntity
-import com.example.data.local.RawMaterialDistributionEntity
+import com.example.data.local.RawMaterialSaleEntity
 import com.example.data.local.ReturnLogEntity
 import com.example.data.local.SaleTransactionEntity
 import com.example.data.local.StockTransferEntity
@@ -228,7 +228,7 @@ object RecycleBinDetails {
     )
   }
 
-  fun distribution(x: RawMaterialDistributionEntity): RecycleInfo {
+  fun materialSale(x: RawMaterialSaleEntity): RecycleInfo {
     val d = DetailList()
     val date = dateOf(x.dateStr, x.dateEpoch)
     d.text("Date", date); d.text("Material", x.materialName)

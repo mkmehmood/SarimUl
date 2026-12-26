@@ -51,7 +51,7 @@ sealed interface StandaloneScreen {
   data object PaymentTransfer : StandaloneScreen
   data class AddEntity(val entityId: String? = null) : StandaloneScreen
   data class AddRawMaterial(val materialId: String? = null) : StandaloneScreen
-  data class DistributeRawMaterial(val materialId: String? = null) : StandaloneScreen
+  data class SellRawMaterial(val materialId: String? = null) : StandaloneScreen
   data object FormulaStore : StandaloneScreen
   data class FormulaEdit(val formulaId: String? = null) : StandaloneScreen
   data class Batching(val savedId: String? = null) : StandaloneScreen

@@ -22,7 +22,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.codec.JsonCodecs
-import com.example.data.local.RawMaterialDistributionEntity
+import com.example.data.local.RawMaterialSaleEntity
 import com.example.data.local.RawMaterialPurchaseEntity
 import com.example.data.repository.SarimLinkEngine
 import com.example.ui.components.*
@@ -437,7 +437,7 @@ fun AddRawMaterialScreen(
   materialId: String?,
   state: SarimUiState,
   viewModel: SarimViewModel,
-  /** "PURCHASE" (stock in, payable) or "DISTRIBUTE" (stock out, receivable). Each has its own screen. */
+  /** "PURCHASE" (stock in, payable) or "SELL" (stock out, receivable). Each has its own screen. */
   fixedMode: String = "PURCHASE",
 ) {
   val palette = LocalSarimPalette.current
@@ -446,12 +446,12 @@ fun AddRawMaterialScreen(
   val materials = remember(state.rawMaterials) { state.rawMaterials.filter { !it.isDeleted } }
   val initialMat = remember(materialId, materials) { materialId?.let { id -> materials.firstOrNull { it.id == id } } }
 
-  val mode = fixedMode // PURCHASE or DISTRIBUTE - fixed per screen, no in-screen toggle
-  val isDist = mode == "DISTRIBUTE"
-  val distributions by viewModel.repository.distributions.collectAsState(initial = emptyList())
+  val mode = fixedMode // PURCHASE or SELL - fixed per screen, no in-screen toggle
+  val isDist = mode == "SELL"
+  val materialSales by viewModel.repository.materialSales.collectAsState(initial = emptyList())
   var editingDistId by remember(materialId) { mutableStateOf<String?>(null) }
-  val editingDist = remember(editingDistId, distributions) {
-    editingDistId?.let { id -> distributions.firstOrNull { it.id == id && !it.isDeleted } }
+  val editingDist = remember(editingDistId, materialSales) {
+    editingDistId?.let { id -> materialSales.firstOrNull { it.id == id && !it.isDeleted } }
   }
   var historyTop by remember { mutableIntStateOf(0) }
   var editingLotId by remember(materialId) { mutableStateOf<String?>(null) }
@@ -508,7 +508,7 @@ fun AddRawMaterialScreen(
     weightPerUnitText = "1"
   }
 
-  fun loadDistIntoEditor(d: RawMaterialDistributionEntity) {
+  fun loadDistIntoEditor(d: RawMaterialSaleEntity) {
     editingLotId = null
     editingDistId = d.id
     selectedMaterialId = d.materialId.takeIf { it.isNotBlank() }
@@ -585,7 +585,7 @@ fun AddRawMaterialScreen(
               text = if (editingDist != null) "Update Sale" else "Save Sale",
               icon = SolarIcons.Save,
               modifier = Modifier.weight(1f),
-              testTag = "save_distribution_btn",
+              testTag = "save_material_sale_btn",
               onClick = {
                 val mat = matchedMaterial
                 if (mat == null) {
@@ -654,7 +654,7 @@ fun AddRawMaterialScreen(
                       showHistory()
                     },
                   ) {
-                    viewModel.repository.saveRawMaterialDistribution(
+                    viewModel.repository.saveRawMaterialSale(
                       editingId = editingDist?.id,
                       materialId = mat.id,
                       dateEpoch = dateEpoch,
@@ -930,10 +930,10 @@ fun AddRawMaterialScreen(
           SarimStatTile("Collected", SarimFormat.formatKg(matchedMaterial?.collectedKg ?: 0.0), modifier = Modifier.weight(1f), accentColor = palette.cyan)
           SarimStatTile("In stock", SarimFormat.formatKg(matchedMaterial?.stockKg ?: 0.0), modifier = Modifier.weight(1f), accentColor = palette.green)
           if (isDist) {
-            val distributedKg = distributions
+            val materialSoldKg = materialSales
               .filter { !it.isDeleted && (matchedMaterial == null || it.materialId == matchedMaterial.id) }
               .sumOf { it.totalKg }
-            SarimStatTile("Sold", SarimFormat.formatKg(distributedKg), modifier = Modifier.weight(1f), accentColor = palette.amber)
+            SarimStatTile("Sold", SarimFormat.formatKg(materialSoldKg), modifier = Modifier.weight(1f), accentColor = palette.amber)
           } else {
             SarimStatTile("Pending suppliers", SarimFormat.formatRs(matchedMaterial?.pendingSupplierAmount ?: 0.0, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f), accentColor = palette.amber)
           }
@@ -1152,8 +1152,8 @@ fun AddRawMaterialScreen(
         }
       } else Box(modifier = Modifier.onGloballyPositioned { historyTop = it.positionInParent().y.toInt() }) {
       if (isDist) {
-        val distHist = remember(distributions, matchedMaterial) {
-          distributions.filter { !it.isDeleted && it.materialId == matchedMaterial.id }
+        val distHist = remember(materialSales, matchedMaterial) {
+          materialSales.filter { !it.isDeleted && it.materialId == matchedMaterial.id }
             .sortedByDescending { it.dateEpoch }
         }
         SarimCard {
@@ -1166,7 +1166,7 @@ fun AddRawMaterialScreen(
           )
           if (distHist.isNotEmpty()) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              SarimStatTile("DISTRIBUTED", SarimFormat.formatKg(distHist.sumOf { it.totalKg }), modifier = Modifier.weight(1f), accentColor = palette.purple)
+              SarimStatTile("SOLD", SarimFormat.formatKg(distHist.sumOf { it.totalKg }), modifier = Modifier.weight(1f), accentColor = palette.purple)
               SarimStatTile("SOLD FOR", SarimFormat.formatRs(distHist.sumOf { it.totalAmount }, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f), accentColor = palette.green)
             }
           }
@@ -1203,7 +1203,7 @@ fun AddRawMaterialScreen(
             itemKey = { it.id },
             emptyIcon = SolarIcons.Inventory2,
             emptySubtitle = "No sales recorded yet.",
-            actions = HistoryRecordActions<RawMaterialDistributionEntity>(
+            actions = HistoryRecordActions<RawMaterialSaleEntity>(
               editLabel = "Edit",
               onEdit = { d -> loadDistIntoEditor(d) },
               deleteLabel = "Delete Sale",
@@ -1224,7 +1224,7 @@ fun AddRawMaterialScreen(
                           showHistory()
                         },
                       ) {
-                        viewModel.repository.deleteRawMaterialDistribution(d.id)
+                        viewModel.repository.deleteRawMaterialSale(d.id)
                       }
                     },
                   )

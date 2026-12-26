@@ -77,12 +77,12 @@ fun EntityDetailsScreen(
   }
 
   val hide = state.hideMoneyFigures
-  val txs = remember(state.paymentTransactions, state.purchases, state.paymentTransfers, state.distributions, entity) {
+  val txs = remember(state.paymentTransactions, state.purchases, state.paymentTransfers, state.materialSales, entity) {
     SarimLinkEngine.entityLedgerTransactions(
       payments = state.paymentTransactions,
       lots = state.purchases,
       paymentTransfers = state.paymentTransfers,
-      distributions = state.distributions,
+      materialSales = state.materialSales,
       entity = entity,
       includeOpeningRow = true,
     ).sortedWith(compareByDescending<PaymentTransactionEntity> { SarimFormat.startOfDay(it.dateEpoch) }.thenByDescending { it.createdAt })
@@ -347,7 +347,7 @@ fun EntityDetailsScreen(
           actions = HistoryRecordActions<PaymentTransactionEntity>(
             // The old balance is edited on the entity form and cannot be deleted from here.
             canDelete = { tx -> !SarimLinkEngine.isOpeningRow(tx) },
-            // "Edit": payments open in the Payments tab form, transfers in Payment Transfer, purchases in Raw Materials, distributions in Distribute.
+            // "Edit": payments open in the Payments tab form, transfers in Payment Transfer, purchases in Raw Materials, sales in Sell.
             onEdit = { tx ->
               val transfer = transferByDocId[tx.id]
               when {
@@ -359,8 +359,8 @@ fun EntityDetailsScreen(
                   viewModel.openStandalone(StandaloneScreen.AddRawMaterial(lot?.materialId))
                 }
                 tx.isMaterialSale -> {
-                  val dist = state.distributions.firstOrNull { !it.isDeleted && it.id == tx.materialId }
-                  viewModel.openStandalone(StandaloneScreen.DistributeRawMaterial(dist?.materialId))
+                  val dist = state.materialSales.firstOrNull { !it.isDeleted && it.id == tx.materialId }
+                  viewModel.openStandalone(StandaloneScreen.SellRawMaterial(dist?.materialId))
                 }
                 else -> viewModel.requestPaymentEdit(tx.id)
               }
@@ -412,7 +412,7 @@ fun EntityDetailsScreen(
                     confirmLabel = "Delete",
                     onConfirm = {
                       viewModel.launchSafely(errorTitle = "Delete Failed", successMessage = "Moved to Recycle Bin") {
-                        viewModel.repository.deleteRawMaterialDistribution(distId)
+                        viewModel.repository.deleteRawMaterialSale(distId)
                       }
                     },
                   )

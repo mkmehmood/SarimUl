@@ -46,12 +46,12 @@ class SarimRouteParsingTest {
 
     assertEquals("DAILY LEDGER", SarimRoute.titleForRoute(SarimRoute.Ledger.route))
     assertEquals("PURCHASE ENTRY", SarimRoute.titleForRoute("add_raw_material?materialId=rm1"))
-    assertEquals("DISTRIBUTION ENTRY", SarimRoute.titleForRoute("distribute_raw_material?materialId=rm1"))
-    val distRoute = SarimRoute.DistributeRawMaterial.createRoute("rm 1")
-    assertEquals("distribute_raw_material?materialId=rm%201", distRoute)
-    assertTrue(SarimRoute.fromRoute(distRoute) is SarimRoute.DistributeRawMaterial)
+    assertEquals("SALE ENTRY", SarimRoute.titleForRoute("sell_raw_material?materialId=rm1"))
+    val distRoute = SarimRoute.SellRawMaterial.createRoute("rm 1")
+    assertEquals("sell_raw_material?materialId=rm%201", distRoute)
+    assertTrue(SarimRoute.fromRoute(distRoute) is SarimRoute.SellRawMaterial)
     assertTrue(SarimRoute.fromRoute("add_raw_material") is SarimRoute.AddRawMaterial)
-    assertEquals("distribute_raw_material", SarimRoute.routeForStandalone(com.example.data.model.StandaloneScreen.DistributeRawMaterial()))
+    assertEquals("sell_raw_material", SarimRoute.routeForStandalone(com.example.data.model.StandaloneScreen.SellRawMaterial()))
     assertEquals("CLOSE FINANCIAL YEAR", SarimRoute.titleForRoute(SarimRoute.CloseFinancialYear.route))
     assertEquals("CLOSE FINANCIAL YEAR", SarimRoute.titleForRoute(null, isCloseFinYear = true))
   }

@@ -46,7 +46,7 @@ object RecycleBinScope {
   private val ADMIN_ONLY_ENTITY_TYPES: Set<String> = setOf(
     "MATERIAL",
     "PURCHASE_LOT",
-    "DISTRIBUTION",
+    "MATERIAL_SALE",
     "FORMULA",
     "MIX_CALC",
     "STORE",

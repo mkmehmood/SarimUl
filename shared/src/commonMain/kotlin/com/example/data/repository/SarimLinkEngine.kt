@@ -15,7 +15,7 @@ import com.example.data.local.PaymentEntityRecord
 import com.example.data.local.PaymentTransactionEntity
 import com.example.data.local.PaymentTransferEntity
 import com.example.data.local.ProductionEntryEntity
-import com.example.data.local.RawMaterialDistributionEntity
+import com.example.data.local.RawMaterialSaleEntity
 import com.example.data.local.RawMaterialEntity
 import com.example.data.local.RawMaterialPurchaseEntity
 import com.example.data.local.ReturnLogEntity
@@ -275,13 +275,13 @@ object SarimLinkEngine {
     materials: List<RawMaterialEntity>,
     lots: List<RawMaterialPurchaseEntity>,
     payments: List<PaymentTransactionEntity>,
-    distributions: List<RawMaterialDistributionEntity> = emptyList(),
+    materialSales: List<RawMaterialSaleEntity> = emptyList(),
     paymentTransfers: List<PaymentTransferEntity> = emptyList(),
   ): List<PaymentEntityRecord> {
     if (entities.isEmpty()) return entities
     val liveLots = lots.filter { !it.isDeleted }
-    val liveDistributions = distributions.filter { !it.isDeleted }
-    val distIds = liveDistributions.mapTo(hashSetOf()) { it.id }
+    val liveMaterialSales = materialSales.filter { !it.isDeleted }
+    val distIds = liveMaterialSales.mapTo(hashSetOf()) { it.id }
     val matIdsWithLots = liveLots.mapTo(hashSetOf()) { it.materialId }
     val docs = inventoryDocs(materials, liveLots)
     val live = payments.filter { !it.isDeleted }
@@ -333,7 +333,7 @@ object SarimLinkEngine {
         else -> cur
       }
     }
-    liveDistributions.forEach { d ->
+    liveMaterialSales.forEach { d ->
       val bid = d.buyerId?.takeIf { it.isNotBlank() } ?: return@forEach
       if (bid in supplierIds) return@forEach
       balances[bid]?.let { balances[bid] = it - d.totalAmount }
@@ -367,7 +367,7 @@ object SarimLinkEngine {
    * [payments] with deterministic local-only display rows derived from canonical single-record:
    *  - supplier credit purchases ([lots]) when no legacy `PAYMENT_IN` invoice already links the lot
    *  - payment transfers ([paymentTransfers]) when no legacy `outDocId` / `inDocId` leg already exists
-   *  - vendor distributions ([distributions]) when no local `ms_` / legacy material-sale row already exists
+   *  - vendor sales ([sales]) when no local `ms_` / legacy material-sale row already exists
    *
    * Zero DB or cloud writes: purely derived in memory so Entity Details, Payments History, PDF statements,
    * and Day Invoice images always match pre-update output while the cloud stores only the single original record.
@@ -376,7 +376,7 @@ object SarimLinkEngine {
     payments: List<PaymentTransactionEntity>,
     lots: List<RawMaterialPurchaseEntity> = emptyList(),
     paymentTransfers: List<PaymentTransferEntity> = emptyList(),
-    distributions: List<RawMaterialDistributionEntity> = emptyList(),
+    materialSales: List<RawMaterialSaleEntity> = emptyList(),
     entity: PaymentEntityRecord? = null,
     includeOpeningRow: Boolean = false,
   ): List<PaymentTransactionEntity> {
@@ -399,7 +399,7 @@ object SarimLinkEngine {
       return eid == entity.id || (!name.isNullOrBlank() && name.equals(entity.name, ignoreCase = true))
     }
 
-    val out = ArrayList<PaymentTransactionEntity>(livePayments.size + lots.size + paymentTransfers.size * 2 + distributions.size)
+    val out = ArrayList<PaymentTransactionEntity>(livePayments.size + lots.size + paymentTransfers.size * 2 + materialSales.size)
     livePayments.forEach { t ->
       if (matchesEntity(t.entityId, t.entityOrExpenseName)) out += t
     }
@@ -478,7 +478,7 @@ object SarimLinkEngine {
       }
     }
 
-    distributions.forEach { d ->
+    materialSales.forEach { d ->
       if (d.isDeleted || d.buyerId.isNullOrBlank() || d.totalAmount <= 0.0) return@forEach
       if (d.id in existingDistIds) return@forEach
       if (!matchesEntity(d.buyerId, d.buyerName)) return@forEach

@@ -65,14 +65,14 @@ sealed class SarimRoute(
     }
   }
 
-  /** Raw material distribution (sale out of stock + receivable) - its own screen, separate from purchases. */
-  data class DistributeRawMaterial(val materialId: String? = null) :
-    SarimRoute(ROUTE, "DISTRIBUTION ENTRY") {
+  /** Raw material sale (sale out of stock + receivable) - its own screen, separate from purchases. */
+  data class SellRawMaterial(val materialId: String? = null) :
+    SarimRoute(ROUTE, "SALE ENTRY") {
     companion object {
       const val ARG = "materialId"
-      const val ROUTE = "distribute_raw_material?$ARG={$ARG}"
+      const val ROUTE = "sell_raw_material?$ARG={$ARG}"
       fun createRoute(materialId: String? = null): String =
-        if (materialId.isNullOrBlank()) "distribute_raw_material" else "distribute_raw_material?$ARG=${SarimUri.encode(materialId)}"
+        if (materialId.isNullOrBlank()) "sell_raw_material" else "sell_raw_material?$ARG=${SarimUri.encode(materialId)}"
     }
   }
 
@@ -188,7 +188,7 @@ sealed class SarimRoute(
       StandaloneScreen.PaymentTransfer -> PaymentTransfer.route
       is StandaloneScreen.AddEntity -> AddEntity.createRoute(screen.entityId)
       is StandaloneScreen.AddRawMaterial -> AddRawMaterial.createRoute(screen.materialId)
-      is StandaloneScreen.DistributeRawMaterial -> DistributeRawMaterial.createRoute(screen.materialId)
+      is StandaloneScreen.SellRawMaterial -> SellRawMaterial.createRoute(screen.materialId)
       StandaloneScreen.FormulaStore -> FormulaStore.route
       is StandaloneScreen.FormulaEdit -> FormulaEdit.createRoute(screen.formulaId)
       is StandaloneScreen.Batching -> Batching.createRoute(screen.savedId)
@@ -233,7 +233,7 @@ sealed class SarimRoute(
       route == StockTransfer.route -> "STOCK TRANSFER"
       route == PaymentTransfer.route -> "PAYMENT TRANSFER"
       route?.startsWith("add_raw_material") == true -> "PURCHASE ENTRY"
-      route?.startsWith("distribute_raw_material") == true -> "DISTRIBUTION ENTRY"
+      route?.startsWith("sell_raw_material") == true -> "SALE ENTRY"
       route == FormulaStore.route -> "FORMULA STORE"
       route?.startsWith("formula_edit") == true -> "FORMULA EDITOR"
       route?.startsWith("batching") == true -> "BATCHING"
@@ -275,7 +275,7 @@ sealed class SarimRoute(
       route == CloseFinancialYear.route -> CloseFinancialYear
       route?.startsWith("add_entity") == true -> AddEntity()
       route?.startsWith("add_raw_material") == true -> AddRawMaterial()
-      route?.startsWith("distribute_raw_material") == true -> DistributeRawMaterial()
+      route?.startsWith("sell_raw_material") == true -> SellRawMaterial()
       route?.startsWith("formula_edit") == true -> FormulaEdit()
       route?.startsWith("batching") == true -> Batching()
       route?.startsWith("batch_correction") == true -> BatchCorrection()

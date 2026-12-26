@@ -70,7 +70,7 @@ object SarimMigrations {
     }
   }
 
-  /** Adds the raw-material distribution (sold raw material) table. Idempotent. */
+  /** Adds the raw-material sale (sold raw material) table. Idempotent. */
   val MIGRATION_10_11: Migration = object : Migration(10, 11) {
     override fun migrate(connection: SQLiteConnection) {
       connection.execSQL(
@@ -83,6 +83,13 @@ object SarimMigrations {
     }
   }
 
+  /** The raw material sale table takes its new name; rows are kept. */
+  val MIGRATION_11_12: Migration = object : Migration(11, 12) {
+    override fun migrate(connection: SQLiteConnection) {
+      connection.execSQL("ALTER TABLE `raw_material_distributions` RENAME TO `raw_material_sales`")
+    }
+  }
+
   /** Every known migration step, oldest first, shared by Android, Desktop, and iOS. */
   val all: Array<Migration> = arrayOf(
     MIGRATION_3_4,
@@ -92,5 +99,6 @@ object SarimMigrations {
     MIGRATION_7_8,
     MIGRATION_8_9,
     MIGRATION_10_11,
+    MIGRATION_11_12,
   )
 }

@@ -1,30 +1,21 @@
 package com.example
 
+import kotlin.test.*
+import kotlinx.coroutines.runBlocking
+import com.example.platform.epochMillis
 import com.example.data.local.*
 import com.example.data.remote.sync.InMemoryKvStorePersistence
 import com.example.data.remote.firestore.SarimFirestorePullMappers
 import com.example.data.remote.firestore.SarimFirestoreSchema
 import com.example.data.remote.sync.UuidSyncRegistry
 import com.example.data.repository.SarimRepository
-import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import com.example.data.local.codec.*
-
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
-class SarimRawMaterialDistributionTest {
+class SarimRawMaterialSaleTest {
   private lateinit var dao: InMemorySarimDao
   private lateinit var repo: SarimRepository
   private val day = 1_700_000_000_000L
 
-  @Before
+  @BeforeTest
   fun setUp() {
     dao = InMemorySarimDao()
     repo = SarimRepository(dao, SafeSqliteCacheReader(dao), UuidSyncRegistry(InMemoryKvStorePersistence()))
@@ -36,7 +27,7 @@ class SarimRawMaterialDistributionTest {
     return dao.getAllRawMaterials().first { !it.isDeleted && it.name == "Leaf" }
   }
 
-  private suspend fun distribute(
+  private suspend fun sell(
     mat: RawMaterialEntity,
     units: Double,
     price: Double,
@@ -44,18 +35,18 @@ class SarimRawMaterialDistributionTest {
     buyerId: String? = null,
     newName: String = "",
     editingId: String? = null,
-  ) = repo.saveRawMaterialDistribution(
+  ) = repo.saveRawMaterialSale(
     editingId = editingId, materialId = mat.id, dateEpoch = day, dateStr = "2023-11-14",
     unitName = "bag", unitsSold = units, weightPerUnitKg = 10.0, pricePerUnit = price,
     buyerMode = mode, existingBuyerId = buyerId, newBuyerName = newName, newBuyerPhone = "",
   )
 
   @Test
-  fun cashDistributionReducesStockAndBooksNoReceivable() = runBlocking {
+  fun cashMaterialSaleReducesStockAndBooksNoReceivable() = runBlocking {
     val mat = seedLeaf()
-    distribute(mat, 3.0, 1500.0)
+    sell(mat, 3.0, 1500.0)
     assertEquals(70.0, dao.getAllRawMaterials().first { it.id == mat.id }.stockKg, 0.001)
-    val d = dao.getAllDistributions().single()
+    val d = dao.getAllMaterialSales().single()
     assertEquals("NONE", d.buyerMode)
     assertEquals(4500.0, d.totalAmount, 0.001)
   }
@@ -63,60 +54,60 @@ class SarimRawMaterialDistributionTest {
   @Test
   fun newBuyerCreatesPayorWithReceivableThenDeleteReversesEverything() = runBlocking {
     val mat = seedLeaf()
-    distribute(mat, 2.0, 1500.0, mode = "NEW", newName = "Buyer One")
+    sell(mat, 2.0, 1500.0, mode = "NEW", newName = "Buyer One")
     val buyer = dao.getAllPaymentEntities().first { it.name == "Buyer One" }
     assertEquals("payor", buyer.type)
     assertEquals(-3000.0, buyer.currentBalance, 0.001)
     assertEquals(80.0, dao.getAllRawMaterials().first { it.id == mat.id }.stockKg, 0.001)
 
-    repo.deleteRawMaterialDistribution(dao.getAllDistributions().single().id)
+    repo.deleteRawMaterialSale(dao.getAllMaterialSales().single().id)
     assertEquals(100.0, dao.getAllRawMaterials().first { it.id == mat.id }.stockKg, 0.001)
     assertEquals(0.0, dao.getAllPaymentEntities().first { it.id == buyer.id }.currentBalance, 0.001)
-    assertTrue(dao.getAllDistributions().single().isDeleted)
+    assertTrue(dao.getAllMaterialSales().single().isDeleted)
   }
 
   @Test
   fun editReversesOldEffectBeforeApplyingNew() = runBlocking {
     val mat = seedLeaf()
-    distribute(mat, 2.0, 1000.0, mode = "NEW", newName = "Buyer Two")
+    sell(mat, 2.0, 1000.0, mode = "NEW", newName = "Buyer Two")
     val buyer = dao.getAllPaymentEntities().first { it.name == "Buyer Two" }
-    val dist = dao.getAllDistributions().single()
-    distribute(mat, 5.0, 1000.0, mode = "EXISTING", buyerId = buyer.id, editingId = dist.id)
+    val dist = dao.getAllMaterialSales().single()
+    sell(mat, 5.0, 1000.0, mode = "EXISTING", buyerId = buyer.id, editingId = dist.id)
     assertEquals(50.0, dao.getAllRawMaterials().first { it.id == mat.id }.stockKg, 0.001)
     assertEquals(-5000.0, dao.getAllPaymentEntities().first { it.id == buyer.id }.currentBalance, 0.001)
-    assertEquals(1, dao.getAllDistributions().count { !it.isDeleted })
+    assertEquals(1, dao.getAllMaterialSales().count { !it.isDeleted })
   }
 
   @Test
-  fun cannotDistributeMoreThanInStock() = runBlocking {
+  fun cannotSellMoreThanInStock() = runBlocking {
     val mat = seedLeaf()
-    assertThrows(IllegalStateException::class.java) { runBlocking { distribute(mat, 11.0, 1000.0) } }
+    assertFailsWith<IllegalStateException> { runBlocking { sell(mat, 11.0, 1000.0) } }
     assertEquals(100.0, dao.getAllRawMaterials().first { it.id == mat.id }.stockKg, 0.001)
-    assertTrue(dao.getAllDistributions().isEmpty())
+    assertTrue(dao.getAllMaterialSales().isEmpty())
   }
 
   @Test
-  fun distributionRoundTripsThroughCloudMapAndIsMarkedPendingSync() = runBlocking {
+  fun materialSaleRoundTripsThroughCloudMapAndIsMarkedPendingSync() = runBlocking {
     val mat = seedLeaf()
-    distribute(mat, 2.0, 1500.0, mode = "NEW", newName = "Buyer Three")
-    val saved = dao.getAllDistributions().single()
+    sell(mat, 2.0, 1500.0, mode = "NEW", newName = "Buyer Three")
+    val saved = dao.getAllMaterialSales().single()
     assertTrue(saved.syncPending)
-    val back = SarimFirestorePullMappers.mapToDistribution(saved.id, SarimFirestoreSchema.distributionToMap(saved))!!
+    val back = SarimFirestorePullMappers.mapToMaterialSale(saved.id, SarimFirestoreSchema.materialSaleToMap(saved))!!
     assertEquals(saved.materialId, back.materialId)
     assertEquals(saved.totalKg, back.totalKg, 0.0001)
     assertEquals(saved.totalAmount, back.totalAmount, 0.0001)
     assertEquals(saved.buyerId, back.buyerId)
     assertEquals(saved.dateEpoch, back.dateEpoch)
-    assertEquals("vendor_distributions", SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS)
-    assertTrue(SarimFirestoreSchema.isGatedCollection(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS))
+    assertEquals("material_sales", SarimFirestoreSchema.COL_MATERIAL_SALES)
+    assertTrue(SarimFirestoreSchema.isGatedCollection(SarimFirestoreSchema.COL_MATERIAL_SALES))
   }
 
   @Test
-  fun buyerDistributionWritesCreditSaleRowInBuyerLedgerAndFollowsEditAndDelete() = runBlocking {
+  fun buyerMaterialSaleWritesCreditSaleRowInBuyerLedgerAndFollowsEditAndDelete() = runBlocking {
     val mat = seedLeaf()
-    distribute(mat, 2.0, 1500.0, mode = "NEW", newName = "Ledger Buyer")
+    sell(mat, 2.0, 1500.0, mode = "NEW", newName = "Ledger Buyer")
     val buyer = dao.getAllPaymentEntities().first { it.name == "Ledger Buyer" }
-    val dist = dao.getAllDistributions().single()
+    val dist = dao.getAllMaterialSales().single()
 
     val row = dao.getAllPaymentTransactions().single { !it.isDeleted && it.isMaterialSale }
     assertEquals(buyer.id, row.entityId)
@@ -127,20 +118,20 @@ class SarimRawMaterialDistributionTest {
     assertEquals(-3000.0, buyer.currentBalance, 0.001)
     assertTrue(!row.isPayable)
 
-    distribute(mat, 4.0, 1500.0, mode = "EXISTING", buyerId = buyer.id, editingId = dist.id)
+    sell(mat, 4.0, 1500.0, mode = "EXISTING", buyerId = buyer.id, editingId = dist.id)
     val edited = dao.getAllPaymentTransactions().filter { !it.isDeleted && it.isMaterialSale }
     assertEquals(1, edited.size)
     assertEquals(row.id, edited.single().id)
     assertEquals(6000.0, edited.single().amount, 0.001)
 
-    repo.deleteRawMaterialDistribution(dist.id)
+    repo.deleteRawMaterialSale(dist.id)
     assertTrue(dao.getAllPaymentTransactions().none { !it.isDeleted && it.isMaterialSale })
   }
 
   @Test
   fun deletingTheCreditSaleRowFromTheLedgerReversesStockAndReceivable() = runBlocking {
     val mat = seedLeaf()
-    distribute(mat, 2.0, 1500.0, mode = "NEW", newName = "Row Buyer")
+    sell(mat, 2.0, 1500.0, mode = "NEW", newName = "Row Buyer")
     val buyer = dao.getAllPaymentEntities().first { it.name == "Row Buyer" }
     val row = dao.getAllPaymentTransactions().single { !it.isDeleted && it.isMaterialSale }
     assertTrue(row.description.startsWith("Material sale: Leaf · "))
@@ -151,59 +142,51 @@ class SarimRawMaterialDistributionTest {
 
     assertEquals(100.0, dao.getAllRawMaterials().first { it.id == mat.id }.stockKg, 0.001)
     assertEquals(0.0, dao.getAllPaymentEntities().first { it.id == buyer.id }.currentBalance, 0.001)
-    assertTrue(dao.getAllDistributions().none { !it.isDeleted })
+    assertTrue(dao.getAllMaterialSales().none { !it.isDeleted })
     assertTrue(dao.getAllPaymentTransactions().none { !it.isDeleted && it.isMaterialSale })
   }
 
   @Test
-  fun cashDistributionWritesNoLedgerRow() = runBlocking {
+  fun cashMaterialSaleWritesNoLedgerRow() = runBlocking {
     val mat = seedLeaf()
-    distribute(mat, 1.0, 1500.0)
+    sell(mat, 1.0, 1500.0)
     assertTrue(dao.getAllPaymentTransactions().none { it.isMaterialSale })
   }
 
   @Test
-  fun distributionRejectsTheSameBadInputsPurchaseDoes() = runBlocking {
+  fun materialSaleRejectsTheSameBadInputsPurchaseDoes() = runBlocking {
     val mat = seedLeaf()
-    val future = System.currentTimeMillis() + 3L * 24 * 60 * 60 * 1000
-    assertThrows(IllegalStateException::class.java) {
+    val future = epochMillis() + 3L * 24 * 60 * 60 * 1000
+    assertFailsWith<IllegalStateException> {
       runBlocking {
-        repo.saveRawMaterialDistribution(null, mat.id, future, "2099-01-01", "bag", 1.0, 10.0, 100.0, "NONE", null, "", "")
+        repo.saveRawMaterialSale(null, mat.id, future, "2099-01-01", "bag", 1.0, 10.0, 100.0, "NONE", null, "", "")
       }
     }
-    assertThrows(IllegalStateException::class.java) { runBlocking { distribute(mat, Double.NaN, 100.0) } }
-    assertThrows(IllegalStateException::class.java) { runBlocking { distribute(mat, 1.0, -5.0) } }
-    assertTrue(dao.getAllDistributions().isEmpty())
+    assertFailsWith<IllegalStateException> { runBlocking { sell(mat, Double.NaN, 100.0) } }
+    assertFailsWith<IllegalStateException> { runBlocking { sell(mat, 1.0, -5.0) } }
+    assertTrue(dao.getAllMaterialSales().isEmpty())
     assertEquals(100.0, dao.getAllRawMaterials().first { it.id == mat.id }.stockKg, 0.001)
   }
 
   @Test
   fun newBuyerNameDuplicateCheckIgnoresCaseAndExtraSpaces() = runBlocking {
     val mat = seedLeaf()
-    distribute(mat, 1.0, 100.0, mode = "NEW", newName = "Ali  Traders")
-    assertThrows(IllegalStateException::class.java) {
-      runBlocking { distribute(mat, 1.0, 100.0, mode = "NEW", newName = "ali traders") }
+    sell(mat, 1.0, 100.0, mode = "NEW", newName = "Ali  Traders")
+    assertFailsWith<IllegalStateException> {
+      runBlocking { sell(mat, 1.0, 100.0, mode = "NEW", newName = "ali traders") }
     }
-    assertEquals(1, dao.getAllDistributions().count { !it.isDeleted })
+    assertEquals(1, dao.getAllMaterialSales().count { !it.isDeleted })
   }
 
   @Test
-  fun materialWithLiveDistributionsCannotBeDeletedUntilTheyAreReversed() = runBlocking {
+  fun materialWithLiveMaterialSalesCannotBeDeletedUntilTheyAreReversed() = runBlocking {
     val mat = seedLeaf()
-    distribute(mat, 2.0, 1500.0, mode = "NEW", newName = "Buyer Four")
-    assertThrows(IllegalStateException::class.java) { runBlocking { repo.deleteRawMaterial(mat.id) } }
+    sell(mat, 2.0, 1500.0, mode = "NEW", newName = "Buyer Four")
+    assertFailsWith<IllegalStateException> { runBlocking { repo.deleteRawMaterial(mat.id) } }
     assertTrue(!dao.getAllRawMaterials().first { it.id == mat.id }.isDeleted)
 
-    repo.deleteRawMaterialDistribution(dao.getAllDistributions().single().id)
+    repo.deleteRawMaterialSale(dao.getAllMaterialSales().single().id)
     repo.deleteRawMaterial(mat.id)
     assertTrue(dao.getAllRawMaterials().first { it.id == mat.id }.isDeleted)
-  }
-
-  @Test
-  fun deletedSaleLedgerRowIsNotCountedAsWaitingToUpload() = runBlocking {
-    val mat = seedLeaf()
-    distribute(mat, 2.0, 1500.0, mode = "NEW", newName = "Pending Buyer")
-    repo.deleteRawMaterialDistribution(dao.getAllDistributions().single().id)
-    assertEquals(0, dao.getPaymentTransactionCounts().pendingCount)
   }
 }

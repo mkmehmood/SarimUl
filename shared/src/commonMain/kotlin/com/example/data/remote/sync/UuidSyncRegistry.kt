@@ -530,7 +530,7 @@ class UuidSyncRegistry(
       SarimFirestoreSchema.COL_INVENTORY,
       SarimFirestoreSchema.COL_FACTORY,
       SarimFirestoreSchema.COL_RETURNS,
-      SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS,
+      SarimFirestoreSchema.COL_MATERIAL_SALES,
       SarimFirestoreSchema.COL_EXPENSES,
       SarimFirestoreSchema.COL_DELETIONS,
       SarimFirestoreSchema.COL_PHOTOS,

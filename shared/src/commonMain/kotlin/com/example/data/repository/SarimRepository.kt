@@ -36,7 +36,7 @@ class SarimRepository(
   val stores: Flow<List<StoreEntity>> = dao.observeStores()
   val rawMaterials: Flow<List<RawMaterialEntity>> = dao.observeRawMaterials()
   val purchases: Flow<List<RawMaterialPurchaseEntity>> = dao.observePurchases()
-  val distributions: Flow<List<RawMaterialDistributionEntity>> = dao.observeDistributions()
+  val materialSales: Flow<List<RawMaterialSaleEntity>> = dao.observeMaterialSales()
   val formulas: Flow<List<FormulaEntity>> = dao.observeFormulas()
   val factoryBatches: Flow<List<FactoryBatchEntity>> = dao.observeFactoryBatches()
   val productionEntries: Flow<List<ProductionEntryEntity>> = dao.observeProductionEntries()
@@ -1526,11 +1526,11 @@ class SarimRepository(
   }
 
   /**
-   * Distribute (sell) raw material out of stock: the reverse of [saveRawMaterialPurchase].
+   * Sell (sell) raw material out of stock: the reverse of [saveRawMaterialPurchase].
    * Stock goes down; when a buyer entity is chosen/created the amount is booked as a receivable
    * (their balance moves toward DEBIT, i.e. they owe us). Editing reverses the old effect first.
    */
-  suspend fun saveRawMaterialDistribution(
+  suspend fun saveRawMaterialSale(
     editingId: String?,
     materialId: String,
     dateEpoch: Long,
@@ -1554,7 +1554,7 @@ class SarimRepository(
     val unitName = unitName.trim().ifBlank { "kg" }
     val totalKg = unitsSold * weightPerUnitKg
     val totalAmount = unitsSold * pricePerUnit
-    val old = editingId?.let { id -> dao.getAllDistributions().firstOrNull { it.id == id && !it.isDeleted } }
+    val old = editingId?.let { id -> dao.getAllMaterialSales().firstOrNull { it.id == id && !it.isDeleted } }
     if (editingId != null && old == null) throw IllegalStateException("This sale no longer exists.")
 
     val mat = dao.getAllRawMaterials().firstOrNull { it.id == materialId && !it.isDeleted }
@@ -1582,11 +1582,11 @@ class SarimRepository(
 
     // 1) Reverse the previous version (stock + receivable).
     if (old != null) {
-      applyDistributionStock(old.materialId, +old.totalKg, now)
+      applyMaterialSaleStock(old.materialId, +old.totalKg, now)
       applyBuyerBalance(old.buyerId, +old.totalAmount, now)
     }
     // 2) Apply the new version.
-    applyDistributionStock(mat.id, -totalKg, now)
+    applyMaterialSaleStock(mat.id, -totalKg, now)
     var buyerId: String? = null
     var buyerName: String? = null
     when {
@@ -1622,7 +1622,7 @@ class SarimRepository(
         buyerName = rec.name
       }
     }
-    val savedDist = RawMaterialDistributionEntity(
+    val savedDist = RawMaterialSaleEntity(
         id = old?.id ?: SarimUuid.generateUUID("dst", tsMs = now),
         materialId = mat.id,
         materialName = mat.name,
@@ -1641,20 +1641,20 @@ class SarimRepository(
         createdAt = old?.createdAt ?: now,
         updatedAt = now,
     )
-    dao.upsertDistribution(savedDist)
-    enqueueOutboxSet(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, savedDist.id, SarimFirestoreSchema.distributionToMap(savedDist))
-    syncDistributionLedgerEntry(savedDist, now)
+    dao.upsertMaterialSale(savedDist)
+    enqueueOutboxSet(SarimFirestoreSchema.COL_MATERIAL_SALES, savedDist.id, SarimFirestoreSchema.materialSaleToMap(savedDist))
+    syncMaterialSaleLedgerEntry(savedDist, now)
   }
 
   /**
-   * Writes (or updates / removes) the buyer-ledger row of a distribution so a sale shows up in the entity ledger as a
+   * Writes (or updates / removes) the buyer-ledger row of a sale so a sale shows up in the entity ledger as a
    * "Credit sale". The balance itself is already moved by [applyBuyerBalance]; this row only makes it visible and keeps
    * the running "balance after" consistent. Cash-in-hand ignores it (see [isMaterialSale]).
    */
-  private suspend fun syncDistributionLedgerEntry(d: RawMaterialDistributionEntity, now: Long) {
+  private suspend fun syncMaterialSaleLedgerEntry(d: RawMaterialSaleEntity, now: Long) {
     val buyerId = d.buyerId
     if (buyerId.isNullOrBlank()) {
-      removeDistributionLedgerEntry(d.id, now)
+      removeMaterialSaleLedgerEntry(d.id, now)
       return
     }
     val existing = dao.getAllPaymentTransactions().firstOrNull { it.category == MATERIAL_SALE_CATEGORY && it.materialId == d.id }
@@ -1685,8 +1685,8 @@ class SarimRepository(
     dao.upsertPaymentTransaction(tx)
   }
 
-  /** Removes the local buyer-ledger display row with no Recycle Bin entry of its own: it follows its distribution. */
-  private suspend fun removeDistributionLedgerEntry(distId: String, now: Long) {
+  /** Removes the local buyer-ledger display row with no Recycle Bin entry of its own: it follows its sale. */
+  private suspend fun removeMaterialSaleLedgerEntry(distId: String, now: Long) {
     val tx = dao.getAllPaymentTransactions()
       .firstOrNull { !it.isDeleted && it.category == MATERIAL_SALE_CATEGORY && it.materialId == distId } ?: return
     dao.softDeletePaymentTransaction(tx.id, now)
@@ -1708,26 +1708,26 @@ class SarimRepository(
     }
   }
 
-  suspend fun deleteRawMaterialDistribution(id: String) {
+  suspend fun deleteRawMaterialSale(id: String) {
     val now = epochMillis()
-    val d = dao.getAllDistributions().firstOrNull { it.id == id && !it.isDeleted } ?: return
-    applyDistributionStock(d.materialId, +d.totalKg, now)
+    val d = dao.getAllMaterialSales().firstOrNull { it.id == id && !it.isDeleted } ?: return
+    applyMaterialSaleStock(d.materialId, +d.totalKg, now)
     applyBuyerBalance(d.buyerId, +d.totalAmount, now)
-    removeDistributionLedgerEntry(id, now)
-    dao.softDeleteDistribution(id, now)
+    removeMaterialSaleLedgerEntry(id, now)
+    dao.softDeleteMaterialSale(id, now)
     enqueueOutboxDelete(
-      collection = SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS,
+      collection = SarimFirestoreSchema.COL_MATERIAL_SALES,
       docId = id,
       title = "Sale: ${d.materialName}",
       subtitle = "${d.unitsSold} ${d.unitName} · ${d.totalKg} kg",
       amountText = "${d.totalAmount}",
-      snapshotMap = SarimFirestoreSchema.distributionToMap(d),
+      snapshotMap = SarimFirestoreSchema.materialSaleToMap(d),
       groupId = null,
-      recordType = "vendor_distribution",
+      recordType = "material_sale",
     )
   }
 
-  private suspend fun applyDistributionStock(materialId: String, deltaKg: Double, now: Long) {
+  private suspend fun applyMaterialSaleStock(materialId: String, deltaKg: Double, now: Long) {
     val m = dao.getAllRawMaterials().firstOrNull { it.id == materialId && !it.isDeleted } ?: return
     val updated = m.copy(stockKg = (m.stockKg + deltaKg).coerceAtLeast(0.0), syncPending = false, updatedAt = now)
     dao.upsertRawMaterial(updated)
@@ -1744,12 +1744,12 @@ class SarimRepository(
     val now = epochMillis()
     val mat = dao.getAllRawMaterials().firstOrNull { it.id == id }
     if (mat?.isDeleted == true) return
-    // A sale (distribution) moved stock out and booked a buyer receivable; deleting the material underneath it would
+    // A sale (sale) moved stock out and booked a buyer receivable; deleting the material underneath it would
     // orphan that receivable. Purchases reverse their supplier payable here, so sales must be reversed first.
-    val liveDistributions = dao.getAllDistributions().count { !it.isDeleted && it.materialId == id }
-    if (liveDistributions > 0) {
+    val liveMaterialSales = dao.getAllMaterialSales().count { !it.isDeleted && it.materialId == id }
+    if (liveMaterialSales > 0) {
       throw IllegalStateException(
-        "Cannot delete ${mat?.name ?: "this material"}: it has $liveDistributions sale(s). " +
+        "Cannot delete ${mat?.name ?: "this material"}: it has $liveMaterialSales sale(s). " +
           "Delete them from Sell Raw Materials first so the stock and buyer receivables are reversed."
       )
     }
@@ -4232,12 +4232,12 @@ class SarimRepository(
     if (tx?.isDeleted == true) return
     if (tx != null && tx.isMaterialSale) {
       val distId = tx.materialId.orEmpty()
-      if (dao.getAllDistributions().any { it.id == distId && !it.isDeleted }) {
-        deleteRawMaterialDistribution(distId)
+      if (dao.getAllMaterialSales().any { it.id == distId && !it.isDeleted }) {
+        deleteRawMaterialSale(distId)
       } else {
-        // Orphan sale row (its distribution is already gone): still undo the receivable and drop the row.
+        // Orphan sale row (its sale is already gone): still undo the receivable and drop the row.
         applyBuyerBalance(tx.entityId, +tx.amount, now)
-        removeDistributionLedgerEntry(distId, now)
+        removeMaterialSaleLedgerEntry(distId, now)
       }
       return
     }

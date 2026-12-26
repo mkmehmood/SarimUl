@@ -17,7 +17,7 @@ object RecycleBinGrouping {
   /** Which record leads a group: parents first, then the transaction itself, ledger entries last. */
   private val PRIORITY = listOf(
     "CUSTOMER", "ENTITY", "MATERIAL", "FORMULA", "PURCHASE_LOT", "SETTLEMENT", "SALE", "PAYMENT", "EXPENSE",
-    "PRODUCTION", "BATCH", "DISTRIBUTION", "STOCK_TRANSFER", "PAYMENT_TRANSFER", "RETURN", "MIX_CALC", "LEDGER", "STORE",
+    "PRODUCTION", "BATCH", "MATERIAL_SALE", "STOCK_TRANSFER", "PAYMENT_TRANSFER", "RETURN", "MIX_CALC", "LEDGER", "STORE",
   )
 
   private fun rank(type: String): Int = PRIORITY.indexOf(type).let { if (it < 0) PRIORITY.size else it }

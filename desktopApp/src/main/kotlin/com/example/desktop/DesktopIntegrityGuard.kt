@@ -17,7 +17,7 @@ internal data class DesktopIntegritySignals(
 /**
  * Runtime integrity and anti-debugger/agent guard for packaged Compose Desktop releases.
  * Dev runs (`gradle run`) and unit-test JVMs are allowed so development & CI remain seamless,
- * while packaged distributions (`jpackage.app-path`) block JDWP debugging and runtime agents.
+ * while packaged sales (`jpackage.app-path`) block JDWP debugging and runtime agents.
  */
 object DesktopIntegrityGuard {
   private val DEBUG_AGENT_PREFIXES = listOf(

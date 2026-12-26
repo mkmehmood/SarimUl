@@ -70,15 +70,15 @@ class SarimSingleRecordSyncTest {
     assertTrue(dao.getAllPaymentTransactions().none { it.type == "PAYMENT_IN" && it.isPayable })
     dao.clearOutbox()
 
-    // 2. Distribution to existing buyer -> 1 outbox doc (COL_VENDOR_DISTRIBUTIONS only)
-    repo.saveRawMaterialDistribution(
+    // 2. Sale to existing buyer -> 1 outbox doc (COL_MATERIAL_SALES only)
+    repo.saveRawMaterialSale(
       editingId = null, materialId = leaf.id, dateEpoch = day, dateStr = "2023-11-14",
       unitName = "bag", unitsSold = 2.0, weightPerUnitKg = 10.0, pricePerUnit = 1500.0,
       buyerMode = "EXISTING", existingBuyerId = buyer.id, newBuyerName = "", newBuyerPhone = "",
     )
     ob = dao.getOutboxAll()
-    assertEquals(1, ob.size, "Expected 1 outbox doc for distribution, got: ${ob.map { it.collection + ":" + it.docId }}")
-    assertEquals(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, ob.single().collection)
+    assertEquals(1, ob.size, "Expected 1 outbox doc for sale, got: ${ob.map { it.collection + ":" + it.docId }}")
+    assertEquals(SarimFirestoreSchema.COL_MATERIAL_SALES, ob.single().collection)
     // Local buyer display row still exists and is NOT marked syncPending
     val buyerRow = dao.getAllPaymentTransactions().single { it.isMaterialSale }
     assertFalse(buyerRow.syncPending)
@@ -274,8 +274,8 @@ class SarimSingleRecordSyncTest {
         totalPayable = 10000.0, purchaseDate = "2023-11-14", syncPending = true,
       )
     )
-    fresh.upsertDistribution(
-      RawMaterialDistributionEntity(
+    fresh.upsertMaterialSale(
+      RawMaterialSaleEntity(
         id = "d1", materialId = "m1", materialName = "Leaf", dateEpoch = day, dateStr = "2023-11-14",
         unitName = "bag", unitsSold = 2.0, weightPerUnitKg = 10.0, pricePerUnit = 1500.0, totalKg = 20.0,
         totalAmount = 3000.0, buyerMode = "EXISTING", buyerId = "buy1", buyerName = "Buy 1",
@@ -317,7 +317,7 @@ class SarimSingleRecordSyncTest {
     // sup: +10000 lot - 4000 payment out - 1000 transfer out = 5000
     assertEquals(5000.0, sup.currentBalance, 0.001)
     assertTrue(sup.syncPending, "syncPending on unsynced entity must be preserved")
-    // buy: -3000 distribution + 1000 transfer in = -2000
+    // buy: -3000 sale + 1000 transfer in = -2000
     assertEquals(-2000.0, buy.currentBalance, 0.001)
 
     // Verify SarimLinkEngine matches SarimLocalReconciler exactly
@@ -326,7 +326,7 @@ class SarimSingleRecordSyncTest {
       materials = fresh.getAllRawMaterials(),
       lots = fresh.getAllPurchases(),
       payments = fresh.getAllPaymentTransactions(),
-      distributions = fresh.getAllDistributions(),
+      materialSales = fresh.getAllMaterialSales(),
       paymentTransfers = fresh.getAllPaymentTransfers(),
     ).associateBy { it.id }
     assertEquals(5000.0, live.getValue("sup1").currentBalance, 0.001)

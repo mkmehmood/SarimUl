@@ -15,7 +15,7 @@ import com.example.data.local.codec.SafeSqliteCacheReader
     StoreEntity::class,
     RawMaterialEntity::class,
     RawMaterialPurchaseEntity::class,
-    RawMaterialDistributionEntity::class,
+    RawMaterialSaleEntity::class,
     FormulaEntity::class,
     FactoryBatchEntity::class,
     ProductionEntryEntity::class,
@@ -35,7 +35,7 @@ import com.example.data.local.codec.SafeSqliteCacheReader
     DeletionTombstoneEntity::class,
     PhotoRecordEntity::class,
   ],
-  version = 11,
+  version = 12,
   exportSchema = false,
 )
 @ConstructedBy(SarimDatabaseConstructor::class)

@@ -3,7 +3,7 @@ package com.example.ui.components.platform
 import androidx.compose.runtime.Composable
 import com.example.viewmodel.SarimViewModel
 
-/** Self-update APK/MSI UI is intentionally disabled on iOS (App Store / TestFlight distribution). */
+/** Self-update APK/MSI UI is intentionally disabled on iOS (App Store / TestFlight sale). */
 @Composable
 actual fun AppUpdateCard() = Unit
 

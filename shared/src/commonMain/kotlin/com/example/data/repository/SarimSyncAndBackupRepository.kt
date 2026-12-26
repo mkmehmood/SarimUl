@@ -271,7 +271,7 @@ class SarimSyncAndBackupRepository(
     "BATCH" -> listOf(SarimFirestoreSchema.COL_FACTORY)
     "PRODUCTION", "STOCK_TRANSFER" -> listOf(SarimFirestoreSchema.COL_PRODUCTION)
     "RETURN" -> listOf(SarimFirestoreSchema.COL_RETURNS)
-    "DISTRIBUTION" -> listOf(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS)
+    "MATERIAL_SALE" -> listOf(SarimFirestoreSchema.COL_MATERIAL_SALES)
     "EXPENSE" -> listOf(SarimFirestoreSchema.COL_EXPENSES)
     "SALE" -> when (tabCategoryHint) {
       "Rep Tab" -> listOf(SarimFirestoreSchema.COL_REP)
@@ -331,8 +331,8 @@ class SarimSyncAndBackupRepository(
         val row = dao.getAllReturns().firstOrNull { it.id == id }
         (row != null && !row.isDeleted) to (row?.isDeleted == true)
       }
-      "DISTRIBUTION" -> {
-        val row = dao.getAllDistributions().firstOrNull { it.id == id }
+      "MATERIAL_SALE" -> {
+        val row = dao.getAllMaterialSales().firstOrNull { it.id == id }
         (row != null && !row.isDeleted) to (row?.isDeleted == true)
       }
       "EXPENSE" -> {
@@ -474,11 +474,11 @@ class SarimSyncAndBackupRepository(
         uuidRemovals += SarimFirestoreSchema.COL_RETURNS to id
         dao.hardDeleteReturnLog(id)
       }
-      "DISTRIBUTION" -> {
-        guardPairs += SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS to id
-        outboxDeletes += SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS to id
-        uuidRemovals += SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS to id
-        dao.hardDeleteDistribution(id)
+      "MATERIAL_SALE" -> {
+        guardPairs += SarimFirestoreSchema.COL_MATERIAL_SALES to id
+        outboxDeletes += SarimFirestoreSchema.COL_MATERIAL_SALES to id
+        uuidRemovals += SarimFirestoreSchema.COL_MATERIAL_SALES to id
+        dao.hardDeleteMaterialSale(id)
       }
       "LEDGER" -> {
         guardPairs += SarimFirestoreSchema.COL_DAILY_LEDGER to id
@@ -639,8 +639,8 @@ class SarimSyncAndBackupRepository(
     dao.getAllReturns().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
       purgeRecordForever("RETURN", it.id, now, pruneCategories = false)
     }
-    dao.getAllDistributions().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
-      purgeRecordForever("DISTRIBUTION", it.id, now, pruneCategories = false)
+    dao.getAllMaterialSales().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
+      purgeRecordForever("MATERIAL_SALE", it.id, now, pruneCategories = false)
     }
     dao.getAllCustomers().filter { expired(it.isDeleted, it.deletedAt, it.updatedAt) }.forEach {
       purgeRecordForever("CUSTOMER", it.id, now, pruneCategories = false)
@@ -777,7 +777,7 @@ class SarimSyncAndBackupRepository(
     val batches = dao.getFactoryBatchCounts()
     val prod = dao.getProductionCounts()
     val returnsList = dao.getReturnCounts()
-    val distCounts = dao.getDistributionCounts()
+    val distCounts = dao.getMaterialSaleCounts()
     val regularCusts = dao.getCustomerCounts(isRep = false)
     val repClients = dao.getCustomerCounts(isRep = true)
     val regularSales = dao.getSaleCounts(isRep = false)
@@ -841,7 +841,7 @@ class SarimSyncAndBackupRepository(
       stat(SarimFirestoreSchema.COL_INVENTORY, mats.activeCount + purchases.activeCount, mats.deletedCount + purchases.deletedCount, mats.pendingCount + purchases.pendingCount, true, false, "rawMaterials + lots", "inventory", "Raw materials & FIFO purchase lots"),
       stat(SarimFirestoreSchema.COL_FACTORY, batches.activeCount, batches.deletedCount, batches.pendingCount, true, true, "factoryBatches", "factoryBatches", "Factory mixing batches produced"),
       stat(SarimFirestoreSchema.COL_RETURNS, returnsList.activeCount, returnsList.deletedCount, returnsList.pendingCount, true, true, "returnLogs", "returns", "Rep settlement stock returns"),
-      stat(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, distCounts.activeCount, distCounts.deletedCount, distCounts.pendingCount, true, true, "rawMaterialDistributions", "vendorDistributions", "Raw material sales (stock out + receivable)"),
+      stat(SarimFirestoreSchema.COL_MATERIAL_SALES, distCounts.activeCount, distCounts.deletedCount, distCounts.pendingCount, true, true, "rawMaterialSales", "materialSales", "Raw material sales (stock out + receivable)"),
       stat(SarimFirestoreSchema.COL_CALCULATOR, calcs.activeCount, calcs.deletedCount, calcs.pendingCount, true, true, "settlements", "calculatorHistory", "Rep settlement reconciliations"),
       stat(SarimFirestoreSchema.COL_DAILY_LEDGER, ledger.activeCount, ledger.deletedCount, ledger.pendingCount, true, true, "daily_ledger/entries", "dailyLedger", "Singleton daily cashbook entries"),
       stat(SarimFirestoreSchema.COL_FORMULAS, formulas.activeCount + mixCalcs.activeCount, formulas.deletedCount + mixCalcs.deletedCount, formulas.pendingCount + mixCalcs.pendingCount, true, false, "formulas/config", "formulas", "Singleton formulas & mix calcs"),
@@ -1215,8 +1215,8 @@ class SarimSyncAndBackupRepository(
         if (payC > 0) { synced += payC; touchedCols += SarimFirestoreSchema.COL_ENTITIES; touchedCols += SarimFirestoreSchema.COL_TRANSACTIONS; touchedCols += SarimFirestoreSchema.COL_EXPENSES }
         val retC = pushReturns()
         if (retC > 0) { synced += retC; touchedCols += SarimFirestoreSchema.COL_RETURNS }
-        val distC = pushDistributions()
-        if (distC > 0) { synced += distC; touchedCols += SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS }
+        val distC = pushMaterialSales()
+        if (distC > 0) { synced += distC; touchedCols += SarimFirestoreSchema.COL_MATERIAL_SALES }
         val calcC = pushSettlements()
         if (calcC > 0) { synced += calcC; touchedCols += SarimFirestoreSchema.COL_CALCULATOR }
         val photoC = pushPhotos()
@@ -1430,11 +1430,11 @@ class SarimSyncAndBackupRepository(
         uuidRegistry.clearDirty(SarimFirestoreSchema.COL_RETURNS, r.id)
       }
     }
-    dao.getAllDistributions().filter { it.syncPending && (SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS to it.id) !in queuedKeys }.forEach { d ->
-      items += PendingSubmitItem(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, d.id, if (d.isDeleted) "delete" else "set", if (d.isDeleted) null else SarimFirestoreSchema.distributionToMap(d), uuidRegistry.wasDownloaded(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, d.id))
+    dao.getAllMaterialSales().filter { it.syncPending && (SarimFirestoreSchema.COL_MATERIAL_SALES to it.id) !in queuedKeys }.forEach { d ->
+      items += PendingSubmitItem(SarimFirestoreSchema.COL_MATERIAL_SALES, d.id, if (d.isDeleted) "delete" else "set", if (d.isDeleted) null else SarimFirestoreSchema.materialSaleToMap(d), uuidRegistry.wasDownloaded(SarimFirestoreSchema.COL_MATERIAL_SALES, d.id))
       markCallbacks += {
-        dao.upsertDistribution(d.copy(syncPending = false))
-        uuidRegistry.clearDirty(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, d.id)
+        dao.upsertMaterialSale(d.copy(syncPending = false))
+        uuidRegistry.clearDirty(SarimFirestoreSchema.COL_MATERIAL_SALES, d.id)
       }
     }
     dao.getAllSettlements().filter { it.syncPending && (SarimFirestoreSchema.COL_CALCULATOR to it.id) !in queuedKeys }.forEach { c ->
@@ -1546,9 +1546,9 @@ class SarimSyncAndBackupRepository(
           updatedAt = it.updatedAt
         }
       }
-      SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS -> {
-        dao.getAllDistributions().firstOrNull { it.id == docId }?.let {
-          dao.upsertDistribution(it.copy(syncPending = false))
+      SarimFirestoreSchema.COL_MATERIAL_SALES -> {
+        dao.getAllMaterialSales().firstOrNull { it.id == docId }?.let {
+          dao.upsertMaterialSale(it.copy(syncPending = false))
           updatedAt = it.updatedAt
         }
       }
@@ -1749,15 +1749,15 @@ class SarimSyncAndBackupRepository(
     return 0
   }
 
-  private suspend fun pushDistributions(): Int {
-    val rows = dao.getAllDistributions().filter { it.syncPending && !it.isDeleted }
+  private suspend fun pushMaterialSales(): Int {
+    val rows = dao.getAllMaterialSales().filter { it.syncPending && !it.isDeleted }
     if (rows.isEmpty()) return 0
-    val docs = rows.map { it.id to SarimFirestoreSchema.distributionToMap(it) }
-    val res = syncManager.pushCollectionBatch(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, docs)
+    val docs = rows.map { it.id to SarimFirestoreSchema.materialSaleToMap(it) }
+    val res = syncManager.pushCollectionBatch(SarimFirestoreSchema.COL_MATERIAL_SALES, docs)
     if (res.isSuccess) {
-      rows.forEach { dao.upsertDistribution(it.copy(syncPending = false)); recordLocalPush(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, it.id, it.updatedAt) }
-      uuidRegistry.markUploadedBatch(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, docs.map { it.first })
-      uuidRegistry.updateSyncStats(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, 0, docs.size)
+      rows.forEach { dao.upsertMaterialSale(it.copy(syncPending = false)); recordLocalPush(SarimFirestoreSchema.COL_MATERIAL_SALES, it.id, it.updatedAt) }
+      uuidRegistry.markUploadedBatch(SarimFirestoreSchema.COL_MATERIAL_SALES, docs.map { it.first })
+      uuidRegistry.updateSyncStats(SarimFirestoreSchema.COL_MATERIAL_SALES, 0, docs.size)
       return res.getOrDefault(0)
     }
     return 0
@@ -2282,13 +2282,13 @@ class SarimSyncAndBackupRepository(
           dao.upsertReturnLog(ret.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
       }
-      SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS -> {
-        dao.getAllDistributions().firstOrNull { it.id == req.docId }?.let { dist ->
+      SarimFirestoreSchema.COL_MATERIAL_SALES -> {
+        dao.getAllMaterialSales().firstOrNull { it.id == req.docId }?.let { dist ->
           title = "Sale: ${dist.materialName}"
           detail = "${dist.unitsSold} ${dist.unitName} · ${dist.totalKg} kg"
           amountText = "${dist.totalAmount}"
-          snapshotMap = SarimFirestoreSchema.distributionToMap(dist)
-          dao.upsertDistribution(dist.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
+          snapshotMap = SarimFirestoreSchema.materialSaleToMap(dist)
+          dao.upsertMaterialSale(dist.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
       }
       SarimFirestoreSchema.COL_CALCULATOR -> {
@@ -2410,8 +2410,8 @@ class SarimSyncAndBackupRepository(
       SarimFirestoreSchema.COL_RETURNS -> {
         SarimFirestorePullMappers.mapToReturnLog(docId, m)?.let { dao.upsertReturnLog(it.copy(syncPending = false)) }
       }
-      SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS -> {
-        SarimFirestorePullMappers.mapToDistribution(docId, m)?.let { dao.upsertDistribution(it.copy(syncPending = false)) }
+      SarimFirestoreSchema.COL_MATERIAL_SALES -> {
+        SarimFirestorePullMappers.mapToMaterialSale(docId, m)?.let { dao.upsertMaterialSale(it.copy(syncPending = false)) }
       }
       SarimFirestoreSchema.COL_CALCULATOR -> {
         SarimFirestorePullMappers.mapToSettlement(docId, m)?.let { dao.upsertSettlement(it.copy(syncPending = false)) }
@@ -2449,7 +2449,7 @@ class SarimSyncAndBackupRepository(
       }
       SarimFirestoreSchema.COL_EXPENSES -> dao.restoreExpense(docId)
       SarimFirestoreSchema.COL_RETURNS -> dao.restoreReturnLog(docId)
-      SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS -> dao.restoreDistribution(docId)
+      SarimFirestoreSchema.COL_MATERIAL_SALES -> dao.restoreMaterialSale(docId)
       SarimFirestoreSchema.COL_CALCULATOR -> dao.restoreSettlement(docId)
     }
   }
@@ -2478,7 +2478,7 @@ class SarimSyncAndBackupRepository(
       }
       SarimFirestoreSchema.COL_EXPENSES -> dao.hardDeleteExpense(docId)
       SarimFirestoreSchema.COL_RETURNS -> dao.hardDeleteReturnLog(docId)
-      SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS -> dao.hardDeleteDistribution(docId)
+      SarimFirestoreSchema.COL_MATERIAL_SALES -> dao.hardDeleteMaterialSale(docId)
       SarimFirestoreSchema.COL_CALCULATOR -> dao.hardDeleteSettlement(docId)
     }
   }
@@ -3158,9 +3158,9 @@ class SarimSyncAndBackupRepository(
         dao.getAllReturns().firstOrNull { it.id == recordId && !it.syncPending && !it.isDeleted }?.let {
           dao.upsertReturnLog(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
-      SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS ->
-        dao.getAllDistributions().firstOrNull { it.id == recordId && !it.syncPending && !it.isDeleted }?.let {
-          dao.upsertDistribution(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
+      SarimFirestoreSchema.COL_MATERIAL_SALES ->
+        dao.getAllMaterialSales().firstOrNull { it.id == recordId && !it.syncPending && !it.isDeleted }?.let {
+          dao.upsertMaterialSale(it.copy(isDeleted = true, deletedAt = now, updatedAt = now, syncPending = false))
         }
       SarimFirestoreSchema.COL_CALCULATOR ->
         dao.getAllSettlements().firstOrNull { it.id == recordId && !it.syncPending && !it.isDeleted }?.let {
@@ -3885,11 +3885,11 @@ class SarimSyncAndBackupRepository(
         }
       }
 
-      SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS -> {
-        val localMap = dao.getAllDistributions().associateBy { it.id }
+      SarimFirestoreSchema.COL_MATERIAL_SALES -> {
+        val localMap = dao.getAllMaterialSales().associateBy { it.id }
         docs.forEach { (id, m) ->
           if (!isTombstoned(tombstones, collection, id)) {
-            SarimFirestorePullMappers.mapToDistribution(id, m)?.let { remote ->
+            SarimFirestorePullMappers.mapToMaterialSale(id, m)?.let { remote ->
               val local = localMap[id]
               if (uuidRegistry.shouldApplyCloudForRecord(collection, id, local != null, isFullPull)) {
                 val keepRecentPush = local != null && shouldKeepRecentlyPushedLocal(collection, id, local.updatedAt, remote.updatedAt)
@@ -3897,7 +3897,7 @@ class SarimSyncAndBackupRepository(
                 val remoteSnap = ConflictRecordSnapshot(remote.id, remote.updatedAt, remote.dateEpoch, remote.createdAt, false)
                 if (!keepRecentPush && !SarimUuid.shouldLocalWinConflict(collection, localSnap, remoteSnap)) {
                   if (local != remote) {
-                    dao.upsertDistribution(remote)
+                    dao.upsertMaterialSale(remote)
                     downloadedIds += id
                   }
                 }
@@ -3911,7 +3911,7 @@ class SarimSyncAndBackupRepository(
         toRemove.forEach { id ->
           localMap[id]?.let {
             if (!it.syncPending && (!it.isDeleted || !isTombstoned(tombstones, collection, id))) {
-              dao.hardDeleteDistribution(id)
+              dao.hardDeleteMaterialSale(id)
               cleanRemovedIds += id
             }
           }
@@ -4012,7 +4012,7 @@ class SarimSyncAndBackupRepository(
     dao.clearPaymentTransfers()
     dao.clearFactoryBatches()
     dao.clearPurchases()
-    dao.clearDistributions()
+    dao.clearMaterialSales()
     dao.clearCustomers()
     dao.clearPaymentEntities()
     dao.clearRawMaterials()
@@ -4091,8 +4091,8 @@ class SarimSyncAndBackupRepository(
     dao.getDeletedReturnsSince(cutoff).forEach { ret ->
       add(ret.id, "Calculator Tab", "RETURN", RecycleBinDetails.returnLog(ret), ret.deletedAt ?: ret.updatedAt, ret.createdAt, ret.time)
     }
-    dao.getDeletedDistributionsSince(cutoff).forEach { d ->
-      add(d.id, "Factory Tab", "DISTRIBUTION", RecycleBinDetails.distribution(d), d.deletedAt ?: d.updatedAt, d.createdAt)
+    dao.getDeletedMaterialSalesSince(cutoff).forEach { d ->
+      add(d.id, "Factory Tab", "MATERIAL_SALE", RecycleBinDetails.materialSale(d), d.deletedAt ?: d.updatedAt, d.createdAt)
     }
     dao.getDeletedDailyLedgerSince(cutoff).forEach {
       link(it.id, it.sourceId)
@@ -4483,8 +4483,8 @@ class SarimSyncAndBackupRepository(
     root.put("photos", photosObj)
     root.put("photostamps", photoStampsObj)
 
-    root.put(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, SarimJsonArray().apply {
-      dao.getAllDistributions().filter { !it.isDeleted }.forEach { put(SarimJsonObject(SarimFirestoreSchema.distributionToMap(it))) }
+    root.put(SarimFirestoreSchema.COL_MATERIAL_SALES, SarimJsonArray().apply {
+      dao.getAllMaterialSales().filter { !it.isDeleted }.forEach { put(SarimJsonObject(SarimFirestoreSchema.materialSaleToMap(it))) }
     })
 
     return root.toString(2)
@@ -4726,15 +4726,15 @@ class SarimSyncAndBackupRepository(
         }
       }
 
-      // Raw material distributions (stock/receivable effects are already in the restored materials/entities).
-      SarimFirestorePullMappers.jsonObjectToMapList(root.optJSONArray(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS)).forEach { m ->
+      // Raw material sales (stock/receivable effects are already in the restored materials/entities).
+      SarimFirestorePullMappers.jsonObjectToMapList(root.optJSONArray(SarimFirestoreSchema.COL_MATERIAL_SALES)).forEach { m ->
         if (SarimFirestoreSchema.bool(m["isDeleted"])) return@forEach
         val id = SarimFirestoreSchema.str(m["id"]).ifBlank { SarimUuid.generateUUID("dst") }
-        if (isBlockedByTombstone(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, id)) return@forEach
-        SarimFirestorePullMappers.mapToDistribution(id, m)?.let {
+        if (isBlockedByTombstone(SarimFirestoreSchema.COL_MATERIAL_SALES, id)) return@forEach
+        SarimFirestorePullMappers.mapToMaterialSale(id, m)?.let {
           if (!it.isDeleted) {
-            dao.upsertDistribution(it.copy(syncPending = markPending))
-            restoredRecyclePairs += SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS to it.id
+            dao.upsertMaterialSale(it.copy(syncPending = markPending))
+            restoredRecyclePairs += SarimFirestoreSchema.COL_MATERIAL_SALES to it.id
             restoredCount++
           }
         }

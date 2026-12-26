@@ -105,7 +105,7 @@ service cloud.firestore {
         && d.action in ['set', 'delete']
         && d.collection in ['production', 'sales', 'rep', 'clients', 'customers', 'calculator',
                             'inventory', 'factory', 'entities', 'transactions', 'expenses', 'returns',
-                            'vendor_distributions'];
+                            'vendor_distributions', 'material_sales'];
     }
 
     match /users/{uid}/pending/{pid} {

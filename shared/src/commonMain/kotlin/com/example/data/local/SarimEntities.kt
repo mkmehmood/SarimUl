@@ -98,9 +98,9 @@ data class RawMaterialEntity(
   val updatedAt: Long = epochMillis(),
 )
 
-/** Local-only record of raw material sold/distributed out of stock (reverse of a purchase lot). */
-@Entity(tableName = "raw_material_distributions")
-data class RawMaterialDistributionEntity(
+/** Local-only record of raw material sold/sold out of stock (reverse of a purchase lot). */
+@Entity(tableName = "raw_material_sales")
+data class RawMaterialSaleEntity(
   @PrimaryKey val id: String,
   val materialId: String,
   val materialName: String,
@@ -392,11 +392,11 @@ data class PaymentTransactionEntity(
   val isMerged: Boolean = false,
 )
 
-/** `category` marker of the ledger entry a raw-material distribution (sale) writes into the buyer's ledger. */
+/** `category` marker of the ledger entry a raw-material sale (sale) writes into the buyer's ledger. */
 const val MATERIAL_SALE_CATEGORY = "MATERIAL_SALE"
 
 /**
- * A raw-material distribution booked as a receivable: a PAYMENT_OUT row (balance moves toward receivable) that is
+ * A raw-material sale booked as a receivable: a PAYMENT_OUT row (balance moves toward receivable) that is
  * NOT cash leaving the business and is managed from the Sell Raw Materials screen only.
  */
 val PaymentTransactionEntity.isMaterialSale: Boolean

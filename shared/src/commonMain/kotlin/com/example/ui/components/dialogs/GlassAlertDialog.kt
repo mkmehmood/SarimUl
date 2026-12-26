@@ -148,7 +148,7 @@ private class NotchedCardShape(
 private val headlineVerbs = listOf(
   "save", "delete", "update", "add", "remove", "edit", "confirm", "cancel", "discard", "clear", "reset", "restore",
   "approve", "reject", "send", "share", "export", "import", "merge", "close", "apply", "submit", "create", "record",
-  "transfer", "pay", "distribute", "sell", "sync", "retry", "lock", "unlock", "undo", "check", "fix", "print", "download",
+  "transfer", "pay", "sell", "sell", "sync", "retry", "lock", "unlock", "undo", "check", "fix", "print", "download",
   "upload", "forget", "unlink", "link", "empty", "repair", "deduplicate", "reverse", "erase", "decrypt", "mark", "select",
 )
 

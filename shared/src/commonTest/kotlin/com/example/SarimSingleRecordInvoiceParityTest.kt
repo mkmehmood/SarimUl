@@ -31,7 +31,7 @@ class SarimSingleRecordInvoiceParityTest {
     m.entries.mapNotNull { (k, v) -> v?.let { k to it } }.toMap()
 
   @Test
-  fun supplierPurchase_distribution_andPaymentTransfer_appearInStatementsAndInvoices() = runBlocking {
+  fun supplierPurchase_materialSale_andPaymentTransfer_appearInStatementsAndInvoices() = runBlocking {
     val sup = repo.savePaymentEntity(
       editingId = null, name = "Sup One", phone = "100", wallet = "", ledgerPage = "",
       openingType = "NONE", openingAmount = 0.0, photoUri = "",
@@ -57,8 +57,8 @@ class SarimSingleRecordInvoiceParityTest {
       amount = 2_000.0, description = "Partial supplier payment", photoUri = "", addToLedger = false,
     )
 
-    // 2. Distribution on credit to buyer (single COL_VENDOR_DISTRIBUTIONS doc)
-    repo.saveRawMaterialDistribution(
+    // 2. Sale on credit to buyer (single COL_MATERIAL_SALES doc)
+    repo.saveRawMaterialSale(
       editingId = null, materialId = sugar.id, dateEpoch = day, dateStr = dayKey,
       unitName = "bag", unitsSold = 2.0, weightPerUnitKg = 50.0, pricePerUnit = 750.0,
       buyerMode = "EXISTING", existingBuyerId = buyer.id, newBuyerName = "", newBuyerPhone = "",
@@ -70,7 +70,7 @@ class SarimSingleRecordInvoiceParityTest {
       materials = dao.getAllRawMaterials(),
       lots = dao.getAllPurchases(),
       payments = dao.getAllPaymentTransactions(),
-      distributions = dao.getAllDistributions(),
+      materialSales = dao.getAllMaterialSales(),
       paymentTransfers = dao.getAllPaymentTransfers(),
     )
     val supBeforeTrf = liveBeforeTransfer.first { it.id == sup.id }
@@ -85,7 +85,7 @@ class SarimSingleRecordInvoiceParityTest {
       materials = dao.getAllRawMaterials(),
       lots = dao.getAllPurchases(),
       payments = dao.getAllPaymentTransactions(),
-      distributions = dao.getAllDistributions(),
+      materialSales = dao.getAllMaterialSales(),
       paymentTransfers = dao.getAllPaymentTransfers(),
     )
     val supLive = liveEntities.first { it.id == sup.id }
@@ -100,7 +100,7 @@ class SarimSingleRecordInvoiceParityTest {
       payments = dao.getAllPaymentTransactions(),
       lots = dao.getAllPurchases(),
       paymentTransfers = dao.getAllPaymentTransfers(),
-      distributions = dao.getAllDistributions(),
+      materialSales = dao.getAllMaterialSales(),
       entity = supLive,
     )
     val supStmt = StatementData.entityStatement(supLive, supLedger, 0L, Long.MAX_VALUE, hide = false)
@@ -116,7 +116,7 @@ class SarimSingleRecordInvoiceParityTest {
       payments = emptyList(),
       lots = dao.getAllPurchases(),
       paymentTransfers = dao.getAllPaymentTransfers(),
-      distributions = dao.getAllDistributions(),
+      materialSales = dao.getAllMaterialSales(),
       entity = buyerLive,
     )
     val buyerStmt = StatementData.entityStatement(buyerLive, buyerLedgerFresh, 0L, Long.MAX_VALUE, hide = false)
@@ -131,7 +131,7 @@ class SarimSingleRecordInvoiceParityTest {
       payments = dao.getAllPaymentTransactions(),
       lots = dao.getAllPurchases(),
       paymentTransfers = dao.getAllPaymentTransfers(),
-      distributions = dao.getAllDistributions(),
+      materialSales = dao.getAllMaterialSales(),
       entity = recLive,
     )
     val recStmt = StatementData.entityStatement(recLive, recLedger, 0L, Long.MAX_VALUE, hide = false)
@@ -230,7 +230,7 @@ class SarimSingleRecordInvoiceParityTest {
       isFullPull = true,
     )
     assertTrue(dao.getAllPaymentTransfers().any { it.id == "ptr_single_1" && !it.isDeleted }, "Single-doc payment transfer was wiped on full pull!")
-    assertTrue(dao.getAllPaymentTransactions().any { it.id == "ms_dist_1" && !it.isDeleted }, "Local-only ms_ distribution row was wiped on full pull!")
+    assertTrue(dao.getAllPaymentTransactions().any { it.id == "ms_dist_1" && !it.isDeleted }, "Local-only ms_ sale row was wiped on full pull!")
 
     syncRepo.applyRemoteRecordSnapshot(
       collection = SarimFirestoreSchema.COL_SALES,

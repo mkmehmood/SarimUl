@@ -20,7 +20,7 @@ import com.example.data.repository.summary.FormulaUnitsReconciler
  * Each user save action writes and syncs ONLY its single canonical original record to the cloud.
  * Everything derived from those records (material stock/avgCost/pending payables, FIFO supplier
  * credit settlements, entity balances, customer debts/totals, formula unit pools, settlement
- * delivery/rep-sale/return projections, distribution buyer-ledger rows, and production-day sale
+ * delivery/rep-sale/return projections, sale buyer-ledger rows, and production-day sale
  * costing) is recomputed locally here with `syncPending = false` and zero outbox writes.
  */
 object SarimLocalReconciler {
@@ -32,7 +32,7 @@ object SarimLocalReconciler {
     var materials: List<com.example.data.local.RawMaterialEntity>,
     var entities: List<com.example.data.local.PaymentEntityRecord>,
     var batches: List<com.example.data.local.FactoryBatchEntity>,
-    var distributions: List<com.example.data.local.RawMaterialDistributionEntity>,
+    var materialSales: List<com.example.data.local.RawMaterialSaleEntity>,
     var formulas: List<com.example.data.local.FormulaEntity>,
     var sales: List<SaleTransactionEntity>,
     var settlements: List<com.example.data.local.CalculatorSettlementEntity>,
@@ -48,7 +48,7 @@ object SarimLocalReconciler {
     materials = dao.getAllRawMaterials(),
     entities = dao.getAllPaymentEntities(),
     batches = dao.getAllFactoryBatches(),
-    distributions = dao.getAllDistributions(),
+    materialSales = dao.getAllMaterialSales(),
     formulas = dao.getAllFormulas(),
     sales = dao.getAllSales(),
     settlements = dao.getAllSettlements(),
@@ -65,7 +65,7 @@ object SarimLocalReconciler {
     val snap = loadSnapshot(dao)
     changed += reconcileSupplierPayablesCore(dao, snap)
     changed += reconcileRawMaterialsCore(dao, snap)
-    changed += reconcileDistributionBuyerRowsCore(dao, snap)
+    changed += reconcileMaterialSaleBuyerRowsCore(dao, snap)
     changed += reconcileSettlementProjectionsCore(dao, snap, now)
     changed += reconcileCustomerStatsCore(dao, snap)
     changed += reconcileEntityBalancesCore(dao, snap)
@@ -85,7 +85,7 @@ object SarimLocalReconciler {
       materials = dao.getAllRawMaterials(),
       entities = dao.getAllPaymentEntities(),
       batches = emptyList(),
-      distributions = emptyList(),
+      materialSales = emptyList(),
       formulas = emptyList(),
       sales = emptyList(),
       settlements = emptyList(),
@@ -219,7 +219,7 @@ object SarimLocalReconciler {
   /**
    * Derives `stockKg`, `collectedKg`, `avgCostPerKg`, `pendingSupplierAmount`, `paymentStatus`,
    * `supplierId` / `supplierName` for tracked raw materials strictly from original events
-   * (purchase lots, factory batches, vendor distributions, and CHORA expired returns).
+   * (purchase lots, factory batches, vendor sales, and CHORA expired returns).
    */
   suspend fun reconcileRawMaterials(dao: SarimDao): Int {
     val allMats = dao.getAllRawMaterials()
@@ -230,7 +230,7 @@ object SarimLocalReconciler {
       materials = allMats,
       entities = emptyList(),
       batches = dao.getAllFactoryBatches(),
-      distributions = dao.getAllDistributions(),
+      materialSales = dao.getAllMaterialSales(),
       formulas = dao.getAllFormulas(),
       sales = dao.getAllSales(),
       settlements = dao.getAllSettlements(),
@@ -247,7 +247,7 @@ object SarimLocalReconciler {
     if (liveMats.isEmpty()) return 0
     val liveLots = snap.purchases.filter { !it.isDeleted }
     val liveBatches = snap.batches.filter { !it.isDeleted }
-    val liveDists = snap.distributions.filter { !it.isDeleted }
+    val liveDists = snap.materialSales.filter { !it.isDeleted }
     val liveFormulas = snap.formulas.filter { !it.isDeleted }.associateBy { it.id }
     val matMap = liveMats.associateBy { it.id }
     val lotsByMat = liveLots.groupBy { it.materialId }
@@ -380,18 +380,18 @@ object SarimLocalReconciler {
   }
 
   /**
-   * Ensures every vendor distribution booked to a buyer entity has a local-only display row in
+   * Ensures every vendor sale booked to a buyer entity has a local-only display row in
    * `payment_transactions` (`syncPending = false`, never uploaded to cloud) so entity ledgers and
-   * statements show "Credit sale" immediately even when pulled as a single `vendor_distributions` doc.
+   * statements show "Credit sale" immediately even when pulled as a single `material_sales` doc.
    */
-  suspend fun reconcileDistributionBuyerRows(dao: SarimDao): Int {
+  suspend fun reconcileMaterialSaleBuyerRows(dao: SarimDao): Int {
     val snap = LocalSnapshot(
       purchases = emptyList(),
       payments = dao.getAllPaymentTransactions(),
       materials = emptyList(),
       entities = emptyList(),
       batches = emptyList(),
-      distributions = dao.getAllDistributions(),
+      materialSales = dao.getAllMaterialSales(),
       formulas = emptyList(),
       sales = emptyList(),
       settlements = emptyList(),
@@ -400,18 +400,18 @@ object SarimLocalReconciler {
       customers = emptyList(),
       paymentTransfers = emptyList(),
     )
-    return reconcileDistributionBuyerRowsCore(dao, snap)
+    return reconcileMaterialSaleBuyerRowsCore(dao, snap)
   }
 
-  private suspend fun reconcileDistributionBuyerRowsCore(dao: SarimDao, snap: LocalSnapshot): Int {
-    val allDists = snap.distributions
+  private suspend fun reconcileMaterialSaleBuyerRowsCore(dao: SarimDao, snap: LocalSnapshot): Int {
+    val allDists = snap.materialSales
     val liveDists = allDists.filter { !it.isDeleted && !it.buyerId.isNullOrBlank() }
     val allTxs = snap.payments
     val distById = liveDists.associateBy { it.id }
     var changed = 0
     val txMap = allTxs.associateByTo(LinkedHashMap()) { it.id }
 
-    // Soft-hide stale local-only mirror rows whose distribution was deleted or moved to cash
+    // Soft-hide stale local-only mirror rows whose sale was deleted or moved to cash
     allTxs.filter { !it.isDeleted && it.isMaterialSale && !it.materialId.isNullOrBlank() && it.materialId !in distById }.forEach { tx ->
       val upd = tx.copy(isDeleted = true, deletedAt = tx.updatedAt, syncPending = false)
       dao.upsertPaymentTransaction(upd)
@@ -478,7 +478,7 @@ object SarimLocalReconciler {
       materials = dao.getAllRawMaterials(),
       entities = emptyList(),
       batches = emptyList(),
-      distributions = emptyList(),
+      materialSales = emptyList(),
       formulas = dao.getAllFormulas(),
       sales = dao.getAllSales(),
       settlements = allSettlements,
@@ -658,7 +658,7 @@ object SarimLocalReconciler {
       materials = emptyList(),
       entities = emptyList(),
       batches = emptyList(),
-      distributions = emptyList(),
+      materialSales = emptyList(),
       formulas = emptyList(),
       sales = sales,
       settlements = dao.getAllSettlements(),
@@ -701,7 +701,7 @@ object SarimLocalReconciler {
       materials = dao.getAllRawMaterials(),
       entities = entities,
       batches = emptyList(),
-      distributions = dao.getAllDistributions(),
+      materialSales = dao.getAllMaterialSales(),
       formulas = emptyList(),
       sales = emptyList(),
       settlements = emptyList(),
@@ -721,7 +721,7 @@ object SarimLocalReconciler {
       materials = snap.materials,
       lots = snap.purchases,
       payments = snap.payments,
-      distributions = snap.distributions,
+      materialSales = snap.materialSales,
       paymentTransfers = snap.paymentTransfers,
     )
     var changed = 0

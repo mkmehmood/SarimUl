@@ -1063,7 +1063,7 @@ fun PaymentsTab(
         // Cached: only rebuilt when the payments, the search/pick or a display input changes, not on every unrelated
         // state update (sync status, timestamps, ...).
         val records = remember(
-          state.paymentEntities, state.paymentTransactions, state.purchases, state.paymentTransfers, state.distributions,
+          state.paymentEntities, state.paymentTransactions, state.purchases, state.paymentTransfers, state.materialSales,
           typed, exactPick, targetEntId, materialNameByTargetId, supplierIds, hideMoney, palette,
         ) {
         val entityById = state.paymentEntities.filter { !it.isDeleted }.associateBy { it.id }
@@ -1071,7 +1071,7 @@ fun PaymentsTab(
           payments = state.paymentTransactions,
           lots = state.purchases,
           paymentTransfers = state.paymentTransfers,
-          distributions = state.distributions,
+          materialSales = state.materialSales,
         )
         val historyTxs = projectedAll.filter { p ->
           if (p.isDeleted || SarimLinkEngine.isOpeningRow(p)) return@filter false
@@ -1262,7 +1262,7 @@ fun PaymentsTab(
               confirmLabel = "Delete",
               onConfirm = {
                 viewModel.launchSafely(errorTitle = "Delete Sale Failed", successMessage = "Moved to Recycle Bin") {
-                  viewModel.repository.deleteRawMaterialDistribution(distId)
+                  viewModel.repository.deleteRawMaterialSale(distId)
                 }
               },
             )

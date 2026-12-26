@@ -8,7 +8,7 @@ import org.junit.Test
 /**
  * Layout rules for standalone screens and histories, checked on the source:
  * - Save / Delete buttons sit above the history and below the entry form.
- * - Raw material purchase / distribution history is per material and only shown once a material is selected.
+ * - Raw material purchase / sale history is per material and only shown once a material is selected.
  * - History collapse chevrons have no background and every history starts collapsed.
  */
 class HistoryLayoutTest {
@@ -50,7 +50,7 @@ class HistoryLayoutTest {
   fun rawMaterialHistoryIsPerMaterial() {
     val src = source("$uiRoot/screens/RecordsScreens.kt")
     assertFalse("purchase history must not list every material", src.contains("state.purchases.filter { !it.isDeleted && (matchedMaterial == null"))
-    assertFalse("distribution history must not list every material", src.contains("distributions.filter { !it.isDeleted && (matchedMaterial == null || it.materialId == matchedMaterial.id) }\n            .sortedByDescending"))
+    assertFalse("sale history must not list every material", src.contains("sales.filter { !it.isDeleted && (matchedMaterial == null || it.materialId == matchedMaterial.id) }\n            .sortedByDescending"))
     assertTrue("history is gated on a selected material", src.contains("if (matchedMaterial == null) {"))
     assertTrue("buttons stay above the history", src.indexOf("actionButtons()") < src.indexOf("Select a material above to see its"))
   }

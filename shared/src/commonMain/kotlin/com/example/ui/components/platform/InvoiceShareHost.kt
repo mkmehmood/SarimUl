@@ -26,13 +26,13 @@ fun customerSalesOf(state: SarimUiState, customer: CustomerEntity): List<SaleTra
       (it.customerId == customer.id || it.customerName.equals(customer.name, ignoreCase = true))
   }
 
-/** The in/out payments (including projected purchases, transfers, and distributions) that belong to one payment entity. */
+/** The in/out payments (including projected purchases, transfers, and sales) that belong to one payment entity. */
 fun entityPaymentsOf(state: SarimUiState, entity: PaymentEntityRecord): List<PaymentTransactionEntity> =
   com.example.data.repository.SarimLinkEngine.entityLedgerTransactions(
     payments = state.paymentTransactions,
     lots = state.purchases,
     paymentTransfers = state.paymentTransfers,
-    distributions = state.distributions,
+    materialSales = state.materialSales,
     entity = entity,
   )
 
@@ -55,7 +55,7 @@ private fun savedRowLanded(state: SarimUiState, p: PendingInvoiceShare): Boolean
     } || state.paymentTransfers.any {
       !it.isDeleted && (it.fromEntityName.equals(p.name, ignoreCase = true) || it.toEntityName.equals(p.name, ignoreCase = true)) &&
         SarimFormat.dateInput(it.dateEpoch) == p.dayKey && it.updatedAt >= since
-    } || state.distributions.any {
+    } || state.materialSales.any {
       !it.isDeleted && it.buyerName.equals(p.name, ignoreCase = true) &&
         SarimFormat.dateInput(it.dateEpoch) == p.dayKey && it.updatedAt >= since
     }

@@ -26,4 +26,20 @@ class SarimMigrationsTest {
       conn.close()
     }
   }
+
+  @Test fun migration11To12RenamesTheSaleTableAndKeepsRows() {
+    val conn = BundledSQLiteDriver().open(":memory:")
+    try {
+      SarimMigrations.MIGRATION_10_11.migrate(conn)
+      conn.execSQL("INSERT INTO raw_material_distributions VALUES('1','m','Mat',0,'2026-01-01','bag',1,1,1,1,1,'CASH',NULL,NULL,0,NULL,0,0,0)")
+      SarimMigrations.MIGRATION_11_12.migrate(conn)
+      assertEquals(0, tableCount(conn))
+      conn.prepare("SELECT count(*) FROM raw_material_sales").use {
+        it.step()
+        assertEquals(1L, it.getLong(0))
+      }
+    } finally {
+      conn.close()
+    }
+  }
 }
