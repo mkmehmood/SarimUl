@@ -397,7 +397,7 @@ const val MATERIAL_SALE_CATEGORY = "MATERIAL_SALE"
 
 /**
  * A raw-material distribution booked as a receivable: a PAYMENT_OUT row (balance moves toward receivable) that is
- * NOT cash leaving the business and is managed from the Distribute Raw Materials screen only.
+ * NOT cash leaving the business and is managed from the Sell Raw Materials screen only.
  */
 val PaymentTransactionEntity.isMaterialSale: Boolean
   get() = type == "PAYMENT_OUT" && !isPayable && category == MATERIAL_SALE_CATEGORY

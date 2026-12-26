@@ -841,7 +841,7 @@ class SarimSyncAndBackupRepository(
       stat(SarimFirestoreSchema.COL_INVENTORY, mats.activeCount + purchases.activeCount, mats.deletedCount + purchases.deletedCount, mats.pendingCount + purchases.pendingCount, true, false, "rawMaterials + lots", "inventory", "Raw materials & FIFO purchase lots"),
       stat(SarimFirestoreSchema.COL_FACTORY, batches.activeCount, batches.deletedCount, batches.pendingCount, true, true, "factoryBatches", "factoryBatches", "Factory mixing batches produced"),
       stat(SarimFirestoreSchema.COL_RETURNS, returnsList.activeCount, returnsList.deletedCount, returnsList.pendingCount, true, true, "returnLogs", "returns", "Rep settlement stock returns"),
-      stat(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, distCounts.activeCount, distCounts.deletedCount, distCounts.pendingCount, true, true, "rawMaterialDistributions", "vendorDistributions", "Raw material distributions (stock out + receivable)"),
+      stat(SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS, distCounts.activeCount, distCounts.deletedCount, distCounts.pendingCount, true, true, "rawMaterialDistributions", "vendorDistributions", "Raw material sales (stock out + receivable)"),
       stat(SarimFirestoreSchema.COL_CALCULATOR, calcs.activeCount, calcs.deletedCount, calcs.pendingCount, true, true, "settlements", "calculatorHistory", "Rep settlement reconciliations"),
       stat(SarimFirestoreSchema.COL_DAILY_LEDGER, ledger.activeCount, ledger.deletedCount, ledger.pendingCount, true, true, "daily_ledger/entries", "dailyLedger", "Singleton daily cashbook entries"),
       stat(SarimFirestoreSchema.COL_FORMULAS, formulas.activeCount + mixCalcs.activeCount, formulas.deletedCount + mixCalcs.deletedCount, formulas.pendingCount + mixCalcs.pendingCount, true, false, "formulas/config", "formulas", "Singleton formulas & mix calcs"),
@@ -2284,7 +2284,7 @@ class SarimSyncAndBackupRepository(
       }
       SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS -> {
         dao.getAllDistributions().firstOrNull { it.id == req.docId }?.let { dist ->
-          title = "Distribution: ${dist.materialName}"
+          title = "Sale: ${dist.materialName}"
           detail = "${dist.unitsSold} ${dist.unitName} · ${dist.totalKg} kg"
           amountText = "${dist.totalAmount}"
           snapshotMap = SarimFirestoreSchema.distributionToMap(dist)

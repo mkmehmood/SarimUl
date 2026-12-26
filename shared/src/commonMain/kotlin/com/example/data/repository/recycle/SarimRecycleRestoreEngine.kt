@@ -488,11 +488,11 @@ class SarimRecycleRestoreEngine(
           val d = allDistributionsPre.firstOrNull { it.id == id } ?: continue
           ensureNotExpired(d.isDeleted, d.deletedAt, d.updatedAt)
           if (d.materialId !in allMatsPre) {
-            throw IllegalStateException("Cannot restore distribution: material (${d.materialName}) is missing or deleted.")
+            throw IllegalStateException("Cannot restore sale: material (${d.materialName}) is missing or deleted.")
           }
           val bid = d.buyerId
           if (!bid.isNullOrBlank() && bid !in liveEntityIds && bid !in restoringEntityIds) {
-            throw IllegalStateException("Cannot restore distribution: buyer (${d.buyerName ?: bid}) is missing or deleted.")
+            throw IllegalStateException("Cannot restore sale: buyer (${d.buyerName ?: bid}) is missing or deleted.")
           }
         }
         "LEDGER" -> allLedgerPre.firstOrNull { it.id == id }?.let { ensureNotExpired(it.isDeleted, it.deletedAt, it.updatedAt) }
@@ -736,9 +736,9 @@ class SarimRecycleRestoreEngine(
   private suspend fun restoreDistributionItem(id: String, now: Long) {
     val d = dao.getAllDistributions().firstOrNull { it.id == id } ?: return
     val mat = dao.getAllRawMaterials().firstOrNull { !it.isDeleted && it.id == d.materialId }
-      ?: throw IllegalStateException("Cannot restore distribution: material (${d.materialName}) is missing or deleted.")
+      ?: throw IllegalStateException("Cannot restore sale: material (${d.materialName}) is missing or deleted.")
     if (mat.stockKg + 0.0005 < d.totalKg) {
-      throw IllegalStateException("Cannot restore distribution: only ${mat.stockKg} kg of ${mat.name} is in stock (needs ${d.totalKg} kg).")
+      throw IllegalStateException("Cannot restore sale: only ${mat.stockKg} kg of ${mat.name} is in stock (needs ${d.totalKg} kg).")
     }
     dao.restoreDistribution(id, now)
     val updatedMat = mat.copy(stockKg = (mat.stockKg - d.totalKg).coerceAtLeast(0.0), syncPending = true, updatedAt = now)

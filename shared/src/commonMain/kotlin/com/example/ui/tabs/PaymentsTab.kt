@@ -230,7 +230,7 @@ fun PaymentsTab(
         com.example.data.local.codec.JsonCodecs.decodeConsumedCredits(other.consumedCreditsJson).any { it.id == p.id }
     }
     val blockMsg = when {
-      p.isMaterialSale -> "This is a raw material sale. Edit it from Distribute Raw Materials."
+      p.isMaterialSale -> "This is a raw material sale. Edit it from Sell Raw Materials."
       YearCloseMerge.isMergedId(p.id) -> "Merged opening balance records cannot be edited."
       hasConsumedCredit -> "This Payment IN has supplier credit already consumed by a Payment OUT. Delete that Payment OUT first."
       p.isPayable || !p.materialId.isNullOrBlank() || p.supplierCreditAmount > 0.001 ->

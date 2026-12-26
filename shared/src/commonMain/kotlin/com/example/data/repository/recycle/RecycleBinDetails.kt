@@ -237,7 +237,7 @@ object RecycleBinDetails {
     d.money("Price per unit", x.pricePerUnit); d.money("Total amount", x.totalAmount, always = true)
     d.text("Buyer type", x.buyerMode.nice()); d.text("Buyer", x.buyerName)
     return RecycleInfo(
-      title = "Distribution: ${x.materialName}",
+      title = "Sale: ${x.materialName}",
       subtitle = "${SarimFormat.formatQty(x.unitsSold)} ${x.unitName} · ${SarimFormat.formatKg(x.totalKg)}",
       amountText = SarimFormat.formatRs(x.totalAmount),
       occurredOn = date, details = d.items,

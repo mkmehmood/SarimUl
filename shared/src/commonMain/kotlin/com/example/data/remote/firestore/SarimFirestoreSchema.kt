@@ -72,7 +72,7 @@ object SarimFirestoreSchema {
     COL_INVENTORY to "Raw material",
     COL_ENTITIES to "Entity",
     COL_RETURNS to "Return",
-    COL_VENDOR_DISTRIBUTIONS to "Distribution",
+    COL_VENDOR_DISTRIBUTIONS to "Material Sale",
     COL_CALCULATOR to "Calculation",
   )
 

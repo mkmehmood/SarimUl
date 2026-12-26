@@ -151,7 +151,7 @@ fun SarimNavigationDrawerContent(
         )
         val distributeRawSelected = state.activeStandalone is StandaloneScreen.DistributeRawMaterial
         DrawerItemRow(
-          label = "Distribute Raw Materials",
+          label = "Sell Raw Materials",
           icon = SolarIcons.SwapHoriz,
           selected = distributeRawSelected,
           testTag = "drawer_distribute_raw_materials",

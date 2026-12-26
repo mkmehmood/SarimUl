@@ -582,18 +582,18 @@ fun AddRawMaterialScreen(
               )
             }
             SarimPrimaryButton(
-              text = if (editingDist != null) "Update Distribution" else "Save Distribution",
+              text = if (editingDist != null) "Update Sale" else "Save Sale",
               icon = SolarIcons.Save,
               modifier = Modifier.weight(1f),
               testTag = "save_distribution_btn",
               onClick = {
                 val mat = matchedMaterial
                 if (mat == null) {
-                  viewModel.showDialog(AppDialogRequest("Select Material", "Pick a saved raw material to distribute.", tone = DialogTone.ERROR, cancelLabel = null))
+                  viewModel.showDialog(AppDialogRequest("Select Material", "Pick a saved raw material to sell.", tone = DialogTone.ERROR, cancelLabel = null))
                   return@SarimPrimaryButton
                 }
                 if (SarimFormat.isFutureDate(dateEpoch)) {
-                  viewModel.showDialog(AppDialogRequest("Invalid Date", "Future distribution dates are refused.", tone = DialogTone.ERROR, cancelLabel = null))
+                  viewModel.showDialog(AppDialogRequest("Invalid Date", "Future sale dates are refused.", tone = DialogTone.ERROR, cancelLabel = null))
                   return@SarimPrimaryButton
                 }
                 if (unitsBought !in 0.001..1_000_000.0) {
@@ -632,7 +632,7 @@ fun AddRawMaterialScreen(
                   }
                 }
                 viewModel.confirmSave(
-                  "Distribution",
+                  "Sale",
                   listOf(
                     "Material" to mat.name,
                     "Quantity" to "${SarimFormat.formatQty(unitsBought, 2)} $unitName (${SarimFormat.formatKg(stockKgAdd)})",
@@ -647,8 +647,8 @@ fun AddRawMaterialScreen(
                   isUpdate = editingDist != null,
                 ) {
                   viewModel.launchSafely(
-                    errorTitle = "Distribution Save Failed",
-                    successMessage = if (editingDist != null) "Updated distribution (${mat.name})" else "Saved distribution (${mat.name})",
+                    errorTitle = "Sale Save Failed",
+                    successMessage = if (editingDist != null) "Updated sale (${mat.name})" else "Saved sale (${mat.name})",
                     onSuccess = {
                       resetAfterSave()
                       showHistory()
@@ -933,7 +933,7 @@ fun AddRawMaterialScreen(
             val distributedKg = distributions
               .filter { !it.isDeleted && (matchedMaterial == null || it.materialId == matchedMaterial.id) }
               .sumOf { it.totalKg }
-            SarimStatTile("Distributed", SarimFormat.formatKg(distributedKg), modifier = Modifier.weight(1f), accentColor = palette.amber)
+            SarimStatTile("Sold", SarimFormat.formatKg(distributedKg), modifier = Modifier.weight(1f), accentColor = palette.amber)
           } else {
             SarimStatTile("Pending suppliers", SarimFormat.formatRs(matchedMaterial?.pendingSupplierAmount ?: 0.0, privacyHidden = state.hideMoneyFigures), modifier = Modifier.weight(1f), accentColor = palette.amber)
           }
@@ -942,7 +942,7 @@ fun AddRawMaterialScreen(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
         SarimSectionHeader(
-          title = if (isDist) "Distribute stock (sale)" else "New purchase",
+          title = if (isDist) "Sell stock" else "New purchase",
           icon = if (isDist) SolarIcons.Payments else SolarIcons.ShoppingCart,
           accent = palette.cyan,
           uppercase = true,
@@ -960,7 +960,7 @@ fun AddRawMaterialScreen(
           SarimTextField(
             value = qtyText,
             onValueChange = { qtyText = it },
-            label = if (isDist) "Units to distribute" else "Units bought",
+            label = if (isDist) "Units to sell" else "Units bought",
             placeholder = "0",
             keyboardType = KeyboardType.Decimal,
             modifier = Modifier.weight(1f),
@@ -1140,12 +1140,12 @@ fun AddRawMaterialScreen(
       if (matchedMaterial == null) {
         SarimCard {
           SarimSectionHeader(
-            title = if (isDist) "Distribution history" else "Purchase history",
+            title = if (isDist) "Sale history" else "Purchase history",
             icon = SolarIcons.History,
             accent = palette.purple,
           )
           Text(
-            if (isDist) "Select a material above to see its distribution history." else "Select a material above to see its purchase history.",
+            if (isDist) "Select a material above to see its sale history." else "Select a material above to see its purchase history.",
             color = palette.textMuted,
             fontSize = 12.5.sp,
           )
@@ -1158,7 +1158,7 @@ fun AddRawMaterialScreen(
         }
         SarimCard {
           SarimSectionHeader(
-            title = "Distribution history",
+            title = "Sale history",
             subtitle = matchedMaterial.name,
             icon = SolarIcons.History,
             accent = palette.purple,
@@ -1197,28 +1197,28 @@ fun AddRawMaterialScreen(
                 ),
               )
             },
-            yearSummary = { items -> "Distributed ${SarimFormat.formatRs(items.sumOf { it.item.totalAmount }, showSymbol = false, privacyHidden = state.hideMoneyFigures)}" },
+            yearSummary = { items -> "Sold ${SarimFormat.formatRs(items.sumOf { it.item.totalAmount }, showSymbol = false, privacyHidden = state.hideMoneyFigures)}" },
             monthSummary = { items -> "${SarimFormat.formatKg(items.sumOf { it.item.totalKg })} · ${SarimFormat.formatRs(items.sumOf { it.item.totalAmount }, showSymbol = false, privacyHidden = state.hideMoneyFigures)}" },
             daySummary = { items -> SarimFormat.formatKg(items.sumOf { it.item.totalKg }) },
             itemKey = { it.id },
             emptyIcon = SolarIcons.Inventory2,
-            emptySubtitle = "No distributions recorded yet.",
+            emptySubtitle = "No sales recorded yet.",
             actions = HistoryRecordActions<RawMaterialDistributionEntity>(
               editLabel = "Edit",
               onEdit = { d -> loadDistIntoEditor(d) },
-              deleteLabel = "Delete Distribution",
+              deleteLabel = "Delete Sale",
               onDelete = { d ->
                 viewModel.showDialog(
                   AppDialogRequest(
-                    title = "Delete Distribution",
+                    title = "Delete Sale",
                     body = "Return ${SarimFormat.formatKg(d.totalKg)} to ${d.materialName} stock" +
                       (if (!d.buyerId.isNullOrBlank() && d.totalAmount > 0.01) " and reverse the ${viewModel.redactMoney(SarimFormat.formatRs(d.totalAmount))} receivable" else "") + "?",
                     tone = DialogTone.PERMANENT,
                     confirmLabel = "Delete",
                     onConfirm = {
                       viewModel.launchSafely(
-                        errorTitle = "Delete Distribution Failed",
-                        successMessage = "Deleted distribution",
+                        errorTitle = "Delete Sale Failed",
+                        successMessage = "Deleted sale",
                         onSuccess = {
                           if (editingDistId == d.id) clearEditForm()
                           showHistory()

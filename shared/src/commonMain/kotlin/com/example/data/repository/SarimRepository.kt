@@ -1555,10 +1555,10 @@ class SarimRepository(
     val totalKg = unitsSold * weightPerUnitKg
     val totalAmount = unitsSold * pricePerUnit
     val old = editingId?.let { id -> dao.getAllDistributions().firstOrNull { it.id == id && !it.isDeleted } }
-    if (editingId != null && old == null) throw IllegalStateException("This distribution no longer exists.")
+    if (editingId != null && old == null) throw IllegalStateException("This sale no longer exists.")
 
     val mat = dao.getAllRawMaterials().firstOrNull { it.id == materialId && !it.isDeleted }
-      ?: throw IllegalStateException("Pick a saved raw material to distribute.")
+      ?: throw IllegalStateException("Pick a saved raw material to sell.")
     val availableKg = mat.stockKg + (if (old != null && old.materialId == mat.id) old.totalKg else 0.0)
     if (totalKg > availableKg + 0.0005) {
       throw IllegalStateException("Only ${SarimFormat.formatQty(availableKg, 3)} kg of ${mat.name} is in stock.")
@@ -1718,7 +1718,7 @@ class SarimRepository(
     enqueueOutboxDelete(
       collection = SarimFirestoreSchema.COL_VENDOR_DISTRIBUTIONS,
       docId = id,
-      title = "Distribution: ${d.materialName}",
+      title = "Sale: ${d.materialName}",
       subtitle = "${d.unitsSold} ${d.unitName} · ${d.totalKg} kg",
       amountText = "${d.totalAmount}",
       snapshotMap = SarimFirestoreSchema.distributionToMap(d),
@@ -1749,8 +1749,8 @@ class SarimRepository(
     val liveDistributions = dao.getAllDistributions().count { !it.isDeleted && it.materialId == id }
     if (liveDistributions > 0) {
       throw IllegalStateException(
-        "Cannot delete ${mat?.name ?: "this material"}: it has $liveDistributions distribution(s). " +
-          "Delete them from Distribute Raw Materials first so the stock and buyer receivables are reversed."
+        "Cannot delete ${mat?.name ?: "this material"}: it has $liveDistributions sale(s). " +
+          "Delete them from Sell Raw Materials first so the stock and buyer receivables are reversed."
       )
     }
     // Unlink the supplier first so its payable payments / balance are reversed.
