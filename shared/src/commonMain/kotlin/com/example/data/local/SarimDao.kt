@@ -194,7 +194,7 @@ interface SarimDao {
   @Query("SELECT COUNT(*) AS totalCount, COALESCE(SUM(CASE WHEN isDeleted = 0 THEN 1 ELSE 0 END), 0) AS activeCount, COALESCE(SUM(CASE WHEN isDeleted = 1 THEN 1 ELSE 0 END), 0) AS deletedCount, COALESCE(SUM(CASE WHEN syncPending = 1 THEN 1 ELSE 0 END), 0) AS pendingCount FROM entities")
   suspend fun getPaymentEntityCounts(): TableSyncCounts
 
-  @Query("SELECT COUNT(*) AS totalCount, COALESCE(SUM(CASE WHEN isDeleted = 0 THEN 1 ELSE 0 END), 0) AS activeCount, COALESCE(SUM(CASE WHEN isDeleted = 1 THEN 1 ELSE 0 END), 0) AS deletedCount, COALESCE(SUM(CASE WHEN syncPending = 1 THEN 1 ELSE 0 END), 0) AS pendingCount FROM transactions")
+  @Query("SELECT COUNT(*) AS totalCount, COALESCE(SUM(CASE WHEN isDeleted = 0 THEN 1 ELSE 0 END), 0) AS activeCount, COALESCE(SUM(CASE WHEN isDeleted = 1 THEN 1 ELSE 0 END), 0) AS deletedCount, COALESCE(SUM(CASE WHEN syncPending = 1 AND COALESCE(category, '') != 'MATERIAL_SALE' THEN 1 ELSE 0 END), 0) AS pendingCount FROM transactions")
   suspend fun getPaymentTransactionCounts(): TableSyncCounts
 
   @Query("SELECT COUNT(*) AS totalCount, COALESCE(SUM(CASE WHEN isDeleted = 0 THEN 1 ELSE 0 END), 0) AS activeCount, COALESCE(SUM(CASE WHEN isDeleted = 1 THEN 1 ELSE 0 END), 0) AS deletedCount, COALESCE(SUM(CASE WHEN syncPending = 1 THEN 1 ELSE 0 END), 0) AS pendingCount FROM expenses")

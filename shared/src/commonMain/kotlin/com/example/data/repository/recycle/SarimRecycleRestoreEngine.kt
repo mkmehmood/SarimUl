@@ -758,8 +758,8 @@ class SarimRecycleRestoreEngine(
         .firstOrNull { it.isDeleted && it.category == MATERIAL_SALE_CATEGORY && it.materialId == d.id }
         ?.let { old ->
           dao.restorePaymentTransaction(old.id, now)
-          val live = old.copy(isDeleted = false, deletedAt = null, updatedAt = now, syncPending = true)
-          enqueueOutboxSet(SarimFirestoreSchema.COL_TRANSACTIONS, live.id, SarimFirestoreSchema.transactionToMap(live), now)
+          // A local display row: it is rebuilt from the sale on each device and never uploaded.
+          dao.upsertPaymentTransaction(old.copy(isDeleted = false, deletedAt = null, updatedAt = now, syncPending = false))
         }
     }
   }

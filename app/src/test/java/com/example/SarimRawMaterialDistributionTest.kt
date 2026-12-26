@@ -198,4 +198,12 @@ class SarimRawMaterialDistributionTest {
     repo.deleteRawMaterial(mat.id)
     assertTrue(dao.getAllRawMaterials().first { it.id == mat.id }.isDeleted)
   }
+
+  @Test
+  fun deletedSaleLedgerRowIsNotCountedAsWaitingToUpload() = runBlocking {
+    val mat = seedLeaf()
+    distribute(mat, 2.0, 1500.0, mode = "NEW", newName = "Pending Buyer")
+    repo.deleteRawMaterialDistribution(dao.getAllDistributions().single().id)
+    assertEquals(0, dao.getPaymentTransactionCounts().pendingCount)
+  }
 }

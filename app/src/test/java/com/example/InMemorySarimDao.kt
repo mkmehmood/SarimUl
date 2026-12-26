@@ -92,7 +92,7 @@ class InMemorySarimDao : SarimDao {
   override suspend fun getCustomerCounts(isRep: Boolean) = counts(customers.values.filter { it.isRepCustomer == isRep }, { it.isDeleted }, { it.syncPending })
   override suspend fun getSaleCounts(isRep: Boolean) = counts(sales.values.filter { it.isRepSale == isRep }, { it.isDeleted }, { it.syncPending })
   override suspend fun getPaymentEntityCounts() = counts(entities.values, { it.isDeleted }, { it.syncPending })
-  override suspend fun getPaymentTransactionCounts() = counts(transactions.values, { it.isDeleted }, { it.syncPending })
+  override suspend fun getPaymentTransactionCounts() = counts(transactions.values, { it.isDeleted }, { it.syncPending && it.category != "MATERIAL_SALE" })
   override suspend fun getExpenseCounts() = counts(expenses.values, { it.isDeleted }, { it.syncPending })
   override suspend fun getDailyLedgerCounts() = counts(ledger.values, { it.isDeleted }, { it.syncPending })
   override suspend fun getSettlementCounts() = counts(settlements.values, { it.isDeleted }, { it.syncPending })
