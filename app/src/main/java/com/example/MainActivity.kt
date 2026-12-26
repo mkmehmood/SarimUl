@@ -1,5 +1,6 @@
 package com.example
 
+import androidx.compose.ui.graphics.toArgb
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -574,6 +575,15 @@ class MainActivity : ComponentActivity() {
         androidx.compose.foundation.LocalOverscrollFactory provides null,
       ) {
       SarimTheme(themeMode = state.prefs.themeMode, photoRenderer = com.example.ui.components.CoilPhotoRenderer) {
+        // The window itself wears the app theme: its base colour (behind dialogs and system sheets) and the status /
+        // navigation bar icon shade follow the chosen theme, not the phone's.
+        val themePalette = com.example.ui.theme.LocalSarimPalette.current
+        androidx.compose.runtime.SideEffect {
+          window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(themePalette.background.toArgb()))
+          val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+          controller.isAppearanceLightStatusBars = !themePalette.isDark
+          controller.isAppearanceLightNavigationBars = !themePalette.isDark
+        }
         androidx.compose.runtime.CompositionLocalProvider(
           com.example.ui.components.platform.LocalSarimFeedback provides { kind, tone -> viewModel.platform.feedback(kind, tone) },
           com.example.ui.components.LocalSarimAppLocked provides state.isLockedByFingerprint,

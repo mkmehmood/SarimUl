@@ -1,5 +1,6 @@
 package com.example.ui.components.dialogs
 
+import com.example.ui.theme.contrastInkOn
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import kotlinx.coroutines.flow.first
@@ -370,7 +371,7 @@ private fun SarimPillCard(pill: SarimPill, accent: Color, onDismiss: () -> Unit,
             .background(palette.toastUndoAccent),
           contentAlignment = Alignment.Center,
         ) {
-          Icon(SolarIcons.Restore, contentDescription = "Undo save", tint = palette.toastContent, modifier = Modifier.size(20.dp))
+          Icon(SolarIcons.Restore, contentDescription = "Undo save", tint = contrastInkOn(palette.toastUndoAccent), modifier = Modifier.size(20.dp))
         }
       }
     } else {
