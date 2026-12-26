@@ -2706,20 +2706,22 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
       _uiState.update { it.copy(isSyncing = true) }
       try {
         val st = _uiState.value
-        val result = syncRepo.syncWithFirestore(isGated = st.isGatedSession, session = currentSessionInfo())
+        val result = syncRepo.syncWithFirestore(isGated = st.isGatedSession, session = currentSessionInfo(), retryNow = true)
         result.fold(
           onSuccess = { count ->
             lastFreshPullAt = epochMillis()
             runCatching { repository.syncLedgerFromTabs() }
             refreshDiagnostics()
+            // Uploading nothing does not mean nothing is left: ask what is still waiting.
+            val left = runCatching { syncRepo.countPendingSync() }.getOrNull()
+            val failed = runCatching { syncRepo.failedOps.list().size }.getOrDefault(0)
+            if (left != null) _uiState.update { it.copy(pendingSyncCount = left) }
+            val report = SyncReport.of(count, left, failed, st.isGatedSession)
             showDialog(
               AppDialogRequest(
-                title = "Sync Complete",
-                body = when {
-                  st.isGatedSession && count > 0 -> "Submitted $count request(s) for admin approval and refreshed cloud data."
-                  count > 0 -> "Synced $count pending record(s) to cloud."
-                  else -> "All records are up to date."
-                },
+                title = report.title,
+                body = report.body,
+                tone = if (report.complete) DialogTone.SUCCESS else DialogTone.WARNING,
                 confirmLabel = "Done",
                 cancelLabel = null,
               )
