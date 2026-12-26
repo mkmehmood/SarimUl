@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -414,7 +413,7 @@ fun SarimFlowBreakdown(
     ) {
       ribbonItems.forEachIndexed { idx, seg ->
         val weight = (abs(seg.value) / magnitudeSum).toFloat().coerceAtLeast(0.02f)
-        val isHighlighted = selectedIndex == null || safeItems.getOrNull(selectedIndex!!)?.label == seg.label
+        val isHighlighted = selectedIndex?.let { selIdx -> safeItems.getOrNull(selIdx)?.label == seg.label } ?: true
         Box(
           modifier = Modifier
             .weight(weight)

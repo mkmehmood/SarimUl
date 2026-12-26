@@ -2365,7 +2365,6 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
 
   fun closeStandalone() {
     platform.tapFeedback()
-    _uiState.update { it.copy(activeStandalone = null) }
     _navActions.tryEmit(SarimNavAction.PopBack)
   }
 
@@ -2379,6 +2378,8 @@ class SarimViewModel(val deps: SarimDependencies) : ViewModel() {
         activeStandalone = when {
           tab != null -> null
           route == SarimRoute.Ledger.route -> StandaloneScreen.DailyLedger
+          route == SarimRoute.Settings.route -> StandaloneScreen.Settings
+          route == SarimRoute.CloseFinancialYear.route -> StandaloneScreen.CloseFinancialYear
           else -> current.activeStandalone
         },
       )

@@ -10,8 +10,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -40,6 +41,7 @@ import com.example.ui.components.SarimFieldDefaults
 import com.example.ui.components.SarimFieldLabel
 import com.example.ui.components.SolarIcons
 import com.example.ui.components.platform.SarimWindowEffects
+import com.example.ui.components.platform.windowHeightDp
 private enum class CalendarViewMode { DAYS, MONTHS, YEARS }
 
 @Composable
@@ -105,8 +107,8 @@ fun CustomCalendarDialog(
   if (LocalSarimAppLocked.current) return
   val palette = LocalSarimPalette.current
   val initParts = remember(initialEpoch) { PlatformTime.calendarParts(initialEpoch) }
-  var displayYear by remember { mutableIntStateOf(initParts.year) }
-  var displayMonth by remember { mutableIntStateOf(initParts.month - 1) }
+  var displayYear by remember(initialEpoch) { mutableIntStateOf(initParts.year) }
+  var displayMonth by remember(initialEpoch) { mutableIntStateOf(initParts.month - 1) }
   var mode by remember { mutableStateOf(CalendarViewMode.DAYS) }
 
   val todayMs = remember { epochMillis() }
@@ -126,6 +128,7 @@ fun CustomCalendarDialog(
       modifier = Modifier
         .widthIn(max = 340.dp)
         .fillMaxWidth(0.92f)
+        .heightIn(max = windowHeightDp() * 0.90f)
         .shadow(24.dp, shape, clip = false, ambientColor = com.example.ui.theme.sarimShadowColor(0.4f), spotColor = com.example.ui.theme.sarimShadowColor(0.4f))
         .clip(shape)
         .background(Brush.verticalGradient(listOf(palette.surfaceElevated, palette.surface)))
@@ -140,7 +143,13 @@ fun CustomCalendarDialog(
         }
         .border(BorderStroke(1.dp, line), shape),
     ) {
-      Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Column(
+        modifier = Modifier
+          .weight(1f, fill = false)
+          .verticalScroll(rememberScrollState())
+          .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
         // Header
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -170,14 +179,12 @@ fun CustomCalendarDialog(
             CalendarViewMode.MONTHS -> "$displayYear"
             CalendarViewMode.YEARS -> "${displayYear - 5} – ${displayYear + 6}"
           }
-          Text(
-            text = headerLabel,
-            color = palette.green,
-            fontWeight = FontWeight.Bold,
-            fontSize = 15.5.sp,
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
+              .defaultMinSize(minHeight = 48.dp)
               .clip(SarimShapes.Tile)
-              .clickable {
+              .clickable(onClickLabel = "Switch calendar view") {
                 mode = when (mode) {
                   CalendarViewMode.DAYS -> CalendarViewMode.MONTHS
                   CalendarViewMode.MONTHS -> CalendarViewMode.YEARS
@@ -185,7 +192,20 @@ fun CustomCalendarDialog(
                 }
               }
               .padding(horizontal = 12.dp, vertical = 8.dp),
-          )
+          ) {
+            Text(
+              text = headerLabel,
+              color = palette.green,
+              fontWeight = FontWeight.Bold,
+              fontSize = 15.5.sp,
+            )
+            Icon(
+              imageVector = SolarIcons.ArrowDropDown,
+              contentDescription = null,
+              tint = palette.green,
+              modifier = Modifier.size(18.dp),
+            )
+          }
 
           IconButton(
             onClick = {
@@ -230,7 +250,8 @@ fun CustomCalendarDialog(
                       Box(
                         modifier = Modifier
                           .weight(1f)
-                          .height(38.dp)
+                          .minimumInteractiveComponentSize()
+                          .height(40.dp)
                           .clip(if (isSelected) CircleShape else SarimShapes.Small)
                           .background(if (isSelected) palette.green else Color.Transparent)
                           .clickable { onSelect(dayMs) },

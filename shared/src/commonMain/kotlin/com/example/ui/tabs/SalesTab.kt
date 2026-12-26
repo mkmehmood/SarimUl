@@ -1303,15 +1303,16 @@ private fun buildSaleMetrics(s: SaleTransactionEntity, hideMoney: Boolean, balan
         add("Paid so far" to SarimFormat.formatRs(s.partialPaymentReceived, false, hideMoney))
         add("Remaining due" to SarimFormat.formatRs((s.totalValue - s.partialPaymentReceived).coerceAtLeast(0.0), false, hideMoney))
       }
-      if (s.creditReceived && !s.creditReceivedDate.isNullOrBlank()) {
+      val settledDate = s.creditReceivedDate
+      if (s.creditReceived && !settledDate.isNullOrBlank()) {
         val stamp = listOfNotNull(
-          SarimFormat.parseDateInput(s.creditReceivedDate!!)?.let { SarimFormat.formatDate(it) } ?: s.creditReceivedDate,
+          SarimFormat.parseDateInput(settledDate)?.let { SarimFormat.formatDate(it) } ?: settledDate,
           SarimFormat.formatDisplayTime(s.creditReceivedTime).takeIf { it.isNotBlank() },
         ).joinToString(" · ")
         add("Settled On" to stamp)
       }
       add("Rep" to s.repName.ifBlank { "Direct" })
-      if (!s.repTransferFrom.isNullOrBlank()) add("Transferred From" to s.repTransferFrom!!)
+      s.repTransferFrom?.takeIf { it.isNotBlank() }?.let { add("Transferred From" to it) }
     }
     else -> {
       add("Amount Received" to SarimFormat.formatRs(displaySaleAmount(s), false, hideMoney))

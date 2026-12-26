@@ -15,7 +15,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -399,7 +398,7 @@ private fun ZakatNisabArcGauge(
       Text(
         text = "NISAB",
         color = palette.textMuted,
-        fontSize = 8.5.sp,
+        fontSize = 10.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.8.sp,
       )
@@ -422,7 +421,7 @@ private fun ZakatEquationCell(
     Text(
       text = label.uppercase(),
       color = palette.textMuted,
-      fontSize = 9.sp,
+      fontSize = 10.sp,
       fontWeight = FontWeight.SemiBold,
       letterSpacing = 0.5.sp,
       maxLines = 1,
@@ -514,7 +513,7 @@ internal fun ZakatWealthBentoTile(
           Text(
             text = if (checked) "INCLUDED" else "OFF",
             color = if (checked) accent else palette.textMuted,
-            fontSize = 9.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.ExtraBold,
             letterSpacing = 0.6.sp,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -751,7 +750,7 @@ private fun ZakatBridgeItems(lines: List<ZakatDetailLine>?, hideMoney: Boolean) 
       ) {
         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
           Text(l.title, color = palette.textPrimary, fontSize = 10.5.sp)
-          if (l.note.isNotBlank()) Text(l.note, color = palette.textMuted, fontSize = 9.5.sp)
+          if (l.note.isNotBlank()) Text(l.note, color = palette.textMuted, fontSize = 10.sp)
         }
         Text(
           text = formatRsSigned(l.amount, hideMoney, alwaysPlus = true),
@@ -849,7 +848,7 @@ internal fun ZakatCustomItemRow(
             Text(
               text = if (isDebt) "DEBT" else "ASSET",
               color = accent,
-              fontSize = 9.5.sp,
+              fontSize = 10.sp,
               fontWeight = FontWeight.ExtraBold,
               letterSpacing = 0.6.sp,
             )

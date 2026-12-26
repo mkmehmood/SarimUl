@@ -10,7 +10,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -156,11 +155,13 @@ fun PaymentsTab(
   }
   val supplierMatNamesByEntityId = remember(state.rawMaterials, state.purchases) {
     val map = hashMapOf<String, LinkedHashSet<String>>()
-    state.rawMaterials.filter { !it.isDeleted && !it.supplierId.isNullOrBlank() }.forEach { m ->
-      map.getOrPut(m.supplierId!!) { linkedSetOf() } += m.name
+    state.rawMaterials.filter { !it.isDeleted }.forEach { m ->
+      val sid = m.supplierId?.takeIf { it.isNotBlank() } ?: return@forEach
+      map.getOrPut(sid) { linkedSetOf() } += m.name
     }
-    state.purchases.filter { !it.isDeleted && !it.supplierId.isNullOrBlank() }.forEach { l ->
-      map.getOrPut(l.supplierId!!) { linkedSetOf() } += l.materialName
+    state.purchases.filter { !it.isDeleted }.forEach { l ->
+      val sid = l.supplierId?.takeIf { it.isNotBlank() } ?: return@forEach
+      map.getOrPut(sid) { linkedSetOf() } += l.materialName
     }
     map.mapValues { (_, set) -> set.joinToString(" ") }
   }

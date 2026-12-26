@@ -100,7 +100,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp as lerpFloat
-import com.example.ui.theme.LocalSarimPalette
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -229,6 +228,7 @@ private fun toastTitle(type: SarimToastType): String = when (type) {
 fun SarimToastHost(
   toasts: Flow<String>,
   modifier: Modifier = Modifier,
+  topOffset: androidx.compose.ui.unit.Dp = 8.dp,
   takeUndo: (String) -> (suspend () -> Unit)? = { null },
   onUndoSave: (suspend () -> Unit) -> Unit = {},
 ) {
@@ -292,7 +292,7 @@ fun SarimToastHost(
       modifier = Modifier
         .align(Alignment.TopCenter)
         .statusBarsPadding()
-        .padding(top = 8.dp, start = 12.dp, end = 12.dp)
+        .padding(top = topOffset, start = 12.dp, end = 12.dp)
         .graphicsLayer {
           val p = open.value
           alpha = p.coerceIn(0f, 1f)
@@ -315,6 +315,7 @@ private fun SarimPillCard(pill: SarimPill, accent: Color, onDismiss: () -> Unit,
     SarimToastType.Warning -> SolarIcons.Warning
     SarimToastType.Error, SarimToastType.Info -> SolarIcons.Info
   }
+  val dismissThresholdPx = with(LocalDensity.current) { 24.dp.toPx() }
   var swipe by remember(pill.id) { mutableStateOf(0f) }
   Row(
     modifier = modifier
@@ -327,7 +328,7 @@ private fun SarimPillCard(pill: SarimPill, accent: Color, onDismiss: () -> Unit,
       .testTag("sarim_snackbar")
       .semantics { liveRegion = LiveRegionMode.Polite }
       .pointerInput(pill.id) { detectTapGestures { onDismiss() } }
-      .pointerInput(pill.id) {
+      .pointerInput(pill.id, dismissThresholdPx) {
         detectVerticalDragGestures(
           onDragEnd = { swipe = 0f },
           onDragCancel = { swipe = 0f },
@@ -335,7 +336,7 @@ private fun SarimPillCard(pill: SarimPill, accent: Color, onDismiss: () -> Unit,
           change.consume()
           swipe += dy
           // A short swipe up sends it away.
-          if (swipe < -24f) onDismiss()
+          if (swipe < -dismissThresholdPx) onDismiss()
         }
       }
       .padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
@@ -349,21 +350,28 @@ private fun SarimPillCard(pill: SarimPill, accent: Color, onDismiss: () -> Unit,
       fontSize = 15.sp,
       lineHeight = 20.sp,
       fontWeight = FontWeight.SemiBold,
-      maxLines = 2,
+      maxLines = if (SarimToastLogic.isLong(pill.text)) 4 else 2,
       overflow = TextOverflow.Ellipsis,
       modifier = Modifier.weight(1f),
     )
     if (pill.undoSave != null) {
       Box(
         modifier = Modifier
-          .size(36.dp)
+          .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
           .clip(CircleShape)
-          .background(palette.toastUndoAccent)
           .clickable(onClickLabel = "Undo save", onClick = onUndo)
           .testTag("toast_undo_btn"),
         contentAlignment = Alignment.Center,
       ) {
-        Icon(SolarIcons.Restore, contentDescription = "Undo save", tint = palette.toastContent, modifier = Modifier.size(20.dp))
+        Box(
+          modifier = Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(palette.toastUndoAccent),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(SolarIcons.Restore, contentDescription = "Undo save", tint = palette.toastContent, modifier = Modifier.size(20.dp))
+        }
       }
     } else {
       Text(

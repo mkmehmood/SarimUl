@@ -6,7 +6,6 @@ import com.example.util.feedback.FeedbackKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -58,7 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 
 /**
  * Year-end close as a guided flow: Review, Confirm, then the result. While the close runs the
- * screen shows a progress ring and each module as it finishes.
+ * screen shows a progress bar and each module as it finishes.
  */
 @Composable
 fun CloseFinancialYearScreen(state: SarimUiState, viewModel: SarimViewModel) {
@@ -120,10 +119,22 @@ fun CloseFinancialYearScreen(state: SarimUiState, viewModel: SarimViewModel) {
         SarimCard {
           SarimSectionHeader(title = "Year closed", accent = palette.green, uppercase = true)
           Text("${cy.closedDate} · Year #${cy.closeCount}", color = palette.textMuted, fontSize = 13.sp)
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SarimStatTile("Collections", result.collectionsCompacted.toString(), Modifier.weight(1f), palette.cyan)
-            SarimStatTile("Merged", result.totalMergedRecords.toString(), Modifier.weight(1f), palette.green)
-            SarimStatTile("Backup", if (cy.backupBytes != null) "Saved" else "—", Modifier.weight(1f), palette.amber)
+          BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            if (maxWidth < 340.dp) {
+              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  SarimStatTile("Collections", result.collectionsCompacted.toString(), Modifier.weight(1f), palette.cyan)
+                  SarimStatTile("Merged", result.totalMergedRecords.toString(), Modifier.weight(1f), palette.green)
+                }
+                SarimStatTile("Backup", if (cy.backupBytes != null) "Saved" else "—", Modifier.fillMaxWidth(), palette.amber)
+              }
+            } else {
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SarimStatTile("Collections", result.collectionsCompacted.toString(), Modifier.weight(1f), palette.cyan)
+                SarimStatTile("Merged", result.totalMergedRecords.toString(), Modifier.weight(1f), palette.green)
+                SarimStatTile("Backup", if (cy.backupBytes != null) "Saved" else "—", Modifier.weight(1f), palette.amber)
+              }
+            }
           }
           divider()
           SarimSectionHeader(title = "What was merged", accent = palette.cyan, uppercase = true)
@@ -132,7 +143,27 @@ fun CloseFinancialYearScreen(state: SarimUiState, viewModel: SarimViewModel) {
             color = palette.textMuted,
             fontSize = 13.sp,
           )
-          summary?.modules?.forEach { m -> ModuleLine(m, "${result.mergedByCollection[m.collection] ?: 0} merged", palette.green) }
+          val mergedModules = summary?.modules
+          if (!mergedModules.isNullOrEmpty()) {
+            mergedModules.forEach { m -> ModuleLine(m, "${result.mergedByCollection[m.collection] ?: 0} merged", palette.green) }
+          } else {
+            result.mergedByCollection.entries.forEach { (collection, count) ->
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  collection.replace('_', ' ').replaceFirstChar { it.uppercase() },
+                  color = palette.textPrimary,
+                  fontSize = 14.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  modifier = Modifier.weight(1f).padding(end = 8.dp),
+                )
+                Text("$count merged", color = palette.green, fontSize = 13.sp)
+              }
+            }
+          }
           val name = cy.backupName
           val bytes = cy.backupBytes
           if (name != null && bytes != null) {
@@ -165,9 +196,10 @@ fun CloseFinancialYearScreen(state: SarimUiState, viewModel: SarimViewModel) {
       cy.running -> {
         SarimCard {
           SarimSectionHeader(title = "Closing the year", accent = palette.amber, uppercase = true)
-          Text("${cy.stage} (${(cy.progress * 100).toInt()}%)", color = palette.textPrimary, fontSize = 14.sp)
+          val clampedProgress = cy.progress.coerceIn(0f, 1f)
+          Text("${cy.stage} (${(clampedProgress * 100).toInt()}%)", color = palette.textPrimary, fontSize = 14.sp)
           LinearProgressIndicator(
-            progress = { cy.progress },
+            progress = { clampedProgress },
             modifier = Modifier.fillMaxWidth().height(8.dp).clip(SarimShapes.Pill),
             color = palette.green,
             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -190,14 +222,19 @@ fun CloseFinancialYearScreen(state: SarimUiState, viewModel: SarimViewModel) {
       step == 0 -> {
         SarimCard {
           SarimSectionHeader(title = "Review", accent = palette.green, uppercase = true)
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SarimStatTile("Ledger entries", state.dailyLedger.count { !it.isDeleted }.toString(), Modifier.weight(1f), palette.cyan)
-            SarimStatTile(
-              "Debt carried forward",
-              SarimFormat.formatRs(state.customers.filter { !it.isDeleted }.sumOf { it.currentCredit }),
-              Modifier.weight(1f),
-              palette.amber,
-            )
+          BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val debtText = SarimFormat.formatRs(state.customers.filter { !it.isDeleted }.sumOf { it.currentCredit })
+            if (maxWidth < 340.dp) {
+              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SarimStatTile("Ledger entries", state.dailyLedger.count { !it.isDeleted }.toString(), Modifier.fillMaxWidth(), palette.cyan)
+                SarimStatTile("Debt carried forward", debtText, Modifier.fillMaxWidth(), palette.amber)
+              }
+            } else {
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SarimStatTile("Ledger entries", state.dailyLedger.count { !it.isDeleted }.toString(), Modifier.weight(1f), palette.cyan)
+                SarimStatTile("Debt carried forward", debtText, Modifier.weight(1f), palette.amber)
+              }
+            }
           }
           divider()
           SarimSectionHeader(title = "What will be merged", accent = palette.cyan, uppercase = true)
@@ -224,7 +261,10 @@ fun CloseFinancialYearScreen(state: SarimUiState, viewModel: SarimViewModel) {
           divider()
           SarimSectionHeader(title = "Confirm", accent = palette.amber, uppercase = true)
           Row(
-            modifier = Modifier.fillMaxWidth().toggleable(value = understood, role = Role.Checkbox, onValueChange = { understood = it }),
+            modifier = Modifier
+              .fillMaxWidth()
+              .defaultMinSize(minHeight = 48.dp)
+              .toggleable(value = understood, role = Role.Checkbox, onValueChange = { understood = it }),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
@@ -266,14 +306,29 @@ private fun ModuleLine(m: CloseYearModule, status: String, statusColor: Color) {
   val palette = LocalSarimPalette.current
   var open by remember(m.collection) { mutableStateOf(false) }
   Column(
-    Modifier.fillMaxWidth().clickable(enabled = m.hasData, onClickLabel = "Details") { open = !open }.padding(vertical = 8.dp),
-    verticalArrangement = Arrangement.spacedBy(3.dp),
+    Modifier
+      .fillMaxWidth()
+      .defaultMinSize(minHeight = 48.dp)
+      .clickable(enabled = m.hasData, onClickLabel = "Details") { open = !open }
+      .padding(vertical = 8.dp),
+    verticalArrangement = Arrangement.Center,
   ) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-      Text(m.label + if (m.hasData) (if (open) "  ▴" else "  ▾") else "", color = if (m.hasData) palette.textPrimary else palette.textMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-      Text(status, color = statusColor, fontSize = 13.sp)
+    Row(
+      Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(
+        m.label + if (m.hasData) (if (open) "  ▴" else "  ▾") else "",
+        color = if (m.hasData) palette.textPrimary else palette.textMuted,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.weight(1f).padding(end = 8.dp),
+      )
+      Text(status, color = statusColor, fontSize = 13.sp, maxLines = 1)
     }
     if (open) {
+      Spacer(Modifier.height(3.dp))
       Text(m.mergeNote, color = palette.textMuted, fontSize = 12.sp)
       m.details.forEach { (label, value) -> Text("$label: $value", color = palette.textMuted, fontSize = 12.sp) }
     }

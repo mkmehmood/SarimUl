@@ -470,7 +470,7 @@ fun SarimOsmMapCard(
         Text(
           "© OpenStreetMap contributors",
           color = palette.mapAttributionFg,
-          fontSize = 9.5.sp,
+          fontSize = 10.sp,
           modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
         )
       }

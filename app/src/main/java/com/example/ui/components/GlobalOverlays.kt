@@ -11,7 +11,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -127,7 +126,7 @@ fun AndroidPhotoAttachmentBar(
                 .background(palette.green),
               contentAlignment = Alignment.Center,
             ) {
-              Text("${photoUris.size}", color = scheme.surface, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+              Text("${photoUris.size}", color = scheme.surface, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
           }
         }
@@ -178,12 +177,23 @@ fun AndroidPhotoAttachmentBar(
           }
         }
         Text(
-          if (photoUris.isEmpty()) "Photo" else "${photoUris.size} Photo(s)",
+          when (photoUris.size) {
+            0 -> "Photo"
+            1 -> "1 Photo"
+            else -> "${photoUris.size} Photos"
+          },
           color = palette.textPrimary,
           fontSize = 12.5.sp,
           fontWeight = FontWeight.Medium,
         )
       }
+    }
+
+    TextButton(
+      onClick = launchGallery,
+      modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("photo_gallery_btn"),
+    ) {
+      Text("Gallery", color = palette.textMuted, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
     }
 
     if (photoUris.isNotEmpty()) {

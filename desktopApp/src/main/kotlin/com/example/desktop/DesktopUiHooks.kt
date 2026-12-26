@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -685,7 +684,7 @@ private fun DesktopPhotoAttachmentBar(
                 .background(palette.green),
               contentAlignment = Alignment.Center,
             ) {
-              Text("${photoUris.size}", color = scheme.surface, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+              Text("${photoUris.size}", color = scheme.surface, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
           }
         }
@@ -729,7 +728,11 @@ private fun DesktopPhotoAttachmentBar(
             }
           }
           Text(
-            if (photoUris.isEmpty()) "Choose Photos" else "${photoUris.size} Photo(s)",
+            when (photoUris.size) {
+              0 -> "Choose Photos"
+              1 -> "1 Photo"
+              else -> "${photoUris.size} Photos"
+            },
             color = palette.textPrimary,
             fontSize = 12.5.sp,
             fontWeight = FontWeight.Medium,

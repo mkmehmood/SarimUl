@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -908,8 +907,8 @@ fun CalculatorTab(
             detailMetrics = buildList {
               add("Total Sold" to SarimFormat.formatKg(s.totalSoldKg))
               add("Returned" to SarimFormat.formatKg(s.returnedKg))
-              if (s.returnType.equals("TRANSFER", true) && !s.returnRep.isNullOrBlank()) {
-                add("Transfer To" to s.returnRep!!)
+              s.returnRep?.takeIf { s.returnType.equals("TRANSFER", true) && it.isNotBlank() }?.let {
+                add("Transfer To" to it)
               }
               add("Expired" to SarimFormat.formatKg(s.expiredKg))
               add("Net Sold" to SarimFormat.formatKg(s.netSoldKg))
@@ -959,8 +958,8 @@ fun CalculatorTab(
       metrics = buildList {
         add("Total Sold" to SarimFormat.formatKg(s.totalSoldKg))
         add("Returned" to SarimFormat.formatKg(s.returnedKg))
-        if (s.returnType.equals("TRANSFER", true) && !s.returnRep.isNullOrBlank()) {
-          add("Transfer To" to s.returnRep!!)
+        s.returnRep?.takeIf { s.returnType.equals("TRANSFER", true) && it.isNotBlank() }?.let {
+          add("Transfer To" to it)
         }
         add("Expired (to CHORA)" to SarimFormat.formatKg(s.expiredKg))
         add("Shared Deduction" to SarimFormat.formatKg(s.sharedDeductionKg))

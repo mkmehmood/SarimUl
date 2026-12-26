@@ -458,7 +458,7 @@ fun SplashScreen(
         text = "PREPARING YOUR DAY",
         color = ink.muted,
         fontFamily = PlusJakartaFontFamily,
-        fontSize = 9.92.sp,
+        fontSize = 10.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 0.24.em,
       )

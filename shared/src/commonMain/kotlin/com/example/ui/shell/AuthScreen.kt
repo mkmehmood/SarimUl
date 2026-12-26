@@ -9,7 +9,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -216,14 +215,12 @@ fun AuthScreen(
               fontSize = 20.sp,
               fontWeight = FontWeight.Bold,
             )
-            if (logoRenderer == null) {
-              Text(
-                text = "Sign in with your approved account to sync records across Desktop and Android.",
-                color = palette.textMuted,
-                fontSize = 13.sp,
-                lineHeight = 19.sp,
-              )
-            }
+            Text(
+              text = "Sign in with your approved account to sync records across Android, iOS, and Desktop.",
+              color = palette.textMuted,
+              fontSize = 13.sp,
+              lineHeight = 19.sp,
+            )
           }
 
           SarimTextField(

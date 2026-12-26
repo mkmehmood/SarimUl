@@ -244,8 +244,10 @@ fun SarimGlassDialogShell(
 ) {
   val palette = LocalSarimPalette.current
   val style = toneStyle(tone, palette)
-  var chipSize by remember { mutableStateOf(Size(130f, 46f)) }
   val density = LocalDensity.current
+  var chipSize by remember(density) {
+    mutableStateOf(with(density) { Size(112.dp.toPx(), 40.dp.toPx()) })
+  }
 
   val enter = remember { Animatable(0f) }
   LaunchedEffect(Unit) { enter.animateTo(1f, tween(180)) }

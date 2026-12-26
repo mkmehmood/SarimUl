@@ -6,7 +6,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -340,8 +339,9 @@ fun BackupRestoreScreen(
   val incomingBackup by viewModel.incomingBackup.collectAsState()
   LaunchedEffect(incomingBackup) {
     val file = viewModel.consumeIncomingBackup() ?: return@LaunchedEffect
-    if (file.error != null) {
-      fail("Couldn't Open File", file.error!!)
+    val err = file.error
+    if (err != null) {
+      fail("Couldn't Open File", err)
     } else if (SarimBackupService.isAllowedEncryptedUpload(file.name, file.bytes)) {
       askPasswordAndOpen(file.bytes)
     } else {

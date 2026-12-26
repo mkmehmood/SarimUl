@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -679,9 +678,10 @@ fun RepSalesTab(
                 add("Paid so far" to SarimFormat.formatRs(s.partialPaymentReceived, false, hideMoney))
                 add("Remaining due" to SarimFormat.formatRs((s.totalValue - s.partialPaymentReceived).coerceAtLeast(0.0), false, hideMoney))
               }
-              if (s.creditReceived && !s.creditReceivedDate.isNullOrBlank()) {
+              val settledDate = s.creditReceivedDate
+              if (s.creditReceived && !settledDate.isNullOrBlank()) {
                 val stamp = listOfNotNull(
-                  SarimFormat.parseDateInput(s.creditReceivedDate!!)?.let { SarimFormat.formatDate(it) } ?: s.creditReceivedDate,
+                  SarimFormat.parseDateInput(settledDate)?.let { SarimFormat.formatDate(it) } ?: settledDate,
                   SarimFormat.formatDisplayTime(s.creditReceivedTime).takeIf { it.isNotBlank() },
                 ).joinToString(" · ")
                 add("Settled On" to stamp)
@@ -768,9 +768,10 @@ fun RepSalesTab(
             add("Paid so far" to SarimFormat.formatRs(s.partialPaymentReceived, false, hideMoney))
             add("Remaining due" to SarimFormat.formatRs((s.totalValue - s.partialPaymentReceived).coerceAtLeast(0.0), false, hideMoney))
           }
-          if (s.creditReceived && !s.creditReceivedDate.isNullOrBlank()) {
+          val settledDate = s.creditReceivedDate
+          if (s.creditReceived && !settledDate.isNullOrBlank()) {
             val stamp = listOfNotNull(
-              SarimFormat.parseDateInput(s.creditReceivedDate!!)?.let { SarimFormat.formatDate(it) } ?: s.creditReceivedDate,
+              SarimFormat.parseDateInput(settledDate)?.let { SarimFormat.formatDate(it) } ?: settledDate,
               SarimFormat.formatDisplayTime(s.creditReceivedTime).takeIf { it.isNotBlank() },
             ).joinToString(" · ")
             add("Settled On" to stamp)

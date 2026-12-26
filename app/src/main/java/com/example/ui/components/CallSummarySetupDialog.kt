@@ -17,8 +17,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -42,7 +43,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.ui.components.platform.windowHeightDp
 import com.example.ui.theme.LocalSarimPalette
+import com.example.ui.theme.contrastInkOn
 import com.example.util.CallSummaryStatus
 
 /**
@@ -50,6 +53,7 @@ import com.example.util.CallSummaryStatus
  * Displays real-time state for every required and recommended OS permission,
  * lets the admin fix each item individually or in sequence, and previews a real saved contact card.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CallSummarySetupDialog(
   status: CallSummaryStatus,
@@ -94,7 +98,7 @@ fun CallSummarySetupDialog(
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .heightIn(max = 640.dp)
+          .heightIn(max = windowHeightDp() * 0.88f)
           .padding(18.dp),
       ) {
         Row(
@@ -281,7 +285,10 @@ fun CallSummarySetupDialog(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("call_setup_set_up_all"),
               shape = com.example.ui.theme.SarimShapes.Medium,
-              colors = ButtonDefaults.buttonColors(containerColor = palette.green),
+              colors = ButtonDefaults.buttonColors(
+                containerColor = palette.green,
+                contentColor = contrastInkOn(palette.green),
+              ),
             ) {
               Text(if (!status.coreReady) "Fix required" else "Finish setup", maxLines = 1)
             }
@@ -292,18 +299,21 @@ fun CallSummarySetupDialog(
                 .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("call_setup_done"),
-              shape = com.example.ui.theme.SarimShapes.Medium,
-              colors = ButtonDefaults.buttonColors(containerColor = palette.green),
+              shape = SarimShapes.Medium,
+              colors = ButtonDefaults.buttonColors(
+                containerColor = palette.green,
+                contentColor = contrastInkOn(palette.green),
+              ),
             ) {
               Text("Done", maxLines = 1)
             }
           }
         }
 
-        Row(
+        FlowRow(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
+          verticalArrangement = Arrangement.Center,
         ) {
           TextButton(
             onClick = onOpenAppSettings,
@@ -311,7 +321,7 @@ fun CallSummarySetupDialog(
               .defaultMinSize(minHeight = 48.dp)
               .testTag("call_setup_app_settings"),
           ) {
-            Text("App settings", fontSize = 12.5.sp)
+            Text("App settings", fontSize = 12.5.sp, maxLines = 1)
           }
           TextButton(
             onClick = onShareLog,
@@ -319,10 +329,10 @@ fun CallSummarySetupDialog(
               .defaultMinSize(minHeight = 48.dp)
               .testTag("call_setup_share_log"),
           ) {
-            Text("Share call log", fontSize = 12.5.sp)
+            Text("Share call log", fontSize = 12.5.sp, maxLines = 1)
           }
           TextButton(
-            onClick = { onDismiss(true) },
+            onClick = { onDismiss(!status.allReady) },
             modifier = Modifier
               .defaultMinSize(minHeight = 48.dp)
               .testTag("call_setup_later"),
@@ -331,6 +341,7 @@ fun CallSummarySetupDialog(
               text = if (status.allReady) "Close" else "Don't ask on start",
               color = palette.textMuted,
               fontSize = 12.5.sp,
+              maxLines = 1,
             )
           }
         }

@@ -12,7 +12,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -290,9 +289,10 @@ fun CustomerDetailsScreen(
             if (tx.mode == "SALE" || tx.mode == "OLD_DEBT" || tx.transactionType == "OLD_DEBT") {
               add("Total Value" to SarimFormat.formatRs(tx.totalValue, privacyHidden = hide))
               if (tx.mode == "SALE") add("Profit" to SarimFormat.formatRs(tx.profit, privacyHidden = hide))
-              if (tx.creditReceived && !tx.creditReceivedDate.isNullOrBlank()) {
+              val settledDate = tx.creditReceivedDate
+              if (tx.creditReceived && !settledDate.isNullOrBlank()) {
                 val stamp = listOfNotNull(
-                  SarimFormat.parseDateInput(tx.creditReceivedDate!!)?.let { SarimFormat.formatDate(it) } ?: tx.creditReceivedDate,
+                  SarimFormat.parseDateInput(settledDate)?.let { SarimFormat.formatDate(it) } ?: settledDate,
                   SarimFormat.formatDisplayTime(tx.creditReceivedTime).takeIf { it.isNotBlank() },
                 ).joinToString(" · ")
                 add("Settled On" to stamp)

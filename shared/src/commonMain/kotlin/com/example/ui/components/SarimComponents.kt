@@ -1287,7 +1287,7 @@ fun InitialsAvatar(
         Text(
           text = badgeText,
           color = palette.textPrimary,
-          fontSize = 9.5.sp,
+          fontSize = 10.sp,
           fontWeight = FontWeight.Bold,
           maxLines = 1,
         )

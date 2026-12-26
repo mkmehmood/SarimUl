@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -313,7 +312,7 @@ fun OverviewTab(
           )
         }
         HorizontalDivider(color = dividerColor)
-        Text("RIGHT NOW", color = palette.textMuted, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+        Text("RIGHT NOW", color = palette.textMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
         Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
           RightNowPill("Production", SarimFormat.formatKg(snap.todayProducedKg), palette.purple, Modifier.weight(1f))
           Box(Modifier.fillMaxHeight().width(1.dp).background(dividerColor))
@@ -1695,7 +1694,7 @@ private fun KpiWaveTile(
             Text(
               "${abs(deltaPct).toInt()}%",
               color = deltaColor,
-              fontSize = 9.5.sp,
+              fontSize = 10.sp,
               fontWeight = FontWeight.Bold,
             )
           }
@@ -1772,7 +1771,7 @@ private fun KpiMiniTile(
         Text(
           (if (up) "▲" else "▼") + abs(deltaPct).toInt() + "%",
           color = if (up) palette.green else palette.red,
-          fontSize = 9.sp,
+          fontSize = 10.sp,
           fontWeight = FontWeight.Bold,
           maxLines = 1,
         )
@@ -1786,7 +1785,7 @@ private fun KpiMiniTile(
       overflow = TextOverflow.Ellipsis,
     )
     if (subLine.isNotBlank()) {
-      Text(subLine, color = palette.textMuted, fontSize = 9.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 12.sp)
+      Text(subLine, color = palette.textMuted, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 12.sp)
     }
   }
 }
