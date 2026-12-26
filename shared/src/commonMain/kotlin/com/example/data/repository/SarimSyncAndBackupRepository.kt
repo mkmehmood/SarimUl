@@ -977,12 +977,15 @@ class SarimSyncAndBackupRepository(
     session: AccountSessionInfo? = null,
     forceFull: Boolean = false,
     targetCollections: Set<String>? = null,
+    /** A sync the person asked for retries at once instead of waiting out the backoff. */
+    retryNow: Boolean = false,
   ): Result<Int> = syncMutex.withLock {
     syncWithFirestoreLocked(
       isGated = isGated,
       session = session,
       forceFull = forceFull,
       targetCollections = targetCollections,
+      retryNow = retryNow,
     )
   }
 
@@ -991,6 +994,7 @@ class SarimSyncAndBackupRepository(
     session: AccountSessionInfo? = null,
     forceFull: Boolean = false,
     targetCollections: Set<String>? = null,
+    retryNow: Boolean = false,
   ): Result<Int> {
     val user = syncManager.currentSyncUser()
       ?: return Result.failure(IllegalStateException("Sign in to sync with cloud."))
@@ -1023,7 +1027,7 @@ class SarimSyncAndBackupRepository(
       runCatching { failedOps.requeueDue(now) }
       safeReader.getOutboxAllOnce().forEach { op ->
         // Exponential backoff between attempts: 2s, 4s, 8s … capped at 30s.
-        if (op.attempts > 0 && op.lastAttempt > 0L && now - op.lastAttempt < FailedOpsQueue.backoffMs(op.attempts)) {
+        if (!retryNow && op.attempts > 0 && op.lastAttempt > 0L && now - op.lastAttempt < FailedOpsQueue.backoffMs(op.attempts)) {
           return@forEach
         }
         val isEditFlag = uuidRegistry.wasDownloaded(op.collection, op.docId)
