@@ -189,13 +189,6 @@ fun AndroidPhotoAttachmentBar(
       }
     }
 
-    TextButton(
-      onClick = launchGallery,
-      modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("photo_gallery_btn"),
-    ) {
-      Text("Gallery", color = palette.textMuted, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
-    }
-
     if (photoUris.isNotEmpty()) {
       TextButton(
         onClick = { onViewPhotos(0) },
