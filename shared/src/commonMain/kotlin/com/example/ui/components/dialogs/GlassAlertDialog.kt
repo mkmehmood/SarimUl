@@ -286,7 +286,6 @@ fun SarimGlassDialogShell(
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .shadow(28.dp, shape, clip = false, ambientColor = sarimShadowColor(0.5f), spotColor = sarimShadowColor(0.5f))
           .clip(shape)
           .background(Brush.verticalGradient(listOf(palette.dialogGradientTop, palette.dialogGradientBottom)))
           .drawBehind {

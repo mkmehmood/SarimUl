@@ -166,7 +166,7 @@ fun AppShell(
               .fillMaxWidth()
               .shadow(6.dp, topBarShape, clip = false, ambientColor = palette.green.copy(alpha = 0.12f), spotColor = palette.green.copy(alpha = 0.12f))
               .clip(topBarShape)
-              .background(palette.background.copy(alpha = 0.90f))
+              .background(palette.background)
               .border(1.dp, sarimHairline(0.08f), topBarShape),
           ) {
             if (showDesktopHeaderActions) {
